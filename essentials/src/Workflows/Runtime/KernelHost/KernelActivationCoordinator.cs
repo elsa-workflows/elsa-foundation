@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -57,6 +58,7 @@ public sealed class KernelActivationCoordinator(
     private readonly IReadOnlyCollection<IWorkflowTriggerIndexObserver> _observers = triggerObservers?.ToArray() ?? [];
     internal Elsa.Activities.IActivityRegistry? ActivityRegistry { get; init; }
     internal IKernelEventPublicationRegistration? EventPublications { get; init; }
+    internal IReadOnlyList<Elsa.Activities.ITriggerIndex> TriggerIndexes { get; init; } = [];
     internal Func<WorkflowExecutable, PersistenceMode>? SelectHttpPersistenceMode { get; init; }
     internal Func<WorkflowExecutable, PersistenceMode>? SelectEventPersistenceMode { get; init; }
 
@@ -117,6 +119,13 @@ public sealed class KernelActivationCoordinator(
                 return noOp;
         }
 
+        // A retained publication still needs to reopen on its original host and remain adoptable on a capable host.
+        // Apply the capability check only to a new slot activation, before minting its reference or staging projections.
+        var (publishStarts, refusedStart) = CheckTriggerIndexes(workflow, slotId);
+        if (refusedStart is { } refusal)
+            return new(false, WorkflowActivationOutcome.Failed, occupied ?? EmptySlot(definitionId, command.SlotName),
+                Diagnostic: Truncate($"{refusal.Code}: {refusal.Message}"), FailedStep: WorkflowActivationStep.Mapping);
+
         // 2. Check the routes and schedules over the serving set with the candidate in its slot's place.
         var requested = new KernelServedSlot(slotId, definitionId, command.SlotName, command.ActivationId, workflow, 0);
         KernelServingPlan? plan;
@@ -160,7 +169,7 @@ public sealed class KernelActivationCoordinator(
                 };
                 var selected = WithHttpStartMode(mapped, material);
                 var selectedPlan = ReferenceEquals(selected, requested) ? plan : serving.Plan(slotId, selected);
-                result = await RunSequenceAsync(command, reference, selectedPlan, leaseToken);
+                result = await RunSequenceAsync(command, reference, selectedPlan, publishStarts, leaseToken);
             }, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -188,7 +197,7 @@ public sealed class KernelActivationCoordinator(
     }
 
     private async ValueTask<WorkflowActivationResult> RunSequenceAsync(WorkflowActivationCommand command, WorkflowExecutableSourceReference reference,
-        KernelServingPlan plan, CancellationToken cancellationToken)
+        KernelServingPlan plan, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> publishStarts, CancellationToken cancellationToken)
     {
         var definitionId = command.Executable.Identity.DefinitionId;
         try
@@ -208,15 +217,14 @@ public sealed class KernelActivationCoordinator(
 
         try
         {
-            var mode = EventPublications is { SupportsDurableMode: true } &&
-                plan.Served?.Workflow is { } native && NativeStartTriggers.StartEvents(native).Any()
+            var mode = EventPublications is { SupportsDurableMode: true } && publishStarts.Count != 0
                 ? SelectEventPersistenceMode!(command.Executable)
                 : (PersistenceMode?)null;
             if (mode is not (null or PersistenceMode.Balanced or PersistenceMode.Durable))
                 throw new InvalidOperationException("An authored Event start requires Balanced or Durable persistence.");
             var events = EventPublications is null
                 ? []
-                : KernelEventClaims.Create(plan, command.Executable.Identity, command.ActivationId, reference.CreatedAt, mode);
+                : KernelEventClaims.Create(plan, command.Executable.Identity, command.ActivationId, reference.CreatedAt, mode, publishStarts);
             EventPublications?.Validate(plan, command.Executable.Identity, reference, checked(command.ExpectedRevision + 1), events);
             await PrepareProjectionsAsync(command.ActivationId,
                 [.. ScheduleClaims(plan, command.Executable.Identity, command.ActivationId, reference.CreatedAt), .. events],
@@ -1055,6 +1063,55 @@ public sealed class KernelActivationCoordinator(
             // Legacy stores could support switching without exposing an activation-scoped binding query.
             return [];
         }
+    }
+
+    private static readonly IReadOnlyDictionary<Type, string> NativeTriggerTypeKeys =
+        NativeActivityCatalog.Supported.ToDictionary(pair => pair.Value, pair => pair.Key);
+
+    private (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
+        CheckTriggerIndexes(Workflow workflow, string slotId) =>
+        CheckTriggerIndexes(TriggerIndexes, workflow, serving.Slots
+            .Where(slot => !StringComparer.Ordinal.Equals(slot.SlotId, slotId)).Select(slot => slot.Workflow).ToArray());
+
+    internal static (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
+        CheckTriggerIndexes(IEnumerable<Elsa.Activities.ITriggerIndex> indexes, Workflow workflow, IReadOnlyList<Workflow> servedWorkflows)
+    {
+        var starts = new Dictionary<string, Elsa.Activities.TriggerStart>(StringComparer.Ordinal);
+        foreach (var index in indexes)
+        {
+            var candidates = DescribeTriggers(workflow, index.ActivityTypes);
+            if (candidates.Count == 0) continue;
+            var served = servedWorkflows.SelectMany(item => DescribeTriggers(item, index.ActivityTypes)).ToArray();
+            var check = index.Check(candidates, served);
+            if (check.Refusals.FirstOrDefault() is { } refusal)
+                return (starts, refusal);
+            var entryNodes = candidates.Where(candidate => candidate.StartsRun).Select(candidate => candidate.ActivityId)
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var (node, start) in check.Starts.Where(pair => pair.Value.Reach == Elsa.Activities.TriggerReach.Publish))
+                if (!entryNodes.Contains(node) || string.IsNullOrWhiteSpace(index.KeyPrefix) ||
+                    !start.Key.StartsWith(index.KeyPrefix + ":", StringComparison.Ordinal) ||
+                    start.Key.Length <= index.KeyPrefix.Length + 1 || !starts.TryAdd(node, start))
+                    return (starts, new("trigger.index.invalid-start", $"Trigger index returned an invalid or duplicate publish start for '{node}'."));
+        }
+
+        return (starts, null);
+    }
+
+    private static IReadOnlyList<Elsa.Activities.ServedTrigger> DescribeTriggers(Workflow workflow, IReadOnlySet<string> activityTypes)
+    {
+        var starts = HttpRoutes.StartsOf(workflow.Root, events: true).ToHashSet();
+        var triggers = new List<Elsa.Activities.ServedTrigger>();
+        foreach (var node in workflow.Nodes.Values)
+        {
+            var activityType = node.Hosted?.Activity ?? NativeTriggerTypeKeys.GetValueOrDefault(node.Type);
+            if (activityType is null || !activityTypes.Contains(activityType)) continue;
+            var literals = node.Inputs.Where(input => input.Value is LiteralBinding)
+                .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),
+                    StringComparer.OrdinalIgnoreCase);
+            triggers.Add(new(workflow.Definition, workflow.Id, node.Id, activityType, literals,
+                node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node) && NativeStartTriggers.CanStart(node)));
+        }
+        return triggers;
     }
 
     private async ValueTask PrepareProjectionsAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> claims,

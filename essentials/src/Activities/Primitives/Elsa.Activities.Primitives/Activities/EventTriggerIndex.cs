@@ -1,0 +1,46 @@
+extern alias ActivityContracts;
+
+using System.Text;
+using System.Text.Json;
+using ActivityContracts::Elsa.Activities;
+
+namespace Elsa.Activities.Primitives.Activities;
+
+internal sealed class EventTriggerIndex(TriggerIndexCapabilities? capabilities = null) : ITriggerIndex
+{
+    private const string Prefix = "event:";
+
+    public string KeyPrefix => "event";
+    public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { Event.ActivityType };
+
+    public TriggerCheck Check(IReadOnlyList<ServedTrigger> candidates, IReadOnlyList<ServedTrigger> served)
+    {
+        var starts = new Dictionary<string, TriggerStart>(StringComparer.Ordinal);
+        var refusals = new List<ActivityFault>();
+        foreach (var trigger in candidates.Where(candidate => candidate.StartsRun))
+        {
+            if (capabilities?.StoredPublishStarts != true)
+            {
+                refusals.Add(new("event.start.storage-unavailable", "This host does not support stored Event starts. An Event used as a wait can still run."));
+                continue;
+            }
+
+            var literal = trigger.LiteralInputs.GetValueOrDefault(nameof(Event.EventName));
+            var name = literal.ValueKind == JsonValueKind.String ? literal.GetString() : null;
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('\0') ||
+                Encoding.UTF8.GetByteCount(name) + Prefix.Length > 1024 ||
+                Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(name)) != name)
+            {
+                refusals.Add(new("event.start.invalid-name",
+                    $"Event start node '{trigger.ActivityId}' requires a literal Event name supported by the installed store."));
+                continue;
+            }
+            starts.Add(trigger.ActivityId, new(Prefix + name, TriggerReach.Publish));
+        }
+        return new(starts, refusals);
+    }
+
+    // The existing durable Event relay still applies the stored generations, including historical adoption.
+    public ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default) =>
+        ValueTask.CompletedTask;
+}

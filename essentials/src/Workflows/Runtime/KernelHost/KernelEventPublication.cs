@@ -20,21 +20,33 @@ internal interface IKernelEventPublicationRegistration
 internal static class KernelEventClaims
 {
     internal static WorkflowTriggerBinding[] Create(KernelServingPlan plan, WorkflowExecutableIdentity identity, string activationId,
-        DateTimeOffset createdAt, PersistenceMode? mode)
+        DateTimeOffset createdAt, PersistenceMode? mode, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? starts = null)
     {
         if (plan.Served is not { Workflow: { } workflow }) return [];
-        return NativeStartTriggers.StartEvents(workflow).Select(node =>
+        var nativeStarts = NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal);
+        var entries = starts is null
+            ? nativeStarts.Values.Select(node => new RuntimeKernelEventEntry(node.Id, Name(node)))
+            : starts.Select(pair => Entry(pair.Key, pair.Value.Key, nativeStarts));
+        return entries.Select(entry =>
         {
-            var name = Name(node);
-            var key = RuntimeKernelEventPublication.ReservationKey(plan.SlotId, node.Id);
-            var metadata = new Dictionary<string, string> { [RuntimeKernelEventPublication.EventNameMetadata] = name };
+            var key = RuntimeKernelEventPublication.ReservationKey(plan.SlotId, entry.Node);
+            var metadata = new Dictionary<string, string> { [RuntimeKernelEventPublication.EventNameMetadata] = entry.Name };
+            if (entry.Key is not null) metadata.Add(RuntimeKernelEventPublication.PublishKeyMetadata, entry.Key);
             if (mode == PersistenceMode.Durable) metadata.Add(RuntimeKernelEventPublication.ModeMetadata, nameof(PersistenceMode.Durable));
-            return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, node.Id, key),
+            return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, entry.Node, key),
                 identity.ArtifactId, identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash,
-                node.Id, RuntimeKernelEventPublication.ReservationType, key, null,
+                entry.Node, RuntimeKernelEventPublication.ReservationType, key, null,
                 metadata,
                 createdAt, activationId, plan.SlotId, TriggerCardinality.ReservationOnly, IsActive: false);
         }).ToArray();
+    }
+
+    private static RuntimeKernelEventEntry Entry(string node, string key, IReadOnlyDictionary<string, Node> nativeStarts)
+    {
+        if (key.StartsWith("event:", StringComparison.Ordinal) && nativeStarts.TryGetValue(node, out var native) &&
+            ("event:" + Name(native)) == key)
+            return new(node, key["event:".Length..]);
+        return new(node, key) { Key = key };
     }
 
     internal static string Name(Node node)
