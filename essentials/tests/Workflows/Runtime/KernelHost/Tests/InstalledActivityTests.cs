@@ -190,9 +190,11 @@ public sealed class InstalledActivityTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Registered_run_wait_starts_only_through_a_declared_workflow_reference(bool declared)
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, true)]
+    [InlineData(true, true, false)]
+    public async Task Registered_run_wait_starts_only_through_a_declared_workflow_reference(bool declared, bool faulted, bool hasReceipt)
     {
         var services = new ServiceCollection();
         Declared.ActivityServiceCollectionExtensions.AddActivity<RunWait>(services);
@@ -228,13 +230,42 @@ public sealed class InstalledActivityTests
         Assert.False(started.Detached);
         Assert.Equal("child-correlation", JsonSerializer.Deserialize<Native.NativeStart>(started.Start.Input!)!.CorrelationId);
 
-        var notice = new Contract.ChildFinished(new("child-1"), Contract.ActorStatus.Finished, "{\"value\":42}", Final: true);
+        var notice = new Contract.ChildFinished(new("child-1"), faulted ? Contract.ActorStatus.Faulted : Contract.ActorStatus.Finished,
+            faulted ? "{\"message\":\"private child failure\"}" : "{\"value\":42}", Final: true)
+        {
+            NoticeMetadata = hasReceipt ? "{\"IncidentCount\":1,\"IncidentIds\":[\"f3:incident:1\"]}" : null
+        };
         var completed = await waiting.DeliverAsync(Open(), new Contract.Message("child-finished", Contract.Kinds.ChildFinished,
             JsonSerializer.Serialize(notice)));
         Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
         Assert.Equal("child-1", completed.Output?["observed"]?["runId"]?.GetValue<string>());
-        Assert.Equal("Finished", completed.Output?["observed"]?["status"]?.GetValue<string>());
-        Assert.Equal(42, completed.Output?["observed"]?["output"]?["value"]?.GetValue<int>());
+        Assert.Equal(faulted ? "Faulted" : "Finished", completed.Output?["observed"]?["status"]?.GetValue<string>());
+        Assert.Equal(faulted ? null : (int?)42, completed.Output?["observed"]?["output"]?["value"]?.GetValue<int>());
+        Assert.Equal(hasReceipt ? 1 : (int?)null, completed.Output?["observed"]?["terminal"]?["incidentCount"]?.GetValue<int>());
+        Assert.Equal(hasReceipt ? "f3:incident:1" : null, completed.Output?["observed"]?["terminal"]?["incidentIds"]?[0]?.GetValue<string>());
+        Assert.DoesNotContain("private child failure", completed.Output!.ToJsonString());
+    }
+
+    [Fact]
+    public void Child_terminal_receipt_preserves_total_and_bounds_identities_after_checkpoint_round_trip()
+    {
+        var state = new Native.NativeState { ChildIncidents = new Native.ChildTerminalReceipt() };
+        var expected = Enumerable.Range(1, 45).Select(i => $"f{i}:incident:1").Order(StringComparer.Ordinal).ToArray();
+        for (var index = 45; index > 20; index--)
+            state.ChildIncidents.Record($"f{index}");
+
+        var restored = JsonSerializer.Deserialize<Native.NativeState>(JsonSerializer.Serialize(state))!;
+        Assert.NotNull(restored.ChildIncidents);
+        for (var index = 20; index > 0; index--)
+            restored.ChildIncidents.Record($"f{index}");
+
+        var notice = Native.ChildTerminalReceipt.Read(JsonSerializer.Serialize(restored.ChildIncidents));
+        Assert.NotNull(notice);
+        Assert.Equal(45, notice.IncidentCount);
+        Assert.Equal(expected[..32], notice.IncidentIds);
+        Assert.True(notice.IncidentsTruncated);
+        Assert.Null(JsonSerializer.Deserialize<Native.NativeState>("{}")!.ChildIncidents);
+        Assert.Null(Native.ChildTerminalReceipt.Read("{}"));
     }
 
     [Declared.Activity("Tests.RunWait"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]

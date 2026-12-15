@@ -2,6 +2,8 @@ extern alias ActivityContracts;
 
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
+using Elsa.Activities.DispatchWorkflow.Runtime.Models;
+using Elsa.Workflows.Runtime.Core.Models;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
@@ -39,8 +41,20 @@ public sealed partial class DispatchWorkflow
         var output = outcome == DispatchWorkflowOutcomes.Completed && child.Output is { } result
             ? result
             : JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement>());
+        var terminal = outcome switch
+        {
+            DispatchWorkflowOutcomes.Completed => new DispatchWorkflowResult(child.RunId, WorkflowDispatchStatus.Completed),
+            DispatchWorkflowOutcomes.Cancelled => new DispatchWorkflowResult(child.RunId, WorkflowDispatchStatus.Cancelled, DispatchWorkflowDiagnostics.Cancelled()),
+            DispatchWorkflowOutcomes.Faulted when child.Terminal is { } receipt => new DispatchWorkflowResult(child.RunId, WorkflowDispatchStatus.Faulted,
+                DispatchWorkflowDiagnostics.Faulted(receipt.IncidentIds, receipt.IncidentCount)),
+            _ => null
+        };
+        // Historical children can finish without a terminal receipt. Preserve absence in that case.
+        var activityResult = terminal is null
+            ? JsonSerializer.SerializeToElement(new { childWorkflowExecutionId = child.RunId, status = outcome, output })
+            : JsonSerializer.SerializeToElement(new DispatchWorkflowActivityResult(child.RunId, outcome, output, terminal), SerializerOptions);
         return ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete,
-            JsonSerializer.SerializeToElement(new { childWorkflowExecutionId = child.RunId, status = outcome, output }), outcome));
+            activityResult, outcome));
     }
 
     ValueTask<Contracts.ActivityTransition?> Contracts.IStatefulActivity.OnCancelled(Contracts.ActivityExecutionContext context, JsonElement state) =>

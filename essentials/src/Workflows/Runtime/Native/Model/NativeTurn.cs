@@ -30,6 +30,7 @@ internal interface INativeTurn
     Contract.ActorRef Actor { get; }
     string Workflow { get; }
     bool HasExactIdentity { get; }
+    bool IsAttachedChild => false;
     bool SavesWaitRecipes { get; }
     string OperationOrigin { get; }
     string? TestScopeId => null;
@@ -84,6 +85,7 @@ internal interface INativeTurn
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);
+    void SetChildNoticeMetadata(string metadata) { }
     /// <summary>One of the instance's own labels (Set Correlation Id, Set Instance Name); null removes it.</summary>
     void SetLabel(string name, string? value);
     bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;

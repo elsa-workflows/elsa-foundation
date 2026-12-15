@@ -659,6 +659,13 @@ Elsa.Activities.RunEnded.RunId.get -> string!
 Elsa.Activities.RunEnded.RunId.init -> void
 Elsa.Activities.RunEnded.Status.get -> string!
 Elsa.Activities.RunEnded.Status.init -> void
+Elsa.Activities.RunEnded.Terminal.get -> Elsa.Activities.RunTerminalReceipt?
+Elsa.Activities.RunEnded.Terminal.init -> void
+Elsa.Activities.RunTerminalReceipt
+Elsa.Activities.RunTerminalReceipt.IncidentCount.get -> int
+Elsa.Activities.RunTerminalReceipt.IncidentIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.RunTerminalReceipt.IncidentsTruncated.get -> bool
+Elsa.Activities.RunTerminalReceipt.RunTerminalReceipt(int incidentCount, System.Collections.Generic.IReadOnlyList<string!>! incidentIds, bool incidentsTruncated) -> void
 Elsa.Activities.RunRequest
 Elsa.Activities.RunRequest.<Clone>$() -> Elsa.Activities.RunRequest!
 Elsa.Activities.RunRequest.CorrelationId.get -> string?

@@ -399,6 +399,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case Contract.Kinds.Start when !_s.Started:
             {
                 _s.Started = true;
+                if (turn.IsAttachedChild) _s.ChildIncidents = new ChildTerminalReceipt();
                 _s.RequiresUserTaskModel = options.UserTaskJobs is not null && NativeUserTaskWaits.RequiresTaskModel(_wf);
                 InitializeIntervention();
                 var start = System.Text.Json.JsonSerializer.Deserialize<NativeStart>(m.Payload ?? "{}")!;
@@ -470,6 +471,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 var finished = turn.ChildFinished(m);
                 if (!finished.Final) break;
                 var payload = new JsonObject { ["Status"] = finished.Status.ToString(), ["Output"] = finished.Output is null ? null : JsonNode.Parse(finished.Output), ["Child"] = finished.Child.Id };
+                if (finished.Status == Contract.ActorStatus.Faulted && ChildTerminalReceipt.Read(finished.NoticeMetadata) is { } receipt)
+                    payload["Terminal"] = JsonSerializer.SerializeToNode(receipt);
                 foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Kind == "child" && (w.Value.Key == finished.Child.Id || Has(NativeFlaw.ResumeAnyChild))).ToList())
                     Resume(id, payload.DeepClone());
                 break;
@@ -855,12 +858,23 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var inputs = stored is null ? new JsonObject() : (JsonObject)stored.DeepClone();
             var payload = result is not null ? Values.Parse(result.Result) : work.Payload;
             if (wait.Kind == "child" && payload is JsonObject finishedChild)
-                payload = new JsonObject
+            {
+                var childStatus = finishedChild["Status"]?.GetValue<string>();
+                var resultPayload = new JsonObject
                 {
                     ["runId"] = finishedChild["Child"]?.DeepClone(),
-                    ["status"] = finishedChild["Status"]?.DeepClone(),
-                    ["output"] = finishedChild["Output"]?.DeepClone()
+                    ["status"] = childStatus,
+                    ["output"] = childStatus == nameof(Contract.ActorStatus.Finished) ? finishedChild["Output"]?.DeepClone() : null
                 };
+                if (ChildTerminalReceipt.Read(finishedChild["Terminal"]?.ToJsonString()) is { } receipt)
+                    resultPayload["terminal"] = new JsonObject
+                    {
+                        ["incidentCount"] = receipt.IncidentCount,
+                        ["incidentIds"] = JsonSerializer.SerializeToNode(receipt.IncidentIds),
+                        ["incidentsTruncated"] = receipt.IncidentsTruncated
+                    };
+                payload = resultPayload;
+            }
             var callback = new RegisteredWaitCallback(frame.State, payload, ReadVersionZeroState: readVersionZeroState);
             var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, Context(frame), callback));
             await ApplyAsync(frame, registeredTransition);
@@ -1574,6 +1588,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         _s.Agenda.Clear();
         _s.RetiredJobSlots = null;
         _status = status;
+        if (status == Contract.ActorStatus.Faulted && turn.IsAttachedChild && _s.ChildIncidents is { } receipt)
+            turn.SetChildNoticeMetadata(JsonSerializer.Serialize(receipt));
         turn.SetStatus(status, subStatus, output);
     }
 

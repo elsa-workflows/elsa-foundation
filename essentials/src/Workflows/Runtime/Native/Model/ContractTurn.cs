@@ -14,6 +14,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public Contract.ActorRef Actor => turn.Instance.Ref;
     public string Workflow => turn.Instance.Workflow;
     public bool HasExactIdentity => true;
+    public bool IsAttachedChild => turn.Instance.Parent is not null;
     public bool SavesWaitRecipes => true;
     public string OperationOrigin => Actor.Id;
     public string? TestScopeId => turn.Instance.TestScopeId;
@@ -101,6 +102,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     }
     public void RecordIncident(Frame frame, ActivityFault fault, bool open)
     {
+        State.ChildIncidents?.Record(frame.Id);
         if (structuralJournal)
             turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Incident, Now, frame.Id, frame.Node, frame.Parent) with { Code = fault.Code, Message = fault.Message, Open = open });
         else Record($"{INativeTurn.OutcomeCode(NativeJournalKind.Incident)}:{frame.Id}:{frame.Node}");
@@ -115,6 +117,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
             });
     }
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
+    public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
     public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) =>
         turn.TrySetCorrelationAndInstanceName(correlationId, instanceName);

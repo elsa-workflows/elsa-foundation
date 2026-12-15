@@ -94,7 +94,20 @@ public sealed record ActivityTransition(
 public sealed record RunRequest(string Workflow, JsonElement? Input = null, string? CorrelationId = null);
 
 /// <summary>The child run's recorded terminal result.</summary>
-public sealed record RunEnded(string RunId, string Status, JsonElement? Output);
+public sealed record RunEnded(string RunId, string Status, JsonElement? Output)
+{
+    /// <summary>Committed fault diagnostics, when the child recorded a terminal receipt.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RunTerminalReceipt? Terminal { get; init; }
+}
+
+/// <summary>Safe incident identities from the exact child's committed terminal result.</summary>
+public sealed class RunTerminalReceipt(int incidentCount, IReadOnlyList<string> incidentIds, bool incidentsTruncated)
+{
+    public int IncidentCount { get; } = incidentCount;
+    public IReadOnlyList<string> IncidentIds { get; } = incidentIds;
+    public bool IncidentsTruncated { get; } = incidentsTruncated;
+}
 
 /// <summary>A durable reason to suspend an activity.</summary>
 [JsonDerivedType(typeof(Wait.Event), "event")]

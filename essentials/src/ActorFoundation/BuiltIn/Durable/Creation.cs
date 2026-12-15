@@ -13,9 +13,12 @@ public sealed record CreationResult(string Actor, string Result, long? Requested
 
 internal sealed record FoundationChildNotice(string Child, InstanceStatus Status, string? Output, long Creation, bool Final)
 {
-    internal static Message Create(InstanceRow row, string? output, bool final) =>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NoticeMetadata { get; init; }
+
+    internal static Message Create(InstanceRow row, string? output, bool final, string? noticeMetadata = null) =>
         new Message(CreationProtocol.TerminalNoticeId(row.Id, row.Creation, row.Revision),
-            new(row.Parent!), Kinds.ChildFinished, Json.Write(new FoundationChildNotice(row.Id, row.Status, output, row.Creation, final)),
+            new(row.Parent!), Kinds.ChildFinished, Json.Write(new FoundationChildNotice(row.Id, row.Status, output, row.Creation, final) { NoticeMetadata = noticeMetadata }),
             row.Id, TargetCreation: row.ParentCreation, SenderCreation: row.Creation).AsIssued();
 }
 
