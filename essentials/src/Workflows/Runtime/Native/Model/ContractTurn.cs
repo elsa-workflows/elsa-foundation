@@ -57,6 +57,9 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
         turn.Start(workflow.Start(mode, input), detached: true);
 
+    public void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
+        turn.Start(DetachedRegisteredWork.Start(request), detached: true);
+
     public void CancelChild(WaitEntry child) => turn.Send(new Contract.ActorRef(child.Key), NativeKinds.Cancel);
     public void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout) => turn.StartJob(key, arguments, timeout);
     public void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout) => turn.StartJob(key, arguments, timeout);

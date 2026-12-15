@@ -50,6 +50,8 @@ internal interface INativeTurn
     string SendToSelf(string kind, object? payload = null, long? dueAt = null);
     WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input);
     Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input);
+    void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
+        throw new NotSupportedException("The turn does not carry detached activity work.");
     void CancelChild(WaitEntry child);
     void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout);
     void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout) =>

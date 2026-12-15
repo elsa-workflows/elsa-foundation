@@ -366,6 +366,9 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                             RunIdResultMember = detached.RunIdResultMember
                         });
                         break;
+                    case Contracts.Effect.BackgroundWork work when !string.IsNullOrWhiteSpace(work.Name):
+                        effects.Add(new Native.DetachedRegisteredWorkEffect(work.Name, ToNode(work.Arguments)));
+                        break;
                     case Contracts.Effect.Response response:
                         effects.Add(new Native.RegisteredResponseEffect(ToNode(response.Item)));
                         break;

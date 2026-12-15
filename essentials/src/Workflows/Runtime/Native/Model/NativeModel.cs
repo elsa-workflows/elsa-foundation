@@ -133,6 +133,7 @@ public class NativeExecutionOptions
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
+    internal bool DetachedRegisteredWork { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
     public INativeHostedComposites? HostedComposites { get; init; }
@@ -973,6 +974,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, new ActivityFault("hosted.work-unavailable", "This host does not run registered activity work."));
             return;
         }
+        if (t.Effects?.Any(effect => effect is DetachedRegisteredWorkEffect) == true &&
+            (!options.DetachedRegisteredWork || _s.Mode == Modes.Ephemeral || turn.TestScopeId is not null))
+        {
+            Fail(frame, new ActivityFault("hosted.work-unavailable", "This run cannot start detached activity work."));
+            return;
+        }
         if (ExceedsTrackedWaitLimit(t.Triggers))
         {
             Fail(frame, new ActivityFault("hosted.wait-capacity", "The activity's event-key namespace has reached its limit of outstanding waits."));
@@ -1176,6 +1183,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 var child = turn.StartDetached(children![(d.Workflow, d.ReferenceInput)] with { CorrelationId = d.CorrelationId ?? _s.CorrelationId }, d.Mode, d.Input as JsonObject);
                 turn.Record($"d:{frame.Id}:{child.Id}");
                 return child.Id;
+            }
+            case DetachedRegisteredWorkEffect work:
+            {
+                var id = NewId("work");
+                var key = EffectKeyOf(frame, IterationPath(frame)) + "/work/" + id;
+                turn.StartDetachedWork(new(turn.Actor.Id, new(work.Name, work.Arguments, frame.Node, id, key)));
+                break;
             }
             case RegisteredResponseEffect response:
                 turn.Emit("response", response.Item);

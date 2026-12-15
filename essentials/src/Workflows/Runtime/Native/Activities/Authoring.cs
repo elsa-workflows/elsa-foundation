@@ -151,6 +151,7 @@ public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mod
     internal string? RunIdResultMember { get; init; }
 }
 internal sealed record RegisteredResponseEffect(JsonNode? Item) : Effect;
+internal sealed record DetachedRegisteredWorkEffect(string Name, JsonNode? Arguments) : Effect;
 public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;                 // live, not durable: the kernel's Emit
 
 /// <summary>
@@ -481,7 +482,8 @@ internal static class RegisteredLeaf
                 return transition;
             if (leaf.Background is not null || leaf.AccessesWorkflowState ||
                 transition.Kind is not (TransitionKind.Complete or TransitionKind.Suspend) ||
-                effects.Any(effect => effect is not (PublishKeyEffect or RegisteredResponseEffect or DispatchEffect { ReferenceInput: not null })))
+                effects.Any(effect => effect is not (PublishKeyEffect or RegisteredResponseEffect or DetachedRegisteredWorkEffect or
+                    DispatchEffect { ReferenceInput: not null })))
                 return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects that cannot run in this activation.");
         }
         if (transition.Kind == TransitionKind.Suspend)

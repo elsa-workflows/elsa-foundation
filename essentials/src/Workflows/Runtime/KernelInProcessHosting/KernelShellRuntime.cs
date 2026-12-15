@@ -141,6 +141,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             Scripts = new ScopedScripts(scopes),
             RunRegisteredLeaf = RunRegisteredLeafAsync,
             RunRegisteredWork = RunRegisteredWorkAsync,
+            DetachedRegisteredWork = storage.TakesChildren && storage.TakesTimers,
             HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
             AssignmentCapture = assignmentCapture,
@@ -189,7 +190,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
+        (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), logs, retention.Window, auxiliary,
             protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
         await _owner.StartAsync(token);
         if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
@@ -628,7 +629,14 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             appliesConnections: admitted is not null, secretTenant: admitted);
     }
 
-    private async ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, RegisteredWorkRequest request, CancellationToken cancellationToken)
+    private ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, RegisteredWorkRequest request, CancellationToken cancellationToken) =>
+        RunRegisteredWorkAsync(job, job.Actor.Id, request, cancellationToken);
+
+    private ValueTask<JsonElement?> RunDetachedRegisteredWorkAsync(IJob job, DetachedRegisteredWorkRequest request,
+        CancellationToken cancellationToken) => RunRegisteredWorkAsync(job, request.RunId, request.Work, cancellationToken);
+
+    private async ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, string runId, RegisteredWorkRequest request,
+        CancellationToken cancellationToken)
     {
         if (ConnectionTenantFor(job.Tenant) is null)
             throw new InvalidOperationException("Registered activity work belongs to another shell.");
@@ -637,7 +645,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             .SingleOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, request.Name))
             ?? throw new InvalidOperationException("No activity work handler is registered for the committed operation.");
         var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
-        return await work.RunAsync(new(arguments, job.Actor.Id, request.Node, request.PublicWaitId ?? request.WaitId, request.EffectKey,
+        return await work.RunAsync(new(arguments, runId, request.Node, request.PublicWaitId ?? request.WaitId, request.EffectKey,
             job.AttemptNumber), cancellationToken);
     }
 
