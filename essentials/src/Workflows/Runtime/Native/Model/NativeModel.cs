@@ -18,8 +18,6 @@ public static class NativeKinds
     public const string Continue = "native.continue";   // a Durable boundary: the burst goes on in the next turn
     public const string Timer = "native.timer";         // a Delay is due
     public const string Resume = "native.resume";       // an outsider resumes a wait by its stimulus, without the event tables
-    public const string UserTaskAccepted = "native.user-task.accepted";
-    public const string UserTaskAcknowledged = "native.user-task.acknowledged";
     public const string Cancel = "native.cancel";
     public const string LocalKey = "native.local-key";
     public const string LocalEvent = "native.local-event"; // a local Publish Event: only this instance's waits hear it (spec 1259)
@@ -100,9 +98,6 @@ public class NativeExecutionOptions
 
     /// <summary>Attests the exact resolved HTTP template on waits created by a prepared-standalone host.</summary>
     public bool StampPreparedHttpWaits { get; init; }
-
-    /// <summary>Enables the private Actor user-task materialization protocol on a qualified host.</summary>
-    public INativeUserTaskJobs? UserTaskJobs { get; init; }
 
     /// <summary>
     /// Whether the host's foundation takes the model's self-sends. With them, a Balanced or Ephemeral burst that reaches
@@ -219,12 +214,6 @@ public sealed partial class NativeState
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal HashSet<string>? RetiredJobSlots { get; set; }
 
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal Dictionary<string, NativeUserTaskWaits.Consumption>? UserTaskConsumptions { get; set; }
-
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    internal bool RequiresUserTaskModel { get; set; }
-
     public Dictionary<string, JsonNode?> Variables { get; set; } = new(StringComparer.Ordinal);
     /// <summary>The correlation id Set Correlation Id set, which an expression's instance parameter reads; the label holds it too.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -315,11 +304,6 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
     internal RegisteredWorkRequest? PendingRegisteredWork { get; init; }
 
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? AcceptedTaskCompletionId { get; init; }
-
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal NativeUserTaskWaits.Retry? TaskRetry { get; init; }
 }
 
 // ---- the model -----------------------------------------------------------------------------------------------------
@@ -408,7 +392,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             {
                 _s.Started = true;
                 if (turn.IsAttachedChild) _s.ChildIncidents = new ChildTerminalReceipt();
-                _s.RequiresUserTaskModel = options.UserTaskJobs is not null && NativeUserTaskWaits.RequiresTaskModel(_wf);
                 InitializeIntervention();
                 var start = System.Text.Json.JsonSerializer.Deserialize<NativeStart>(m.Payload ?? "{}")!;
                 foreach (var (name, value) in _wf.Variables) _s.Variables[name] = value?.DeepClone();
@@ -458,15 +441,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case NativeKinds.LocalKey:
                 ReceiveLocalKey(Read<LocalKeyPublished>(m));
                 break;
-            case NativeKinds.UserTaskAccepted:
-                AcceptUserTask(m.Payload);
-                break;
-            case NativeKinds.UserTaskAcknowledged:
-                AcknowledgeUserTask(m.Payload);
-                break;
-            case NativeUserTaskWaits.RetryKind:
-                RetryUserTaskJob(m);
-                break;
             case NativeKinds.Resume:
             {
                 var stimulus = Read<ResumeStimulus>(m);
@@ -491,7 +465,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(finished.Key);
                 var retired = _s.RetiredJobSlots?.Remove(finished.Key) == true;
                 if (_s.RetiredJobSlots is { Count: 0 }) _s.RetiredJobSlots = null;
-                if (!retired && !HandleUserTaskJob(finished) && !HandleRegisteredWork(finished))
+                if (!retired && !HandleRegisteredWork(finished))
                     Resume(finished.Key, Values.From(finished));
                 break;
             }
@@ -894,18 +868,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         IStateful? activity;
         try
         {
-            activity = wait.Kind == NativeUserTaskWaits.Kind && node.Type == typeof(CreateUserTask)
-                ? new CreateUserTask()
-                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
+            activity = (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
         }
         catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
         if (activity is null) return;
         var context = Context(frame);
         var state = frame.RecoveryStateful ? frame.State?.DeepClone() : frame.State;
         var transition = await InvokeAuthored(frame, () => activity.ResumeAsync(context, state, work.Payload));
-        if (wait.Kind == NativeUserTaskWaits.Kind && node.Type == typeof(CreateUserTask) &&
-            transition is { Kind: TransitionKind.Complete, Effects: null or [] })
-            RecordUserTaskConsumption(frame, work.Wait!, wait, work.Payload);
         await ApplyAsync(frame, transition);
     }
 
@@ -1028,12 +997,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             // An exit ends the workflow without completing the step: no script step exits, so a step state is dropped here.
             TakeStepState(frame);
             Exit(frame, exit);
-            return;
-        }
-        if (t.Kind == TransitionKind.Suspend && t.Triggers?.Any(trigger => trigger is UserTaskWaitTrigger) == true &&
-            CheckUserTaskWait(frame, t) is { } refusal)
-        {
-            Fail(frame, refusal);
             return;
         }
         if (t.Triggers?.Any(trigger => trigger is RegisteredWorkTrigger) == true && options.RunRegisteredWork is null)
@@ -1250,10 +1213,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     !_s.Agenda.Exists(work => work.Resume && !work.Gone && work.Wait == id))
                     (_s.RetiredJobSlots ??= new(StringComparer.Ordinal)).Add(wait.Key);
                 turn.CancelJob(wait.Key);
-                break;
-            case NativeUserTaskWaits.Kind when cancel:
-                if (wait.Job is { } journalJob) turn.CancelJob(journalJob.Key);
-                if (wait.TaskRetry is { } retry) turn.Recall(retry.Timer.Id);
                 break;
             case "child" when cancel:
                 turn.CancelChild(wait);

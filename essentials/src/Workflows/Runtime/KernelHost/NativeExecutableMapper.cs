@@ -532,7 +532,6 @@ public static partial class NativeExecutableMapper
             var type = _types[id];
             var decision = source.ActivityType == DecisionActivity;
             if (decision) RequireDecisionBindings(source, scope);
-            if (type == typeof(Native.CreateUserTask)) RequireUserTaskBindings(source);
             var usesPrototypeChild = PrototypeShape(type, id)?.UsesPrototypeTestChild == true;
             var child = usesPrototypeChild ? ReadTestRunChild(source) : null;
             if (usesPrototypeChild && requireTestRunChildren &&
@@ -843,25 +842,6 @@ public static partial class NativeExecutableMapper
                 ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
             return source.InputBindings.Where(pair =>
                 !RequiresProtectedValue(pair.Value) && (verified || !IsWorkflowRequest(pair.Value)));
-        }
-
-        private static void RequireUserTaskBindings(ExecutableNode source)
-        {
-            var id = source.ExecutableNodeId;
-            const string actions = nameof(Native.CreateUserTask.Actions);
-            if (source.InputBindings.GetValueOrDefault(actions) is not
-                { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.Array } values } ||
-                values.GetArrayLength() == 0 || values.EnumerateArray().Any(value =>
-                    value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString())))
-                throw NativeMappingRefusedException.Binding(id, actions, "Set the user task actions to a fixed list of action names.");
-
-            foreach (var binding in source.InputBindings.Values)
-            {
-                if (binding.Source != RuntimeInputBindingSource.Literal || UnsupportedOutputPolicy(binding.EffectivePolicy) ||
-                    binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
-                    throw NativeMappingRefusedException.Binding(id, binding.InputKey,
-                        "Use a plain literal for a user task field.");
-            }
         }
 
         private Native.TestRunChildSelection? ReadTestRunChild(ExecutableNode source)

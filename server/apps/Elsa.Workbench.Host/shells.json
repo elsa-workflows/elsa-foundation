@@ -198,9 +198,9 @@
           "KernelWorkflowDashboardQueries": {},
           "KernelActivitiesHttp": {},
           "WorkflowsRuntimeKernelRetainedApi": {},
+          "UserTasksRuntime": {},
           "WorkflowsRuntimeKernelUserTasksApi": {},
           "WorkflowsRuntimeKernelHosting": {
-            "ActorUserTaskWaits": true,
             "Provider": "SQLite",
             "PreparedStandaloneStarts": true
           },

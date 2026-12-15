@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using MinimalEndpoints;
 
-namespace Elsa.Workflows.Runtime.KernelApi;
+namespace Elsa.UserTasks;
 
 /// <summary>Serves the retained task journal and reusable task forms on a kernel shell.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
@@ -26,8 +26,8 @@ namespace Elsa.Workflows.Runtime.KernelApi;
     name: "WorkflowsRuntimeKernelUserTasksApi",
     DisplayName = "Workflows Runtime User Tasks and Forms API",
     Description = "Views the task inbox, edits reusable task forms, and serves actions on actor-owned tasks when task execution is selected.",
-    DependsOn = new object[] { WorkflowsRuntimeKernelRetainedApiFeature.FeatureName, "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore" })]
-public sealed class WorkflowsRuntimeKernelUserTasksApiFeature : IWebShellFeature, IPostConfigureShellServices
+    DependsOn = new object[] { "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore" })]
+public sealed class UserTasksApiFeature : IWebShellFeature, IPostConfigureShellServices
 {
     public void ConfigureServices(IServiceCollection services)
     {

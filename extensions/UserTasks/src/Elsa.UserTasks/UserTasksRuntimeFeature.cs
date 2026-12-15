@@ -1,0 +1,73 @@
+extern alias ActivityContracts;
+
+using CShells.Features;
+using CShells.Lifecycle;
+using Elsa.Specifications.PackageManifest.Generator.Hints;
+using Elsa.Workflows.Runtime.Core.UserTasks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Contracts = ActivityContracts::Elsa.Activities;
+
+namespace Elsa.UserTasks;
+
+[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestFeatureCategory("Workflows")]
+[ShellFeature(name: "UserTasksRuntime", DisplayName = "User Tasks Runtime",
+    Description = "Owns the registered task activity and reconciles accepted task responses.",
+    DependsOn = ["WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore"])]
+public sealed class UserTasksRuntimeFeature : IShellFeature
+{
+    public void ConfigureServices(IServiceCollection services)
+    {
+        Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, UserTaskWork.Prefix, tracksResumption: true);
+        Contracts.ActivityServiceCollectionExtensions.AddActivity<CreateUserTask>(services, options => options.UsesKeys(UserTaskWork.Prefix));
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Elsa.Workflows.Design.Validations.Core.Contracts.IActivityInputSourceConstraintProvider, UserTaskInputConstraint>());
+        services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+        services.AddSingleton<ModuleUserTaskRuntime>();
+        services.AddSingleton<IActorUserTaskRuntime>(services => services.GetRequiredService<ModuleUserTaskRuntime>());
+        services.AddScoped<Contracts.IActivityWork, OpenUserTaskWork>();
+        services.AddScoped<Contracts.IActivityWork, SettleUserTaskWork>();
+        services.AddScoped<Contracts.IActivityWork, CloseUserTaskWork>();
+        services.AddSingleton<UserTaskRelay>();
+        services.AddShellInitializer<StartUserTasks>(LifecyclePhase.Start, order: 110);
+        services.AddShellTerminator<StopUserTasks>(LifecyclePhase.Start, order: 110);
+    }
+}
+
+internal sealed class UserTaskRelay(ModuleUserTaskRuntime runtime)
+{
+    private CancellationTokenSource? _stop;
+    private Task? _relay;
+
+    internal async Task StartAsync(CancellationToken token)
+    {
+        await runtime.RequireJournalAsync(token);
+        _stop = new CancellationTokenSource();
+        _relay = runtime.RunAsync(_stop.Token);
+    }
+
+    internal async Task StopAsync(CancellationToken token)
+    {
+        if (_stop is null) return;
+        try
+        {
+            await _stop.CancelAsync();
+            if (_relay is not null) await _relay.WaitAsync(token);
+        }
+        finally
+        {
+            _stop.Dispose();
+            _stop = null;
+        }
+    }
+}
+
+internal sealed class StartUserTasks(UserTaskRelay relay) : IShellInitializer
+{
+    public Task InitializeAsync(CancellationToken cancellationToken) => relay.StartAsync(cancellationToken);
+}
+
+internal sealed class StopUserTasks(UserTaskRelay relay) : IShellTerminator
+{
+    public Task TerminateAsync(CancellationToken cancellationToken) => relay.StopAsync(cancellationToken);
+}

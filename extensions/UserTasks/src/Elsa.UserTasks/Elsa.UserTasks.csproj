@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="CShells.AspNetCore.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+    <PackageReference Include="ValenceWorks.MinimalEndpoints" />
+    <ProjectReference Include="../../../../essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" Aliases="ActivityContracts" />
+    <ProjectReference Include="../../../../essentials/src/Workflows/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Workflows/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj" />
+    <ProjectReference Include="../../../../essentials/src/Workflows/Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
+  </ItemGroup>
+</Project>

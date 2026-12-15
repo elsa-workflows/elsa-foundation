@@ -127,9 +127,9 @@
           "WorkflowsPublishingApi": {},
           "KernelActivitiesHttp": {},
           "WorkflowsRuntimeKernelRetainedApi": {},
+          "UserTasksRuntime": {},
           "WorkflowsRuntimeKernelUserTasksApi": {},
           "WorkflowsRuntimeKernelHosting": {
-            "ActorUserTaskWaits": true,
             "Provider": "PostgreSql"
           },
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {

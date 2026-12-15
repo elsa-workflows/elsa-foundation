@@ -27,7 +27,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null, NativeAssignmentCapturePolicy? assignmentCapture = null,
+    bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null,
     Elsa.Activities.ActivityKeyRegistry? activityKeys = null)
     : IAsyncDisposable
 {
@@ -115,10 +115,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             ? new KernelExecutableProtection(scopes, persistenceScope, tenant, serving, storage, clock,
                 logs.CreateLogger<KernelExecutableProtection>(), testTenant)
             : null;
-        if (userTasks is not null) await userTasks.RequireJournalAsync(token);
         await storage.InstallAsync(token, storage.TakesPreparedStarts ? _protection!.ProtectHeldStartAsync : null);
         _foundation = await storage.OpenAsync(token);
-        userTasks?.Bind(_foundation.Ingress, _foundation.Reads);
         _schedules = await CreateScheduleWorkerAsync(token);
         if (_protection is not null) await _protection.RequireAsync(token);
         await ServePublicationsAsync(token);
@@ -146,7 +144,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             RunRegisteredWork = RunRegisteredWorkAsync,
             DetachedRegisteredWork = storage.TakesChildren && storage.TakesTimers,
             HostedComposites = new InstalledComposites(scopes),
-            UserTaskJobs = userTasks,
             ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
@@ -226,7 +223,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             maintenance.Add(Task.Run(() => expired.RunAsync(maintenanceToken)));
         }
         if (events is not null) maintenance.Add(Task.Run(() => events.RunAsync(protection!, maintenanceToken)));
-        if (userTasks is not null) maintenance.Add(Task.Run(() => userTasks.RunAsync(maintenanceToken)));
         if (storage.TakesAuthoredStandaloneEvents)
         {
             var outbox = storage.BindAuthoredStandaloneEvents(tenant);
@@ -540,8 +536,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         // routes still use their strict mapping and separate serving authority.
         var reconstruction = KernelHostCapabilities.All with
         {
-            Decisions = serving.Capabilities.Decisions,
-            UserTaskWaits = serving.Capabilities.UserTaskWaits
+            Decisions = serving.Capabilities.Decisions
         };
         return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
             scopedHttpTransport: testTenant is not null,

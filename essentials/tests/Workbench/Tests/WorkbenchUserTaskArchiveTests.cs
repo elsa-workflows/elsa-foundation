@@ -14,7 +14,7 @@ public sealed class WorkbenchUserTaskArchiveTests
         {
             Settings = new Dictionary<string, string>(WorkbenchShell.Development.Settings)
             {
-                ["CShells:Shells:default:Features:WorkflowsRuntimeKernelHosting:ActorUserTaskWaits"] = "false"
+                ["CShells:Shells:default:Features:UserTasksRuntime"] = "false"
             }
         });
         using (var anonymous = await host.Client.GetAsync("/runtime/user-task-forms/definitions"))
@@ -71,7 +71,7 @@ public sealed class WorkbenchUserTaskArchiveTests
         {
             Settings = new Dictionary<string, string>(WorkbenchShell.Development.Settings)
             {
-                ["CShells:Shells:default:Features:WorkflowsRuntimeKernelHosting:ActorUserTaskWaits"] = "false",
+                ["CShells:Shells:default:Features:UserTasksRuntime"] = "false",
                 ["CShells:Shells:default:Features:WorkflowsRuntimeKernelUserTasksApi"] = "false"
             }
         });

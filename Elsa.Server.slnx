@@ -1068,4 +1068,7 @@
   <Folder Name="/extensions/Dashboard/tests/Workflows/">
     <Project Path="extensions/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj" />
   </Folder>
+  <Folder Name="/extensions/UserTasks/src/">
+    <Project Path="extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
+  </Folder>
 </Solution>

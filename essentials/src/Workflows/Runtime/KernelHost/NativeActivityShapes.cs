@@ -138,11 +138,7 @@ internal sealed class NativeActivityShape
         respond.Results["Body"] = new("body");
         respond.Results["ContentType"] = new("contentType");
 
-        var userTask = Add(typeof(Native.CreateUserTask));
-        userTask.Results["$result"] = new("");
-        userTask.Results["TaskId"] = new("taskId");
-        userTask.Results["Action"] = new("action");
-        userTask.Results["Data"] = new("data");
+
 
         Designer(typeof(Native.Timer)).Results["Result"] = new("interval");
         Designer(typeof(Native.Cron)).Results["Result"] = new("expression");

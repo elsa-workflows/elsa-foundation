@@ -24,17 +24,23 @@ reassignment journey is available on the host documented in the
 ### Upgrading an Actor store
 
 Actor hosts use the same shipped store format on SQLite and PostgreSQL. Essentials,
-source Workbench and its PostgreSQL Compose shell enable `ActorUserTaskWaits`, which requires the
-durable task journal and User Tasks API. Use the same task-capable configuration for every
-owner of a task-bearing store. Owners without task support leave newer Native checkpoints
-for a matching owner.
+source Workbench and its PostgreSQL Compose shell enable `UserTasksRuntime` with the
+durable task journal and User Tasks API. The module uses the same durable wait and receipt
+contract as other registered waiting activities. Use the same module configuration for every
+owner of a task-bearing store. Read-only task archives and reusable forms can be served without
+enabling task execution.
+
+An open task from the earlier kernel-owned wait protocol is kept in the archive and cannot be
+acted on through the module. Finish those active task workflows on the earlier host before
+cutover. The cutover does not move their waiting checkpoints to the new module. Task-free
+checkpoints and the task and form journal remain on the existing store format.
 
 To keep workflows in an existing Actor store, stop its owners and let their leases expire.
 For the next startup, set
 `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__UpgradeActorStoreFormat=true`.
 Use the selected kernel hosting feature name for that shell. Remove the setting once the host
 is ready. The upgrade checks the installed roles, publisher scope and store definitions before
-advancing the protocol. Existing workflow checkpoints and reusable forms are retained.
+advancing the storage protocol. Reusable forms are retained.
 
 For the SQLite store shipped in Essentials `4.0.0-preview.3078`, the upgrade also rebuilds four
 Actor tables in a single transaction and retains their referenced rows. Keep a complete stopped

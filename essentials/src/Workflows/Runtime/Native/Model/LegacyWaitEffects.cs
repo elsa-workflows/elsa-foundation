@@ -8,9 +8,6 @@ internal sealed partial class Burst
     {
         switch (trigger)
         {
-            case UserTaskWaitTrigger task:
-                RegisterUserTask(frame, id, task.Request);
-                break;
             case EventTrigger e:
             {
                 // A correlated wait also hears an uncorrelated publish, on the name's own key (spec 1259).
