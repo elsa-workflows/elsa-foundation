@@ -802,6 +802,9 @@ Decided (13 Nov):
 - **D. Ship with the exact-name hint**; #4178 stays open.
 - **E. A per-run override turns `MemberReads` on** for the e2e and acceptance hosts; the Workbench default in
   `Essentials/apps/Elsa.Workbench/shells.json:200` stays off.
+  *Superseded 2026-12-15 (Sipke): `MemberReads` is on by default for 4.0. Nothing is released, so no older runtime has
+  to be protected by default; a host that does share a store with one sets it to `false`. The e2e and acceptance hosts
+  now run the shipped default. D (#4178) still needs its decision before 4.0 ships.*
 
 As delivered in S0, the off-state refusal is a finding with no source, the form every refused focused source
 already takes (the stored member read is refused the same way). A member path on a focused source that has no

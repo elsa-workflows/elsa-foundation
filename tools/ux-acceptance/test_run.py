@@ -22,8 +22,8 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
     parameters = [{'kind': 'ActivityResult', 'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False},
                   {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None},
                   {'kind': 'Variable', 'declaringScopeNodeId': 'workflow', 'variableKey': 'escaped-payload'}]
-    whole_only = composition == 'default-off'
-    # Default-off inserts whole values only; the journey types the member access by hand after each insertion.
+    whole_only = composition == 'member-reads-off'
+    # Member-reads-off inserts whole values only; the journey types the member access by hand after each insertion.
     sources = ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
                'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload'] if whole_only else \
         ['args.data["customerId"]', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
@@ -44,7 +44,7 @@ def expression_fixture(syntax='JavaScript', composition='normal'):
                    'query': {'expressionType': syntax, 'parameterSource': parameters[index], 'memberPath': path},
                    'snapshot': {'rootActivity': {'structure': {'payload': {'activities': [{'nodeId': 'consumer', 'inputs': [{'referenceKey': 'text', 'value': before}]}]}}}}}
         response = {'state': 'supported', 'documentRevision': request['documentRevision'], 'snapshotHash': 'a' * 64,
-                    'analysis': {'memberReadsEnabled': composition != 'default-off', 'expressionParametersEnabled': True, 'expressionType': syntax,
+                    'analysis': {'memberReadsEnabled': composition != 'member-reads-off', 'expressionParametersEnabled': True, 'expressionType': syntax,
                                  'sources': [{'parameterSource': parameters[index], 'parameterPath': path}]}}
         admission = {'request': request, 'response': response}; contexts.append(admission)
         insertions.append({'definitionId': 'owned', 'alias': alias, 'path': path, 'parameter': parameters[index], 'before': before, 'after': after, 'admission': admission})
@@ -451,12 +451,12 @@ class VerdictTests(unittest.TestCase):
         report = copy.deepcopy(self.report)
         report['suites'][0]['specs'] = [row for row in report['suites'][0]['specs'] if row['title'] == title]
         file = self.root / (title.replace(' ', '-') + '.json'); proof = json.loads(file.read_text())
-        proof['composition'] = 'default-off'; file.write_text(json.dumps(proof))
-        with self.assertRaisesRegex(ValueError, 'capability'): acceptance.verdict(report, self.root, [title], 'default-off')
+        proof['composition'] = 'member-reads-off'; file.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError, 'capability'): acceptance.verdict(report, self.root, [title], 'member-reads-off')
         proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False; file.write_text(json.dumps(proof))
-        self.assertEqual(len(acceptance.JOURNEY_PROJECTS[title]), acceptance.verdict(report, self.root, [title], 'default-off'))
+        self.assertEqual(len(acceptance.JOURNEY_PROJECTS[title]), acceptance.verdict(report, self.root, [title], 'member-reads-off'))
         proof['contexts'][0]['response']['analysis']['sources'] = []; file.write_text(json.dumps(proof))
-        with self.assertRaisesRegex(ValueError, 'typed source'): acceptance.verdict(report, self.root, [title], 'default-off')
+        with self.assertRaisesRegex(ValueError, 'typed source'): acceptance.verdict(report, self.root, [title], 'member-reads-off')
 
 
     def test_stale_development_overlays_never_reach_owned_content_root(self):
@@ -970,31 +970,31 @@ class ActivityDataCompositionTests(unittest.TestCase):
         self.assertEqual(acceptance.NORMAL_JOURNEYS, acceptance.selected_journeys())
         with self.assertRaisesRegex(ValueError, 'pinned classic Workbench checkout'):
             acceptance.selected_journeys(['recorded activity playback transport'])
-        for mode in ('minimal', 'default-off'):
+        for mode in ('minimal', 'member-reads-off'):
             with self.assertRaises(ValueError): acceptance.selected_journeys(None, mode)
         for choices in ([], ['unknown'], ['choose nested activity data'] * 2):
             with self.assertRaises(ValueError): acceptance.selected_journeys(choices)
         minimal = acceptance.DATA_JOURNEYS - acceptance.EXPRESSION_JOURNEYS
         self.assertEqual(minimal, acceptance.selected_journeys(sorted(minimal), 'minimal'))
-        with self.assertRaises(ValueError): acceptance.selected_journeys(['choose nested activity data'], 'default-off')
+        with self.assertRaises(ValueError): acceptance.selected_journeys(['choose nested activity data'], 'member-reads-off')
         with self.assertRaises(ValueError): acceptance.selected_journeys(['agent authoring and navigation'], 'minimal')
 
-    def test_private_modes_remove_exact_optional_modules_and_preserve_off_default(self):
+    def test_private_modes_remove_exact_optional_modules_and_preserve_on_default(self):
         backend_keys = {'HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions', 'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'}
         studio_keys = {'JavaScriptExpressionEditorStudio', 'LiquidExpressionEditorStudio'}
         original_backend = {'CShells': {'Shells': {'default': {'Features': {key: {} for key in backend_keys | {'Keep'}}}}}}
         original_studio = {'CShells': {'Shells': {'Default': {'Features': {key: {} for key in studio_keys | {'Keep'}}}}}}
-        for mode in ('normal', 'minimal', 'default-off'):
+        for mode in ('normal', 'minimal', 'member-reads-off'):
             backend, studio = copy.deepcopy(original_backend), copy.deepcopy(original_studio)
             acceptance.configure_activity_data(backend, studio, mode, {'choose data for activity outputs'})
             b = backend['CShells']['Shells']['default']['Features']; f = studio['CShells']['Shells']['Default']['Features']
             self.assertEqual({}, b.pop('ActivityDataSelectionProofTypes'))
-            if mode == 'default-off':
-                self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
+            if mode == 'member-reads-off':
+                self.assertEqual({'MemberReads': False}, b.pop('WorkflowDesignValidations'))
+            if mode == 'minimal':
+                self.assertEqual({'Keep'}, set(b)); self.assertEqual({'Keep'}, set(f))
             else:
-                self.assertIs(True, b['WorkflowDesignValidations']['MemberReads'])
-                self.assertEqual(({'Keep', 'WorkflowDesignValidations'} if mode == 'minimal' else backend_keys | {'Keep', 'WorkflowDesignValidations'}), set(b))
-                self.assertEqual(({'Keep'} if mode == 'minimal' else studio_keys | {'Keep'}), set(f))
+                self.assertEqual(original_backend, backend); self.assertEqual(original_studio, studio)
 
 
     def test_proof_activities_are_registered_only_for_journeys_that_use_the_fixture(self):
@@ -1128,27 +1128,27 @@ class SourcePairTests(unittest.TestCase):
 
 class ExpressionProofTests(unittest.TestCase):
     def test_real_insertion_contract_has_both_languages_and_explicit_default_off(self):
-        for syntax, composition in [('JavaScript', 'normal'), ('Liquid', 'normal'), ('JavaScript', 'default-off')]:
+        for syntax, composition in [('JavaScript', 'normal'), ('Liquid', 'normal'), ('JavaScript', 'member-reads-off')]:
             native, proof = expression_fixture(syntax, composition)
             acceptance.validate_expression_data(native, proof, f'insert {syntax} activity data', composition)
 
     def test_default_off_expression_proof_rejects_member_navigation_and_normal_keeps_members(self):
-        # Owner decision (17 Nov): default-off expression insertion is whole-value only.
+        # Owner decision (17 Nov): member-reads-off expression insertion is whole-value only.
         member_native, member_proof = expression_fixture(composition='normal')
         for context in member_proof['contexts']: context['response']['analysis']['memberReadsEnabled'] = False
-        member_native['composition'] = member_proof['composition'] = 'default-off'
+        member_native['composition'] = member_proof['composition'] = 'member-reads-off'
         with self.assertRaisesRegex(ValueError, 'navigated a member'):
-            acceptance.validate_expression_data(member_native, member_proof, 'insert JavaScript activity data', 'default-off')
+            acceptance.validate_expression_data(member_native, member_proof, 'insert JavaScript activity data', 'member-reads-off')
         for change in ['listing-offer', 'browse-request']:
             with self.subTest(change=change):
-                native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
+                native, proof = copy.deepcopy(expression_fixture(composition='member-reads-off'))
                 extra = copy.deepcopy(proof['contexts'][0])
                 if change == 'listing-offer': extra['response']['analysis']['sources'][0]['parameterPath'] = ['customerId']
                 if change == 'browse-request': extra['request']['query']['memberPath'] = ['customerId']
                 proof['contexts'].append(extra)
                 with self.assertRaisesRegex(ValueError, 'navigated a member'):
-                    acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'default-off')
-        whole_native, whole_proof = expression_fixture(composition='default-off')
+                    acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'member-reads-off')
+        whole_native, whole_proof = expression_fixture(composition='member-reads-off')
         for context in whole_proof['contexts']: context['response']['analysis']['memberReadsEnabled'] = True
         whole_native['composition'] = whole_proof['composition'] = 'normal'
         with self.assertRaises(ValueError):
@@ -1158,7 +1158,7 @@ class ExpressionProofTests(unittest.TestCase):
         for change in ['canonical-identity', 'literal-path', 'requested-path', 'snapshot', 'before', 'stored-parameter', 'source', 'capability',
                        'raw-options', 'metadata-loss', 'runtime', 'recorded-response', 'wrong-context', 'definition-mix', 'member-default', 'retired-profile']:
             with self.subTest(change=change):
-                native, proof = copy.deepcopy(expression_fixture(composition='default-off'))
+                native, proof = copy.deepcopy(expression_fixture(composition='member-reads-off'))
                 item = proof['insertions'][2]; admission = item['admission']
                 if change == 'canonical-identity': admission['response']['analysis']['sources'][0]['parameterSource']['variableKey'] = 'other'
                 if change == 'literal-path': admission['response']['analysis']['sources'][0]['parameterPath'] = ['a', 'b', '']
@@ -1176,7 +1176,7 @@ class ExpressionProofTests(unittest.TestCase):
                 if change == 'wrong-context': admission['request']['nodeId'] = 'other'
                 if change == 'definition-mix': item['definitionId'] = 'other'
                 if change == 'member-default': admission['response']['analysis']['memberReadsEnabled'] = True
-                with self.assertRaises(ValueError): acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'default-off')
+                with self.assertRaises(ValueError): acceptance.validate_expression_data(native, proof, 'insert JavaScript activity data', 'member-reads-off')
 
     def test_missing_module_preserves_full_argument_unknown_fields_and_conversion(self):
         native = {'sourceSha': 'b' * 40, 'runtime': []}
@@ -1209,8 +1209,8 @@ class ExpressionProofTests(unittest.TestCase):
         self.assertEqual(acceptance.JOURNEYS - acceptance.CLASSIC_JOURNEYS - {'preserve expression data without optional modules'}, acceptance.selected_journeys())
         self.assertTrue(acceptance.EXPRESSION_JOURNEYS <= acceptance.selected_journeys())
         expected = {'choose data for activity outputs', 'insert JavaScript activity data'}
-        self.assertEqual(expected, acceptance.selected_journeys(expected, 'default-off'))
-        for mode, selected in [('default-off', {'insert JavaScript activity data'}), ('default-off', {'choose data for activity outputs', 'insert Liquid activity data'}),
+        self.assertEqual(expected, acceptance.selected_journeys(expected, 'member-reads-off'))
+        for mode, selected in [('member-reads-off', {'insert JavaScript activity data'}), ('member-reads-off', {'choose data for activity outputs', 'insert Liquid activity data'}),
                                ('minimal', {'insert JavaScript activity data'}), ('minimal', acceptance.MINIMAL_ONLY_JOURNEYS), ('normal', acceptance.MINIMAL_ONLY_JOURNEYS)]:
             with self.subTest(mode=mode, selected=selected):
                 with self.assertRaises(ValueError): acceptance.selected_journeys(selected, mode)

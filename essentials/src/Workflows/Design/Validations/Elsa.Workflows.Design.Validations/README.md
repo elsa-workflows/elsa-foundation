@@ -49,7 +49,7 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   recurse through activity-owned structure (required-input, variable-expression
   resolver) stop descending past this depth. Iterative DFS internally, so the .NET call stack
   is never the actual risk — the bound guards against cyclic / malformed Draft data.
-- `MemberReads` — default `false`. Whether a binding may read one member of an activity result
+- `MemberReads` — default `true`. Whether a binding may read one member of an activity result
   (`ActivityResultMember`), a variable (`VariableMember`), a workflow request member (`WorkflowRequestMember`)
   or a declared input (`InputMember`, which publication lowers to the request member read of that input). While
   it is off the shared analyzer neither offers nor admits any of them (`ActivityData/UnsupportedMemberBinding`,
@@ -69,8 +69,8 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
 
   **Upgrade rule.** An executable with a member read cannot be read by a runtime built before member reads
   existed: it reports the payload as corrupt, and without distributed placement the work item is poisoned and
-  the run blocked. Where several runtimes share one store, upgrade every one of them, then turn `MemberReads`
-  on. With distributed placement an older member does not claim such an execution; it waits for one that can
+  the run blocked. Where several runtimes share one store, set `MemberReads` to `false` until every one of them
+  is upgraded. With distributed placement an older member does not claim such an execution; it waits for one that can
   run it.
 
 ## Contributor interfaces registered
