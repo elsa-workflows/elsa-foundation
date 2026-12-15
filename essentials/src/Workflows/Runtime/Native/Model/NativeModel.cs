@@ -84,6 +84,9 @@ public class NativeExecutionOptions
     public NativeFlaw Flaws { get; init; }
     public int MaxActivitiesPerTurn { get; init; } = 1000;
 
+    /// <summary>The outstanding job limit enforced by the hosting foundation for each run.</summary>
+    internal int MaxOutstandingJobs { get; init; } = int.MaxValue;
+
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
@@ -488,7 +491,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 End(Contract.ActorStatus.Faulted, BurstLimitFaultCode, Values.From(limit));
                 return;
             }
-            var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w));
+            // A settled job's resume is runnable even while its wait holds the slot.
+            var canStartBackground = options.MaxOutstandingJobs == int.MaxValue ||
+                _s.Waits.Values.Count(wait => wait.Job is not null || wait.Kind is "job" or RegisteredWork.Kind) < options.MaxOutstandingJobs;
+            var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w) &&
+                (canStartBackground || w.Resume || !_wf.Nodes[w.Node!].Background));
             if (work is null) break;
             if (!work.Resume && Durable && _wf.Nodes[work.Node!].External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
             {

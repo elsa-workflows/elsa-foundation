@@ -149,6 +149,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             Expressions = expressions,
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
+            MaxOutstandingJobs = 1, // The built-in SQLite and PostgreSQL root job protocols keep one outstanding job.
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
             AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
             StampPreparedHttpWaits = storage.TakesPreparedHttpWaits,
