@@ -252,6 +252,12 @@ internal static class SqliteChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
+            var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
+            var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
+            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions,
+                shipped ? null : StoreFormat.SqliteRootChildrenQualification), postgres: false, fenceInBatch: fenceInBatch);
+            await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, guardChild.Id,
+                guardParent.Id, Check, token);
             await successor.StopAsync(token);
             await CheckRegistryGuardAsync(guardParent, guardRunning, guardEnded);
 
