@@ -116,7 +116,7 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
             .Replace("/*park-fault*/", projection.ParkFaultColumn, StringComparison.Ordinal)
             .Replace("/*park-revision*/", projection.ParkRevisionColumn, StringComparison.Ordinal)
             .Replace("/*park-resolution*/", projection.ParkResolutionColumn, StringComparison.Ordinal)
-            .Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection : "NULL::text", StringComparison.Ordinal)
+            .Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection(postgres: true) : "NULL::text", StringComparison.Ordinal)
             .Replace("/*filter*/", projection.SchemaBound ? "" : "kernel_actor_list_filter", StringComparison.Ordinal)
             .Replace("/*filter-cast*/", projection.SchemaBound ? "::jsonb" : "", StringComparison.Ordinal);
         return FormattableStringFactory.Create(StoreDefinitionsRevision.AddPostgresStampSql(sql), [.. args, triggers, projection.SchemaBound, triggers.Length]);
