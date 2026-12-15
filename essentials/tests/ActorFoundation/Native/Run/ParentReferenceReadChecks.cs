@@ -29,9 +29,16 @@ internal static class ParentReferenceReadChecks
         await VerifyEquivalenceAsync(postgres, db, check, token);
         plans.Clear();
         var point = await probe.ReadRootActorAsync(tenant, child, token);
-        var page = await probe.ReadRootActorListAsync(tenant, "", null, null, [], null, null, 1000, token);
-        check(point?.Item.ParentReference == parent &&
-            page.Items.Any(item => item.Reference == child && item.ParentReference == parent),
+        // The tenant can list more actors than one page holds, so page on until the child is found.
+        EfStore.RootListItem? listed = null;
+        for (var after = ""; listed is null;)
+        {
+            var page = await probe.ReadRootActorListAsync(tenant, after, null, null, [], null, null, 1000, token);
+            listed = page.Items.FirstOrDefault(item => item.Reference == child);
+            if (page.Items.Count == 0) break;
+            after = page.Items[^1].Reference;
+        }
+        check(point?.Item.ParentReference == parent && listed?.ParentReference == parent,
             "the point and list reads project the child's exact parent reference");
         check(plans.Plans.Count >= 2 && plans.Plans.All(plan => SeeksInstancesByKey(postgres, plan)),
             $"the point and list reads seek Instances by primary key ({string.Join(" || ", plans.Plans.Select(plan => string.Join(" | ", plan)))})");
