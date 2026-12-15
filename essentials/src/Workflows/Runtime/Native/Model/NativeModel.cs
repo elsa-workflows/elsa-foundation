@@ -1605,10 +1605,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         InstanceBinding { Field: InstanceField.CorrelationId } => _s.CorrelationId is { } correlation ? JsonValue.Create(correlation) : null,
         HostExpressionBinding h => EvaluateHost(h, scope),
         ResultBinding r => Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path)?.DeepClone(),
+        SegmentedResultBinding r => ReadResultSegments(_s.Results.GetValueOrDefault(r.Node), r.Segments)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
         ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
     };
+
+    private static JsonNode? ReadResultSegments(JsonNode? value, IReadOnlyList<string> segments)
+    {
+        foreach (var segment in segments)
+        {
+            if (value is not JsonObject parent || !parent.TryGetPropertyValue(segment, out value)) return null;
+        }
+        return value;
+    }
 
     // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
     private JsonNode? Converted(ConvertedBinding binding, IScope scope)

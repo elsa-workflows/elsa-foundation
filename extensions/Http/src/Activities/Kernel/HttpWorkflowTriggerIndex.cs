@@ -1,0 +1,225 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
+using ActivityContracts::Elsa.Activities;
+using Elsa.Activities.Http.Activities;
+using Elsa.Http.Core;
+using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
+
+namespace Elsa.Activities.Http.Kernel;
+
+internal sealed record HttpWorkflowRoute(
+    ServedTrigger Trigger, string Method, HttpRouteTemplate Template, bool StartsRun, HttpEndpointStimulusOptions Options);
+
+internal sealed record HttpWorkflowMatch(HttpWorkflowRoute Route, IReadOnlyDictionary<string, string> Values);
+
+/// <summary>Validates authored HTTP claims and keeps the router's ordered view of served slots.</summary>
+internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabilities) : ITriggerIndex
+{
+    private readonly object _gate = new();
+    private Snapshot _snapshot = new(-1, []);
+    private sealed record Snapshot(long Generation, IReadOnlyList<HttpWorkflowRoute> Routes);
+
+    public string KeyPrefix => HttpWorkflowKeys.Namespace;
+    public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        HttpEndpoint.ActivityType
+    };
+
+    public TriggerCheck Check(IReadOnlyList<ServedTrigger> candidates, IReadOnlyList<ServedTrigger> served)
+    {
+        var starts = new Dictionary<string, TriggerStart>(StringComparer.Ordinal);
+        try
+        {
+            var routes = served.Select(Describe).ToList();
+            foreach (var trigger in candidates)
+            {
+                var route = Describe(trigger);
+                var conflicting = routes.FirstOrDefault(other => Conflicts(other, route));
+                if (conflicting is not null)
+                    return Refused(trigger, "http.route.conflict",
+                        $"HTTP route {route.Method} /{route.Template.Text} conflicts with endpoint '{conflicting.Trigger.ActivityId}' of definition '{conflicting.Trigger.Definition}'.");
+                routes.Add(route);
+                if (route.StartsRun)
+                    starts.Add(trigger.ActivityId, new(HttpWorkflowKeys.Literal(route.Method, route.Template.Text), TriggerReach.Request));
+            }
+        }
+        catch (InvalidRoute invalid)
+        {
+            return Refused(invalid.Trigger, invalid.Code, invalid.Message);
+        }
+        return new(starts, []);
+
+        TriggerCheck Refused(ServedTrigger trigger, string code, string message) =>
+            new(starts, [new(code, $"Definition '{trigger.Definition}', endpoint '{trigger.ActivityId}': {message}")]);
+    }
+
+    public ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (_snapshot.Generation >= generation) return ValueTask.CompletedTask;
+            var routes = triggers.Select(Describe).OrderBy(route => route.Template,
+                Comparer<HttpRouteTemplate>.Create(HttpRouteTemplate.Compare)).ToArray();
+            if (routes.Any(route => route.StartsRun && (route.Trigger.ServedStart is null ||
+                route.Trigger.Start is not { Reach: TriggerReach.Request } start ||
+                start.Key != HttpWorkflowKeys.Literal(route.Method, route.Template.Text))))
+                throw new InvalidOperationException("The HTTP route snapshot lacks a request start's exact served binding.");
+            Volatile.Write(ref _snapshot, new Snapshot(generation, routes));
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    internal HttpWorkflowMatch? Match(string method, string path)
+    {
+        var segments = path.Trim().Trim('/') is { Length: > 0 } trimmed
+            ? trimmed.Split('/').Select(Uri.UnescapeDataString).ToArray()
+            : [];
+        var verb = method.ToUpperInvariant();
+        foreach (var route in Volatile.Read(ref _snapshot).Routes)
+            if (route.Method == verb && TryMatch(route.Template, segments, out var values))
+                return new(route, values);
+        return null;
+    }
+
+    internal bool StillServesWait(HttpWorkflowRoute matched) => Volatile.Read(ref _snapshot).Routes.Any(current =>
+        !current.StartsRun && current.Method == matched.Method && current.Template.Text == matched.Template.Text &&
+        current.Trigger.Workflow == matched.Trigger.Workflow && current.Trigger.ActivityId == matched.Trigger.ActivityId &&
+        SameOptions(current.Options, matched.Options));
+
+    private HttpWorkflowRoute Describe(ServedTrigger trigger)
+    {
+        var start = trigger.StartsRun && Read<bool?>(trigger, nameof(HttpEndpoint.CanStartWorkflow)) == true;
+        if (!start && !capabilities.ServedRequestWaits)
+            throw new InvalidRoute(trigger, "http.route.wait-unavailable",
+                "An HTTP Endpoint that waits for a request doesn't run on this host yet: only one that starts the workflow does. Turn on its start-a-workflow option and put it where the workflow begins, or wait for an event instead.");
+        var path = Read<string>(trigger, nameof(HttpEndpoint.Path));
+        if (path is null)
+            throw new InvalidRoute(trigger, "http.route.missing-path", "An HTTP Endpoint requires a literal Path. Its value is missing.");
+        HttpRouteTemplate template;
+        try { template = HttpRouteTemplate.Parse(path); }
+        catch (HttpRouteTemplateException refused) { throw new InvalidRoute(trigger, "http.route.invalid", refused.Message); }
+
+        var methods = Read<string[]>(trigger, nameof(HttpEndpoint.SupportedMethods));
+        var method = methods is { Length: 1 } && !string.IsNullOrWhiteSpace(methods[0]) ? methods[0].ToUpperInvariant() : "GET";
+        if (methods is { Length: not 1 })
+            throw new InvalidRoute(trigger, "http.route.invalid-method", "Select one literal HTTP method.");
+
+        if (!start && !template.FullyBound)
+            throw new InvalidRoute(trigger, "http.route.invalid-wait", "A waiting endpoint's route must be fully bound.");
+        if (!start && template.Segments.Any(segment => segment.Kind == HttpRouteSegmentKind.Parameter) &&
+            !trigger.BoundInputs.Contains(nameof(HttpEndpoint.RouteValues)))
+            throw new InvalidRoute(trigger, "http.route.missing-route-values", "A waiting route with parameters requires Route values.");
+
+        var mode = ReadResponseMode(trigger);
+        if (!start && mode == ResponseMode.Async)
+            throw new InvalidRoute(trigger, "http.route.invalid-response-mode",
+                "Accept and run in background answers a request that starts a workflow. For a waiting endpoint, select the synchronous response mode.");
+
+        var size = Read<long?>(trigger, nameof(HttpEndpoint.RequestSizeLimit));
+        var fileSize = Read<long?>(trigger, nameof(HttpEndpoint.FileSizeLimit));
+        if (size < 0 || fileSize < 0)
+            throw new InvalidRoute(trigger, "http.route.invalid-size", "HTTP size limits must be zero or more.");
+        var timeout = Read<TimeSpan?>(trigger, nameof(HttpEndpoint.RequestTimeout));
+        if (Read<bool?>(trigger, nameof(HttpEndpoint.Authorize)) == true || Read<string>(trigger, nameof(HttpEndpoint.Policy)) is not null)
+            throw new InvalidRoute(trigger, "http.route.authorization-unavailable",
+                "This workflow HTTP edge does not authorize routes. Turn off Authorize and clear Policy.");
+        var options = new HttpEndpointStimulusOptions(false, null, timeout > TimeSpan.Zero ? timeout : null, size, mode,
+            HttpEndpointUploadLimits.From(fileSize, Read<string[]>(trigger, nameof(HttpEndpoint.AllowedFileExtensions)),
+                Read<string[]>(trigger, nameof(HttpEndpoint.BlockedFileExtensions)), Read<string[]>(trigger, nameof(HttpEndpoint.AllowedMimeTypes))));
+        return new(trigger, method, template, start, options);
+    }
+
+    private static ResponseMode ReadResponseMode(ServedTrigger trigger)
+    {
+        const string input = nameof(HttpEndpoint.ResponseMode);
+        if (!trigger.LiteralInputs.TryGetValue(input, out var value))
+            return Read<ResponseMode?>(trigger, input) ?? ResponseMode.Sync;
+        if (value.ValueKind == JsonValueKind.Null) return ResponseMode.Sync;
+        if (value.ValueKind == JsonValueKind.String &&
+            Enum.TryParse<ResponseMode>(value.GetString(), ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+            return parsed;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && Enum.IsDefined((ResponseMode)number))
+            return (ResponseMode)number;
+        throw new InvalidRoute(trigger, "http.route.invalid-response-mode", "Select a literal Sync or Async response mode.");
+    }
+
+    private static T? Read<T>(ServedTrigger trigger, string name)
+    {
+        if (!trigger.LiteralInputs.TryGetValue(name, out var input))
+        {
+            if (trigger.BoundInputs.Contains(name))
+                throw new InvalidRoute(trigger, "http.route.computed-input", $"{name} must be a literal; its value is computed.");
+            return default;
+        }
+        if (input.ValueKind == JsonValueKind.Null && name == nameof(HttpEndpoint.Path))
+            throw new InvalidRoute(trigger, "http.route.null-path", "An HTTP Endpoint requires a literal Path. Its value is null.");
+        try { return input.Deserialize<T>(Elsa.Serialization.Core.JsonBaseline.Options); }
+        catch (JsonException)
+        {
+            throw new InvalidRoute(trigger, "http.route.invalid-input", $"{name} is not a valid literal HTTP route setting.");
+        }
+    }
+
+    private static bool Conflicts(HttpWorkflowRoute first, HttpWorkflowRoute second)
+    {
+        if (first.Method != second.Method) return false;
+        var a = first.Template;
+        var b = second.Template;
+        if (first.StartsRun || second.StartsRun) return a.Shape == b.Shape;
+        return a.Segments.Count == b.Segments.Count &&
+            a.Segments.Zip(b.Segments).All(pair => pair.First.Kind != HttpRouteSegmentKind.Literal ||
+                pair.Second.Kind != HttpRouteSegmentKind.Literal || pair.First.Text == pair.Second.Text) &&
+            (a.Text != b.Text || !SameOptions(first.Options, second.Options));
+    }
+
+    private static bool SameOptions(HttpEndpointStimulusOptions first, HttpEndpointStimulusOptions second) =>
+        first with { Upload = null } == second with { Upload = null } &&
+        first.UploadLimits.FileSizeLimit == second.UploadLimits.FileSizeLimit &&
+        Same(first.UploadLimits.AllowedFileExtensions, second.UploadLimits.AllowedFileExtensions) &&
+        Same(first.UploadLimits.BlockedFileExtensions, second.UploadLimits.BlockedFileExtensions) &&
+        Same(first.UploadLimits.AllowedMimeTypes, second.UploadLimits.AllowedMimeTypes);
+
+    private static bool Same(IReadOnlyList<string> first, IReadOnlyList<string> second) =>
+        first.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(second);
+
+    private static bool TryMatch(HttpRouteTemplate template, string[] segments, out IReadOnlyDictionary<string, string> values)
+    {
+        var matched = new Dictionary<string, string>(StringComparer.Ordinal);
+        values = matched;
+        var i = 0;
+        foreach (var segment in template.Segments)
+        {
+            switch (segment.Kind)
+            {
+                case HttpRouteSegmentKind.Literal when i < segments.Length && string.Equals(segments[i], segment.Text, StringComparison.OrdinalIgnoreCase):
+                    i++;
+                    break;
+                case HttpRouteSegmentKind.Parameter when i < segments.Length && IsValue(segments[i]):
+                    matched[segment.Text] = segments[i++];
+                    break;
+                case HttpRouteSegmentKind.Optional when i >= segments.Length:
+                    break;
+                case HttpRouteSegmentKind.Optional when IsValue(segments[i]):
+                    matched[segment.Text] = segments[i++];
+                    break;
+                case HttpRouteSegmentKind.CatchAll:
+                    matched[segment.Text] = string.Join('/', segments[i..]);
+                    i = segments.Length;
+                    break;
+                default:
+                    return false;
+            }
+        }
+        return i == segments.Length;
+    }
+
+    private static bool IsValue(string segment) => segment.Length > 0 && segment is not ("." or "..");
+
+    private sealed class InvalidRoute(ServedTrigger trigger, string code, string message) : Exception(message)
+    {
+        internal ServedTrigger Trigger { get; } = trigger;
+        internal string Code { get; } = code;
+    }
+}

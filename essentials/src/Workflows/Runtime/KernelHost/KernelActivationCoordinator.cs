@@ -329,8 +329,9 @@ public sealed class KernelActivationCoordinator(
                 schedule.Definition == served.DefinitionId).ToArray();
             await RequireScheduleClaimsAsync(served, after, cancellationToken);
             // The slot's revision is known only once the switch commits.
-            var committed = WithPublishStarts(served with { Revision = revision }, publication);
-            if (serving.ProtectsHttpStarts && state.HttpStarts.Values.Any(start => start.Route.Workflow == served.Workflow.Id))
+            var committed = WithPublishStarts(state.Slots[plan.SlotId] with { Revision = revision }, publication);
+            if (serving.ProtectsHttpStarts && (committed.RequestStarts is { Count: > 0 } ||
+                state.HttpStarts.Values.Any(start => start.Route.Workflow == served.Workflow.Id)))
                 committed = committed with { HttpPublication = await ReadHttpPublicationAsync(committed, restoredSource, cancellationToken) };
             state = state with { Slots = new Dictionary<string, KernelServedSlot>(state.Slots, StringComparer.Ordinal) { [plan.SlotId] = committed } };
         }
@@ -371,7 +372,6 @@ public sealed class KernelActivationCoordinator(
 
     private KernelServedSlot WithHttpStartMode(KernelServedSlot slot, WorkflowExecutable executable)
     {
-        if (!NativeStartTriggers.StartEndpoints(slot.Workflow).Any()) return slot;
         var mode = SelectHttpPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode;
         // This edge uses durable ingress. Ephemeral HTTP requires a separate inline start path.
         return mode == PersistenceMode.Durable ? slot with { HttpStartMode = Modes.Durable } : slot;
@@ -716,9 +716,7 @@ public sealed class KernelActivationCoordinator(
                 served = WithPublishStarts(served, await events.ReadAsync(slot.SlotId, slot.Revision, cancellationToken));
             await RequireScheduleClaimsAsync(served, [.. serving.SchedulesOf(served.Workflow)], cancellationToken);
             var publication = await ReadHttpPublicationAsync(served, source, cancellationToken);
-            return serving.ProtectsHttpStarts && NativeStartTriggers.StartEndpoints(served.Workflow).Any()
-                ? served with { HttpPublication = publication }
-                : served;
+            return serving.ProtectsHttpStarts ? served with { HttpPublication = publication } : served;
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or InvalidDataException)
         {
@@ -1095,24 +1093,25 @@ public sealed class KernelActivationCoordinator(
             .Where(slot => !StringComparer.Ordinal.Equals(slot.SlotId, slotId)).ToArray());
 
     internal static (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
-        CheckTriggerIndexes(IEnumerable<Elsa.Activities.ITriggerIndex> indexes, Workflow workflow, IReadOnlyList<KernelServedSlot> servedSlots)
+        CheckTriggerIndexes(IEnumerable<Elsa.Activities.ITriggerIndex> indexes, Workflow workflow, IReadOnlyList<KernelServedSlot> servedSlots,
+            Elsa.Activities.TriggerReach reach = Elsa.Activities.TriggerReach.Publish)
     {
         var starts = new Dictionary<string, Elsa.Activities.TriggerStart>(StringComparer.Ordinal);
         foreach (var index in indexes)
         {
             var candidates = DescribeTriggers(workflow, index.ActivityTypes);
             if (candidates.Count == 0) continue;
-            var served = servedSlots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts)).ToArray();
+            var served = servedSlots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray();
             var check = index.Check(candidates, served);
             if (check.Refusals.FirstOrDefault() is { } refusal)
                 return (starts, refusal);
             var entryNodes = candidates.Where(candidate => candidate.StartsRun).Select(candidate => candidate.ActivityId)
                 .ToHashSet(StringComparer.Ordinal);
-            foreach (var (node, start) in check.Starts.Where(pair => pair.Value.Reach == Elsa.Activities.TriggerReach.Publish))
+            foreach (var (node, start) in check.Starts.Where(pair => pair.Value.Reach == reach))
                 if (!entryNodes.Contains(node) || string.IsNullOrWhiteSpace(index.KeyPrefix) ||
                     !start.Key.StartsWith(index.KeyPrefix + ":", StringComparison.Ordinal) ||
                     start.Key.Length <= index.KeyPrefix.Length + 1 || !starts.TryAdd(node, start))
-                    return (starts, new("trigger.index.invalid-start", $"Trigger index returned an invalid or duplicate publish start for '{node}'."));
+                    return (starts, new("trigger.index.invalid-start", $"Trigger index returned an invalid or duplicate start for '{node}'."));
         }
 
         return (starts, null);
@@ -1125,16 +1124,16 @@ public sealed class KernelActivationCoordinator(
         var slots = serving.Slots.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
         foreach (var index in TriggerIndexes)
         {
-            var triggers = slots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts)).ToArray();
+            var triggers = slots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray();
             await index.ApplyAsync(triggers, generation, cancellationToken);
         }
         _appliedTriggerGeneration = generation;
     }
 
-    private static IReadOnlyList<Elsa.Activities.ServedTrigger> DescribeTriggers(Workflow workflow, IReadOnlySet<string> activityTypes,
-        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? publishStarts = null)
+    internal static IReadOnlyList<Elsa.Activities.ServedTrigger> DescribeTriggers(Workflow workflow, IReadOnlySet<string> activityTypes,
+        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? publishStarts = null, KernelServedSlot? slot = null)
     {
-        var starts = HttpRoutes.StartsOf(workflow.Root, events: true).ToHashSet();
+        var starts = NativeStartTriggers.StartsOf(workflow.Root, events: true).ToHashSet();
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
@@ -1143,8 +1142,11 @@ public sealed class KernelActivationCoordinator(
             var literals = node.Inputs.Where(input => input.Value is LiteralBinding)
                 .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),
                     StringComparer.OrdinalIgnoreCase);
+            var requestStart = slot?.RequestStarts?.GetValueOrDefault(node.Id);
             triggers.Add(new(workflow.Definition, workflow.Id, node.Id, activityType, literals,
-                node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node), publishStarts?.GetValueOrDefault(node.Id)));
+                node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node),
+                requestStart ?? publishStarts?.GetValueOrDefault(node.Id),
+                slot is not null && requestStart is not null ? ServedRequestStart.Token(slot, node.Id, requestStart) : null));
         }
         return triggers;
     }

@@ -10,6 +10,23 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
+    internal static void UseRegisteredHttpActivities(IServiceCollection services)
+    {
+        var fixtureRegistry = services.Last(service => service.ServiceType == typeof(Elsa.Activities.IActivityRegistry));
+        services.Remove(fixtureRegistry);
+        services.AddSingleton<Elsa.Activities.IActivityRegistry>(provider =>
+        {
+            using var scope = provider.CreateScope();
+            var prototypes = (Elsa.Activities.IActivityRegistry)fixtureRegistry.ImplementationFactory!(provider);
+            var http = scope.ServiceProvider.GetServices<Elsa.Activities.IActivitySource>().OfType<LegacyActivitySource>()
+                .SelectMany(source => source.Activities())
+                .Where(activity => activity.Descriptor.Type is Types.HttpEndpoint or Types.WriteHttpResponse).ToArray();
+            if (http.Length != 2) throw new InvalidOperationException("The HTTP module must register both endpoint activities.");
+            return new KernelActivityRegistry(prototypes.All.Where(activity =>
+                activity.Descriptor.Type is not (Types.HttpEndpoint or Types.WriteHttpResponse)).Concat(http), [], provider);
+        });
+    }
+
     internal static Native.Workflow MapRegisteredHttp(WorkflowExecutable executable)
     {
         using var services = new ServiceCollection().BuildServiceProvider();

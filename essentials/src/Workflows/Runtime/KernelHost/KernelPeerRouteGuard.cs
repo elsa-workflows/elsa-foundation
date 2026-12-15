@@ -15,7 +15,6 @@ internal sealed class KernelPeerRouteGuard(
         CancellationToken cancellationToken)
     {
         var (replacement, _, _) = await ReadAsync(candidate, cancellationToken);
-        if (!replacement.Workflow.Nodes.Values.Any(node => node.Type == typeof(HttpEndpoint))) return;
 
         // The publishing node may not yet have seen another node's committed slot. Use the
         // transaction's view of each generation and the same route validator as ordinary serving.

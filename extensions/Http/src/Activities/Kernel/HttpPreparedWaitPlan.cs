@@ -3,54 +3,23 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.KernelHost;
-using Kernel.Foundation.Hosting;
-using Kernel.Graph.Exceptions;
-using Kernel.Native;
+using System.Text.Json.Serialization;
+using System.Security.Cryptography;
 
-namespace Elsa.Workflows.Runtime.KernelHosting;
+namespace Elsa.Activities.Http.Kernel;
 
-/// <summary>Reconstructs only the wait keys and request committed by the authorized standalone HTTP source.</summary>
-internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
+/// <summary>Reconstructs the detached wait cohort from an accepted standalone HTTP capture.</summary>
+internal sealed record HttpPreparedWaitPlan(string Method, string Path, string Template, IReadOnlyList<RuntimePreparedRequestWait> Deliveries)
 {
-    internal const string AuthorityConflict = "actor-http-wait-authority-conflict";
+    internal const int MaxKeys = 17;
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    internal bool CanAccept(RuntimeStandaloneIngressSource source) => Read(source) is { } plan && AllowsNew(plan);
-
-    internal async ValueTask DeliverAsync(IPreparedRootStartHandoff foundation, RuntimePostCommitOutboxItem item, CancellationToken token)
+    internal static HttpPreparedWaitPlan? Read(RuntimeStandaloneIngressSource source)
     {
-        if (item.SubscriptionDelivery is not { Recipients.Count: > 0 } || !PreparedStandaloneHttp.HasVerifiedEmptyWaits(item) ||
-            item.StandaloneIngress is not { } source || Read(source) is not { } plan)
-            throw new NotSupportedException("The accepted standalone HTTP source has no qualified detached wait plan.");
-        var operation = RuntimeDeliveryFingerprint.Compute("elsa.runtime.foundation-http-wait-source.v1", source.OutboxItemId);
-        // Runtime accepted this detached plan. A later authored publication cannot revoke it. The provider
-        // independently checks every matched wait against the captured provenance before committing the cohort.
-        try
-        {
-            _ = await foundation.DeliverWaitsAsync(operation, source.Fingerprint, plan.Deliveries, allowNew: true, token);
-        }
-        catch (PreparedWaitAuthorityConflictException error)
-        {
-            throw new RuntimePostCommitDeliveryException(PostCommitFailureKind.Permanent, AuthorityConflict,
-                "The accepted HTTP source is blocked by an incompatible Actor workflow wait.", error);
-        }
-    }
-
-    private bool AllowsNew(WaitPlan plan) => serving.MatchHttp(plan.Method, plan.Path) switch
-    {
-        null => true,
-        { Route.Route: { Start: false } route } => route.Template.Segments.All(segment => segment.Kind == HttpRouteSegmentKind.Literal) ||
-            route.Template.Text == plan.Template,
-        _ => false
-    };
-
-    private static WaitPlan? Read(RuntimeStandaloneIngressSource source)
-    {
-        if (!PreparedStandaloneHttp.IsHttp(source) || !source.CanonicalPayload.TryGetProperty("waitCandidate", out var saved) ||
+        if (!source.CanonicalPayload.TryGetProperty("waitCandidate", out var saved) ||
             saved.ValueKind != JsonValueKind.Object ||
             !source.CanonicalPayload.TryGetProperty("submittedIntent", out var intent)) return null;
         try
@@ -71,31 +40,32 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
             var names = HttpFields.RouteValues(request.RouteData);
             if (!template.FullyBound || !SameConcretePath(template, path, names)) return null;
 
-            var model = new HttpRequest(request.Method, publicPath, body)
+            var model = new CapturedWaitPayload(request.Method, publicPath, body)
             {
                 Headers = HttpFields.RequestHeaders(Flatten(request.Headers)),
-                Query = HttpFields.Query(KernelHttpRequestFields.QueryPairs(rawQuery)),
+                Query = HttpFields.Query(HttpRequestFields.QueryPairs(rawQuery)),
                 // The designer's request path and body text (spec 1257), as the captured request holds them.
                 EndpointPath = request.Path.Trim('/'),
                 BodyText = parsed ? request.Body : null
             };
             if (ResolvedPaths(path) is not { } variants) return null;
-            var literal = HttpRouteMatcher.Literal(request.Method, path).Key;
-            var deliveries = new List<PreparedWaitDelivery> { new(literal, JsonSerializer.Serialize(model)) };
+            var literal = HttpWorkflowKeys.Literal(request.Method, path);
+            var deliveries = new List<RuntimePreparedRequestWait> { new(literal, JsonSerializer.Serialize(model)) };
             var matches = template.Segments.Any(segment => segment.Kind == HttpRouteSegmentKind.Parameter)
-                ? HttpRoutes.WaitKey(request.Method, template, names)
+                ? HttpWorkflowKeys.ForRoute(request.Method, template, names)
                 : null;
-            var suffix = matches is null ? null : HttpRoutes.PreparedWaitSuffix(template.Text);
+            var suffix = matches is null ? null : "/http-route/" + Convert.ToHexStringLower(TemplateHash(template.Text));
+            var alternate = suffix is null ? null : "/match/" + Convert.ToHexString(TemplateHash(template.Text));
             foreach (var variant in variants)
             {
-                var key = HttpRoutes.ResolvedKey(request.Method, variant);
+                var key = HttpWorkflowKeys.Resolved(request.Method, variant);
                 // A stamped alternate is the same template for a different case-sensitive parameter value.
                 // An unstamped or differently stamped alternate could belong to another template's literal.
-                deliveries.Add(new(key, key == matches ? JsonSerializer.Serialize(model with { RouteValues = names }) : null, suffix));
+                deliveries.Add(new(key, key == matches ? JsonSerializer.Serialize(model with { RouteValues = names }) : null, suffix, alternate));
             }
             // The existing hashed alias can coincide with a literal '#<digest>' activity. A resolved key
             // which cannot be checked as a concrete path is likewise unsafe for a new source.
-            return deliveries.Any(delivery => delivery.Key.Contains('#')) || !PreparedWaitDelivery.FitsEnvelope(deliveries)
+            return deliveries.Any(delivery => delivery.Key.Contains('#'))
                 ? null
                 : new(request.Method, "/" + path, template.Text, deliveries);
         }
@@ -117,12 +87,12 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
         {
             // The ordinary body model retains UTF-8 text only. Refuse a different declared decoder
             // before accepting an Actor source rather than hand the wait replacement characters.
-            if (KernelHttpRequestFields.EncodingOf(contentType.CharSet?.Trim('"'))?.CodePage != Encoding.UTF8.CodePage) return false;
+            if (HttpRequestFields.EncodingOf(contentType.CharSet?.Trim('"'))?.CodePage != Encoding.UTF8.CodePage) return false;
             body = JsonValue.Create(text);
             return true;
         }
 
-        if (!KernelHttpRequestFields.IsJson(mediaType)) return false;
+        if (!HttpRequestFields.IsJson(mediaType)) return false;
         body = JsonNode.Parse(text);
         parsed = true;
         return true;
@@ -138,7 +108,7 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
         {
             var lower = segment.ToLowerInvariant();
             var count = variants.Count;
-            if (segment != lower && 2 * count >= PreparedWaitDelivery.MaxKeys) return null;
+            if (segment != lower && 2 * count >= MaxKeys) return null;
             for (var index = 0; index < count; index++)
             {
                 var parent = variants[index];
@@ -160,7 +130,7 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
         });
     }
 
-    private static bool SafeRelativePath(string path) => path.Length is > 0 and <= HttpRoutes.MaxReadableKeyBytes &&
+    private static bool SafeRelativePath(string path) => path.Length is > 0 and <= HttpWorkflowKeys.MaxReadableKeyBytes &&
         path.Split('/').All(segment => segment.Length > 0 && segment is not ("." or "..") &&
             segment.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~'));
 
@@ -169,5 +139,20 @@ internal sealed class KernelStandaloneHttpWaits(KernelServing serving)
 
     private sealed record CapturedRequest(string Method, string Path, string? Body, Dictionary<string, string[]> Headers,
         Dictionary<string, string> RouteData);
-    private sealed record WaitPlan(string Method, string Path, string Template, IReadOnlyList<PreparedWaitDelivery> Deliveries);
+    private static byte[] TemplateHash(string template) => SHA256.HashData(Encoding.UTF8.GetBytes(template));
+
+    // The existing prepared delivery digest includes the exact payload string. Preserve its property order,
+    // casing and null omissions so an accepted operation still names the same delivery after restart.
+    private sealed record CapturedWaitPayload(string Method, string Path, JsonNode? Body)
+    {
+        public IReadOnlyDictionary<string, string> Query { get; init; } = HttpFields.None;
+        public IReadOnlyDictionary<string, string> Headers { get; init; } = HttpFields.None;
+        public IReadOnlyDictionary<string, string> RouteValues { get; init; } = HttpFields.None;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? EndpointPath { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BodyText { get; init; }
+    }
 }

@@ -14137,4 +14137,27 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.Source.get -> Elsa.Workf
 const Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.MetadataPrefix = "Elsa.WorkflowReference." -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.RuntimeTriggerCapabilities(bool storedPublishStarts) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestStarts.get -> bool
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestStarts.init -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestWaits.get -> bool
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestWaits.init -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.StoredPublishStarts.get -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport.HasServedRoute(string! method, string! path) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport.ReadResponse(string! actor, System.Text.Json.JsonElement payload) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneHttpResponse!
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport.ReadWaits(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source, bool requireCurrentRoute) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait!>?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RuntimePreparedRequestWait(string! Key, string? Payload, string? RequiredSuffix = null, string? AlternateSuffix = null) -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Deconstruct(out string! Key, out string? Payload, out string? RequiredSuffix, out string? AlternateSuffix) -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Key.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Key.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Payload.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Payload.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RequiredSuffix.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RequiredSuffix.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<in TReply>
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.EncodeStimulus(System.Text.Json.JsonElement? stimulus) -> System.Text.Json.JsonElement
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.HoldsReply(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! triggerMetadata) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.PresentReply(TReply reply) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHttpReply!

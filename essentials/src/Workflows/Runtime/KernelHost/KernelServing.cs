@@ -1,3 +1,4 @@
+using Elsa.Activities;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
@@ -12,7 +13,8 @@ public sealed record KernelServedSlot(string SlotId, string DefinitionId, string
 {
     internal WorkflowPublishedStart? HttpPublication { get; init; }
     internal string HttpStartMode { get; init; } = Modes.Balanced;
-    internal IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? PublishStarts { get; init; }
+    internal IReadOnlyDictionary<string, TriggerStart>? PublishStarts { get; init; }
+    internal IReadOnlyDictionary<string, TriggerStart>? RequestStarts { get; init; }
 }
 
 /// <summary>
@@ -35,6 +37,7 @@ public sealed class KernelServing
     public const string DefaultSlotName = "default";
 
     private readonly Func<string, string?>? _cronError;
+    private readonly IReadOnlyList<ITriggerIndex> _triggerIndexes;
     private readonly Lock _lock = new();
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile ServingState _state;
@@ -46,9 +49,13 @@ public sealed class KernelServing
     /// </param>
     /// <param name="publicationScope">The ordinary persistence scope this registry serves when bound to a single tenant.</param>
     public KernelServing(Func<string, string?>? cronError = null, KernelHostCapabilities? capabilities = null,
-        PersistenceScope? publicationScope = null)
+        PersistenceScope? publicationScope = null) : this(cronError, capabilities, publicationScope, []) { }
+
+    internal KernelServing(Func<string, string?>? cronError, KernelHostCapabilities? capabilities,
+        PersistenceScope? publicationScope, IReadOnlyList<ITriggerIndex> triggerIndexes)
     {
         _cronError = cronError;
+        _triggerIndexes = triggerIndexes;
         PublicationScope = publicationScope;
         Capabilities = capabilities ?? KernelHostCapabilities.All;
         _state = Build(new Dictionary<string, KernelServedSlot>(StringComparer.Ordinal));
@@ -67,6 +74,19 @@ public sealed class KernelServing
     public IReadOnlyCollection<KernelServedSlot> Slots => [.. _state.Slots.Values];
 
     public KernelServedSlot? Find(string slotId) => _state.Slots.GetValueOrDefault(slotId);
+
+    internal (KernelServedSlot Slot, string Node)? ResolveRequestStart(string token, string key)
+    {
+        var snapshot = _state;
+        foreach (var slot in snapshot.Slots.Values)
+        {
+            if (slot.RequestStarts is not { } starts) continue;
+            foreach (var (node, start) in starts)
+                if (start.Key == key && StringComparer.Ordinal.Equals(token, ServedRequestStart.Token(slot, node, start)))
+                    return (slot, node);
+        }
+        return null;
+    }
 
     private long _generation;
 
@@ -121,10 +141,13 @@ public sealed class KernelServing
         if (Capabilities.Refusal(workflow) is { } refused)
             throw new InvalidOperationException($"Host workflow '{workflow.Id}', node '{refused.Node}': {refused.Reason}");
         var slotId = "host:" + workflow.Id;
-        await RunAsync(() =>
+        await RunAsync(async () =>
         {
             Apply(Plan(slotId, new KernelServedSlot(slotId, workflow.Definition, "host", slotId, workflow, 0)));
-            return ValueTask.FromResult(true);
+            foreach (var index in _triggerIndexes)
+                await index.ApplyAsync(Slots.SelectMany(slot => KernelActivationCoordinator.DescribeTriggers(
+                    slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray(), Generation, cancellationToken);
+            return true;
         }, cancellationToken);
     }
 
@@ -199,6 +222,17 @@ public sealed class KernelServing
     private ServingState Build(Dictionary<string, KernelServedSlot> slots)
     {
         var ordered = slots.Values.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
+        if (_triggerIndexes.Count > 0)
+        {
+            // Validate against the same candidate set used for publication, peer refresh and reversion.
+            foreach (var slot in ordered)
+            {
+                var (requests, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(_triggerIndexes, slot.Workflow,
+                    ordered.Where(other => other.SlotId != slot.SlotId).ToArray(), TriggerReach.Request);
+                if (refusal is not null) throw new InvalidOperationException(refusal.Message);
+                slots[slot.SlotId] = slot with { RequestStarts = requests };
+            }
+        }
         var registry = new WorkflowRegistry();
         var routeSlots = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var slot in ordered)

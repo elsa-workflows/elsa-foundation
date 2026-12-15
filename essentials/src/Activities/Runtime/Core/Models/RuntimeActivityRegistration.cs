@@ -12,6 +12,8 @@ public sealed record RuntimeActivityRegistration(Type ActivityType, Func<IServic
     public IReadOnlyDictionary<string, string>? LegacyWorkflowReferenceMetadata { get; init; }
     /// <summary>Legacy result members whose absence leaves a capture unchanged.</summary>
     public IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
+    /// <summary>Paths of result maps whose keys the registered activity emits in lowercase.</summary>
+    public IReadOnlyList<string>? LowercaseResultMapKeys { get; init; }
 }
 
 /// <summary>Capabilities that determine which legacy activities a composed runtime can run.</summary>

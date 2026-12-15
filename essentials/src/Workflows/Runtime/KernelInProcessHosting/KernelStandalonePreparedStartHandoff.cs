@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -17,7 +18,8 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// <summary>Qualifies a private source-owned start without registering a live standalone target.</summary>
 internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory scopes, PersistenceScope persistence,
     BoundScope actors, KernelHostCapabilities capabilities, Func<IPreparedRootStartHandoff> foundation,
-    KernelServing? standaloneHttpRoutes = null, bool httpFanOut = false, bool httpResponses = false, KernelStandaloneHttpWaits? actorHttpWaits = null) : IRuntimePreparedStandaloneRecipient
+    IRuntimePreparedRequestTransport? requestTransport = null, bool httpFanOut = false, bool httpResponses = false,
+    bool actorRequestWaits = false) : IRuntimePreparedStandaloneRecipient
 {
     public bool Selects(RuntimeStandaloneIngressSource source, RuntimeSubscriptionRecipient recipient) =>
         source.Scope == persistence && (source.TenantId ?? PersistenceScope.DefaultValue) == actors.Tenant &&
@@ -27,19 +29,48 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
             trigger.TryGetProperty("typeKey", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() is "event" or "timer" or "cron");
 
     public bool CanAdmit(RuntimeStandaloneIngressSource source, RuntimeSubscriptionRecipient recipient) =>
-        Selects(source, recipient) && (actorHttpWaits is null || !PreparedStandaloneHttp.IsHttp(source) || actorHttpWaits.CanAccept(source));
+        Selects(source, recipient) && (!actorRequestWaits || !PreparedStandaloneHttp.IsHttp(source) || WaitPlan(source, requireCurrentRoute: true) is not null);
 
     private bool SelectsHttp(RuntimeStandaloneIngressSource source) =>
         httpFanOut && PreparedStandaloneHttp.IsAsyncFanOut(source) || httpResponses && PreparedStandaloneHttp.IsWorkflowResponse(source);
 
     public async ValueTask PrepareSourceAsync(RuntimeDeliverySourceContext source, CancellationToken cancellationToken)
     {
-        if (actorHttpWaits is null || source.Claim.Item.StandaloneIngress is not { } claimed || !PreparedStandaloneHttp.IsHttp(claimed)) return;
+        if (!actorRequestWaits || source.Claim.Item.StandaloneIngress is not { } claimed || !PreparedStandaloneHttp.IsHttp(claimed)) return;
         RequireScope(source);
         if (!SelectsHttp(claimed)) throw new NotSupportedException("The selected host has disabled the accepted standalone HTTP source.");
         await using var runtime = await scopes.CreateAsyncScopeAsync(persistence);
         var accepted = await runtime.ServiceProvider.GetRequiredService<IRuntimeIngressDeliveryStore>().ReadSourceAsync(source, cancellationToken);
-        await actorHttpWaits.DeliverAsync(foundation(), accepted, cancellationToken);
+        await DeliverWaitsAsync(accepted, cancellationToken);
+    }
+
+    internal const string WaitAuthorityConflict = "actor-http-wait-authority-conflict";
+
+    private PreparedWaitDelivery[]? WaitPlan(RuntimeStandaloneIngressSource source, bool requireCurrentRoute)
+    {
+        if (requestTransport?.ReadWaits(source, requireCurrentRoute) is not { } waits) return null;
+        var deliveries = waits.Select(wait => new PreparedWaitDelivery(wait.Key, wait.Payload, wait.RequiredSuffix)
+        {
+            AlternateWaitSuffix = wait.AlternateSuffix
+        }).ToArray();
+        return PreparedWaitDelivery.FitsEnvelope(deliveries) ? deliveries : null;
+    }
+
+    private async ValueTask DeliverWaitsAsync(RuntimePostCommitOutboxItem item, CancellationToken token)
+    {
+        if (item.SubscriptionDelivery is not { Recipients.Count: > 0 } || !PreparedStandaloneHttp.HasVerifiedEmptyWaits(item) ||
+            item.StandaloneIngress is not { } source || WaitPlan(source, requireCurrentRoute: false) is not { } deliveries)
+            throw new NotSupportedException("The accepted standalone HTTP source has no qualified detached wait plan.");
+        var operation = RuntimeDeliveryFingerprint.Compute("elsa.runtime.foundation-http-wait-source.v1", source.OutboxItemId);
+        try
+        {
+            _ = await foundation().DeliverWaitsAsync(operation, source.Fingerprint, deliveries, allowNew: true, token);
+        }
+        catch (PreparedWaitAuthorityConflictException error)
+        {
+            throw new RuntimePostCommitDeliveryException(PostCommitFailureKind.Permanent, WaitAuthorityConflict,
+                "The accepted HTTP source is blocked by an incompatible Actor workflow wait.", error);
+        }
     }
 
     private void RequireScope(RuntimeDeliverySourceContext source)
@@ -59,11 +90,11 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         if (source.Claim.Item.StandaloneIngress is { } standalone && PreparedStandaloneHttp.IsHttp(standalone))
         {
             var accepted = await deliveryStore.ReadSourceAsync(source, token);
-            if (!SelectsHttp(standalone) || standaloneHttpRoutes is null || PreparedStandaloneHttp.AcceptedRoute(accepted) is not { } route)
+            if (!SelectsHttp(standalone) || requestTransport is null || PreparedStandaloneHttp.AcceptedRoute(accepted) is not { } route)
                 throw new NotSupportedException("The standalone HTTP source does not have a qualified route.");
-            if (actorHttpWaits is not null)
-                await actorHttpWaits.DeliverAsync(foundation(), accepted, token);
-            else if (Progress(accepted).Seal is null && standaloneHttpRoutes.MatchHttp(route.Method, "/" + route.Path.TrimStart('/')) is not null)
+            if (actorRequestWaits)
+                await DeliverWaitsAsync(accepted, token);
+            else if (Progress(accepted).Seal is null && requestTransport.HasServedRoute(route.Method, "/" + route.Path.TrimStart('/')))
                 throw new NotSupportedException("The standalone HTTP source does not have a qualified independent route.");
         }
         var committed = await handoff.CommitPreparedStartAsync(source, recipientId, token);

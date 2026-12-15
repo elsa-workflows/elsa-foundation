@@ -82,6 +82,7 @@ public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IRe
         Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);
 }
 public sealed record ResultBinding(string Node, string? Path) : Binding;
+internal sealed record SegmentedResultBinding(string Node, IReadOnlyList<string> Segments) : Binding;
 public sealed record ExpressionBinding(string Text) : Binding;
 
 // ---- the graph -----------------------------------------------------------------------------------------------------

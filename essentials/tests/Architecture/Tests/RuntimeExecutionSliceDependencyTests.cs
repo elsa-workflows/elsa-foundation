@@ -70,7 +70,10 @@ public sealed class RuntimeExecutionSliceDependencyTests
         Assert.Equal("Elsa.Workflows.Runtime.KernelHosting", web.GetName().Name);
         Assert.Contains(web.GetReferencedAssemblies(), reference => reference.Name == hosting.GetName().Name);
         Assert.Equal(web, typeof(WorkflowsRuntimeKernelOptionalHttpHostingFeature).Assembly);
-        Assert.Equal(web, typeof(KernelHttpRequestHandler).Assembly);
+        Assert.DoesNotContain(web.GetTypes(), type => type.Name.EndsWith("HttpRequestHandler", StringComparison.Ordinal));
+        var http = typeof(Elsa.Activities.Http.KernelActivitiesHttpFeature).Assembly;
+        Assert.Contains(http.GetTypes(), type => type.Name == "HttpWorkflowRequestHandler");
+        AssertNoReferences(http, "Elsa.Workflows.Runtime.KernelHosting", "Elsa.Workflows.Runtime.KernelInProcessHosting");
         AssertNoReferences(typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
             "Elsa.Workflows.Runtime.KernelInProcessHosting", "Elsa.ActorFoundation.BuiltIn");
     }

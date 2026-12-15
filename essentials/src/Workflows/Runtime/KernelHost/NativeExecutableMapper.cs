@@ -1298,7 +1298,8 @@ public static partial class NativeExecutableMapper
         {
             if (binding.ConversionPlan is null && binding.ConversionRequest is { Mode: not (ValueConversionMode.Auto or ValueConversionMode.None) } request)
                 throw NativeMappingRefusedException.Binding(node, input, $"This host applies no {request.Mode} conversion. Remove the conversion.");
-            var segments = Segments(binding.Selection, node, input);
+            var readsResult = binding.Source is RuntimeInputBindingSource.ActivityResult or RuntimeInputBindingSource.ActivityResultMember;
+            var segments = readsResult ? binding.Selection?.Segments : Segments(binding.Selection, node, input);
             switch (binding.Source)
             {
                 case RuntimeInputBindingSource.Literal:
@@ -1321,7 +1322,7 @@ public static partial class NativeExecutableMapper
                 case RuntimeInputBindingSource.ActivityResult or RuntimeInputBindingSource.ActivityResultMember:
                     // Native keeps one result per node, so a read of a result an iteration scoped reads the latest.
                     var result = binding.ActivityResult!;
-                    return new Native.ResultBinding(result.ProducerExecutableNodeId, ResultPath(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input));
+                    return ResultRead(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input);
                 case RuntimeInputBindingSource.Expression:
                     return HostExpression(binding, node, input, scope);
                 case RuntimeInputBindingSource.SecretRead:
@@ -1529,6 +1530,38 @@ public static partial class NativeExecutableMapper
         private string VariableLabel(string key, string declaringScope) =>
             declaringScope == WorkflowScopeId && _variables.TryGetValue(key, out var declaration) ? declaration.Name
             : _mappedContainerLabels.GetValueOrDefault(ContainerName(declaringScope, key), key);
+
+        private Native.Binding ResultRead(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)
+        {
+            // Validate the declared projection before appending authored member segments. Only a declared map key
+            // bypasses the dotted-path restriction, so a literal key with a dot remains one member.
+            if (segments is { Count: > 0 } && _types.GetValueOrDefault(producer) == typeof(Native.RegisteredLeaf) &&
+                registrations?.GetValueOrDefault(producer) is { } registered &&
+                LegacyActivitySource.BridgeFor(registered)?.Declaration?.LowercaseResultMapKeys is { Count: > 0 } maps)
+            {
+                var path = ResultPath(producer, projection, null, node, input);
+                List<string> parts = string.IsNullOrEmpty(path) ? [] : [.. path.Split('.')];
+                var useSegments = false;
+                foreach (var segment in segments)
+                {
+                    if (maps.Contains(string.Join('.', parts), StringComparer.Ordinal) && segment.Length > 0)
+                    {
+                        parts.Add(segment.ToLowerInvariant());
+                        useSegments |= segment.Contains('.', StringComparison.Ordinal);
+                    }
+                    else
+                    {
+                        RequireSegment(segment, node, input);
+                        parts.Add(segment);
+                    }
+                }
+                return useSegments
+                    ? new Native.SegmentedResultBinding(producer, parts)
+                    : new Native.ResultBinding(producer, string.Join('.', parts));
+            }
+            foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
+            return new Native.ResultBinding(producer, ResultPath(producer, projection, segments, node, input));
+        }
 
         /// <summary>The Native path of a producer's result projection, with the member segments a member read selects.</summary>
         private string ResultPath(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)

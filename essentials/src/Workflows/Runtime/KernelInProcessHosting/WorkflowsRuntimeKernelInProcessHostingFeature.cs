@@ -220,7 +220,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
         services.TryAddSingleton<Elsa.Activities.ActivityKeyRegistry>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowEvents>(sp =>
-            new KernelWorkflowEvents(sp.GetRequiredService<KernelShellRuntime>(), tenant, sp.GetRequiredService<Elsa.Activities.ActivityKeyRegistry>()));
+            new KernelWorkflowEvents(sp.GetRequiredService<KernelShellRuntime>(), tenant, sp.GetRequiredService<Elsa.Activities.ActivityKeyRegistry>(),
+                sp.GetRequiredService<KernelServing>()));
         services.TryAddSingleton<Elsa.Activities.IWorkflowWaits>(sp =>
             new KernelWorkflowWaits(sp.GetRequiredService<KernelShellRuntime>(), tenant));
         // The mapper binds the registered factory. The invoker admits it within this activation's service scope.
@@ -249,7 +250,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     UserTaskWaits = storage.TakesUserTaskWaits,
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
                 },
-                publicationScope: persistenceScope)
+                publicationScope: persistenceScope, triggerIndexes: sp.GetServices<Elsa.Activities.ITriggerIndex>().ToArray())
             {
                 ProtectsHttpStarts = storage.TakesPreparedStarts
             };
@@ -259,7 +260,11 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             : new UnavailableScheduleActors(KernelHostCapabilities.SchedulesUnavailable));
         if (storage.CanSharePublicationState)
             services.AddScoped<IWorkflowActivationRouteGuard, KernelPeerRouteGuard>();
-        services.TryAddSingleton(new RuntimeTriggerCapabilities(storage.TakesEventStarts));
+        services.TryAddSingleton(sp => new RuntimeTriggerCapabilities(storage.TakesEventStarts)
+        {
+            ServedRequestStarts = httpSelection.IsSelected(sp),
+            ServedRequestWaits = httpSelection.IsSelected(sp) && storage.TakesHttpWaits
+        });
         if (storage.TakesEventStarts)
         {
             services.AddSingleton(sp => new KernelEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(),
@@ -283,13 +288,14 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.AddScoped<IRuntimePreparedStandaloneRecipient>(sp => new KernelStandalonePreparedStartHandoff(
                 sp.GetRequiredService<IServiceScopeFactory>(), persistenceScope, tenant,
                 sp.GetRequiredService<KernelServing>().Capabilities, sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts,
-                PreparedStandaloneHttpFanOut || PreparedStandaloneHttpResponses ? sp.GetRequiredService<KernelServing>() : null,
+                sp.GetService<IRuntimePreparedRequestTransport>(),
                 PreparedStandaloneHttpFanOut, PreparedStandaloneHttpResponses,
-                storage.TakesPreparedHttpWaits ? new KernelStandaloneHttpWaits(sp.GetRequiredService<KernelServing>()) : null));
+                storage.TakesPreparedHttpWaits));
             if (PreparedStandaloneHttpResponses)
                 services.AddScoped<IRuntimeStandaloneHttpResponseReader>(sp => new KernelStandaloneHttpResponseReader(persistenceScope, tenant,
                     sp.GetRequiredService<IRuntimeIngressDeliveryStore>(), sp.GetRequiredService<IRuntimePreparedStandaloneRecipient>(),
-                    sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts));
+                    sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts,
+                    sp.GetRequiredService<IRuntimePreparedRequestTransport>()));
         }
         if (storage.TakesPreparedStarts)
             services.TryAddSingleton<KernelPublishedSourceCache>();

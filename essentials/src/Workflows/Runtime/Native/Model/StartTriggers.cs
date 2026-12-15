@@ -23,11 +23,26 @@ public static class NativeStartTriggers
     /// other HttpEndpoint of the workflow is a wait.
     /// </summary>
     public static IEnumerable<Node> StartEndpoints(Workflow workflow) =>
-        HttpRoutes.StartsOf(workflow.Root).Where(node => node.Type == typeof(HttpEndpoint) && CanStart(node));
+        StartsOf(workflow.Root).Where(node => node.Type == typeof(HttpEndpoint) && CanStart(node));
 
     /// <summary>The Events a run of <paramref name="workflow"/> can begin at, by their event: where a run begins, and allowed to start one.</summary>
     public static IEnumerable<Node> StartEvents(Workflow workflow) =>
-        HttpRoutes.StartsOf(workflow.Root, events: true).Where(node => (node.Type == typeof(Event) || node.Hosted?.PublishStart == true) && CanStart(node));
+        StartsOf(workflow.Root, events: true).Where(node => (node.Type == typeof(Event) || node.Hosted?.PublishStart == true) && CanStart(node));
+
+    // The nodes a run of the root can begin at. In a Flowchart, a run triggered at a child begins there (the graph
+    // engine's SelectEntryNode), so every child without an inbound connection is an entry, as the old core's start-path
+    // rule has it. A child a connection leads to is not one, even when the engine falls back to it as the start node: a
+    // loop that comes back to it would wait there on the start route's own key, and no request could reach that wait.
+    // A graph the engine refuses has no entry; its run faults on its own.
+    /// <summary>Where a run begins: the root, a composite's declared start children, or an entry of the Flowchart.</summary>
+    internal static IEnumerable<Node> StartsOf(Node root, bool events = false)
+    {
+        if (root.Children.Count == 0) return [root];
+        if (PrototypeCompositeShape.StartChildren(root) is { } standalone) return standalone;
+        if (root.Type == typeof(HostedComposite))
+            return root.CompositeDirectStarts.Concat(root.CompositeStartChildren.SelectMany(child => StartsOf(child, events)));
+        return PrototypeCompositeShape.GraphEntries(root)?.DirectStarts(root, events) ?? [root];
+    }
 
     internal static bool DeliversLegacyEmptyStart(Workflow workflow, string selected) =>
         StartEvents(workflow).Any(node => node.Type == typeof(Event) && node.Id == selected);

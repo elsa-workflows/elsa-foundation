@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Models;
@@ -19,9 +21,10 @@ namespace Elsa.Activities.Http.Activities;
 [Activity("Elsa.WriteHttpResponse", Icon = "Reply")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [Version("1.2.0")]
-public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>
+public sealed partial class WriteHttpResponse : Activity<HttpResponseInstruction>
 {
     /// <summary>The HTTP status code to return. Values less than one default to 200.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(StatusCode))]
     [ActivityInput(Key = nameof(StatusCode), DefaultValue = "200", DefaultSyntax = "Literal")]
     public int StatusCode { get; set; } = StatusCodes.Status200OK;
 
@@ -30,6 +33,7 @@ public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>
     /// <see cref="ContentType"/> names a non-JSON type such as <c>application/xml</c>. A literal binds as text and is
     /// never parsed.
     /// </summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(Body))]
     [ActivityInput(Key = nameof(Body))]
     public JsonElement? Body { get; set; }
 
@@ -37,12 +41,14 @@ public sealed class WriteHttpResponse : Activity<HttpResponseInstruction>
     /// The response content type (media type) to return. When blank, it is inferred from the body: <c>text/plain</c> for
     /// text, <c>application/json</c> for any other value.
     /// </summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(ContentType))]
     [ActivityInput(Key = nameof(ContentType))]
     public string? ContentType { get; set; }
 
     /// <summary>
     /// Response headers to return, keyed by header name. Each value is an array of strings or, as in Elsa 3, one string.
     /// </summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(Headers))]
     [ActivityInput(Key = nameof(Headers))]
     [JsonConverter(typeof(HttpHeaderValuesJsonConverter))]
     public IDictionary<string, string[]>? Headers { get; set; }

@@ -1,3 +1,9 @@
+extern alias ActivityContracts;
+
+using CShells;
+using Contracts = ActivityContracts::Elsa.Activities;
+using Elsa.Activities.Http.Kernel;
+using Microsoft.AspNetCore.Http;
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -60,10 +66,22 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton(new RuntimeActivityRegistration(typeof(HttpEndpoint),
-            UseNativeTwin: true, Availability: capabilities => capabilities is { HttpEndpoints: false }
+            Availability: capabilities => capabilities is { HttpEndpoints: false }
                 ? "Select Kernel Activities HTTP on the shell to use HTTP Endpoint."
-                : null));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse), UseNativeTwin: true));
+                : null)
+        {
+            KeyPrefix = HttpWorkflowKeys.Namespace,
+            PersistedFrameType = "Kernel.Native.HttpEndpoint",
+            ReadsVersionZeroWaitState = true,
+            LowercaseResultMapKeys = ["request.headers", "routeData"]
+        });
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse)));
+        Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, HttpWorkflowKeys.Namespace);
+        services.TryAddSingleton<HttpWorkflowTriggerIndex>();
+        services.AddSingleton<Contracts.ITriggerIndex>(provider => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
+        services.TryAddSingleton<IRuntimePreparedRequestTransport, HttpPreparedRequestTransport>();
+        services.TryAddSingleton<HttpWorkflowDelivery>();
+        services.TryAddSingleton<HttpWorkflowRequestHandler>();
         services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)));
         services.AddKeyedTransient<IActivity>(typeof(SendHttpRequest), static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
 
@@ -145,8 +163,27 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         bool Has<T>() => services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(T));
     }
 
-    public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment) =>
+    public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment)
+    {
         HttpActivitiesApi.Map(endpoints);
+        var services = endpoints.ServiceProvider;
+        if (services.GetService<RuntimeTriggerCapabilities>() is not { ServedRequestStarts: true }) return;
+
+        var options = services.GetRequiredService<IOptions<HttpEndpointOptions>>().Value;
+        var basePath = "/" + options.BasePath.Trim().Trim('/');
+        if (basePath == "/" || basePath.IndexOfAny(['?', '#', '%', '{', '}']) >= 0)
+            throw new InvalidOperationException("Workflow HTTP endpoints require a dedicated decoded base path below the root.");
+        if (options.MaxRequestBodyBytes <= 0 || options.MaxRequestBodyBytes == long.MaxValue)
+            throw new InvalidOperationException("Workflow HTTP endpoints require a positive request body limit below Int64.MaxValue.");
+
+        var shellPath = services.GetRequiredService<ShellSettings>().GetConfigurationRoot()["WebRouting:Path"]?.Trim().Trim('/');
+        var requestBasePath = string.IsNullOrEmpty(shellPath) ? basePath : "/" + shellPath + basePath;
+        endpoints.Map(basePath + "/{**path}", (HttpContext context) =>
+                context.RequestServices.GetRequiredService<HttpWorkflowRequestHandler>().HandleAsync(context, requestBasePath))
+            .WithOwner(FeatureName)
+            .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
+            .AllowPublic("workflow HTTP endpoints", "Starts or resumes a published workflow on its configured HTTP route and returns its response.");
+    }
 
     public void UseMiddleware(IApplicationBuilder app, IHostEnvironment? environment)
     {

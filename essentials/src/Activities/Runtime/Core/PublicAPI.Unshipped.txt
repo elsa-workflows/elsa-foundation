@@ -889,3 +889,5 @@ Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowRe
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowReferenceMetadata.init -> void
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.get -> System.Collections.Generic.IReadOnlyList<string!>?
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LowercaseResultMapKeys.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LowercaseResultMapKeys.init -> void

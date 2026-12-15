@@ -176,8 +176,8 @@ public sealed partial class KernelStandalonePreparedStartTests
                 {
                     await ServeAsync(host);
                     using var client = new HttpClient { BaseAddress = new Uri(host.Urls.Single()) };
-                    var wait = actorWaits ? await StartAuthoredWaitAsync(shell, "before-source") : (Contract.ActorRef?)null;
-                    var lowercase = actorWaits ? await StartAuthoredWaitAsync(shell, "lowercase-before-source", lowercaseWait) : (Contract.ActorRef?)null;
+                    var wait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "before-source") : (Contract.ActorRef?)null;
+                    var lowercase = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "lowercase-before-source", lowercaseWait) : (Contract.ActorRef?)null;
                     using var denied = await RequestAsync(client, heldPath, HeldKey, authorized: false);
                     Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
                     var ingress = services.GetRequiredService<IRuntimeIngressDeliveryStore>();
@@ -185,13 +185,15 @@ public sealed partial class KernelStandalonePreparedStartTests
                     (RuntimePostCommitOutboxItem Retry, Contract.ActorRef Waiting)? conflict = null;
                     if (incompatibleSlot is { } slot)
                     {
+                        Assert.True(host.Services.GetRequiredService<IRuntimePreparedRequestTransport>()
+                            .HasServedRoute("POST", "/" + IncompatibleRoute + "/some"));
                         using var incompatible = await RequestAsync(client, IncompatibleRoute + "/some", "current-route-mismatch");
                         await ExpectStatusAsync(incompatible, HttpStatusCode.ServiceUnavailable);
                         var incompatibleId = RuntimeStandaloneIngressSource.BuildOutboxItemId(
                             Persistence, Persistence.Value, IncompatibleRoute, "Http", "current-route-mismatch");
                         Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, incompatibleId, token));
 
-                        var historical = await StartAuthoredWaitAsync(shell, "incompatible-historical-wait", incompatibleWait);
+                        var historical = await StartAuthoredWaitAsync(shell, host.Services, "incompatible-historical-wait", incompatibleWait);
                         var removed = await services.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(new(incompatibleWait,
                             slot.SlotName, WorkflowActivationSource.Publishing, slot.Revision), token);
                         Assert.True(removed.Succeeded, removed.Diagnostic);
@@ -227,7 +229,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                         var progress = Progress(saved);
                         Assert.Equal(RuntimeRecipientPhase.Pending, progress.Phase);
                         Assert.Equal(RuntimeRecipientRecoveryState.BlockedCapability, progress.RecoveryState);
-                        Assert.Equal(KernelStandaloneHttpWaits.AuthorityConflict, progress.LastFailureCode);
+                        Assert.Equal(KernelStandalonePreparedStartHandoff.WaitAuthorityConflict, progress.LastFailureCode);
                         Assert.Null(progress.Seal);
                         return saved;
                     }
@@ -332,7 +334,7 @@ public sealed partial class KernelStandalonePreparedStartTests
 
                     var waitSlot = actorWaits ? await PublishAuthoredAsync(services, asyncWait) : null;
                     if (waitSlot is not null)
-                        pendingAsyncWait = await StartAuthoredWaitAsync(shell, "async-before-source", asyncWait);
+                        pendingAsyncWait = await StartAuthoredWaitAsync(shell, host.Services, "async-before-source", asyncWait);
                     using var accepted = await RequestAsync(client, FanOutRoute, "async-source-key");
                     await ExpectStatusAsync(accepted, HttpStatusCode.Accepted);
                     var asyncSource = (await accepted.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token)).GetProperty("deliveryId").GetString()!;
@@ -377,13 +379,14 @@ public sealed partial class KernelStandalonePreparedStartTests
                     var opened = await host.Services.GetRequiredService<KernelShellStorage>().OpenAsync(token);
                     if (pendingAsyncSource is { } saved && pendingAsyncWait is { } historical)
                     {
-                        Assert.True(host.Services.GetRequiredService<KernelServing>().MatchHttp("POST", "/" + FanOutRoute)?.Route.Route.Start);
+                        Assert.Contains(host.Services.GetRequiredService<KernelServing>().Slots, slot =>
+                            slot.DefinitionId == laterStart.Identity.DefinitionId && slot.RequestStarts is { Count: 1 });
                         await using var savedOperation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                         var receipt = await CompleteSourceAsync(savedOperation.ServiceProvider, saved);
                         Assert.NotEqual(actor.Id, receipt.EvidenceId);
                         _ = await WaitForAsync(opened.Reads, owner, historical, state => state.Header.Status == Contract.ActorStatus.Finished, token);
                     }
-                    var lateWait = actorWaits ? await StartAuthoredWaitAsync(shell, "late-wait") : (Contract.ActorRef?)null;
+                    var lateWait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "late-wait") : (Contract.ActorRef?)null;
                     if (lateWait is { })
                     {
                         using var noRoots = await RequestAsync(client, heldPath, "zero-accepted-roots");
@@ -481,6 +484,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var kernel = new WorkflowsRuntimeKernelFeature();
                 kernel.ConfigureServices(services);
                 Compiled.RegisterFixtureActivities(services);
+                UseRegisteredHttpActivities(services);
                 kernel.PostConfigureServices(services);
                 activities.PostConfigureServices(services);
                 var app = builder.Build();
@@ -514,9 +518,12 @@ public sealed partial class KernelStandalonePreparedStartTests
                 return activated.Slot;
             }
 
-            async Task<Contract.ActorRef> StartAuthoredWaitAsync(KernelShellRuntime shell, string operation, WorkflowExecutable? material = null)
+            async Task<Contract.ActorRef> StartAuthoredWaitAsync(KernelShellRuntime shell, IServiceProvider services, string operation, WorkflowExecutable? material = null)
             {
-                var start = WorkflowActor.Start(NativeExecutionModel.Start(MapPrototype(material ?? authoredWait), "Balanced"));
+                var serving = services.GetRequiredService<KernelServing>();
+                var workflow = NativeExecutableMapper.Map(material ?? authoredWait, serving.Capabilities, definition: null,
+                    activityRegistry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>());
+                var start = WorkflowActor.Start(NativeExecutionModel.Start(workflow, "Balanced"));
                 var admitted = await shell.StartPublishedAsync(operation, start, token);
                 Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
                 var expected = Assert.IsType<Contract.ActorRef>(admitted.Actor);

@@ -1137,3 +1137,9 @@ virtual Elsa.Activities.Wait.PrintMembers(System.Text.StringBuilder! builder) ->
 Elsa.Activities.Effect.DetachedRun.RunIdResultMember.get -> string?
 Elsa.Activities.Effect.DetachedRun.RunIdResultMember.init -> void
 static Elsa.Activities.Effect.StartRun(Elsa.Activities.RunRequest! request, string? runIdResultMember) -> Elsa.Activities.Effect!
+
+Elsa.Activities.EventReplyStatus.Accepted = 6 -> Elsa.Activities.EventReplyStatus
+Elsa.Activities.RequestOptions.StartWithoutReply.get -> bool
+Elsa.Activities.RequestOptions.StartWithoutReply.init -> void
+Elsa.Activities.RequestOptions.AllowMultipleWaiters.get -> bool
+Elsa.Activities.RequestOptions.AllowMultipleWaiters.init -> void
