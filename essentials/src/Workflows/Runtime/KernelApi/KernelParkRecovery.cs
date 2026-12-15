@@ -24,7 +24,6 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
 {
     internal const string Route = "runtime/workflows/instances/{workflowExecutionId}/recovery";
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
-    private static readonly JsonSerializerOptions ReplyJson = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock;
 
     internal sealed record Selection(string? Token, string? OperationId = null, string? Reason = null);
@@ -85,7 +84,8 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     {
         var view = await ReadAuthorizedAsync(workflowExecutionId, context, token);
         if (view is null) return Results.NotFound();
-        if (view.Header.Status == ActorStatus.Running && view.Park is null)
+        if (selection.OperationId is not null || selection.Reason is not null ||
+            view.Header.Status == ActorStatus.Running && view.Park is null)
             return await RetryActivityAsync(view.Header, selection, context, token);
         if (view is not { Header.Status: ActorStatus.Faulted, Park: { OpenResolution: null }, Selection: not null } ||
             selection.Token is not { Length: > 0 and <= 1024 } selected) return Results.Conflict();
@@ -114,62 +114,69 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
         if (selection.Token is not { Length: 64 } mark || selection.OperationId is not { Length: > 0 and <= 128 } operation ||
             selection.Reason is not { Length: > 0 and <= 1024 } reason)
             return Results.Conflict(new { status = "InvalidActivityRetrySelection" });
-        var retries = await ReadActivityRetriesAsync(header, token);
-        if (retries.SingleOrDefault(item => StringComparer.Ordinal.Equals(item.Token, mark)) is not { } selected)
+        var actor = header.Ref;
+        var checkpoint = await ReadNativeCheckpointAsync(header, token);
+        if (checkpoint?.State.Retries?.GetValueOrDefault(operation) is { } prior)
+            return prior.Request.RequireSelective && prior.Request.Reason == reason &&
+                ActivityRetryToken(actor, prior.Request.Source, prior.Request.Incident) == mark
+                ? Results.Accepted()
+                : Results.Conflict(new { status = "ActivityRetryOperationConflict" });
+        if (checkpoint is not { Status: ActorStatus.Running, Parked: false } ||
+            ReadActivityRetries(actor, checkpoint.State).SingleOrDefault(item => item.Token == mark) is not { } selected)
             return Results.Conflict(new { status = "StaleActivityRetrySelection" });
 
         var binding = foundation.Tenant;
-        var actor = header.Ref;
         var ingress = await operators.Open((scope, target, kind) =>
             scope.Tenant == binding.Tenant && target == actor && kind == NativeRetry.Kind, token);
         var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason) { RequireSelective = true };
-        var reply = await ingress.RequestAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), NativeRetry.Kind,
-            JsonSerializer.Serialize(request), null, new(null, await operators.ReadClock(token) + (long)Budget.TotalMilliseconds), token);
-        if (reply.RefusalReason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
+        var admission = await ingress.SendAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), NativeRetry.Kind,
+            JsonSerializer.Serialize(request), cancellationToken: token);
+        if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
         {
-            if (reply.RetryAfter is { } retry)
+            if (admission.RetryAfter is { } retry)
                 context.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-            return Results.StatusCode(reply.RefusalReason == RefusalReason.RateLimited
+            return Results.StatusCode(admission.Reason == RefusalReason.RateLimited
                 ? StatusCodes.Status429TooManyRequests
                 : StatusCodes.Status503ServiceUnavailable);
         }
-        if (reply.Error is "timeout" or "lost") return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-        if (reply.Error is not null) return Results.Conflict(new { status = "ActivityRetryAdmissionRefused" });
-        var outcome = ReadRetryDecision(reply.Item);
-        if (outcome?.Id != operation) return Results.Conflict(new { status = "ActivityRetryReceiptUnavailable" });
-        return outcome.Result is "Accepted" or "Duplicate"
-            ? Results.Accepted()
-            : Results.Conflict(new { status = outcome.Result });
-    }
+        if (admission.Outcome == AdmissionOutcome.Refused)
+            return Results.Conflict(new { status = "ActivityRetryAdmissionRefused" });
 
-    private static NativeRetryResult? ReadRetryDecision(object? item)
-    {
-        try
+        // A delivery admission alone does not establish that the actor accepted the selected incident.
+        while (true)
         {
-            return item switch
-            {
-                NativeRetryResult result => result,
-                JsonElement { ValueKind: JsonValueKind.Object } json => json.Deserialize<NativeRetryResult>(ReplyJson),
-                System.Text.Json.Nodes.JsonObject json => json.Deserialize<NativeRetryResult>(ReplyJson),
-                _ => null
-            };
+            checkpoint = await ReadNativeCheckpointAsync(header, token);
+            if (checkpoint?.State.Retries?.GetValueOrDefault(operation) is { } recorded)
+                return recorded.Request == request
+                    ? Results.Accepted()
+                    : Results.Conflict(new { status = "ActivityRetryOperationConflict" });
+            if (checkpoint is not { Status: ActorStatus.Running, Parked: false } ||
+                checkpoint.State.Frames.GetValueOrDefault(request.Source)?.Intervention?.Id != request.Incident)
+                return Results.Conflict(new { status = "StaleActivityRetrySelection" });
+            await Task.Delay(TimeSpan.FromMilliseconds(100), _clock, token);
         }
-        catch (JsonException) { return null; }
     }
 
-    private async Task<IReadOnlyList<ActivityRetry>> ReadActivityRetriesAsync(ActorHeader header, CancellationToken token)
-    {
-        if (header.Status != ActorStatus.Running ||
-            await foundation.ReadCommittedStateAsync(header.Ref, token) is not { Status: ActorStatus.Running, State: { } state } checkpoint ||
-            Kernel.WorkflowActor.WorkflowActor.DescribeRun(header)?.Model != NativeExecutionModel.ModelKey ||
-            JsonSerializer.Deserialize<NativeState>(state) is not { } native)
-            return [];
+    private sealed record NativeCheckpoint(NativeState State, ActorStatus Status, bool Parked);
 
-        return [.. native.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
+    private async Task<NativeCheckpoint?> ReadNativeCheckpointAsync(ActorHeader header, CancellationToken token) =>
+        Kernel.WorkflowActor.WorkflowActor.DescribeRun(header)?.Model == NativeExecutionModel.ModelKey &&
+        await foundation.ReadCommittedStateAsync(header.Ref, token) is { State: { } state } checkpoint &&
+        JsonSerializer.Deserialize<NativeState>(state) is { } native
+            ? new NativeCheckpoint(native, checkpoint.Status, checkpoint.Parked)
+            : null;
+
+    private async Task<IReadOnlyList<ActivityRetry>> ReadActivityRetriesAsync(ActorHeader header, CancellationToken token) =>
+        header.Status == ActorStatus.Running &&
+        await ReadNativeCheckpointAsync(header, token) is { Status: ActorStatus.Running, Parked: false } checkpoint
+            ? ReadActivityRetries(header.Ref, checkpoint.State)
+            : [];
+
+    private static ActivityRetry[] ReadActivityRetries(ActorRef actor, NativeState state) =>
+        [.. state.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
             .OrderBy(frame => frame.Id.Length).ThenBy(frame => frame.Id, StringComparer.Ordinal)
             .Select(frame => new ActivityRetry(frame.Node, frame.Id, frame.Intervention!.Id,
-                ActivityRetryToken(header.Ref, frame.Id, frame.Intervention.Id)))];
-    }
+                ActivityRetryToken(actor, frame.Id, frame.Intervention.Id)))];
 
     private static string ActivityRetryToken(ActorRef actor, string frameId, string incidentId) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { actor.Id, frameId, incidentId })));

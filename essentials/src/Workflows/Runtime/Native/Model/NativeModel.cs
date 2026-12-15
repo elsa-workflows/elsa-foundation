@@ -365,12 +365,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 AcceptTestRunWait(m);
                 break;
             case NativeRetry.Kind:
-            {
-                var result = Retry(m);
-                turn.Reply(m, result);
-                turn.Record($"recovery:{result.Id}:{result.Result}:{result.Successor}");
+                AcceptRetry(m);
                 break;
-            }
             case Contract.Kinds.Start when !_s.Started:
             {
                 _s.Started = true;

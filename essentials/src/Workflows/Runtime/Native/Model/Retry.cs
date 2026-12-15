@@ -101,11 +101,19 @@ internal static class NativeRetries
 internal sealed partial class Burst
 {
     private bool _retryAccepted;
-    private NativeRetryResult Retry(Contract.Message message)
+    private void AcceptRetry(Contract.Message message)
     {
         NativeRetry? request;
         try { request = message.Payload is null ? null : Read<NativeRetry>(message); }
-        catch (System.Text.Json.JsonException) { return new("", "Invalid"); }
+        catch (System.Text.Json.JsonException) { request = null; }
+        var result = Retry(message, request);
+        // Selective operator delivery is one-way. Its exact durable lineage is the receipt.
+        if (request?.RequireSelective != true) turn.Reply(message, result);
+        turn.Record($"recovery:{result.Id}:{result.Result}:{result.Successor}");
+    }
+
+    private NativeRetryResult Retry(Contract.Message message, NativeRetry? request)
+    {
         NativeRetryResult Result(string result, string? successor = null) => new(request?.Id ?? "", result, successor);
         if (request is null || string.IsNullOrEmpty(request.Id) || request.Id.Length > 128 || string.IsNullOrEmpty(request.Source) ||
             string.IsNullOrEmpty(request.Incident) || string.IsNullOrEmpty(request.Reason) || request.Reason.Length > 1024) return Result("Invalid");
