@@ -7,16 +7,19 @@ internal static class CatalogChecks
     {
         Console.WriteLine("activity catalog");
         var supported = NativeActivityCatalog.Supported;
-        check(supported.Count == 11 && supported.Values.Distinct().Count() == supported.Count,
-            $"11 declared activities map to their native implementations ({supported.Count})");
+        check(supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(BridgedKeys.Order(StringComparer.Ordinal)) &&
+              supported.Values.Distinct().Count() == supported.Count,
+            $"the {BridgedKeys.Length} bridged activities map to their native implementations ({Keys(supported)})");
         check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
             "each native bridge uses the activity's declared key");
         check(NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) &&
               NativeActivityCatalog.Resolve(CreateUserTask.ActivityType, "task") == typeof(CreateUserTask),
             "declared keys resolve to their native implementations");
-        check(PrototypeCompositeCatalog.Supported.Count == 8 &&
+        check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(ModuleKeys.Order(StringComparer.Ordinal)) &&
               PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
-            "all eight ported composites require their module in the shipped bridge");
+            $"all {ModuleKeys.Length} activities ported to registered modules require their module in the shipped bridge ({Keys(PrototypeCompositeCatalog.Supported)})");
+        check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
+            "Flowchart and Complete run through their registered modules, not the bridge");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
               Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
               Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
@@ -25,6 +28,22 @@ internal static class CatalogChecks
               new[] { "WriteLine", "WriteLines", "Fault", "Inline", "Break" }.All(name => Refusal($"Elsa.{name}", "primitive") is { Node: "primitive" }),
             "CLR names and activities without a native implementation do not resolve through the bridge");
     }
+
+    // The bridge still runs these through native implementations; each port to a registered module moves its key below.
+    private static readonly string[] BridgedKeys =
+    [
+        "Elsa.CreateUserTask", "Elsa.Event", "Elsa.PublishEvent", "Elsa.Delay", "Elsa.DispatchWorkflow",
+        "Elsa.HttpEndpoint", "Elsa.WriteHttpResponse", "Elsa.Timer", "Elsa.Cron",
+    ];
+
+    // Ported to registered activity modules: the shipped bridge refuses them, and the simulator runs their legacy twins.
+    private static readonly string[] ModuleKeys =
+    [
+        "Elsa.Sequence", "Elsa.If", "Elsa.Switch", "Elsa.For", "Elsa.ForEach", "Elsa.While", "Elsa.Do", "Elsa.Parallel",
+        "Elsa.Flowchart", "Elsa.Complete",
+    ];
+
+    private static string Keys(IReadOnlyDictionary<string, Type> catalog) => string.Join(", ", catalog.Keys.Order(StringComparer.Ordinal));
 
     private static NativeActivityUnsupportedException? Refusal(string type, string node)
     {
