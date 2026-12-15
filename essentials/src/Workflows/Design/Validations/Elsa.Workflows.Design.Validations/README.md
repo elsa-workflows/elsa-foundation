@@ -79,11 +79,12 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   **Member names are matched exactly.** Each member segment matches the stored member name exactly, case
   included. A .NET value supplied when a run starts is stored with the same names as an activity result:
   camelCase, or the name its type declares. So `customerId` reads a `CustomerId` property from either source, and
-  `CustomerId` finds no member. JSON keeps the names it was sent with.
+  `CustomerId` finds no member. A `DisplayName` property declared with `[JsonPropertyName("display_name")]` is read as
+  `display_name`. JSON keeps the names it was sent with.
 
   **Upgrade rule.** An executable with a member read cannot be read by a runtime built before member reads
   existed: it reports the payload as corrupt, and without distributed placement the work item is poisoned and
-  the run blocked. Where several runtimes share one store, set `MemberReads` to `false` until every one of them
+  the run blocked. Where even one such runtime shares the store, set `MemberReads` to `false` until every one of them
   is upgraded. With distributed placement an older member does not claim such an execution; it waits for one that can
   run it.
 

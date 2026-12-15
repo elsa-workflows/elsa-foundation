@@ -144,14 +144,11 @@ class VerdictTests(unittest.TestCase):
                       for key, scope in [('inner-payload', 'root'), ('outer-payload', 'workflow')]]
             declared = {'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}
             bindings = [member, member] if title == 'choose nested activity data' else scoped + [declared, declared] if title == 'choose declared and scoped activity data' else []
-            values = ['cust-1042', 'cust-1042'] if title == 'choose nested activity data' else []
-            explanation = ("Couldn’t publish\nVersion 1.0.0 was retained. Channel default was not activated.\nactivity-unsupported: Node 'root': "
-                           'The container declares its own variables, which this host does not map yet. Declare them on the workflow.')
-            refusals = [{'definitionId': 'owned', 'label': label, 'explanation': explanation} for label in ['inner', 'outer', 'declared']] \
-                if title == 'choose declared and scoped activity data' else []
+            values = {'choose nested activity data': ['cust-1042', 'cust-1042'],
+                      'choose declared and scoped activity data': ['inner-id', 'outer-id', 'declared-id']}.get(title, [])
             proof = {'composition': 'normal', 'contexts': [{'response': {'state': 'supported', 'analysis': {'memberReadsEnabled': True, 'sources': [{'binding': {'expressionType': 'ActivityResult', 'value': {'projectionKey': 'Customer'}}}]}}}],
                      'selections': [{'binding': binding, 'offered': binding} for binding in bindings],
-                     'runtime': [{'committed': value, 'consumer': {'status': 'Completed'}, 'producers': [{'status': 'Completed'}]} for value in values], 'refusals': refusals, 'scripts': [],
+                     'runtime': [{'committed': value, 'consumer': {'status': 'Completed'}, 'producers': [{'status': 'Completed'}]} for value in values], 'scripts': [],
                      'transportControls': [{'kind': 'cancelled', 'request': {'nodeId': 'consumer', 'inputKey': 'text'}, 'failure': 'net::ERR_ABORTED'}]}
             for selection in proof['selections']:
                 before = {'definitionId': 'owned', 'nodeId': 'consumer', 'inputKey': 'text', 'documentRevision': 'before',
@@ -274,8 +271,8 @@ class VerdictTests(unittest.TestCase):
     def test_activity_data_receipts_reject_wrong_runtime_offer_scope_and_capability(self):
         for title, change in [('choose nested activity data', 'runtime'), ('choose nested activity data', 'offer'),
                               ('choose declared and scoped activity data', 'scope'), ('choose declared and scoped activity data', 'split-path'),
-                              ('choose declared and scoped activity data', 'refusal'), ('choose declared and scoped activity data', 'ran'),
-                              ('choose declared and scoped activity data', 'other-refusal'),
+                              ('choose declared and scoped activity data', 'missing-run'), ('choose declared and scoped activity data', 'shadowed'),
+                              ('choose declared and scoped activity data', 'consumer'),
                               ('choose data for activity outputs', 'capability')]:
             with self.subTest(title=title, change=change):
                 file = self.root / (title.replace(' ', '-') + '.json')
@@ -284,10 +281,10 @@ class VerdictTests(unittest.TestCase):
                 if change == 'offer': proof['selections'][0]['offered'] = {'expressionType': 'Literal', 'value': 'cust-1042'}
                 if change == 'scope': proof['selections'][1]['binding']['value']['declaringScopeId'] = 'root'
                 if change == 'split-path': proof['selections'][0]['binding']['value']['memberPath'] = ['a', 'b', '']
-                if change == 'refusal': proof['refusals'].pop()
-                if change == 'other-refusal': proof['refusals'][1]['explanation'] = ("Couldn’t publish\nVersion 1.0.0 was retained.\n"
-                                                                                       "activity-unsupported: Node 'consumer': VariableMember does not map yet.")
-                if change == 'ran': proof['runtime'] = [{'committed': 'inner-id', 'consumer': {'status': 'Completed'}, 'producers': []}]
+                if change == 'missing-run': proof['runtime'].pop()
+                # The outer read answered from the inner variable of the same name.
+                if change == 'shadowed': proof['runtime'][1]['committed'] = 'inner-id'
+                if change == 'consumer': proof['runtime'][2]['consumer']['status'] = 'Faulted'
                 if change == 'capability': proof['contexts'][0]['response']['analysis']['memberReadsEnabled'] = False
                 file.write_text(json.dumps(proof))
                 try:
