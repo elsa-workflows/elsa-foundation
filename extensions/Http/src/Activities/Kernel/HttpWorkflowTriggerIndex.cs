@@ -38,8 +38,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
                 var route = Describe(trigger);
                 var conflicting = routes.FirstOrDefault(other => Conflicts(other, route));
                 if (conflicting is not null)
-                    return Refused(trigger, "http.route.conflict",
-                        $"HTTP route {route.Method} /{route.Template.Text} conflicts with endpoint '{conflicting.Trigger.ActivityId}' of definition '{conflicting.Trigger.Definition}'.");
+                    return new(starts, [new("http.route.conflict", ConflictMessage(conflicting, route))]);
                 routes.Add(route);
                 if (route.StartsRun)
                     starts.Add(trigger.ActivityId, new(HttpWorkflowKeys.Literal(route.Method, route.Template.Text), TriggerReach.Request));
@@ -172,6 +171,20 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
             a.Segments.Zip(b.Segments).All(pair => pair.First.Kind != HttpRouteSegmentKind.Literal ||
                 pair.Second.Kind != HttpRouteSegmentKind.Literal || pair.First.Text == pair.Second.Text) &&
             (a.Text != b.Text || !SameOptions(first.Options, second.Options));
+    }
+
+    private static string ConflictMessage(HttpWorkflowRoute first, HttpWorkflowRoute second)
+    {
+        var a = first.Trigger;
+        var b = second.Trigger;
+        var route = $"{second.Method} /{second.Template.Text}";
+        if (!first.StartsRun && !second.StartsRun)
+            return $"Endpoints '{a.ActivityId}' of definition '{a.Definition}' and '{b.ActivityId}' of definition '{b.Definition}' wait on {route}'s shape with other parameter names, another release rule or other request settings; a request matches the shape once. Make them alike or change one route.";
+        if (first.StartsRun != second.StartsRun)
+            return $"Endpoint '{a.ActivityId}' of definition '{a.Definition}' and endpoint '{b.ActivityId}' of definition '{b.Definition}' are a start and a wait on {route}'s shape; a request reaches one of them. Change the method or path of one of them.";
+        return a.Definition == b.Definition
+            ? $"Definition '{a.Definition}' starts on {route} at two endpoints, '{a.ActivityId}' and '{b.ActivityId}'; a route starts one workflow at one endpoint. Change the method or path of one of them."
+            : $"Definitions '{a.Definition}' and '{b.Definition}' both start on {route}; a route starts one workflow. Change the method or path of one of them.";
     }
 
     private static bool SameOptions(HttpEndpointStimulusOptions first, HttpEndpointStimulusOptions second) =>
