@@ -37,10 +37,10 @@ internal static class ContractStatechartChecks
 
         var foundationAssembly = typeof(Contract.ActorRef).Assembly.GetName().Name;
         var modelAssembly = typeof(Models.ITurn).Assembly.GetName().Name;
-        var activityAssembly = typeof(Kernel.Native.Delay).Assembly;
+        var activityAssembly = typeof(Kernel.Native.CallService).Assembly;
         var activityReferences = activityAssembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
         check(typeof(Kernel.Native.WriteLine).Assembly == typeof(Kernel.Native.PostHttp).Assembly &&
-            typeof(Kernel.Native.CallService).Assembly == activityAssembly &&
+            typeof(Kernel.Native.Delay).Assembly == typeof(Kernel.Native.PostHttp).Assembly &&
             typeof(Kernel.Native.SendHttpRequest).Assembly == typeof(Kernel.Native.PostHttp).Assembly &&
             typeof(Kernel.Native.SendEmail).Assembly == activityAssembly &&
             typeof(Kernel.Native.ActivityContext).GetProperty(nameof(Kernel.Native.ActivityContext.Instance))?.PropertyType == typeof(Contract.ActorRef) &&
