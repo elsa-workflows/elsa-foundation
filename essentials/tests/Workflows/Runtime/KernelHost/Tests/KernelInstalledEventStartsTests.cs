@@ -112,16 +112,18 @@ public sealed class KernelInstalledEventStartsTests
     public Task Sqlite_wait_only_host_refuses_a_fresh_Event_start_but_accepts_an_Event_wait() =>
         RunAsync(false, waitOnly: true);
 
-    [Fact]
-    public Task Sqlite_publishes_and_restores_the_Event_key_selected_by_the_module() =>
-        RunAsync(false, shipped: true, moduleKey: true);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Sqlite_publishes_and_restores_the_full_Event_key_selected_by_the_module(bool moduleKey) =>
+        RunAsync(false, shipped: true, moduleKey: moduleKey, verifyFreshKey: true);
 
     [Fact]
     public Task Sqlite_registered_Event_retains_correlation_locality_and_passive_deadline() =>
         RunAsync(false, shipped: true, registeredEvents: true);
 
     private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
-        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false, bool moduleKey = false, bool registeredEvents = false)
+        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false, bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
@@ -292,10 +294,13 @@ public sealed class KernelInstalledEventStartsTests
                 return;
             }
 
-            if (moduleKey)
+            if (verifyFreshKey)
             {
-                const string key = ModuleKeyProducer.Key;
-                var publisher = ExecutableOf("module-key-producer", "module-key-producer", Node("emit", ModuleKeyProducer.Type, []));
+                var key = moduleKey ? ModuleKeyProducer.Key : "event:Changed";
+                var publisher = moduleKey
+                    ? ExecutableOf("module-key-producer", "module-key-producer", Node("emit", ModuleKeyProducer.Type, []))
+                    : Producer("stock-key-producer", "module-key");
+                WorkflowActivationSlot selectedSlot;
                 await using (var app = OpenShell())
                 {
                     var services = app.Services.GetRequiredService<IServiceScopeFactory>();
@@ -306,10 +311,12 @@ public sealed class KernelInstalledEventStartsTests
                     {
                         var activation = await PublishAsync(services, first, 0, null);
                         Assert.True(activation.Succeeded, activation.Failure?.Message);
-                        var stored = Assert.IsType<RuntimeKernelEventPublication>(await ReadGenerationAsync(services, activation.Slot));
+                        selectedSlot = activation.Slot;
+                        var stored = Assert.IsType<RuntimeKernelEventPublication>(await ReadGenerationAsync(services, selectedSlot));
                         var entry = Assert.Single(stored.Entries);
                         Assert.Equal("start", entry.Node);
                         Assert.Equal(key, entry.Name);
+                        Assert.Equal(key, JsonSerializer.SerializeToElement(entry).GetProperty("Key").GetString());
                         Assert.True((await PublishAsync(services, publisher, 0, null)).Succeeded);
                     }
                     finally { await shell.StopAsync(CancellationToken.None); }
@@ -330,6 +337,9 @@ public sealed class KernelInstalledEventStartsTests
                         {
                             if (actor.Header.Status != Contract.ActorStatus.Finished) continue;
                             Assert.Equal(first.Identity.ArtifactId, run.Workflow);
+                            Assert.Equal(selectedSlot.SlotId, run.PublishedStart?.SlotId);
+                            Assert.Equal(selectedSlot.Revision, run.PublishedStart?.SlotRevision);
+                            Assert.Equal(selectedSlot.ActiveActivationId, run.PublishedStart?.ActivationId);
                             var output = await runs.ReadTerminalOutputAsync(actor.Header.Ref, actor.Header.EndedAt!.Value, true, token);
                             Assert.Equal("module-key", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
                             return true;
@@ -874,6 +884,9 @@ public sealed class KernelInstalledEventStartsTests
                     Assert.Equal(published.Publication.PublicationId, staged.Source!.ActivationId);
                     Assert.Equal(published.Slot.Revision, staged.Revision);
                     Assert.Equal(PersistenceMode.Durable, staged.Source.Mode);
+                    var entry = Assert.Single(staged.Entries);
+                    Assert.Equal("Changed", entry.Name);
+                    Assert.False(JsonSerializer.SerializeToElement(entry).TryGetProperty("Key", out _));
                     Assert.Null(await ReadGenerationAsync(services, excluded.Slot));
                 }
 
@@ -906,6 +919,7 @@ public sealed class KernelInstalledEventStartsTests
                     Assert.Equal(published.Slot.SlotId, target.Target.Slot);
                     Assert.Equal(published.Slot.Revision, target.Target.Revision);
                     Assert.Equal(first.Identity.ArtifactId, target.Target.Registration.ArtifactId);
+                    Assert.Equal("event:Changed", target.Target.Registration.Key);
                     gate.Hold = false;
 
                     var runs = owner.Services.GetRequiredService<KernelRuns>();

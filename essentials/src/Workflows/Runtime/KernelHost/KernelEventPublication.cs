@@ -23,10 +23,9 @@ internal static class KernelEventClaims
         DateTimeOffset createdAt, PersistenceMode? mode, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? starts = null)
     {
         if (plan.Served is not { Workflow: { } workflow }) return [];
-        var nativeStarts = NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal);
         var entries = starts is null
-            ? nativeStarts.Values.Select(node => new RuntimeKernelEventEntry(node.Id, Name(node)))
-            : starts.Select(pair => Entry(pair.Key, pair.Value.Key, nativeStarts));
+            ? NativeStartTriggers.StartEvents(workflow).Select(node => new RuntimeKernelEventEntry(node.Id, Name(node)))
+            : starts.Select(pair => new RuntimeKernelEventEntry(pair.Key, pair.Value.Key) { Key = pair.Value.Key });
         return entries.Select(entry =>
         {
             var key = RuntimeKernelEventPublication.ReservationKey(plan.SlotId, entry.Node);
@@ -39,14 +38,6 @@ internal static class KernelEventClaims
                 metadata,
                 createdAt, activationId, plan.SlotId, TriggerCardinality.ReservationOnly, IsActive: false);
         }).ToArray();
-    }
-
-    private static RuntimeKernelEventEntry Entry(string node, string key, IReadOnlyDictionary<string, Node> nativeStarts)
-    {
-        if (key.StartsWith("event:", StringComparison.Ordinal) && nativeStarts.TryGetValue(node, out var native) &&
-            ("event:" + Name(native)) == key)
-            return new(node, key["event:".Length..]);
-        return new(node, key) { Key = key };
     }
 
     internal static string Name(Node node)
