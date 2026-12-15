@@ -139,7 +139,7 @@ DATA_JOURNEYS = MEMBER_JOURNEYS | COPY_JOURNEYS | {'choose data for activity out
 PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript'}
 # Journeys that need the fixture's installed activities and nothing else: the host hides the one it does not run.
 INSTALLED_ACTIVITY_JOURNEYS = {'hide installed activities the kernel host cannot run'}
-COMPOSITIONS = {'normal', 'minimal', 'default-off'}
+COMPOSITIONS = {'normal', 'minimal', 'member-reads-off'}
 
 
 def journey_pattern(journeys):
@@ -156,26 +156,26 @@ def selected_journeys(journeys=None, composition='normal'):
     if selected & CLASSIC_JOURNEYS:
         raise ValueError('Run these journeys in the pinned classic Workbench checkout in docs/contributing/workbench-compatibility-tests.md')
     if composition != 'normal' and not selected <= DATA_JOURNEYS:
-        raise ValueError('Minimal/default-off composition requires explicit activity-data journeys')
+        raise ValueError('Minimal/member-reads-off composition requires explicit activity-data journeys')
     if composition == 'normal' and selected & MINIMAL_ONLY_JOURNEYS or composition == 'minimal' and selected & EXPRESSION_JOURNEYS:
         raise ValueError('Journey requires its actual installed-module composition')
-    if composition == 'default-off' and selected not in ({'choose data for activity outputs'}, {'choose data for activity outputs', 'insert JavaScript activity data'}):
-        raise ValueError('Default-off requires the whole-output control; member journeys cannot be skipped')
+    if composition == 'member-reads-off' and selected not in ({'choose data for activity outputs'}, {'choose data for activity outputs', 'insert JavaScript activity data'}):
+        raise ValueError('Member-reads-off requires the whole-output control; member journeys cannot be skipped')
     if composition == 'minimal' and selected & MINIMAL_ONLY_JOURNEYS and 'choose data for activity outputs' not in selected:
         raise ValueError('Minimal preservation requires the actual whole-output mapping control')
     return selected
 
 
 def configure_activity_data(backend_shells, studio_shells, composition, journeys):
-    """Configure private copies only; default-off observes the committed default without forcing a false flag."""
+    """Configure private copies only; normal observes the committed default, and member-reads-off sets member reads off."""
     if journeys & (DATA_JOURNEYS | PROOF_TYPE_JOURNEYS | INSTALLED_ACTIVITY_JOURNEYS):
         backend_shells['CShells']['Shells']['default']['Features'].setdefault('ActivityDataSelectionProofTypes', {})
     if not journeys & DATA_JOURNEYS:
         return
     backend = backend_shells['CShells']['Shells']['default']['Features']
     studio = studio_shells['CShells']['Shells']['Default']['Features']
-    if composition != 'default-off':
-        backend.setdefault('WorkflowDesignValidations', {})['MemberReads'] = True
+    if composition == 'member-reads-off':
+        backend.setdefault('WorkflowDesignValidations', {})['MemberReads'] = False
     if composition == 'minimal':
         for key in ('HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
                     'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'):
@@ -604,7 +604,7 @@ def activity_data_verdict(title, attachments, composition):
         raise ValueError('Activity data proof composition mismatch')
     analyses = [item.get('response', {}).get('analysis', {}) for item in proof.get('contexts', [])
                 if item.get('response', {}).get('state') in {'supported', 'empty'}]
-    if not any(item.get('memberReadsEnabled') is (composition != 'default-off') for item in analyses):
+    if not any(item.get('memberReadsEnabled') is (composition != 'member-reads-off') for item in analyses):
         raise ValueError('Activity data capability was not observed')
     if composition == 'minimal' and any(re.search(r'expressioneditors?\.(javascript|liquid)|javascript.expression|liquid.expression', url, re.I)
                                         for url in proof.get('scripts', [])):
@@ -686,9 +686,9 @@ def expression_parameter(value):
 
 
 def expression_insertion_expectations(syntax, composition):
-    """Paths each insertion is admitted at, and the source after it. Default-off inserts whole values and the journey
+    """Paths each insertion is admitted at, and the source after it. Member-reads-off inserts whole values and the journey
     types the same member access by hand, so the final expression and its runtime result match normal."""
-    if composition == 'default-off':
+    if composition == 'member-reads-off':
         return [[], [], []], ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
                               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload']
     paths = [['customerId'], [], ['a.b', '']]
@@ -701,20 +701,20 @@ def expression_insertion_expectations(syntax, composition):
 
 def validate_expression_data(native, proof, title, composition):
     syntax = {'insert JavaScript activity data': 'JavaScript', 'insert Liquid activity data': 'Liquid'}[title]
-    if proof.get('syntax') != syntax or proof.get('composition') != composition or composition not in {'normal', 'default-off'} or \
-            composition == 'default-off' and syntax != 'JavaScript' or not re.fullmatch('[a-fA-F0-9]{40}', proof.get('sourceSha', '')) or proof.get('sourceSha') != native.get('sourceSha'):
+    if proof.get('syntax') != syntax or proof.get('composition') != composition or composition not in {'normal', 'member-reads-off'} or \
+            composition == 'member-reads-off' and syntax != 'JavaScript' or not re.fullmatch('[a-fA-F0-9]{40}', proof.get('sourceSha', '')) or proof.get('sourceSha') != native.get('sourceSha'):
         raise ValueError('Expression source/composition mismatch')
     expected_parameters = [{'kind': 'ActivityResult', 'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False},
                            {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None},
                            {'kind': 'Variable', 'declaringScopeNodeId': 'workflow', 'variableKey': 'escaped-payload'}]
     paths, sources = expression_insertion_expectations(syntax, composition)
-    if composition == 'default-off':
+    if composition == 'member-reads-off':
         # Owner decision (17 Nov): with member reads off, expression insertion never asks for or is offered a member.
         for context in proof.get('contexts', []):
             query = context.get('request', {}).get('query') or {}
             offers = (context.get('response', {}).get('analysis') or {}).get('sources', [])
             if query.get('memberPath') or any(offer.get('parameterPath') for offer in offers):
-                raise ValueError('Default-off expression insertion navigated a member')
+                raise ValueError('Member-reads-off expression insertion navigated a member')
     insertions = proof.get('insertions', [])
     if len(insertions) != 3 or len({item.get('definitionId') for item in insertions}) != 1:
         raise ValueError('Expression insertion inventory incomplete')
@@ -748,7 +748,7 @@ def validate_expression_data(native, proof, title, composition):
                 query.get('source') is not None or query.get('expressionType') != syntax or query.get('memberPath', []) != paths[index] or \
                 expression_parameter(query.get('parameterSource')) != expected_parameters[index] or inputs != [before] or \
                 response.get('state') not in {'supported', 'empty'} or analysis.get('expressionParametersEnabled') is not True or analysis.get('expressionType') != syntax or \
-                analysis.get('memberReadsEnabled') is not (composition != 'default-off') or len(analysis.get('sources', [])) != 1:
+                analysis.get('memberReadsEnabled') is not (composition != 'member-reads-off') or len(analysis.get('sources', [])) != 1:
             raise ValueError('Expression insertion lacks exact fresh snapshot admission')
         offer = analysis['sources'][0]
         if expression_parameter(offer.get('parameterSource')) != expected_parameters[index] or offer.get('parameterPath') != paths[index]:

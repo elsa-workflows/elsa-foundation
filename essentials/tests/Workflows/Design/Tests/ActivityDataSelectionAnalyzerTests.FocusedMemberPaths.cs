@@ -27,7 +27,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [MemberData(nameof(FocusedMemberSources))]
     public async Task With_member_reads_off_a_member_path_query_is_refused_and_offers_no_source(string source, string _)
     {
-        using var provider = Provider(services => services.AddSingleton<IActivitySerializedShapeSource>(new FixedShape(Known())));
+        using var provider = Provider(services => { MemberReadsOff(services); services.AddSingleton<IActivitySerializedShapeSource>(new FixedShape(Known())); });
         var (document, focused) = Focused(source);
 
         var result = await Analyzer(provider).AnalyzeAsync(document, new("consumer", "CustomerId"),
@@ -86,7 +86,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [InlineData(true)]
     public async Task Every_answer_says_whether_member_reads_are_on(bool memberReads)
     {
-        using var provider = memberReads ? MemberProvider(Known()) : Provider();
+        using var provider = memberReads ? MemberProvider(Known()) : Provider(MemberReadsOff);
         var document = Document(Sequence(Node("producer"), Node("consumer", Input(ScopeFree("producer")))));
 
         var discovery = await Analyzer(provider).AnalyzeAsync(document, new("consumer", "CustomerId"));

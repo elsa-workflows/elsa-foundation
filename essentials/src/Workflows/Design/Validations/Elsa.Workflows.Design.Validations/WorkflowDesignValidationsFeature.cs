@@ -48,10 +48,10 @@ public class WorkflowDesignValidationsFeature : IShellFeature
 
     /// <summary>
     /// Whether bindings may read one member of an activity result. Bound to
-    /// <see cref="WorkflowDesignValidatorOptions.MemberReads"/>. Default: off.
+    /// <see cref="WorkflowDesignValidatorOptions.MemberReads"/>. Default: on.
     /// </summary>
-    [ManifestSetting(DisplayName = "Member reads", Description = "Lets a binding read one member of an activity result. Turn on only when every runtime sharing this host's stores can run member reads.", Category = "Validation", DefaultValue = "false")]
-    public bool MemberReads { get; set; }
+    [ManifestSetting(DisplayName = "Member reads", Description = "Lets a binding read one member of an activity result. Turn off while a runtime that cannot run member reads still shares this host's stores.", Category = "Validation", DefaultValue = "true")]
+    public bool MemberReads { get; set; } = true;
 
     public void ConfigureServices(IServiceCollection services)
     {
