@@ -44,7 +44,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
         foreach (var input in graph.Inputs)
         {
             // A bound input is supplied, also when it evaluates to null, as the old core tells a supplied null from absence.
-            if (context.Node.Inputs.TryGetValue(input.Name, out var binding)) inputs[input.Name] = context.Evaluate(binding);
+            if (context.Node.Inputs.ContainsKey(input.Name)) inputs[input.Name] = context.Input(input.Name);
             else if (input.Default is { } fallback) inputs[input.Name] = context.EvaluateOver(fallback, inputs);     // sees the inputs given so far, nothing outside
             else if (input.Required)
             {

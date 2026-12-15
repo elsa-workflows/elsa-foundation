@@ -1,10 +1,13 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
+using Declared = Elsa.Activities;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -113,6 +116,162 @@ public sealed class MissingMemberReadTests
 
         Assert.Equal(Contract.ActorStatus.Finished, (await NativeTurn.StartAsync(workflow)).Status);
     }
+
+    [Theory]
+    [InlineData(nameof(NoteActivity.Note), true)]
+    [InlineData(nameof(NoteActivity.Title), false)]
+    public async Task A_registered_activitys_own_declaration_says_whether_a_missing_member_reads_as_null(string input, bool accepted)
+    {
+        // An activity registered with AddActivity pins no contract on its node; its registration declares the inputs.
+        RuntimeInputBinding[] inputs = input == nameof(NoteActivity.Title)
+            ? [RequestMember(input, "order", "customerid")]
+            : [Literal(nameof(NoteActivity.Title), "kept", "String"), RequestMember(input, "order", "customerid")];
+        var (model, workflow, received) = Registered(Executable(Sequence("root",
+            Node("leaf", NoteType, inputs, descriptorType: Declared.ActivityRegistry.CatalogConsumer))));
+
+        var turn = await NativeTurn.StartAsync(model, workflow, Input());
+
+        if (!accepted)
+        {
+            AssertFailed(turn, "VF-SEL-001", "Node 'leaf', input 'Title'");
+            Assert.Empty(received);
+            return;
+        }
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Null(Assert.Single(received)[input]);
+    }
+
+    [Theory]
+    [InlineData("""{"state":"shipped"}""")]
+    [InlineData("\"shipped\"")]
+    public async Task A_waiting_step_resumes_after_the_value_it_read_is_replaced(string replacement)
+    {
+        // The step read the member when it started. A branch beside it gives the variable another shape while it waits.
+        var wait = Node("wait", Types.Event, [Literal("EventName", "approved", "String"), VariableMember("CorrelationId", "v-order", "customerId")]);
+        var replace = Set("replace", "v-order", Literal("value", JsonSerializer.Deserialize<JsonElement>(replacement)));
+        var workflow = MapPrototype(Executable(Sequence("root", Set("set", "v-order", Request("value", "order")),
+            Node("branches", Types.Parallel,
+                structure: Structure("elsa.parallel.structure", new
+                {
+                    branches = new[] { new { name = "first", activity = "wait" }, new { name = "second", activity = "replace" } }
+                }),
+                slots: [Slot("Parallel.Branch[first]", wait), Slot("Parallel.Branch[second]", replace)])), Variable("v-order", "current")));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow));
+        var waiting = await NativeTurn.StartAsync(model, workflow, Input());
+        Assert.True(waiting.Status == Contract.ActorStatus.Running, waiting.Output?.ToJsonString());
+
+        var resumed = await waiting.DeliverAsync(model, Resume("approved"));
+
+        Assert.True(resumed.Status == Contract.ActorStatus.Finished, resumed.Output?.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_composite_reads_its_input_anew_at_each_callback_so_a_member_missing_by_then_fails_the_run()
+    {
+        // ADR 0101: a composite's inputs are evaluated at each callback, as a While's condition is before each pass.
+        var root = Node("loop", LoopType, [VariableMember(nameof(LoopActivity.Again), "v-order", "again")],
+            slots: [Slot("Body", Set("replace", "v-order", Literal("value", new { state = "shipped" })))],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var (model, workflow, _) = Registered(Executable(root, Variable("v-order", "current", new { again = true })));
+
+        AssertFailed(await NativeTurn.StartAsync(model, workflow), "VF-SEL-001", "Node 'loop', input 'Again'", "variable 'current'", "'again'");
+    }
+
+    [Fact]
+    public async Task A_reusable_activitys_input_is_named()
+    {
+        var member = new Native.VariableBinding("input", "order") { Member = new("total") };
+        var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed",
+            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Total", (Native.Binding)member)));
+
+        AssertFailed(await NativeTurn.StartAsync(workflow, input: Input()), "VF-SEL-001", "Node 'placed', input 'Total'");
+    }
+
+    [Fact]
+    public async Task A_variable_is_named_as_its_author_named_it()
+    {
+        // The engine keeps a variable whose name starts with @ under another one.
+        var workflow = MapPrototype(Executable(Sequence("root", SetOutput("output", "picked", VariableMember("value", "v-order", "customerid"))),
+            Variable("v-order", "@order", new { customerId = "cust-7" })));
+
+        AssertFailed(await NativeTurn.StartAsync(workflow), "VF-SEL-001", "variable '@order'");
+    }
+
+    [Theory]
+    [InlineData("routeData", "orderId")]
+    [InlineData("headers", "X-Order")]
+    public async Task A_request_key_the_kernel_keeps_in_lower_case_is_found_as_it_was_declared(string member, string key)
+    {
+        var workflow = MapPrototype(Executable(Sequence("root",
+            Node("http", Types.HttpEndpoint, [Literal("Path", "orders/{orderId}", "String"), Literal("CanStartWorkflow", true, "Boolean")]),
+            SetOutput("output", "picked", ResultMember("value", "http", "Request", member, key)))));
+        var request = new Native.HttpRequest("GET", "/workflows/orders/42", null)
+        {
+            Headers = new Dictionary<string, string> { ["X-Order"] = "42" },
+            RouteValues = new Dictionary<string, string> { ["orderId"] = "42" },
+        };
+
+        var turn = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow)), workflow,
+            triggerNode: "http", trigger: Native.Values.From(request));
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Contains("42", turn.Output!["picked"]!.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    private const string NoteType = "Tests.MissingMemberNote";
+    private const string LoopType = "Tests.MissingMemberLoop";
+
+    [Declared.Activity(NoteType), Declared.Version("1.0.0")]
+    public sealed class NoteActivity : Declared.Activity<bool>
+    {
+        [Declared.ActivityInput] public required string Title { get; set; }
+        [Declared.ActivityInput] public string? Note { get; set; }
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) => new(Complete(true));
+    }
+
+    /// <summary>Runs its body again for as long as its input holds, read anew before each pass.</summary>
+    [Declared.Activity(LoopType), Declared.Version("1.0.0")]
+    [Declared.ActivityChildSlot("Body", "body", "Body", Declared.ActivityChildSlotCardinalities.Single)]
+    public sealed class LoopActivity : Declared.CompositeActivity
+    {
+        [Declared.ActivityInput] public bool Again { get; set; }
+
+        public override void Execute(Declared.CompositeContext context) => Pass(context);
+        public override void OnChildCompleted(Declared.CompositeContext context, Declared.ChildCompleted child) => Pass(context);
+
+        private void Pass(Declared.CompositeContext context)
+        {
+            if (Again) context.Schedule(context.Children("Body")[0]);
+            else context.Complete();
+        }
+    }
+
+    private static (Native.NativeExecutionModel Model, Native.Workflow Workflow, List<JsonObject> Received) Registered(WorkflowExecutable executable)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<NoteActivity>(services);
+        Declared.ActivityServiceCollectionExtensions.AddActivity<LoopActivity>(services);
+        using var declared = services.BuildServiceProvider();
+        using var scope = declared.CreateScope();
+        Declared.IActivityRegistry registry = new KernelActivityRegistry(
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()], []);
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var received = new List<JsonObject>();
+        return (new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, _) =>
+            {
+                received.Add(call.Inputs);
+                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
+            },
+            HostedComposites = new InstalledComposites(new ServiceCollection().AddSingleton(registry).BuildServiceProvider()
+                .GetRequiredService<IServiceScopeFactory>())
+        }), workflow, received);
+    }
+
+    private static Contract.Message Resume(string name) =>
+        new($"resume-{name}", Native.NativeKinds.Resume, JsonSerializer.Serialize(new Native.ResumeStimulus(name)));
 
     private static JsonObject Input() => new() { ["order"] = JsonNode.Parse(Order) };
 

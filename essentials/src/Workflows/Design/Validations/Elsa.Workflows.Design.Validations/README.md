@@ -67,9 +67,14 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   null instead. A name looked up in a list, text, number or Boolean always fails, with `VF-SEL-003`. A null source, a
   null on the way and a null member all read as null, and the input's own null rule applies.
 
-  Some values leave a member out instead of storing null: a query parameter or header the caller did not send, the
-  `form` of a request without one, or a .NET property that is not written when null. Picking one of these fails in
-  the same way. To accept its absence, bind an optional input that accepts null, or read it in an expression.
+  A step that waits, such as an Event, reads its inputs again when it resumes. It read the member when it started, so
+  a member that is gone by then reads as null and the step carries on. A step that holds others, such as a While,
+  reads its inputs before each pass, so a member missing by then fails the run.
+
+  Some values leave a member out instead of storing null: a query parameter or header the caller did not send, or a
+  .NET property that is not written when null. Picking one of these fails in the same way. To accept its absence,
+  bind an optional input that accepts null, or read it in an expression. The HTTP Endpoint's `Request` never holds
+  `files` or `form` on the kernel; read its `Files` result for uploads.
 
   **Member names are matched exactly.** Each member segment matches the stored member name exactly, case
   included. A .NET value supplied when a run starts is stored with the same names as an activity result:

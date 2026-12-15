@@ -253,10 +253,13 @@ shows no start for it.
 
 **Picked members (#6949).** A binding that reads one member of a result, a variable or a workflow input keeps its source
 and the picked names apart (`MemberRead`). A member the value lacks fails the step before it starts with `VF-SEL-001`,
-unless the node's pinned contract says the input is optional and accepts null; a name looked up in a list, text, number
-or Boolean always fails, with `VF-SEL-003`. A Set, Set Output or other intrinsic always needs the member. The message
-names the members and the source, never a value. A null source or a null on the way reads as null (spec 1215, binding
-contract section 4).
+unless the input is optional and accepts null, which the node's pinned contract says, or the activity's registration
+where the node pins none. A name looked up in a list, text, number or Boolean fails every input, with `VF-SEL-003`. A
+Set, Set Output or other intrinsic always needs the member. The message names the members and the source, never a
+value. A null source or a null on the way reads as null (spec 1215, binding contract section 4). A leaf that waited
+has its inputs evaluated again when it resumes, after its event is consumed; there a member that is gone, or a source
+that no longer has members, reads as null. A composite's inputs are evaluated at each callback (ADR 0101), where a
+missing member fails it as at its start.
 
 **Variable writes (#6796).** Each written variable has a version per location, kept in the instance state: `w:/` for a
 workflow variable, `f:{frame}/` or `s:{scope}/` for a frame's or a lexical scope's, followed by its name. A step's read

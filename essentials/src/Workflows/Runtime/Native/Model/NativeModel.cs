@@ -746,7 +746,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             activity = wait.Kind == NativeUserTaskWaits.Kind && node.Type == typeof(CreateUserTask)
                 ? new CreateUserTask()
-                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
+                : (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame, resuming: true));
         }
         catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
         if (activity is null) return;
@@ -1346,15 +1346,18 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal JsonNode? Evaluate(Binding binding, IScope scope) => binding switch
     {
         LiteralBinding l => l.Value?.DeepClone(),
-        VariableBinding v => MemberRead.Of(Values.Path(scope.Variable(v.Name), v.Path), v.Member, v)?.DeepClone(),
+        VariableBinding v => Picked(Values.Path(scope.Variable(v.Name), v.Path), v.Member, v, scope)?.DeepClone(),
         InstanceBinding { Field: InstanceField.Id } => JsonValue.Create(turn.Actor.Id),
         InstanceBinding { Field: InstanceField.CorrelationId } => _s.CorrelationId is { } correlation ? JsonValue.Create(correlation) : null,
         HostExpressionBinding h => EvaluateHost(h, scope),
-        ResultBinding r => MemberRead.Of(Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path), r.Member, r)?.DeepClone(),
+        ResultBinding r => Picked(Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path), r.Member, r, scope)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
         ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
     };
+
+    private JsonNode? Picked(JsonNode? source, MemberRead? member, Binding from, IScope scope) =>
+        MemberRead.Of(source, member, from, _wf.VariableLabels, scope is FrameScope { Resuming: true });
 
     // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
     private JsonNode? Converted(ConvertedBinding binding, IScope scope)
@@ -1421,9 +1424,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 }
 
-internal sealed class FrameScope(Burst burst, Frame frame) : IScope, IVisibleScope
+/// <param name="resuming">Whether a step that waited reads its inputs again, after its event is consumed (<see cref="MemberRead"/>).</param>
+internal sealed class FrameScope(Burst burst, Frame frame, bool resuming = false) : IScope, IVisibleScope
 {
     internal Frame Frame => frame;
+    internal bool Resuming => resuming;
 
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleVariables(frame);
     public JsonNode? Variable(string name) => burst.Read(frame, name);

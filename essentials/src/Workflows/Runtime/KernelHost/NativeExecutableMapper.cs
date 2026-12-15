@@ -1345,10 +1345,16 @@ public static partial class NativeExecutableMapper
 
         /// <summary>
         /// The picked member of a read. A member the value lacks is accepted only by an input that is optional and accepts null
-        /// (spec 1215, binding contract section 4), as the node's pinned contract says; an intrinsic's input needs a value.
+        /// (spec 1215, binding contract section 4).
         /// </summary>
-        private Native.MemberRead? Member(IReadOnlyList<string>? segments, string node, string input) => segments is not { Count: > 0 } ? null : new(string.Join('.', segments),
-            executable.NodesById.GetValueOrDefault(node)?.ActivityContract?.Inputs.GetValueOrDefault(input) is { IsRequired: false, IsNullable: true });
+        private Native.MemberRead? Member(IReadOnlyList<string>? segments, string node, string input) =>
+            segments is { Count: > 0 } ? new(string.Join('.', segments), AcceptsAbsence(node, input)) : null;
+
+        // The node's pinned contract says; an activity registered with AddActivity pins none, so its registration does. An
+        // input neither declares, such as an intrinsic's, needs a value.
+        private bool AcceptsAbsence(string node, string input) => executable.NodesById.GetValueOrDefault(node)?.ActivityContract is { } contract
+            ? contract.Inputs.GetValueOrDefault(input) is { IsRequired: false, IsNullable: true }
+            : registrations?.GetValueOrDefault(node)?.Descriptor.Inputs.Any(declared => declared.Key == input && declared is { Required: false, IsNullable: true }) == true;
 
         /// <summary>A variable's Native name. Only workflow variables, and inside a GraphActivity's body its own, are mapped.</summary>
         private string VariableName(string key, string declaringScope, string node, string input, Scope scope) =>
@@ -1546,7 +1552,7 @@ public static partial class NativeExecutableMapper
                 }
                 if (mapped.LowercaseFirstMember)
                     segments = [segments[0].ToLowerInvariant(), .. segments.Skip(1)];
-                if (mapped.LowercaseKeysOf is { } keyed && segments.Count > 1 && segments[0] == keyed)
+                if (mapped.LowercaseKeysOf is { } keyed && segments.Count > 1 && keyed.Contains(segments[0], StringComparer.Ordinal))
                     segments = [segments[0], segments[1].ToLowerInvariant(), .. segments.Skip(2)];
                 return (mapped.Path ?? "", segments);
             }
