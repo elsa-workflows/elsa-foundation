@@ -32,6 +32,21 @@ internal sealed class EventTriggerIndex(TriggerIndexCapabilities? capabilities =
         var refusals = new List<ActivityFault>();
         foreach (var trigger in candidates.Where(candidate => candidate.StartsRun))
         {
+            if (trigger.LiteralInputs.TryGetValue(nameof(Event.CanStartWorkflow), out var canStart))
+            {
+                if (canStart.ValueKind == JsonValueKind.False) continue;
+                if (canStart.ValueKind is not (JsonValueKind.True or JsonValueKind.Null))
+                {
+                    refusals.Add(StartPermissionRefusal(trigger.ActivityId));
+                    continue;
+                }
+            }
+            else if (trigger.BoundInputs.Contains(nameof(Event.CanStartWorkflow)))
+            {
+                refusals.Add(StartPermissionRefusal(trigger.ActivityId));
+                continue;
+            }
+
             if (capabilities?.StoredPublishStarts != true)
             {
                 refusals.Add(new("event.start.storage-unavailable", "This host does not support stored Event starts. An Event used as a wait can still run."));
@@ -52,6 +67,9 @@ internal sealed class EventTriggerIndex(TriggerIndexCapabilities? capabilities =
         }
         return new(starts, refusals);
     }
+
+    private static ActivityFault StartPermissionRefusal(string nodeId) =>
+        new("event.start.invalid-permission", $"Event start node '{nodeId}' requires a literal Can start workflow setting.");
 
     // The existing durable Event relay still applies the stored generations, including historical adoption.
     public ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default) =>

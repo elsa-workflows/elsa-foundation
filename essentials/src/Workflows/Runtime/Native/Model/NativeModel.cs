@@ -412,8 +412,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     try { turn.SetLabel(NativeLabels.CorrelationId, correlation); }
                     catch (NotSupportedException) { }
                 }
-                _s.EmptyEventStartPending = options.AuthoredEventStarts && _s.Trigger is null && start.TriggerNode is { } selected &&
-                    NativeStartTriggers.StartEvents(_wf).Any(node => node.Id == selected);
+                // The caller selected the start node even when the stimulus is JSON null.
+                _s.EmptyEventStartPending = _s.Trigger is null && start.TriggerNode is { } selected &&
+                    (_wf.Nodes.GetValueOrDefault(selected)?.Hosted is { Waiting: true } ||
+                     options.AuthoredEventStarts && NativeStartTriggers.DeliversLegacyEmptyStart(_wf, selected));
                 _s.Agenda.Add(new Work { Frame = NewId("f"), Node = _wf.Root.Id });
                 break;
             }

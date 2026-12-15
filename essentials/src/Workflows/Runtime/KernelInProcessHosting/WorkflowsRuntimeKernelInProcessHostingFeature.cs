@@ -312,7 +312,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.AddScoped<IWorkflowDirectTestRunDispatcher>(sp => new KernelDirectTestRunDispatcher(
                 sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<KernelServing>(), persistenceScope,
                 sp.GetRequiredService<KernelShellRuntime>(), sp.GetRequiredService<KernelTestRuns>(),
-                sp.GetRequiredService<KernelOperatorIngress>(), sp.GetRequiredService<TimeProvider>()));
+                sp.GetRequiredService<KernelOperatorIngress>(), sp.GetRequiredService<TimeProvider>(),
+                sp.GetServices<Elsa.Activities.ITriggerIndex>().ToArray()));
             services.AddScoped<IWorkflowTestRunWaitControl>(sp => new KernelTestRunWaitControl(
                 sp.GetRequiredService<KernelTestRuns>(), sp.GetRequiredService<KernelShellRuntime>(),
                 sp.GetRequiredService<IServiceScopeFactory>(), persistenceScope, sp.GetRequiredService<TimeProvider>()));

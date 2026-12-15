@@ -1109,7 +1109,7 @@ public sealed class KernelActivationCoordinator(
                 .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),
                     StringComparer.OrdinalIgnoreCase);
             triggers.Add(new(workflow.Definition, workflow.Id, node.Id, activityType, literals,
-                node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node) && NativeStartTriggers.CanStart(node)));
+                node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node)));
         }
         return triggers;
     }
