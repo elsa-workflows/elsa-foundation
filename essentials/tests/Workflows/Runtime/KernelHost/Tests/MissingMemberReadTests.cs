@@ -177,14 +177,46 @@ public sealed class MissingMemberReadTests
         AssertFailed(await NativeTurn.StartAsync(model, workflow), "VF-SEL-001", "Node 'loop', input 'Again'", "variable 'current'", "'again'");
     }
 
-    [Fact]
-    public async Task A_reusable_activitys_input_is_named()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_reusable_activity_is_refused_before_it_starts_and_its_input_is_named(bool inExpression)
     {
-        var member = new Native.VariableBinding("input", "order") { Member = new("total") };
+        Native.Binding member = new Native.VariableBinding("input", "order") { Member = new("total") };
+        if (inExpression) member = new Native.HostExpressionBinding("JavaScript", "total * 2", [new("total", member)]);
         var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed",
-            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Total", (Native.Binding)member)));
+            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Total", member)));
 
-        AssertFailed(await NativeTurn.StartAsync(workflow, input: Input()), "VF-SEL-001", "Node 'placed', input 'Total'");
+        var turn = await NativeTurn.StartAsync(workflow, input: Input());
+
+        AssertFailed(turn, "VF-SEL-001", "Node 'placed', input 'Total'");
+        AssertNotStarted(turn);     // refused before it started, as any other step is
+    }
+
+    [Fact]
+    public async Task A_composite_whose_input_misses_its_member_is_refused_before_it_starts()
+    {
+        var root = Node("loop", LoopType, [VariableMember(nameof(LoopActivity.Again), "v-order", "again")],
+            slots: [Slot("Body", Set("replace", "v-order", Literal("value", true)))], descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var (model, workflow, _) = Registered(Executable(root, Variable("v-order", "current", new { state = "shipped" })));
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        AssertFailed(turn, "VF-SEL-001", "Node 'loop', input 'Again'");
+        AssertNotStarted(turn);
+    }
+
+    [Fact]
+    public async Task A_member_is_matched_exactly_in_an_object_that_ignores_case()
+    {
+        // The host's composite runner serializes with options whose objects look names up ignoring case.
+        var order = JsonNode.Parse(Order, new JsonNodeOptions { PropertyNameCaseInsensitive = true });
+        Task<NativeTurn> Read(string member) => NativeTurn.StartAsync(new Native.Workflow("reading",
+            Native.Wf.SetOutput("output", "picked", new Native.VariableBinding("order") { Member = new(member) }),
+            new Dictionary<string, JsonNode?> { ["order"] = order!.DeepClone() }));
+
+        Assert.Equal("cust-7", (await Read("customerId")).Output!["picked"]!.GetValue<string>());
+        AssertFailed(await Read("customerid"), "VF-SEL-001", "'customerid'");
     }
 
     [Fact]
@@ -285,6 +317,14 @@ public sealed class MissingMemberReadTests
         var message = turn.Output!["Message"]!.GetValue<string>();
         Assert.All(named, part => Assert.Contains(part, message, StringComparison.Ordinal));
         Assert.DoesNotContain("cust-7", message, StringComparison.Ordinal);     // names only, never the value read
+    }
+
+    // The turn's journal holds "b:" for a step that started, and "f:" for one that faulted.
+    private static void AssertNotStarted(NativeTurn turn)
+    {
+        var journal = turn.Recorded.Select(entry => entry.ToString()).ToArray();
+        Assert.Contains(journal, entry => entry.StartsWith("f:", StringComparison.Ordinal));
+        Assert.DoesNotContain(journal, entry => entry.StartsWith("b:", StringComparison.Ordinal));
     }
 
     private static FixtureNativeOptions Answering(JsonObject result, List<JsonObject> received) => new()

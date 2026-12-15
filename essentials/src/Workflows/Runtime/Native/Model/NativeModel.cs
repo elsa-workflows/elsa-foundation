@@ -583,6 +583,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         var activity = CreateActivity(frame, node, pinned, scope);
         if (activity is null) return;
+        if (activity is CompositeActivity && pinned is null) AdmitPicked(node, scope);
         turn.RecordFrameStart(frame);
         switch (activity)
         {
@@ -1358,6 +1359,23 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private JsonNode? Picked(JsonNode? source, MemberRead? member, Binding from, IScope scope) =>
         MemberRead.Of(source, member, from, _wf.VariableLabels, scope is FrameScope { Resuming: true });
+
+    // A composite reads its inputs itself, after its start is recorded. Its picked members are read once before that, so a
+    // missing one refuses it before it starts, as it does any other node. Only these reads: an expression is not evaluated twice.
+    private void AdmitPicked(Node node, IScope scope)
+    {
+        foreach (var (input, binding) in node.Inputs)
+            try { foreach (var read in PickedReads(binding)) Evaluate(read, scope); }
+            catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(input); }
+    }
+
+    private static IEnumerable<Binding> PickedReads(Binding binding) => binding switch
+    {
+        VariableBinding { Member: not null } or ResultBinding { Member: not null } => [binding],
+        ConvertedBinding converted => PickedReads(converted.Source),
+        HostExpressionBinding expression => expression.Parameters.SelectMany(parameter => PickedReads(parameter.Value)),
+        _ => [],
+    };
 
     // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
     private JsonNode? Converted(ConvertedBinding binding, IScope scope)

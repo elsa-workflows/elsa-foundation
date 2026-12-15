@@ -36,11 +36,25 @@ public sealed record MemberRead(string Path, bool AbsentAsNull = false)
             if (source is null || source.GetValueKind() == JsonValueKind.Null) return null;
             if (source is not JsonObject parent)
                 return resuming ? null : throw Failed(NotAnObjectCode, member, from, labels, $"{(index == 0 ? "it" : $"'{names[index - 1]}'")} is {Kind(source)}, which has no fields");
-            if (parent.TryGetPropertyValue(names[index], out source)) continue;
+            if (TryRead(parent, names[index], out source)) continue;
             if (member.AbsentAsNull || resuming) return null;
             throw Failed(AbsentCode, member, from, labels, $"there is no field '{names[index]}'{(index == 0 ? "" : $" in '{names[index - 1]}'")}");
         }
         return source;
+    }
+
+    // Names match exactly, also in an object that was created to look them up ignoring case.
+    private static bool TryRead(JsonObject parent, string name, out JsonNode? value)
+    {
+        if (parent.Options?.PropertyNameCaseInsensitive != true) return parent.TryGetPropertyValue(name, out value);
+        foreach (var (key, member) in parent)
+        {
+            if (!string.Equals(key, name, StringComparison.Ordinal)) continue;
+            value = member;
+            return true;
+        }
+        value = null;
+        return false;
     }
 
     private static NativeExpressionException Failed(string code, MemberRead member, Binding from, IReadOnlyDictionary<string, string> labels, string reason) =>
