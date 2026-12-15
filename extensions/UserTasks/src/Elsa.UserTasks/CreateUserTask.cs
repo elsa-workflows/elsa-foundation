@@ -9,6 +9,7 @@ namespace Elsa.UserTasks;
 
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
 [Contracts.Activity("Elsa.CreateUserTask", Icon = "ClipboardCheck")]
+[Contracts.Version("2.0.0")]
 [Contracts.ActivityValueOutcomes(nameof(Actions))]
 [Contracts.RefusesSecretBinding(nameof(Title), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
 [Contracts.RefusesSecretBinding(nameof(Description), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
@@ -53,8 +54,8 @@ public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivity
         if (state.CompletionId is not null)
         {
             var result = UserTaskWork.ReadResult<UserTaskResponse>(payload);
-            if (result.Retry) return new(Retry(state));
-            if (result.Value is not { } response || response.TaskId != state.TaskId || response.CompletionId != state.CompletionId)
+            if (result is { Retry: true }) return new(Retry(state));
+            if (result?.Value is not { } response || response.TaskId != state.TaskId || response.CompletionId != state.CompletionId)
                 return new(Fault("user-task.response-invalid", "The accepted task response does not belong to this wait."));
             return new(Complete(new(response.TaskId, response.CompletionId, response.Action, response.Data), response.Action));
         }
@@ -67,9 +68,9 @@ public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivity
                 : Fault("user-task.response-invalid", "The accepted task response does not belong to this wait."));
         }
 
-        var opened = UserTaskWork.ReadResult<UserTaskOpened>(payload);
-        if (opened.Retry) return new(Open(state));
-        if (opened.Value is not { Opened: true })
+        var opened = UserTaskWork.ReadResult<bool>(payload);
+        if (opened is { Retry: true }) return new(Open(state));
+        if (opened is not { Value: true })
             return new(Fault("user-task.open-refused", "The task could not be opened."));
         return new(Suspend(state with { Opened = true }, Contracts.Wait.On(UserTaskWork.Key(state.TaskId))));
     }

@@ -1,12 +1,13 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Workflows.Runtime.UserTasks;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.UserTasks;
 
 internal sealed record UserTaskSignal(string TaskId, string? CompletionId);
-internal sealed record UserTaskOpened(bool Opened);
+internal sealed record UserTaskWorkResult<T>(T? Value, bool Retry = false);
 
 internal static class UserTaskWork
 {
@@ -23,37 +24,46 @@ internal static class UserTaskWork
     internal static string Identity(string runId, string effectKey) =>
         "t" + Elsa.Workflows.Runtime.UserTasks.UserTaskRules.Id(Prefix, runId, effectKey)[1..];
 
-    internal static (T? Value, bool Retry) ReadResult<T>(JsonElement? payload)
-    {
-        if (payload?.Deserialize<JobResult>(Json) is not { Error: null, Result: { } result }) return (default, true);
-        return (JsonSerializer.Deserialize<T>(result, Json), false);
-    }
+    internal static UserTaskWorkResult<T>? ReadResult<T>(JsonElement? payload) =>
+        payload?.Deserialize<UserTaskWorkResult<T>>(Json);
 
-    private sealed record JobResult(string? Result, string? Error);
+    internal static async ValueTask<JsonElement?> RunAsync<T>(Func<ValueTask<T>> invoke, CancellationToken token)
+    {
+        UserTaskWorkResult<T> result;
+        try
+        {
+            result = new(await invoke());
+        }
+        catch (Exception error) when (UserTaskAvailability.IsUnavailable(error, token))
+        {
+            result = new(default, Retry: true);
+        }
+        return JsonSerializer.SerializeToElement(result, Json);
+    }
 }
 
 internal sealed class OpenUserTaskWork(ModuleUserTaskRuntime runtime) : Contracts.IActivityWork
 {
     public string Name => UserTaskWork.OpenName;
 
-    public async ValueTask<JsonElement?> RunAsync(Contracts.ActivityWorkContext context, CancellationToken token)
-    {
-        var request = context.Arguments?.Deserialize<Elsa.Workflows.Runtime.Core.UserTasks.UserTaskCreation>(UserTaskWork.Json);
-        var opened = request is not null && await runtime.OpenAsync(context, request, token);
-        return JsonSerializer.SerializeToElement(new UserTaskOpened(opened), UserTaskWork.Json);
-    }
+    public ValueTask<JsonElement?> RunAsync(Contracts.ActivityWorkContext context, CancellationToken token) =>
+        UserTaskWork.RunAsync(async () =>
+        {
+            var request = context.Arguments?.Deserialize<Elsa.Workflows.Runtime.Core.UserTasks.UserTaskCreation>(UserTaskWork.Json);
+            return request is not null && await runtime.OpenAsync(context, request, token);
+        }, token);
 }
 
 internal sealed class SettleUserTaskWork(ModuleUserTaskRuntime runtime) : Contracts.IActivityWork
 {
     public string Name => UserTaskWork.SettleName;
 
-    public async ValueTask<JsonElement?> RunAsync(Contracts.ActivityWorkContext context, CancellationToken token)
-    {
-        var request = context.Arguments?.Deserialize<UserTaskSignal>(UserTaskWork.Json);
-        var result = request is null ? null : await runtime.SettleAsync(context, request, token);
-        return JsonSerializer.SerializeToElement(result, UserTaskWork.Json);
-    }
+    public ValueTask<JsonElement?> RunAsync(Contracts.ActivityWorkContext context, CancellationToken token) =>
+        UserTaskWork.RunAsync(async () =>
+        {
+            var request = context.Arguments?.Deserialize<UserTaskSignal>(UserTaskWork.Json);
+            return request is null ? null : await runtime.SettleAsync(context, request, token);
+        }, token);
 }
 
 internal sealed class CloseUserTaskWork(ModuleUserTaskRuntime runtime) : Contracts.IActivityWork

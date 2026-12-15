@@ -30,10 +30,16 @@ contract as other registered waiting activities. Use the same module configurati
 owner of a task-bearing store. Read-only task archives and reusable forms can be served without
 enabling task execution.
 
-An open task from the earlier kernel-owned wait protocol is kept in the archive and cannot be
-acted on through the module. Finish those active task workflows on the earlier host before
-cutover. The cutover does not move their waiting checkpoints to the new module. Task-free
-checkpoints and the task and form journal remain on the existing store format.
+Before the one-time move from kernel-owned tasks, finish active task workflows on the earlier host.
+Previously completed tasks stay in the archive. Any old task still open after the cutover remains
+readable there, with task actions disabled. The new `Elsa.CreateUserTask` activity is version
+`2.0.0`. Use that version and republish workflows that still reference the earlier activity before
+starting new runs. The task and form journal stays on the existing store format.
+
+Once a task is opened by the module, a normal restart keeps its original task and wait. A response
+accepted while the workflow is opening the task or is parked stays in the journal until the
+workflow can resume. The workflow run stays protected from deletion until the journal records
+completion and the module acknowledges the matching wait receipt.
 
 To keep workflows in an existing Actor store, stop its owners and let their leases expire.
 For the next startup, set

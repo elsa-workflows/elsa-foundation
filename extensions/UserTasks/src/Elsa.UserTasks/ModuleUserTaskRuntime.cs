@@ -183,7 +183,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
             {
                 await events.PublishAsync(UserTaskWork.Key(task.Id),
                     JsonSerializer.SerializeToElement(new UserTaskSignal(task.Id, accepted.CompletionId), UserTaskWork.Json),
-                    new(accepted.CompletionId), token);
+                    new(accepted.CompletionId, KeepFor: UserTaskWork.JobTimeout), token);
                 return;
             }
         }
