@@ -69,17 +69,17 @@ internal sealed class ScopedWorkflows(string mode, bool nested, bool reverse)
              new("restart", 3, "Review", "A", VisitMode.Reenter, "restart", "parent-action"),
              new("finish", 4, "Review", "Done", VisitMode.Reenter, "finish", "parent-action")], D(("count", 0), ("label", "machine")));
         Start(def,
-            TestWf.Sequence("parent-entry", Wf.Set("parent-change", "p", 11), Wf.Set("parent-label", "label", "parent-entered"), Wf.Event("parent-wait", "parent")),
-            TestWf.Sequence("parent-exit", Wf.Set("exit-parent-read", "exit-parent", Binding.Var("label")), Wf.Event("parent-exit-wait", "parent-exit")),
+            TestWf.Sequence("parent-entry", Wf.Set("parent-change", "p", 11), Wf.Set("parent-label", "label", "parent-entered"), TestWf.Event("parent-wait", "parent")),
+            TestWf.Sequence("parent-exit", Wf.Set("exit-parent-read", "exit-parent", Binding.Var("label")), TestWf.Event("parent-exit-wait", "parent-exit")),
             TestWf.Sequence("a-entry", Wf.Set("a-label", "entry-label", Binding.Var("label")), Wf.Set("a-parent", "entry-parent", Binding.Var("p")),
                 TestWf.ForEach("iteration", Binding.Literal(new[] { 7 }), Wf.Set("iteration-read", "iteration-value", Binding.Var("currentItem"))),
-                Wf.Set("a-default-read", "entry-default", Binding.Var("a")), Wf.Node<ScopedEcho>("a-change", ("Value", Binding.Literal(7))).Capture("a"), Inc("count-entry", "count"), Wf.Event("a-wait", "a")),
-            TestWf.Sequence("a-exit", Inc("a-exit-change", "a"), Wf.Event("a-exit-wait", "a-exit")),
-            TestWf.Sequence("comment", Inc("comment-inc", "a"), Wf.Event("comment-wait", "comment")),
-            TestWf.Sequence("self-action", Wf.Set("source-read", "source-value", Binding.Var("a")), Wf.Event("self-wait", "action")),
-            TestWf.Sequence("parent-action", Wf.Set("parent-action-read", "action-parent", Binding.Var("label")), Inc("parent-action-inc", "p"), Wf.Event("parent-action-wait", "action")),
-            TestWf.Sequence("b-entry", Wf.Set("b-read", "target-label", Binding.Var("label")), Wf.Set("b-parent", "target-parent", Binding.Var("p")), Wf.Event("b-wait", "b")),
-            TestWf.Sequence("final-entry", Wf.Set("final-read", "final-label", Binding.Var("label")), Wf.Set("final-machine", "final-count", Binding.Var("count")), Wf.Event("final-wait", "final")));
+                Wf.Set("a-default-read", "entry-default", Binding.Var("a")), Wf.Node<ScopedEcho>("a-change", ("Value", Binding.Literal(7))).Capture("a"), Inc("count-entry", "count"), TestWf.Event("a-wait", "a")),
+            TestWf.Sequence("a-exit", Inc("a-exit-change", "a"), TestWf.Event("a-exit-wait", "a-exit")),
+            TestWf.Sequence("comment", Inc("comment-inc", "a"), TestWf.Event("comment-wait", "comment")),
+            TestWf.Sequence("self-action", Wf.Set("source-read", "source-value", Binding.Var("a")), TestWf.Event("self-wait", "action")),
+            TestWf.Sequence("parent-action", Wf.Set("parent-action-read", "action-parent", Binding.Var("label")), Inc("parent-action-inc", "p"), TestWf.Event("parent-action-wait", "action")),
+            TestWf.Sequence("b-entry", Wf.Set("b-read", "target-label", Binding.Var("label")), Wf.Set("b-parent", "target-parent", Binding.Var("p")), TestWf.Event("b-wait", "b")),
+            TestWf.Sequence("final-entry", Wf.Set("final-read", "final-label", Binding.Var("label")), Wf.Set("final-machine", "final-count", Binding.Var("count")), TestWf.Event("final-wait", "final")));
         Check(State!.Scopes!.Visits.Count == 1 && State.PlannedVisits!.Length == 2, "V3: child values initialized before parent Entry completed");
         var machine = State.Scopes.Machine;
         Reload(); Release("parent");
@@ -124,9 +124,9 @@ internal sealed class ScopedWorkflows(string mode, bool nested, bool reverse)
         var work = new List<Node>();
         foreach (var region in new[] { "E", "L" })
         {
-            work.Add(TestWf.Sequence("exit-" + region, Inc("exit-inc-" + region, "local"), Wf.Event("exit-wait-" + region, "exit-" + region)));
-            work.Add(TestWf.Sequence("action-" + region, Wf.Set("action-read-" + region, "source-" + region, Binding.Var("local")), Wf.Event("action-wait-" + region, "action-" + region)));
-            work.Add(TestWf.Sequence("entry-" + region, Wf.Set("entry-read-" + region, "target-" + region, Binding.Var("local")), Wf.Event("entry-wait-" + region, "entry-" + region)));
+            work.Add(TestWf.Sequence("exit-" + region, Inc("exit-inc-" + region, "local"), TestWf.Event("exit-wait-" + region, "exit-" + region)));
+            work.Add(TestWf.Sequence("action-" + region, Wf.Set("action-read-" + region, "source-" + region, Binding.Var("local")), TestWf.Event("action-wait-" + region, "action-" + region)));
+            work.Add(TestWf.Sequence("entry-" + region, Wf.Set("entry-read-" + region, "target-" + region, Binding.Var("local")), TestWf.Event("entry-wait-" + region, "entry-" + region)));
         }
         Start(new(nodes, [new("e", 0, "E0", "E1", VisitMode.Reenter, "advance", "action-E"), new("l", 1, "L0", "L1", VisitMode.Reenter, "advance", "action-L"),
             new("reset", 2, "P", "E0", VisitMode.Reenter, "reset")]), work.ToArray());
@@ -147,7 +147,7 @@ internal sealed class ScopedWorkflows(string mode, bool nested, bool reverse)
             new("r", NodeKind.Root, Initial: "End"), new("End", NodeKind.Final, "r", Entry: "inner-entry", Defaults: D(("label", "inner")))], [], D(("own", 5))))))
             .With(TestWf.Sequence("inner-entry", Wf.Set("inner-label-read", "inner-label", Binding.Var("label")), Wf.Set("inner-own-read", "inner-own", Binding.Var("own")),
                 Wf.Set("inner-outer-read", "inner-outer", Binding.Var("p")), Wf.Set("inner-global-read", "inner-global", Binding.Var("outer")),
-                TestWf.ForEach("inner-loop", Binding.Literal(new[] { 8 }), Wf.Set("inner-loop-read", "inner-item", Binding.Var("currentItem"))), Wf.Event("inner-wait", "inner")));
+                TestWf.ForEach("inner-loop", Binding.Literal(new[] { 8 }), Wf.Set("inner-loop-read", "inner-item", Binding.Var("currentItem"))), TestWf.Event("inner-wait", "inner")));
         Start(new([new("r", NodeKind.Root, Initial: "A"), new("A", NodeKind.Atomic, "r", Entry: "outer-entry", Defaults: D(("label", "outer"), ("p", 12), ("currentItem", 42)))], []),
             TestWf.Sequence("outer-entry", inner, Wf.Set("after-inner-read", "after-inner", Binding.Var("label"))));
         Check(Observation("inner-label") == "inner" && Observation("inner-own") == "5" && Observation("inner-outer") == "12" && Observation("inner-global") == "99" && Observation("inner-item") == "8",
@@ -162,8 +162,8 @@ internal sealed class ScopedWorkflows(string mode, bool nested, bool reverse)
     {
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(new StructuralDefinition([
             new("r", NodeKind.Root, Initial: "A"), new("A", NodeKind.Atomic, "r", Entry: "work", Defaults: D(("local", 1)))], []))))
-            .With(TestWf.Sequence("work", Wf.Event("dispose-wait", "dispose"), Wf.Node<ScopedFailure>("fail")));
-        var root = fault ? Wf.Node<CatchScopedFailure>("catch").With(machine) : TestWf.Parallel("cancel-parent", 1, machine, Wf.Event("winner", "cancel"));
+            .With(TestWf.Sequence("work", TestWf.Event("dispose-wait", "dispose"), Wf.Node<ScopedFailure>("fail")));
+        var root = fault ? Wf.Node<CatchScopedFailure>("catch").With(machine) : TestWf.Parallel("cancel-parent", 1, machine, TestWf.Event("winner", "cancel"));
         StartNode(root); Reload(); Release(fault ? "dispose" : "cancel");
         Check(Resources.Count == 0 && _world.Store.Instances[_target.Id].Status == InstanceStatus.Finished, "V10: ordinary cancellation/fault owner disposal leaked resources");
         Pass(fault ? "fault" : "cancel");

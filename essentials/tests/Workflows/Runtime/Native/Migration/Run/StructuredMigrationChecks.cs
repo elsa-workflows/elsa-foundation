@@ -82,7 +82,7 @@ internal static class StructuredMigrationChecks
                 TestWf.ForEach("loop", Binding.Literal(new[] { 2, 1 }), Wait())), state) == StructuredMigrationFinding.AuthoredNode,
                 "ForEach rejects a changed ordered items binding");
             check(StructuredMigration.Validate(loop, Wf.Workflow("loop-change-body",
-                TestWf.ForEach("loop", Binding.Literal(new[] { 1, 2 }), Wf.Event("replacement", "ready"))), state)
+                TestWf.ForEach("loop", Binding.Literal(new[] { 1, 2 }), TestWf.Event("replacement", "ready"))), state)
                 == StructuredMigrationFinding.LiveNode, "ForEach refuses a replacement for the live body ID");
         }
 
@@ -103,7 +103,7 @@ internal static class StructuredMigrationChecks
                 StructuredMigration.Validate(whileLoop, Wf.Workflow("while-same", TestWf.While("while", true, Wait())), state) is null,
                 "While can keep its body and current iteration");
             check(StructuredMigration.Validate(whileLoop, Wf.Workflow("while-different",
-                TestWf.While("while", true, Wf.Event("other", "ready"))), state) == StructuredMigrationFinding.LiveNode,
+                TestWf.While("while", true, TestWf.Event("other", "ready"))), state) == StructuredMigrationFinding.LiveNode,
                 "While cannot replace a live body");
             // Spec 1232: the UndefinedAsNull policy decides what the loop's later expressions yield.
             var otherPolicy = new Workflow("while-policy", TestWf.While("while", true, Wait())) { UndefinedAsNull = true };
@@ -144,9 +144,9 @@ internal static class StructuredMigrationChecks
             StructuredMigrationFinding.SequencePrefix, "a new child inserted ahead of the waiting child is refused");
         Check(Definition("move-prefix", Wait(), Prefix()), StructuredMigrationFinding.SequencePrefix,
             "a completed child cannot move behind the waiting child");
-        Check(Definition("change-wait", Prefix(), Wf.Event("wait", "other")), StructuredMigrationFinding.AuthoredNode,
+        Check(Definition("change-wait", Prefix(), TestWf.Event("wait", "other")), StructuredMigrationFinding.AuthoredNode,
             "a changed literal on the live wait is refused");
-        Check(Definition("different-binding", Prefix(), Wf.Event("wait", Binding.Var("output"))),
+        Check(Definition("different-binding", Prefix(), TestWf.Event("wait", Binding.Var("output"))),
             StructuredMigrationFinding.AuthoredNode, "a different binding kind on the live wait is refused");
         Check(Definition("move-wait", Prefix(), TestWf.Sequence("inner", Wait())),
             StructuredMigrationFinding.LiveParent, "the live wait must keep its parent");
@@ -178,34 +178,34 @@ internal static class StructuredMigrationChecks
                 "an active branch cannot switch slots");
         }
 
-        var parallel = Wf.Workflow("parallel-source", TestWf.Parallel("parallel", 2, Wait(), Wf.Event("second", "other")));
+        var parallel = Wf.Workflow("parallel-source", TestWf.Parallel("parallel", 2, Wait(), TestWf.Event("second", "other")));
         await using (var actor = await WaitingActor.StartAsync(parallel, mode))
         {
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Waits.Count == 2, "both Parallel branches have live waits");
             check(StructuredMigration.Validate(parallel, Wf.Workflow("parallel-safe",
-                TestWf.Parallel("parallel", 2, Wf.Event("second", "other"), Wait())), state) is null,
+                TestWf.Parallel("parallel", 2, TestWf.Event("second", "other"), Wait())), state) is null,
                 "Parallel accepts the same branch IDs in a different order");
             check(StructuredMigration.Validate(parallel, Wf.Workflow("parallel-add",
-                TestWf.Parallel("parallel", 2, Wait(), Wf.Event("second", "other"), Wf.Event("third", "another"))), state)
+                TestWf.Parallel("parallel", 2, Wait(), TestWf.Event("second", "other"), TestWf.Event("third", "another"))), state)
                 == StructuredMigrationFinding.ChildLayout, "a live Parallel cannot add a branch");
         }
     }
 
     private static async Task CheckStoredReferences(string mode, Action<bool, string> check)
     {
-        var source = Definition("result-source", Wf.Event("first", "prelude"), Wait());
+        var source = Definition("result-source", TestWf.Event("first", "prelude"), Wait());
         await using (var actor = await WaitingActor.StartAsync(source, mode))
         {
             await actor.PublishAsync("prelude");
             var state = Json.Read<NativeState>(actor.Checkpoint());
             check(state.Results.ContainsKey("first") && state.Frames.Values.All(frame => frame.Node != "first"),
                 "an event result keeps its source node after that frame is gone");
-            check(StructuredMigration.Validate(source, Definition("result-change", Wf.Event("first", "changed"), Wait()), state)
+            check(StructuredMigration.Validate(source, Definition("result-change", TestWf.Event("first", "changed"), Wait()), state)
                 == StructuredMigrationFinding.AuthoredNode, "a saved result keeps the completed node's bindings live");
         }
 
-        var trigger = Definition("trigger-source", Wait(), Wf.Event("future-trigger", "future"));
+        var trigger = Definition("trigger-source", Wait(), TestWf.Event("future-trigger", "future"));
         await using (var actor = await WaitingActor.StartAsync(trigger, mode, trigger: "future-trigger"))
         {
             var state = Json.Read<NativeState>(actor.Checkpoint());
@@ -243,7 +243,7 @@ internal static class StructuredMigrationChecks
         await CheckUnstarted(nested, TestWf.Sequence("nested", Wait(), Prefix()),
             "a scheduled Sequence can append to its unstarted children");
         var branch = TestWf.If("nested", true, Wait(), Prefix());
-        await CheckUnstarted(branch, TestWf.If("nested", true, Wf.Event("new-then", "first"), Wf.Event("new-else", "second")),
+        await CheckUnstarted(branch, TestWf.If("nested", true, TestWf.Event("new-then", "first"), TestWf.Event("new-else", "second")),
             "a scheduled If can change either branch before choosing one");
 
         async Task CheckUnstarted(Node scheduled, Node changed, string message)
@@ -397,7 +397,7 @@ internal static class StructuredMigrationChecks
     }
 
     private static Node Prefix() => Wf.Set("prefix", "output", "prefix");
-    private static Node Wait() => Wf.Event("wait", "ready");
+    private static Node Wait() => TestWf.Event("wait", "ready");
     private static Workflow Definition(string id, params Node[] children) =>
         Wf.Workflow(id, TestWf.Sequence("sequence", children), ("output", null));
 

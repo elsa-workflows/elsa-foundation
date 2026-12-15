@@ -11,7 +11,7 @@ internal static class HttpOverlapChecks
             var network = new Network();
             var registry = new WorkflowRegistry()
                 .Add(Wf.Workflow("fast", TestWf.Sequence("root", Wf.HttpEndpoint("in", "fast"), Wf.Respond("out", "fast"))))
-                .Add(Wf.Workflow("slow", TestWf.Sequence("root", Wf.HttpEndpoint("in", "slow"), Wf.Delay("wait", 1000), Wf.Respond("out", "slow"))));
+                .Add(Wf.Workflow("slow", TestWf.Sequence("root", Wf.HttpEndpoint("in", "slow"), TestWf.Delay("wait", 1000), Wf.Respond("out", "slow"))));
             var owner = new Owner("one", 0, new InMemoryStore(1, () => now), registry, network, monotonic: () => now);
             await using var worker = owner.Worker;
             await owner.StartAsync();

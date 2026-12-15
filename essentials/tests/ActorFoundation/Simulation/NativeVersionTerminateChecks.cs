@@ -41,8 +41,8 @@ internal static class NativeVersionTerminateChecks
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
                 Wf.Node<OpenInbox>("receipt", (nameof(OpenInbox.Protected), true)),
                 Wf.Node<Padding>("padding"),
-                Wf.Dispatch("child", "descendant", wait: true))))
-            .Add(Wf.Workflow("descendant", Wf.Event("wait", "never-delivered")));
+                TestWf.Dispatch("child", "descendant", wait: true))))
+            .Add(Wf.Workflow("descendant", TestWf.Event("wait", "never-delivered")));
         var native = new NativeExecutionModel(registry);
         // The fixture's v13 writer uses the shared canonical Native shape without the v14 background job recipe.
         var writer = new ObservedNative(native, 13);

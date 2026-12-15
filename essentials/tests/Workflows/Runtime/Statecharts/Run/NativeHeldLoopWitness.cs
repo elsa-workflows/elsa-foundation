@@ -18,8 +18,8 @@ internal static class NativeHeldLoopWitness
             var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(graph)), ("InputInbox", Binding.Literal(new MachineInboxSettings(3, 8, 120000))),
                 ("InternalExecution", Binding.Literal(new InternalExecutionSettings(4, "internal", new() { ["cycle"] = "enabled" })))).With(Control());
             var wf = Wf.Workflow("machine-inbox", TestWf.Parallel("parallel", null, machine,
-                TestWf.Sequence("repair", Wf.Event("enable-wait", "held-enable"), Wf.Set("enable", "enabled", true),
-                    Wf.Event("disable-wait", "held-disable"), Wf.Set("disable", "enabled", false))), ("enabled", false));
+                TestWf.Sequence("repair", TestWf.Event("enable-wait", "held-enable"), Wf.Set("enable", "enabled", true),
+                    TestWf.Event("disable-wait", "held-disable"), Wf.Set("disable", "enabled", false))), ("enabled", false));
             wf.InterventionRequested = true; using var registration = Register(wf); h.Start(mode);
             var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;
             MachineState Chart() => h.State.Frames[frame].State!.Deserialize<MachineState>()!;

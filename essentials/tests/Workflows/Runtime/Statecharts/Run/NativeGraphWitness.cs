@@ -90,7 +90,7 @@ internal sealed class NativeGraphWitness(string mode, bool nested, string phase,
         string Work(string id, string workPhase)
         {
             var mark = Wf.Set(id + "-mark", id, "done");
-            children.Add(workPhase == phase ? TestWf.Sequence(id, Wf.Event(id + "-wait", "gate-" + id), mark) : TestWf.Sequence(id, mark));
+            children.Add(workPhase == phase ? TestWf.Sequence(id, TestWf.Event(id + "-wait", "gate-" + id), mark) : TestWf.Sequence(id, mark));
             return id;
         }
         var graph = new StructuralDefinition(profile.Nodes.Select(n => n.Kind is NodeKind.Root or NodeKind.Region ? n : n with

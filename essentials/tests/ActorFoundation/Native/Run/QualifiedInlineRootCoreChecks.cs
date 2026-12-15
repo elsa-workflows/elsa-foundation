@@ -21,9 +21,9 @@ internal static class QualifiedInlineRootCoreChecks
         pure = new Workflow(pure.Id, pure.Root) { ExecutableSelection = "exact-material" };
         var alternate = Wf.Workflow(pure.Id, TestWf.WriteLine("write", "wrong registry body"));
         alternate = new Workflow(alternate.Id, alternate.Root) { ExecutableSelection = pure.ExecutableSelection };
-        var waiting = Wf.Workflow("inline-wait", TestWf.Sequence("sequence", TestWf.WriteLine("write", "waiting once"), Wf.Event("event", "finish")));
+        var waiting = Wf.Workflow("inline-wait", TestWf.Sequence("sequence", TestWf.WriteLine("write", "waiting once"), TestWf.Event("event", "finish")));
         waiting = new Workflow(waiting.Id, waiting.Root) { ExecutableSelection = "exact-wait-material" };
-        var shortWait = Wf.Workflow("inline-short", TestWf.Sequence("sequence", Wf.Delay("delay", 100), TestWf.WriteLine("write", "short wait finished")));
+        var shortWait = Wf.Workflow("inline-short", TestWf.Sequence("sequence", TestWf.Delay("delay", 100), TestWf.WriteLine("write", "short wait finished")));
         shortWait = new Workflow(shortWait.Id, shortWait.Root) { ExecutableSelection = "exact-short-wait" };
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(alternate).Add(waiting).Add(shortWait));
         var actor = new WorkflowActorType([model]);

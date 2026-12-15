@@ -95,9 +95,6 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
                 scopedHttpTransport: true, requireTestRunChildren: runtime.TakesAttachedTestRuns,
                 activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
-            // Attached child execution is a Test Run transport capability, even on a host that normally runs Dispatch.
-            if (!runtime.TakesAttachedTestRuns && workflow.Nodes.Values.FirstOrDefault(node => node.Type == typeof(DispatchWorkflow)) is { } dispatch)
-                throw NativeMappingRefusedException.Activity(dispatch.Id, KernelHostCapabilities.DispatchUnavailable);
         }
         catch (NativeMappingRefusedException error)
         {

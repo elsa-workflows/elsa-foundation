@@ -95,7 +95,7 @@ internal static class UserTaskWaitFormatChecks
         var prior = SqliteEmbeddedFoundation.ForShippedBeforeUserTasks(path, "previous-task-format", actorType);
         var candidate = new SqliteEmbeddedFoundation(path, "next-task-format", actorType);
         await prior.InstallShippedAsync(token);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("old-event", Wf.Event("await-event", "upgrade-unblocks")));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("old-event", TestWf.Event("await-event", "upgrade-unblocks")));
         var model = new NativeExecutionModel(registry);
         var actor = new WorkflowActor.WorkflowActor([model]);
         var scope = EmbeddedTenant.Bind("scope-format-upgrade");

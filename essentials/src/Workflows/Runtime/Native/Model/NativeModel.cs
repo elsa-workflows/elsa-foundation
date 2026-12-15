@@ -1044,17 +1044,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, new ActivityFault("hosted.wait-capacity", "The activity's event-key namespace has reached its limit of outstanding waits."));
             return;
         }
-        string? dispatched = null;
         foreach (var effect in t.Effects ?? [])
         {
             if (Do(frame, effect, children) is not { } childId) continue;
-            dispatched = childId;
             if (effect is DispatchEffect { RunIdResultMember: { } member })
                 ((JsonObject)t.Result!)[member] = childId;
         }
-        // A Dispatch Workflow that does not wait learns its child's id here, where the effect starts the child.
-        if (dispatched is not null && t.Result is JsonObject started && _wf.Nodes[frame.Node].Type == typeof(DispatchWorkflow))
-            started[nameof(DispatchResult.ChildWorkflowExecutionId)] = dispatched;
         switch (t.Kind)
         {
             case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
@@ -1303,7 +1298,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     internal const string CaptureConversionFaultCode = "capture.conversion.failed";
-    private const string OutputMember = nameof(DispatchResult.Output);
 
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
@@ -1326,8 +1320,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
         // request that timed out) captures nothing to convert: null stays null.
         var node = _wf.Nodes[frame.Node];
-        var preserveAbsent = node.Hosted?.PreserveAbsentCaptures ??
-            (node.Type == typeof(DispatchWorkflow) ? [OutputMember] : []);
+        var preserveAbsent = node.Hosted?.PreserveAbsentCaptures ?? node.PrototypeAbsentCaptures;
         bool MissingCapture(string path) => result is JsonObject written && preserveAbsent.Any(member =>
             !written.ContainsKey(member) && (path == member || path.StartsWith(member + ".", StringComparison.Ordinal)));
 

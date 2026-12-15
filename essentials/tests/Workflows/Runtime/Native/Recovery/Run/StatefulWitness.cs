@@ -22,7 +22,7 @@ internal static class StatefulWitness
         Actor Actor() => world.Of(owner, 0);
         var leaf = Wf.Node<StatefulProbe>("leaf", ("Value", Binding.Var(parent == "foreach" ? "currentItem" : "value")), ("Data", Binding.Literal(new JsonObject { ["kept"] = 9 })));
         var body = parent == "foreach" ? TestWf.ForEach("parent", Binding.Literal(new[] { 17, 19 }), leaf) : parent == "parallel"
-            ? TestWf.Parallel("parent", null, leaf, TestWf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("changed", "value", -1)))
+            ? TestWf.Parallel("parent", null, leaf, TestWf.Sequence("sibling", TestWf.Event("change", "change"), Wf.Set("changed", "value", -1)))
             : TestWf.Sequence("parent", leaf, Wf.Set("after", "after", 1));
         var wf = Wf.Workflow("stateful-proof", parent == "root" ? leaf : Wf.Node<AbsorbRecoveryFault>("outer").With(body), ("value", 17));
         wf.InterventionRequested = true; NativeWorkflows.Registry.Add(wf);

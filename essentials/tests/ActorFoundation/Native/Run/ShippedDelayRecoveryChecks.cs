@@ -93,7 +93,7 @@ internal static class ShippedDelayRecoveryChecks
                 HttpWaits: false);
             var serving = new KernelServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
-                Wf.Delay("wait", NativeDelay), Wf.Set("after-delay", "finished", true)));
+                TestWf.Delay("wait", NativeDelay), Wf.Set("after-delay", "finished", true)));
             var flowchart = MapPrototype(ExecutableOf(FlowDefinition, FlowDefinition,
                 Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
                 {
@@ -107,12 +107,12 @@ internal static class ShippedDelayRecoveryChecks
             await serving.ServeHostWorkflowAsync(native, token);
             await serving.ServeHostWorkflowAsync(flowchart, token);
             await serving.ServeHostWorkflowAsync(Wf.Workflow(TerminalDefinition, TestWf.Sequence("root",
-                Wf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))), token);
+                TestWf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))), token);
             await serving.ServeHostWorkflowAsync(Wf.Workflow(RaceDefinition, TestWf.Sequence("root",
-                TestWf.Parallel("race", 1, Wf.Delay("quick", RaceWin), Wf.Delay("slow", RaceLose)),
+                TestWf.Parallel("race", 1, TestWf.Delay("quick", RaceWin), TestWf.Delay("slow", RaceLose)),
                 Wf.Set("after-race", "finished", true))), token);
             await serving.ServeHostWorkflowAsync(Wf.Workflow(AfterEndDefinition, TestWf.Sequence("root",
-                Wf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))), token);
+                TestWf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))), token);
             Check(capabilities is { Timers: true, SelfSends: true, Schedules: false, Children: false, HttpWaits: false },
                 "the shipped capabilities serve Native and mapped Flowchart Delay with no schedule-actor dependency");
 

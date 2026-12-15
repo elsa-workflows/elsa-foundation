@@ -43,13 +43,13 @@ internal sealed class PhaseWitness(string mode, bool nested, string phase, strin
         string Parent(string id, string region, string when)
         {
             if (phase != when || region != first) return Mark(id);
-            children.Add(TestWf.Sequence(id, Wf.Event(id + "-wait", "parent-" + region), Wf.Set(id + "-set", id, "yes")));
+            children.Add(TestWf.Sequence(id, TestWf.Event(id + "-wait", "parent-" + region), Wf.Set(id + "-set", id, "yes")));
             return id;
         }
         foreach (var region in new[] { "E", "L" })
         {
             var work = new List<Node>();
-            if (both || region == first) work.Add(Wf.Event(region + "-wait", "release-" + region));
+            if (both || region == first) work.Add(TestWf.Event(region + "-wait", "release-" + region));
             work.Add(Wf.Set(region + "-write", "shared", region));
             work.Add(Wf.Set(region + "-read", region + "-read", Binding.Var("shared")));
             work.Add(Wf.Set(region + "-done", region + "-done", "yes"));

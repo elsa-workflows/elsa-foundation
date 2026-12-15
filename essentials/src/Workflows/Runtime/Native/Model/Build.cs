@@ -34,11 +34,6 @@ public static class Wf
     public static Node Notify(string id, Binding message) => Node<SendNotification>(id, ("Message", message));
     public static Node Email(string id, Binding to, Binding subject, Binding body) => Node<SendEmail>(id, ("To", to), ("Subject", subject), ("Body", body));
     public static Node Call(string id, Binding service, long milliseconds = 0) => Node<CallService>(id, ("Service", service), ("Milliseconds", milliseconds));
-    public static Node Delay(string id, Binding milliseconds) => Node<Delay>(id, ("Milliseconds", milliseconds));
-    public static Node Event(string id, Binding name) => Node<Event>(id, ("EventName", name));
-    public static Node Publish(string id, Binding name, Binding? payload = null) =>
-        payload is null ? Node<PublishEvent>(id, ("EventName", name)) : Node<PublishEvent>(id, ("EventName", name), ("Payload", payload));
-
     public static Node GraphActivity(string id, GraphBoundary graph, Node body, params (string Input, Binding Value)[] inputs)
     {
         var node = Node<GraphActivity>(id, inputs).With(body);
@@ -53,13 +48,6 @@ public static class Wf
     public static Node SetCorrelationId(string id, Binding value) => Node<SetCorrelationId>(id, ("Value", value));
     public static Node SetInstanceName(string id, Binding value) => Node<SetInstanceName>(id, ("Value", value));
     public static Node Finish(string id, string outcome) => Node<Finish>(id, ("Outcome", outcome));
-
-    public static Node Dispatch(string id, string workflow, bool wait, Binding? input = null, string mode = Modes.Balanced)
-    {
-        var node = Node<DispatchWorkflow>(id, ("Workflow", workflow), ("WaitForCompletion", wait), ("Mode", mode));
-        if (input is not null) node.Inputs["Input"] = input;
-        return node;
-    }
 
     public static Node HttpEndpoint(string id, Binding path, string method = "POST", bool respondBeforeCommit = false, Binding? routeValues = null)
     {

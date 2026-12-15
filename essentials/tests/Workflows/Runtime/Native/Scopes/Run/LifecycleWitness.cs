@@ -41,16 +41,16 @@ internal sealed class LifecycleWitness(string mode, bool nested, bool reverse, b
                     Wf.Set(region + "-shadow-after", region + "-shadow-after", Binding.Var("currentItem")))),
                 Wf.Set(region + "-outside-loop", region + "-outside-loop", Binding.Var("currentItem")),
                 Wf.Set(region + "-payload", region + "-payload", Binding.Expr("payload.v")),
-                Wf.Event(region + "-entry-wait", "entry-" + region)));
-            children.Add(TestWf.Sequence("action-" + region, Wf.Event(region + "-action-wait", "action-" + region),
+                TestWf.Event(region + "-entry-wait", "entry-" + region)));
+            children.Add(TestWf.Sequence("action-" + region, TestWf.Event(region + "-action-wait", "action-" + region),
                 Wf.Set(region + "-action-increment", "counter", Binding.Expr("counter + 1")),
                 Wf.Set(region + "-action-parent", "total", Binding.Expr("total + 1")),
                 Wf.Node<EchoScopeValue>(region + "-echo", ("Value", Binding.Var("counter"))).Capture(region + "-captured"),
                 Wf.Set(region + "-outer", region + "-outer", Binding.Var("outer"))));
-            children.Add(TestWf.Sequence("exit-" + region, Wf.Event(region + "-exit-wait", "exit-" + region),
+            children.Add(TestWf.Sequence("exit-" + region, TestWf.Event(region + "-exit-wait", "exit-" + region),
                 Wf.Set(region + "-exit-value", region + "-exit-value", Binding.Var("counter"))));
         }
-        children.Add(TestWf.Sequence("reset-E", Wf.Event("reset-wait", "reset-E"), Wf.Set("reset-read", "reset-read", Binding.Var("counter")), Wf.Set("reset-change", "counter", 1)));
+        children.Add(TestWf.Sequence("reset-E", TestWf.Event("reset-wait", "reset-E"), Wf.Set("reset-read", "reset-read", Binding.Var("counter")), Wf.Set("reset-change", "counter", 1)));
         children.Add(Wf.Set("should-not-run", "escaped", true));
         var session = Wf.Node<ScopeStages>("session").With(children.ToArray());
         var root = nested ? TestWf.Flowchart("outer", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
