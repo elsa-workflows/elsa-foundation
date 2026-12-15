@@ -36,6 +36,11 @@ readable there, with task actions disabled. The new `Elsa.CreateUserTask` activi
 `2.0.0`. Use that version and republish workflows that still reference the earlier activity before
 starting new runs. The task and form journal stays on the existing store format.
 
+When upgrading an existing catalog on a custom shell, keep its configured CLR reconciliation
+source identity. In `ClrActivityReconciliation.Options.RegisteredClrVersions`, set
+`"Elsa.CreateUserTask": "2.0.0"` so the registered activity continues the same CLR catalog
+authority. The stock Workbench and Essentials shells include this setting.
+
 Once a task is opened by the module, a normal restart keeps its original task and wait. A response
 accepted while the workflow is opening the task or is parked stays in the journal until the
 workflow can resume. The workflow run stays protected from deletion until the journal records

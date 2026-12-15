@@ -21,7 +21,10 @@
           "ApiCapabilities": {},
           "ClrActivityReconciliation": {
             "Options": {
-              "FolderPath": ""
+              "FolderPath": "",
+              "RegisteredClrVersions": {
+                "Elsa.CreateUserTask": "2.0.0"
+              }
             }
           },
           "DiagnosticsOpenTelemetry": {},
