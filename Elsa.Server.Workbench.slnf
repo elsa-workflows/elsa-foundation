@@ -209,6 +209,7 @@
       "extensions/Secrets/src/Persistence/EntityFrameworkCore/Elsa.Secrets.Persistence.EntityFrameworkCore.csproj",
       "extensions/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj",
       "extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj",
+      "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj",
       "extensions/Weaver/src/Api/Elsa.Weaver.Api.csproj",
       "extensions/Weaver/src/Core/Elsa.Weaver.Core.csproj",
       "extensions/Weaver/src/Dashboard/Elsa.Weaver.Dashboard.csproj",
@@ -217,7 +218,6 @@
       "extensions/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj",
       "extensions/Weaver/src/Workflows/Elsa.Weaver.Workflows/Elsa.Weaver.Workflows.csproj",
       "extensions/Weaver/src/Workflows/Runtime/Elsa.Weaver.Workflows.Runtime.csproj",
-      "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj",
       "server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj"
     ]
   }
