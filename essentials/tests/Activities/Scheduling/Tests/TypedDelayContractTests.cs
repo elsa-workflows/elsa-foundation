@@ -57,7 +57,7 @@ public sealed class TypedDelayContractTests
         Assert.Empty(scheduler.Timers);
     }
 
-    private static ActivityExecutionContext ExecutionContext(string attemptId) =>
+    private static Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext ExecutionContext(string attemptId) =>
         new("workflow-1", "invocation-1", attemptId, "node-delay", CancellationToken.None);
 
     private sealed class RecordingTimerScheduler : IDurableTimerScheduler
