@@ -8,9 +8,10 @@ namespace Elsa.Activities.Primitives.Activities;
 
 internal sealed class EventTriggerIndex(TriggerIndexCapabilities? capabilities = null) : ITriggerIndex
 {
-    private const string Prefix = "event:";
+    internal const string Namespace = "event";
+    private const string Prefix = Namespace + ":";
 
-    public string KeyPrefix => "event";
+    public string KeyPrefix => Namespace;
     public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { Event.ActivityType };
 
     public TriggerCheck Check(IReadOnlyList<ServedTrigger> candidates, IReadOnlyList<ServedTrigger> served)

@@ -60,6 +60,8 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         // Contribute the Event start-trigger's stimulus provider so the publish-time trigger extractor
         // can recognize published Event nodes and index them. Enumerable so other activity features add their own.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityTriggerStimulusProvider, EventTriggerStimulusProvider>());
+        ActivityContracts::Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, EventTriggerIndex.Namespace,
+            allowsTestDelivery: true);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ActivityContracts::Elsa.Activities.ITriggerIndex, EventTriggerIndex>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunTriggerDriver, EventTestRunDriver>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunWaitDriver, EventTestRunWaitDriver>());

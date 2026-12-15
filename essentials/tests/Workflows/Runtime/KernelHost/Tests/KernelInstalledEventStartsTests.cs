@@ -208,11 +208,46 @@ public sealed class KernelInstalledEventStartsTests
 
                 var waiter = ExecutableOf("wait-only", "wait-only", Sequence("sequence",
                     WriteLine("before", Literal("text", "before")),
-                    Node("wait", Types.Event, [Literal("EventName", "Changed", "String")])));
+                    Node("wait", Types.Event, [Literal("EventName", "Changed", "String")]),
+                    SetOutput("seen", "seen", Result("value", "wait", "Payload"))));
                 var accepted = await PublishAsync(services, waiter, 0, null);
                 Assert.True(accepted.Succeeded, accepted.Failure?.Message);
                 Assert.NotNull(accepted.Slot.ActiveActivationId);
                 Assert.Null(await ReadGenerationAsync(services, accepted.Slot));
+                var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+                await shell.StartAsync(token);
+                try
+                {
+                    await app.StartAsync(token);
+                    await ExecuteAsync(app, waiter);
+                    var runs = app.Services.GetRequiredService<KernelRuns>();
+                    Contract.ActorRef? waiting = null;
+                    await UntilAsync(async () =>
+                    {
+                        await foreach (var (actor, _) in runs.ListAsync(waiter.Identity.DefinitionId, token))
+                        {
+                            var checkpoint = await runs.ReadCommittedStateAsync(actor.Header.Ref, token);
+                            if (checkpoint?.State?.Contains("event:Changed", StringComparison.Ordinal) != true) continue;
+                            waiting = actor.Header.Ref;
+                            return true;
+                        }
+                        return false;
+                    });
+                    var events = app.Services.GetRequiredService<Elsa.Activities.IWorkflowEvents>();
+                    var reply = await events.RequestAsync("event:Changed", JsonSerializer.SerializeToElement("from-module"),
+                        new("wait-only", DateTimeOffset.UtcNow.AddSeconds(5)), token);
+                    Assert.Equal(Elsa.Activities.EventReplyStatus.Ended, reply.Status);
+                    Assert.Equal(Elsa.Activities.EventRunStatus.Finished, reply.RunStatus);
+                    Assert.Equal(waiting!.Value.Id, reply.RunId);
+                    var view = (await runs.GetAsync(waiting.Value, token)).Run!.Value.View;
+                    var output = await runs.ReadTerminalOutputAsync(waiting.Value, view.Header.EndedAt!.Value, true, token);
+                    Assert.Equal("from-module", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
+                    Assert.Equal(Elsa.Activities.EventReplyStatus.NoReceiver,
+                        (await events.RequestAsync("event:Changed", null, new("no-receiver", DateTimeOffset.UtcNow.AddSeconds(5)), token)).Status);
+                    await foreach (var (actor, _) in runs.ListAsync(Definition, token))
+                        Assert.Fail($"An unsupported start created {actor.Header.Ref}.");
+                }
+                finally { await shell.StopAsync(CancellationToken.None); }
                 return;
             }
 
