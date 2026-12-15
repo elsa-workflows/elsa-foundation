@@ -263,6 +263,8 @@ public sealed partial class KernelPublishedExecuteTests
             builder.Services.AddSingleton(new PersistenceModeOptions { RecordCompletion = record });
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
+        // The imported compatibility fixture still reads a historical Event wait. Its module owns the old key.
+        new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(builder.Services);
         Compiled.RegisterFixtureActivities(builder.Services);
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
