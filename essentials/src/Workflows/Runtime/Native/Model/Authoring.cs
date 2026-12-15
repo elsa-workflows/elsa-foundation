@@ -502,7 +502,15 @@ internal static class Hydrator
         var inputs = new JsonObject();
         foreach (var (name, binding) in node.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal))
         {
-            try { inputs[name] = evaluate(binding)?.DeepClone(); }
+            try
+            {
+                var value = evaluate(binding);
+                if ((value is null || value.GetValueKind() == System.Text.Json.JsonValueKind.Null) &&
+                    node.Hosted!.RequiredNullRefusals.TryGetValue(name, out var target))
+                    throw new NativeExpressionException($"{NullContract.RefusedCode}: {target} does not accept null.")
+                        { Code = NullContract.RefusedCode };
+                inputs[name] = value?.DeepClone();
+            }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(name); }
         }
         return inputs;

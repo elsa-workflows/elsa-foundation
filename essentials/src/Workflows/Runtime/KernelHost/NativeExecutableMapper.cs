@@ -545,7 +545,7 @@ public static partial class NativeExecutableMapper
             if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
-                ? LeafRef(source, registration) with { UsesDecisions = decision }
+                ? LeafRef(source, registration, executable.ValuePolicies.DefaultOnNull) with { UsesDecisions = decision }
                 : null;
             var workflowState = source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
                 source.DescriptorPayload.ValueKind == JsonValueKind.Object &&
@@ -695,7 +695,7 @@ public static partial class NativeExecutableMapper
             return new Native.ScriptAccess(variables, readOnly, workflowState);
         }
 
-        private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration)
+        private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration, bool defaultOnNull)
         {
             RequireHostedShape(source);
             var bridge = registration is null ? null : LegacyActivitySource.BridgeFor(registration);
@@ -711,6 +711,8 @@ public static partial class NativeExecutableMapper
                     RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                         .OrderBy(output => output.Key, StringComparer.Ordinal)
                         .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
+                    RequiredNullRefusals = bridge is null ? Native.HostedActivityRef.NoRequiredNullRefusals
+                        : RegisteredLeafInvocation.RequiredNullRefusals(bridge.ActivityType, descriptor, defaultOnNull),
                     ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray()
                 }

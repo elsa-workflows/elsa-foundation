@@ -366,6 +366,8 @@ internal sealed record RequiredResultPath(string Path, bool IsNullable);
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
+    internal static IReadOnlyDictionary<string, string> NoRequiredNullRefusals { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal bool Waiting { get; init; }
     internal bool ReadsVersionZeroWaitState { get; init; }
@@ -392,6 +394,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     public IReadOnlyList<string> RequiredPaths => RequiredResultPaths.Select(path => path.Path).ToArray();
 
     internal IReadOnlyList<RequiredResultPath> RequiredResultPaths { get; init; } = [];
+    internal IReadOnlyDictionary<string, string> RequiredNullRefusals { get; init; } = NoRequiredNullRefusals;
 
     /// <summary>The inputs whose binding carries a protected value, in order; null when none does.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -408,6 +411,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
         RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
+        RequiredNullRefusals.SequenceEqual(other.RequiredNullRefusals) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
         Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
         Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&
