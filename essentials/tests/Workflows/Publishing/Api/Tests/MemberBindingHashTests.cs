@@ -126,7 +126,7 @@ public sealed class MemberBindingHashTests
 
     /// <summary>
     /// The conversion linker plans result member reads only; a request member read is never typed at publication, so
-    /// it is passed through unplanned and checked when the run reads it.
+    /// it is passed through unplanned.
     /// </summary>
     [Fact]
     public void The_conversion_linker_passes_a_request_member_read_through_unplanned()
