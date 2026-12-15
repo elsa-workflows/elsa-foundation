@@ -17,9 +17,9 @@ internal static class CatalogChecks
             "declared keys resolve to their native implementations");
         check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(ModuleKeys.Order(StringComparer.Ordinal)) &&
               PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
-            $"all {ModuleKeys.Length} activities ported to registered modules require their module in the shipped bridge ({Keys(PrototypeCompositeCatalog.Supported)})");
+            $"the shipped bridge refuses all {ModuleKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
         check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
-            "the shipped bridge refuses Flowchart and Complete, which moved to registered modules");
+            "the shipped bridge refuses Flowchart and Complete");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
               Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
               Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
