@@ -20,7 +20,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [InlineData("InputMember", """{"referenceKey":"customer-ref","memberPath":["a"]}""")]
     public async Task With_member_reads_off_a_request_or_input_member_read_is_refused(string role, string payload)
     {
-        using var provider = Provider();
+        using var provider = Provider(MemberReadsOff);
 
         var result = await Analyzer(provider).AnalyzeAsync(RequestDocument(Input(Json(role, payload))));
 

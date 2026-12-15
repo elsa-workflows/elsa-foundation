@@ -346,7 +346,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   }
   async function assertComposition(expectedNativeSyntax: "Activity output member" | "Variable member" | "Activity output…") {
     await contextResponses.settle();
-    expect(contexts.some(item => item.response.analysis?.memberReadsEnabled === (composition !== "default-off")), "Measured member capability").toBe(true);
+    expect(contexts.some(item => item.response.analysis?.memberReadsEnabled === (composition !== "member-reads-off")), "Measured member capability").toBe(true);
     if (composition === "minimal") {
       const catalog = await api<{ features: FeatureFact[] }>("/modularity/features");
       const features = catalog.features.map(({ id, enabled, runtimeAvailable, dependencies }) => ({ id, enabled, runtimeAvailable, dependencies }));
