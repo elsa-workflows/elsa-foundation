@@ -788,6 +788,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             }
             var inputs = (JsonObject)stored.DeepClone();
             var payload = result is not null ? Values.Parse(result.Result) : work.Payload;
+            if (wait.Kind == "child" && payload is JsonObject finishedChild)
+                payload = new JsonObject
+                {
+                    ["runId"] = finishedChild["Child"]?.DeepClone(),
+                    ["status"] = finishedChild["Status"]?.DeepClone(),
+                    ["output"] = finishedChild["Output"]?.DeepClone()
+                };
             var callback = new RegisteredWaitCallback(frame.State, payload);
             var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, Context(frame), callback));
             await ApplyAsync(frame, registeredTransition);
@@ -930,7 +937,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     Fail(frame, new ActivityFault("dispatch.test.invalid-input", "The Test Run could not validate the child workflow input object."));
                     return;
                 }
-                var (inputs, rejection) = await validate(children[child.Workflow].TestRunChild!, child.Input as JsonObject, cancellationToken);
+                var (inputs, rejection) = await validate(children[(child.Workflow, child.ReferenceInput)].TestRunChild!, child.Input as JsonObject, cancellationToken);
                 if (rejection is not null)
                 {
                     Fail(frame, rejection);
@@ -965,7 +972,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             return;
         }
         string? dispatched = null;
-        foreach (var effect in t.Effects ?? []) dispatched = Do(frame, effect, children) ?? dispatched;
+        foreach (var effect in t.Effects ?? [])
+        {
+            if (Do(frame, effect, children) is not { } childId) continue;
+            dispatched = childId;
+            if (effect is DispatchEffect { RunIdResultMember: { } member })
+                ((JsonObject)t.Result!)[member] = childId;
+        }
         // A Dispatch Workflow that does not wait learns its child's id here, where the effect starts the child.
         if (dispatched is not null && t.Result is JsonObject started && _wf.Nodes[frame.Node].Type == typeof(DispatchWorkflow))
             started[nameof(DispatchResult.ChildWorkflowExecutionId)] = dispatched;
@@ -982,7 +995,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     // Every leak of the activity map ends here: each trigger and effect is one kernel call, made by the model.
-    private void Register(Frame frame, Trigger trigger, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
+    private void Register(Frame frame, Trigger trigger, IReadOnlyDictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget>? children)
     {
         var id = NewId("w");
         switch (trigger)
@@ -1033,7 +1046,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     { Due = turn.SavesWaitRecipes ? dueAt : null };
                 break;
             case ChildTrigger c:
-                var target = children![c.Workflow] with { CorrelationId = c.CorrelationId ?? _s.CorrelationId };
+                var target = children![(c.Workflow, c.ReferenceInput)] with { CorrelationId = c.CorrelationId ?? _s.CorrelationId };
                 var child = turn.StartChild(frame.Id, target, c.Mode, c.Input as JsonObject);
                 _s.Waits[id] = child;
                 turn.Record($"s:{frame.Id}:{child.Key}");
@@ -1050,47 +1063,55 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// read once per id here. On a publishing host, a Dispatch the host serves nothing for, and whose id the registry does not
     /// hold, is refused with the fault returned, as is one several serve; nothing starts then.
     /// </summary>
-    private Dictionary<string, ChildWorkflowTarget>? ChildTargets(Frame frame, Transition t, out ActivityFault? refused)
+    private Dictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget>? ChildTargets(Frame frame, Transition t, out ActivityFault? refused)
     {
         refused = null;
-        Dictionary<string, ChildWorkflowTarget>? targets = null;
+        Dictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget>? targets = null;
         if (turn.TestScopeId is not null && t.Effects?.Any(effect => effect is DispatchEffect) == true)
         {
             refused = new ActivityFault("dispatch.test.detached", "Dispatch Workflow must wait for completion in this Test Run.");
             return null;
         }
-        var named = (t.Triggers ?? []).OfType<ChildTrigger>().Select(child => child.Workflow)
-            .Concat((t.Effects ?? []).OfType<DispatchEffect>().Select(dispatch => dispatch.Workflow));
-        foreach (var id in named)
+        var named = (t.Triggers ?? []).OfType<ChildTrigger>().Select(child => (Definition: child.Workflow, child.ReferenceInput))
+            .Concat((t.Effects ?? []).OfType<DispatchEffect>().Select(dispatch => (Definition: dispatch.Workflow, dispatch.ReferenceInput)));
+        var node = _wf.Nodes[frame.Node];
+        foreach (var (id, reference) in named)
         {
-            targets ??= new(StringComparer.Ordinal);
-            if (targets.ContainsKey(id)) continue;
+            targets ??= new();
+            var key = (id, reference);
+            if (targets.ContainsKey(key)) continue;
+            if (reference is not null && node.WorkflowReferencePins.TryGetValue(reference, out var exact) && exact.Definition == id)
+            {
+                targets[key] = turn.TestScopeId is not null ? new(exact.ArtifactId, TestRunChild: exact) :
+                    new(exact.ArtifactId) { PublishedPin = exact };
+                continue;
+            }
             if (turn.TestScopeId is not null)
             {
-                if (_wf.Nodes[frame.Node].TestRunChild is not { } child || child.Definition != id.Trim())
+                if (node.TestRunChild is not { } child || child.Definition != id.Trim())
                 {
                     refused = new ActivityFault(UnpublishedFaultCode,
                         $"Dispatch Workflow names definition '{id}', which has no exact child executable in this Test Run.");
                     return null;
                 }
-                targets[id] = new(child.ArtifactId, TestRunChild: child);
+                targets[key] = new(child.ArtifactId, TestRunChild: child);
                 continue;
             }
             if (options.ServedWorkflow is not { } served)
             {
-                targets[id] = Registered(id);
+                targets[key] = Registered(id);
                 continue;
             }
             var answer = served(id);
             if (answer.Workflow is { } workflow)
-                targets[id] = answer.Selected is { } selected ? new(workflow, selected) : Registered(workflow);
+                targets[key] = answer.Selected is { } selected ? new(workflow, selected) : Registered(workflow);
             else if (answer.Several)
             {
                 refused = new ActivityFault(AmbiguousFaultCode,
                     $"Definition '{id}' is published in several channels and none is 'default'. Publish it to the default channel.");
                 return null;
             }
-            else if (registry.TryGet(id, out var registered)) targets[id] = new(id, registered);
+            else if (registry.TryGet(id, out var registered)) targets[key] = new(id, registered);
             else
             {
                 refused = new ActivityFault(UnpublishedFaultCode,
@@ -1125,7 +1146,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     /// <returns>The run a dispatch effect started; null for any other effect.</returns>
-    private string? Do(Frame frame, Effect effect, IReadOnlyDictionary<string, ChildWorkflowTarget>? children)
+    private string? Do(Frame frame, Effect effect, IReadOnlyDictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget>? children)
     {
         switch (effect)
         {
@@ -1145,10 +1166,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case DispatchEffect d:
             {
                 // A detached start (friction F-N5, fixed in the merge): no parent, and minted here, so no read.
-                var child = turn.StartDetached(children![d.Workflow] with { CorrelationId = d.CorrelationId ?? _s.CorrelationId }, d.Mode, d.Input as JsonObject);
+                var child = turn.StartDetached(children![(d.Workflow, d.ReferenceInput)] with { CorrelationId = d.CorrelationId ?? _s.CorrelationId }, d.Mode, d.Input as JsonObject);
                 turn.Record($"d:{frame.Id}:{child.Id}");
                 return child.Id;
             }
+            case RegisteredResponseEffect response:
+                turn.Emit("response", response.Item);
+                break;
             case EmitEffect e:
                 // The kernel's live output: it knows who waits (the reply addresses of the messages this instance
                 // consumed), releases it after this turn's commit, and a request takes only its first response.

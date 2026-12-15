@@ -6,12 +6,13 @@ namespace Kernel.Native;
 
 internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selected = null, TestRunChildSelection? TestRunChild = null)
 {
+    internal TestRunChildSelection? PublishedPin { get; init; }
     /// <summary>The correlation id the child starts with; null leaves it without one.</summary>
     internal string? CorrelationId { get; init; }
 
     internal Models.WorkflowStart Start(string mode, JsonObject? input)
     {
-        var start = TestRunChild is { } exact
+        var start = (TestRunChild ?? PublishedPin) is { } exact
             ? NativeExecutionModel.Start(exact.ArtifactId, mode, input, definition: exact.Definition) with { ExecutableSelection = exact.ExecutableSelection }
             : Selected is { } workflow
             ? NativeExecutionModel.Start(workflow, mode, input)

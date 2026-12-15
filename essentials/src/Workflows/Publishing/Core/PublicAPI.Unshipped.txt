@@ -463,6 +463,8 @@ Elsa.Workflows.Publishing.Core.Models.ExecutableDependencyClaim.Equals(Elsa.Work
 Elsa.Workflows.Publishing.Core.Models.ExecutableDependencyClaim.ExecutableDependencyClaim(string! ExecutableNodeId, string! ArtifactId, string! ArtifactHash) -> void
 Elsa.Workflows.Publishing.Core.Models.ExecutableDependencyClaim.ExecutableNodeId.get -> string!
 Elsa.Workflows.Publishing.Core.Models.ExecutableDependencyClaim.ExecutableNodeId.init -> void
+Elsa.Workflows.Publishing.Core.Models.ExecutableDependencyClaim.ReferenceInput.get -> string?
+Elsa.Workflows.Publishing.Core.Models.ExecutableDependencyClaim.ReferenceInput.init -> void
 Elsa.Workflows.Publishing.Core.Models.ExecutableNodeMetadataClaim
 Elsa.Workflows.Publishing.Core.Models.ExecutableNodeMetadataClaim.<Clone>$() -> Elsa.Workflows.Publishing.Core.Models.ExecutableNodeMetadataClaim!
 Elsa.Workflows.Publishing.Core.Models.ExecutableNodeMetadataClaim.Deconstruct(out string! ExecutableNodeId, out string! Key, out string! Value) -> void

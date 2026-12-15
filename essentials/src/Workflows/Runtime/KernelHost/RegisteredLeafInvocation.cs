@@ -334,6 +334,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             return Fault("hosted.transition-invalid", $"'{call.Activity}' returned incompatible effects, waits or state.");
 
         var effects = new List<Native.Effect>();
+        var projectedRunIds = new HashSet<string>(StringComparer.Ordinal);
         if (transition.Effects is { Count: > 0 } returned)
         {
             if (returned.All(effect => effect is Contracts.Effect.BodyExit) && !suspend)
@@ -351,8 +352,22 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                         if (Owned(publication.Key) is null) return WrongPrefix();
                         effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload)));
                         break;
+                    case Contracts.Effect.DetachedRun detached:
+                        if (!TryReadRun(detached.Request, call, out var child))
+                            return Fault("hosted.workflow-reference-refused", $"'{call.Activity}' must start a workflow through a declared workflow-reference input.");
+                        if (detached.RunIdResultMember is { } member &&
+                            (suspend || transition.Result?.ValueKind != JsonValueKind.Object || string.IsNullOrWhiteSpace(member) ||
+                             member.Length > 256 || member.Contains('.') || !projectedRunIds.Add(member)))
+                            return Fault("hosted.transition-invalid", $"'{call.Activity}' must project each detached child ID into a distinct top-level completion result member.");
+                        effects.Add(new Native.DispatchEffect(child.Workflow, child.Input, child.Mode)
+                        {
+                            ReferenceInput = child.ReferenceInput,
+                            CorrelationId = child.CorrelationId,
+                            RunIdResultMember = detached.RunIdResultMember
+                        });
+                        break;
                     case Contracts.Effect.Response response:
-                        effects.Add(new Native.EmitEffect("response", ToNode(response.Item)));
+                        effects.Add(new Native.RegisteredResponseEffect(ToNode(response.Item)));
                         break;
                     default:
                         return Fault("hosted.transition-invalid", $"'{call.Activity}' returned an effect this activation cannot apply.");
@@ -380,6 +395,11 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                     case Contracts.Wait.Work work when !string.IsNullOrWhiteSpace(work.Name) &&
                                                        (work.Timeout is null || work.Timeout > TimeSpan.Zero):
                         waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout));
+                        break;
+                    case Contracts.Wait.Run run:
+                        if (!TryReadRun(run.Request, call, out var child))
+                            return Fault("hosted.workflow-reference-refused", $"'{call.Activity}' must start a workflow through a declared workflow-reference input.");
+                        waits.Add(child);
                         break;
                     default:
                         return Fault("hosted.transition-invalid", $"'{call.Activity}' returned a wait this activation cannot apply.");
@@ -422,6 +442,26 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
     }
 
     private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;
+
+    private static bool TryReadRun(Contracts.RunRequest request, Native.NativeHostedCall call, out Native.ChildTrigger child)
+    {
+        child = null!;
+        if (!call.WorkflowReferenceInputs.Contains(request.Workflow, StringComparer.Ordinal) ||
+            call.Inputs[request.Workflow] is not JsonValue id || !id.TryGetValue<string>(out var definition) ||
+            string.IsNullOrWhiteSpace(definition) || request.Input?.ValueKind is not (null or JsonValueKind.Null or JsonValueKind.Object))
+            return false;
+        var correlation = request.CorrelationId?.Trim();
+        if (correlation is { Length: > 0 } &&
+            (System.Text.Encoding.UTF8.GetByteCount(correlation) > Native.NativeLabels.MaxValueBytes ||
+             System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(correlation)) != correlation))
+            return false;
+        child = new(definition.Trim(), ToNode(request.Input), Native.Modes.Balanced)
+        {
+            ReferenceInput = request.Workflow,
+            CorrelationId = string.IsNullOrEmpty(correlation) ? null : correlation
+        };
+        return true;
+    }
 
     /// <summary>A credential input takes a secret, and the host composes no secret resolver or no secret mask (spec 1263).</summary>
     public const string SecretUnavailableCode = "hosted.secret-unavailable";

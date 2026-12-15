@@ -90,7 +90,7 @@ public sealed record ActivityTransition(
     public ActivityTransition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
 }
 
-/// <summary>A workflow to start through an input pinned as a workflow reference.</summary>
+/// <summary>The key of the workflow-reference input selecting the child, its inputs, and optional correlation ID.</summary>
 public sealed record RunRequest(string Workflow, JsonElement? Input = null, string? CorrelationId = null);
 
 /// <summary>The child run's recorded terminal result.</summary>
@@ -130,7 +130,12 @@ public abstract record Effect
     private Effect() { }
 
     public sealed record Publication(string Key, JsonElement? Payload) : Effect;
-    public sealed record DetachedRun(RunRequest Request) : Effect;
+    public sealed record DetachedRun(RunRequest Request) : Effect
+    {
+        /// <summary>An optional top-level result member filled with the committed child run ID.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? RunIdResultMember { get; init; }
+    }
     public sealed record Response(JsonElement? Item) : Effect;
     public sealed record BackgroundWork(string Name, JsonElement? Arguments) : Effect;
     public sealed record BodyExit(string Outcome) : Effect
@@ -142,6 +147,8 @@ public abstract record Effect
 
     public static Effect Publish(string key, JsonElement? payload) => new Publication(key, payload);
     public static Effect StartRun(RunRequest request) => new DetachedRun(request);
+    public static Effect StartRun(RunRequest request, string? runIdResultMember) =>
+        new DetachedRun(request) { RunIdResultMember = runIdResultMember };
     public static Effect Reply(JsonElement? item) => new Response(item);
     public static Effect Work(string name, JsonElement? arguments) => new BackgroundWork(name, arguments);
     public static Effect Exit(string outcome) => new BodyExit(outcome);

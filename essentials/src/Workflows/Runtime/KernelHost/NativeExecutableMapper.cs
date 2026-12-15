@@ -559,6 +559,7 @@ public static partial class NativeExecutableMapper
             var node = new Native.Node(id, type)
             {
                 TestRunChild = child,
+                WorkflowReferencePins = ReadWorkflowReferencePins(source, descriptor),
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
                 Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
                 Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
@@ -716,6 +717,8 @@ public static partial class NativeExecutableMapper
                 CreateActivity = registration is null ? null : registration.Create,
                 Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
                 KeyPrefix = registration?.KeyPrefix,
+                WorkflowReferenceInputs = registration?.Descriptor.Inputs.Where(input => input.WorkflowReference)
+                    .Select(input => input.Key).Order(StringComparer.Ordinal).ToArray() ?? [],
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey) ||
                     registration is not null && LegacyActivitySource.BridgeFor(registration)?.ActivityType.IsDefined(
                         typeof(Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute), inherit: true) == true,
@@ -873,6 +876,37 @@ public static partial class NativeExecutableMapper
                     new(dependency.ArtifactId, provenance.DefinitionId, selection);
             }
             catch (JsonException) { return null; }
+        }
+
+        private IReadOnlyDictionary<string, Native.TestRunChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
+            Elsa.Activities.ActivityDescriptor? activity)
+        {
+            var pins = new Dictionary<string, Native.TestRunChildSelection>(StringComparer.Ordinal);
+            foreach (var input in activity?.Inputs.Where(input => input.WorkflowReference) ?? [])
+            {
+                if (!source.Metadata.TryGetValue(WorkflowReferencePin.MetadataPrefix + input.Key, out var saved)) continue;
+                try
+                {
+                    if (JsonSerializer.Deserialize<WorkflowReferencePin>(saved, PayloadOptions) is { Executable: { } identity, Source: { } origin } &&
+                        source.InputBindings.GetValueOrDefault(input.Key) is
+                            { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String } target &&
+                        origin.DefinitionId == target.LiteralValue.Value.GetString()?.Trim() &&
+                        _testRunChildren[source.ExecutableNodeId].Any(dependency =>
+                            dependency.ArtifactId == identity.ArtifactId && dependency.ArtifactHash == identity.ArtifactHash))
+                    {
+                        var selection = JsonSerializer.Serialize(identity);
+                        if (ReadMaterialSelection(selection, identity.ArtifactId) is not null)
+                        {
+                            pins.Add(input.Key, new(identity.ArtifactId, origin.DefinitionId, selection));
+                            continue;
+                        }
+                    }
+                }
+                catch (JsonException) { }
+                throw NativeMappingRefusedException.Binding(source.ExecutableNodeId, input.Key,
+                    "The stored workflow-reference pin does not match the compiled input and dependency. Republish the workflow from source.");
+            }
+            return pins;
         }
 
         /// <summary>Maps child slots and the remaining engine-owned boundaries.</summary>

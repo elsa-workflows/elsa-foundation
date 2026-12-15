@@ -1121,3 +1121,6 @@ virtual Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.StateVersion.g
 virtual Elsa.Activities.Wait.EqualityContract.get -> System.Type!
 virtual Elsa.Activities.Wait.Equals(Elsa.Activities.Wait? other) -> bool
 virtual Elsa.Activities.Wait.PrintMembers(System.Text.StringBuilder! builder) -> bool
+Elsa.Activities.Effect.DetachedRun.RunIdResultMember.get -> string?
+Elsa.Activities.Effect.DetachedRun.RunIdResultMember.init -> void
+static Elsa.Activities.Effect.StartRun(Elsa.Activities.RunRequest! request, string? runIdResultMember) -> Elsa.Activities.Effect!

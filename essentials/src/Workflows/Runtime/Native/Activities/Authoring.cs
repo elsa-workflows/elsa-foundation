@@ -127,6 +127,7 @@ public sealed record TimerTrigger(long Milliseconds) : Trigger
 public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger
 {
     public string? CorrelationId { get; init; }
+    internal string? ReferenceInput { get; init; }
 }
 public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
 {
@@ -146,7 +147,10 @@ internal sealed record PublishKeyEffect(string Key, JsonNode? Payload) : Effect;
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
 {
     public string? CorrelationId { get; init; }
+    internal string? ReferenceInput { get; init; }
+    internal string? RunIdResultMember { get; init; }
 }
+internal sealed record RegisteredResponseEffect(JsonNode? Item) : Effect;
 public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;                 // live, not durable: the kernel's Emit
 
 /// <summary>
@@ -297,6 +301,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal string? KeyPrefix { get; init; }
+    internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal RegisteredWaitCallback? WaitCallback { get; init; }
     internal ExactWorkflowStart? ExactStart { get; init; }
     // Private to the existing script integration. The model creates state from the node's pinned script plan.
@@ -369,6 +374,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal bool Waiting { get; init; }
     internal string? KeyPrefix { get; init; }
+    internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal bool AccessesWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
     internal bool UsesDecisions { get; init; }
@@ -407,6 +413,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
         Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
         Waiting == other.Waiting && KeyPrefix == other.KeyPrefix &&
+        WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
         AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesDecisions == other.UsesDecisions &&
         SameSecrets(Secrets, other.Secrets);
 
@@ -440,6 +447,7 @@ internal static class RegisteredLeaf
                 PinnedVersion = leaf.PinnedVersion,
                 CreateActivity = leaf.CreateActivity,
                 KeyPrefix = leaf.KeyPrefix,
+                WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
                 WaitCallback = waitCallback,
                 ExactStart = context.ExactStart,
                 ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
@@ -473,7 +481,7 @@ internal static class RegisteredLeaf
                 return transition;
             if (leaf.Background is not null || leaf.AccessesWorkflowState ||
                 transition.Kind is not (TransitionKind.Complete or TransitionKind.Suspend) ||
-                effects.Any(effect => effect is not (PublishKeyEffect or EmitEffect)))
+                effects.Any(effect => effect is not (PublishKeyEffect or RegisteredResponseEffect or DispatchEffect { ReferenceInput: not null })))
                 return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects that cannot run in this activation.");
         }
         if (transition.Kind == TransitionKind.Suspend)
@@ -495,7 +503,8 @@ internal static class RegisteredLeaf
 
     private static bool HasRequiredResult(Transition completion, RequiredResultPath required) => required.Path.Length == 0
         ? completion.Result is not null || required.IsNullable && completion.HasExplicitNullResult
-        : Values.TryPath(completion.Result, required.Path, out var value) && (value is not null || required.IsNullable);
+        : completion.Effects?.OfType<DispatchEffect>().Any(effect => effect.RunIdResultMember == required.Path) == true ||
+          Values.TryPath(completion.Result, required.Path, out var value) && (value is not null || required.IsNullable);
 
     private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }

@@ -143,6 +143,123 @@ public sealed class InstalledActivityTests
             int state, int payload) => ValueTask.FromResult(Complete(state + payload));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Registered_run_wait_starts_only_through_a_declared_workflow_reference(bool declared)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<RunWait>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+            .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
+        var wait = Node("wait", "Tests.RunWait",
+            [Literal("Target", "child", "String"), Literal("Reference", declared ? "Target" : "Reference", "String")],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
+        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var child = new Native.Workflow("child", new Native.Node("child-root", typeof(Native.WriteLine)));
+        var invoker = new RegisteredLeafInvocation(null);
+        var options = new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        };
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow).Add(child), options);
+
+        var waiting = await NativeTurn.StartAsync(Open(), workflow);
+        if (!declared)
+        {
+            Assert.Empty(waiting.Children);
+            Assert.Equal(Contract.ActorStatus.Faulted, waiting.Status);
+            Assert.Equal("hosted.workflow-reference-refused", waiting.SubStatus);
+            return;
+        }
+
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        var started = Assert.Single(waiting.Children);
+        Assert.Equal("child", started.Start.Workflow);
+        Assert.False(started.Detached);
+        Assert.Equal("child-correlation", JsonSerializer.Deserialize<Native.NativeStart>(started.Start.Input!)!.CorrelationId);
+
+        var notice = new Contract.ChildFinished(new("child-1"), Contract.ActorStatus.Finished, "{\"value\":42}", Final: true);
+        var completed = await waiting.DeliverAsync(Open(), new Contract.Message("child-finished", Contract.Kinds.ChildFinished,
+            JsonSerializer.Serialize(notice)));
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal("child-1", completed.Output?["observed"]?["runId"]?.GetValue<string>());
+        Assert.Equal("Finished", completed.Output?["observed"]?["status"]?.GetValue<string>());
+        Assert.Equal(42, completed.Output?["observed"]?["output"]?["value"]?.GetValue<int>());
+    }
+
+    [Declared.Activity("Tests.RunWait"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class RunWait : Declared.StatefulActivity<Declared.RunEnded, string, Declared.RunEnded>
+    {
+        [Declared.ActivityInput(WorkflowReference = true)]
+        public string Target { get; set; } = "";
+
+        [Declared.ActivityInput]
+        public string Reference { get; set; } = "";
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, Declared.RunEnded? start) =>
+            ValueTask.FromResult(Suspend("waiting", Declared.Wait.ForRun(new(Reference, CorrelationId: "child-correlation"))));
+
+        protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context,
+            string state, Declared.RunEnded? payload) => ValueTask.FromResult(Complete(payload!));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Registered_detached_start_commits_the_allocated_id_or_refuses_the_whole_effect(bool validResult)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<DetachedLeaf>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+            .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
+        var dispatch = Node("dispatch", "Tests.DetachedLeaf",
+            [Literal("Target", "child", "String"), Literal("ValidResult", validResult, "Boolean")],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var root = Sequence("root", dispatch, SetOutput("store", "result", Result("Value", "dispatch", "$result")));
+        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var child = new Native.Workflow("child", new Native.Node("child-root", typeof(Native.WriteLine)));
+        var invoker = new RegisteredLeafInvocation(null);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow).Add(child), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        });
+
+        var result = await NativeTurn.StartAsync(model, workflow);
+        if (!validResult)
+        {
+            Assert.Equal(Contract.ActorStatus.Faulted, result.Status);
+            Assert.Equal("hosted.transition-invalid", result.SubStatus);
+            Assert.Empty(result.Children);
+            return;
+        }
+
+        Assert.Equal(Contract.ActorStatus.Finished, result.Status);
+        Assert.True(Assert.Single(result.Children).Detached);
+        Assert.Equal("child-1", result.Output?["result"]?["runId"]?.GetValue<string>());
+        Assert.Equal(42, result.Output?["result"]?["marker"]?.GetValue<int>());
+    }
+
+    [Declared.Activity("Tests.DetachedLeaf"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class DetachedLeaf : Declared.IActivity
+    {
+        [Declared.ActivityInput(WorkflowReference = true)]
+        public string Target { get; set; } = "";
+
+        [Declared.ActivityInput]
+        public bool ValidResult { get; set; }
+
+        public ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) => ValueTask.FromResult(
+            new Declared.ActivityTransition(Declared.ActivityTransitionKind.Complete,
+                ValidResult ? JsonSerializer.SerializeToElement(new { runId = "placeholder", marker = 42 }) : JsonSerializer.SerializeToElement(0))
+                .With(Declared.Effect.StartRun(new(nameof(Target)), "runId")));
+    }
+
     [Fact]
     public async Task Installed_Delay_uses_the_registered_wait_and_resumes_its_saved_timer()
     {
