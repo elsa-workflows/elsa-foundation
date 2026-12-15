@@ -764,6 +764,8 @@ Elsa.Activities.Wait.Event.Equals(Elsa.Activities.Wait.Event? other) -> bool
 Elsa.Activities.Wait.Event.Event(string! Key, string? MatchStamp) -> void
 Elsa.Activities.Wait.Event.Key.get -> string!
 Elsa.Activities.Wait.Event.Key.init -> void
+Elsa.Activities.Wait.Event.MatchDeadline.get -> System.DateTimeOffset?
+Elsa.Activities.Wait.Event.MatchDeadline.init -> void
 Elsa.Activities.Wait.Event.MatchStamp.get -> string?
 Elsa.Activities.Wait.Event.MatchStamp.init -> void
 Elsa.Activities.Wait.Run
@@ -1090,6 +1092,7 @@ static Elsa.Activities.Wait.For(System.TimeSpan delay) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.ForRun(Elsa.Activities.RunRequest! request) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout = null) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.On(string! key, string? matchStamp = null) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.On(string! key, string? matchStamp, System.DateTimeOffset? matchDeadline) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.Run.operator !=(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
 static Elsa.Activities.Wait.Run.operator ==(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
 static Elsa.Activities.Wait.Until(System.DateTimeOffset instant) -> Elsa.Activities.Wait!

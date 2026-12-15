@@ -20,15 +20,15 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
 {
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
 
-    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin)
+    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin, RuntimeActivityRegistration? declaration = null)
     {
-        Bridges.Add(registration, new(activityType, nativeTwin));
+        Bridges.Add(registration, new(activityType, nativeTwin, declaration));
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
-    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin);
+    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin, RuntimeActivityRegistration? Declaration);
 
     private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
 
@@ -154,8 +154,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 var legacy => new LegacyImplementation(legacy)
             },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null && !registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null));
-        return Register(registration, type, twin);
+            (twin is null && !registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix);
+        return Register(registration, type, twin, declaration);
 
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
         // Keyed adapter factories resolve in the module DI scope. Invocation-only state, script and decision services

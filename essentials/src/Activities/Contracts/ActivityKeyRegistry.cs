@@ -3,7 +3,10 @@ using System.Text;
 namespace Elsa.Activities;
 
 /// <summary>One module's event-key namespace and the optional handling enabled for its waits.</summary>
-public sealed record ActivityKeyNamespace(string Prefix, bool AllowsTestDelivery, bool TracksResumption);
+public sealed record ActivityKeyNamespace(string Prefix, bool AllowsTestDelivery, bool TracksResumption)
+{
+    internal string? OwnerPrefix { get; init; }
+}
 
 /// <summary>The event-key namespaces declared in the current host composition.</summary>
 public sealed class ActivityKeyRegistry
@@ -20,9 +23,21 @@ public sealed class ActivityKeyRegistry
             if (!_namespaces.TryAdd(registration.Prefix, registration))
                 throw new ArgumentException($"Event-key prefix '{registration.Prefix}' is registered more than once.", nameof(namespaces));
         }
+        foreach (var registration in _namespaces.Values)
+            if (registration.OwnerPrefix is { } owner &&
+                (!_namespaces.TryGetValue(owner, out var canonical) || canonical.OwnerPrefix is not null))
+                throw new ArgumentException($"Event-key alias '{registration.Prefix}' does not name a canonical namespace.", nameof(namespaces));
     }
 
-    public ActivityKeyNamespace? Find(string key)
+    public ActivityKeyNamespace? Find(string key) =>
+        FindRegistered(key) is { OwnerPrefix: null } registration ? registration : null;
+
+    /// <summary>Finds a key a registered activity owns, including legacy wire aliases reserved to that module.</summary>
+    internal ActivityKeyNamespace? FindOwned(string key, string? ownerPrefix) =>
+        FindRegistered(key) is { } registration &&
+        StringComparer.Ordinal.Equals(registration.OwnerPrefix ?? registration.Prefix, ownerPrefix) ? registration : null;
+
+    private ActivityKeyNamespace? FindRegistered(string key)
     {
         if (string.IsNullOrEmpty(key)) return null;
         var separator = key.IndexOf(':');

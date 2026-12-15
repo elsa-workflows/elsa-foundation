@@ -106,13 +106,20 @@ public abstract record Wait
 {
     private Wait() { }
 
-    public sealed record Event(string Key, string? MatchStamp) : Wait;
+    public sealed record Event(string Key, string? MatchStamp) : Wait
+    {
+        /// <summary>A passive match cutoff. Expiry neither wakes nor cancels the activity.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTimeOffset? MatchDeadline { get; init; }
+    }
     public sealed record Delay(TimeSpan Duration) : Wait;
     public sealed record Deadline(DateTimeOffset Instant) : Wait;
     public sealed record Run(RunRequest Request) : Wait;
     public sealed record Work(string Name, JsonElement? Arguments, TimeSpan? Timeout) : Wait;
 
     public static Wait On(string key, string? matchStamp = null) => new Event(key, matchStamp);
+    public static Wait On(string key, string? matchStamp, DateTimeOffset? matchDeadline) =>
+        new Event(key, matchStamp) { MatchDeadline = matchDeadline };
     public static Wait For(TimeSpan delay) => new Delay(delay);
     public static Wait Until(DateTimeOffset instant) => new Deadline(instant);
     public static Wait ForRun(RunRequest request) => new Run(request);
@@ -129,7 +136,12 @@ public abstract record Effect
 {
     private Effect() { }
 
-    public sealed record Publication(string Key, JsonElement? Payload) : Effect;
+    public sealed record Publication(string Key, JsonElement? Payload) : Effect
+    {
+        /// <summary>Delivers to matching waits in this instance after commit without publishing a global event.</summary>
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        internal bool LocalOnly { get; init; }
+    }
     public sealed record DetachedRun(RunRequest Request) : Effect
     {
         /// <summary>An optional top-level result member filled with the committed child run ID.</summary>

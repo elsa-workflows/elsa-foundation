@@ -21,11 +21,13 @@ public static class NativeKinds
     public const string UserTaskAccepted = "native.user-task.accepted";
     public const string UserTaskAcknowledged = "native.user-task.acknowledged";
     public const string Cancel = "native.cancel";
+    public const string LocalKey = "native.local-key";
     public const string LocalEvent = "native.local-event"; // a local Publish Event: only this instance's waits hear it (spec 1259)
 }
 
 /// <summary>A local Publish Event, delivered to the publishing instance after its turn commits (spec 1259).</summary>
 internal sealed record LocalEventPublished(string Event, string? CorrelationId, JsonNode? Payload);
+internal sealed record LocalKeyPublished(string Key, JsonNode? Payload);
 
 /// <summary>Deliberate defects of the model, one per check of the simulation (NATIVE.md, section 5).</summary>
 [Flags]
@@ -413,7 +415,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     Resume(eventWait, Values.Parse(m.Payload), m.Event?.Id);
                 break;
             case NativeKinds.LocalEvent:
-                ReceiveLocalEvent(Read<LocalEventPublished>(m));
+            {
+                var old = Read<LocalEventPublished>(m);
+                var key = old.CorrelationId is { } correlation ? EventCorrelation.Key(old.Event, correlation) : EventCorrelation.Key(old.Event);
+                ReceiveLocalKey(new(key, old.Payload));
+                break;
+            }
+            case NativeKinds.LocalKey:
+                ReceiveLocalKey(Read<LocalKeyPublished>(m));
                 break;
             case NativeKinds.UserTaskAccepted:
                 AcceptUserTask(m.Payload);
@@ -456,14 +465,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private bool Expired(WaitEntry wait) => wait.Expires is { } expires && turn.Now >= expires;
 
-    // A local publish (spec 1259): every Event wait of this instance for the name that the publish correlation rule admits.
-    // No correlation id reaches every one of them; one reaches only those that hold it.
-    private void ReceiveLocalEvent(LocalEventPublished published)
+    private void ReceiveLocalKey(LocalKeyPublished published)
     {
-        var key = EventCorrelation.Key(published.Event);
-        var correlationKey = published.CorrelationId is { } correlation ? EventCorrelation.Key(published.Event, correlation) : null;
-        foreach (var (id, wait) in _s.Waits.Where(w => w.Value.Kind == "event" && w.Value.Key == key).ToList())
-            if ((correlationKey is null || wait.CorrelationKey == correlationKey) && !Expired(wait))
+        foreach (var (id, wait) in _s.Waits)
+            if (wait.Kind == "event" && (wait.Key == published.Key || wait.CorrelationKey == published.Key) && !Expired(wait))
                 Resume(id, published.Payload?.DeepClone());
     }
 
@@ -609,7 +614,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (node.Hosted!.Waiting)
             {
                 var delivered = PendingTrigger == node.Id;
-                waitCallback = new(null, delivered ? _s.Trigger : null);
+                waitCallback = new(null, delivered ? _s.Trigger : null, IsTriggerDelivery: delivered);
                 if (delivered) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
             }
             var transition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback));
@@ -789,12 +794,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     timedOut ? "The activity's background work did not finish in time." : "The activity's background work failed."));
                 return;
             }
-            if ((frame.RecoveryInputs ?? frame.RegisteredWaitInputs) is not { } stored)
+            var stored = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;
+            var readVersionZeroState = stored is null && frame.State is not null && registration.ReadsVersionZeroWaitState &&
+                registration.PersistedFrameType is { } legacyType && frame.ActivityType == legacyType;
+            if (stored is null && !readVersionZeroState)
             {
                 Fail(frame, new ActivityFault("hosted.state-invalid", "The waiting activity has no committed input snapshot."));
                 return;
             }
-            var inputs = (JsonObject)stored.DeepClone();
+            var inputs = stored is null ? new JsonObject() : (JsonObject)stored.DeepClone();
             var payload = result is not null ? Values.Parse(result.Result) : work.Payload;
             if (wait.Kind == "child" && payload is JsonObject finishedChild)
                 payload = new JsonObject
@@ -803,7 +811,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     ["status"] = finishedChild["Status"]?.DeepClone(),
                     ["output"] = finishedChild["Output"]?.DeepClone()
                 };
-            var callback = new RegisteredWaitCallback(frame.State, payload);
+            var callback = new RegisteredWaitCallback(frame.State, payload, ReadVersionZeroState: readVersionZeroState);
             var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, Context(frame), callback));
             await ApplyAsync(frame, registeredTransition);
             return;
@@ -1020,7 +1028,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 _s.Waits[id] = new WaitEntry(frame.Id, "event", registeredKey.Key)
                 {
                     AllowsTestDelivery = registeredKey.AllowsTestDelivery,
-                    TracksResumption = registeredKey.TracksResumption
+                    TracksResumption = registeredKey.TracksResumption,
+                    Expires = registeredKey.MatchDeadline is { } deadline
+                        ? deadline.ToUnixTimeMilliseconds() + (deadline.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? 0 : 1)
+                        : null
                 };
                 turn.Subscribe(registeredKey.Key, id);
                 break;
@@ -1164,6 +1175,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         switch (effect)
         {
+            case PublishKeyEffect { LocalOnly: true } published:
+                turn.SendToSelf(NativeKinds.LocalKey, new LocalKeyPublished(published.Key, published.Payload));
+                break;
             case PublishKeyEffect published:
                 turn.Publish(published.Key, published.Payload?.ToJsonString(), options.EventWindow);
                 break;

@@ -1,5 +1,6 @@
 extern alias ActivityContracts;
 
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
@@ -10,6 +11,17 @@ internal sealed class EventTriggerIndex(TriggerIndexCapabilities? capabilities =
 {
     internal const string Namespace = "event";
     private const string Prefix = Namespace + ":";
+
+    internal const string CorrelationNamespace = "event-correlation";
+
+    internal static string Key(string name) => Prefix + name;
+
+    internal static string Key(string name, string correlationId) =>
+        CorrelationNamespace + ":" + Convert.ToHexStringLower(SHA256.HashData(
+            Encoding.UTF8.GetBytes(FormattableString.Invariant($"{name.Length}:{name}{correlationId}"))));
+
+    internal static string? NormalizeCorrelation(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public string KeyPrefix => Namespace;
     public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { Event.ActivityType };
@@ -36,7 +48,7 @@ internal sealed class EventTriggerIndex(TriggerIndexCapabilities? capabilities =
                     $"Event start node '{trigger.ActivityId}' requires a literal Event name supported by the installed store."));
                 continue;
             }
-            starts.Add(trigger.ActivityId, new(Prefix + name, TriggerReach.Publish));
+            starts.Add(trigger.ActivityId, new(Key(name), TriggerReach.Publish));
         }
         return new(starts, refusals);
     }

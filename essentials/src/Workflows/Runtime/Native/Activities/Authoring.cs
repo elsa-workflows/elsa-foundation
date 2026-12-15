@@ -114,7 +114,8 @@ public sealed record EventTrigger(string Name) : Trigger
     public string? CorrelationId { get; init; }
     public long? ExpiresAt { get; init; }
 }
-internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption) : Trigger;
+internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
+    DateTimeOffset? MatchDeadline = null) : Trigger;
 internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout) : Trigger;
 public sealed record TimerTrigger(long Milliseconds) : Trigger
 {
@@ -142,7 +143,7 @@ public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect
     public string? CorrelationId { get; init; }
     public bool Local { get; init; }
 }
-internal sealed record PublishKeyEffect(string Key, JsonNode? Payload) : Effect;
+internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect;
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
 {
@@ -345,7 +346,8 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 }
 
 // A null state denotes the first invocation. A suspended invocation stores a versioned state envelope.
-internal sealed record RegisteredWaitCallback(JsonNode? State, JsonNode? Payload);
+internal sealed record RegisteredWaitCallback(JsonNode? State, JsonNode? Payload, bool IsTriggerDelivery = false,
+    bool ReadVersionZeroState = false);
 
 /// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
 /// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
@@ -374,6 +376,8 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal bool Waiting { get; init; }
+    internal bool ReadsVersionZeroWaitState { get; init; }
+    internal bool PublishStart { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal bool AccessesWorkflowState { get; init; }
@@ -413,7 +417,8 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
         Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
-        Waiting == other.Waiting && KeyPrefix == other.KeyPrefix &&
+        Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&
+        PublishStart == other.PublishStart && KeyPrefix == other.KeyPrefix &&
         WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
         AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesDecisions == other.UsesDecisions &&
         SameSecrets(Secrets, other.Secrets);

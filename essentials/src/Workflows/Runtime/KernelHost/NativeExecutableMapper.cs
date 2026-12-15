@@ -427,7 +427,7 @@ public static partial class NativeExecutableMapper
                         return twin;
                     if (typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(bridge.ActivityType))
                         return typeof(Native.HostedComposite);
-                    if (typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
+                    if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
                         return typeof(Native.RegisteredLeaf);
                 }
                 else
@@ -692,7 +692,7 @@ public static partial class NativeExecutableMapper
         {
             RequireHostedShape(source);
             var bridge = registration is null ? null : LegacyActivitySource.BridgeFor(registration);
-            var descriptor = bridge is null || typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(bridge.ActivityType)
+            var descriptor = bridge is null || typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType)
                 ? registration?.Descriptor : null;
             if (descriptor is not null && source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
@@ -712,7 +712,10 @@ public static partial class NativeExecutableMapper
             return leaf with
             {
                 // Pending jobs already committed this discriminator. Their input snapshots are read by the HTTP module.
-                PersistedFrameType = source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null,
+                PersistedFrameType = bridge?.Declaration?.PersistedFrameType ??
+                    (source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null),
+                ReadsVersionZeroWaitState = bridge?.Declaration?.ReadsVersionZeroWaitState == true,
+                PublishStart = bridge?.Declaration?.PublishStart == true,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
                 Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,

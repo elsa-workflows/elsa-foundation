@@ -1,9 +1,12 @@
+extern alias ActivityContracts;
+
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -34,12 +37,13 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(Payload), SecretBindingRefusalReason.PersistedByActivity)]
 [Activity("Elsa.PublishEvent", Icon = "Radio")]
 [ActivityOutcome(ActivityOutcomes.Done)]
-public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<ActivityUnit>
+public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<ActivityUnit>, Contracts.IActivity
 {
     /// <summary>The stable activity type key (mirrors <see cref="Event.ActivityType"/>'s convention).</summary>
     public const string ActivityType = "Elsa.PublishEvent";
 
     /// <summary>The name of the event to publish. Drives the stimulus hash; required and non-blank.</summary>
+    [Contracts.ActivityInput(Key = nameof(EventName))]
     [ActivityInput(Key = nameof(EventName))]
     [Required]
     public string EventName { get; set; } = null!;
@@ -48,10 +52,12 @@ public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<Activ
     /// An optional correlation id that scopes matching Event wait resumes; null or blank preserves broadcast delivery.
     /// On the default (kernel) host a correlated publish starts no workflow (spec 1259).
     /// </summary>
+    [Contracts.ActivityInput(Key = nameof(CorrelationId))]
     [ActivityInput(Key = nameof(CorrelationId))]
     public string? CorrelationId { get; set; }
 
     /// <summary>An optional stimulus payload delivered to started/resumed instances as their input.</summary>
+    [Contracts.ActivityInput(Key = nameof(Payload))]
     [ActivityInput(Key = nameof(Payload))]
     public JsonElement? Payload { get; set; }
 
@@ -60,6 +66,7 @@ public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<Activ
     /// same-name <see cref="Event"/> waits inside this workflow execution resume, and no published message-start
     /// trigger fires. Defaults to false — the broadcast send described above.
     /// </summary>
+    [Contracts.ActivityInput(Key = nameof(IsLocalEvent))]
     [ActivityInput(Key = nameof(IsLocalEvent))]
     public bool IsLocalEvent { get; set; }
 
@@ -69,7 +76,7 @@ public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<Activ
         if (string.IsNullOrWhiteSpace(eventName))
             throw new InvalidOperationException("PublishEvent requires a non-blank EventName.");
 
-        var correlationId = string.IsNullOrWhiteSpace(CorrelationId) ? null : CorrelationId.Trim();
+        var correlationId = EventTriggerIndex.NormalizeCorrelation(CorrelationId);
         stager.StagePublishStimulus(new PublishStimulusRequest(
             context.WorkflowExecutionId,
             context.InvocationId,
@@ -79,5 +86,14 @@ public sealed class PublishEvent(IPublishStimulusStager stager) : Activity<Activ
             IsLocalEvent));
 
         return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+
+    ValueTask<Contracts.ActivityTransition> Contracts.IActivity.ExecuteAsync(Contracts.ActivityExecutionContext context)
+    {
+        var correlation = EventTriggerIndex.NormalizeCorrelation(CorrelationId);
+        var key = correlation is null ? EventTriggerIndex.Key(EventName) : EventTriggerIndex.Key(EventName, correlation);
+        return ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(ActivityUnit.Value), ActivityOutcomes.Done)
+            .With(new Contracts.Effect.Publication(key, Payload) { LocalOnly = IsLocalEvent }));
     }
 }

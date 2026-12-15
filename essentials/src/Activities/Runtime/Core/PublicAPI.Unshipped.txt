@@ -877,3 +877,11 @@ Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext.DefaultOnNull.init 
 Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext.UndefinedAsNull.get -> bool
 Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext.UndefinedAsNull.init -> void
 Elsa.Activities.Runtime.Core.Contracts.IActivityExecutionContext.Warnings.get -> Elsa.Expressions.Core.Contracts.IExecutionWarningSink?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.KeyPrefix.get -> string?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.KeyPrefix.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PersistedFrameType.get -> string?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PersistedFrameType.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PublishStart.get -> bool
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PublishStart.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.ReadsVersionZeroWaitState.get -> bool
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.ReadsVersionZeroWaitState.init -> void

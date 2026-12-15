@@ -298,7 +298,9 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         Native.NativeHostedCall call, Native.RegisteredWaitCallback callback, CancellationToken cancellationToken)
     {
         var context = RegisteredContext(call, cancellationToken);
-        var payload = callback.Payload is { } value ? JsonSerializer.SerializeToElement(value) : (JsonElement?)null;
+        var payload = callback.Payload is not null || callback.IsTriggerDelivery
+            ? JsonSerializer.SerializeToElement(callback.Payload)
+            : (JsonElement?)null;
         try
         {
             Contracts.ActivityTransition transition;
@@ -309,6 +311,11 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             {
                 var stored = JsonSerializer.SerializeToElement(envelope["state"]);
                 var state = storedVersion == activity.StateVersion ? stored : activity.MigrateState(storedVersion, stored);
+                transition = await activity.ResumeAsync(context, state, payload);
+            }
+            else if (callback.ReadVersionZeroState)
+            {
+                var state = activity.MigrateState(0, JsonSerializer.SerializeToElement(callback.State));
                 transition = await activity.ResumeAsync(context, state, payload);
             }
             else
@@ -350,7 +357,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 {
                     case Contracts.Effect.Publication publication:
                         if (Owned(publication.Key) is null) return WrongPrefix();
-                        effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload)));
+                        effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload), publication.LocalOnly));
                         break;
                     case Contracts.Effect.DetachedRun detached:
                         if (!TryReadRun(detached.Request, call, out var child))
@@ -387,7 +394,8 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 {
                     case Contracts.Wait.Event keyed:
                         if (Owned(keyed.Key) is not { } registration) return WrongPrefix();
-                        waits.Add(new Native.KeyTrigger(keyed.Key, keyed.MatchStamp, registration.AllowsTestDelivery, registration.TracksResumption));
+                        waits.Add(new Native.KeyTrigger(keyed.Key, keyed.MatchStamp, registration.AllowsTestDelivery,
+                            registration.TracksResumption, keyed.MatchDeadline));
                         break;
                     case Contracts.Wait.Delay delay when delay.Duration >= TimeSpan.Zero:
                         waits.Add(new Native.TimerTrigger((long)delay.Duration.TotalMilliseconds));
@@ -438,7 +446,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         };
 
         Contracts.ActivityKeyNamespace? Owned(string key) =>
-            keys?.Find(key) is { } registration && StringComparer.Ordinal.Equals(registration.Prefix, call.KeyPrefix) ? registration : null;
+            keys?.FindOwned(key, call.KeyPrefix);
 
         Native.Transition WrongPrefix() =>
             Fault("hosted.key-prefix-refused", $"'{call.Activity}' can use only its registered event-key prefix.");
