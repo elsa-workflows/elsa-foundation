@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;
@@ -55,6 +56,34 @@ public sealed class TypedDelayContractTests
 
         Assert.IsAssignableFrom<IActivityCompletionTransition>(transition);
         Assert.Empty(scheduler.Timers);
+    }
+
+    [Fact]
+    public async Task Registered_delay_reads_legacy_state_and_completes_without_issuing_another_timer()
+    {
+        var scheduler = new RecordingTimerScheduler();
+        Elsa.Activities.IStatefulActivity activity = new Delay(scheduler, new FixedClock(Now));
+        var state = activity.MigrateState(0, JsonSerializer.SerializeToElement(new { Milliseconds = 75_000L }));
+
+        var completed = await activity.ResumeAsync(new("run", "delay", "", 1, "effect"), state, null);
+
+        Assert.True(state.GetBoolean());
+        Assert.Equal(Elsa.Activities.ActivityTransitionKind.Complete, completed.Kind);
+        Assert.Equal("{}", completed.Result!.Value.GetRawText());
+        Assert.Null(completed.Waits);
+        Assert.Empty(scheduler.Timers);
+    }
+
+    [Theory]
+    [InlineData(0, "{}")]
+    [InlineData(0, """{"Milliseconds":"75000"}""")]
+    [InlineData(2, """{"Milliseconds":75000}""")]
+    public void Registered_delay_refuses_an_unsupported_checkpoint(int version, string json)
+    {
+        Elsa.Activities.IStatefulActivity activity = new Delay();
+
+        Assert.Throws<Elsa.Activities.ActivityStateVersionException>(
+            () => activity.MigrateState(version, JsonSerializer.Deserialize<JsonElement>(json)));
     }
 
     private static Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext ExecutionContext(string attemptId) =>

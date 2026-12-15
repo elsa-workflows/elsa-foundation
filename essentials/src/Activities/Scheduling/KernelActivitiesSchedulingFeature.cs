@@ -32,7 +32,11 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Delay),
             Availability: capabilities => capabilities is { Timers: false }
                 ? "Delay is unavailable on this host. Wait for an event or an HTTP request instead."
-                : null));
+                : null)
+        {
+            PersistedFrameType = "Kernel.Native.Delay",
+            ReadsVersionZeroWaitState = true
+        });
 
         services.TryAddSingleton<KernelWorkflowScheduleActivities>();
         services.TryAddSingleton<KernelTimerTestRunIntervalPolicy>();
