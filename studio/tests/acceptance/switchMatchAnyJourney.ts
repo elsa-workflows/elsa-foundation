@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; structure?: { payload: { mode?: string; cases: { match: string; caseId: string; activity?: Node; condition: unknown }[]; default?: Node } } };
@@ -101,7 +102,10 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     await review.getByRole("button", { name: "Publish", exact: true }).click();
     const published = await (await response).json() as Published;
     await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data, timeout: 30_000 }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(async () => (await api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 30_000 }).toBe("Completed");
     const executions = await api<{ items: { execution: { authoredActivityId: string; status: string; startedAt: string; completedAt: string; outcomeNames: string[] } }[] }>(`${instance}/activity-executions`);

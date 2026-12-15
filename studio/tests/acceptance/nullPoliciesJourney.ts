@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -456,7 +457,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(diagnosticsDraft.state.strategyOptions.nullHandling).toEqual({ defaultOnNull: true, undefinedAsNull: false });
     const diagVersion = await api<{ id: string }>(`/design/workflows/drafts/${diagnostics.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const diagPublication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${diagVersion.id}/publish`, "POST", {});
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${diagPublication.artifactId}/execute`, "POST", { sourceReferenceId: diagPublication.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${backend}${path}`, { method: "POST", data }),
+      `/runtime/workflows/executables/${diagPublication.artifactId}/execute`,
+      { sourceReferenceId: diagPublication.sourceReferenceId });
     const runtimePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(async () => (await api<{ instance: { status: string } }>(runtimePath)).instance.status, { timeout: 30_000 }).toBe("Completed");
     const detail = await api<{ activities: { authoredActivityId: string; activityExecutionId: string }[] }>(runtimePath);

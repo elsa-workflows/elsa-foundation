@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 import { studioBackendLink } from "./studioBackendLink";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -200,7 +201,10 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
 
     const version = await api<{ id: string }>(`${draftPath}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${version.id}/publish`, "POST", {});
-    const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId });
     type Instance = {
       instance: { status: string; workflowExecutionId: string; artifactId: string; definitionVersionId: string; sourceReferenceId: string };
       incidents: unknown[];
