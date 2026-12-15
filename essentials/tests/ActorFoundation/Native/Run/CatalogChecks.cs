@@ -19,7 +19,7 @@ internal static class CatalogChecks
               PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
             $"all {ModuleKeys.Length} activities ported to registered modules require their module in the shipped bridge ({Keys(PrototypeCompositeCatalog.Supported)})");
         check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
-            "Flowchart and Complete run through their registered modules, not the bridge");
+            "the shipped bridge refuses Flowchart and Complete, which moved to registered modules");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
               Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
               Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
