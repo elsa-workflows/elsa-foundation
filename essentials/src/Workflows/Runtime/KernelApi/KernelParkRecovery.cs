@@ -24,6 +24,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
 {
     internal const string Route = "runtime/workflows/instances/{workflowExecutionId}/recovery";
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
+    private static readonly JsonSerializerOptions ReplyJson = new(JsonSerializerDefaults.Web);
     private readonly TimeProvider _clock = clock;
 
     internal sealed record Selection(string? Token, string? OperationId = null, string? Reason = null);
@@ -111,10 +112,11 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     private async Task<IResult> RetryActivityAsync(ActorHeader header, Selection selection, HttpContext context, CancellationToken token)
     {
         if (selection.Token is not { Length: 64 } mark || selection.OperationId is not { Length: > 0 and <= 128 } operation ||
-            selection.Reason is not { Length: > 0 and <= 1024 } reason) return Results.Conflict();
+            selection.Reason is not { Length: > 0 and <= 1024 } reason)
+            return Results.Conflict(new { status = "InvalidActivityRetrySelection" });
         var retries = await ReadActivityRetriesAsync(header, token);
         if (retries.SingleOrDefault(item => StringComparer.Ordinal.Equals(item.Token, mark)) is not { } selected)
-            return Results.Conflict();
+            return Results.Conflict(new { status = "StaleActivityRetrySelection" });
 
         var binding = foundation.Tenant;
         var actor = header.Ref;
@@ -132,13 +134,27 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
                 : StatusCodes.Status503ServiceUnavailable);
         }
         if (reply.Error is "timeout" or "lost") return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-        var outcome = reply.Item as NativeRetryResult ??
-            (reply.Item is JsonElement { ValueKind: JsonValueKind.Object } result
-                ? result.Deserialize<NativeRetryResult>(new JsonSerializerOptions(JsonSerializerDefaults.Web))
-                : null);
-        return outcome is { Result: "Accepted" or "Duplicate" } && outcome.Id == operation
+        if (reply.Error is not null) return Results.Conflict(new { status = "ActivityRetryAdmissionRefused" });
+        var outcome = ReadRetryDecision(reply.Item);
+        if (outcome?.Id != operation) return Results.Conflict(new { status = "ActivityRetryReceiptUnavailable" });
+        return outcome.Result is "Accepted" or "Duplicate"
             ? Results.Accepted()
-            : Results.Conflict();
+            : Results.Conflict(new { status = outcome.Result });
+    }
+
+    private static NativeRetryResult? ReadRetryDecision(object? item)
+    {
+        try
+        {
+            return item switch
+            {
+                NativeRetryResult result => result,
+                JsonElement { ValueKind: JsonValueKind.Object } json => json.Deserialize<NativeRetryResult>(ReplyJson),
+                System.Text.Json.Nodes.JsonObject json => json.Deserialize<NativeRetryResult>(ReplyJson),
+                _ => null
+            };
+        }
+        catch (JsonException) { return null; }
     }
 
     private async Task<IReadOnlyList<ActivityRetry>> ReadActivityRetriesAsync(ActorHeader header, CancellationToken token)
