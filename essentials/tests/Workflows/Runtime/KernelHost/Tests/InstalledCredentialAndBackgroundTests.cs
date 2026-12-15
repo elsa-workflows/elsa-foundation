@@ -416,7 +416,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_deadline_that_passes_completes_on_the_declared_timeout_outcome()
     {
         var output = new StringWriter();
-        var workflow = Native.Wf.Workflow("background", Native.Wf.Flowchart("flow",
+        var workflow = Native.Wf.Workflow("background", Native.TestWf.Flowchart("flow",
             [HostedBackground(timeout: null), Native.TestWf.WriteLine("late", "timed out"), Native.TestWf.WriteLine("ok", "done")],
             [new Native.Connection("partner", "late", "TimedOut"), new Native.Connection("partner", "ok", "Done")]));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions { ConsoleOutput = output });

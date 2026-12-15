@@ -46,8 +46,6 @@ public static class Wf
         return node;
     }
 
-    public static Node Complete(string id, Binding outcome) => Node<Complete>(id, ("Outcome", outcome));
-
     public static Node Timer(string id, string interval) => Node<Timer>(id, ("Interval", interval));
     public static Node Cron(string id, string expression) => Node<Cron>(id, ("Expression", expression));
 
@@ -55,14 +53,6 @@ public static class Wf
     public static Node SetCorrelationId(string id, Binding value) => Node<SetCorrelationId>(id, ("Value", value));
     public static Node SetInstanceName(string id, Binding value) => Node<SetInstanceName>(id, ("Value", value));
     public static Node Finish(string id, string outcome) => Node<Finish>(id, ("Outcome", outcome));
-
-    public static Node Flowchart(string id, Node[] nodes, Connection[] connections, params (string Node, Gateway Kind)[] gateways)
-    {
-        var node = Node<Flowchart>(id).With(nodes);
-        node.Connections.AddRange(connections);
-        foreach (var (child, kind) in gateways) node.Gateways[child] = kind;
-        return node;
-    }
 
     public static Node Dispatch(string id, string workflow, bool wait, Binding? input = null, string mode = Modes.Balanced)
     {

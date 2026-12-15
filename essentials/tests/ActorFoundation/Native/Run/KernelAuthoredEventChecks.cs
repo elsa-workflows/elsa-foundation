@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.TestSupport;
-using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Postgres;
@@ -43,7 +42,7 @@ internal static partial class KernelAuthoredEventChecks
             }), slots: [Slot("Flowchart.Activities",
                 Node("wait", Types.Event, [Literal("EventName", "Order", "String"), Literal("CanStartWorkflow", false, "Boolean")]),
                 SetOutput("seen", "seen", Result("value", "wait", "Payload")))]));
-        registry.Add(NativeExecutableMapper.Map(chart));
+        registry.Add(MapPrototype(chart));
         var model = new PublicWorkflow([new NativeExecutionModel(registry)]);
 
         var directory = Directory.CreateTempSubdirectory("authored-events");

@@ -94,7 +94,7 @@ internal static class ShippedDelayRecoveryChecks
             var serving = new KernelServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
                 Wf.Delay("wait", NativeDelay), Wf.Set("after-delay", "finished", true)));
-            var flowchart = NativeExecutableMapper.Map(ExecutableOf(FlowDefinition, FlowDefinition,
+            var flowchart = MapPrototype(ExecutableOf(FlowDefinition, FlowDefinition,
                 Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
                 {
                     startNodeId = "wait",

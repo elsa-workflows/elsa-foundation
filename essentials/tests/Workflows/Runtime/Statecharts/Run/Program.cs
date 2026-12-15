@@ -90,7 +90,7 @@ sealed class Witness(string mode, bool nested, Fault fault)
              new("Running", "finish", "Done")]);
         var machine = Wf.Node<StateMachine>("machine", ("ChartDefinition", Binding.Literal(chart)))
             .With(Wf.Set("action", "selected", "yes"), Wf.Event("wait", "release"));
-        var root = nested ? Wf.Flowchart("flow", [machine, Wf.Set("after", "returned", "yes")],
+        var root = nested ? TestWf.Flowchart("flow", [machine, Wf.Set("after", "returned", "yes")],
             [new("machine", "after")]) : machine;
         NativeWorkflows.Registry.Add(Wf.Workflow("chart", root));
         Apply(new("take", Actor.Id));

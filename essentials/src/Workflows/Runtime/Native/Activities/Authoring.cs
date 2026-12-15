@@ -447,10 +447,15 @@ internal static class RegisteredLeaf
             var message = cause.GetType().FullName + ": " + cause.Message;
             return Fault("exception", message[..Math.Min(message.Length, 2048)]);
         }
-        // A host answers Complete, Fault or Cancel and sends nothing: anything else would wait without a trigger or run an
-        // effect the mapper never checked.
-        if (transition.Effects is { Count: > 0 })
+        if (transition.Effects is { Count: > 0 } effects)
+        {
+            // The boundary owns the exit's outcome and output. A legacy CLR descriptor can require a normal leaf
+            // result, but the activity ending a graph body does not take a normal local completion.
+            if (transition.Kind == TransitionKind.Complete && leaf.Background is null && !leaf.AccessesWorkflowState &&
+                effects is [ExitEffect { Outcomes.Count: > 0 }])
+                return transition;
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects, which an installed activity cannot send.");
+        }
         if (transition.Kind == TransitionKind.Suspend)
             return Fault("hosted.suspend-unsupported", $"'{activity}' did not finish when it ran, and this host does not run installed activities that wait yet.");
         if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)

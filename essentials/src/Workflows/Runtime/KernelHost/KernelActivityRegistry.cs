@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Elsa.Activities;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -22,6 +25,11 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
         activity.TryGetPublicationStartChildren(structure, inputs.ToHashSet(StringComparer.Ordinal), children, out var entries, out refusal);
         return entries;
     }
+
+    internal StructuralPreparation? Prepare(ExecutableNode node) =>
+        services?.GetServices<IStructuralStartEntryProvider>()
+            .SingleOrDefault(provider => StringComparer.Ordinal.Equals(provider.StructureKind, node.Structure?.Kind))
+            ?.Prepare(node);
 
     // Waiting activities on the public contract still need the engine's generic waits.
     private static ActivityRegistration WithKernelAvailability(ActivityRegistration registration) =>

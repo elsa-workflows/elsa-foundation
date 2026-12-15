@@ -79,8 +79,15 @@ internal sealed class NativeActivityShape
         _nativeInputs = type.GetProperties()
             .Where(property => property.IsDefined(typeof(Native.InputAttribute), inherit: true))
             .ToDictionary(property => property.Name, property => property.Name, StringComparer.OrdinalIgnoreCase);
-        if (Native.PrototypeCompositeShape.Definition(type)?.InputAliases is { } aliases)
+        var prototype = Native.PrototypeCompositeShape.Definition(type);
+        if (prototype?.InputAliases is { } aliases)
             foreach (var (source, target) in aliases) Rules.Add(source, new InputRule.Pass(target));
+        if (prototype?.BoundInputMarkers is { } markers)
+            foreach (var (source, marker) in markers)
+            {
+                BoundMarkers.Add(source, marker);
+                Rules.Add(marker, new InputRule.Unmodelled(value => value is null, "it is set by the host", "Clear the input."));
+            }
     }
 
     public Dictionary<string, InputRule> Rules { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -113,8 +120,6 @@ internal sealed class NativeActivityShape
             return shape;
         }
 
-        Add(typeof(Native.Flowchart));
-
         // Spec 1257: each of these completes with the designer's result when DesignerResult is on, which every published node
         // asks for, so a read selects inside the designer's shape by the designer's names.
         NativeActivityShape Designer(Type type)
@@ -130,11 +135,6 @@ internal sealed class NativeActivityShape
         respond.Results["Headers"] = new("headers");
         respond.Results["Body"] = new("body");
         respond.Results["ContentType"] = new("contentType");
-
-        // Spec 1248: a computed outcome that evaluates to null completes with done, so Complete must know it is bound.
-        var complete = Add(typeof(Native.Complete));
-        complete.BoundMarkers["ComputedOutcome"] = nameof(Native.Complete.Computed);
-        complete.Rules[nameof(Native.Complete.Computed)] = new InputRule.Unmodelled(value => value is null, "it is set by the host", "Clear the input.");
 
         var userTask = Add(typeof(Native.CreateUserTask));
         userTask.Results["$result"] = new("");

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
@@ -561,7 +560,7 @@ public static partial class NativeExecutableMapper
             {
                 TestRunChild = child,
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
-                Hosted = leaf ?? (composite is null ? null : CompositeRef(source, composite)),
+                Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
                 Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
                 FaultsOnLostUpdate = source.Metadata.GetValueOrDefault(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode) == Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault
             };
@@ -577,7 +576,7 @@ public static partial class NativeExecutableMapper
                 var consumed = MapStructure(source, node, children, scope);
                 children.RequireAllPlaced();
                 if (composite is not null && kernelRegistry is not null)
-                    node.CompositeStartChildren = MapCompositeStartChildren(source, node, registration!);
+                    PrepareComposite(source, node, registration!);
                 if (type != typeof(Native.GraphActivity)) MapInputs(source, node, consumed, scope);
             }
             MapCaptures(source, node, scope);
@@ -585,14 +584,20 @@ public static partial class NativeExecutableMapper
             return node;
         }
 
-        private IReadOnlyList<Native.Node> MapCompositeStartChildren(ExecutableNode source, Native.Node node, Registration registration)
+        private void PrepareComposite(ExecutableNode source, Native.Node node, Registration registration)
         {
+            StructuralPreparation? preparation;
             IReadOnlyList<string> entries;
             string? refusal;
             try
             {
                 var placements = source.ChildSlots.SelectMany(slot => slot.Activities.Select(child => (slot.Name, child.ExecutableNodeId))).ToArray();
                 entries = kernelRegistry!.StartChildren(registration, source.Structure?.Payload, source.InputBindings.Keys, placements, out refusal);
+                preparation = kernelRegistry.Prepare(source);
+            }
+            catch (StructuralPreparationException invalid)
+            {
+                throw NativeMappingRefusedException.Activity(invalid.Node, invalid.Message);
             }
             catch (Exception exception) when (exception is not OperationCanceledException and not OutOfMemoryException)
             {
@@ -603,15 +608,26 @@ public static partial class NativeExecutableMapper
             if (refusal is not null)
                 throw NativeMappingRefusedException.Activity(node.Id, refusal);
 
-            var result = new List<Native.Node>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var id in entries)
+            node.CompositeStartChildren = Resolve(entries);
+            if (preparation is not null)
             {
-                if (!seen.Add(id) || node.Children.FirstOrDefault(child => child.Id == id) is not { } child)
-                    throw NativeMappingRefusedException.Activity(node.Id, "A registered composite's start children must be distinct direct children.");
-                result.Add(child);
+                node.PreparedStructure = ToNode(preparation.Structure);
+                node.CompositeDirectStarts = Resolve(preparation.DirectStartChildren);
+                node.CompositeScheduledStartPaths = Resolve(preparation.ScheduledStartPaths);
             }
-            return result;
+
+            List<Native.Node> Resolve(IReadOnlyList<string> ids)
+            {
+                var result = new List<Native.Node>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var id in ids)
+                {
+                    if (!seen.Add(id) || node.Children.FirstOrDefault(child => child.Id == id) is not { } child)
+                        throw NativeMappingRefusedException.Activity(node.Id, "A registered composite's start children must be distinct direct children.");
+                    result.Add(child);
+                }
+                return result;
+            }
         }
 
         private static readonly VariableReadFallback EveryVisibleVariable = new([]);
@@ -766,13 +782,16 @@ public static partial class NativeExecutableMapper
         }
 
         // An installed composite as its node pins it: its type key and version, and the outcomes it may complete on.
-        private static Native.HostedActivityRef CompositeRef(ExecutableNode source, Elsa.Activities.ActivityDescriptor descriptor)
+        private static Native.HostedActivityRef CompositeRef(ExecutableNode source, Registration registration)
         {
+            var descriptor = registration.Descriptor;
             var outcomes = ResolveOutcomes(source, descriptor);
             if (source.ActivityContract is { } contract) outcomes.UnionWith(contract.Outcomes);
             return new(descriptor.Type, External: false)
             {
                 PinnedVersion = source.ActivityTypeVersion,
+                PersistedFrameType = LegacyActivitySource.BridgeFor(registration)?.ActivityType is { } implementation
+                    ? Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(implementation) : null,
                 Outcomes = [.. outcomes.Order(StringComparer.Ordinal)]
             };
         }
@@ -867,8 +886,6 @@ public static partial class NativeExecutableMapper
                     foreach (var child in slot.Activities)
                         node.Children.Add(Slotted(MapNode(children.Take(child.ExecutableNodeId), childScope), slot.Name));
             }
-            else if (type == typeof(Native.Flowchart))
-                MapFlowchart(source, node, children, scope);
             else if (type == typeof(Native.GraphActivity))
                 MapGraph(source, node, children, scope);
             else
@@ -904,45 +921,6 @@ public static partial class NativeExecutableMapper
 
         private static RuntimeVariableDeclaration? ContainerDeclaration(string key, string declaringScope, Scope scope) =>
             scope.Containers.FirstOrDefault(container => container.Node == declaringScope)?.Variables.GetValueOrDefault(key);
-
-        private void MapFlowchart(ExecutableNode source, Native.Node node, Children children, Scope scope)
-        {
-            var id = source.ExecutableNodeId;
-            var structure = Read<FlowchartStructure>(source, "Flowchart", "elsa.flowchart.structure", "1.0.0");
-            RefuseContainerVariables(id, structure.Variables);
-            var connections = (structure.Connections ?? [])
-                .Select(c => new Native.Connection(c.Source.NodeId, c.Target.NodeId, string.IsNullOrWhiteSpace(c.Source.Port) ? "Done" : c.Source.Port.Trim()))
-                .ToList();
-            var order = children.InSlot("Flowchart.Activities").ToList();
-            // Native begins where the graph engine does without a start node: at the first child no connection leads to, else
-            // the first child. So the start node goes first, which keeps that choice when nothing leads to it.
-            if (structure.StartNodeId is { Length: > 0 } start)
-            {
-                if (!order.Remove(start))
-                    throw NativeMappingRefusedException.Activity(id, $"The start node '{start}' is not a child of the Flowchart. Choose one of its activities as the start.");
-                var targets = connections.Select(c => c.Target).ToHashSet(StringComparer.Ordinal);
-                if (targets.Contains(start) && order.Any(child => !targets.Contains(child)))
-                    throw NativeMappingRefusedException.Activity(id, $"The start node '{start}' has an inbound connection while another activity has none, and this host would start at that one. Start at an activity no connection leads to.");
-                order.Insert(0, start);
-            }
-            foreach (var child in order) node.Children.Add(MapNode(children.Take(child), scope));
-            node.Connections.AddRange(connections);
-            foreach (var (child, metadata) in structure.NodeMetadata ?? new Dictionary<string, FlowchartNodeStructure>())
-            {
-                if (metadata.PolicyKind is not { Length: > 0 } kind) continue;
-                node.Gateways[child] = kind.Trim() switch
-                {
-                    "decision" => Native.Gateway.Decision,
-                    "parallelFork" => Native.Gateway.ParallelFork,
-                    "parallelJoin" => Native.Gateway.ParallelJoin,
-                    "inclusiveFork" => Native.Gateway.InclusiveFork,
-                    "inclusiveJoin" => Native.Gateway.InclusiveJoin,
-                    "firstWins" => Native.Gateway.FirstWins,
-                    "merge" => Native.Gateway.Merge,
-                    var other => throw NativeMappingRefusedException.Activity(child, $"The Flowchart policy '{other}' does not run on this host. Choose a gateway this host runs, or none."),
-                };
-            }
-        }
 
         /// <summary>
         /// A GraphActivity's pinned descriptor as a <see cref="Native.GraphBoundary"/>. Its inputs are named by their reference
@@ -1136,11 +1114,15 @@ public static partial class NativeExecutableMapper
             if (node.Hosted is not null)
             {
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
+                var inputs = registrations?.GetValueOrDefault(id)?.Descriptor.Inputs;
                 foreach (var (key, binding) in bindings)
                 {
                     // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
                     if (node.Hosted.Secrets?.ContainsKey(key) == true) continue;
                     if (consumed.Contains(key) || MapBinding(binding, id, key, scope) is not { } mapped) continue;
+                    if (mapped is Native.LiteralBinding { Value: null } &&
+                        inputs?.Any(input => input.Key == key && input.OmitNullLiteral) == true)
+                        continue;
                     if (source.ActivityType == SendHttpRequestActivity && key == "Connection")
                     {
                         if (mapped is not Native.LiteralBinding connection || NativeActivityShape.ConnectionName(connection.Value) is not { } name)
@@ -1657,12 +1639,6 @@ public static partial class NativeExecutableMapper
             return parts.Length == 0 ? null : string.Join('.', parts);
         }
 
-        internal static void RefuseContainerVariables(string node, IReadOnlyList<JsonElement>? variables)
-        {
-            if (variables is { Count: > 0 })
-                throw NativeMappingRefusedException.Activity(node, "The container declares its own variables, which this host does not map yet. Declare them on the workflow.");
-        }
-
         internal static Native.Node Slotted(Native.Node node, string slot)
         {
             node.Slot = slot;
@@ -1711,11 +1687,6 @@ public static partial class NativeExecutableMapper
 
     // ---- the compiled structure payloads, as the activity modules write them --------------------------------------
 
-    private sealed record FlowchartStructure(IReadOnlyList<FlowchartConnectionStructure>? Connections, string? StartNodeId,
-        IReadOnlyDictionary<string, FlowchartNodeStructure>? NodeMetadata, IReadOnlyList<JsonElement>? Variables);
-    private sealed record FlowchartConnectionStructure(FlowchartEndpointStructure Source, FlowchartEndpointStructure Target);
-    private sealed record FlowchartEndpointStructure(string NodeId, string? Port);
-    private sealed record FlowchartNodeStructure(string? PolicyKind);
 
     private sealed record GraphDescriptor(
         string? EntryNodeId,

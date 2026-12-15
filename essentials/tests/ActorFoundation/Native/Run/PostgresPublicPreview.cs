@@ -12,7 +12,7 @@ namespace Kernel.Native.Run;
 internal static class PostgresPublicPreview
 {
     private static Workflow BuildFlowchart() => Wf.Workflow("flowchart-approval",
-        Wf.Flowchart("flow",
+        TestWf.Flowchart("flow",
             [TestWf.If("needs-approval", Binding.Expr("amount > 500")),
                 Wf.Node<DirectApprovalWorkflow>("approve"),
                 Wf.Set("automatic", "automaticPath", true),

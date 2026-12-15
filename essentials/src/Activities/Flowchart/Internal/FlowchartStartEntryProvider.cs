@@ -14,6 +14,8 @@ public sealed class FlowchartStartEntryProvider : IStructuralStartEntryProvider
 {
     public string StructureKind => FlowchartActivity.StructureKind;
 
+    public StructuralPreparation Prepare(ExecutableNode composite) => FlowchartActivity.PrepareKernel(composite);
+
     /// <exception cref="InvalidOperationException">The Flowchart's structure is malformed, so its entries cannot be read.</exception>
     public ExecutableNode? SelectStartChild(ExecutableNode composite, string triggerNodeId)
     {

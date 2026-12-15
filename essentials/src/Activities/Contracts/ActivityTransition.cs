@@ -133,7 +133,12 @@ public abstract record Effect
     public sealed record DetachedRun(RunRequest Request) : Effect;
     public sealed record Response(JsonElement? Item) : Effect;
     public sealed record BackgroundWork(string Name, JsonElement? Arguments) : Effect;
-    public sealed record BodyExit(string Outcome) : Effect;
+    public sealed record BodyExit(string Outcome) : Effect
+    {
+        /// <summary>The original computed selection, used by the boundary when resolving names and reporting faults.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public JsonElement? ComputedSelection { get; init; }
+    }
 
     public static Effect Publish(string key, JsonElement? payload) => new Publication(key, payload);
     public static Effect StartRun(RunRequest request) => new DetachedRun(request);

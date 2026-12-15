@@ -30,7 +30,7 @@ internal static class SqliteChildWorkflowChecks
         var aliases = new WorkflowRegistry()
             .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence",
                 Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("gate"), Wf.SetOutput("return", "child-value", "from-child"))))
-            .Add(Wf.Workflow("parent", Wf.Flowchart("chart",
+            .Add(Wf.Workflow("parent", TestWf.Flowchart("chart",
                 [Wf.Dispatch("dispatch", "child", wait: true), Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
             .Add(Wf.Workflow("cancel-parent", TestWf.Parallel("race", 1,

@@ -86,7 +86,7 @@ internal static class StructuredMigrationChecks
                 == StructuredMigrationFinding.LiveNode, "ForEach refuses a replacement for the live body ID");
         }
 
-        var graph = Wf.Workflow("graph", Wf.Flowchart("flowchart", [Wait()], []));
+        var graph = Wf.Workflow("graph", TestWf.Flowchart("flowchart", [Wait()], []));
         await using (var actor = await WaitingActor.StartAsync(graph, mode))
         {
             var state = Json.Read<NativeState>(actor.Checkpoint());

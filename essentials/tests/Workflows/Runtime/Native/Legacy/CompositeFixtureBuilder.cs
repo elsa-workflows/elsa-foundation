@@ -43,4 +43,15 @@ public static partial class TestWf
     public static Node ForEach(string id, Binding items, Node body) => Wf.Node<ForEach>(id, ("Items", items)).With(body);
 
     public static Node While(string id, Binding condition, Node body) => Wf.Node<While>(id, ("Condition", condition)).With(body);
+
+    public static Node Complete(string id, Binding outcome) => Wf.Node<Complete>(id, ("Outcome", outcome));
+
+    public static Node Flowchart(string id, Node[] nodes, Connection[] connections, params (string Node, Gateway Kind)[] gateways)
+    {
+        var node = Wf.Node<Flowchart>(id).With(nodes);
+        node.Connections.AddRange(connections);
+        foreach (var (child, kind) in gateways) node.Gateways[child] = kind;
+        return node;
+    }
+
 }

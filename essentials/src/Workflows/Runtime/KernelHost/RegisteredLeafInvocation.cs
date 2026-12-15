@@ -290,7 +290,10 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
     {
         var transition = await activity.ExecuteAsync(new Contracts.ActivityExecutionContext(call.Instance, call.Node,
             call.IterationPath, call.Attempt, call.EffectKey, cancellationToken));
-        if (transition.Effects is { Count: > 0 } || transition.Waits is { Count: > 0 })
+        if (transition.Waits is { Count: > 0 } ||
+            transition.Effects is { Count: > 0 } effects &&
+            (transition.Kind != Contracts.ActivityTransitionKind.Complete ||
+             effects.Any(effect => effect is not Contracts.Effect.BodyExit)))
             return Fault("hosted.transition-invalid", $"'{call.Activity}' returned effects or waits from a leaf.");
         if (transition.Kind == Contracts.ActivityTransitionKind.Complete)
         {
@@ -298,6 +301,13 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             var completed = transition.Outcomes is { } outcomes
                 ? Native.Transition.Selecting(result, outcomes)
                 : new Native.Transition(Native.TransitionKind.Complete, result, transition.Outcome ?? "Done");
+            if (transition.Effects is { Count: > 0 } exits)
+            {
+                var selection = exits.Cast<Contracts.Effect.BodyExit>().ToArray();
+                var computed = selection[0].ComputedSelection;
+                var source = computed is { } json ? new Native.ComputedExit(json.GetRawText(), $"'{call.Node}'") : null;
+                completed = completed.With(new Native.ExitEffect([.. selection.Select(exit => exit.Outcome)], source));
+            }
             return transition.Result is { ValueKind: JsonValueKind.Null }
                 ? completed with { HasExplicitNullResult = true }
                 : completed;

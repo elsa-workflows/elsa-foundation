@@ -33,7 +33,7 @@ internal static class ReadWitness
             return TestWf.ForEach("loop" + prefix, Binding.Literal(new[] { item }), Wf.Node<ReadWrapper>("wrapper" + prefix).With(probe));
         }
         Node root = TestWf.Parallel("pair", null, Branch("A", 5), Branch("B", 6));
-        if (nested) root = Wf.Flowchart("flow", [root, Wf.Set("return", "returned", true)], [new("pair", "return")]);
+        if (nested) root = TestWf.Flowchart("flow", [root, Wf.Set("return", "returned", true)], [new("pair", "return")]);
         NativeWorkflows.Registry.Add(Wf.Workflow("read-proof", root, ("counter", 3), ("workflowOnly", 13)));
         NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);
         void Check(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }

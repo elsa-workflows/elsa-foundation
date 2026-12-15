@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.TestSupport;
-using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Postgres;
@@ -36,7 +35,7 @@ internal static partial class KernelAuthoredEventChecks
         var registry = new WorkflowRegistry().Add(Producer("first-publisher", "Order", "old payload"))
             .Add(Producer("next-publisher", "Order", "new payload"))
             .Add(Wf.Workflow("null-publisher", Wf.Publish("publish", "Order")));
-        var chart = NativeExecutableMapper.Map(ExecutableOf("chart-start", "published-orders", Node("chart", Types.Flowchart,
+        var chart = MapPrototype(ExecutableOf("chart-start", "published-orders", Node("chart", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
                 startNodeId = "start",

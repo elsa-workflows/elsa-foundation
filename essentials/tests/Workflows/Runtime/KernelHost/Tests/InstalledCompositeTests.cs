@@ -389,6 +389,21 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public async Task A_composite_records_a_text_entry_with_its_activation_identity()
+    {
+        var root = Composite("composite", Recorder, [Literal("WriteText", true, "Boolean")],
+            slots: [Slot("Steps", WriteLine("child", Literal("text", "child")))]);
+
+        var (turn, _) = await RunAsync(root);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Contains(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
+            entry.GetString() == "activity:f1:composite:j:f1:pretend");
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
+            entry.GetString()!.StartsWith("j:", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_throw_after_the_composite_completed_changes_nothing()
     {
         var (turn, _) = await RunAsync(Composite("finisher", Finisher, slots: [Slot("Steps", WriteLine("child", Literal("text", "child")))]));
@@ -1027,7 +1042,20 @@ public sealed class InstalledCompositeTests
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
     public sealed class RecorderActivity : Activities.CompositeActivity
     {
-        public override void Execute(Activities.CompositeContext context) => context.Record(JsonSerializer.SerializeToElement(new { line = 1 }));
+        [Activities.ActivityInput] public bool WriteText { get; set; }
+
+        public override void Execute(Activities.CompositeContext context)
+        {
+            if (!WriteText)
+            {
+                context.Record(JsonSerializer.SerializeToElement(new { line = 1 }));
+                return;
+            }
+
+            context.Record(JsonSerializer.SerializeToElement($"j:{context.ActivationId}:pretend"));
+            context.Complete();
+        }
+
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => context.Complete();
     }
 

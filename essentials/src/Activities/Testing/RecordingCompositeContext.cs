@@ -17,6 +17,7 @@ internal sealed class RecordingCompositeContext(
     internal bool ReplacedState { get; private set; }
 
     public override string ActivityId => activityId;
+    public override string ActivationId => $"activation:{activityId}";
     public override IReadOnlyList<ChildActivation> Running => _running.ToArray();
     public override string? StartAt => inputs.StartAt;
 

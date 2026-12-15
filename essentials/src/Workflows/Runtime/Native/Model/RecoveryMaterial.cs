@@ -93,6 +93,10 @@ internal static class NativeRecoveryMaterial
         if (n.Structure is { } structure) material["Structure"] = structure.DeepClone();
         if (n.CompositeStartChildren.Count != 0)
             material["CompositeStartChildren"] = Values.From(n.CompositeStartChildren.Select(child => child.Id).ToArray());
+        if (n.CompositeDirectStarts.Count != 0)
+            material["CompositeDirectStarts"] = Values.From(n.CompositeDirectStarts.Select(child => child.Id).ToArray());
+        if (n.CompositeScheduledStartPaths.Count != 0)
+            material["CompositeScheduledStartPaths"] = Values.From(n.CompositeScheduledStartPaths.Select(child => child.Id).ToArray());
         return material;
     }
 }

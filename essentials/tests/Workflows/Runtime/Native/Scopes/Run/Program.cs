@@ -20,7 +20,7 @@ foreach (var c in cases)
     var session = Wf.Node<ScopeSession>("session").With(
         TestWf.Sequence("entry", Wf.Set("change", "counter", 1), Wf.Set("fallback", "outer-read", Binding.Var("outer")), Wf.Event("wait", "entry-release")),
         Wf.Set("action", "observed", Binding.Var("counter")));
-    var root = c.nested ? Wf.Flowchart("flow", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
+    var root = c.nested ? TestWf.Flowchart("flow", [session, Wf.Set("returned", "returned", true)], [new("session", "returned")]) : session;
     NativeWorkflows.Registry.Add(Wf.Workflow("scope-proof", root, ("outer", 7)));
     void Check(bool ok, string reason) { if (!ok) throw new InvalidOperationException(reason); }
     void Apply(Act act) { world.Apply(act); if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
