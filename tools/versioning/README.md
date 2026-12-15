@@ -99,6 +99,53 @@ prerelease label (FR-008). An unaffected package keeps its recorded version and 
 inputs that differ from the package's last publish, or the rule that moved it. `fingerprint` is the input
 fingerprint to stamp into the package (FR-018): a SHA-256 over exactly the inputs change detection compares.
 
+## Offline candidate planning
+
+Run the command from an existing Calculator build.
+
+```bash
+dotnet run --no-build --no-restore --project tools/versioning/Elsa.Versioning.Calculator -- candidate-plan \
+  --inputs candidate-inputs.json --source-ref refs/remotes/origin/main \
+  --ledger-ref refs/remotes/origin/publish-state
+```
+
+The JSON input uses `schema_version` 1. Its `pins` object contains `source_commit`,
+`publish_state_revision` (the ledger commit, distinct from its `last_publish_commit`), and
+`dependency_map_sha256` (the lowercase SHA-256 of the canonical map derived from the exact source
+tree). The document also contains the `approved_package_ids` and `selected_package_ids` arrays.
+Supply the approved inventory and pins separately from the branch refs used to observe local state.
+Use `--repo` to point at a different local checkout.
+
+The named refs must point directly to their pinned commits. The command checks both local tips before
+calculation and after rendering, then prints one deterministic JSON result with the validated pins,
+approved IDs, and selected stable package identities. `pack_properties` contains MSBuild XML with the
+selected versions and fingerprints, including reused packages needed as dependency floors. `build_projects`
+contains the sorted repository-relative paths of the selected projects that require a build. The command
+refuses selected dependencies on first-party package references because the current MSBuild range adapter
+bounds project references. Missing objects, mismatched tips, and invalid plans fail without a result.
+The command needs all referenced Git objects locally and never fetches. A release
+operator still needs to freeze the authoritative refs and recheck them at candidate admission. Qualification
+and promotion require separate authorization.
+
+With `--pack-inputs <new-dir>`, the same command writes `candidate-plan.json`, `candidate-pack.props`, and
+`candidate-build.slnf` together to a new directory outside the source checkout. The checkout must be at
+the pinned source, with clean tracked files, no non-ignored untracked files or index flags that hide source,
+and an `Elsa.Server.slnx` that matches the pinned solution's bytes. Ignored SDK outputs may be present while
+materializing. If using a directory alias, the filter must still resolve to the pinned solution from that path. Keep
+the props for all selected versions, including reused dependency floors, and use `build_projects` in the
+plan as the exact list for future pack calls. An empty list means no pack. A later executor must recheck
+the checkout and all pins and use fresh, verified build inputs, including ignored inputs. The option
+does not execute SDK build steps and still prints the plan to stdout.
+
+For isolated local packing, use `--pack-offline <new-dir> --offline-packages <local-dir>` instead. Give
+the runner a local directory containing the exact packages required by the committed locks. An empty
+directory works for a fixture with no external packages. The runner uses a fresh detached checkout in
+its scratch directory, restores locked from that source, builds the filter, and packs only `build_projects`
+with `--no-build`. It checks the source, ledger and checkout around each phase and runs the staged-package
+verifier bundled with the Calculator before making the result available. The destination contains the same plan inputs
+plus `nuget/`. The isolated checkout, SDK outputs, and restore caches are removed. This command requires
+the .NET SDK and Python 3 and grants no publishing or producer authority.
+
 ## What counts as changed
 
 A package is changed when its package-affecting inputs differ from those at the commit its record entry names —

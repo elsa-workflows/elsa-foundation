@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\maps\Elsa.Maps.Projects\Elsa.Maps.Projects.csproj" />
+    <EmbeddedResource Include="../package-evidence/collect.py;../package-evidence/validate_candidate.py"
+                      LogicalName="Elsa.Versioning.Calculator.PackageEvidence.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

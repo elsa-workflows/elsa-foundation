@@ -15,15 +15,14 @@ name: Studio Packages (consolidated gated)
 # On disk those packages stay `private: true` and export raw `src/` for the in-repo workspace
 # dev flow; the `build_npm` job builds each one's `dist/` via `build:lib`, runs
 # scripts/prepare-npm-package.mjs to rewrite each manifest into publishable shape (see that
-# script for the why), then packs and publishes them — preview builds to the elsa-4 feedz.io npm
-# feed on an explicitly requested preview, and the tagged version to npmjs.org on an
-# explicitly requested stable release, in dependency order.
+# script for the why), then packs them. An explicitly requested preview publishes them to the
+# elsa-4 feedz.io npm feed in dependency order. Stable releases require separately authorized promotion.
 
 on:
   workflow_dispatch:
     inputs:
       publish_target:
-        description: 'Build only by default. Publishing requires the repository opt-in and a reviewed manual dispatch from main or a release tag.'
+        description: 'Build only by default. Feedz preview publishing requires the repository opt-in. Public release requires separately authorized promotion.'
         type: choice
         options:
           - none
@@ -81,6 +80,11 @@ jobs:
           PUBLISHING_ENABLED: ${{ vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING }}
         run: |
           set -euo pipefail
+          if [[ "$PUBLISH_TARGET" == "public-release" ]]; then
+            echo "::error::Studio public-release requires separately authorized promotion. See #2085."
+            exit 1
+          fi
+
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main +refs/tags/*:refs/tags/*
 
           if [[ "$PUBLISH_TARGET" != "none" && "$PUBLISHING_ENABLED" != "true" ]]; then
@@ -95,10 +99,6 @@ jobs:
             VERSION="${GITHUB_REF_NAME#v}"
             if [[ ! "$VERSION" =~ ^4\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
               echo "::error::Expected a v4 semver tag; got $GITHUB_REF_NAME."
-              exit 1
-            fi
-            if [[ "$PUBLISH_TARGET" == "public-release" && "$VERSION" == *-* ]]; then
-              echo "::error::Public-release publishing requires a stable v4 tag without a prerelease suffix."
               exit 1
             fi
             if [[ "$PUBLISH_TARGET" == "feedz-preview" && "$VERSION" != *-* ]]; then
@@ -125,11 +125,6 @@ jobs:
             else
               VERSION="${base_version}-${PACKAGE_PREFIX}.${GITHUB_RUN_NUMBER}"
             fi
-          fi
-
-          if [[ "$PUBLISH_TARGET" == "public-release" && "$GITHUB_REF_TYPE" != "tag" ]]; then
-            echo "::error::Public-release publishing requires a manual dispatch from a 4.x release tag (with optional leading v)."
-            exit 1
           fi
 
           {
