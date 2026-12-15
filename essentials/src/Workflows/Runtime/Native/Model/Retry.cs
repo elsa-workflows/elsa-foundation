@@ -122,7 +122,8 @@ internal sealed partial class Burst
         { if (!_s.Frames.TryGetValue(parentId, out parent) || Blocked(parent.Id)) return Result("ParentUnavailable"); }
         else if (!NativeInterventions.Root(_s, source)) return Result("RootUnavailable");
         if (!JsonNode.DeepEquals(source.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))) return Result("MaterialUnavailable");
-        if (!_wf.Nodes.TryGetValue(source.Node, out var node) || !RecoverableKind(node) || node.Background || source.RecoveryInputs is null ||
+        if (!_wf.Nodes.TryGetValue(source.Node, out var node) || !RecoverableKind(node) ||
+            node.Background && !source.SelectiveRetry || source.RecoveryInputs is null ||
             Hydrator.Of(node.Type).Any(p => !source.RecoveryInputs.ContainsKey(p.Name)) || !InterventionBoundary(source)) return Result("UnsupportedBoundary");
         if (_s.Waits.Values.Any(w => w.Frame == source.Id) || _s.Frames.Values.Any(f => f.Parent == source.Id) ||
             _s.Agenda.Any(w => w.Frame == source.Id || w.Parent == source.Id) || (_s.LexicalScopes?.Values.Any(s => s.Owner == source.Id) ?? false)) return Result("SourceBusy");

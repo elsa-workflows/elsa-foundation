@@ -166,7 +166,7 @@ internal sealed partial class Burst
         // Existing Snapshot/Create owns binding materialization. The bounded profile requires every input bound;
         // Unbound CLR defaults do not supply recovery material; policy5 handles activation only after this snapshot.
         if (!_s.InterventionEnabled || !(_wf.InterventionRequested || frame.SelectiveRetry) ||
-            !RecoverableKind(node) || node.Background || !InterventionBoundary(frame) ||
+            !RecoverableKind(node) || node.Background && !frame.SelectiveRetry || !InterventionBoundary(frame) ||
             Hydrator.Of(node.Type).Any(p => !node.Inputs.ContainsKey(p.Name))) return null;
         var snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
         frame.RecoveryStateful = typeof(IStateful).IsAssignableFrom(node.Type);

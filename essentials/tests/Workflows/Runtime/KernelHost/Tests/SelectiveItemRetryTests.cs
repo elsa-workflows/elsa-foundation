@@ -10,14 +10,20 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class SelectiveItemRetryTests
 {
-    [Fact]
-    public async Task Rescheduling_one_faulted_item_preserves_siblings_and_the_batches_remaining_obligation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rescheduling_one_faulted_item_preserves_siblings_and_the_batches_remaining_obligation(bool background)
     {
         using var services = RegisteredParallelTests.Host.BuildServices(
-            collection => Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection));
+            collection =>
+            {
+                Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection);
+                Activities.ActivityServiceCollectionExtensions.AddActivity<BackgroundItem>(collection);
+            });
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         var items = Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
-            slots: [Slot("Items", Leaf("a"), Leaf("b"), Leaf("c"))]);
+            slots: [Slot("Items", Leaf("a", background), Leaf("b", background), Leaf("c", background))]);
         var executable = Executable(Sequence("root", items, SetOutput("after", "completed", Literal("value", true, "Boolean"))));
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
         var calls = new List<string>();
@@ -34,7 +40,7 @@ public sealed class SelectiveItemRetryTests
             }
         });
 
-        var waiting = await NativeTurn.StartAsync(Open(), workflow);
+        var waiting = await FinishJobs(await NativeTurn.StartAsync(Open(), workflow));
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Equal(["a", "b", "c"], calls);
         var pending = waiting.Native.Frames.Values.Where(frame => frame.Intervention is not null).ToDictionary(frame => frame.Node);
@@ -42,22 +48,25 @@ public sealed class SelectiveItemRetryTests
 
         repaired.Add("a");
         var first = await waiting.DeliverAsync(Open(), Retry(pending["a"], "repair-a"));
-        var afterFirst = await first.ResumeAsync(Open());
+        var afterFirst = await FinishJobs(await first.ResumeAsync(Open()));
         Assert.Equal(Contract.ActorStatus.Running, afterFirst.Status);
         Assert.Equal("b", Assert.Single(afterFirst.Native.Frames.Values, frame => frame.Intervention is not null).Node);
         Assert.Equal(["a", "b", "c", "a"], calls);
 
         repaired.Add("b");
         var last = await afterFirst.DeliverAsync(Open(), Retry(pending["a"], "already-repaired"), Retry(pending["b"], "repair-b"));
-        var completed = await last.ResumeAsync(Open());
+        var completed = await FinishJobs(await last.ResumeAsync(Open()));
         Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
         Assert.True(completed.Output?["completed"]?.GetValue<bool>());
         Assert.Equal(["a", "b", "c", "a", "b"], calls);
         Assert.Equal(2, completed.Native.Retries?.Count);
+
+        Task<NativeTurn> FinishJobs(NativeTurn scheduled) =>
+            background ? scheduled.FinishJobsAsync(Open()) : Task.FromResult(scheduled);
     }
 
-    private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Leaf(string node) =>
-        Node(node, "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
+    private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Leaf(string node, bool background) =>
+        Node(node, background ? "Tests.BackgroundItem" : "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
 
     private static Contract.Message Retry(Native.Frame source, string operation) =>
         new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
@@ -82,5 +91,13 @@ public sealed class SelectiveItemRetryTests
         }
 
         public override JsonElement? PrepareRetry(JsonElement? state, Activities.ChildActivation child) => state;
+    }
+
+    [Activities.Activity("Tests.BackgroundItem"), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
+    [Activities.Background]
+    public sealed class BackgroundItem : Activities.IActivity
+    {
+        public ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            throw new InvalidOperationException("The fixture invoker supplies this background step's result.");
     }
 }

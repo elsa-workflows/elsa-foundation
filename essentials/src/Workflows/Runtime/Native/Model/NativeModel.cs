@@ -571,10 +571,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Background)
         {
             // The slow activity is a background job: its intent rides in this commit, its result comes back as a message.
+            var jobInputs = frame.RecoveryInputs is { } prior ? (JsonObject)prior.DeepClone() :
+                PinRecoveryInputs(frame, node, scope) ??
+                Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
             var path = IterationPath(frame);
-            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))), path, EffectKeyOf(frame, path))
+            var arguments = new BackgroundArgs(_wf.Id, node.Id, frame.Id, jobInputs, path, EffectKeyOf(frame, path))
             {
                 ExecutableSelection = executable?.ExecutableSelection,
                 Attempt = frame.Attempt
