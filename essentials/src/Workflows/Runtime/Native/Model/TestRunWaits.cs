@@ -11,18 +11,21 @@ public static class NativeTestRunWaitControl
     public const string Deliver = "native.test-run.deliver";
     public const int ReceiptLimit = 256;
 
-    /// <summary>The Event waits a test run may deliver to at <paramref name="now"/> (Unix ms): none past its match deadline (spec 1259).</summary>
+    /// <summary>The waits that opted into test delivery and have not expired or received a delivery.</summary>
     public static IReadOnlyList<NativeTestRunWait> ReadActive(NativeState state, long now)
     {
         var queued = state.Agenda.Where(item => item.Resume).Select(item => item.Wait).ToHashSet(StringComparer.Ordinal);
         var active = new List<NativeTestRunWait>();
         foreach (var (id, wait) in state.Waits)
         {
-            const string prefix = "event:";
-            if (wait.Kind != "event" || !wait.Key.StartsWith(prefix, StringComparison.Ordinal) || queued.Contains(id) || now >= wait.Expires ||
+            if (wait.Kind != "event" || queued.Contains(id) || now >= wait.Expires ||
                 !state.Frames.TryGetValue(wait.Frame, out var frame))
                 continue;
-            active.Add(new(id, frame.Id, frame.Node, wait.Key[prefix.Length..]));
+            // Event waits saved before the namespace policy was recorded keep their existing Test Run label.
+            const string eventPrefix = "event:";
+            var legacyEvent = wait.AllowsTestDelivery is null && wait.Key.StartsWith(eventPrefix, StringComparison.Ordinal);
+            if (wait.AllowsTestDelivery is true || legacyEvent)
+                active.Add(new(id, frame.Id, frame.Node, legacyEvent ? wait.Key[eventPrefix.Length..] : wait.Key));
         }
         return active;
     }
@@ -47,9 +50,7 @@ internal sealed partial class Burst
             !ValidDigest(request.ConfigurationDigest) || !ValidDigest(request.StimulusDigest) ||
             _s.TestRunEvents?.ContainsKey(request.DeliveryId) == true || _s.TestRunEvents?.Count >= NativeTestRunWaitControl.ReceiptLimit)
             return;
-        // A wait past its match deadline is not listed, so a test-run event does not match it either (spec 1259).
-        if (NativeTestRunWaitControl.ReadActive(_s, turn.Now).SingleOrDefault(wait => wait.WaitId == request.WaitId) is not { } selected ||
-            _wf.Nodes.GetValueOrDefault(selected.NodeId)?.Type != typeof(Event))
+        if (!NativeTestRunWaitControl.ReadActive(_s, turn.Now).Any(wait => wait.WaitId == request.WaitId))
             return;
         var receipt = new NativeTestRunEventReceipt(request.WaitId, request.ConfigurationDigest, request.StimulusDigest);
         (_s.TestRunEvents ??= []).Add(request.DeliveryId, receipt);

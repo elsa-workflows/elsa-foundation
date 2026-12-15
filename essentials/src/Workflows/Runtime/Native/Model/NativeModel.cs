@@ -256,8 +256,9 @@ public sealed partial class Work
 
 public sealed record WaitEntry(string Frame, string Kind, string Key, long Creation = 0)
 {
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    internal bool AllowsTestDelivery { get; init; }
+    // Null identifies checkpoints written before key registrations supplied their delivery policy.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal bool? AllowsTestDelivery { get; init; }
 
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool TracksResumption { get; init; }

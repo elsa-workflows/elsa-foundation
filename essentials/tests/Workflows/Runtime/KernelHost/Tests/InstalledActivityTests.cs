@@ -31,12 +31,13 @@ public sealed class InstalledActivityTests
     private const string OwnedWaitAlias = "Tests.OwnedWait";
 
     [Theory]
-    [InlineData("orders:42", true)]
-    [InlineData("partners:42", false)]
-    public async Task Registered_wait_uses_only_its_own_keys_and_resumes_from_serialized_state(string key, bool owned)
+    [InlineData("orders:42", true, true)]
+    [InlineData("orders:42", true, false)]
+    [InlineData("partners:42", false, false)]
+    public async Task Registered_wait_uses_only_its_own_keys_and_resumes_from_serialized_state(string key, bool owned, bool testDelivery)
     {
         var services = new ServiceCollection();
-        Declared.ActivityServiceCollectionExtensions.AddActivityKeys(services, "orders");
+        Declared.ActivityServiceCollectionExtensions.AddActivityKeys(services, "orders", allowsTestDelivery: testDelivery);
         Declared.ActivityServiceCollectionExtensions.AddActivityKeys(services, "partners");
         Declared.ActivityServiceCollectionExtensions.AddActivity<OwnedWait>(services, options => options.UsesKeys("orders"));
         using var provider = services.BuildServiceProvider();
@@ -65,6 +66,12 @@ public sealed class InstalledActivityTests
         Assert.Equal(Contract.ActorStatus.Running, turn.Status);
         var subscription = Assert.Single(turn.Subscribed);
         Assert.Equal(key, subscription.Key);
+        var saved = JsonSerializer.Deserialize<Native.NativeState>(JsonSerializer.Serialize(turn.Native))!;
+        var listed = Native.NativeTestRunWaitControl.ReadActive(saved, turn.Now);
+        if (testDelivery)
+            Assert.Equal(key, Assert.Single(listed).Event);
+        else
+            Assert.Empty(listed);
         var reopened = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), options);
         var delivered = new Contract.Message("delivery", Contract.Kinds.Event, "\"delivered\"", null,
             new Contract.EventDelivered(key, "event-1", subscription.Wait));
