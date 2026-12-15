@@ -75,7 +75,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   const selections: { definitionId: string; binding: Binding; offered: Binding; admission: Context; before: Context["request"] }[] = [];
   const runtime: { definitionId: string; workflowExecutionId: string; expected: string; committed: string; consumer: Execution; producers: Execution[]; readFrom: string }[] = [];
   const observations: string[] = [];
-  const refusals: { definitionId: string; label: string; explanation: string }[] = [];
   const transportControls: { kind: "cancelled" | "cancelled-context-response"; request: unknown; failure: string }[] = [];
   const contextResponses = createActivityDataResponseCollector(`${base}/design/workflows/activity-data/context`, contexts, transportControls);
   let compositionObservation: { features: FeatureFact[]; mandatoryClosure: string[]; expressionTypes: string[]; syntaxChoices: string[] } | undefined;
@@ -109,7 +108,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       catch (error) { failures.push(error); cleanup.push({ id, status: "failed" }); }
     }
     await attachActivityDataJson(info, "activity-data-proof.json", { sourceSha: process.env.UX_SOURCE_SHA,
-      composition, contexts, selections, runtime, refusals, observations, scripts, cleanup, compositionObservation, transportControls });
+      composition, contexts, selections, runtime, observations, scripts, cleanup, compositionObservation, transportControls });
     if (failures.length) throw new AggregateError(failures, "Owned activity-data cleanup or evidence collection failed");
   });
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
@@ -260,19 +259,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   }
   // A run reads 404 until its first turn commits; the shared read answers that as a status the poll waits out.
   const status = (workflowExecutionId: string) => runStatus(path => page.request.fetch(base + path), workflowExecutionId);
-  // Publishes through Review & publish where the host refuses to activate the version, and records the explanation the
-  // author reads. The caller captures and closes the returned dialog.
-  async function publishRefused(created: Created, label: string, explanation: RegExp) {
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Publish workflow", exact: true });
-    await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled({ timeout: 60_000 });
-    await dialog.getByRole("button", { name: "Publish", exact: true }).click();
-    const refused = page.getByRole("dialog", { name: "Couldn’t publish", exact: true });
-    await expect(refused).toContainText(explanation, { timeout: 60_000 });
-    await expect(refused).toContainText("Close this review to edit the workflow.");
-    refusals.push({ definitionId: created.definition.id, label, explanation: (await refused.innerText()).trim() });
-    return refused;
-  }
   async function publishRun(created: Created, expected: string, inputs: unknown = {}, producer = false, authoring: "native" | "expression" = "native") {
     const authoredBinding = await stored(created);
     await page.getByRole("button", { name: "Review & publish", exact: true }).click();
@@ -381,5 +367,5 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     }
   }
   return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
-    commit, history, codeApply, publishRun, publishRefused, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
+    commit, history, codeApply, publishRun, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
 }
