@@ -601,6 +601,7 @@ public sealed partial class ArchitectureGuardTests
         ("Elsa.Git.", "Git"),
         ("Elsa.Http.", "Http"),
         ("Elsa.Secrets.", "Secrets"),
+        ("Elsa.UserTasks.", "UserTasks"),
         ("Elsa.Studio.Dashboard.", "Dashboard"),
         ("Elsa.Activities.Bpmn.", "Bpmn"),
         ("Elsa.Foundation.Identity.ExternalAuthentication.", "Identity"),

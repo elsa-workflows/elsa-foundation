@@ -40,7 +40,10 @@ internal static class ActivityClassDescriptor
             })
         {
             Result = result is null ? null : ResultDescriptor(result),
-            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome),
+            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome)
+            {
+                SelectsOnEveryCompletion = valueOutcomes.SelectsOnEveryCompletion
+            },
             AccessesWorkflowState = declaration.AccessesWorkflowState
         };
     }

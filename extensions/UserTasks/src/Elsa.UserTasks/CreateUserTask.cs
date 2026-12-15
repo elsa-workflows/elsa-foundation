@@ -10,7 +10,7 @@ namespace Elsa.UserTasks;
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
 [Contracts.Activity("Elsa.CreateUserTask", Icon = "ClipboardCheck")]
 [Contracts.Version("2.0.0")]
-[Contracts.ActivityValueOutcomes(nameof(Actions))]
+[Contracts.ActivityValueOutcomes(nameof(Actions), SelectsOnEveryCompletion = true)]
 [Contracts.RefusesSecretBinding(nameof(Title), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
 [Contracts.RefusesSecretBinding(nameof(Description), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
 [Contracts.RefusesSecretBinding(nameof(AssigneeId), Contracts.SecretBindingRefusalReason.PersistedByActivity)]

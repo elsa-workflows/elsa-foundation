@@ -217,7 +217,8 @@ public static partial class NativeExecutableMapper
         var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
         outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(node.Structure));
         if (descriptor.ValueOutcomes is { } values)
-            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome ?? "Unmatched");
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome ?? "Unmatched",
+                values.SelectsOnEveryCompletion ? true : null);
         if (outcomes.Count == 0)
             outcomes.Add("Done");
         return outcomes;

@@ -92,11 +92,17 @@ internal static class RegisteredActivityCatalogModel
 
         var ports = descriptor.Outcomes.Select(name => new { name, type = "outcome" }).ToArray();
         if (descriptor.ValueOutcomes is { } values)
-            yield return Facet("elsa.outcomes", SchemaVersion, new
+        {
+            var dynamicOutcomes = new Dictionary<string, object>
             {
-                ports,
-                dynamicOutcomes = new { kind = "valuePerItem", source = values.InputKey, unmatched = values.UnmatchedOutcome ?? "Unmatched" }
-            });
+                ["kind"] = "valuePerItem",
+                ["source"] = values.InputKey,
+                ["unmatched"] = values.UnmatchedOutcome ?? "Unmatched"
+            };
+            if (values.SelectsOnEveryCompletion)
+                dynamicOutcomes["selectsOnEveryCompletion"] = true;
+            yield return Facet("elsa.outcomes", SchemaVersion, new { ports, dynamicOutcomes });
+        }
         else if (ports.Length > 0)
             yield return Facet("elsa.outcomes", SchemaVersion, new { ports });
     }

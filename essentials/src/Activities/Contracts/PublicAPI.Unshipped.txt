@@ -382,11 +382,15 @@ Elsa.Activities.ActivityValueOutcomeDescriptor.Deconstruct(out string! InputKey,
 Elsa.Activities.ActivityValueOutcomeDescriptor.Equals(Elsa.Activities.ActivityValueOutcomeDescriptor? other) -> bool
 Elsa.Activities.ActivityValueOutcomeDescriptor.InputKey.get -> string!
 Elsa.Activities.ActivityValueOutcomeDescriptor.InputKey.init -> void
+Elsa.Activities.ActivityValueOutcomeDescriptor.SelectsOnEveryCompletion.get -> bool
+Elsa.Activities.ActivityValueOutcomeDescriptor.SelectsOnEveryCompletion.init -> void
 Elsa.Activities.ActivityValueOutcomeDescriptor.UnmatchedOutcome.get -> string?
 Elsa.Activities.ActivityValueOutcomeDescriptor.UnmatchedOutcome.init -> void
 Elsa.Activities.ActivityValueOutcomesAttribute
 Elsa.Activities.ActivityValueOutcomesAttribute.ActivityValueOutcomesAttribute(string! inputKey) -> void
 Elsa.Activities.ActivityValueOutcomesAttribute.InputKey.get -> string!
+Elsa.Activities.ActivityValueOutcomesAttribute.SelectsOnEveryCompletion.get -> bool
+Elsa.Activities.ActivityValueOutcomesAttribute.SelectsOnEveryCompletion.init -> void
 Elsa.Activities.ActivityValueOutcomesAttribute.UnmatchedOutcome.get -> string!
 Elsa.Activities.ActivityValueOutcomesAttribute.UnmatchedOutcome.init -> void
 Elsa.Activities.ActivityWorkContext

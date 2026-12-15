@@ -1022,7 +1022,7 @@ public sealed class ExecutableNodeCompiler(
                 declaration.SelectsOnEveryCompletion);
         else if (registered?.ValueOutcomes is { } values)
             ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, inputBindings, values.InputKey, values.UnmatchedOutcome,
-                selectsOnEveryCompletion: false);
+                values.SelectsOnEveryCompletion);
 
         if (outcomes.Count == 0)
             outcomes.Add(ActivityOutcomes.Done);
