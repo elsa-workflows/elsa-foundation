@@ -283,12 +283,15 @@ public sealed partial class KernelPublishedExecuteTests
             });
         }
         else Compiled.RegisterFixtureActivities(builder.Services);
-        if (heldEphemeralTests)
+        var usesHttp = heldEphemeralTests ||
+            (!recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline && !reducedHistoryOnly);
+        var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
+        if (usesHttp)
         {
             new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
             new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
                 .ConfigureServices(builder.Services);
-            new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(builder.Services);
+            httpActivities.ConfigureServices(builder.Services);
             Compiled.UseRegisteredHttpActivities(builder.Services);
         }
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
@@ -318,6 +321,7 @@ public sealed partial class KernelPublishedExecuteTests
         else kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
+        if (usesHttp) httpActivities.PostConfigureServices(builder.Services);
         // #6752: Cancel's Terminate replies can be scripted, so its unconfirmed (503) answers are driven through the endpoint.
         var operatorDescriptor = builder.Services.Last(item => item.ServiceType == typeof(KernelOperatorIngress));
         var operators = (KernelOperatorIngress)operatorDescriptor.ImplementationInstance!;
@@ -358,6 +362,7 @@ public sealed partial class KernelPublishedExecuteTests
         app.UseAuthorization();
         retainedApi.MapEndpoints(app, app.Environment);
         kernelHosting.MapEndpoints(app, app.Environment);
+        if (usesHttp) httpActivities.MapEndpoints(app, app.Environment);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
