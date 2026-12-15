@@ -15,7 +15,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class BulkDispatchPublishedTargetTests
 {
-    [Fact(Skip = "#6664: publishing the caller returns 409 definition_unsupported because the kernel host has no place for the bulk dispatch's child ('bulk.dispatch has no place in a Elsa.BulkDispatchWorkflows on this host').")]
+    [Fact]
     public async Task A_bulk_dispatch_of_a_workflow_published_earlier_converts_publishes_and_starts_one_child_per_item()
     {
         await using var host = await Elsa3ImportHost.StartAsync();

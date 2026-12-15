@@ -1,0 +1,109 @@
+extern alias ActivityContracts;
+
+using System.Globalization;
+using System.Text.Json;
+using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
+using Elsa.Activities.DispatchWorkflow.Runtime.Models;
+using Elsa.Activities.DispatchWorkflow.Runtime.Services;
+using Contracts = ActivityContracts::Elsa.Activities;
+
+namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
+
+public sealed partial class BulkDispatchWorkflows
+{
+    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
+
+    public override void Execute(Contracts.CompositeContext context)
+    {
+        var items = BulkDispatchItems.Resolve(context.Input(nameof(Items)));
+        if (items.Count > BulkDispatchWorkflowsConstants.ItemCap)
+        {
+            context.Fault(new(BulkDispatchWorkflowsConstants.CapExceededFaultCode, TooManyItems(items.Count)));
+            return;
+        }
+
+        if (items.Count == 0)
+        {
+            context.Complete();
+            return;
+        }
+
+        var layout = context.Structure<BulkDispatchWorkflowsExecutableStructure>()!;
+        var input = context.Input(nameof(Items))!.Value;
+        var opened = Math.Min(items.Count, BulkDispatchWorkflowsConstants.Window);
+        var state = new RegisteredRun(layout, input, new(items.Count, opened, [], []));
+        context.SetState(state);
+        for (var index = 0; index < opened; index++)
+            Schedule(context, layout.Dispatch!, input, index);
+    }
+
+    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    {
+        var run = context.GetState<RegisteredRun>()
+            ?? throw new InvalidOperationException("Bulk Dispatch Workflows is missing its committed item state.");
+        if (!TryReadPass(run, child.Tag, out var index) || run.Passes.IsEnded(index)) return;
+        var passes = run.Passes;
+
+        if (child.Child == run.Layout.Dispatch)
+        {
+            if (passes.IsRouted(index)) return;
+            var outcomes = child.Outcomes ?? [child.Outcome];
+            var destination = SelectDestination(outcomes) switch
+            {
+                Slot.Completed => run.Layout.ChildCompleted,
+                Slot.Faulted => run.Layout.ChildFaulted,
+                _ => null
+            };
+            if (destination is not null)
+            {
+                context.SetState(run with { Passes = passes.Route(index) });
+                Schedule(context, destination, run.Items, index);
+                return;
+            }
+        }
+        else if (!passes.IsRouted(index) || child.Child != run.Layout.ChildCompleted && child.Child != run.Layout.ChildFaulted)
+            throw new InvalidOperationException($"'{child.Child}' is not an active Bulk Dispatch Workflows slot.");
+
+        passes = passes.End(index);
+        if (passes.AllEnded)
+        {
+            context.Complete();
+            return;
+        }
+
+        if (passes.Next < passes.Count)
+        {
+            Schedule(context, run.Layout.Dispatch!, run.Items, passes.Next);
+            passes = passes with { Next = passes.Next + 1 };
+        }
+        context.SetState(run with { Passes = passes });
+    }
+
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    {
+        var run = state?.Deserialize<RegisteredRun>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        if (run is null || !TryReadPass(run, child.Tag, out var index) || run.Passes.IsEnded(index)) return null;
+        var target = run.Passes.IsRouted(index)
+            ? child.Child == run.Layout.ChildCompleted || child.Child == run.Layout.ChildFaulted
+            : child.Child == run.Layout.Dispatch;
+        return target && child.Variables.Count == 2 &&
+            child.Variables.TryGetValue(BulkDispatchWorkflowsConstants.CurrentItemVariableName, out var item) &&
+            JsonElement.DeepEquals(item, run.Items[index]) &&
+            child.Variables.TryGetValue(BulkDispatchWorkflowsConstants.CurrentIndexVariableName, out var number) &&
+            number.ValueKind is JsonValueKind.Number && number.TryGetInt32(out var savedIndex) && savedIndex == index
+            ? state
+            : null;
+    }
+
+    private static bool TryReadPass(RegisteredRun run, string? tag, out int index) =>
+        int.TryParse(tag, NumberStyles.None, CultureInfo.InvariantCulture, out index) && index < run.Passes.Next;
+
+    private static void Schedule(Contracts.CompositeContext context, string child, JsonElement items, int index) =>
+        context.Schedule(child, index.ToString(CultureInfo.InvariantCulture), new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+        {
+            [BulkDispatchWorkflowsConstants.CurrentItemVariableName] = items[index],
+            [BulkDispatchWorkflowsConstants.CurrentIndexVariableName] = JsonSerializer.SerializeToElement(index)
+        });
+
+    private sealed record RegisteredRun(BulkDispatchWorkflowsExecutableStructure Layout, JsonElement Items, BulkDispatchWorkflowsState Passes);
+}

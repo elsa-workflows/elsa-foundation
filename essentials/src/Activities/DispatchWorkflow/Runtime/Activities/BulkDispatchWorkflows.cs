@@ -1,14 +1,16 @@
+extern alias ActivityContracts;
+
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Services;
-using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 
@@ -44,7 +46,8 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 [ActivityChildSlot(BulkDispatchWorkflowsConstants.ChildFaultedSlotName, BulkDispatchWorkflowsConstants.ChildFaultedSlotProperty,
     BulkDispatchWorkflowsConstants.ChildFaultedSlotDisplayName, ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler,
+public sealed partial class BulkDispatchWorkflows : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>,
+    IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler,
     IRuntimeAcceptsRescheduledFaultedChild
 {
     public const string ActivityType = BulkDispatchWorkflowsConstants.ActivityType;
@@ -52,6 +55,9 @@ public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructur
     /// <summary>The items; one child workflow is dispatched per item. Evaluated once, then re-read per pass.</summary>
     [ActivityInput(Key = nameof(Items))]
     public object? Items { get; set; }
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("BulkDispatchWorkflows must be invoked through its structural callbacks.");
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {
@@ -62,8 +68,7 @@ public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructur
         if (items.Count > BulkDispatchWorkflowsConstants.ItemCap)
             return ValueTask.FromResult(RuntimeStructuralContinuation.Faulted(new ActivityFault(
                 BulkDispatchWorkflowsConstants.CapExceededFaultCode,
-                $"BulkDispatchWorkflows received {items.Count.ToString(CultureInfo.InvariantCulture)} items, more than the cap of " +
-                $"{BulkDispatchWorkflowsConstants.ItemCap.ToString(CultureInfo.InvariantCulture)}. Split the items into batches and run one bulk dispatch per batch, for example from a sequential ForEach.")));
+                TooManyItems(items.Count))));
 
         if (items.Count == 0)
             return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
@@ -116,16 +121,25 @@ public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructur
 
     // FR-006: Completed runs ChildCompleted; Faulted, Cancelled and DispatchFailed run ChildFaulted; Dispatched (the node
     // did not wait) runs nothing. A missing slot ends the pass.
-    internal static ExecutableNode? SelectSlot(BulkDispatchWorkflowsNavigator navigator, IReadOnlyCollection<string> outcomes)
-    {
-        if (outcomes.Contains(DispatchWorkflowOutcomes.Completed, StringComparer.Ordinal))
-            return navigator.ChildCompleted;
-        if (outcomes.Contains(DispatchWorkflowOutcomes.Faulted, StringComparer.Ordinal) ||
+    internal static ExecutableNode? SelectSlot(BulkDispatchWorkflowsNavigator navigator, IReadOnlyCollection<string> outcomes) =>
+        SelectDestination(outcomes) switch
+        {
+            Slot.Completed => navigator.ChildCompleted,
+            Slot.Faulted => navigator.ChildFaulted,
+            _ => null
+        };
+
+    private static Slot SelectDestination(IReadOnlyCollection<string> outcomes) =>
+        outcomes.Contains(DispatchWorkflowOutcomes.Completed, StringComparer.Ordinal) ? Slot.Completed :
+        outcomes.Contains(DispatchWorkflowOutcomes.Faulted, StringComparer.Ordinal) ||
             outcomes.Contains(DispatchWorkflowOutcomes.Cancelled, StringComparer.Ordinal) ||
-            outcomes.Contains(DispatchWorkflowOutcomes.DispatchFailed, StringComparer.Ordinal))
-            return navigator.ChildFaulted;
-        return null;
-    }
+            outcomes.Contains(DispatchWorkflowOutcomes.DispatchFailed, StringComparer.Ordinal) ? Slot.Faulted : Slot.None;
+
+    private enum Slot { None, Completed, Faulted }
+
+    private static string TooManyItems(int count) =>
+        $"BulkDispatchWorkflows received {count.ToString(CultureInfo.InvariantCulture)} items, more than the cap of " +
+        $"{BulkDispatchWorkflowsConstants.ItemCap.ToString(CultureInfo.InvariantCulture)}. Split the items into batches and run one bulk dispatch per batch, for example from a sequential ForEach.";
 
     private RuntimeStructuralContinuation EndPass(
         IRuntimeActivityExecutionContext runtimeContext,
