@@ -1095,11 +1095,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                     AllowsTestDelivery = registeredKey.AllowsTestDelivery,
                     TracksResumption = registeredKey.TracksResumption,
                     PublicWaitId = publicWaitId,
+                    CorrelationKey = registeredKey.CompatibilityKey,
                     Expires = registeredKey.MatchDeadline is { } deadline
                         ? deadline.ToUnixTimeMilliseconds() + (deadline.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? 0 : 1)
                         : null
                 };
                 turn.Subscribe(registeredKey.Key, id);
+                if (registeredKey.CompatibilityKey is { } alias) turn.Subscribe(alias, id);
                 break;
             case RegisteredWorkTrigger work:
                 RegisterWork(frame, id, work);

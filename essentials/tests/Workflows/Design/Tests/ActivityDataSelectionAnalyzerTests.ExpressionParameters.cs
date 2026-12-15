@@ -37,8 +37,8 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
         Assert.DoesNotContain(native.Sources, source => source.Binding is not null);
         Assert.Contains(shapes.Paths, path => path.SequenceEqual(new[] { "a.b", "" }));
 
-        // With member reads off (the default) the portable whole value is still the only offer for this producer.
-        using var off = Provider(services => services.AddSingleton<IActivitySerializedShapeSource>(new ParameterShape()));
+        // With member reads off the portable whole value is still the only offer for this producer.
+        using var off = Provider(services => { MemberReadsOff(services); services.AddSingleton<IActivitySerializedShapeSource>(new ParameterShape()); });
         var offListed = await Analyzer(off).AnalyzeAsync(document, new("consumer", "CustomerId"), new() { ExpressionType = "JavaScript" });
         Assert.False(offListed.MemberReadsEnabled);
         var offRoot = Assert.Single(offListed.Sources, source => source.Id == "activity:producer:$result");
@@ -57,7 +57,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     public async Task With_member_reads_off_a_member_path_expression_parameter_is_refused_and_the_whole_value_stays_offered(string role)
     {
         var shapes = new ParameterShape();
-        using var provider = Provider(services => services.AddSingleton<IActivitySerializedShapeSource>(shapes));
+        using var provider = Provider(services => { MemberReadsOff(services); services.AddSingleton<IActivitySerializedShapeSource>(shapes); });
         var (document, parameter) = role switch
         {
             "request" => (RequestDocument(), (ExpressionParameterBinding)new WorkflowRequestExpressionParameterBinding("customer")),
@@ -88,7 +88,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [Fact]
     public async Task With_member_reads_off_the_whole_parameter_value_still_describes_its_members()
     {
-        using var provider = Provider(services => services.AddSingleton<IActivitySerializedShapeSource>(new TestShapeSource()));
+        using var provider = Provider(services => { MemberReadsOff(services); services.AddSingleton<IActivitySerializedShapeSource>(new TestShapeSource()); });
         var parameter = new ActivityResultExpressionParameterBinding("producer", "$result");
         var whole = await Analyzer(provider).AnalyzeAsync(Document(Placed("sequence")), new("consumer", "CustomerId"),
             new() { ExpressionType = "JavaScript", ParameterSource = parameter });
@@ -104,7 +104,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [InlineData(true)]
     public async Task A_literal_parameter_at_a_member_path_is_an_invalid_source_in_either_setting(bool memberReads)
     {
-        using var provider = memberReads ? Provider(MemberReadsOn) : Provider();
+        using var provider = memberReads ? Provider(MemberReadsOn) : Provider(MemberReadsOff);
         var result = await Analyzer(provider).AnalyzeAsync(Document(Placed("sequence")), new("consumer", "CustomerId"), new()
         { ExpressionType = "JavaScript", ParameterSource = new LiteralExpressionParameterBinding(JsonSerializer.SerializeToElement(1)), MemberPath = ["customerId"] });
         Assert.Equal("ActivityData/InvalidSource", Assert.Single(result.Findings).Type);

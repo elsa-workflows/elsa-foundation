@@ -14,8 +14,8 @@ internal sealed class EfRegisteredWaitAcknowledgments(RuntimeDbContext context, 
     {
         access.Current.EnsureTenantScope(tenant);
         var id = Identity(tenant, runId, waitId, eventId);
-        if (await context.RegisteredWaitAcknowledgments.AnyAsync(row => row.Id == id, token)) return;
-        var entity = new RegisteredWaitAcknowledgmentEntity { Id = id, Tenant = tenant, RunReference = runId };
+        if (await HasReadableAcknowledgmentAsync(id, token)) return;
+        var entity = new RegisteredWaitAcknowledgmentEntity { Id = id, Tenant = tenant, RunReference = runId, SchemaVersion = WriteVersion() };
         context.RegisteredWaitAcknowledgments.Add(entity);
         try
         {
@@ -23,7 +23,9 @@ internal sealed class EfRegisteredWaitAcknowledgments(RuntimeDbContext context, 
         }
         catch (Exception error) when (EfRelationalExceptionClassifier.IsSaveConflict(error, EfWriteConflict.UniqueKey))
         {
-            // A concurrent acknowledgement committed the same exact receipt.
+            // A concurrent acknowledgement is sufficient only if its exact committed marker is readable.
+            context.Entry(entity).State = EntityState.Detached;
+            if (!await HasReadableAcknowledgmentAsync(id, token)) throw;
         }
         finally
         {
@@ -39,25 +41,44 @@ internal sealed class EfRegisteredWaitAcknowledgments(RuntimeDbContext context, 
             receipt => receipt.Key, StringComparer.Ordinal);
         var identities = byIdentity.Keys.ToArray();
         var found = await context.RegisteredWaitAcknowledgments.AsNoTracking().Where(row => identities.Contains(row.Id))
-            .Select(row => row.Id).ToArrayAsync(token);
-        return found.Select(id => byIdentity[id]).ToHashSet(StringComparer.Ordinal);
+            .Select(row => new { row.Id, row.SchemaVersion }).ToArrayAsync(token);
+        foreach (var row in found) EnsureReadable(row.SchemaVersion);
+        return found.Select(row => byIdentity[row.Id]).ToHashSet(StringComparer.Ordinal);
     }
 
     public async Task<IReadOnlyList<RegisteredWaitAcknowledgmentMarker>> ReadPageAsync(string tenant, string after,
         int count, CancellationToken token)
     {
         access.Current.EnsureTenantScope(tenant);
-        return await context.RegisteredWaitAcknowledgments.AsNoTracking()
+        var rows = await context.RegisteredWaitAcknowledgments.AsNoTracking()
             .Where(row => row.Tenant == tenant && string.Compare(row.Id, after) > 0).OrderBy(row => row.Id).Take(count)
-            .Select(row => new RegisteredWaitAcknowledgmentMarker(row.Id, row.RunReference)).ToArrayAsync(token);
+            .Select(row => new { row.Id, row.RunReference, row.SchemaVersion }).ToArrayAsync(token);
+        foreach (var row in rows) EnsureReadable(row.SchemaVersion);
+        return rows.Select(row => new RegisteredWaitAcknowledgmentMarker(row.Id, row.RunReference)).ToArray();
     }
 
     public async Task RemoveRetiredMarkersAsync(string tenant, string runId, IReadOnlyList<string> ids, CancellationToken token)
     {
         access.Current.EnsureTenantScope(tenant);
-        await context.RegisteredWaitAcknowledgments.Where(row => row.Tenant == tenant && row.RunReference == runId && ids.Contains(row.Id))
+        var version = WriteVersion();
+        await context.RegisteredWaitAcknowledgments.Where(row => row.Tenant == tenant && row.RunReference == runId &&
+                row.SchemaVersion == version && ids.Contains(row.Id))
             .ExecuteDeleteAsync(token);
     }
+
+    private async Task<bool> HasReadableAcknowledgmentAsync(string id, CancellationToken token)
+    {
+        var version = await context.RegisteredWaitAcknowledgments.Where(row => row.Id == id)
+            .Select(row => row.SchemaVersion).SingleOrDefaultAsync(token);
+        if (version is null) return false;
+        EnsureReadable(version);
+        return true;
+    }
+
+    private static void EnsureReadable(string version) => EfSchemaVersion.EnsureReadable(RuntimeRegisteredWaitAcknowledgmentEfModule.Chain, version);
+
+    private string WriteVersion() => RuntimeSchemaWriteVersion.For(context, RuntimeRegisteredWaitAcknowledgmentEfModule.SchemaFamily,
+        RuntimeRegisteredWaitAcknowledgmentEfModule.SchemaVersion);
 
     internal static string Identity(params string[] values)
     {

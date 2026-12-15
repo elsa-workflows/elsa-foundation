@@ -675,6 +675,22 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             .Where(input => input.Attribute is not null)
             .ToDictionary(input => input.Attribute!.Key ?? input.Property.Name, input => input.Property, StringComparer.Ordinal);
 
+    // These bound nulls would always be refused by Hydrate. Identify them without activating the CLR activity or
+    // running converters so the model can refuse the input before it starts a frame.
+    internal static IReadOnlyDictionary<string, string> RequiredNullRefusals(Type activity, Contracts.ActivityDescriptor descriptor,
+        bool defaultOnNull)
+    {
+        if (!descriptor.Inputs.Any(input => input.Required && !input.IsNullable))
+            return Native.HostedActivityRef.NoRequiredNullRefusals;
+        var properties = RegisteredInputProperties.GetOrAdd(activity, DiscoverRegistered);
+        return descriptor.Inputs.Where(input => input.Required && !input.IsNullable &&
+                properties.GetValueOrDefault(input.Key) is { } property && !AcceptsNull.GetOrAdd(property, AcceptsNullValue) &&
+                !property.IsDefined(typeof(JsonConverterAttribute), inherit: true) &&
+                (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out _)))
+            .OrderBy(input => input.Key, StringComparer.Ordinal)
+            .ToDictionary(input => input.Key, input => $"{activity.Name}'s input '{input.Key}'", StringComparer.Ordinal);
+    }
+
     // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
     // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.
     private static bool AcceptsNullValue(PropertyInfo property) =>

@@ -133,24 +133,4 @@ internal static class EventCorrelation
     public static string Key(string name, string correlationId) =>
         "event-correlation:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{name.Length}:{name}{correlationId}"))));
-
-    /// <summary>
-    /// A deadline in Unix ms, rounded up: the turn clock counts whole ms, so an event at a time before the exact deadline
-    /// still matches, as on the old core.
-    /// </summary>
-    /// <returns>False for a value that is not a date and time; true, with null, for no value.</returns>
-    public static bool TryReadDeadline(JsonNode? value, out long? deadline)
-    {
-        deadline = null;
-        if (value is null) return true;
-        DateTimeOffset expiresAt;
-        try { expiresAt = Values.To<DateTimeOffset>(value); }
-        catch (System.Text.Json.JsonException) { return false; }
-        var milliseconds = expiresAt.ToUnixTimeMilliseconds();
-        deadline = expiresAt.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? milliseconds : milliseconds + 1;
-        return true;
-    }
-
-    /// <summary>A trimmed correlation id; null for a null or blank one.</summary>
-    public static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();
 }

@@ -39,17 +39,24 @@ public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNo
     protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context)
     {
         if (CanStartWorkflow && context.TryGetTrigger(out var payload)) return new(Complete(new EventResult(EventName, payload)));
-        if (!EventCorrelation.TryReadDeadline(ExpiresAt, out var deadline))
+        if (!TryReadDeadline(ExpiresAt, out var deadline))
             return new(Fault(InvalidDeadlineFaultCode, $"The match deadline '{ExpiresAt?.ToJsonString()}' is not a date and time."));
-        return new(Suspend(new EventWaitState(EventName), new EventTrigger(EventName)
-        {
-            CorrelationId = EventCorrelation.Normalize(CorrelationId),
-            ExpiresAt = deadline
-        }));
+        return new(Suspend(new EventWaitState(EventName), TestWf.EventWait(EventName, Normalize(CorrelationId), deadline)));
     }
 
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<EventWaitState, JsonNode?> context) =>
         new(Complete(new EventResult(context.State.EventName, context.Trigger)));
+
+    internal static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();
+
+    private static bool TryReadDeadline(JsonNode? value, out DateTimeOffset? deadline)
+    {
+        deadline = null;
+        if (value is null) return true;
+        try { deadline = Values.To<DateTimeOffset>(value); }
+        catch (System.Text.Json.JsonException) { return false; }
+        return true;
+    }
 }
 
 /// <summary>Elsa 4 staged the publish through a stager. Here it is an effect: the kernel's publish, ticketed in the commit.</summary>
@@ -62,11 +69,11 @@ public sealed class PublishEvent : Activity
     /// <summary>When true, only the waits of this instance hear the event, and no run starts.</summary>
     [Input] public bool IsLocalEvent { get; set; }
 
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete().With(new PublishEffect(EventName, Payload)
+    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
-        CorrelationId = EventCorrelation.Normalize(CorrelationId),
-        Local = IsLocalEvent
-    }));
+        var key = Event.Normalize(CorrelationId) is { } correlation ? EventCorrelation.Key(EventName, correlation) : EventCorrelation.Key(EventName);
+        return new(Complete().With(new PublishKeyEffect(key, Payload, IsLocalEvent)));
+    }
 }
 
 /// <summary>

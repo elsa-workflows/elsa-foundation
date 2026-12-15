@@ -1138,7 +1138,7 @@ public sealed class KernelActivationCoordinator(
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
-            var activityType = node.Hosted?.Activity ?? NativeTriggerTypeKeys.GetValueOrDefault(node.Type);
+            var activityType = node.DeclaredActivityType ?? node.Hosted?.Activity ?? NativeTriggerTypeKeys.GetValueOrDefault(node.Type);
             if (activityType is null || !activityTypes.Contains(activityType)) continue;
             var literals = node.Inputs.Where(input => input.Value is LiteralBinding)
                 .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),

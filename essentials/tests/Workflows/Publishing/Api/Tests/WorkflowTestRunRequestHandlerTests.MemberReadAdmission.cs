@@ -6,7 +6,7 @@ using Xunit;
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
 /// <summary>
-/// A workflow test run, of a version or of an unsaved draft snapshot, with member reads off (the default), refuses
+/// A workflow test run, of a version or of an unsaved draft snapshot, with member reads off, refuses
 /// every member-read kind, a result member read included, and a member path on a whole-value kind before it saves an
 /// executable or dispatches. The rejection reason carries only the exception's generic text: the finding code and
 /// input path are not in the test-run view.

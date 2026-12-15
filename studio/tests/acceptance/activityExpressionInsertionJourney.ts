@@ -14,11 +14,11 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   registerCleanup: (cleanup: () => Promise<void>) => void, syntax: "JavaScript" | "Liquid") {
   const s = await activityDataSupport(page, info, registerCleanup);
   const composition = process.env.UX_ACTIVITY_DATA_COMPOSITION ?? "normal";
-  expect(["normal", "default-off"]).toContain(composition);
-  if (composition === "default-off") expect(syntax).toBe("JavaScript");
-  // Owner decision (17 Nov): with member reads off (default-off), expression insertion offers whole values only, as the
+  expect(["normal", "member-reads-off"]).toContain(composition);
+  if (composition === "member-reads-off") expect(syntax).toBe("JavaScript");
+  // Owner decision (17 Nov): with member reads off, expression insertion offers whole values only, as the
   // native chooser does. The author writes the same member access by hand, so the expression and its result match normal.
-  const wholeOnly = composition === "default-off";
+  const wholeOnly = composition === "member-reads-off";
   const contexts: Context[] = [], pending: Promise<void>[] = [], insertions: unknown[] = [];
   page.on("response", response => {
     if (response.ok() && response.url().includes("/design/workflows/activity-data/context"))
@@ -89,7 +89,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     const beforeInput = admission!.request.snapshot.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")!.value;
     expect(beforeInput).toEqual(before);
     expect(definition).toMatchObject({ language: syntax, resultType: { alias: "String" }, capabilityProfile: "binding-readonly-v1" });
-    expect(admission!.response.analysis!.memberReadsEnabled).toBe(composition !== "default-off");
+    expect(admission!.response.analysis!.memberReadsEnabled).toBe(composition !== "member-reads-off");
     insertions.push({ definitionId: created.definition.id, alias, path, parameter: bound, before, after, admission });
   }
   await s.open(created); await expect(button()).toBeEnabled();
@@ -153,7 +153,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await insert("escapedPayload", wholeOnly ? [] : ["a.b", ""], async () => {
     const payload = chooser().getByRole("group", { name: "Variables", exact: true }).getByRole("option", { name: /Escaped payload/ });
     if (wholeOnly) {
-      // Default-off has no member view to capture: this state is the whole variable offered with no way into "a.b".
+      // Member-reads-off has no member view to capture: this state is the whole variable offered with no way into "a.b".
       await noMemberNavigation(); await expect(payload).toBeVisible();
       await chooserClearOfSourceLine(); await capture(page, info, "expression-escaped-member");
       await payload.press("Enter"); return;
