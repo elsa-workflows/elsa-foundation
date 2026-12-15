@@ -4,10 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
+using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 namespace Elsa.Activities.Primitives.Activities;
 
-internal sealed class EventTriggerIndex(TriggerIndexCapabilities? capabilities = null) : ITriggerIndex
+internal sealed class EventTriggerIndex(RuntimeTriggerCapabilities? capabilities = null) : ITriggerIndex
 {
     internal const string Namespace = "event";
     private const string Prefix = Namespace + ":";

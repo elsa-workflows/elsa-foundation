@@ -13,12 +13,14 @@ internal interface IKernelEventPublicationRegistration
     void Validate(KernelServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
         IReadOnlyList<WorkflowTriggerBinding> claims);
 
-    ValueTask<RuntimeKernelEventPublication?> ReadAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken);
+    ValueTask<RuntimeKernelEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken);
     ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken cancellationToken);
 }
 
 internal static class KernelEventClaims
 {
+    internal static string PublishedKey(RuntimeKernelEventEntry entry) => entry.Key ?? "event:" + entry.Name;
+
     internal static WorkflowTriggerBinding[] Create(KernelServingPlan plan, WorkflowExecutableIdentity identity, string activationId,
         DateTimeOffset createdAt, PersistenceMode? mode, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? starts = null)
     {

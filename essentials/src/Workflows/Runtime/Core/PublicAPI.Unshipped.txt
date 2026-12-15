@@ -14135,3 +14135,6 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.WorkflowReferencePin(Els
 Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.Executable.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity!
 Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.Source.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance!
 const Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.MetadataPrefix = "Elsa.WorkflowReference." -> string!
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.RuntimeTriggerCapabilities(bool storedPublishStarts) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.StoredPublishStarts.get -> bool

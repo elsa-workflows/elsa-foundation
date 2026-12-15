@@ -317,7 +317,13 @@ public sealed class KernelInstalledEventStartsTests
                         Assert.Equal("start", entry.Node);
                         Assert.Equal(key, entry.Name);
                         Assert.Equal(key, JsonSerializer.SerializeToElement(entry).GetProperty("Key").GetString());
+                        var index = moduleKey ? Assert.IsType<ModuleKeyIndex>(app.Services.GetRequiredService<Elsa.Activities.ITriggerIndex>()) : null;
+                        var activationSnapshot = index?.Latest;
+                        if (moduleKey)
+                            Assert.Equal(key, Assert.Single(Assert.IsType<IndexSnapshot>(activationSnapshot).Triggers).Start?.Key);
                         Assert.True((await PublishAsync(services, publisher, 0, null)).Succeeded);
+                        if (index is not null)
+                            Assert.True(index.Latest!.Generation > activationSnapshot!.Generation);
                     }
                     finally { await shell.StopAsync(CancellationToken.None); }
                 }
@@ -328,6 +334,13 @@ public sealed class KernelInstalledEventStartsTests
                 try
                 {
                     await reopened.StartAsync(token);
+                    if (moduleKey)
+                    {
+                        var index = Assert.IsType<ModuleKeyIndex>(reopened.Services.GetRequiredService<Elsa.Activities.ITriggerIndex>());
+                        var restored = Assert.Single(index.Latest!.Triggers);
+                        Assert.Equal(first.Identity.ArtifactId, restored.Workflow);
+                        Assert.Equal(key, restored.Start?.Key);
+                    }
                     gate.Hold = false;
                     await ExecuteAsync(reopened, publisher);
                     var runs = reopened.Services.GetRequiredService<KernelRuns>();
@@ -1195,8 +1208,11 @@ public sealed class KernelInstalledEventStartsTests
                 .With(Elsa.Activities.Effect.Publish(Key, JsonSerializer.SerializeToElement("module-key"))));
     }
 
+    private sealed record IndexSnapshot(long Generation, IReadOnlyList<Elsa.Activities.ServedTrigger> Triggers);
+
     private sealed class ModuleKeyIndex : Elsa.Activities.ITriggerIndex
     {
+        internal volatile IndexSnapshot? Latest;
         public string KeyPrefix => "qa-module";
         public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { Types.Event };
 
@@ -1206,7 +1222,12 @@ public sealed class KernelInstalledEventStartsTests
                 _ => new Elsa.Activities.TriggerStart(ModuleKeyProducer.Key, Elsa.Activities.TriggerReach.Publish)), []);
 
         public ValueTask ApplyAsync(IReadOnlyList<Elsa.Activities.ServedTrigger> triggers, long generation,
-            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+            CancellationToken cancellationToken = default)
+        {
+            if (Latest is { } previous) Assert.True(generation > previous.Generation);
+            Latest = new(generation, triggers);
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class RelayGate
@@ -1237,13 +1258,14 @@ public sealed class KernelInstalledEventStartsTests
         public void Validate(KernelServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference,
             long revision, IReadOnlyList<WorkflowTriggerBinding> claims) => inner.Validate(plan, identity, reference, revision, claims);
 
-        public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(WorkflowActivationSlot slot, CancellationToken token)
+        public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(string slotId, long revision, CancellationToken token)
         {
-            var publication = await inner.ReadAsync(slot, token);
-            if (_drained || slot != race.Slot || (publication is not null) != race.AfterAdoption) return publication;
+            var publication = await inner.ReadAsync(slotId, revision, token);
+            if (_drained || slotId != race.Slot.SlotId || revision != race.Slot.Revision || (publication is not null) != race.AfterAdoption)
+                return publication;
             _drained = true;
             await race.Drain(publication);
-            return await inner.ReadAsync(slot, token);
+            return await inner.ReadAsync(slotId, revision, token);
         }
 
         public ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken token) => inner.ApplyAsync(publication, token);

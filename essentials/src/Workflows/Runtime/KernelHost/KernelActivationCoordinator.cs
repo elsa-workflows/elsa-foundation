@@ -56,6 +56,7 @@ public sealed class KernelActivationCoordinator(
     private const int MaximumDiagnosticLength = 512;
     private readonly ActivationChannelOptions _channels = channels ?? new();
     private readonly IReadOnlyCollection<IWorkflowTriggerIndexObserver> _observers = triggerObservers?.ToArray() ?? [];
+    private long _appliedTriggerGeneration = -1;
     internal Elsa.Activities.IActivityRegistry? ActivityRegistry { get; init; }
     internal IKernelEventPublicationRegistration? EventPublications { get; init; }
     internal IReadOnlyList<Elsa.Activities.ITriggerIndex> TriggerIndexes { get; init; } = [];
@@ -127,7 +128,10 @@ public sealed class KernelActivationCoordinator(
                 Diagnostic: Truncate($"{refusal.Code}: {refusal.Message}"), FailedStep: WorkflowActivationStep.Mapping);
 
         // 2. Check the routes and schedules over the serving set with the candidate in its slot's place.
-        var requested = new KernelServedSlot(slotId, definitionId, command.SlotName, command.ActivationId, workflow, 0);
+        var requested = new KernelServedSlot(slotId, definitionId, command.SlotName, command.ActivationId, workflow, 0)
+        {
+            PublishStarts = publishStarts
+        };
         KernelServingPlan? plan;
         try
         {
@@ -279,7 +283,7 @@ public sealed class KernelActivationCoordinator(
         // on, so a cancellation does not stop the serving it needs; a failure of either reverts it.
         try
         {
-            await ServeAsync(plan, transition.Slot.Revision, CancellationToken.None);
+            await ServeAsync(plan, transition.Slot.Revision, CancellationToken.None, publication: eventPublication);
         }
         catch (Exception exception)
         {
@@ -315,7 +319,7 @@ public sealed class KernelActivationCoordinator(
     /// otherwise what the slot serves on this host.
     /// </param>
     private async ValueTask ServeAsync(KernelServingPlan plan, long revision, CancellationToken cancellationToken, Workflow? replaced = null,
-        WorkflowExecutableSourceReference? restoredSource = null)
+        WorkflowExecutableSourceReference? restoredSource = null, RuntimeKernelEventPublication? publication = null)
     {
         var state = plan.State;
         NativeSchedule[] after = [];
@@ -325,27 +329,36 @@ public sealed class KernelActivationCoordinator(
                 schedule.Definition == served.DefinitionId).ToArray();
             await RequireScheduleClaimsAsync(served, after, cancellationToken);
             // The slot's revision is known only once the switch commits.
-            var committed = served with { Revision = revision };
+            var committed = WithPublishStarts(served with { Revision = revision }, publication);
             if (serving.ProtectsHttpStarts && state.HttpStarts.Values.Any(start => start.Route.Workflow == served.Workflow.Id))
                 committed = committed with { HttpPublication = await ReadHttpPublicationAsync(committed, restoredSource, cancellationToken) };
             state = state with { Slots = new Dictionary<string, KernelServedSlot>(state.Slots, StringComparer.Ordinal) { [plan.SlotId] = committed } };
         }
         var before = (replaced ?? serving.Find(plan.SlotId)?.Workflow) is { } previous ? serving.SchedulesOf(previous) : [];
         serving.Apply(plan with { State = state });
-        if (schedules is RuntimeManagedScheduleActors) return;
-
-        foreach (var schedule in after)
+        if (schedules is not RuntimeManagedScheduleActors)
         {
-            await schedules.RegisterRunAsync(schedule.StartKey, schedule.Start(), cancellationToken);
-            await schedules.SetAsync(schedule.Key, revision, Recurring(schedule), schedule.StartKey, cancellationToken);
+            foreach (var schedule in after)
+            {
+                await schedules.RegisterRunAsync(schedule.StartKey, schedule.Start(), cancellationToken);
+                await schedules.SetAsync(schedule.Key, revision, Recurring(schedule), schedule.StartKey, cancellationToken);
+            }
+            foreach (var schedule in before.Where(old => after.All(now => now.Key != old.Key)))
+            {
+                // Stop first, so no occurrence is published without a run registered.
+                await schedules.StopAsync(schedule.Key, revision, cancellationToken);
+                await schedules.RegisterRunAsync(schedule.StartKey, null, cancellationToken);
+            }
         }
-        foreach (var schedule in before.Where(old => after.All(now => now.Key != old.Key)))
-        {
-            // Stop first, so no occurrence is published without a run registered.
-            await schedules.StopAsync(schedule.Key, revision, cancellationToken);
-            await schedules.RegisterRunAsync(schedule.StartKey, null, cancellationToken);
-        }
+        await ApplyTriggerIndexesAsync(cancellationToken);
     }
+
+    private static KernelServedSlot WithPublishStarts(KernelServedSlot served, RuntimeKernelEventPublication? publication) =>
+        publication is null ? served : served with
+        {
+            PublishStarts = publication.Entries.ToDictionary(entry => entry.Node,
+                entry => new Elsa.Activities.TriggerStart(KernelEventClaims.PublishedKey(entry), Elsa.Activities.TriggerReach.Publish), StringComparer.Ordinal)
+        };
 
     private async ValueTask RequireScheduleClaimsAsync(KernelServedSlot served, NativeSchedule[] expected, CancellationToken token)
     {
@@ -658,7 +671,11 @@ public sealed class KernelActivationCoordinator(
         for (var remaining = retryMoves ? 3 : 1; remaining > 0; remaining--)
         {
             var active = await snapshot.ListActiveAsync(token);
-            if (ServesSnapshot(active)) return PeerRefreshResult.Unchanged;
+            if (ServesSnapshot(active))
+            {
+                await ApplyTriggerIndexesAsync(token);
+                return PeerRefreshResult.Unchanged;
+            }
 
             var publications = new List<KernelServedSlot>(active.Count);
             foreach (var slot in active)
@@ -677,6 +694,7 @@ public sealed class KernelActivationCoordinator(
 
             // Build from the confirmed result. Departed routes no longer conflict with their replacements.
             serving.ApplyPeerPublications(serving.PlanPeerPublications(publications));
+            await ApplyTriggerIndexesAsync(token);
             return PeerRefreshResult.Applied;
         }
 
@@ -694,6 +712,8 @@ public sealed class KernelActivationCoordinator(
 
             var (materialSlot, source, executable) = await material.ReadAsync(slot, cancellationToken);
             var served = WithHttpStartMode(materialSlot, executable);
+            if (TriggerIndexes.Count > 0 && EventPublications is { } events)
+                served = WithPublishStarts(served, await events.ReadAsync(slot.SlotId, slot.Revision, cancellationToken));
             await RequireScheduleClaimsAsync(served, [.. serving.SchedulesOf(served.Workflow)], cancellationToken);
             var publication = await ReadHttpPublicationAsync(served, source, cancellationToken);
             return serving.ProtectsHttpStarts && NativeStartTriggers.StartEndpoints(served.Workflow).Any()
@@ -860,10 +880,11 @@ public sealed class KernelActivationCoordinator(
             }
             if (servesHere)
             {
+                await ApplyTriggerIndexesAsync(cancellationToken);
                 if (repaired || publication is not null) await NotifyServingAsync(slot, served!.Workflow.Id);
                 return (slot, await ApplyEventPublicationAsync(slot, publication, cancellationToken));
             }
-            await ServeAsync(restore!.Serving, slot.Revision, cancellationToken, restoredSource: restore.Source);
+            await ServeAsync(restore!.Serving, slot.Revision, cancellationToken, restoredSource: restore.Source, publication: publication);
             logger?.LogInformation("Activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves on this host again",
                 activationId, slot.WorkflowDefinitionId, slot.SlotName);
             if (repaired || publication is not null) await NotifyServingAsync(slot, restore.Identity.ArtifactId);
@@ -1001,7 +1022,7 @@ public sealed class KernelActivationCoordinator(
     private ValueTask<RuntimeKernelEventPublication?> ReadEventPublicationAsync(WorkflowActivationSlot slot, CancellationToken token) =>
         EventPublications is not { } publications || slot.Revision == 0
             ? ValueTask.FromResult<RuntimeKernelEventPublication?>(null)
-            : publications.ReadAsync(slot, token);
+            : publications.ReadAsync(slot.SlotId, slot.Revision, token);
 
     private async ValueTask<WorkflowActivationResult?> EnsureEventPublicationAsync(WorkflowActivationSlot slot, CancellationToken token)
     {
@@ -1071,17 +1092,17 @@ public sealed class KernelActivationCoordinator(
     private (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
         CheckTriggerIndexes(Workflow workflow, string slotId) =>
         CheckTriggerIndexes(TriggerIndexes, workflow, serving.Slots
-            .Where(slot => !StringComparer.Ordinal.Equals(slot.SlotId, slotId)).Select(slot => slot.Workflow).ToArray());
+            .Where(slot => !StringComparer.Ordinal.Equals(slot.SlotId, slotId)).ToArray());
 
     internal static (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
-        CheckTriggerIndexes(IEnumerable<Elsa.Activities.ITriggerIndex> indexes, Workflow workflow, IReadOnlyList<Workflow> servedWorkflows)
+        CheckTriggerIndexes(IEnumerable<Elsa.Activities.ITriggerIndex> indexes, Workflow workflow, IReadOnlyList<KernelServedSlot> servedSlots)
     {
         var starts = new Dictionary<string, Elsa.Activities.TriggerStart>(StringComparer.Ordinal);
         foreach (var index in indexes)
         {
             var candidates = DescribeTriggers(workflow, index.ActivityTypes);
             if (candidates.Count == 0) continue;
-            var served = servedWorkflows.SelectMany(item => DescribeTriggers(item, index.ActivityTypes)).ToArray();
+            var served = servedSlots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts)).ToArray();
             var check = index.Check(candidates, served);
             if (check.Refusals.FirstOrDefault() is { } refusal)
                 return (starts, refusal);
@@ -1097,11 +1118,25 @@ public sealed class KernelActivationCoordinator(
         return (starts, null);
     }
 
-    private static IReadOnlyList<Elsa.Activities.ServedTrigger> DescribeTriggers(Workflow workflow, IReadOnlySet<string> activityTypes)
+    private async ValueTask ApplyTriggerIndexesAsync(CancellationToken cancellationToken)
+    {
+        if (TriggerIndexes.Count == 0 || _appliedTriggerGeneration == serving.Generation) return;
+        var generation = serving.Generation;
+        var slots = serving.Slots.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
+        foreach (var index in TriggerIndexes)
+        {
+            var triggers = slots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts)).ToArray();
+            await index.ApplyAsync(triggers, generation, cancellationToken);
+        }
+        _appliedTriggerGeneration = generation;
+    }
+
+    private static IReadOnlyList<Elsa.Activities.ServedTrigger> DescribeTriggers(Workflow workflow, IReadOnlySet<string> activityTypes,
+        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? publishStarts = null)
     {
         var starts = HttpRoutes.StartsOf(workflow.Root, events: true).ToHashSet();
         var triggers = new List<Elsa.Activities.ServedTrigger>();
-        foreach (var node in workflow.Nodes.Values)
+        foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
             var activityType = node.Hosted?.Activity ?? NativeTriggerTypeKeys.GetValueOrDefault(node.Type);
             if (activityType is null || !activityTypes.Contains(activityType)) continue;
@@ -1109,7 +1144,7 @@ public sealed class KernelActivationCoordinator(
                 .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),
                     StringComparer.OrdinalIgnoreCase);
             triggers.Add(new(workflow.Definition, workflow.Id, node.Id, activityType, literals,
-                node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node)));
+                node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node), publishStarts?.GetValueOrDefault(node.Id)));
         }
         return triggers;
     }
@@ -1223,7 +1258,7 @@ public sealed class KernelActivationCoordinator(
             }
             try
             {
-                await ServeAsync(plan, slot.Revision, CancellationToken.None);
+                await ServeAsync(plan, slot.Revision, CancellationToken.None, publication: eventPublication);
                 await NotifyServingAsync(slot, plan.Served!.Workflow.Id);
                 return await ApplyEventPublicationAsync(slot, eventPublication, CancellationToken.None) ??
                     new(true, WorkflowActivationOutcome.Activated, slot, await FindLiveReferenceAsync(slot, CancellationToken.None) ?? reference);

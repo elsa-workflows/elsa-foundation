@@ -629,7 +629,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     internal string? ReadLegacyTestWaitKey(string key) =>
-        activityKeys?.Find(key) is { AllowsTestDelivery: true, AllowsLegacyTestDelivery: true } ? key : null;
+        activityKeys?.CanDeliverHistoricalTestWait(key) == true ? key : null;
 
     // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
     // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or

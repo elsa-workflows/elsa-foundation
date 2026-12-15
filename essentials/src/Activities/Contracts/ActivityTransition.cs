@@ -153,7 +153,7 @@ public abstract record Effect
     {
         /// <summary>Delivers to matching waits in this instance after commit without publishing a global event.</summary>
         [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        internal bool LocalOnly { get; init; }
+        public bool LocalOnly { get; internal init; }
     }
     public sealed record DetachedRun(RunRequest Request) : Effect
     {

@@ -28,6 +28,8 @@ internal sealed partial class Burst
                 _s.Waits[id] = new WaitEntry(frame.Id, "event", key);
                 turn.Subscribe(key, id);
                 break;
+            default:
+                throw new InvalidOperationException($"Unsupported wait trigger '{trigger.GetType().Name}'.");
         }
     }
 
@@ -56,6 +58,8 @@ internal sealed partial class Burst
                 var path = IterationPath(frame);
                 turn.SendOutbound(frame.Id, frame.Node, path, frame.Attempt, EffectKeyOf(frame, path), o);
                 break;
+            default:
+                throw new InvalidOperationException($"Unsupported activity effect '{effect.GetType().Name}'.");
         }
     }
 }

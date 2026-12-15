@@ -34,9 +34,13 @@ public sealed class ActivityKeyRegistry
         FindRegistered(key) is { OwnerPrefix: null } registration ? registration : null;
 
     /// <summary>Finds a key a registered activity owns, including legacy wire aliases reserved to that module.</summary>
-    internal ActivityKeyNamespace? FindOwned(string key, string? ownerPrefix) =>
+    public ActivityKeyNamespace? FindOwned(string key, string? ownerPrefix) =>
         FindRegistered(key) is { } registration &&
         StringComparer.Ordinal.Equals(registration.OwnerPrefix ?? registration.Prefix, ownerPrefix) ? registration : null;
+
+    /// <summary>Whether the registered namespace accepts historical Test Run waits without an explicit delivery flag.</summary>
+    public bool CanDeliverHistoricalTestWait(string key) =>
+        Find(key) is { AllowsTestDelivery: true, AllowsLegacyTestDelivery: true };
 
     private ActivityKeyNamespace? FindRegistered(string key)
     {

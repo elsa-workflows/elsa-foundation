@@ -505,6 +505,7 @@ Elsa.Activities.Effect.Publication.Deconstruct(out string! Key, out System.Text.
 Elsa.Activities.Effect.Publication.Equals(Elsa.Activities.Effect.Publication? other) -> bool
 Elsa.Activities.Effect.Publication.Key.get -> string!
 Elsa.Activities.Effect.Publication.Key.init -> void
+Elsa.Activities.Effect.Publication.LocalOnly.get -> bool
 Elsa.Activities.Effect.Publication.Payload.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Effect.Publication.Payload.init -> void
 Elsa.Activities.Effect.Publication.Publication(string! Key, System.Text.Json.JsonElement? Payload) -> void
@@ -1022,7 +1023,9 @@ Elsa.Activities.ActivityKeyNamespace.TracksResumption.get -> bool
 Elsa.Activities.ActivityKeyNamespace.TracksResumption.init -> void
 Elsa.Activities.ActivityKeyRegistry
 Elsa.Activities.ActivityKeyRegistry.ActivityKeyRegistry(System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityKeyNamespace!>! namespaces) -> void
+Elsa.Activities.ActivityKeyRegistry.CanDeliverHistoricalTestWait(string! key) -> bool
 Elsa.Activities.ActivityKeyRegistry.Find(string! key) -> Elsa.Activities.ActivityKeyNamespace?
+Elsa.Activities.ActivityKeyRegistry.FindOwned(string! key, string? ownerPrefix) -> Elsa.Activities.ActivityKeyNamespace?
 static Elsa.Activities.ActivitySlotDescriptor.operator !=(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivitySlotDescriptor.operator ==(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivityStructureDescriptor.operator !=(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool

@@ -12,6 +12,7 @@ public sealed record KernelServedSlot(string SlotId, string DefinitionId, string
 {
     internal WorkflowPublishedStart? HttpPublication { get; init; }
     internal string HttpStartMode { get; init; } = Modes.Balanced;
+    internal IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? PublishStarts { get; init; }
 }
 
 /// <summary>

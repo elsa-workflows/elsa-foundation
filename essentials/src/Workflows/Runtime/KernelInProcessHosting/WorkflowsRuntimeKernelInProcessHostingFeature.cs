@@ -259,7 +259,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             : new UnavailableScheduleActors(KernelHostCapabilities.SchedulesUnavailable));
         if (storage.CanSharePublicationState)
             services.AddScoped<IWorkflowActivationRouteGuard, KernelPeerRouteGuard>();
-        services.TryAddSingleton(new Elsa.Activities.TriggerIndexCapabilities(storage.TakesEventStarts));
+        services.TryAddSingleton(new RuntimeTriggerCapabilities(storage.TakesEventStarts));
         if (storage.TakesEventStarts)
         {
             services.AddSingleton(sp => new KernelEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(),

@@ -93,9 +93,6 @@ public sealed record ServedTrigger(
 
 public sealed record TriggerCheck(IReadOnlyDictionary<string, TriggerStart> Starts, IReadOnlyList<ActivityFault> Refusals);
 
-// Host composition supplies fixed provider capabilities when constructing module indexes.
-internal sealed record TriggerIndexCapabilities(bool StoredPublishStarts);
-
 /// <summary>Checks and projects a module's triggers from an ordered snapshot of served publications.</summary>
 public interface ITriggerIndex
 {

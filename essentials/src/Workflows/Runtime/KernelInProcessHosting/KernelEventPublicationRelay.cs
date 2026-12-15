@@ -68,11 +68,11 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         EventStartRegistration.ValidatePublication(value.SlotId, Compose(value, source, workflow, validation.ServiceProvider));
     }
 
-    public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken)
+    public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken)
     {
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
         return await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
-            .FindAsync(scope, slot.SlotId, slot.Revision, cancellationToken);
+            .FindAsync(scope, slotId, revision, cancellationToken);
     }
 
     public ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken cancellationToken) =>
@@ -339,7 +339,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? moduleStarts = null;
         return value.Entries.Select(entry =>
         {
-            var key = entry.Key ?? "event:" + entry.Name;
+            var key = KernelEventClaims.PublishedKey(entry);
             if (entry.Key is not null)
             {
                 if (moduleStarts is null)
