@@ -8,10 +8,17 @@ namespace Kernel.EntityFramework;
 
 internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, int pageSize, string provider)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
-      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads
+      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
     ValueTask<CommittedActorCheckpoint?> IActorCommittedStateReads.ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken) => ReadInspectedStateAsync(scope, actor, cancellationToken);
+
+    public ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (scope.IsHostIsolated || !PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return ValueTask.FromResult(false);
+        return new(store.HasCommittedRootRetirementAsync(scope.Tenant, actor.Id, cancellationToken));
+    }
 
     private readonly int _pageSize = pageSize is > 0 and < int.MaxValue
         ? pageSize : throw new ArgumentOutOfRangeException(nameof(pageSize));

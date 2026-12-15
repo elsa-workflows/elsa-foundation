@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Persistence;
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -146,6 +147,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             DetachedRegisteredWork = storage.TakesChildren && storage.TakesTimers,
             HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
+            ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
@@ -208,6 +210,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
+        if (Foundation.Reads is IActorCommittedRetirementReads retirements)
+            maintenance.Add(Task.Run(() => new RegisteredWaitAcknowledgmentCleanup(scopes, persistenceScope, tenant, retirements,
+                logs.CreateLogger<RegisteredWaitAcknowledgmentCleanup>()).RunAsync(maintenanceToken)));
         if (storage.TakesAssignmentCapture && Foundation.Reads is IActorAssignmentCapture assignments)
             maintenance.Add(Task.Run(() => ExpireAssignmentsAsync(assignments, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
@@ -648,6 +653,25 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     private ValueTask<JsonElement?> RunDetachedRegisteredWorkAsync(IJob job, DetachedRegisteredWorkRequest request,
         CancellationToken cancellationToken) => RunRegisteredWorkAsync(job, request.RunId, null, request.Work, cancellationToken);
+
+    internal async ValueTask<IReadOnlySet<string>> ReadAcknowledgedRegisteredWaitsAsync(string actorTenant, ActorRef actor,
+        IReadOnlyDictionary<string, string> receipts, CancellationToken token)
+    {
+        if (!StringComparer.Ordinal.Equals(actorTenant, tenant.Tenant)) return new HashSet<string>(StringComparer.Ordinal);
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var store = scope.ServiceProvider.GetService<IRegisteredWaitAcknowledgments>();
+        return store is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : await store.FindAcknowledgedAsync(actorTenant, actor.Id, receipts, token);
+    }
+
+    internal async ValueTask AcknowledgeRegisteredWaitAsync(string runId, string waitId, string eventId, CancellationToken token)
+    {
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var store = scope.ServiceProvider.GetService<IRegisteredWaitAcknowledgments>() ??
+            throw new NotSupportedException("The selected Runtime store does not support durable workflow wait acknowledgement.");
+        await store.AcknowledgeAsync(tenant.Tenant, runId, waitId, eventId, token);
+    }
 
     private async ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, string runId, string? waitId, RegisteredWorkRequest request,
         CancellationToken cancellationToken)

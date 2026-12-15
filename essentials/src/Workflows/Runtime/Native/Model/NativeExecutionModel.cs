@@ -323,7 +323,8 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         return new(waiting, waiting ? wait!.AcceptedTaskCompletionId : null, null);
     }
 
-    bool Models.IModelTerminalDeletionGuard.HasExternalDeletionGuard => _options.UserTaskJobs is not null;
+    bool Models.IModelTerminalDeletionGuard.HasExternalDeletionGuard =>
+        _options.UserTaskJobs is not null || _options.ReadAcknowledgedRegisteredWaits is not null;
 
     async ValueTask<bool> Models.IModelTerminalDeletionGuard.ProtectsTerminalDeletionAsync(Contract.ActorHeader header, object state,
         long now, CancellationToken cancellationToken)
@@ -331,7 +332,13 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         if (state is null) return false;
         if (state is not NativeState native || InvocationLifetime.Protected(native, now, new ModelReceiptClock(now, header.EndedAt)))
             return true;
-        if (native.RegisteredWaitReceipts is { Count: > 0 }) return true;
+        if (native.RegisteredWaitReceipts is { Count: > 0 } receipts)
+        {
+            if (_options.ReadAcknowledgedRegisteredWaits is not { } read) return true;
+            var acknowledged = await read(header.Tenant, header.Ref,
+                receipts.ToDictionary(pair => pair.Key, pair => pair.Value.EventId), cancellationToken);
+            if (acknowledged.Count != receipts.Count) return true;
+        }
         if (native.UserTaskConsumptions is not { Count: > 0 } consumptions) return false;
         if (consumptions.Count > NativeUserTaskWaits.OutstandingLimit || _options.UserTaskJobs is not { } jobs) return true;
 

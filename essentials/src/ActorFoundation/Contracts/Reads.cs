@@ -105,6 +105,13 @@ public interface IActorCommittedStateReads
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Optional positive proof that the exact actor incarnation was durably retired in the bound scope.</summary>
+public interface IActorCommittedRetirementReads
+{
+    /// <summary>Returns false when a matching committed retirement cannot be established.</summary>
+    ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
+}
+
 /// <summary>Optional bounded access to the retained, actor-local sequence of committed journal entries.</summary>
 public interface IActorSequencedJournalReads
 {

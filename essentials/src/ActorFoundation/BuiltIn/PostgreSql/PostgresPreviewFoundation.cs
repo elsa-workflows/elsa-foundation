@@ -13,7 +13,7 @@ namespace Kernel.Foundation.Postgres;
 public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IActorReads, Contract.IActorTerminalOutputReads,
     Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
     Contract.IActorRetentionReads, Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
-    Contract.IActorCommittedStateReads
+    Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
 {
     private readonly PostgresRootAdmission admission;
     private readonly PostgresRootReads reads;
@@ -128,6 +128,9 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
 
     public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         CancellationToken cancellationToken = default) => reads.GetAsync(scope, actor, cancellationToken);
+
+    ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, CancellationToken cancellationToken) => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken);
 
     ValueTask<Contract.CommittedActorCheckpoint?> Contract.IActorCommittedStateReads.ReadCommittedStateAsync(Contract.BoundScope scope,
         Contract.ActorRef actor, CancellationToken cancellationToken) => reads.ReadInspectedStateAsync(scope, actor, cancellationToken);

@@ -136,6 +136,8 @@ public class NativeExecutionOptions
     public INativeExpressions? Expressions { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
+    internal Func<string, Contract.ActorRef, IReadOnlyDictionary<string, string>, CancellationToken,
+        ValueTask<IReadOnlySet<string>>>? ReadAcknowledgedRegisteredWaits { get; init; }
     internal Func<string, string?>? LegacyTestWaitLabel { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
     /// <summary>The host's runner for the composites it installs (<see cref="HostedComposite"/>, spec 1265); null where it runs none.</summary>
@@ -327,7 +329,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private int _executed;
     private long? _burstStart;
 
-    internal static bool HandlesMetadata(string kind) => kind is InvocationInput.Kind or ReceiptQuery.Kind or RegisteredWaitAcknowledgment.Kind;
+    internal static bool HandlesMetadata(string kind) => kind is InvocationInput.Kind or ReceiptQuery.Kind;
 
     private bool Has(NativeFlaw flaw) => (options.Flaws & flaw) != 0;
     internal bool Flawed(NativeFlaw flaw) => Has(flaw);
@@ -1037,7 +1039,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, new ActivityFault("hosted.work-unavailable", "This run cannot start detached activity work."));
             return;
         }
-        if (ExceedsTrackedWaitLimit(t.Triggers))
+        if (ExceedsTrackedWaitLimit(t.Triggers) && await ExceedsTrackedWaitLimitAfterAcknowledgmentsAsync(t.Triggers))
         {
             Fail(frame, new ActivityFault("hosted.wait-capacity", "The activity's event-key namespace has reached its limit of outstanding waits."));
             return;

@@ -364,11 +364,11 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeKeyHash", "WorkflowExecutionIdHash");
 
-                    b.HasIndex("ScopeKeyHash", "WorkflowExecutionIdHash", "FirstCommitSequence", "LastCommitSequence")
-                        .HasDatabaseName("IX_elsa_runtime_activity_execution_state_commit_range");
-
                     b.HasIndex("ScopeKeyHash", "WorkflowExecutionIdHash", "ParentActivityExecutionIdHash")
                         .HasDatabaseName("IX_elsa_runtime_activity_execution_state_ScopeKeyHash_Workflo~1");
+
+                    b.HasIndex("ScopeKeyHash", "WorkflowExecutionIdHash", "FirstCommitSequence", "LastCommitSequence")
+                        .HasDatabaseName("IX_elsa_runtime_activity_execution_state_commit_range");
 
                     b.ToTable("elsa_runtime_activity_execution_state", (string)null);
                 });
@@ -1367,6 +1367,31 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasDatabaseName("IX_elsa_runtime_recurring_schedule_projection_state_ScopeKeyH~1");
 
                     b.ToTable("elsa_runtime_recurring_schedule_projection_state", (string)null);
+                });
+
+            modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RegisteredWaitAcknowledgmentEntity", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("RunReference")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Tenant")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Tenant", "Id");
+
+                    b.HasIndex("Tenant", "RunReference");
+
+                    b.ToTable("elsa_runtime_registered_wait_ack", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimeAuthoredEventCohortEntity", b =>
@@ -3536,6 +3561,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("SchemaVersion");
 
+                    b.HasIndex("ScopeKeyHash", "WorkflowExecutionIdHash")
+                        .HasDatabaseName("IX_elsa_runtime_workflow_alteration_job_workflow");
+
                     b.HasIndex("ScopeKeyHash", "CheckpointCommitIdHash", "CheckpointCommitId");
 
                     b.HasIndex("ScopeKeyHash", "JobIdHash", "JobId")
@@ -3545,9 +3573,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeKeyHash", "PlanIdHash", "Status", "ClaimableAtUtcTicks", "JobIdOrderKey")
                         .HasDatabaseName("IX_elsa_runtime_workflow_alteration_job_ScopeKeyHash_PlanIdHa~1");
-
-                    b.HasIndex("ScopeKeyHash", "WorkflowExecutionIdHash")
-                        .HasDatabaseName("IX_elsa_runtime_workflow_alteration_job_workflow");
 
                     b.ToTable("elsa_runtime_workflow_alteration_job", (string)null);
                 });

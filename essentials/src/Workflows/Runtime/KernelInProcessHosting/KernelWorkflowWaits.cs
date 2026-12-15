@@ -1,13 +1,12 @@
 using System.Text.Json;
 using Elsa.Activities;
 using Kernel.Foundation.Contracts;
-using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-internal sealed class KernelWorkflowWaits(KernelShellRuntime runtime, BoundScope tenant, TimeProvider time) : IWorkflowWaits
+internal sealed class KernelWorkflowWaits(KernelShellRuntime runtime, BoundScope tenant) : IWorkflowWaits
 {
     public async ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default)
     {
@@ -24,7 +23,11 @@ internal sealed class KernelWorkflowWaits(KernelShellRuntime runtime, BoundScope
             return new(WaitState.Gone);
 
         if (native.RegisteredWaitReceipts?.GetValueOrDefault(waitId) is { } resumed)
-            return new(WaitState.Resumed, resumed.EventId);
+        {
+            var acknowledged = await runtime.ReadAcknowledgedRegisteredWaitsAsync(tenant.Tenant, actor,
+                new Dictionary<string, string>(StringComparer.Ordinal) { [waitId] = resumed.EventId }, cancellationToken);
+            return acknowledged.Contains(waitId) ? new(WaitState.Gone) : new(WaitState.Resumed, resumed.EventId);
+        }
         return checkpoint.Status == ActorStatus.Running && native.Waits.GetValueOrDefault(waitId) is { Kind: "event" }
             ? new(WaitState.Live)
             : new(WaitState.Gone);
@@ -36,11 +39,6 @@ internal sealed class KernelWorkflowWaits(KernelShellRuntime runtime, BoundScope
         if (await FindAsync(runId, waitId, cancellationToken) is not { State: WaitState.Resumed, EventId: { } saved } ||
             !StringComparer.Ordinal.Equals(saved, eventId)) return;
 
-        var ingress = await runtime.IngressAsync(cancellationToken);
-        var reply = await ingress.RequestAsync(tenant, new Target.Ref(new(runId)), Guid.NewGuid().ToString("N"),
-            RegisteredWaitAcknowledgment.Kind, JsonSerializer.Serialize(new RegisteredWaitAcknowledgment(waitId, eventId)),
-            null, new(null, time.GetUtcNow().AddSeconds(5).ToUnixTimeMilliseconds()), cancellationToken);
-        if (reply.Error is not null)
-            throw new InvalidOperationException($"The runtime did not acknowledge the committed wait ({reply.Error}).");
+        await runtime.AcknowledgeRegisteredWaitAsync(runId, waitId, eventId, cancellationToken);
     }
 }

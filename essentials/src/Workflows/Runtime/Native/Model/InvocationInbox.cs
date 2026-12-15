@@ -54,11 +54,6 @@ internal sealed partial class Burst
             if (message.Kind == CompositeSignal.Kind) { turn.Hold(message); continue; }
             prefix &= HandlesMetadata(message.Kind);
             if (!prefix) { turn.Hold(message); continue; }
-            if (message.Kind == RegisteredWaitAcknowledgment.Kind)
-            {
-                AcknowledgeRegisteredWait(message);
-                continue;
-            }
             Admission result;
             try { result = Reduce(message); }
             catch (Exception error) when (error is JsonException or EncoderFallbackException)
@@ -82,11 +77,6 @@ internal sealed partial class Burst
             { Contract.ActorStatus.Finished => "completed", Contract.ActorStatus.Cancelled => "cancelled", _ => "faulted" }, AdmissionHas(AdmissionFlaw.KeepPayload), AdmissionHas(AdmissionFlaw.RestampCompleted));
         foreach (var message in turn.Items.Where(message => HandlesMetadata(message.Kind)))
         {
-            if (message.Kind == RegisteredWaitAcknowledgment.Kind)
-            {
-                AcknowledgeRegisteredWait(message);
-                continue;
-            }
             Admission result;
             try { result = Reduce(message); }
             catch (Exception error) when (error is JsonException or EncoderFallbackException)
