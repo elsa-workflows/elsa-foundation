@@ -29,11 +29,8 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 /// resume, cancellation, audit and recovery apply unchanged (FR-004).
 /// </para>
 /// <para>
-/// The activity implements no child-fault handler, as <c>ForEach</c> and <c>If</c> do not: the workflow's incident
-/// strategy decides every fault of the <c>Dispatch</c> node or a slot (FR-008). Under ContinueWithIncidents the incident
-/// stays open and the faulted pass keeps its place in the window. The activity keeps waiting for that child without
-/// consuming its fault, as <c>Sequence</c> does, so an operator's <c>RescheduleActivity</c> of the faulted child reaches
-/// it and the successor's completion ends the pass (<see cref="IRuntimeAcceptsRescheduledFaultedChild"/>).
+/// The workflow's incident strategy handles a fault of the Dispatch node or a slot by default. In the kernel, the author
+/// can enable <see cref="RetryFailedItems"/> to hold individual faults for operator retry while other passes continue.
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Items), SecretBindingRefusalReason.PersistedByActivity)]
@@ -55,6 +52,10 @@ public sealed partial class BulkDispatchWorkflows : Contracts.CompositeActivity,
     /// <summary>The items; one child workflow is dispatched per item. Evaluated once, then re-read per pass.</summary>
     [ActivityInput(Key = nameof(Items))]
     public object? Items { get; set; }
+
+    [ActivityInput(Key = nameof(RetryFailedItems), DisplayName = "Retry failed items", DefaultValue = "false",
+        Description = "Keep faulted item steps pending for an operator to retry while other items continue.")]
+    public bool RetryFailedItems { get; set; }
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("BulkDispatchWorkflows must be invoked through its structural callbacks.");

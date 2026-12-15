@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
@@ -9,6 +11,7 @@ using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Capabilities;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Foundation.Contracts;
+using Kernel.Native;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -23,8 +26,13 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
     private readonly TimeProvider _clock = clock;
 
-    internal sealed record Selection(string? Token);
-    internal sealed record RecoveryView(string Status, DateTimeOffset? ParkedAt = null, string? Token = null);
+    internal sealed record Selection(string? Token, string? OperationId = null, string? Reason = null);
+    internal sealed record ActivityRetry(string ActivityId, string ActivityExecutionId, string IncidentId, string Token);
+    internal sealed record RecoveryView(string Status, DateTimeOffset? ParkedAt = null, string? Token = null)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<ActivityRetry>? ActivityRetries { get; init; }
+    }
 
     internal static void Map(IEndpointRouteBuilder routes)
     {
@@ -61,7 +69,11 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     {
         var view = await ReadAuthorizedAsync(workflowExecutionId, context, token);
         if (view is null) return Results.NotFound();
-        if (view.Park is not { } park) return Results.Ok(new RecoveryView("NotParked"));
+        if (view.Park is not { } park)
+        {
+            var retries = await ReadActivityRetriesAsync(view.Header, token);
+            return Results.Ok(new RecoveryView("NotParked") { ActivityRetries = retries.Count > 0 ? retries : null });
+        }
         var at = DateTimeOffset.FromUnixTimeMilliseconds(park.At);
         return Results.Ok(view.Header.Status == ActorStatus.Faulted && park.OpenResolution is null && view.Selection is { } selection
             ? new RecoveryView("Available", at, selection)
@@ -72,6 +84,8 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     {
         var view = await ReadAuthorizedAsync(workflowExecutionId, context, token);
         if (view is null) return Results.NotFound();
+        if (view.Header.Status == ActorStatus.Running && view.Park is null)
+            return await RetryActivityAsync(view.Header, selection, context, token);
         if (view is not { Header.Status: ActorStatus.Faulted, Park: { OpenResolution: null }, Selection: not null } ||
             selection.Token is not { Length: > 0 and <= 1024 } selected) return Results.Conflict();
 
@@ -93,6 +107,56 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
         }
         return Results.Conflict();
     }
+
+    private async Task<IResult> RetryActivityAsync(ActorHeader header, Selection selection, HttpContext context, CancellationToken token)
+    {
+        if (selection.Token is not { Length: 64 } mark || selection.OperationId is not { Length: > 0 and <= 128 } operation ||
+            selection.Reason is not { Length: > 0 and <= 1024 } reason) return Results.Conflict();
+        var retries = await ReadActivityRetriesAsync(header, token);
+        if (retries.SingleOrDefault(item => StringComparer.Ordinal.Equals(item.Token, mark)) is not { } selected)
+            return Results.Conflict();
+
+        var binding = foundation.Tenant;
+        var actor = header.Ref;
+        var ingress = await operators.Open((scope, target, kind) =>
+            scope.Tenant == binding.Tenant && target == actor && kind == NativeRetry.Kind, token);
+        var request = new NativeRetry(operation, selected.ActivityExecutionId, selected.IncidentId, reason) { RequireSelective = true };
+        var reply = await ingress.RequestAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), NativeRetry.Kind,
+            JsonSerializer.Serialize(request), null, new(null, await operators.ReadClock(token) + (long)Budget.TotalMilliseconds), token);
+        if (reply.RefusalReason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
+        {
+            if (reply.RetryAfter is { } retry)
+                context.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            return Results.StatusCode(reply.RefusalReason == RefusalReason.RateLimited
+                ? StatusCodes.Status429TooManyRequests
+                : StatusCodes.Status503ServiceUnavailable);
+        }
+        if (reply.Error is "timeout" or "lost") return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        var outcome = reply.Item as NativeRetryResult ??
+            (reply.Item is JsonElement { ValueKind: JsonValueKind.Object } result
+                ? result.Deserialize<NativeRetryResult>(new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                : null);
+        return outcome is { Result: "Accepted" or "Duplicate" } && outcome.Id == operation
+            ? Results.Accepted()
+            : Results.Conflict();
+    }
+
+    private async Task<IReadOnlyList<ActivityRetry>> ReadActivityRetriesAsync(ActorHeader header, CancellationToken token)
+    {
+        if (header.Status != ActorStatus.Running ||
+            await foundation.ReadCommittedStateAsync(header.Ref, token) is not { Status: ActorStatus.Running, State: { } state } checkpoint ||
+            Kernel.WorkflowActor.WorkflowActor.DescribeRun(header)?.Model != NativeExecutionModel.ModelKey ||
+            JsonSerializer.Deserialize<NativeState>(state) is not { } native)
+            return [];
+
+        return [.. native.Frames.Values.Where(frame => frame.SelectiveRetry && frame.Intervention is not null)
+            .OrderBy(frame => frame.Id.Length).ThenBy(frame => frame.Id, StringComparer.Ordinal)
+            .Select(frame => new ActivityRetry(frame.Node, frame.Id, frame.Intervention!.Id,
+                ActivityRetryToken(header.Ref, frame.Id, frame.Intervention.Id)))];
+    }
+
+    private static string ActivityRetryToken(ActorRef actor, string frameId, string incidentId) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { actor.Id, frameId, incidentId })));
 
     private async Task<ActorView?> ReadAuthorizedAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
     {

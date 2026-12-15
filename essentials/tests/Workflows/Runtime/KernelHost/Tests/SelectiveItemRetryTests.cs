@@ -1,0 +1,86 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using Activities = Elsa.Activities;
+using Contract = Kernel.Foundation.Contracts;
+using Native = Kernel.Native;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+public sealed class SelectiveItemRetryTests
+{
+    [Fact]
+    public async Task Rescheduling_one_faulted_item_preserves_siblings_and_the_batches_remaining_obligation()
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(
+            collection => Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection));
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var items = Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
+            slots: [Slot("Items", Leaf("a"), Leaf("b"), Leaf("c"))]);
+        var executable = Executable(Sequence("root", items, SetOutput("after", "completed", Literal("value", true, "Boolean"))));
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var calls = new List<string>();
+        var repaired = new HashSet<string>(StringComparer.Ordinal) { "c" };
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (call, _) =>
+            {
+                calls.Add(call.Node);
+                return ValueTask.FromResult(repaired.Contains(call.Node)
+                    ? new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done")
+                    : new Native.Transition(Native.TransitionKind.Fault, Fault: new("item.failed", "Repair this item.")));
+            }
+        });
+
+        var waiting = await NativeTurn.StartAsync(Open(), workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Equal(["a", "b", "c"], calls);
+        var pending = waiting.Native.Frames.Values.Where(frame => frame.Intervention is not null).ToDictionary(frame => frame.Node);
+        Assert.Equal(["a", "b"], pending.Keys.Order(StringComparer.Ordinal));
+
+        repaired.Add("a");
+        var first = await waiting.DeliverAsync(Open(), Retry(pending["a"], "repair-a"));
+        var afterFirst = await first.ResumeAsync(Open());
+        Assert.Equal(Contract.ActorStatus.Running, afterFirst.Status);
+        Assert.Equal("b", Assert.Single(afterFirst.Native.Frames.Values, frame => frame.Intervention is not null).Node);
+        Assert.Equal(["a", "b", "c", "a"], calls);
+
+        repaired.Add("b");
+        var last = await afterFirst.DeliverAsync(Open(), Retry(pending["a"], "already-repaired"), Retry(pending["b"], "repair-b"));
+        var completed = await last.ResumeAsync(Open());
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.True(completed.Output?["completed"]?.GetValue<bool>());
+        Assert.Equal(["a", "b", "c", "a", "b"], calls);
+        Assert.Equal(2, completed.Native.Retries?.Count);
+    }
+
+    private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Leaf(string node) =>
+        Node(node, "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
+
+    private static Contract.Message Retry(Native.Frame source, string operation) =>
+        new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
+            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = true }));
+
+    [Activities.Activity("Tests.RetryableItems"), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
+    [Activities.ActivityChildSlot("Items", "items", "Items", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class RetryableItems : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context)
+        {
+            var children = context.Children("Items");
+            context.SetState(children.Count);
+            foreach (var child in children) context.ScheduleForRetry(child);
+        }
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child)
+        {
+            var remaining = context.GetState<int>() - 1;
+            if (remaining == 0) context.Complete();
+            else context.SetState(remaining);
+        }
+
+        public override JsonElement? PrepareRetry(JsonElement? state, Activities.ChildActivation child) => state;
+    }
+}

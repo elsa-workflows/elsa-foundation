@@ -71,6 +71,10 @@ public abstract class CompositeContext
     public abstract T? GetState<T>();
     public abstract void SetState<T>(T state);
     public abstract void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null);
+
+    /// <summary>Schedules a child whose own recoverable fault leaves this occurrence pending for operator retry.</summary>
+    public virtual void ScheduleForRetry(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>
+        throw new NotSupportedException("This host does not support selectively retryable children.");
     public abstract void Cancel(string activation);
     public abstract void Complete(string outcome = "Done", JsonElement? result = null);
 

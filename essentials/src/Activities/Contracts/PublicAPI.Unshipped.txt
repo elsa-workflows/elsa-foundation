@@ -812,6 +812,7 @@ abstract Elsa.Activities.CompositeContext.Input(string! key) -> System.Text.Json
 abstract Elsa.Activities.CompositeContext.Record(System.Text.Json.JsonElement entry) -> void
 abstract Elsa.Activities.CompositeContext.Running.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ChildActivation!>!
 abstract Elsa.Activities.CompositeContext.Schedule(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
+virtual Elsa.Activities.CompositeContext.ScheduleForRetry(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
 abstract Elsa.Activities.CompositeContext.SetState<T>(T state) -> void
 abstract Elsa.Activities.CompositeContext.StartAt.get -> string?
 abstract Elsa.Activities.CompositeContext.Structure<T>() -> T?

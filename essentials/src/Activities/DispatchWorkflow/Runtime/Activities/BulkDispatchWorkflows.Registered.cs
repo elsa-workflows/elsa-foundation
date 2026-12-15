@@ -31,10 +31,11 @@ public sealed partial class BulkDispatchWorkflows
         var layout = context.Structure<BulkDispatchWorkflowsExecutableStructure>()!;
         var input = context.Input(nameof(Items))!.Value;
         var opened = Math.Min(items.Count, BulkDispatchWorkflowsConstants.Window);
-        var state = new RegisteredRun(layout, input, new(items.Count, opened, [], []));
+        var retry = context.Input(nameof(RetryFailedItems)) is { ValueKind: JsonValueKind.True };
+        var state = new RegisteredRun(layout, input, new(items.Count, opened, [], []), retry);
         context.SetState(state);
         for (var index = 0; index < opened; index++)
-            Schedule(context, layout.Dispatch!, input, index);
+            Schedule(context, state, layout.Dispatch!, index);
     }
 
     public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
@@ -48,7 +49,7 @@ public sealed partial class BulkDispatchWorkflows
         {
             if (passes.IsRouted(index)) return;
             var outcomes = child.Outcomes ?? [child.Outcome];
-            var destination = SelectDestination(outcomes) switch
+            var destination = (child.Faulted ? Slot.None : SelectDestination(outcomes)) switch
             {
                 Slot.Completed => run.Layout.ChildCompleted,
                 Slot.Faulted => run.Layout.ChildFaulted,
@@ -57,7 +58,7 @@ public sealed partial class BulkDispatchWorkflows
             if (destination is not null)
             {
                 context.SetState(run with { Passes = passes.Route(index) });
-                Schedule(context, destination, run.Items, index);
+                Schedule(context, run, destination, index);
                 return;
             }
         }
@@ -73,7 +74,7 @@ public sealed partial class BulkDispatchWorkflows
 
         if (passes.Next < passes.Count)
         {
-            Schedule(context, run.Layout.Dispatch!, run.Items, passes.Next);
+            Schedule(context, run, run.Layout.Dispatch!, passes.Next);
             passes = passes with { Next = passes.Next + 1 };
         }
         context.SetState(run with { Passes = passes });
@@ -98,12 +99,18 @@ public sealed partial class BulkDispatchWorkflows
     private static bool TryReadPass(RegisteredRun run, string? tag, out int index) =>
         int.TryParse(tag, NumberStyles.None, CultureInfo.InvariantCulture, out index) && index < run.Passes.Next;
 
-    private static void Schedule(Contracts.CompositeContext context, string child, JsonElement items, int index) =>
-        context.Schedule(child, index.ToString(CultureInfo.InvariantCulture), new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+    private static void Schedule(Contracts.CompositeContext context, RegisteredRun run, string child, int index)
+    {
+        var tag = index.ToString(CultureInfo.InvariantCulture);
+        var variables = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
         {
-            [BulkDispatchWorkflowsConstants.CurrentItemVariableName] = items[index],
+            [BulkDispatchWorkflowsConstants.CurrentItemVariableName] = run.Items[index],
             [BulkDispatchWorkflowsConstants.CurrentIndexVariableName] = JsonSerializer.SerializeToElement(index)
-        });
+        };
+        if (run.RetryFailedItems) context.ScheduleForRetry(child, tag, variables);
+        else context.Schedule(child, tag, variables);
+    }
 
-    private sealed record RegisteredRun(BulkDispatchWorkflowsExecutableStructure Layout, JsonElement Items, BulkDispatchWorkflowsState Passes);
+    private sealed record RegisteredRun(BulkDispatchWorkflowsExecutableStructure Layout, JsonElement Items,
+        BulkDispatchWorkflowsState Passes, bool RetryFailedItems = false);
 }

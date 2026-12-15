@@ -246,6 +246,9 @@ public sealed partial class Frame
 /// <summary>Scheduled work: execute a node as a new frame, or resume a frame's wait.</summary>
 public sealed partial class Work
 {
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool SelectiveRetry { get; set; }
+
     public bool Resume { get; set; }
     public string Frame { get; set; } = "";
     public string? Node { get; set; }
@@ -544,7 +547,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
         var node = _wf.Nodes[work.Node!];     // a saved work item's node exists (SavedStateMismatch); a new one's always does
         var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope,
-            ActivityType = TypeKey(node) };
+            ActivityType = TypeKey(node), SelectiveRetry = work.SelectiveRetry };
         // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
         // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
         if (work.RetrySource is not null)
@@ -1333,10 +1336,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         });
     }
 
-    internal string Schedule(Frame parent, Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, string? lexicalScope = null)
+    internal string Schedule(Frame parent, Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, string? lexicalScope = null,
+        bool retryable = false)
     {
         if (lexicalScope is not null) _ = LexicalScopes.Accessible(_s, parent.Id, lexicalScope);
-        var work = new Work { Frame = NewId("f"), Node = child.Id, Parent = parent.Id, Tag = tag, LexicalScope = lexicalScope };
+        if (retryable) EnableSelectiveRetry();
+        var work = new Work { Frame = NewId("f"), Node = child.Id, Parent = parent.Id, Tag = tag, LexicalScope = lexicalScope,
+            SelectiveRetry = retryable || parent.SelectiveRetry };
         if (scope is not null)
         {
             if (Has(NativeFlaw.ScopeInMemory)) work.LiveScope = new(scope);     // MUTATION: the iteration scope is not in the row
@@ -1553,10 +1559,13 @@ public sealed partial class CompositeContext
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>
     internal bool Live => _burst.Live(_frame);
 
-    public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null)
+    public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) =>
+        ScheduleChild(child, tag, scope, retryable: false);
+
+    internal string ScheduleChild(Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, bool retryable)
     {
         var owned = Node.CompositeVariables is { Count: > 0 } ? OwnedLexicalScopes().Single() : null;
-        return _burst.Schedule(_frame, child, tag, scope, owned);
+        return _burst.Schedule(_frame, child, tag, scope, owned, retryable);
     }
     public void Complete(string outcome = "Done", JsonNode? result = null) => _burst.Complete(_frame, outcome, result);
 
