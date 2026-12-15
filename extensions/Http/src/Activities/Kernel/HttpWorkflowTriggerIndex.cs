@@ -3,6 +3,7 @@ extern alias ActivityContracts;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Serialization;
 using Elsa.Http.Core;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
@@ -102,7 +103,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
         catch (HttpRouteTemplateException refused) { throw new InvalidRoute(trigger, "http.route.invalid", refused.Message); }
 
         var methods = Read<string[]>(trigger, nameof(HttpEndpoint.SupportedMethods));
-        var method = methods is { Length: 1 } && !string.IsNullOrWhiteSpace(methods[0]) ? methods[0].ToUpperInvariant() : "GET";
+        var method = methods is { Length: 1 } && !string.IsNullOrWhiteSpace(methods[0]) ? methods[0].Trim().ToUpperInvariant() : "GET";
         if (methods is { Length: not 1 })
             throw new InvalidRoute(trigger, "http.route.invalid-method", "Select one literal HTTP method.");
 
@@ -137,8 +138,7 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
         if (!trigger.LiteralInputs.TryGetValue(input, out var value))
             return Read<ResponseMode?>(trigger, input) ?? ResponseMode.Sync;
         if (value.ValueKind == JsonValueKind.Null) return ResponseMode.Sync;
-        if (value.ValueKind == JsonValueKind.String &&
-            Enum.TryParse<ResponseMode>(value.GetString(), ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+        if (value.ValueKind == JsonValueKind.String && HttpRouteResponseModeConverter.ReadName(value.GetString()) is { } parsed)
             return parsed;
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && Enum.IsDefined((ResponseMode)number))
             return (ResponseMode)number;

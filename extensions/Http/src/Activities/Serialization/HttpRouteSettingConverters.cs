@@ -20,12 +20,18 @@ internal sealed class HttpRouteResponseModeConverter : JsonConverter<ResponseMod
     public override ResponseMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null) return ResponseMode.Sync;
-        if (reader.TokenType == JsonTokenType.String &&
-            Enum.TryParse<ResponseMode>(reader.GetString(), ignoreCase: true, out var named) && Enum.IsDefined(named))
+        if (reader.TokenType == JsonTokenType.String && ReadName(reader.GetString()) is { } named)
             return named;
         if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var number) && Enum.IsDefined((ResponseMode)number))
             return (ResponseMode)number;
         throw new JsonException("Select a literal Sync or Async response mode.");
+    }
+
+    internal static ResponseMode? ReadName(string? name)
+    {
+        if (string.Equals(name?.Trim(), nameof(ResponseMode.Sync), StringComparison.OrdinalIgnoreCase)) return ResponseMode.Sync;
+        if (string.Equals(name?.Trim(), nameof(ResponseMode.Async), StringComparison.OrdinalIgnoreCase)) return ResponseMode.Async;
+        return null;
     }
 
     public override void Write(Utf8JsonWriter writer, ResponseMode value, JsonSerializerOptions options) =>

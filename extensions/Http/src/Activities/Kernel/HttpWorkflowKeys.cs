@@ -22,7 +22,7 @@ internal static class HttpWorkflowKeys
 
     private static string Make(string method, char separator, string path)
     {
-        var prefix = $"{Namespace}:{method.ToUpperInvariant()}{separator}";
+        var prefix = $"{Namespace}:{method.Trim().ToUpperInvariant()}{separator}";
         var key = prefix + path;
         return Encoding.UTF8.GetByteCount(key) <= MaxReadableKeyBytes
             ? key

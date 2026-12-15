@@ -4,24 +4,28 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
-using Elsa.Activities.Http.Services;
-using Microsoft.Extensions.DependencyInjection;
-using Elsa.Activities.Http.Options;
+using Elsa.Api.AspNetCore;
 using Elsa.Http.Core;
-using Elsa.Http.Core.Contracts;
-using Elsa.Http.Core.Models;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Http.Kernel;
 
 /// <summary>Matches authored module routes and sends their bounded payload through the generic request port.</summary>
 internal sealed class HttpWorkflowRequestHandler(
-    HttpWorkflowTriggerIndex index, HttpWorkflowDelivery delivery, IOptions<HttpEndpointOptions> settings, TimeProvider? time = null)
+    HttpWorkflowTriggerIndex index, HttpWorkflowDelivery delivery, WorkflowHttpEndpointSettings settings, TimeProvider? time = null)
 {
     private const int MaxPayloadBytes = 15 * 1024 * 1024;
+
+    internal static string BasePath(WorkflowHttpEndpointSettings settings)
+    {
+        var path = "/" + settings.BasePath.Trim().Trim('/');
+        if (path == "/" || path.IndexOfAny(['?', '#', '%', '{', '}']) >= 0)
+            throw new InvalidOperationException("Workflow HTTP endpoints require a dedicated decoded base path below the root.");
+        if (settings.MaxRequestBodyBytes <= 0 || settings.MaxRequestBodyBytes == long.MaxValue)
+            throw new InvalidOperationException("Workflow HTTP endpoints require a positive request body limit below Int64.MaxValue.");
+        return path;
+    }
 
     internal async Task HandleAsync(HttpContext context, string basePath)
     {
@@ -37,8 +41,8 @@ internal sealed class HttpWorkflowRequestHandler(
         }
 
         var route = match.Route;
-        var timeout = route.Options.RequestTimeout is { } authored && authored < settings.Value.SyncRequestTimeout
-            ? authored : settings.Value.SyncRequestTimeout;
+        var timeout = route.Options.RequestTimeout is { } authored && authored < settings.SyncRequestTimeout
+            ? authored : settings.SyncRequestTimeout;
         var deadline = (time ?? TimeProvider.System).GetUtcNow() + timeout;
         var started = Stopwatch.GetTimestamp();
         using var drop = CancellationTokenSource.CreateLinkedTokenSource(clientAborted);
@@ -49,7 +53,7 @@ internal sealed class HttpWorkflowRequestHandler(
             var decoded = (request.PathBase + request.Path).Value ?? "";
             var path = decoded.StartsWith(basePath, StringComparison.OrdinalIgnoreCase) ? decoded : sent;
             var result = await HttpWorkflowRequestReader.ReadAsync(request, match, path[basePath.Length..].Trim('/'),
-                settings.Value.MaxRequestBodyBytes, drop.Token);
+                settings.MaxRequestBodyBytes, drop.Token);
             if (result.Refusal is { } refusal)
             {
                 if (refusal.Upload)
@@ -109,7 +113,7 @@ internal sealed class HttpWorkflowRequestHandler(
         return response.WriteAsync(message, token);
     }
 
-    private static async Task FinishTimeoutAsync(HttpContext context, CancellationToken clientAborted, Exception cause)
+    private async Task FinishTimeoutAsync(HttpContext context, CancellationToken clientAborted, Exception cause)
     {
         if (clientAborted.IsCancellationRequested) return;
         context.RequestAborted = clientAborted;
@@ -119,13 +123,8 @@ internal sealed class HttpWorkflowRequestHandler(
             return;
         }
         context.Response.Clear();
-        if (context.RequestServices.GetService<IHttpEndpointFaultHandler>() is not { } handler)
-        {
-            context.Response.StatusCode = 408;
-            return;
-        }
         var fault = new TimeoutException("The HTTP endpoint request timeout elapsed before the response completed.", cause);
-        try { await handler.HandleAsync(new HttpEndpointFaultContext(context, [fault], clientAborted)); }
+        try { await settings.HandleTimeoutAsync(context, fault, clientAborted); }
         catch (OperationCanceledException) when (clientAborted.IsCancellationRequested) { }
     }
 

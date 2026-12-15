@@ -6,6 +6,7 @@ using Elsa.Activities.Http.Kernel;
 using Microsoft.AspNetCore.Http;
 using CShells.AspNetCore.Features;
 using CShells.Features;
+using CShells.Lifecycle;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Http.Activities;
@@ -82,6 +83,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.TryAddSingleton<IRuntimePreparedRequestTransport, HttpPreparedRequestTransport>();
         services.TryAddSingleton<HttpWorkflowDelivery>();
         services.TryAddSingleton<HttpWorkflowRequestHandler>();
+        services.AddShellInitializer<PrepareHttpWorkflowRoutes>(LifecyclePhase.Prepare, order: -99);
         services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)));
         services.AddKeyedTransient<IActivity>(typeof(SendHttpRequest), static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
 
@@ -169,12 +171,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         var services = endpoints.ServiceProvider;
         if (services.GetService<RuntimeTriggerCapabilities>() is not { ServedRequestStarts: true }) return;
 
-        var options = services.GetRequiredService<IOptions<HttpEndpointOptions>>().Value;
-        var basePath = "/" + options.BasePath.Trim().Trim('/');
-        if (basePath == "/" || basePath.IndexOfAny(['?', '#', '%', '{', '}']) >= 0)
-            throw new InvalidOperationException("Workflow HTTP endpoints require a dedicated decoded base path below the root.");
-        if (options.MaxRequestBodyBytes <= 0 || options.MaxRequestBodyBytes == long.MaxValue)
-            throw new InvalidOperationException("Workflow HTTP endpoints require a positive request body limit below Int64.MaxValue.");
+        var basePath = HttpWorkflowRequestHandler.BasePath(services.GetRequiredService<WorkflowHttpEndpointSettings>());
 
         var shellPath = services.GetRequiredService<ShellSettings>().GetConfigurationRoot()["WebRouting:Path"]?.Trim().Trim('/');
         var requestBasePath = string.IsNullOrEmpty(shellPath) ? basePath : "/" + shellPath + basePath;
