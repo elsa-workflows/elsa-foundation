@@ -90,7 +90,7 @@ public sealed record ActivityTransition(
     public ActivityTransition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
 }
 
-/// <summary>The key of the workflow-reference input selecting the child, its inputs, and optional correlation ID.</summary>
+/// <summary>The value of a declared workflow-reference input, the child inputs, and optional correlation ID.</summary>
 public sealed record RunRequest(string Workflow, JsonElement? Input = null, string? CorrelationId = null);
 
 /// <summary>The child run's recorded terminal result.</summary>

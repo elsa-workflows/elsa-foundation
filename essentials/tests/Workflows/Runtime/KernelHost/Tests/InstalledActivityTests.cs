@@ -155,7 +155,7 @@ public sealed class InstalledActivityTests
         var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
         var wait = Node("wait", "Tests.RunWait",
-            [Literal("Target", "child", "String"), Literal("Reference", declared ? "Target" : "Reference", "String")],
+            [Literal("Target", "child", "String"), Literal("Reference", declared ? "child" : "unowned-child", "String")],
             descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
@@ -257,7 +257,7 @@ public sealed class InstalledActivityTests
         public ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) => ValueTask.FromResult(
             new Declared.ActivityTransition(Declared.ActivityTransitionKind.Complete,
                 ValidResult ? JsonSerializer.SerializeToElement(new { runId = "placeholder", marker = 42 }) : JsonSerializer.SerializeToElement(0))
-                .With(Declared.Effect.StartRun(new(nameof(Target)), "runId")));
+                .With(Declared.Effect.StartRun(new(Target), "runId")));
     }
 
     [Fact]

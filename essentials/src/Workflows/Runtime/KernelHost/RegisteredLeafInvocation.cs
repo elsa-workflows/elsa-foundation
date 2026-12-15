@@ -449,18 +449,20 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
     private static bool TryReadRun(Contracts.RunRequest request, Native.NativeHostedCall call, out Native.ChildTrigger child)
     {
         child = null!;
-        if (!call.WorkflowReferenceInputs.Contains(request.Workflow, StringComparer.Ordinal) ||
-            call.Inputs[request.Workflow] is not JsonValue id || !id.TryGetValue<string>(out var definition) ||
-            string.IsNullOrWhiteSpace(definition) || request.Input?.ValueKind is not (null or JsonValueKind.Null or JsonValueKind.Object))
-            return false;
+        if (string.IsNullOrWhiteSpace(request.Workflow) ||
+            request.Input?.ValueKind is not (null or JsonValueKind.Null or JsonValueKind.Object)) return false;
+        var definition = request.Workflow.Trim();
+        var reference = call.WorkflowReferenceInputs.FirstOrDefault(key =>
+            call.Inputs[key] is JsonValue value && value.TryGetValue<string>(out var supplied) && supplied?.Trim() == definition);
+        if (reference is null) return false;
         var correlation = request.CorrelationId?.Trim();
         if (correlation is { Length: > 0 } &&
             (System.Text.Encoding.UTF8.GetByteCount(correlation) > Native.NativeLabels.MaxValueBytes ||
              System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(correlation)) != correlation))
             return false;
-        child = new(definition.Trim(), ToNode(request.Input), Native.Modes.Balanced)
+        child = new(definition, ToNode(request.Input), Native.Modes.Balanced)
         {
-            ReferenceInput = request.Workflow,
+            ReferenceInput = reference,
             CorrelationId = string.IsNullOrEmpty(correlation) ? null : correlation
         };
         return true;
