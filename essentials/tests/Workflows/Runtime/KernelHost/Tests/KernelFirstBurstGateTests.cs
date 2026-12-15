@@ -80,11 +80,11 @@ public sealed class KernelFirstBurstGateTests
     [Fact]
     public void A_delay_with_a_literal_duration_is_admitted()
     {
-        Assert.True(Admits(TestWf.Sequence("root", TestWf.WriteLine("before", "b"), Wf.Delay("wait", 100), TestWf.WriteLine("after", "a"))));
-        Assert.True(Admits(Wf.Delay("only", 1)));
+        Assert.True(Admits(TestWf.Sequence("root", TestWf.WriteLine("before", "b"), TestWf.Delay("wait", 100), TestWf.WriteLine("after", "a"))));
+        Assert.True(Admits(TestWf.Delay("only", 1)));
         // The gate does not count timers. A burst that arms two is refused by the owner and recorded by durable admission.
-        Assert.True(Admits(TestWf.Parallel("fork", null, Wf.Delay("left", 100), Wf.Delay("right", 100))));
-        Assert.False(Admits(TestWf.Sequence("root", Wf.Delay("wait", Binding.Expr("50 + 50")))));
+        Assert.True(Admits(TestWf.Parallel("fork", null, TestWf.Delay("left", 100), TestWf.Delay("right", 100))));
+        Assert.False(Admits(TestWf.Sequence("root", TestWf.Delay("wait", Binding.Expr("50 + 50")))));
     }
 
     [Fact]

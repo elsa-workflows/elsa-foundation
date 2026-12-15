@@ -288,6 +288,12 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool TracksResumption { get; init; }
 
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? PublicWaitId { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? OpeningWaitPrefix { get; init; }
+
     /// <summary>An Event wait's second subscription, the key of its correlation id (spec 1259); null without one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationKey { get; init; }
@@ -814,6 +820,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         _s.Waits.Remove(work.Wait!);
         KeepWaitReceipt(frame, work.Wait!, wait, work.EventDeliveryId);
+        if (wait.OpeningWaitPrefix is { } openingPrefix)
+            frame.OpeningWait = new(wait.PublicWaitId ?? work.Wait!, openingPrefix);
         Unregister(work.Wait!, wait, cancel: false);
         foreach (var (id, other) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())     // an activity resumes once
         {
@@ -1041,17 +1049,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, new ActivityFault("hosted.wait-capacity", "The activity's event-key namespace has reached its limit of outstanding waits."));
             return;
         }
-        string? dispatched = null;
         foreach (var effect in t.Effects ?? [])
         {
             if (Do(frame, effect, children) is not { } childId) continue;
-            dispatched = childId;
             if (effect is DispatchEffect { RunIdResultMember: { } member })
                 ((JsonObject)t.Result!)[member] = childId;
         }
-        // A Dispatch Workflow that does not wait learns its child's id here, where the effect starts the child.
-        if (dispatched is not null && t.Result is JsonObject started && _wf.Nodes[frame.Node].Type == typeof(DispatchWorkflow))
-            started[nameof(DispatchResult.ChildWorkflowExecutionId)] = dispatched;
         switch (t.Kind)
         {
             case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
@@ -1060,6 +1063,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 frame.State = t.State;
                 _s.Frames[frame.Id] = frame;
                 foreach (var trigger in t.Triggers ?? []) Register(frame, trigger, children);
+                frame.OpeningWait = null;
                 break;
         }
     }
@@ -1112,17 +1116,26 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         switch (trigger)
         {
             case KeyTrigger registeredKey:
+                string? publicWaitId = null;
+                if (registeredKey.TracksResumption && frame.OpeningWait is { } opening && Prefix(registeredKey.Key) == opening.Prefix)
+                {
+                    publicWaitId = opening.Id;
+                    frame.OpeningWait = null;
+                }
                 if (registeredKey.MatchStamp is { } stamp)
                     id += "/match/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(stamp)));
                 _s.Waits[id] = new WaitEntry(frame.Id, "event", registeredKey.Key)
                 {
                     AllowsTestDelivery = registeredKey.AllowsTestDelivery,
                     TracksResumption = registeredKey.TracksResumption,
+                    PublicWaitId = publicWaitId,
+                    CorrelationKey = registeredKey.CompatibilityKey,
                     Expires = registeredKey.MatchDeadline is { } deadline
                         ? deadline.ToUnixTimeMilliseconds() + (deadline.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? 0 : 1)
                         : null
                 };
                 turn.Subscribe(registeredKey.Key, id);
+                if (registeredKey.CompatibilityKey is { } alias) turn.Subscribe(alias, id);
                 break;
             case RegisteredWorkTrigger work:
                 RegisterWork(frame, id, work);
@@ -1300,7 +1313,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 
     internal const string CaptureConversionFaultCode = "capture.conversion.failed";
-    private const string OutputMember = nameof(DispatchResult.Output);
 
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
@@ -1323,8 +1335,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // activity whole: no capture of it is written and nothing follows it. An activity that produced nothing (a
         // request that timed out) captures nothing to convert: null stays null.
         var node = _wf.Nodes[frame.Node];
-        var preserveAbsent = node.Hosted?.PreserveAbsentCaptures ??
-            (node.Type == typeof(DispatchWorkflow) ? [OutputMember] : []);
+        var preserveAbsent = node.Hosted?.PreserveAbsentCaptures ?? node.PrototypeAbsentCaptures;
         bool MissingCapture(string path) => result is JsonObject written && preserveAbsent.Any(member =>
             !written.ContainsKey(member) && (path == member || path.StartsWith(member + ".", StringComparison.Ordinal)));
 

@@ -3,7 +3,6 @@ namespace Kernel.Native;
 internal sealed partial class Burst
 {
     // User Tasks remain on their existing transport until their own ADR 0101 slice.
-    // The prototype Event messages remain readable by the legacy test/model adapter.
     private void RegisterLegacyTrigger(Frame frame, string id, Trigger trigger)
     {
         switch (trigger)
@@ -11,15 +10,6 @@ internal sealed partial class Burst
             case UserTaskWaitTrigger task:
                 RegisterUserTask(frame, id, task.Request);
                 break;
-            case EventTrigger e:
-            {
-                // A correlated wait also hears an uncorrelated publish, on the name's own key (spec 1259).
-                var correlationKey = e.CorrelationId is { } correlation ? EventCorrelation.Key(e.Name, correlation) : null;
-                _s.Waits[id] = new WaitEntry(frame.Id, "event", EventCorrelation.Key(e.Name)) { CorrelationKey = correlationKey, Expires = e.ExpiresAt };
-                turn.Subscribe(EventCorrelation.Key(e.Name), id);
-                if (correlationKey is not null) turn.Subscribe(correlationKey, id);
-                break;
-            }
             default:
                 throw new InvalidOperationException($"Unsupported wait trigger '{trigger.GetType().Name}'.");
         }
@@ -29,16 +19,6 @@ internal sealed partial class Burst
     {
         switch (effect)
         {
-            case PublishEffect { Local: true } p:
-                // Only this instance hears it, after this turn commits (spec 1259): no kernel publish, so no start.
-                turn.SendToSelf(NativeKinds.LocalEvent, new LocalEventPublished(p.Event, p.CorrelationId, p.Payload));
-                break;
-            case PublishEffect p:
-                // A correlated publish reaches only the waits that hold its correlation id; Event starts listen on the
-                // name's own key, so it starts no run on this host (spec 1259 FR-004).
-                turn.Publish(p.CorrelationId is { } correlation ? EventCorrelation.Key(p.Event, correlation) : EventCorrelation.Key(p.Event),
-                    p.Payload?.ToJsonString(), options.EventWindow);
-                break;
             case EmitEffect e:
                 // The kernel's live output: it knows who waits (the reply addresses of the messages this instance
                 // consumed), releases it after this turn's commit, and a request takes only its first response.

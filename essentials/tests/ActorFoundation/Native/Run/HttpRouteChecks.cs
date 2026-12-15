@@ -29,8 +29,8 @@ internal static class HttpRouteChecks
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("endpoint-waits", TestWf.Sequence("main", NoStart(PrototypeHttp.HttpEndpoint("in", "waits")), PrototypeHttp.Respond("out", "ok"))))
             .Add(Wf.Workflow("endpoint-starts", TestWf.Sequence("main", Starts(PrototypeHttp.HttpEndpoint("in", "starts")), PrototypeHttp.Respond("out", "ok"))))
-            .Add(Wf.Workflow("event-waits", TestWf.Sequence("main", NoStart(Wf.Event("in", "paid")), Wf.Set("after", "output", "ran"))))
-            .Add(Wf.Workflow("event-starts", TestWf.Sequence("main", Wf.Event("in", "paid"), Wf.Set("after", "output", "ran"))));
+            .Add(Wf.Workflow("event-waits", TestWf.Sequence("main", NoStart(TestWf.Event("in", "paid")), Wf.Set("after", "output", "ran"))))
+            .Add(Wf.Workflow("event-starts", TestWf.Sequence("main", TestWf.Event("in", "paid"), Wf.Set("after", "output", "ran"))));
         var routes = new HttpRoutes(registry);
         check(!routes.TryStart("POST", "waits", out _) && routes.Routes.Single(r => r.Workflow == "endpoint-waits") is { Start: false, Node: "in" } &&
               routes.TryStart("POST", "starts", out var starts) && starts == ("endpoint-starts", "in"),

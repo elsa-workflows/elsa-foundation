@@ -20,7 +20,7 @@ public static class NativeStartTriggers
 
     /// <summary>The Events a run of <paramref name="workflow"/> can begin at, by their event: where a run begins, and allowed to start one.</summary>
     public static IEnumerable<Node> StartEvents(Workflow workflow) =>
-        StartsOf(workflow.Root, events: true).Where(node => (node.Type == typeof(Event) || node.Hosted?.PublishStart == true) && CanStart(node));
+        StartsOf(workflow.Root, events: true).Where(node => (IsPrototypePublishStart(node) || node.Hosted?.PublishStart == true) && CanStart(node));
 
     // The nodes a run of the root can begin at. In a Flowchart, a run triggered at a child begins there (the graph
     // engine's SelectEntryNode), so every child without an inbound connection is an entry, as the old core's start-path
@@ -38,5 +38,7 @@ public static class NativeStartTriggers
     }
 
     internal static bool DeliversLegacyEmptyStart(Workflow workflow, string selected) =>
-        StartEvents(workflow).Any(node => node.Type == typeof(Event) && node.Id == selected);
+        StartEvents(workflow).Any(node => IsPrototypePublishStart(node) && node.Id == selected);
+
+    private static bool IsPrototypePublishStart(Node node) => typeof(IPrototypePublishStart).IsAssignableFrom(node.Type);
 }

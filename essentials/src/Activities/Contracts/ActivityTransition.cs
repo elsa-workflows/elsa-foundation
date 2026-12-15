@@ -128,7 +128,12 @@ public abstract record Wait
     public sealed record Delay(TimeSpan Duration) : Wait;
     public sealed record Deadline(DateTimeOffset Instant) : Wait;
     public sealed record Run(RunRequest Request) : Wait;
-    public sealed record Work(string Name, JsonElement? Arguments, TimeSpan? Timeout) : Wait;
+    public sealed record Work(string Name, JsonElement? Arguments, TimeSpan? Timeout) : Wait
+    {
+        /// <summary>Exposes the work as an opening wait and carries its handle into the next tracked event wait on the same activity.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool OpensTrackedWait { get; init; }
+    }
 
     public static Wait On(string key, string? matchStamp = null) => new Event(key, matchStamp);
     public static Wait On(string key, string? matchStamp, DateTimeOffset? matchDeadline) =>
@@ -137,6 +142,8 @@ public abstract record Wait
     public static Wait Until(DateTimeOffset instant) => new Deadline(instant);
     public static Wait ForRun(RunRequest request) => new Run(request);
     public static Wait ForWork(string name, JsonElement? arguments, TimeSpan? timeout = null) => new Work(name, arguments, timeout);
+    public static Wait ForWork(string name, JsonElement? arguments, TimeSpan? timeout, bool opensTrackedWait) =>
+        new Work(name, arguments, timeout) { OpensTrackedWait = opensTrackedWait };
 }
 
 /// <summary>A request for the engine to act beyond the immediate activity result.</summary>

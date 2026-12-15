@@ -129,6 +129,8 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 
 [assembly: EfSchemaFamily(RuntimeKernelEventPublicationEfModule.SchemaFamily, "Workflows.Runtime", RuntimeKernelEventPublicationEfModule.SchemaVersion,
     Entities = [typeof(RuntimeKernelEventPublicationEntity)])]
+[assembly: EfSchemaFamily(RuntimeRegisteredWaitAcknowledgmentEfModule.SchemaFamily, "Workflows.Runtime", RuntimeRegisteredWaitAcknowledgmentEfModule.SchemaVersion,
+    Entities = [typeof(RegisteredWaitAcknowledgmentEntity)])]
 [assembly: EfSchemaContent(RuntimeKernelEventPublicationEfModule.SchemaFamily, typeof(RuntimeKernelEventPublicationEntity),
     nameof(RuntimeKernelEventPublicationEntity.ContentJson))]
 

@@ -54,7 +54,7 @@ internal static partial class NativeHttpEdgeChecks
                 PrototypeHttp.Respond("approval-response", Binding.Result("resume", "Body.name")))))
             .Add(Wf.Workflow("slow", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "slow"),
-                Wf.Delay("wait", 10_000),
+                TestWf.Delay("wait", 10_000),
                 PrototypeHttp.Respond("late-response", "late"))))
             .Add(Wf.Workflow("fault", TestWf.Sequence("main",
                 PrototypeHttp.HttpEndpoint("start", "fault"),

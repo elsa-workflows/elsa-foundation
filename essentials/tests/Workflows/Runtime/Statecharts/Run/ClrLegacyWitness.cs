@@ -11,7 +11,7 @@ internal static class ClrLegacyWitness
         {
             ClrWork.Reset(kind); var h = new MachineInboxHarness();
             var dependency = new Node("dependency", kind == "external" ? typeof(ClrExternal) : kind is "start" or "resume" ? typeof(ClrWait) : typeof(ClrDependency)); dependency.Inputs["Local"] = Binding.Literal(17);
-            var wf = Wf.Workflow("machine-inbox", TestWf.Sequence("sequence", Wf.Event("gate", "gate"), dependency)); wf.InterventionRequested = true;
+            var wf = Wf.Workflow("machine-inbox", TestWf.Sequence("sequence", TestWf.Event("gate", "gate"), dependency)); wf.InterventionRequested = true;
             Kernel.Sim.Native.NativeWorkflows.Registry.Add(wf); h.Start(mode);
             var old = h.State; old.InterventionPolicy = 4;
             h.World.Store.Instances[h.Target.Id] = h.World.Store.Instances[h.Target.Id] with { State = Json.Write(new NativeModel(new()).UpgradeState(Json.Write(old), 10)) };

@@ -108,15 +108,13 @@ public sealed record ActivityFault(string Code, string Message)
 
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
-/// <summary>A subscription. A correlation id narrows it (spec 1259); <see cref="ExpiresAt"/> (Unix ms) is a match deadline.</summary>
-public sealed record EventTrigger(string Name) : Trigger
+internal sealed record KeyTrigger(string Key, string? MatchStamp, bool? AllowsTestDelivery, bool TracksResumption,
+    DateTimeOffset? MatchDeadline = null) : Trigger
 {
-    public string? CorrelationId { get; init; }
-    public long? ExpiresAt { get; init; }
+    // The Native simulator also exercises pre-existing checkpoints with a second key on the same wait.
+    internal string? CompatibilityKey { get; init; }
 }
-internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
-    DateTimeOffset? MatchDeadline = null) : Trigger;
-internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout) : Trigger;
+internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
 public sealed record TimerTrigger(long Milliseconds) : Trigger
 {
     internal long? DueAt { get; init; }
@@ -132,12 +130,6 @@ public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode)
 }
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
-/// <summary>The kernel's publish; a local one stays in the instance. A correlation id narrows who hears it (spec 1259).</summary>
-public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect
-{
-    public string? CorrelationId { get; init; }
-    public bool Local { get; init; }
-}
 internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect;
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
@@ -363,6 +355,8 @@ internal sealed record RequiredResultPath(string Path, bool IsNullable);
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
+    internal static IReadOnlyDictionary<string, string> NoRequiredNullRefusals { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal bool Waiting { get; init; }
     internal bool ReadsVersionZeroWaitState { get; init; }
@@ -389,6 +383,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     public IReadOnlyList<string> RequiredPaths => RequiredResultPaths.Select(path => path.Path).ToArray();
 
     internal IReadOnlyList<RequiredResultPath> RequiredResultPaths { get; init; } = [];
+    internal IReadOnlyDictionary<string, string> RequiredNullRefusals { get; init; } = NoRequiredNullRefusals;
 
     /// <summary>The inputs whose binding carries a protected value, in order; null when none does.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -405,6 +400,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
         RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
+        RequiredNullRefusals.SequenceEqual(other.RequiredNullRefusals) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
         Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
         Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&

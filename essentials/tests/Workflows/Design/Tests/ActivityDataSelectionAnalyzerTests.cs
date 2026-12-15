@@ -420,9 +420,9 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [InlineData("WorkflowRequestMember")]
     [InlineData("VariableMember")]
     [InlineData("ActivityResultMember")]
-    public async Task Reserved_member_roles_are_not_advertised_as_supported(string role)
+    public async Task With_member_reads_off_member_roles_are_not_advertised_as_supported(string role)
     {
-        using var provider = Provider();
+        using var provider = Provider(MemberReadsOff);
         var result = await Analyzer(provider).AnalyzeAsync(Document(Sequence(Node("consumer", Input(new(JsonSerializer.SerializeToElement(new { }), role))))));
         Assert.Contains(result.Findings, finding => finding.Type == "ActivityData/UnsupportedMemberBinding");
     }

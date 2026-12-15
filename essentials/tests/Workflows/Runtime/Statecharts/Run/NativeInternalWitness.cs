@@ -43,7 +43,7 @@ internal static class NativeInternalWitness
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(definition)),
             ("InputInbox", Binding.Literal(new MachineInboxSettings(4, 8, 90_000))),
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(8, "internal", new() { ["advance"] = "permission" }))))
-            .With(Control(), Wf.Event("gate", "entry"));
+            .With(Control(), TestWf.Event("gate", "entry"));
         var root = nested ? TestWf.Flowchart("flow", [machine, Wf.Set("after", "returned", true)], [new("machine", "after")]) : machine;
         var wf = Wf.Workflow("machine-inbox", root, ("permission", false)); wf.InterventionRequested = true; using var registration = Register(wf);
         h.Start(mode);

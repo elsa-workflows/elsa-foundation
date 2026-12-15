@@ -242,7 +242,8 @@ member bindings must not be published until every runtime is upgraded; slice C s
 It is enforced in the shared analyzer, the one admission step every executable-producing path runs before any write
 (workflow publication, version and draft test runs, template compilation and activity-draft test runs, BPMN
 publication, Elsa 3 import): while it is off a member read is neither offered nor admitted and is refused as
-`ActivityData/UnsupportedMemberBinding`, exactly as before slice C. A host that shares a store with older runtimes
+`ActivityData/UnsupportedMemberBinding`, exactly as before slice C. (The default changed to on on 2026-12-15; see the
+*Superseded* note under decision E below.) A host that shares a store with older runtimes
 leaves it off until every runtime is upgraded; the rule is stated for hosts in the feature's README, beside the
 setting. The publication preflight is unchanged: it already reports the derived requirement unmet where a runtime
 cannot run member reads.
@@ -802,6 +803,10 @@ Decided (13 Nov):
 - **D. Ship with the exact-name hint**; #4178 stays open.
 - **E. A per-run override turns `MemberReads` on** for the e2e and acceptance hosts; the Workbench default in
   `Essentials/apps/Elsa.Workbench/shells.json:200` stays off.
+  *Superseded 2026-12-15 (Sipke): `MemberReads` is on by default for 4.0. Nothing is released, so no older runtime has
+  to be protected by default; a host that does share a store with one sets it to `false`. The e2e and acceptance hosts
+  now run the shipped default. D (#4178) is settled: .NET start
+  values have used the activity result names since `dc1cfc3e23`.*
 
 As delivered in S0, the off-state refusal is a finding with no source, the form every refused focused source
 already takes (the stored member read is refused the same way). A member path on a focused source that has no

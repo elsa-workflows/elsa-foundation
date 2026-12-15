@@ -43,10 +43,10 @@ internal static class ContractNativeChecks
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("nested", Wf.Set("nested-output", "output", "child value")))
             .Add(Wf.Workflow("main", TestWf.Sequence("sequence",
-                Wf.Delay("delay", 100),
+                TestWf.Delay("delay", 100),
                 Wf.Call("lookup", "pricing"),
-                Wf.Dispatch("child", "nested", wait: true),
-                Wf.Event("signal", "approval"),
+                TestWf.Dispatch("child", "nested", wait: true),
+                TestWf.Event("signal", "approval"),
                 TestWf.Post("send", "https://partner.invalid/notify"))));
         var sent = new List<NativeOutbound>();
         var model = new NativeExecutionModel(registry, outbound: sent.Add);
@@ -119,7 +119,7 @@ internal static class ContractNativeChecks
         Contract.IActorReads reads = new ActorList(store, 16);
         var runtime = new PublicRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("receipt", Wf.Node<ReceiptReceiver>("receiver").With(Wf.Event("wait", "signal"))));
+            .Add(Wf.Workflow("receipt", Wf.Node<ReceiptReceiver>("receiver").With(TestWf.Event("wait", "signal"))));
         var model = new NativeExecutionModel(registry);
         var actor = new PublicWorkflow([model]);
         var worker = new Worker(node, 0, store, new ActorAdapter(store, actor, (requests, node)),
@@ -183,7 +183,7 @@ internal static class ContractNativeChecks
             ParkedRetentionWindow = TimeSpan.FromMinutes(1), IngressDeduplicationWindow = TimeSpan.FromMilliseconds(100)
         };
         var scope = ContractScopes.Bind("native-retry-all");
-        Node Branch(string name) => TestWf.Sequence("sequence-" + name, Wf.Delay("delay-" + name, 100), Wf.Set("set-" + name, name, true));
+        Node Branch(string name) => TestWf.Sequence("sequence-" + name, TestWf.Delay("delay-" + name, 100), Wf.Set("set-" + name, name, true));
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("timers", TestWf.Parallel("pair", null, Branch("one"), Branch("two")))));
         var faultAt = new HashSet<string>(["timers", "suppress-trip", "retry-all-trip"], StringComparer.Ordinal);
         var offeredTimers = new List<string>();
@@ -308,7 +308,7 @@ internal static class ContractNativeChecks
         var store = new InMemoryStore(1, () => now) { ParkedRetentionWindow = TimeSpan.FromMinutes(1) };
         var scope = ContractScopes.Bind("native-recovery");
         var registry = new WorkflowRegistry().Add(Wf.Workflow("timer", TestWf.Sequence("sequence",
-            Wf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
+            TestWf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
         var model = new NativeExecutionModel(registry);
         Contract.IActorReads reads = new ActorList(store, 10);
         var timerOffers = 0;
@@ -379,7 +379,7 @@ internal static class ContractNativeChecks
         };
         var scope = ContractScopes.Bind("native-rearm");
         var registry = new WorkflowRegistry().Add(Wf.Workflow("timer", TestWf.Sequence("sequence",
-            Wf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
+            TestWf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
         var model = new NativeExecutionModel(registry);
         var firstFault = false;
         var secondFault = false;
@@ -730,7 +730,7 @@ internal static class ContractNativeChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("native-wait-recovery");
         var registry = new WorkflowRegistry().Add(Wf.Workflow("waiting", TestWf.Sequence("sequence",
-            Wf.Event("wait", "approval"), Wf.Set("continue", "outcome", "matched"))));
+            TestWf.Event("wait", "approval"), Wf.Set("continue", "outcome", "matched"))));
         var model = new NativeExecutionModel(registry);
         var siblingRefused = false;
         var worker = new Worker("recover-subscription", 0, store, new ActorAdapter(store, new PublicWorkflow([model])),
@@ -828,7 +828,7 @@ internal static class ContractNativeChecks
         var runtime = new PublicRuntime(ingress, reads);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("job",
             TestWf.Parallel("parallel", null, Wf.Call("lookup", "pricing"), Wf.Set("first", "a", 1),
-                Wf.Set("second", "b", 2), Wf.Event("wait", "signal")))));
+                Wf.Set("second", "b", 2), TestWf.Event("wait", "signal")))));
         var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("job", Modes.Durable))).Actor!.Value;
         var instance = new Models.InstanceInfo(reference, scope.Tenant, model.Key, "job", null);
         var pendingWasRestorable = false;

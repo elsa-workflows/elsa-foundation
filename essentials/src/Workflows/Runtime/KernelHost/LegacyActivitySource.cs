@@ -20,15 +20,17 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
 {
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
 
-    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin, RuntimeActivityRegistration? declaration = null)
+    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin,
+        RuntimeActivityRegistration? declaration = null, NativeActivityShape? prototypeShape = null)
     {
-        Bridges.Add(registration, new(activityType, nativeTwin, declaration));
+        Bridges.Add(registration, new(activityType, nativeTwin, declaration, prototypeShape));
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
-    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin, RuntimeActivityRegistration? Declaration);
+    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin, RuntimeActivityRegistration? Declaration,
+        NativeActivityShape? PrototypeShape);
 
     private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
 

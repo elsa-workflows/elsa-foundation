@@ -28,7 +28,7 @@ internal static class ReadWitness
                     Wf.Set("item" + prefix, "activityItem" + prefix, Binding.Var("currentItem")),
                     Wf.Set("global" + prefix, "activityGlobal" + prefix, Binding.Var("workflowOnly")),
                     Wf.Node<ReadValue>("value" + prefix, ("Value", Binding.Literal(new JsonObject { ["n"] = 23 }))),
-                    Wf.Event("wait" + prefix, "read-" + prefix)));
+                    TestWf.Event("wait" + prefix, "read-" + prefix)));
             probe.Captures.Add("composite" + prefix, "");
             return TestWf.ForEach("loop" + prefix, Binding.Literal(new[] { item }), Wf.Node<ReadWrapper>("wrapper" + prefix).With(probe));
         }

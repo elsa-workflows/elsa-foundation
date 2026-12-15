@@ -147,7 +147,7 @@ public sealed class BpmnDataSelectionPublicationTests
     }
 
     /// <summary>
-    /// BPMN publication compiles through the workflow executable compiler, so with member reads off (the default) the
+    /// BPMN publication compiles through the workflow executable compiler, so with member reads off the
     /// shared analyzer refuses every member-read kind, a result member read included, and a member path on a
     /// whole-value kind, before an executable exists.
     /// </summary>
@@ -157,9 +157,9 @@ public sealed class BpmnDataSelectionPublicationTests
     [InlineData("WorkflowRequestMember", "ActivityData/UnsupportedMemberBinding")]
     [InlineData("InputMember", "ActivityData/UnsupportedMemberBinding")]
     [InlineData("ActivityResult", "ActivityData/UnsupportedMemberSelection")]
-    public async Task Bpmn_publication_refuses_a_member_read_before_an_executable_exists(string kind, string finding)
+    public async Task With_member_reads_off_bpmn_publication_refuses_a_member_read_before_an_executable_exists(string kind, string finding)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(memberReads: false);
         object read = kind switch
         {
             "VariableMember" => new { referenceKey = "customer", declaringScopeId = "workflow", memberPath = new[] { "outcome" } },
@@ -176,6 +176,21 @@ public sealed class BpmnDataSelectionPublicationTests
 
         var refusal = Assert.IsType<ActivityDataSelectionRejectedException>(error.InnerException);
         Assert.Contains(refusal.Findings, item => item.Path == "capture/inputs/value" && item.Type == finding);
+    }
+
+    [Fact]
+    public async Task By_default_bpmn_publishes_a_result_member_read()
+    {
+        using var fixture = new Fixture();
+        var capture = new ActivityNode("capture", "elsa.intrinsic.set-output@1",
+            [Input("name", "decisionResult"), Input("value", new { producerNodeId = "decision", projectionKey = "$result", memberPath = new[] { "outcome" } }, "ActivityResultMember")], [])
+        { Intrinsic = new(AuthoredWorkflowIntrinsicKind.SetOutput, new TypeReference("Any")) };
+
+        var executable = await fixture.Compile(BpmnChildResultFactsTests.Process(children: [Decision(), capture]));
+
+        var read = executable.NodesById["capture"].InputBindings["value"];
+        Assert.Equal(RuntimeInputBindingSource.ActivityResultMember, read.Source);
+        Assert.Equal(["outcome"], read.Selection!.Segments);
     }
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web)
@@ -199,7 +214,7 @@ public sealed class BpmnDataSelectionPublicationTests
         internal Catalog Catalog { get; }
         internal IActivityDataSelectionAnalyzer Analyzer { get; }
 
-        internal Fixture()
+        internal Fixture(bool? memberReads = null)
         {
             var serializer = SerializationServices.PayloadSerializer();
             ActivityDefinitionVersion Version(Type type, string id, params InputDefinition[] inputs) => new("1.0.0", "definition:" + id)
@@ -217,7 +232,9 @@ public sealed class BpmnDataSelectionPublicationTests
             services.AddOptions();
             new Elsa.Events.EventsFeature().ConfigureServices(services);
             new ActivitiesBpmnDesignFeature().ConfigureServices(services);
-            new WorkflowDesignValidationsFeature().ConfigureServices(services);
+            var validations = new WorkflowDesignValidationsFeature();
+            if (memberReads is { } enabled) validations.MemberReads = enabled;
+            validations.ConfigureServices(services);
             services.AddSingleton<IActivityDefinitionLookup>(Catalog);
             _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             _scope = _provider.CreateScope();

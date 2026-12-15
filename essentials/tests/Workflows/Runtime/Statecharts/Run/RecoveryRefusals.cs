@@ -23,7 +23,7 @@ internal static class RecoveryRefusals
         Actor Actor() => world.Of(owner, 0); NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);
         var def = new StructuralDefinition([new("root", NodeKind.Root, Initial: "A"), new("A", NodeKind.Atomic, "root", Entry: kind == "old-policy" ? "gate" : null, Exit: "fail"), new("B", NodeKind.Final, "root")], [new("go", 0, "A", "B", VisitMode.Reenter, "go")]);
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(def))).With(Wf.Node<RefusalDependency>("fail"));
-        if (kind == "old-policy") machine.Children.Add(Wf.Event("gate", "gate"));
+        if (kind == "old-policy") machine.Children.Add(TestWf.Event("gate", "gate"));
         var wf = Wf.Workflow("chart-refusal", kind == "old-policy" ? Wf.Node<ChartCatch>("catch").With(machine) : machine); wf.InterventionRequested = true; NativeWorkflows.Registry.Add(wf);
         void Apply(Act a)
         {

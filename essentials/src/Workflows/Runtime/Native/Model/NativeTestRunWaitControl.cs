@@ -13,7 +13,7 @@ public static class NativeTestRunWaitControl
 
     /// <summary>The waits that opted into test delivery and have not expired or received a delivery.</summary>
     public static IReadOnlyList<NativeTestRunWait> ReadActive(NativeState state, long now) =>
-        ReadActive(state, now, EventCorrelation.LegacyTestWaitLabel);
+        ReadActive(state, now, legacyLabel: null);
 
     internal static IReadOnlyList<NativeTestRunWait> ReadActive(NativeState state, long now, Func<string, string?>? legacyLabel)
     {

@@ -410,7 +410,15 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                         break;
                     case Contracts.Wait.Work work when !string.IsNullOrWhiteSpace(work.Name) &&
                                                        (work.Timeout is null || work.Timeout > TimeSpan.Zero):
-                        waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout));
+                        string? openingPrefix = null;
+                        if (work.OpensTrackedWait)
+                        {
+                            if (transition.Waits!.Count != 1 || call.KeyPrefix is not { } prefix ||
+                                Owned(prefix + ":work") is not { TracksResumption: true })
+                                return Fault("hosted.transition-invalid", $"'{call.Activity}' must open a single tracked wait in its own registered namespace.");
+                            openingPrefix = prefix + ":";
+                        }
+                        waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout, openingPrefix));
                         break;
                     case Contracts.Wait.Run run:
                         if (!TryReadRun(run.Request, call, out var child))
@@ -666,6 +674,22 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             .Select(property => (Property: property, Attribute: property.GetCustomAttribute<Contracts.ActivityInputAttribute>()))
             .Where(input => input.Attribute is not null)
             .ToDictionary(input => input.Attribute!.Key ?? input.Property.Name, input => input.Property, StringComparer.Ordinal);
+
+    // These bound nulls would always be refused by Hydrate. Identify them without activating the CLR activity or
+    // running converters so the model can refuse the input before it starts a frame.
+    internal static IReadOnlyDictionary<string, string> RequiredNullRefusals(Type activity, Contracts.ActivityDescriptor descriptor,
+        bool defaultOnNull)
+    {
+        if (!descriptor.Inputs.Any(input => input.Required && !input.IsNullable))
+            return Native.HostedActivityRef.NoRequiredNullRefusals;
+        var properties = RegisteredInputProperties.GetOrAdd(activity, DiscoverRegistered);
+        return descriptor.Inputs.Where(input => input.Required && !input.IsNullable &&
+                properties.GetValueOrDefault(input.Key) is { } property && !AcceptsNull.GetOrAdd(property, AcceptsNullValue) &&
+                !property.IsDefined(typeof(JsonConverterAttribute), inherit: true) &&
+                (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out _)))
+            .OrderBy(input => input.Key, StringComparer.Ordinal)
+            .ToDictionary(input => input.Key, input => $"{activity.Name}'s input '{input.Key}'", StringComparer.Ordinal);
+    }
 
     // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
     // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.

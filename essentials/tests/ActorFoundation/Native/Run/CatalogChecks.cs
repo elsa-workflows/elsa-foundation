@@ -21,6 +21,9 @@ internal static class CatalogChecks
             $"the shipped bridge refuses all {ModuleKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
         check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
             "the shipped bridge refuses Flowchart and Complete");
+        check(new[] { "Event", "PublishEvent", "Delay", "DispatchWorkflow" }
+                .All(name => Refusal($"Elsa.{name}", "waiting-activity") is { Node: "waiting-activity" }),
+            "the four waiting activity keys require their installed module registrations");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
               Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
               Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
@@ -33,15 +36,15 @@ internal static class CatalogChecks
     // The bridge still runs these through native implementations; each port to a registered module moves its key below.
     private static readonly string[] BridgedKeys =
     [
-        "Elsa.CreateUserTask", "Elsa.Event", "Elsa.PublishEvent", "Elsa.Delay", "Elsa.DispatchWorkflow",
-        "Elsa.Timer", "Elsa.Cron",
+        "Elsa.CreateUserTask", "Elsa.Timer", "Elsa.Cron",
     ];
 
     // Ported to registered activity modules: the shipped bridge refuses them, and the simulator runs their legacy twins.
     private static readonly string[] ModuleKeys =
     [
         "Elsa.Sequence", "Elsa.If", "Elsa.Switch", "Elsa.For", "Elsa.ForEach", "Elsa.While", "Elsa.Do", "Elsa.Parallel",
-        "Elsa.Flowchart", "Elsa.Complete",
+        "Elsa.Flowchart", "Elsa.Complete", "Elsa.Event", "Elsa.PublishEvent", "Elsa.Delay", "Elsa.DispatchWorkflow",
+        "Elsa.HttpEndpoint", "Elsa.WriteHttpResponse",
     ];
 
     private static string Keys(IReadOnlyDictionary<string, Type> catalog) => string.Join(", ", catalog.Keys.Order(StringComparer.Ordinal));

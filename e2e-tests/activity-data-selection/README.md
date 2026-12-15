@@ -1,6 +1,6 @@
 # Activity data selection REST proof
 
-This owned-host journey exercises real catalog metadata and server-returned member bindings through draft save/reopen, publication, process restart and execution. It does not attach to a developer's server or share its stores. The test producer is explicitly imported into Workbench for this run; ordinary builds and MemberReads defaults remain unchanged.
+This owned-host journey exercises real catalog metadata and server-returned member bindings through draft save/reopen, publication, process restart and execution. It does not attach to a developer's server or share its stores. The test producer is explicitly imported into Workbench for this run; ordinary builds are unchanged, and the host uses the shipped `MemberReads` default, which is on.
 
 The owner selected explicit workflow inputs on 14 Nov. The original four runtime rows and undeclared whole/member refusal remain unchanged. The placed-body extension adds two stored reusable execution rows and a separate static publication refusal. These new rows require exact-source qualification and independent review before they can be called passing.
 

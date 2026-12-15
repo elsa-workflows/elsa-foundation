@@ -790,12 +790,16 @@ Elsa.Activities.Wait.Work.Deconstruct(out string! Name, out System.Text.Json.Jso
 Elsa.Activities.Wait.Work.Equals(Elsa.Activities.Wait.Work? other) -> bool
 Elsa.Activities.Wait.Work.Name.get -> string!
 Elsa.Activities.Wait.Work.Name.init -> void
+Elsa.Activities.Wait.Work.OpensTrackedWait.get -> bool
+Elsa.Activities.Wait.Work.OpensTrackedWait.init -> void
 Elsa.Activities.Wait.Work.Timeout.get -> System.TimeSpan?
 Elsa.Activities.Wait.Work.Timeout.init -> void
 Elsa.Activities.Wait.Work.Work(string! Name, System.Text.Json.JsonElement? Arguments, System.TimeSpan? Timeout) -> void
 Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Gone = 2 -> Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Live = 0 -> Elsa.Activities.WaitState
+Elsa.Activities.WaitState.Opening = 3 -> Elsa.Activities.WaitState
+Elsa.Activities.WaitState.Parked = 4 -> Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Resumed = 1 -> Elsa.Activities.WaitState
 Elsa.Activities.WaitStatus
 Elsa.Activities.WaitStatus.<Clone>$() -> Elsa.Activities.WaitStatus!
@@ -1101,6 +1105,7 @@ static Elsa.Activities.Wait.Event.operator ==(Elsa.Activities.Wait.Event? left, 
 static Elsa.Activities.Wait.For(System.TimeSpan delay) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.ForRun(Elsa.Activities.RunRequest! request) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout = null) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout, bool opensTrackedWait) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.On(string! key, string? matchStamp = null) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.On(string! key, string? matchStamp, System.DateTimeOffset? matchDeadline) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.Run.operator !=(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool

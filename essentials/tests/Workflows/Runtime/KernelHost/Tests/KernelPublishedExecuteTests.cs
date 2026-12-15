@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
+using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
 using Elsa.Expressions.Core.Contracts;
@@ -265,7 +266,23 @@ public sealed partial class KernelPublishedExecuteTests
         kernel.ConfigureServices(builder.Services);
         // The imported compatibility fixture still reads a historical Event wait. Its module owns the old key.
         new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(builder.Services);
-        Compiled.RegisterFixtureActivities(builder.Services);
+        if (recordEphemeralTestCompletion.HasValue && !heldEphemeralTests && !attachedTests && !shippedTestRuns)
+        {
+            // This Test Run profile cannot start attached children. Re-evaluate the installed Dispatch
+            // declaration against that profile rather than carrying the simulator's shell-wide availability.
+            new DispatchWorkflowDesignFeature().ConfigureServices(builder.Services);
+            builder.Services.AddScoped<Elsa.Activities.IActivityRegistry>(services =>
+            {
+                var installed = services.GetServices<Elsa.Activities.IActivitySource>()
+                    .OfType<LegacyActivitySource>().SelectMany(source => source.Activities())
+                    .Single(registration => registration.Descriptor.Type == Types.Dispatch);
+                var scripts = ScriptSource(services).Activities();
+                var fixtures = FixtureActivityRegistry(services.GetRequiredService<KernelServing>().Capabilities, additional: scripts).All
+                    .Where(registration => registration.Descriptor.Type != Types.Dispatch);
+                return new KernelActivityRegistry(fixtures.Append(installed), [], services);
+            });
+        }
+        else Compiled.RegisterFixtureActivities(builder.Services);
         if (heldEphemeralTests)
         {
             new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
@@ -1502,7 +1519,7 @@ public sealed partial class KernelPublishedExecuteTests
                     var (test, source, receipt) = await SubmitEphemeralTestAsync(authoring.ServiceProvider, executable);
                     scopeId = test.ScopeId;
                     Assert.Equal(WorkflowExecutionCommandDispatchStatus.Rejected, receipt.CommandDispatch.Status);
-                    Assert.Contains(KernelHostCapabilities.DispatchUnavailable, receipt.CommandDispatch.Reason);
+                    Assert.Contains("Dispatch Workflow is unavailable on this host.", receipt.CommandDispatch.Reason);
                     Assert.Equal(source.SourceReferenceId, receipt.PinnedSource?.SourceReferenceId);
 
                     // Publishing closes the scope for a rejected dispatch. Do not carry its presentation into the new scope.

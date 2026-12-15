@@ -80,8 +80,8 @@ sealed class Witness(string mode, bool nested, Cut cut, AdmissionFlaw defect = A
     {
         ProbeReceiver.Forbidden = false;
         var receiver = Wf.Node<ProbeReceiver>("receiver").With(
-            TestWf.Sequence("phase", Wf.Set("exit", "exitDone", true), blocked ? Wf.Node<ProbeFault>("fault") : Wf.Event("gate", "release")),
-            Wf.Event("finish", "finish"), Wf.Event("park", "park"), Wf.Node<ProbeNotice>("notice"));
+            TestWf.Sequence("phase", Wf.Set("exit", "exitDone", true), blocked ? Wf.Node<ProbeFault>("fault") : TestWf.Event("gate", "release")),
+            TestWf.Event("finish", "finish"), TestWf.Event("park", "park"), Wf.Node<ProbeNotice>("notice"));
         var root = nested ? TestWf.Sequence("parent", receiver, Wf.Set("after", "returned", true)) : receiver;
         NativeWorkflows.Registry.Add(Wf.Workflow("admission-probe", root));
         Apply(new("take", Actor.Id));

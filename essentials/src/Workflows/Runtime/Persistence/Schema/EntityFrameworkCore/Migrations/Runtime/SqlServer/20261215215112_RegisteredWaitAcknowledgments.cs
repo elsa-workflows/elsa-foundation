@@ -16,12 +16,18 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 {
                     Id = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
                     Tenant = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
-                    RunReference = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false)
+                    RunReference = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_runtime_registered_wait_ack", x => x.Id);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_elsa_runtime_registered_wait_ack_SchemaVersion",
+                table: "elsa_runtime_registered_wait_ack",
+                column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_runtime_registered_wait_ack_Tenant_Id",

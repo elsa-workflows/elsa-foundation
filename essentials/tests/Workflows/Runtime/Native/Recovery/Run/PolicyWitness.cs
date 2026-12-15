@@ -19,7 +19,7 @@ internal static class PolicyWitness
             Actor Actor() => world.Of(owner, 0);
             var leaf = Wf.Node<RootLeaf>("leaf", ("Value", Binding.Literal(7)), ("Index", Binding.Literal(0)));
             var work = kind == "foreach" ? TestWf.ForEach("work", Binding.Literal(new[] { 7, 9 }), leaf) : kind == "parallel" ? TestWf.Parallel("work", null, leaf) : kind == "unmarked" ? Wf.Node<UnmarkedFaultParent>("work").With(leaf) : TestWf.Sequence("work", leaf);
-            var workflow = Wf.Workflow("policy-next", Wf.Node<AbsorbRecoveryFault>("outer").With(TestWf.Sequence("serial", Wf.Event("gate", "start"), work)));
+            var workflow = Wf.Workflow("policy-next", Wf.Node<AbsorbRecoveryFault>("outer").With(TestWf.Sequence("serial", TestWf.Event("gate", "start"), work)));
             workflow.InterventionRequested = kind != "disabled"; NativeWorkflows.Registry.Add(workflow);
             void Apply(Act a) { world.Apply(a); if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }
             void Drain()

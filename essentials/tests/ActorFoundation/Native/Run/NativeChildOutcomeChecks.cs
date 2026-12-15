@@ -41,7 +41,7 @@ internal static class NativeChildOutcomeChecks
             registry.Add(Wf.Workflow(scenario.Definition, scenario.Child));
             registry.Add(Wf.Workflow(scenario.Parent, TestWf.Sequence("parent",
                 TestWf.Flowchart("route-child",
-                    [Wf.Dispatch("dispatch", scenario.Definition, wait: true),
+                    [TestWf.Dispatch("dispatch", scenario.Definition, wait: true),
                      Wf.SetOutput("complete", "route", "Completed"),
                      Wf.SetOutput("fault", "route", "Faulted"),
                      Wf.SetOutput("cancel", "route", "Cancelled")],

@@ -37,7 +37,7 @@ internal static class ClrFaultWitness
             root = place.StartsWith("nested-", StringComparison.Ordinal) ? TestWf.Flowchart("flow", [machine, Wf.Set("after", "returned", true)], [new("machine", "after")]) : machine;
         }
         else root = place switch { "sequence" => TestWf.Sequence("sequence", Mark("before"), dependency, Mark("after")),
-            "parallel" => TestWf.Parallel("parallel", null, dependency, TestWf.Sequence("sibling", Mark("sibling-mark"), Wf.Event("sibling-wait", "sibling"))), _ => dependency };
+            "parallel" => TestWf.Parallel("parallel", null, dependency, TestWf.Sequence("sibling", Mark("sibling-mark"), TestWf.Event("sibling-wait", "sibling"))), _ => dependency };
         var wf = Wf.Workflow("machine-inbox", root); wf.InterventionRequested = true; Kernel.Sim.Native.NativeWorkflows.Registry.Add(wf); h.Start(mode);
         Check(new WorkflowInstance([new ClrPreviousModel()]).Withholds(h.World.Store.Instances[h.Target.Id], new GateServices()), "X23: version10 host would execute new CLR-policy state");
         var frame = chart ? h.State.Frames.Values.Single(f => f.Node == "machine").Id : "";

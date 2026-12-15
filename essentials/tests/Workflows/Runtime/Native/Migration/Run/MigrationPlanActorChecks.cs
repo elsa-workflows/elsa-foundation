@@ -441,7 +441,7 @@ internal static class MigrationPlanActorChecks
     }
 
     private static Workflow Definition(string name, string output) => Wf.Workflow(name,
-        TestWf.Sequence("sequence", Wf.Event("wait", "approval"), Wf.Set("tail", "output", output)), ("output", null));
+        TestWf.Sequence("sequence", TestWf.Event("wait", "approval"), Wf.Set("tail", "output", output)), ("output", null));
 
     private static async Task Pump(IScopeActivation owner)
     {

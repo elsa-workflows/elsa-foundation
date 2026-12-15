@@ -190,6 +190,68 @@ public sealed class InstalledActivityTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Opted_in_opening_work_passes_its_public_handle_to_the_next_tracked_wait(bool trackOpening)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivityKeys(services, "orders", tracksResumption: true);
+        Declared.ActivityServiceCollectionExtensions.AddActivity<OpeningWait>(services, options => options.UsesKeys("orders"));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+            .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
+        var node = Node("wait", "Tests.OpeningWait", [Literal("TrackOpening", trackOpening, "Boolean")],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", node)), KernelHostCapabilities.All,
+            definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+        var physicalWorkId = "";
+        var options = new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token),
+            RunRegisteredWork = (_, request, _) =>
+            {
+                physicalWorkId = request.WaitId;
+                return ValueTask.FromResult<JsonElement?>(JsonSerializer.SerializeToElement("opened"));
+            }
+        };
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), options);
+        var opening = await NativeTurn.StartAsync(Open(), workflow);
+        var (openingId, openingWait) = Assert.Single(opening.Native.Waits);
+        Assert.Equal(trackOpening ? "orders:" : null, openingWait.OpeningWaitPrefix);
+        Assert.Empty(opening.Subscribed);
+
+        var ready = await opening.FinishJobsAsync(Open());
+        var eventWait = Assert.Single(ready.Native.Waits);
+        var subscription = Assert.Single(ready.Subscribed);
+        Assert.Equal(openingId, physicalWorkId);
+        Assert.NotEqual(openingId, subscription.Wait);
+        Assert.Equal(subscription.Wait, eventWait.Key);
+        Assert.Equal(trackOpening ? openingId : null, eventWait.Value.PublicWaitId);
+
+        var completed = await ready.DeliverAsync(Open(), new Contract.Message("delivery", Contract.Kinds.Event, "\"accepted\"", null,
+            new Contract.EventDelivered("orders:complete", "completion-1", subscription.Wait)));
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        var receipt = Assert.Single(completed.Native.RegisteredWaitReceipts!);
+        Assert.Equal(trackOpening ? openingId : subscription.Wait, receipt.Key);
+        Assert.Equal("completion-1", receipt.Value.EventId);
+    }
+
+    [Declared.Activity("Tests.OpeningWait"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class OpeningWait : Declared.StatefulActivity<string, string, string>
+    {
+        [Declared.ActivityInput]
+        public bool TrackOpening { get; set; }
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, string? start) =>
+            ValueTask.FromResult(Suspend("opening", Declared.Wait.ForWork("orders.open", null, TimeSpan.FromSeconds(10), TrackOpening)));
+
+        protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context, string state, string? payload) =>
+            ValueTask.FromResult(state == "opening" ? Suspend("ready", Declared.Wait.On("orders:complete")) : Complete(payload!));
+    }
+
+    [Theory]
     [InlineData(true, false, false)]
     [InlineData(false, false, false)]
     [InlineData(true, true, true)]
