@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa.Activities.Flowchart;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -49,8 +50,81 @@ public sealed class RegisteredFlowchartTests
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task The_registered_flowchart_reopens_an_unversioned_waiting_frame(bool withPriorFiring, int expectedOrdinal)
+    {
+        var executable = Executable(Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "fork",
+            connections = new[]
+            {
+                Edge("fork", "Done", "left"), Edge("fork", "Done", "right"),
+                Edge("left", "Done", "join"), Edge("right", "Done", "join")
+            },
+            nodeMetadata = new Dictionary<string, object> { ["fork"] = new { policyKind = "parallelFork" } }
+        }), slots: [Slot("Flowchart.Activities", Line("fork"), EventWait("left"), EventWait("right"), EventWait("join"))]));
+        var predecessor = await NativeTurn.StartAsync(MapPrototype(executable), new FixtureNativeOptions { ConsoleOutput = TextWriter.Null });
+        Assert.Equal(Contract.ActorStatus.Running, predecessor.Status);
+        Assert.Equal(2, predecessor.Native.Waits.Count);
+        var priorFrame = Assert.Single(predecessor.Native.Frames.Values, frame => frame.Node == "flow");
+        Assert.Equal("Kernel.Native.Flowchart", priorFrame.ActivityType);
+        var engine = Assert.IsType<JsonObject>(priorFrame.State);
+        Assert.NotEmpty(Assert.IsType<JsonArray>(engine["activeChildren"]));
+        Assert.False(engine.ContainsKey("version"));
+        Assert.False(engine.ContainsKey("state"));
+        if (withPriorFiring)
+        {
+            priorFrame.State = new JsonObject
+            {
+                ["engine"] = engine,
+                ["firings"] = new JsonObject { ["join|-"] = 1 }
+            };
+        }
+
+        using var services = RegisteredParallelTests.Host.BuildServices(serviceCollection =>
+            new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection));
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            ConsoleOutput = TextWriter.Null,
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
+        });
+
+        var joined = await predecessor.DeliverAsync(model, Resume("left"), Resume("right"));
+
+        Assert.Equal(Contract.ActorStatus.Running, joined.Status);
+        Assert.Equal(predecessor.Instance, joined.Instance);
+        var reopenedFrame = joined.Native.Frames[priorFrame.Id];
+        Assert.Equal(priorFrame.ActivityType, reopenedFrame.ActivityType);
+        var reopened = Assert.IsType<JsonObject>(reopenedFrame.State);
+        Assert.Equal(1, reopened["version"]!.GetValue<int>());
+        var checkpoint = Assert.IsType<JsonObject>(reopened["state"]);
+        Assert.Equal(expectedOrdinal, checkpoint["firings"]!["join|-"]!.GetValue<int>());
+        var joinWait = Assert.Single(joined.Native.Waits.Values);
+        var joinFrame = joined.Native.Frames[joinWait.Frame];
+        Assert.Equal("join", joinFrame.Node);
+        Assert.Equal(priorFrame.Id, joinFrame.Parent);
+        Assert.EndsWith($"|^join#{expectedOrdinal}", joinFrame.Tag, StringComparison.Ordinal);
+
+        var finished = await joined.DeliverAsync(model, Resume("join"));
+
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Empty(finished.Native.Waits);
+        Assert.Empty(finished.Native.Frames);
+    }
+
     private static object Edge(string from, string outcome, string to) =>
         new { source = new { nodeId = from, port = outcome }, target = new { nodeId = to } };
+
+    private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode EventWait(string id) =>
+        Node(id, Types.Event, [Literal("EventName", id, "String")]);
+
+    private static Contract.Message Resume(string name) =>
+        new($"resume-{name}", Native.NativeKinds.Resume, JsonSerializer.Serialize(new Native.ResumeStimulus(name, null)));
 
     private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Line(string id) =>
         WriteLine(id, Literal("text", id, "String"));

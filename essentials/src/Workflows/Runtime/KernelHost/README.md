@@ -84,8 +84,10 @@ Each is refused with the node and input named, and the refusal says what to chan
   of an outer loop's item from inside an inner ForEach is refused.
 - The Flowchart module supplies the compiled graph and trigger entry paths. It refuses an explicit start with an
   inbound connection when another child has none.
-- Complete sends a body exit to the nearest enclosing reusable activity. The boundary resolves the selected outcomes
-  and captures the reusable result.
+- A completed registered leaf can return ordered `Effect.Exit` selections. The kernel applies them together to the
+  nearest enclosing reusable activity, where the boundary resolves the outcomes and captures the reusable result.
+  Complete uses this contract. Its registration treats a stored null literal for the optional computed outcome as
+  absent. The flag is read by the host from the registration, so the designer still publishes the same input shape.
 - A result read the mapper has no path for is refused, such as an HttpEndpoint's whole result; the reads it maps are in
   [definitions on the kernel](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules). An
   HttpEndpoint's ParsedContent reads alike for a JSON or text body; for a body with no content type the old core reads
@@ -99,6 +101,9 @@ Not refused, but different from the old core: a Publish Event with a correlation
 hold that correlation id, as on the old core, and starts no run. Event starts listen on the event name alone
 ([spec 1259](../../../../../specs/1259-kernel-event-inputs/spec.md)). An event from outside a workflow (the event
 ingress or the operator resume) carries no correlation id, so it reaches every Event wait of its name.
+
+The registered Flowchart wraps historical live checkpoints in a versioned envelope on their next callback. A rollback to a
+binary that predates the envelope requires the stopped pre-upgrade store backup.
 
 ## Serving
 

@@ -398,7 +398,9 @@ public sealed class InstalledCompositeTests
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Contains(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
-            entry.GetString() == "test|f1|composite");
+            entry.GetString() == "activity:f1:composite:j:f1:pretend");
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
+            entry.GetString()!.StartsWith("j:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1050,7 +1052,7 @@ public sealed class InstalledCompositeTests
                 return;
             }
 
-            context.Record(JsonSerializer.SerializeToElement($"test|{context.ActivationId}|{context.ActivityId}"));
+            context.Record(JsonSerializer.SerializeToElement($"j:{context.ActivationId}:pretend"));
             context.Complete();
         }
 

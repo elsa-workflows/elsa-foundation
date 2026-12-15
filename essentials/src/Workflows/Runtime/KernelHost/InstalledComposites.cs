@@ -354,7 +354,11 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             RequireLive();
             if (entry.ValueKind != JsonValueKind.String)
                 throw new Refusal(new(RecordUnsupportedCode, $"'{composite.Activity}' recorded a history entry that is not text."));
-            native.Record(entry.GetString()!);
+            var message = entry.GetString()!;
+            // Legacy checkpoint ports keep the attributed format read by existing history consumers.
+            native.Record(native.Node.Hosted?.PersistedFrameType is not null
+                ? message
+                : $"activity:{ActivationId}:{ActivityId}:{message}");
         }
 
         private void RequireLive()
