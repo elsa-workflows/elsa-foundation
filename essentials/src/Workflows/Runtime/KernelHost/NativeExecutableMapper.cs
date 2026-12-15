@@ -564,6 +564,7 @@ public static partial class NativeExecutableMapper
             }
             var node = new Native.Node(id, type)
             {
+                DeclaredActivityType = source.ActivityType,
                 TestRunChild = child,
                 WorkflowReferencePins = ReadWorkflowReferencePins(source, registration),
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,

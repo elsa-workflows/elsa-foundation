@@ -156,6 +156,7 @@ public sealed class Node(string id, Type type)
 
     public string Id { get; } = id;
     public Type Type { get; } = type;
+    internal string? DeclaredActivityType { get; init; }
     internal IReadOnlyList<string> PrototypeAbsentCaptures { get; } = typeof(IPrototypeCaptureBehavior).IsAssignableFrom(type)
         ? ((IPrototypeCaptureBehavior)Activator.CreateInstance(type)!).PreserveAbsentCaptures : [];
     public Dictionary<string, Binding> Inputs { get; } = new(StringComparer.OrdinalIgnoreCase);

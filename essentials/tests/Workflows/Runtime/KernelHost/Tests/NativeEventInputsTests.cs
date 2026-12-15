@@ -128,7 +128,7 @@ public sealed class NativeEventInputsTests
         Assert.Empty(first.Published);
         var local = Assert.Single(first.Sent);
         Assert.Equal(first.Instance.Ref, local.Target);
-        Assert.Equal(NativeKinds.LocalEvent, local.Message.Kind);
+        Assert.Equal(NativeKinds.LocalKey, local.Message.Kind);
 
         var resumed = await first.ResumeAsync(model);
         Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);

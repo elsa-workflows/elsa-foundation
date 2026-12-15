@@ -97,7 +97,7 @@ internal sealed class RegionalWait : StatefulActivity<int, JsonObject, string>
     internal static int Faults;
     internal static readonly List<(string Phase, string Frame, string Operation, int Local)> Calls = [];
     protected override ValueTask<Transition> ExecuteAsync(StartContext<string> c)
-    { Calls.Add(("start", c.FrameId, c.OperationKey, Local)); return ValueTask.FromResult(Suspend(new JsonObject { ["phase"] = "pending" }, new EventTrigger("resume-L"))); }
+    { Calls.Add(("start", c.FrameId, c.OperationKey, Local)); return ValueTask.FromResult(Suspend(new JsonObject { ["phase"] = "pending" }, TestWf.EventWait("resume-L"))); }
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<JsonObject, string> c)
     { Calls.Add(("resume", c.FrameId, c.OperationKey, Local)); c.State["phase"] = "mutated"; return ValueTask.FromResult(Faults-- > 0 ? Fault("regional", "repair Resume") : Complete(Local)); }
 }

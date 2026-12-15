@@ -176,7 +176,7 @@ internal sealed class StatefulProbe : StatefulActivity<int, JsonObject, string>
     protected override ValueTask<Transition> ExecuteAsync(StartContext<string> context)
     {
         Calls.Add(("start", context.FrameId, context.OperationKey, Value, Data["kept"]!.GetValue<int>(), null, context.RecoverySource)); Data["kept"] = -1;
-        return ValueTask.FromResult(Calls.Count == 1 && StartFault && Faults-- > 0 ? Fault("stateful-dependency", "repair") : Suspend(new JsonObject { ["Marker"] = Calls.Count == 1 ? "first" : "fresh" }, new EventTrigger("go"), new EventTrigger("other")));
+        return ValueTask.FromResult(Calls.Count == 1 && StartFault && Faults-- > 0 ? Fault("stateful-dependency", "repair") : Suspend(new JsonObject { ["Marker"] = Calls.Count == 1 ? "first" : "fresh" }, TestWf.EventWait("go"), TestWf.EventWait("other")));
     }
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<JsonObject, string> context)
     {

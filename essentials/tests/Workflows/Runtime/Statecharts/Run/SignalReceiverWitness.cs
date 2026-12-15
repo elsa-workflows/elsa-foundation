@@ -23,7 +23,7 @@ internal static class SignalReceiverWitness
 internal sealed class SignalWait : StatefulActivity<Unit, int, JsonNode?>, ISignalledComposite
 {
     public SignalWait() { }
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> c) => new(Suspend(0, new EventTrigger("release")));
+    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> c) => new(Suspend(0, TestWf.EventWait("release")));
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> c) => new(Complete(default));
     public bool CanAccept(CompositeContext c) => true;
     public void Accept(CompositeContext c, string id, CompositeSignal s) => c.SetState(1);

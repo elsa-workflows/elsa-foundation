@@ -108,14 +108,12 @@ public sealed record ActivityFault(string Code, string Message)
 
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
-/// <summary>A subscription. A correlation id narrows it (spec 1259); <see cref="ExpiresAt"/> (Unix ms) is a match deadline.</summary>
-public sealed record EventTrigger(string Name) : Trigger
+internal sealed record KeyTrigger(string Key, string? MatchStamp, bool? AllowsTestDelivery, bool TracksResumption,
+    DateTimeOffset? MatchDeadline = null) : Trigger
 {
-    public string? CorrelationId { get; init; }
-    public long? ExpiresAt { get; init; }
+    // The Native simulator also exercises pre-existing checkpoints with a second key on the same wait.
+    internal string? CompatibilityKey { get; init; }
 }
-internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
-    DateTimeOffset? MatchDeadline = null) : Trigger;
 internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
 public sealed record TimerTrigger(long Milliseconds) : Trigger
 {
@@ -137,12 +135,6 @@ public sealed record HttpTrigger(string Method, string Path, bool Resolved = fal
 
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
-/// <summary>The kernel's publish; a local one stays in the instance. A correlation id narrows who hears it (spec 1259).</summary>
-public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect
-{
-    public string? CorrelationId { get; init; }
-    public bool Local { get; init; }
-}
 internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect;
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect

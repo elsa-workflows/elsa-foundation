@@ -359,7 +359,7 @@ internal static class StructuredMigrationChecks
     {
         [Input] public JsonArray Input { get; set; } = [];
         protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-            new(Suspend(0, new EventTrigger("ready")));
+            new(Suspend(0, TestWf.EventWait("ready")));
         protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> context)
         {
             static string Lookup(JsonNode node) => node.Options?.PropertyNameCaseInsensitive.ToString() ?? "unset";
@@ -371,7 +371,7 @@ internal static class StructuredMigrationChecks
     {
         [Input] public JsonValue Number { get; set; } = null!;
         protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-            new(Suspend(0, new EventTrigger("ready")));
+            new(Suspend(0, TestWf.EventWait("ready")));
         protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> context) =>
             new(Complete(Number.TryGetValue<int>(out var value) && value == 1));
     }
@@ -380,7 +380,7 @@ internal static class StructuredMigrationChecks
     {
         [Input] public JsonArray Settings { get; set; } = [];
         protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-            new(Suspend(0, new EventTrigger("ready")));
+            new(Suspend(0, TestWf.EventWait("ready")));
         protected override ValueTask<Transition> ResumeAsync(ResumeContext<int, JsonNode?> context) =>
             new(Complete(Settings[0]?["name"] is not null));
     }

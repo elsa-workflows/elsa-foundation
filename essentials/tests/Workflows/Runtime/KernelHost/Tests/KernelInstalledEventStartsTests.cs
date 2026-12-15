@@ -390,13 +390,13 @@ public sealed class KernelInstalledEventStartsTests
                 Assert.NotNull(accepted.Slot.ActiveActivationId);
                 Assert.Null(await ReadGenerationAsync(services, accepted.Slot));
                 var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+                Contract.ActorRef? waiting = null;
                 await shell.StartAsync(token);
                 try
                 {
                     await app.StartAsync(token);
                     await ExecuteAsync(app, waiter);
                     var runs = app.Services.GetRequiredService<KernelRuns>();
-                    Contract.ActorRef? waiting = null;
                     await UntilAsync(async () =>
                     {
                         await foreach (var (actor, _) in runs.ListAsync(waiter.Identity.DefinitionId, token))
@@ -408,7 +408,23 @@ public sealed class KernelInstalledEventStartsTests
                         }
                         return false;
                     });
-                    var events = app.Services.GetRequiredService<Elsa.Activities.IWorkflowEvents>();
+                }
+                finally
+                {
+                    await app.StopAsync(CancellationToken.None);
+                    await shell.StopAsync(CancellationToken.None);
+                }
+
+                await using var reopened = OpenShell(priorCapabilities: true);
+                var owner = reopened.Services.GetRequiredService<KernelShellRuntime>();
+                await owner.StartAsync(token);
+                try
+                {
+                    await reopened.StartAsync(token);
+                    var runs = reopened.Services.GetRequiredService<KernelRuns>();
+                    var committed = await runs.ReadCommittedStateAsync(waiting!.Value, token);
+                    Assert.Contains("event:Changed", committed?.State, StringComparison.Ordinal);
+                    var events = reopened.Services.GetRequiredService<Elsa.Activities.IWorkflowEvents>();
                     var reply = await events.RequestAsync("event:Changed", JsonSerializer.SerializeToElement("from-module"),
                         new("wait-only", DateTimeOffset.UtcNow.AddSeconds(5)), token);
                     Assert.Equal(Elsa.Activities.EventReplyStatus.Ended, reply.Status);
@@ -422,7 +438,7 @@ public sealed class KernelInstalledEventStartsTests
                     await foreach (var (actor, _) in runs.ListAsync(Definition, token))
                         Assert.Fail($"An unsupported start created {actor.Header.Ref}.");
                 }
-                finally { await shell.StopAsync(CancellationToken.None); }
+                finally { await owner.StopAsync(CancellationToken.None); }
                 return;
             }
 
@@ -1036,7 +1052,7 @@ public sealed class KernelInstalledEventStartsTests
                     services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
                 }
                 RegisterFixtureActivities(services);
-                if (registeredEvents)
+                if (registeredEvents || waitOnly || verifyFreshKey && !moduleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
