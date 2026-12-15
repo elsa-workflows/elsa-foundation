@@ -1957,6 +1957,103 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Equal(ValueConversionMode.None, executable.NodesById["set-text"].InputBindings["value"].ConversionPlan!.Mode);
     }
 
+    [Theory]
+    [InlineData("$result", "Any", "Test.RegistryLaunchResult")]
+    [InlineData("ChildId", "String", "String")]
+    public async Task Registered_result_selection_pins_the_stored_contract(string projection, string target, string source)
+    {
+        var compiler = RegisteredResultCompiler(projection, target);
+
+        var executable = await compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow));
+
+        var contract = Assert.IsType<Elsa.Activities.Runtime.Core.Models.ActivityContract>(executable.NodesById["launch"].ActivityContract);
+        Assert.Equal("1.2.0", contract.ContractVersion);
+        Assert.Equal("elsa.activity-registry", contract.DescriptorKind);
+        Assert.Equal("Test.RegistryLaunchResult", contract.Result.Type.Alias);
+        Assert.True(contract.Result.IsRequired);
+        var input = Assert.Single(contract.Inputs).Value;
+        Assert.True(input.IsRequired);
+        Assert.False(input.IsNullable);
+        Assert.Equal("String", input.Type.Alias);
+        Assert.Equal("Done", Assert.Single(contract.Outcomes));
+        var member = Assert.Single(contract.Result.Projections).Value;
+        Assert.Equal("ChildId", member.Key);
+        Assert.Equal("childId", member.Path);
+        Assert.Equal("String", member.Type.Alias);
+        Assert.True(member.IsRequired);
+        Assert.Equal(ValueRepresentation.TextValue, member.EffectiveSourceRepresentation);
+        Assert.Equal(ActivityValueLifecycle.Result, contract.Result.Policy.Lifecycle);
+
+        var read = executable.NodesById["observe"].InputBindings["value"];
+        Assert.Equal(projection, read.ActivityResult?.ProjectionKey);
+        Assert.Equal(source, read.ConversionPlan?.SourceType.Alias);
+    }
+
+    [Fact]
+    public async Task Registered_result_selection_refuses_an_undeclared_projection()
+    {
+        var compiler = RegisteredResultCompiler("Unknown", "String");
+
+        var error = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
+
+        var refusal = Assert.IsType<ActivityDataSelectionRejectedException>(error.InnerException);
+        Assert.Contains(refusal.Findings, finding => finding.Type == "ActivityData/UnknownProjection");
+    }
+
+    [Fact]
+    public void Registry_source_root_refuses_a_descriptor_for_another_version()
+    {
+        var compiler = new ExecutableNodeCompiler(_activityStructureService, TestWellKnownTypeRegistry.Create(),
+            new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create()), LeafOutputCompiler());
+
+        var error = Assert.Throws<ArgumentException>(() => compiler.CompileSourceOwnedRoot(RegisteredResultVersion("1.0.0")));
+
+        Assert.Contains("invalid registered descriptor", error.Message, StringComparison.Ordinal);
+    }
+
+    private WorkflowExecutableCompiler RegisteredResultCompiler(string projection, string alias)
+    {
+        var registered = RegisteredResultVersion();
+        var producer = new ActivityNode("launch", registered.Id,
+            [new WorkflowArgumentState("Target", ArgumentValue.FromClr("published-child", "Literal"), null, null, null, null)], []);
+        var observe = DynamicSetIntrinsicNode("observe", "observed",
+            new { producerNodeId = "launch", projectionKey = projection }, "ActivityResult");
+        var initial = JsonSerializer.Deserialize<JsonElement>(alias == "Any" ? "{}" : "\"initial\"");
+        var workflow = WorkflowVersion(SequenceNode("root", [producer, observe]),
+            variables: [new("observed", "Observed", new(alias), null, new ArgumentValue(initial, "Literal"))]);
+        var types = TestWellKnownTypeRegistry.Create();
+        types.RegisterType(typeof(SequenceActivity), typeof(SequenceActivity).FullName!);
+        return TestCompiler.Create(new FakeVersionStore(workflow), new FakeActivityVersionStore([registered, _sequenceActivity]),
+            _activityStructureService, types);
+    }
+
+    private static ActivityDefinitionVersion RegisteredResultVersion(string descriptorVersion = "1.2.0") =>
+        new("1.2.0", "registry-launch")
+        {
+            Id = "registry-launch-version",
+            Definition = new ActivityDefinition { Id = "registry-launch", ActivityTypeKey = "Test.RegistryLaunch", Category = "Test" },
+            ProviderKey = "elsa.activity-registry",
+            ConsumerKey = "elsa.activity-registry",
+            ProviderSchemaVersion = "1",
+            ConsumerSchemaVersion = "1",
+            DescriptorPayload = JsonSerializer.SerializeToElement(new
+            {
+                type = "Test.RegistryLaunch", version = descriptorVersion, kind = 0,
+                inputs = new[] { new { key = "Target", type = "String", required = true, workflowReference = true } },
+                outputs = new[] { new { key = "ChildId", type = "String", path = "childId", isRequired = true,
+                    sourceRepresentation = (int)ValueRepresentation.TypedValue } },
+                outcomes = new[] { "Done" },
+                slots = Array.Empty<object>(),
+                sideEffects = 0,
+                presentation = new { name = "Registry Launch" },
+                result = new { type = "Test.RegistryLaunchResult" }
+            }),
+            Inputs = [new("Target", "Target", new("String"), null, "Target", null, IsNullable: false, IsRequired: true)],
+            Outputs = [new("ChildId", "ChildId", new("String"), null, "Child ID", null, IsNullable: false, IsRequired: true,
+                SourceRepresentation: ValueRepresentation.TextValue)]
+        };
+
     private static RuntimeOutputCaptureCompiler LeafOutputCompiler() =>
         new(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
 
