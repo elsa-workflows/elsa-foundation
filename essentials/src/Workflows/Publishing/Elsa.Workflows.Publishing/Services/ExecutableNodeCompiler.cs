@@ -4,6 +4,7 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -759,6 +760,13 @@ public sealed class ExecutableNodeCompiler(
         _ => []
     };
 
+    // Catalog reconciliation writes registered descriptors through the composed payload serializer,
+    // whose built-in enum converter uses member names.
+    private static readonly JsonSerializerOptions RegistryDescriptorOptions = new(DescriptorPayloadSerializer.Options)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
     private static Contracts.ActivityDescriptor? ReadRegistryDescriptor(ActivityDefinitionVersion version, string typeKey)
     {
         if (version.ConsumerKey != Contracts.ActivityRegistry.CatalogConsumer)
@@ -771,7 +779,7 @@ public sealed class ExecutableNodeCompiler(
         Contracts.ActivityDescriptor? descriptor;
         try
         {
-            descriptor = version.DescriptorPayload.Deserialize<Contracts.ActivityDescriptor>(DescriptorPayloadSerializer.Options);
+            descriptor = version.DescriptorPayload.Deserialize<Contracts.ActivityDescriptor>(RegistryDescriptorOptions);
         }
         catch (JsonException error)
         {
