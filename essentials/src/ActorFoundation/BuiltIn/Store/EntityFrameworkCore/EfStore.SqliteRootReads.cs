@@ -57,7 +57,7 @@ public sealed partial class EfStore
         }, token);
 
     private static FormattableString SqliteRootActorReadQuery(KernelDb db, FormattableString query) =>
-        FormattableStringFactory.Create(query.Format.Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection : "NULL",
+        FormattableStringFactory.Create(query.Format.Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection(postgres: false) : "NULL",
             StringComparison.Ordinal), query.GetArguments());
 
     private static RootListItem ToSqliteRootListItem(SqliteActorProjection row)
