@@ -210,6 +210,10 @@ public sealed partial class NativeState
     public Dictionary<string, Frame> Frames { get; set; } = new(StringComparer.Ordinal);
     public List<Work> Agenda { get; set; } = [];
     public Dictionary<string, WaitEntry> Waits { get; set; } = new(StringComparer.Ordinal);
+    // A canceled wait can still occupy a root-provider job slot until its result or deadline settles.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal HashSet<string>? RetiredJobSlots { get; set; }
+
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal Dictionary<string, NativeUserTaskWaits.Consumption>? UserTaskConsumptions { get; set; }
 
@@ -292,6 +296,10 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Contract.JobSpec? Job { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal RegisteredWorkRequest? PendingRegisteredWork { get; init; }
+
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AcceptedTaskCompletionId { get; init; }
@@ -452,7 +460,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case Contract.Kinds.JobFinished:
             {
                 var finished = Read<Contract.JobFinished>(m);
-                if (!HandleUserTaskJob(finished) && !HandleRegisteredWork(finished)) Resume(finished.Key, Values.From(finished));
+                if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(finished.Key);
+                var retired = _s.RetiredJobSlots?.Remove(finished.Key) == true;
+                if (_s.RetiredJobSlots is { Count: 0 }) _s.RetiredJobSlots = null;
+                if (!retired && !HandleUserTaskJob(finished) && !HandleRegisteredWork(finished))
+                    Resume(finished.Key, Values.From(finished));
                 break;
             }
             case NativeKinds.Cancel:
@@ -481,11 +493,24 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     // ---- the burst ---------------------------------------------------------------------------------------------------
 
+    // These keys are either already settled or started in this turn, where cancellation retracts issuance.
+    private readonly HashSet<string> _releasedJobSlots = new(StringComparer.Ordinal);
+
+    private bool HasJobSlot() => options.MaxOutstandingJobs == int.MaxValue ||
+        (_s.RetiredJobSlots?.Count ?? 0) +
+        _s.Waits.Values.Count(wait => wait.PendingRegisteredWork is null &&
+            (wait.Job is not null || wait.Kind is "job" or RegisteredWork.Kind)) < options.MaxOutstandingJobs;
+
     private async ValueTask DrainAsync()
     {
         _s.Agenda.RemoveAll(w => w.Gone);      // only under NativeFlaw.InFlightInMemory: memory forgets now what the row still has
-        while (!_checkpointRequested && _s.Agenda.Exists(w => !w.Gone) && _status == Contract.ActorStatus.Running)
+        while (!_checkpointRequested && _status == Contract.ActorStatus.Running)
         {
+            // Resume deliveries can remove waits, including a staged invocation's competing timer or event.
+            // A staged invocation takes the next physical slot ahead of fresh agenda work.
+            var hasJobSlot = HasJobSlot();
+            var staged = hasJobSlot ? NextStagedRegisteredWork() : null;
+            if (staged is null && !_s.Agenda.Exists(w => !w.Gone)) break;
             // Durable: a boundary after every activity. Balanced and Ephemeral: one turn until all waits or ends (capped).
             if ((Durable && _executed > 0) || options.SelfSends && _executed >= options.MaxActivitiesPerTurn)
             {
@@ -497,11 +522,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 End(Contract.ActorStatus.Faulted, BurstLimitFaultCode, Values.From(limit));
                 return;
             }
-            // A settled job's resume is runnable even while its wait holds the slot.
-            var canStartBackground = options.MaxOutstandingJobs == int.MaxValue ||
-                _s.Waits.Values.Count(wait => wait.Job is not null || wait.Kind is "job" or RegisteredWork.Kind) < options.MaxOutstandingJobs;
             var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w) &&
-                (canStartBackground || w.Resume || !_wf.Nodes[w.Node!].Background));
+                (w.Resume || (staged is null && (hasJobSlot || !_wf.Nodes[w.Node!].Background))));
+            if (work is null && staged is { } pending)
+            {
+                IssueStagedRegisteredWork(pending.Key, pending.Value);
+                _executed++;
+                continue;
+            }
             if (work is null) break;
             if (!work.Resume && Durable && _wf.Nodes[work.Node!].External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
             {
@@ -601,6 +629,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 } : null
             };
             turn.StartJob(wait, arguments, jobTimeout);
+            if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(wait);
             return;
         }
         var pinned = frame.RecoveryInputs is { } saved ? (JsonObject)saved.DeepClone() : PinRecoveryInputs(frame, node, scope);
@@ -763,14 +792,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         _s.Waits.Remove(work.Wait!);
         KeepWaitReceipt(frame, work.Wait!, wait, work.EventDeliveryId);
-        // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
-        if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
         Unregister(work.Wait!, wait, cancel: false);
         foreach (var (id, other) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())     // an activity resumes once
         {
             _s.Waits.Remove(id);
             Unregister(id, other, cancel: true);
         }
+        // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
+        if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
         if (wait.Kind == "child") turn.Record($"r:{work.Wait}:{wait.Key}:{work.Payload?["Child"]}");
         _s.Frames.Remove(frame.Id);
         if (node.Background)
@@ -787,7 +816,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Type == typeof(RegisteredLeaf) && node.Hosted is { Waiting: true } registration)
         {
             var result = wait.Kind == RegisteredWork.Kind ? Values.To<Contract.JobFinished>(work.Payload) : null;
-            if (result?.Error is { } error)
+            var error = wait.PendingRegisteredWork is not null ? "timeout" : result?.Error;
+            if (error is not null)
             {
                 var timedOut = error == "timeout";
                 Fail(frame, new ActivityFault(timedOut ? "hosted.work-timeout" : "hosted.work-failed",
@@ -1158,7 +1188,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.Unsubscribe(wait.Key, id);
                 if (wait.CorrelationKey is { } correlationKey) turn.Unsubscribe(correlationKey, id);
                 break;
-            case "job" or RegisteredWork.Kind when cancel: turn.CancelJob(wait.Key); break;
+            case "job" or RegisteredWork.Kind when cancel && wait.PendingRegisteredWork is null:
+                // An issued result can already have settled in a prior Durable turn while its resume remains queued.
+                if (options.MaxOutstandingJobs != int.MaxValue && !_releasedJobSlots.Contains(wait.Key) &&
+                    !_s.Agenda.Exists(work => work.Resume && !work.Gone && work.Wait == id))
+                    (_s.RetiredJobSlots ??= new(StringComparer.Ordinal)).Add(wait.Key);
+                turn.CancelJob(wait.Key);
+                break;
             case NativeUserTaskWaits.Kind when cancel:
                 if (wait.Job is { } journalJob) turn.CancelJob(journalJob.Key);
                 if (wait.TaskRetry is { } retry) turn.Recall(retry.Timer.Id);
@@ -1477,6 +1513,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         foreach (var frame in _s.Frames.Keys.ToList()) Cancel(frame);
         _s.Agenda.Clear();
+        _s.RetiredJobSlots = null;
         _status = status;
         turn.SetStatus(status, subStatus, output);
     }

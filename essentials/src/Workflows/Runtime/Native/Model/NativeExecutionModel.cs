@@ -267,7 +267,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
                     timers.Add(new(entry.Key, NativeKinds.Timer, JsonSerializer.Serialize(new TimerFired(wait)),
                         entry.Due ?? throw new InvalidOperationException("The timer checkpoint has no original due time.")));
                     break;
-                case "job" or RegisteredWork.Kind when !queuedResumes.Contains(wait):
+                case "job" or RegisteredWork.Kind when entry.PendingRegisteredWork is null && !queuedResumes.Contains(wait):
                     jobs.Add(entry.Job ?? throw new InvalidOperationException("The job checkpoint has no invocation recipe."));
                     break;
                 case NativeUserTaskWaits.Kind when entry.Job is { } journalJob:
