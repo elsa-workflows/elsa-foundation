@@ -267,7 +267,8 @@ This receipt does not mark full T024/T025, spec1215 or the program complete.
 
 #4309 S5 permanent ordinary-input acceptance source receipt14Nov (partial): three named journeys now
 cover inherited whole outputs, typed Customer Sequence/Flowchart members, declared input and nearest/outer
-same-name scoped variable literal paths. The existing owned runner adds explicit normal/minimal/default-off
+same-name scoped variable literal paths. The existing owned runner adds explicit normal/minimal/default-off (now
+`member-reads-off`)
 composition, repeated exact title selection, fixed capture/runtime/canonical-offer inventories, opt-in test
 fixture import and fixture-free cleanup. Fresh pre-edit admission is distinguished from post-edit
 provenance, and minimal proof observes the live backend dependency closure/descriptors plus a populated
