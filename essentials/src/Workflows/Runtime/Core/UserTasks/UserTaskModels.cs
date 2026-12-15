@@ -77,7 +77,7 @@ public sealed record UserTaskRecord(string Id, string TenantId, string WorkflowE
     /// <summary>Prepares the exact completion's acknowledgement for a conditional journal write.</summary>
     public UserTaskRecord? Acknowledge(string completionId) =>
         this is { Status: UserTaskStatus.Completed, ActorAcknowledged: false, ActorRecipient: not null } &&
-        Decision?.Response.CompletionId == completionId
+        Decision?.Response is { } response && response.CompletionId == completionId
             ? this with { Revision = checked(Revision + 1), ActorAcknowledged = true }
             : null;
 }
