@@ -261,8 +261,9 @@ where the node pins none. A name looked up in a list, text, number or Boolean fa
 Set, Set Output or other intrinsic always needs the member. The message names the members and the source, never a
 value. A null source or a null on the way reads as null (spec 1215, binding contract section 4). A leaf that waited
 has its inputs evaluated again when it resumes, after its event is consumed; there a member that is gone, or a source
-that no longer has members, reads as null. A composite's inputs are evaluated at each callback (ADR 0101), where a
-missing member fails it as at its start.
+that no longer has members, reads as null, and the input's own null rule applies (#6955). A composite's bound input
+properties are set at each callback (ADR 0101 rule 2), so a missing member fails it there as at its start; an installed
+composite that reads an input through its context, as If and ForEach do when they start, meets it only where it reads.
 
 **Variable writes (#6796).** Each written variable has a version per location, kept in the instance state: `w:/` for a
 workflow variable, `f:{frame}/` or `s:{scope}/` for a frame's or a lexical scope's, followed by its name. A step's read

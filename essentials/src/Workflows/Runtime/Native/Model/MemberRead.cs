@@ -26,7 +26,7 @@ public sealed record MemberRead(string Path, bool AbsentAsNull = false)
     /// <param name="from">The binding, whose source a message names.</param>
     /// <param name="labels">The author's names of the variables the engine keeps under another.</param>
     /// <param name="resuming">Whether a step that already started reads its inputs again: it read the member when it
-    /// started, so one that is gone since reads as null rather than fail it after its event is spent.</param>
+    /// started, so one that is gone since reads as null, and the input's own null rule applies.</param>
     internal static JsonNode? Of(JsonNode? source, MemberRead? member, Binding from, IReadOnlyDictionary<string, string> labels, bool resuming)
     {
         if (member is null) return source;
