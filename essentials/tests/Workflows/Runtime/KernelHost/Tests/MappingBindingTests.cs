@@ -38,9 +38,9 @@ public sealed class MappingBindingTests
         Assert.Equal("plain", Assert.IsType<Native.LiteralBinding>(Read(workflow, 0)).Value!.GetValue<string>());
         Assert.Null(Assert.IsType<Native.LiteralBinding>(Read(workflow, 1)).Value);
         Assert.Equal(new Native.VariableBinding("order"), Read(workflow, 2));
-        Assert.Equal(new Native.VariableBinding("order", "customer.name"), Read(workflow, 3));
+        Assert.Equal(new Native.VariableBinding("order") { Member = new("customer.name") }, Read(workflow, 3));
         Assert.Equal(new Native.VariableBinding("input", "Order"), Read(workflow, 4));
-        Assert.Equal(new Native.VariableBinding("input", "Order.lines.count"), Read(workflow, 5));
+        Assert.Equal(new Native.VariableBinding("input", "Order") { Member = new("lines.count") }, Read(workflow, 5));
         Assert.Equal(new Native.ConvertedBinding(new Native.VariableBinding("n"), new(Native.ConversionKind.Number)), Read(workflow, 6));
     }
 
@@ -67,9 +67,9 @@ public sealed class MappingBindingTests
             Result("text", "script", "result"));
 
         Assert.Equal(new Native.ResultBinding("wait", "Payload"), Read(workflow, 0));
-        Assert.Equal(new Native.ResultBinding("wait", "Payload.amount"), Read(workflow, 1));
+        Assert.Equal(new Native.ResultBinding("wait", "Payload") { Member = new("amount") }, Read(workflow, 1));
         Assert.Equal(new Native.ResultBinding("wait", "EventName"), Read(workflow, 2));
-        Assert.Equal(new Native.ResultBinding("http", "Request.method"), Read(workflow, 3));
+        Assert.Equal(new Native.ResultBinding("http", "Request") { Member = new("method") }, Read(workflow, 3));
         Assert.Equal(new Native.ResultBinding("http", "Body"), Read(workflow, 4));
         Assert.Equal(new Native.ResultBinding("script", "value"), Read(workflow, 5));
     }

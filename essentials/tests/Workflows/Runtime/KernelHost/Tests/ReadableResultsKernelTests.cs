@@ -37,11 +37,11 @@ public sealed class ReadableResultsKernelTests
     [Theory]
     [InlineData(Types.WriteHttpResponse, "$result", null, "")]
     [InlineData(Types.WriteHttpResponse, "StatusCode", null, "statusCode")]
-    [InlineData(Types.WriteHttpResponse, "Headers", "X-Order", "headers.X-Order")]
+    [InlineData(Types.WriteHttpResponse, "Headers", "X-Order", "headers", "X-Order")]
     [InlineData(Types.WriteHttpResponse, "Body", null, "body")]
     [InlineData(Types.WriteHttpResponse, "ContentType", null, "contentType")]
     [InlineData(Types.SendHttpRequest, "$result", null, "")]
-    [InlineData(Types.SendHttpRequest, "$result", "responseBody", "responseBody")]
+    [InlineData(Types.SendHttpRequest, "$result", "responseBody", "", "responseBody")]
     [InlineData(Types.SendHttpRequest, "StatusCode", null, "statusCode")]
     [InlineData(Types.Cron, "$result", null, "")]
     [InlineData(Types.Cron, "Result", null, "expression")]
@@ -50,21 +50,21 @@ public sealed class ReadableResultsKernelTests
     [InlineData(Types.RunJavaScript, "$result", null, "")]
     [InlineData(Types.RunJavaScript, "result", null, "value")]
     [InlineData(Types.HttpEndpoint, "Request", null, "Request")]
-    [InlineData(Types.HttpEndpoint, "Request", "path", "Request.path")]
-    [InlineData(Types.HttpEndpoint, "Request", "headers", "Request.headers")]
-    [InlineData(Types.HttpEndpoint, "Request", "headers/Content-Type", "Request.headers.content-type")]
-    [InlineData(Types.HttpEndpoint, "Request", "query", "Request.query")]
-    [InlineData(Types.HttpEndpoint, "Request", "body", "Request.body")]
-    [InlineData(Types.HttpEndpoint, "RouteData", "id", "RouteValues.id")]
+    [InlineData(Types.HttpEndpoint, "Request", "path", "Request", "path")]
+    [InlineData(Types.HttpEndpoint, "Request", "headers", "Request", "headers")]
+    [InlineData(Types.HttpEndpoint, "Request", "headers/Content-Type", "Request", "headers.content-type")]
+    [InlineData(Types.HttpEndpoint, "Request", "query", "Request", "query")]
+    [InlineData(Types.HttpEndpoint, "Request", "body", "Request", "body")]
+    [InlineData(Types.HttpEndpoint, "RouteData", "id", "RouteValues", "id")]
     [InlineData(Types.HttpEndpoint, "ParsedContent", null, "Body")]
-    public void A_read_maps_to_the_designer_shapes_path(string type, string projection, string? member, string path)
+    public void A_read_maps_to_the_designer_shapes_path(string type, string projection, string? member, string path, string? picked = null)
     {
         var read = member is null ? Result("text", "producer", projection) : ResultMember("text", "producer", projection, member.Split('/'));
         var producer = type == Types.SendHttpRequest ? SendHttp("producer", Inputs(type)) : Node("producer", type, Inputs(type));
         var executable = Executable(Sequence("root", producer, WriteLine("reader", read)));
         var workflow = type == Types.SendHttpRequest ? MapRegisteredHttp(executable) : MapPrototype(executable);
 
-        Assert.Equal(new Native.ResultBinding("producer", path), workflow.Nodes["reader"].Inputs["text"]);
+        Assert.Equal(new Native.ResultBinding("producer", path) { Member = picked is null ? null : new(picked) }, workflow.Nodes["reader"].Inputs["text"]);
         if (type is Types.SendHttpRequest or Types.RunJavaScript)
             Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["producer"].Type);
         else

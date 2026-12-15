@@ -1212,7 +1212,7 @@ public static partial class NativeExecutableMapper
                     throw NativeMappingRefusedException.Binding(id, capture.OutputName,
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
-                node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName);
+                node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName).Path;
                 node.NullContracts.Remove(variable);
                 if (scope.Graph is null && executable.WorkflowVariables.FirstOrDefault(declaration => NativeName(declaration.Name) == variable) is { } captured)
                     AddNullContract(node, variable, captured);
@@ -1273,13 +1273,14 @@ public static partial class NativeExecutableMapper
                     if (binding.EffectivePolicy.Lifecycle == DurableValueLifecycle.None)
                         throw NativeMappingRefusedException.Binding(node, input,
                             $"Variable '{VariableLabel(variable.VariableKey, variable.DeclaringScopeId)}' is transient, which this host does not keep. Make the variable persistent.");
-                    return new Native.VariableBinding(VariableName(variable.VariableKey, variable.DeclaringScopeId, node, input, scope), Join(null, segments));
+                    return new Native.VariableBinding(VariableName(variable.VariableKey, variable.DeclaringScopeId, node, input, scope)) { Member = Member(segments, node, input) };
                 case RuntimeInputBindingSource.WorkflowRequest or RuntimeInputBindingSource.WorkflowRequestMember:
                     return RequestRead(binding.WorkflowRequest!.MemberKey, binding.WorkflowRequest.Path, segments, node, input, scope);
                 case RuntimeInputBindingSource.ActivityResult or RuntimeInputBindingSource.ActivityResultMember:
                     // Native keeps one result per node, so a read of a result an iteration scoped reads the latest.
                     var result = binding.ActivityResult!;
-                    return new Native.ResultBinding(result.ProducerExecutableNodeId, ResultPath(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input));
+                    var (path, picked) = ResultPath(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input);
+                    return new Native.ResultBinding(result.ProducerExecutableNodeId, path) { Member = Member(picked, node, input) };
                 case RuntimeInputBindingSource.Expression:
                     return HostExpression(binding, node, input, scope);
                 case RuntimeInputBindingSource.SecretRead:
@@ -1304,7 +1305,7 @@ public static partial class NativeExecutableMapper
                     LiteralExpressionParameterBinding literal => new Native.LiteralBinding(ToNode(literal.Value)),
                     WorkflowRequestExpressionParameterBinding request => RequestRead(request.MemberKey, request.Path, null, node, input, scope),
                     VariableExpressionParameterBinding variable => new Native.VariableBinding(VariableName(variable.VariableKey, variable.DeclaringScopeNodeId, node, input, scope)),
-                    ActivityResultExpressionParameterBinding result => new Native.ResultBinding(result.ProducerNodeId, ResultPath(result.ProducerNodeId, result.ProjectionKey, null, node, input)),
+                    ActivityResultExpressionParameterBinding result => new Native.ResultBinding(result.ProducerNodeId, ResultPath(result.ProducerNodeId, result.ProjectionKey, null, node, input).Path),
                     WorkflowInstanceExpressionParameterBinding { Member: WorkflowInstanceExpressionParameterBinding.Members.InstanceId } => new Native.InstanceBinding(Native.InstanceField.Id),
                     WorkflowInstanceExpressionParameterBinding => new Native.InstanceBinding(Native.InstanceField.CorrelationId),
                     _ => throw NativeMappingRefusedException.Binding(node, input, $"Parameter '{name}' reads its value in a way this host does not support. Remove the parameter."),
@@ -1328,7 +1329,7 @@ public static partial class NativeExecutableMapper
         /// A read of the run's request: in the workflow, a member of the run's input; inside a GraphActivity's body, the boundary
         /// input whose reference key the member key is.
         /// </summary>
-        private static Native.VariableBinding RequestRead(string member, string? legacyPath, IReadOnlyList<string>? segments, string node, string input, Scope scope)
+        private Native.VariableBinding RequestRead(string member, string? legacyPath, IReadOnlyList<string>? segments, string node, string input, Scope scope)
         {
             if (legacyPath is not null)
                 throw NativeMappingRefusedException.Binding(node, input, "A request read by a legacy path does not run on this host. Select the member instead.");
@@ -1336,11 +1337,18 @@ public static partial class NativeExecutableMapper
             {
                 if (!graph.Inputs.Contains(member))
                     throw NativeMappingRefusedException.Binding(node, input, $"The reusable activity '{graph.Node}' declares no input '{member}'. Read one of its inputs.");
-                return new Native.VariableBinding(member, Join(null, segments));
+                return new Native.VariableBinding(member) { Member = Member(segments, node, input) };
             }
             RequireSegment(member, node, input);
-            return new Native.VariableBinding(InputVariable, Join(member, segments));
+            return new Native.VariableBinding(InputVariable, member) { Member = Member(segments, node, input) };
         }
+
+        /// <summary>
+        /// The picked member of a read. A member the value lacks is accepted only by an input that is optional and accepts null
+        /// (spec 1215, binding contract section 4), as the node's pinned contract says; an intrinsic's input needs a value.
+        /// </summary>
+        private Native.MemberRead? Member(IReadOnlyList<string>? segments, string node, string input) => segments is not { Count: > 0 } ? null : new(string.Join('.', segments),
+            executable.NodesById.GetValueOrDefault(node)?.ActivityContract?.Inputs.GetValueOrDefault(input) is { IsRequired: false, IsNullable: true });
 
         /// <summary>A variable's Native name. Only workflow variables, and inside a GraphActivity's body its own, are mapped.</summary>
         private string VariableName(string key, string declaringScope, string node, string input, Scope scope) =>
@@ -1488,8 +1496,8 @@ public static partial class NativeExecutableMapper
             declaringScope == WorkflowScopeId && _variables.TryGetValue(key, out var declaration) ? declaration.Name
             : _mappedContainerLabels.GetValueOrDefault(ContainerName(declaringScope, key), key);
 
-        /// <summary>The Native path of a producer's result projection, with the member segments a member read selects.</summary>
-        private string ResultPath(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)
+        /// <summary>The Native path of a producer's result projection, and apart from it the member names a member read selects, as the kernel stores them.</summary>
+        private (string Path, IReadOnlyList<string>? Picked) ResultPath(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)
         {
             if (!_types.TryGetValue(producer, out var type))
                 throw NativeMappingRefusedException.Binding(node, input, $"The result of '{producer}', which is not a node of this workflow, is read. Read the result of one of its activities.");
@@ -1504,7 +1512,7 @@ public static partial class NativeExecutableMapper
                     : throw NativeMappingRefusedException.Binding(node, input,
                         $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", projections.Keys.Order(StringComparer.Ordinal))}.");
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
-                return Join(path, segments) ?? "";
+                return (path, segments);
             }
             if (type == typeof(Native.HostedComposite) || type == typeof(Native.RegisteredLeaf))
             {
@@ -1515,7 +1523,7 @@ public static partial class NativeExecutableMapper
                     : throw NativeMappingRefusedException.Binding(node, input,
                         $"The activity '{producer}' has no result '{projection}'. Read one of its results: {string.Join(", ", outputs.Select(output => output.Key).Order(StringComparer.Ordinal))}.");
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
-                return Join(path, segments) ?? "";
+                return (path, segments);
             }
             var shape = NativeActivityShape.For(type);
             if (shape.Results.TryGetValue(projection, out var mapped))
@@ -1527,7 +1535,7 @@ public static partial class NativeExecutableMapper
                     if (mapped.Path is null)
                         throw NativeMappingRefusedException.Binding(node, input,
                             $"On this host the whole {projection} of {type.Name} '{producer}' reads differently. {(mapped.Members is { Count: > 0 } allowed ? $"Read a member of it: {string.Join(", ", allowed.Keys)}." : "Remove this read until the shapes match.")}");
-                    return mapped.Path;
+                    return (mapped.Path, null);
                 }
                 if (mapped.Members is { } members)
                 {
@@ -1540,13 +1548,13 @@ public static partial class NativeExecutableMapper
                     segments = [segments[0].ToLowerInvariant(), .. segments.Skip(1)];
                 if (mapped.LowercaseKeysOf is { } keyed && segments.Count > 1 && segments[0] == keyed)
                     segments = [segments[0], segments[1].ToLowerInvariant(), .. segments.Skip(2)];
-                return Join(mapped.Path, segments) ?? "";
+                return (mapped.Path ?? "", segments);
             }
             // A GraphActivity's result is its outputs, by reference key.
             if (type == typeof(Native.GraphActivity) && projection != WholeResult)
             {
                 RequireSegment(projection, node, input);
-                return Join(projection, segments)!;
+                return (projection, segments);
             }
             throw NativeMappingRefusedException.Binding(node, input, $"{type.Name} '{producer}' has no result '{projection}' on this host. Read another of its results, or remove this read.");
         }
@@ -1631,12 +1639,6 @@ public static partial class NativeExecutableMapper
         {
             if (segment.Length == 0 || segment.Contains('.', StringComparison.Ordinal))
                 throw NativeMappingRefusedException.Binding(node, input, $"The member '{segment}' cannot be named on this host, whose paths split on '.'. Read the whole value and select the member in an expression.");
-        }
-
-        private static string? Join(string? head, IReadOnlyList<string>? segments)
-        {
-            var parts = (string.IsNullOrEmpty(head) ? [] : new[] { head }).Concat(segments ?? []).ToArray();
-            return parts.Length == 0 ? null : string.Join('.', parts);
         }
 
         internal static Native.Node Slotted(Native.Node node, string slot)

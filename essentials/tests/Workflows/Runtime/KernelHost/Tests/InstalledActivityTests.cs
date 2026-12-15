@@ -282,7 +282,7 @@ public sealed class InstalledActivityTests
 
         Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "whole"));
         Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "projection"));
-        Assert.Equal(new Native.ResultBinding("producer", "customer.display_name"), Read(workflow, "member"));
+        Assert.Equal(new Native.ResultBinding("producer", "customer") { Member = new("display_name") }, Read(workflow, "member"));
     }
 
     [Fact]
@@ -952,7 +952,7 @@ public sealed class InstalledActivityTests
         var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(new Native.ResultBinding("producer", ""), Read(workflow, "projection"));
-        Assert.Equal(new Native.ResultBinding("producer", "customer"), Read(workflow, "member"));
+        Assert.Equal(new Native.ResultBinding("producer", "") { Member = new("customer") }, Read(workflow, "member"));
     }
 
     [Fact]

@@ -1346,11 +1346,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal JsonNode? Evaluate(Binding binding, IScope scope) => binding switch
     {
         LiteralBinding l => l.Value?.DeepClone(),
-        VariableBinding v => Values.Path(scope.Variable(v.Name), v.Path)?.DeepClone(),
+        VariableBinding v => MemberRead.Of(Values.Path(scope.Variable(v.Name), v.Path), v.Member, v)?.DeepClone(),
         InstanceBinding { Field: InstanceField.Id } => JsonValue.Create(turn.Actor.Id),
         InstanceBinding { Field: InstanceField.CorrelationId } => _s.CorrelationId is { } correlation ? JsonValue.Create(correlation) : null,
         HostExpressionBinding h => EvaluateHost(h, scope),
-        ResultBinding r => Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path)?.DeepClone(),
+        ResultBinding r => MemberRead.Of(Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path), r.Member, r)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
         ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
