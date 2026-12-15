@@ -16,6 +16,16 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
 
     public ActivityRegistration? Find(string type, string version) => _declared.Find(type, version);
 
+    private readonly Lazy<IRegisteredActivityInputValidator[]> _inputValidators =
+        new(() => services?.GetServices<IRegisteredActivityInputValidator>().ToArray() ?? []);
+
+    internal void ValidateInputs(ExecutableNode node)
+    {
+        foreach (var validator in _inputValidators.Value)
+            if (validator.Validate(node) is { } refusal)
+                throw NativeMappingRefusedException.Binding(node.ExecutableNodeId, refusal.Input, refusal.Reason);
+    }
+
     internal IReadOnlyList<string> StartChildren(ActivityRegistration registration, JsonElement? structure, IEnumerable<string> inputs,
         IReadOnlyList<(string Slot, string Child)> children, out string? refusal)
     {

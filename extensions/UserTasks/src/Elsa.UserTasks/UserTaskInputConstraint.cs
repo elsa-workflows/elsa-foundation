@@ -2,10 +2,12 @@ using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.UserTasks;
 
-internal sealed class UserTaskInputConstraint : IActivityInputSourceConstraintProvider
+internal sealed class UserTaskInputConstraint : IActivityInputSourceConstraintProvider, IRegisteredActivityInputValidator
 {
     private const string Refusal = "actor-user-task.literal-required";
     private const string Guidance = "Enter a plain value for this Actor user task field.";
@@ -27,6 +29,29 @@ internal sealed class UserTaskInputConstraint : IActivityInputSourceConstraintPr
         };
         return ValueTask.FromResult(constraint);
     }
+
+    public (string Input, string Reason)? Validate(ExecutableNode node)
+    {
+        if (node.ActivityType != CreateUserTask.ActivityType) return null;
+
+        const string actions = nameof(CreateUserTask.Actions);
+        if (node.InputBindings.GetValueOrDefault(actions) is not
+            { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.Array } values } ||
+            values.GetArrayLength() == 0 || values.EnumerateArray().Any(value =>
+                value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString())))
+            return (actions, "Set the user task actions to a fixed list of action names.");
+
+        foreach (var binding in node.InputBindings.Values)
+            if (binding.Source != RuntimeInputBindingSource.Literal || IsProtected(binding.EffectivePolicy) ||
+                binding.Literal is { } literal && IsProtected(literal.Policy))
+                return (binding.InputKey, "Use a plain literal for a user task field.");
+
+        return null;
+    }
+
+    private static bool IsProtected(ValueProtectionPolicy policy) =>
+        policy.HidesValue() || policy.RedactionMode is not null || policy.RetentionPolicy is not null ||
+        policy.Storage is DurableValueStorage.External or DurableValueStorage.Custom;
 
     private static bool IsTask(IActivityDefinitionVersion version)
     {

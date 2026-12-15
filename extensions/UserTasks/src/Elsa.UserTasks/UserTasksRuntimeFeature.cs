@@ -3,6 +3,8 @@ extern alias ActivityContracts;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
+using Elsa.Workflows.Design.Validations.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -21,7 +23,8 @@ public sealed class UserTasksRuntimeFeature : IShellFeature
     {
         Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, UserTaskWork.Prefix, tracksResumption: true);
         Contracts.ActivityServiceCollectionExtensions.AddActivity<CreateUserTask>(services, options => options.UsesKeys(UserTaskWork.Prefix));
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<Elsa.Workflows.Design.Validations.Core.Contracts.IActivityInputSourceConstraintProvider, UserTaskInputConstraint>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputSourceConstraintProvider, UserTaskInputConstraint>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRegisteredActivityInputValidator, UserTaskInputConstraint>());
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddSingleton<ModuleUserTaskRuntime>();
         services.AddSingleton<IActorUserTaskRuntime>(services => services.GetRequiredService<ModuleUserTaskRuntime>());

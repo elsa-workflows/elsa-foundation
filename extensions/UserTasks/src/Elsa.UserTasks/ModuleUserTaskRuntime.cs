@@ -4,7 +4,6 @@ using System.Text.Json;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.UserTasks;
-using Elsa.Workflows.Runtime.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Contracts = ActivityContracts::Elsa.Activities;
@@ -44,8 +43,8 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
         var tenantId = persistence.Value;
         var creation = request with
         {
-            AssigneeId = UserTaskRules.NormalizeAssignment(request.AssigneeId),
-            GroupId = UserTaskRules.NormalizeAssignment(request.GroupId)
+            AssigneeId = string.IsNullOrWhiteSpace(request.AssigneeId) ? null : request.AssigneeId,
+            GroupId = string.IsNullOrWhiteSpace(request.GroupId) ? null : request.GroupId
         };
         await using var scope = await scopes.CreateAsyncScopeAsync(persistence);
         var services = scope.ServiceProvider;
@@ -140,14 +139,14 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
             foreach (var task in page.Items)
             {
                 try { await ReconcileAsync(journal, task, cancellationToken); }
-                catch (Exception error) when (UserTaskAvailability.IsUnavailable(error, cancellationToken))
+                catch (Exception error) when (UserTaskJournalProtocol.IsTemporarilyUnavailable(error, cancellationToken))
                 {
                     logger.LogDebug("User task {TaskId} remains queued for reconciliation.", task.Id);
                 }
             }
             return page.Next;
         }
-        catch (Exception error) when (UserTaskAvailability.IsUnavailable(error, cancellationToken))
+        catch (Exception error) when (UserTaskJournalProtocol.IsTemporarilyUnavailable(error, cancellationToken))
         {
             logger.LogWarning("User task reconciliation is temporarily unavailable. The journal will retry.");
             return after;
@@ -166,8 +165,8 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
                 await waits.AcknowledgeAsync(owner.ActorId, owner.WaitId, accepted.CompletionId, token);
                 status = await waits.FindAsync(owner.ActorId, owner.WaitId, token);
             }
-            if (status.State == Contracts.WaitState.Gone)
-                await journal.TryWriteAsync(task with { Revision = task.Revision + 1, ActorAcknowledged = true }, task.Revision, token);
+            if (status.State == Contracts.WaitState.Gone && task.Acknowledge(accepted.CompletionId) is { } acknowledged)
+                await journal.TryWriteAsync(acknowledged, task.Revision, token);
             return;
         }
 
@@ -193,7 +192,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
     }
 
     private static bool NeedsWork(UserTaskRecord task) =>
-        !UserTaskRules.Terminal(task) || task is { Status: UserTaskStatus.Completed, ActorAcknowledged: false };
+        task.Status is not (UserTaskStatus.Completed or UserTaskStatus.Cancelled) || task is { Status: UserTaskStatus.Completed, ActorAcknowledged: false };
 
     private bool Matches(UserTaskRecord task, Contracts.ActivityWorkContext context) => Owns(task) &&
         task.WorkflowExecutionId == context.RunId && task.ExecutableNodeId == context.ActivityId &&
@@ -217,8 +216,8 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
     private static async ValueTask<UserTaskForm?> ResolveFormAsync(IUserTaskStore journal, IServiceProvider services, string tenantId,
         UserTaskCreation request, CancellationToken cancellationToken)
     {
-        UserTaskRules.ValidateCreation(request);
-        UserTaskRules.ValidateActorData(request.Prefill);
+        UserTaskCreationRules.Validate(request);
+        UserTaskJournalProtocol.ValidateData(request.Prefill);
         UserTaskForm? form = null;
         if (request.FormId is not null)
         {

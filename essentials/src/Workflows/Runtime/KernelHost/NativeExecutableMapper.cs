@@ -541,6 +541,7 @@ public static partial class NativeExecutableMapper
                     "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
+            if (registration is not null) kernelRegistry?.ValidateInputs(source);
             if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)

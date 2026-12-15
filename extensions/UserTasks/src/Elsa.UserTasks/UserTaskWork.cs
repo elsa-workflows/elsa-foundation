@@ -1,7 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
-using Elsa.Workflows.Runtime.UserTasks;
+using Elsa.Workflows.Runtime.Core.UserTasks;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.UserTasks;
@@ -22,7 +22,7 @@ internal static class UserTaskWork
     internal static string Key(string taskId) => $"{Prefix}:{taskId}";
 
     internal static string Identity(string runId, string effectKey) =>
-        "t" + Elsa.Workflows.Runtime.UserTasks.UserTaskRules.Id(Prefix, runId, effectKey)[1..];
+        "t" + Elsa.Serialization.Core.JsonHashInput.Hash(new[] { Prefix, runId, effectKey })[1..];
 
     internal static UserTaskWorkResult<T>? ReadResult<T>(JsonElement? payload) =>
         payload?.Deserialize<UserTaskWorkResult<T>>(Json);
@@ -34,7 +34,7 @@ internal static class UserTaskWork
         {
             result = new(await invoke());
         }
-        catch (Exception error) when (UserTaskAvailability.IsUnavailable(error, token))
+        catch (Exception error) when (UserTaskJournalProtocol.IsTemporarilyUnavailable(error, token))
         {
             result = new(default, Retry: true);
         }
@@ -49,7 +49,7 @@ internal sealed class OpenUserTaskWork(ModuleUserTaskRuntime runtime) : Contract
     public ValueTask<JsonElement?> RunAsync(Contracts.ActivityWorkContext context, CancellationToken token) =>
         UserTaskWork.RunAsync(async () =>
         {
-            var request = context.Arguments?.Deserialize<Elsa.Workflows.Runtime.Core.UserTasks.UserTaskCreation>(UserTaskWork.Json);
+            var request = context.Arguments?.Deserialize<UserTaskCreation>(UserTaskWork.Json);
             return request is not null && await runtime.OpenAsync(context, request, token);
         }, token);
 }

@@ -32,7 +32,7 @@ public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivity
     [Contracts.ActivityInput(DefaultValue = "[]", DefaultSyntax = "Object")] public ICollection<string> OptionalFormActions { get; set; } = [];
     [Contracts.ActivityInput(UIHint = "user-task-form")] public string? FormId { get; set; }
     [Contracts.ActivityInput(UIHint = "user-task-form-version")] public string? FormVersion { get; set; }
-    [Contracts.ActivityInput(DefaultValue = "{}", DefaultSyntax = "Object")] public JsonElement Prefill { get; set; } = JsonSerializer.SerializeToElement(new { });
+    [Contracts.ActivityInput(DefaultValue = "{}", DefaultSyntax = "Object")] public JsonElement Prefill { get; set; } = JsonSerializer.SerializeToElement(new { }, UserTaskWork.Json);
 
     protected override ValueTask<Contracts.ActivityTransition> ExecuteAsync(Contracts.ActivityExecutionContext context, JsonElement? start)
     {
