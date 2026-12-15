@@ -28,9 +28,11 @@ internal sealed class KernelWorkflowWaits(KernelShellRuntime runtime, BoundScope
                 new Dictionary<string, string>(StringComparer.Ordinal) { [waitId] = resumed.EventId }, cancellationToken);
             return acknowledged.Contains(waitId) ? new(WaitState.Gone) : new(WaitState.Resumed, resumed.EventId);
         }
-        return checkpoint.Status == ActorStatus.Running && native.Waits.GetValueOrDefault(waitId) is { Kind: "event" }
-            ? new(WaitState.Live)
-            : new(WaitState.Gone);
+        if (checkpoint.Status != ActorStatus.Running && !checkpoint.Parked) return new(WaitState.Gone);
+        var wait = native.Waits.FirstOrDefault(pair => (pair.Value.PublicWaitId ?? pair.Key) == waitId).Value;
+        if (wait is null || wait.Kind != "event" && wait.OpeningWaitPrefix is null) return new(WaitState.Gone);
+        if (checkpoint.Parked) return new(WaitState.Parked);
+        return new(wait.OpeningWaitPrefix is null ? WaitState.Live : WaitState.Opening);
     }
 
     public async ValueTask AcknowledgeAsync(string runId, string waitId, string eventId, CancellationToken cancellationToken = default)

@@ -116,7 +116,7 @@ public sealed record EventTrigger(string Name) : Trigger
 }
 internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
     DateTimeOffset? MatchDeadline = null) : Trigger;
-internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout) : Trigger;
+internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
 public sealed record TimerTrigger(long Milliseconds) : Trigger
 {
     internal long? DueAt { get; init; }

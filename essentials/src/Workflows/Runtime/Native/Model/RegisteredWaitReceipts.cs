@@ -16,9 +16,16 @@ internal sealed partial class Burst
     private bool ExceedsTrackedWaitLimit(IReadOnlyList<Trigger>? triggers)
     {
         if (triggers is null) return false;
-        foreach (var group in triggers.OfType<KeyTrigger>().Where(wait => wait.TracksResumption).GroupBy(wait => Prefix(wait.Key)))
+        var tracked = triggers.Select(wait => wait switch
         {
-            var live = _s.Waits.Values.Count(wait => wait.TracksResumption && Prefix(wait.Key) == group.Key);
+            KeyTrigger { TracksResumption: true } key => Prefix(key.Key),
+            RegisteredWorkTrigger work => work.OpeningWaitPrefix,
+            _ => null
+        }).OfType<string>();
+        foreach (var group in tracked.GroupBy(prefix => prefix))
+        {
+            var live = _s.Waits.Values.Count(wait =>
+                (wait.OpeningWaitPrefix ?? (wait.TracksResumption ? Prefix(wait.Key) : null)) == group.Key);
             var resumed = _s.RegisteredWaitReceipts?.Values.Count(wait => wait.Prefix == group.Key) ?? 0;
             if (live + resumed + group.Count() > OutstandingRegisteredWaitLimit) return true;
         }
@@ -39,10 +46,11 @@ internal sealed partial class Burst
 
     private void KeepWaitReceipt(Frame frame, string id, WaitEntry wait, string? eventId)
     {
+        var publicWaitId = wait.PublicWaitId ?? id;
         if (wait.Kind == "event" && (frame.RecoveryInputs ?? frame.RegisteredWaitInputs) is not null)
-            frame.RegisteredWorkPublicWaitId = id;
+            frame.RegisteredWorkPublicWaitId = publicWaitId;
         if (!wait.TracksResumption || string.IsNullOrEmpty(eventId)) return;
-        (_s.RegisteredWaitReceipts ??= new(StringComparer.Ordinal)).Add(id, new(Prefix(wait.Key), eventId));
+        (_s.RegisteredWaitReceipts ??= new(StringComparer.Ordinal)).Add(publicWaitId, new(Prefix(wait.Key), eventId));
     }
 
     private static string Prefix(string key) => key[..(key.IndexOf(':') + 1)];

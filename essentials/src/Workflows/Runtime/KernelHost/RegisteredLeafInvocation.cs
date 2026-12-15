@@ -410,7 +410,15 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                         break;
                     case Contracts.Wait.Work work when !string.IsNullOrWhiteSpace(work.Name) &&
                                                        (work.Timeout is null || work.Timeout > TimeSpan.Zero):
-                        waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout));
+                        string? openingPrefix = null;
+                        if (work.OpensTrackedWait)
+                        {
+                            if (transition.Waits!.Count != 1 || call.KeyPrefix is not { } prefix ||
+                                Owned(prefix + ":work") is not { TracksResumption: true })
+                                return Fault("hosted.transition-invalid", $"'{call.Activity}' must open a single tracked wait in its own registered namespace.");
+                            openingPrefix = prefix + ":";
+                        }
+                        waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout, openingPrefix));
                         break;
                     case Contracts.Wait.Run run:
                         if (!TryReadRun(run.Request, call, out var child))

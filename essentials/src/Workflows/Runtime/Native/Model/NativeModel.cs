@@ -291,6 +291,12 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool TracksResumption { get; init; }
 
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? PublicWaitId { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? OpeningWaitPrefix { get; init; }
+
     /// <summary>An Event wait's second subscription, the key of its correlation id (spec 1259); null without one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationKey { get; init; }
@@ -817,6 +823,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         _s.Waits.Remove(work.Wait!);
         KeepWaitReceipt(frame, work.Wait!, wait, work.EventDeliveryId);
+        if (wait.OpeningWaitPrefix is { } openingPrefix)
+            frame.OpeningWait = new(wait.PublicWaitId ?? work.Wait!, openingPrefix);
         Unregister(work.Wait!, wait, cancel: false);
         foreach (var (id, other) in _s.Waits.Where(w => w.Value.Frame == frame.Id).ToList())     // an activity resumes once
         {
@@ -1058,6 +1066,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 frame.State = t.State;
                 _s.Frames[frame.Id] = frame;
                 foreach (var trigger in t.Triggers ?? []) Register(frame, trigger, children);
+                frame.OpeningWait = null;
                 break;
         }
     }
@@ -1110,12 +1119,19 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         switch (trigger)
         {
             case KeyTrigger registeredKey:
+                string? publicWaitId = null;
+                if (registeredKey.TracksResumption && frame.OpeningWait is { } opening && Prefix(registeredKey.Key) == opening.Prefix)
+                {
+                    publicWaitId = opening.Id;
+                    frame.OpeningWait = null;
+                }
                 if (registeredKey.MatchStamp is { } stamp)
                     id += "/match/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(stamp)));
                 _s.Waits[id] = new WaitEntry(frame.Id, "event", registeredKey.Key)
                 {
                     AllowsTestDelivery = registeredKey.AllowsTestDelivery,
                     TracksResumption = registeredKey.TracksResumption,
+                    PublicWaitId = publicWaitId,
                     Expires = registeredKey.MatchDeadline is { } deadline
                         ? deadline.ToUnixTimeMilliseconds() + (deadline.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? 0 : 1)
                         : null

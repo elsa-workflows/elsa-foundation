@@ -6,13 +6,19 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Kernel.Native;
 
 internal sealed record RegisteredWorkRequest(string Name, JsonNode? Arguments, string Node, string WaitId, string EffectKey,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PublicWaitId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PublicWaitId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OpeningWaitPrefix = null);
+
+internal sealed record OpeningWaitHandle(string Id, string Prefix);
 
 public sealed partial class Frame
 {
     // The module's wait identity survives new physical work deliveries on the same activity frame.
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? RegisteredWorkPublicWaitId { get; set; }
+
+    [JsonIgnore]
+    internal OpeningWaitHandle? OpeningWait { get; set; }
 }
 
 internal static class RegisteredWork
@@ -28,9 +34,12 @@ internal sealed partial class Burst
 {
     private void RegisterWork(Frame frame, string wait, RegisteredWorkTrigger work)
     {
-        var publicWait = frame.RegisteredWorkPublicWaitId ??= wait;
+        var publicWait = frame.RegisteredWorkPublicWaitId ?? wait;
+        if (work.OpeningWaitPrefix is { } prefix)
+            publicWait = frame.OpeningWait is { } opening && opening.Prefix == prefix ? opening.Id : wait;
+        frame.RegisteredWorkPublicWaitId = publicWait;
         var arguments = new RegisteredWorkRequest(work.Name, work.Arguments, frame.Node, wait,
-            EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait, publicWait == wait ? null : publicWait);
+            EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait, publicWait == wait ? null : publicWait, work.OpeningWaitPrefix);
         var deadline = work.Timeout is { } timeout ? checked(turn.Now + (long)timeout.TotalMilliseconds) : (long?)null;
         if (HasJobSlot())
         {
@@ -43,7 +52,9 @@ internal sealed partial class Burst
         _s.Waits[wait] = new(frame.Id, timer is null ? RegisteredWork.Kind : "timer", timer ?? RegisteredWork.Key(wait))
         {
             Due = deadline,
-            PendingRegisteredWork = arguments
+            PendingRegisteredWork = arguments,
+            OpeningWaitPrefix = arguments.OpeningWaitPrefix,
+            PublicWaitId = arguments.OpeningWaitPrefix is null ? null : arguments.PublicWaitId
         };
     }
 
@@ -80,6 +91,8 @@ internal sealed partial class Burst
         if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(key);
         _s.Waits[arguments.WaitId] = new(frame, RegisteredWork.Kind, key)
         {
+            OpeningWaitPrefix = arguments.OpeningWaitPrefix,
+            PublicWaitId = arguments.OpeningWaitPrefix is null ? null : arguments.PublicWaitId,
             Job = turn.SavesWaitRecipes
                 ? new Contract.JobSpec(key, JsonSerializer.Serialize(arguments)) { Deadline = deadline }
                 : null
