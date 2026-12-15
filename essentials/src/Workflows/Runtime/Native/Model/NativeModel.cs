@@ -583,8 +583,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         var activity = CreateActivity(frame, node, pinned, scope);
         if (activity is null) return;
-        if (activity is CompositeActivity && pinned is null) AdmitPicked(node, scope);
-        turn.RecordFrameStart(frame);
+        if (activity is not CompositeActivity) turn.RecordFrameStart(frame);
         switch (activity)
         {
             case IIntrinsic set:
@@ -596,7 +595,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             case CompositeActivity composite:
                 _s.Frames[frame.Id] = frame;
-                composite.Execute(new CompositeContext(this, frame, node));
+                // A composite reads its inputs itself, some only later or never. Its start is recorded at its first act, so one
+                // whose input does not evaluate before that is refused without having started, as any other node is.
+                _starting = frame;
+                try
+                {
+                    composite.Execute(new CompositeContext(this, frame, node));
+                    RecordStarting();
+                }
+                finally { _starting = null; }
                 break;
             case IStateful stateful:
             {
@@ -613,6 +620,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 await ApplyAsync(frame, await InvokeAuthored(frame, () => leaf.ExecuteAsync(leafContext)));
                 break;
         }
+    }
+
+    /// <summary>The composite whose first callback runs and whose start is not recorded yet.</summary>
+    private Frame? _starting;
+
+    private void RecordStarting()
+    {
+        if (_starting is not { } frame) return;
+        _starting = null;
+        turn.RecordFrameStart(frame);
     }
 
     private void RecordExternalAttempt(Node node, Frame frame)
@@ -1112,6 +1129,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
+        RecordStarting();
         if (faulted)
         {
             // A composite that ends faulted (a loop whose body faulted, ADR 0101 decision 3) produced nothing: no capture is
@@ -1206,6 +1224,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// <summary>A threshold join fired: record it once, complete the composite, cancel what still runs under it.</summary>
     internal void Join(Frame frame)
     {
+        RecordStarting();
         turn.Record($"j:{frame.Id}");
         if (!Has(NativeFlaw.JoinWithoutGuard))
         {
@@ -1216,9 +1235,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         NotifyParent(frame, "Done", null);
     }
 
-    internal void RecordJoin(Frame frame, string node) => turn.Record($"j:{frame.Id}:{node}");
+    internal void RecordJoin(Frame frame, string node) => Record($"j:{frame.Id}:{node}");
 
-    internal void Record(string entry) => turn.Record(entry);
+    internal void Record(string entry)
+    {
+        RecordStarting();
+        turn.Record(entry);
+    }
 
     // A background node's placement: its class's BackgroundAttribute, or an installed activity's own (spec 1263); null inline.
     private static NativeBackgroundPlacement? BackgroundPlacement(Node node) =>
@@ -1238,6 +1261,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
+        RecordStarting();
         TakeStepState(frame);
         if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
         CloseInbox(frame.Id, "faulted");
@@ -1260,6 +1284,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal string Schedule(Frame parent, Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, string? lexicalScope = null)
     {
+        RecordStarting();
         if (lexicalScope is not null) _ = LexicalScopes.Accessible(_s, parent.Id, lexicalScope);
         var work = new Work { Frame = NewId("f"), Node = child.Id, Parent = parent.Id, Tag = tag, LexicalScope = lexicalScope };
         if (scope is not null)
@@ -1359,23 +1384,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private JsonNode? Picked(JsonNode? source, MemberRead? member, Binding from, IScope scope) =>
         MemberRead.Of(source, member, from, _wf.VariableLabels, scope is FrameScope { Resuming: true });
-
-    // A composite reads its inputs itself, after its start is recorded. Its picked members are read once before that, so a
-    // missing one refuses it before it starts, as it does any other node. Only these reads: an expression is not evaluated twice.
-    private void AdmitPicked(Node node, IScope scope)
-    {
-        foreach (var (input, binding) in node.Inputs)
-            try { foreach (var read in PickedReads(binding)) Evaluate(read, scope); }
-            catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(input); }
-    }
-
-    private static IEnumerable<Binding> PickedReads(Binding binding) => binding switch
-    {
-        VariableBinding { Member: not null } or ResultBinding { Member: not null } => [binding],
-        ConvertedBinding converted => PickedReads(converted.Source),
-        HostExpressionBinding expression => expression.Parameters.SelectMany(parameter => PickedReads(parameter.Value)),
-        _ => [],
-    };
 
     // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
     private JsonNode? Converted(ConvertedBinding binding, IScope scope)

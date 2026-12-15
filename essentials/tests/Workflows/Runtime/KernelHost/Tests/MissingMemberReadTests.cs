@@ -207,6 +207,37 @@ public sealed class MissingMemberReadTests
     }
 
     [Fact]
+    public async Task A_do_reads_its_condition_after_the_body_that_fills_the_member()
+    {
+        var root = Node("loop", Types.Do, [VariableMember("Condition", "v-order", "again")], Structure("elsa.do.structure", new { body = "fill" }),
+            [Slot("Do.Body", Set("fill", "v-order", Literal("value", new { again = false })))], descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var (model, workflow, _) = Registered(Executable(root, Variable("v-order", "current", new { state = "new" })));
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.Contains(turn.Recorded, entry => entry.ToString() == "b:f1:loop:");
+    }
+
+    [Fact]
+    public async Task A_switch_does_not_read_the_member_of_a_case_after_the_one_that_matched()
+    {
+        var structure = Structure("elsa.switch.structure", new
+        {
+            cases = new[] { new { match = "Paid", activity = (string?)null, conditionInputKey = "first" }, new { match = "Refunded", activity = (string?)null, conditionInputKey = "second" } },
+            @default = (string?)null,
+            mode = (string?)null
+        }, "2.0.0");
+        var root = Node("switch", Types.Switch, [VariableMember("first", "v-order", "paid"), VariableMember("second", "v-order", "refunded")],
+            structure, descriptorType: Declared.ActivityRegistry.CatalogConsumer, version: "4.2.0");
+        var (model, workflow, _) = Registered(Executable(root, Variable("v-order", "current", new { paid = true })));
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+    }
+
+    [Fact]
     public async Task A_member_is_matched_exactly_in_an_object_that_ignores_case()
     {
         // The host's composite runner serializes with options whose objects look names up ignoring case.
@@ -286,8 +317,11 @@ public sealed class MissingMemberReadTests
         Declared.ActivityServiceCollectionExtensions.AddActivity<LoopActivity>(services);
         using var declared = services.BuildServiceProvider();
         using var scope = declared.CreateScope();
+        // The host's own Do and Switch, which read each condition when they need it; the fixture's stand-ins bind all inputs at once.
+        RuntimeActivityRegistration[] own = [new(typeof(Elsa.Activities.Do.Activities.Do)), new(typeof(Elsa.Activities.Switch.Activities.Switch))];
+        Declared.ActivityRegistration[] installed = [.. new LegacyActivitySource(own, declared).Activities(), .. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()];
         Declared.IActivityRegistry registry = new KernelActivityRegistry(
-            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()], []);
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var received = new List<JsonObject>();
         return (new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
