@@ -284,7 +284,7 @@ public sealed partial class KernelPublishedExecuteTests
         }
         else Compiled.RegisterFixtureActivities(builder.Services);
         var usesHttp = heldEphemeralTests ||
-            (!recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline && !reducedHistoryOnly);
+            (!recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline);
         var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         if (usesHttp)
         {
