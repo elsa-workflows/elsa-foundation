@@ -13,10 +13,13 @@ internal sealed class KernelWorkflowWaits(KernelShellRuntime runtime, BoundScope
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runId);
         ArgumentException.ThrowIfNullOrWhiteSpace(waitId);
-        if (await runtime.ReadAsync(cancellationToken) is not ICommittedRootStateReads reads)
+        var actorReads = await runtime.ReadAsync(cancellationToken);
+        if (actorReads is not IActorCommittedStateReads reads)
             throw new NotSupportedException("The selected store does not expose committed workflow waits.");
-        if (await reads.ReadCommittedStateAsync(tenant, new(runId), cancellationToken) is not { State: { } state } checkpoint ||
-            WorkflowActor.DescribeStart(WorkflowActor.ActorType, checkpoint.TypeData)?.Model != NativeExecutionModel.ModelKey ||
+        var actor = new ActorRef(runId);
+        if (await actorReads.GetAsync(tenant, actor, cancellationToken) is not { Header: { } header } ||
+            WorkflowActor.DescribeStart(header.Type, header.TypeData)?.Model != NativeExecutionModel.ModelKey ||
+            await reads.ReadCommittedStateAsync(tenant, actor, cancellationToken) is not { State: { } state } checkpoint ||
             JsonSerializer.Deserialize<NativeState>(state) is not { } native)
             return new(WaitState.Gone);
 

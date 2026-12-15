@@ -636,7 +636,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             .SingleOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, request.Name))
             ?? throw new InvalidOperationException("No activity work handler is registered for the committed operation.");
         var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
-        return await work.RunAsync(new(arguments, job.Actor.Id, request.Node, request.WaitId, request.EffectKey,
+        return await work.RunAsync(new(arguments, job.Actor.Id, request.Node, request.PublicWaitId ?? request.WaitId, request.EffectKey,
             job.AttemptNumber), cancellationToken);
     }
 

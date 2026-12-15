@@ -32,8 +32,10 @@ internal sealed partial class Burst
         return false;
     }
 
-    private void KeepWaitReceipt(string id, WaitEntry wait, string? eventId)
+    private void KeepWaitReceipt(Frame frame, string id, WaitEntry wait, string? eventId)
     {
+        if (wait.Kind == "event" && (frame.RecoveryInputs ?? frame.RegisteredWaitInputs) is not null)
+            frame.RegisteredWorkPublicWaitId = id;
         if (!wait.TracksResumption || string.IsNullOrEmpty(eventId)) return;
         (_s.RegisteredWaitReceipts ??= new(StringComparer.Ordinal)).Add(id, new(Prefix(wait.Key), eventId));
     }

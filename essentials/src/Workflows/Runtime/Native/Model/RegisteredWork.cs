@@ -1,10 +1,19 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native;
 
-internal sealed record RegisteredWorkRequest(string Name, JsonNode? Arguments, string Node, string WaitId, string EffectKey);
+internal sealed record RegisteredWorkRequest(string Name, JsonNode? Arguments, string Node, string WaitId, string EffectKey,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PublicWaitId = null);
+
+public sealed partial class Frame
+{
+    // The module's wait identity survives new physical work deliveries on the same activity frame.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? RegisteredWorkPublicWaitId { get; set; }
+}
 
 internal static class RegisteredWork
 {
@@ -20,8 +29,9 @@ internal sealed partial class Burst
     private void RegisterWork(Frame frame, string wait, RegisteredWorkTrigger work)
     {
         var key = RegisteredWork.Key(wait);
+        var publicWait = frame.RegisteredWorkPublicWaitId ??= wait;
         var arguments = new RegisteredWorkRequest(work.Name, work.Arguments, frame.Node, wait,
-            EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait);
+            EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait, publicWait == wait ? null : publicWait);
         turn.StartRegisteredWork(key, arguments, work.Timeout);
         _s.Waits.Add(wait, new(frame.Id, RegisteredWork.Kind, key)
         {

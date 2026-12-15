@@ -749,7 +749,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             return;
         }
         _s.Waits.Remove(work.Wait!);
-        KeepWaitReceipt(work.Wait!, wait, work.EventDeliveryId);
+        KeepWaitReceipt(frame, work.Wait!, wait, work.EventDeliveryId);
         // The first valid delivery owns this occurrence. Already queued duplicates cannot keep a fault runnable.
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
         Unregister(work.Wait!, wait, cancel: false);
