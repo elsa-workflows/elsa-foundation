@@ -999,8 +999,20 @@ static Elsa.Activities.ActivityPresentation.operator ==(Elsa.Activities.Activity
 static Elsa.Activities.ActivityResultDescriptor.operator !=(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
 static Elsa.Activities.ActivityResultDescriptor.operator ==(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
 static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<TActivity>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Activities.ActivityRegistrationOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityKeys(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! prefix, bool allowsTestDelivery = false, bool tracksResumption = false) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityRegistry(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Elsa.Activities.ActivityKeyNamespace
+Elsa.Activities.ActivityKeyNamespace.ActivityKeyNamespace(string! Prefix, bool AllowsTestDelivery, bool TracksResumption) -> void
+Elsa.Activities.ActivityKeyNamespace.AllowsTestDelivery.get -> bool
+Elsa.Activities.ActivityKeyNamespace.AllowsTestDelivery.init -> void
+Elsa.Activities.ActivityKeyNamespace.Prefix.get -> string!
+Elsa.Activities.ActivityKeyNamespace.Prefix.init -> void
+Elsa.Activities.ActivityKeyNamespace.TracksResumption.get -> bool
+Elsa.Activities.ActivityKeyNamespace.TracksResumption.init -> void
+Elsa.Activities.ActivityKeyRegistry
+Elsa.Activities.ActivityKeyRegistry.ActivityKeyRegistry(System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityKeyNamespace!>! namespaces) -> void
+Elsa.Activities.ActivityKeyRegistry.Find(string! key) -> Elsa.Activities.ActivityKeyNamespace?
 static Elsa.Activities.ActivitySlotDescriptor.operator !=(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivitySlotDescriptor.operator ==(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivityStructureDescriptor.operator !=(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool

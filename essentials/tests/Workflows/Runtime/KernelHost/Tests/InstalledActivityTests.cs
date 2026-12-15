@@ -28,6 +28,64 @@ public sealed class InstalledActivityTests
     internal const string Alias = "Tests.GetCustomer";
     private const string RequiredProjectionAlias = "Tests.RequiredProjection";
     private const string JsonInputAlias = "Tests.JsonInput";
+    private const string OwnedWaitAlias = "Tests.OwnedWait";
+
+    [Theory]
+    [InlineData("orders:42", true)]
+    [InlineData("partners:42", false)]
+    public async Task Registered_wait_uses_only_its_own_keys_and_resumes_from_serialized_state(string key, bool owned)
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivityKeys(services, "orders");
+        Declared.ActivityServiceCollectionExtensions.AddActivityKeys(services, "partners");
+        Declared.ActivityServiceCollectionExtensions.AddActivity<OwnedWait>(services, options => options.UsesKeys("orders"));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+            .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
+        var wait = Node("wait", OwnedWaitAlias, [Literal("Key", key, "String")],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
+        var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+        var options = new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        };
+        var turn = await NativeTurn.StartAsync(workflow, options);
+
+        if (!owned)
+        {
+            Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+            Assert.Equal("hosted.key-prefix-refused", turn.SubStatus);
+            Assert.Empty(turn.Subscribed);
+            return;
+        }
+
+        Assert.Equal(Contract.ActorStatus.Running, turn.Status);
+        var subscription = Assert.Single(turn.Subscribed);
+        Assert.Equal(key, subscription.Key);
+        var reopened = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), options);
+        var delivered = new Contract.Message("delivery", Contract.Kinds.Event, "\"delivered\"", null,
+            new Contract.EventDelivered(key, "event-1", subscription.Wait));
+        var completed = await turn.DeliverAsync(reopened, delivered);
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal("sealed:delivered", completed.Output?["observed"]?.GetValue<string>());
+        Assert.Equal(subscription, Assert.Single(completed.Unsubscribed));
+    }
+
+    [Declared.Activity(OwnedWaitAlias), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class OwnedWait : Declared.StatefulActivity<string, string, string>
+    {
+        [Declared.ActivityInput]
+        public string Key { get; set; } = "";
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, string? start) =>
+            ValueTask.FromResult(Suspend("sealed", Declared.Wait.On(Key)));
+
+        protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context,
+            string state, string? payload) => ValueTask.FromResult(Complete($"{state}:{payload}"));
+    }
 
     [Theory]
     [InlineData(false)]

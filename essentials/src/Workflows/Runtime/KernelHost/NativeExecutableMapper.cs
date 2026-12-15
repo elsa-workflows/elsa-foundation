@@ -434,7 +434,7 @@ public static partial class NativeExecutableMapper
                 {
                     if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
                         return typeof(Native.HostedComposite);
-                    if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf)
+                    if (registration.Descriptor.Kind is Elsa.Activities.ActivityKind.Leaf or Elsa.Activities.ActivityKind.Waiting)
                         return typeof(Native.RegisteredLeaf);
                 }
                 throw NativeMappingRefusedException.Registration(id,
@@ -714,6 +714,8 @@ public static partial class NativeExecutableMapper
                 PersistedFrameType = source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
+                Waiting = descriptor?.Kind == Elsa.Activities.ActivityKind.Waiting,
+                KeyPrefix = registration?.KeyPrefix,
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey) ||
                     registration is not null && LegacyActivitySource.BridgeFor(registration)?.ActivityType.IsDefined(
                         typeof(Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute), inherit: true) == true,

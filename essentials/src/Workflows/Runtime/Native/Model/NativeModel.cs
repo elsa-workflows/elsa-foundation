@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Contract = Kernel.Foundation.Contracts;
@@ -255,6 +256,12 @@ public sealed partial class Work
 
 public sealed record WaitEntry(string Frame, string Kind, string Key, long Creation = 0)
 {
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool AllowsTestDelivery { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool TracksResumption { get; init; }
+
     /// <summary>An Event wait's second subscription, the key of its correlation id (spec 1259); null without one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationKey { get; init; }
@@ -578,7 +585,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             turn.RecordFrameStart(frame);
             RecordExternalAttempt(node, frame);
             var context = Context(frame);
-            await ApplyAsync(frame, await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted!, inputs, context)));
+            RegisteredWaitCallback? waitCallback = null;
+            if (node.Hosted!.Waiting)
+            {
+                var delivered = PendingTrigger == node.Id;
+                waitCallback = new(null, delivered ? _s.Trigger : null);
+                if (delivered) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
+            }
+            await ApplyAsync(frame, await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback)));
             return;
         }
         var activity = CreateActivity(frame, node, pinned, scope);
@@ -671,7 +685,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (!_wf.Nodes.TryGetValue(frame.Node, out var node) || MovedUnder(frame.Node, frame.Parent)) return frame;
             if (frame.ActivityType is { } started && started != TypeKey(node)) return frame;
             foreach (var wait in waits[frame.Id])
-                if (wait.Kind == "job" ? !node.Background : node.Background || !typeof(IStateful).IsAssignableFrom(node.Type)) return frame;
+                if (wait.Kind == "job" ? !node.Background :
+                    node.Background || node.Hosted?.Waiting != true && !typeof(IStateful).IsAssignableFrom(node.Type)) return frame;
             if (withChildren.Contains(frame.Id) && !typeof(CompositeActivity).IsAssignableFrom(node.Type)) return frame;
         }
         foreach (var work in _s.Agenda.Where(w => !w.Resume && (!_wf.Nodes.ContainsKey(w.Node!) || MovedUnder(w.Node!, w.Parent))))
@@ -738,6 +753,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
             else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
                 await ApplyAsync(frame, new Transition(r.Kind, r.Result, r.Outcome, r.Fault, Outcomes: r.Outcomes));
+            return;
+        }
+        if (node.Type == typeof(RegisteredLeaf) && node.Hosted is { Waiting: true } registration)
+        {
+            var scope = new FrameScope(this, frame);
+            var inputs = Hydrator.Snapshot(node, binding => Evaluate(binding, scope));
+            var callback = new RegisteredWaitCallback(frame.State, work.Payload);
+            var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, Context(frame), callback));
+            await ApplyAsync(frame, registeredTransition);
             return;
         }
         // The wait and the frame are gone by now, so a host expression that fails here faults the frame directly.
@@ -924,6 +948,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var id = NewId("w");
         switch (trigger)
         {
+            case KeyTrigger registeredKey:
+                if (registeredKey.MatchStamp is { } stamp)
+                    id += "/match/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(stamp)));
+                _s.Waits[id] = new WaitEntry(frame.Id, "event", registeredKey.Key)
+                {
+                    AllowsTestDelivery = registeredKey.AllowsTestDelivery,
+                    TracksResumption = registeredKey.TracksResumption
+                };
+                turn.Subscribe(registeredKey.Key, id);
+                break;
             case UserTaskWaitTrigger task:
                 RegisterUserTask(frame, id, task.Request);
                 break;
@@ -946,14 +980,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             case TimerTrigger t:
                 // The key is the timer message's id, so that a cancel can take it back (friction F-N4, fixed in the merge).
-                var delay = TimeSpan.FromMilliseconds(t.Milliseconds);
                 var issuedAt = turn.Now;
                 if (System.Diagnostics.Activity.Current is { IsAllDataRequested: true } trace)
                     trace.AddEvent(new ActivityEvent("native.timer.issued", tags: new ActivityTagsCollection
                     {
                         { "actor", turn.Actor.Id }, { "issuedAt", issuedAt }
                     }));
-                var dueAt = checked(issuedAt + (long)delay.TotalMilliseconds);
+                var dueAt = t.DueAt ?? checked(issuedAt + t.Milliseconds);
                 _s.Waits[id] = new WaitEntry(frame.Id, "timer", turn.SendToSelf(NativeKinds.Timer, new TimerFired(id), dueAt))
                     { Due = turn.SavesWaitRecipes ? dueAt : null };
                 break;
@@ -1054,6 +1087,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         switch (effect)
         {
+            case PublishKeyEffect published:
+                turn.Publish(published.Key, published.Payload?.ToJsonString(), options.EventWindow);
+                break;
             case PublishEffect { Local: true } p:
                 // Only this instance hears it, after this turn commits (spec 1259): no kernel publish, so no start.
                 turn.SendToSelf(NativeKinds.LocalEvent, new LocalEventPublished(p.Event, p.CorrelationId, p.Payload));
