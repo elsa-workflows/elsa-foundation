@@ -65,7 +65,7 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   **Member names are matched exactly.** Each member segment matches the stored member name exactly, case
   included. A .NET value supplied when a run starts is stored with the same names as an activity result:
   camelCase, or the name its type declares. So `customerId` reads a `CustomerId` property from either source, and
-  `CustomerId` reads it as absent (`VF-SEL-001` when the input needs a value). JSON keeps the names it was sent with.
+  `CustomerId` finds no member. JSON keeps the names it was sent with.
 
   **Upgrade rule.** An executable with a member read cannot be read by a runtime built before member reads
   existed: it reports the payload as corrupt, and without distributed placement the work item is poisoned and
