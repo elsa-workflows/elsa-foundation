@@ -303,23 +303,28 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             : (JsonElement?)null;
         try
         {
-            Contracts.ActivityTransition transition;
             if (callback.State is null)
-                transition = await activity.ExecuteAsync(context, payload);
-            else if (callback.State is JsonObject envelope && envelope["version"] is JsonValue version &&
-                     version.TryGetValue<int>(out var storedVersion) && envelope.ContainsKey("state"))
             {
-                var stored = JsonSerializer.SerializeToElement(envelope["state"]);
-                var state = storedVersion == activity.StateVersion ? stored : activity.MigrateState(storedVersion, stored);
-                transition = await activity.ResumeAsync(context, state, payload);
+                if (callback.Cancelled) return Fault("hosted.state-invalid", $"'{call.Activity}' has no waiting checkpoint to cancel.");
+                return Translate(await activity.ExecuteAsync(context, payload), call,
+                    services.GetService<Contracts.ActivityKeyRegistry>(), activity.StateVersion);
+            }
+
+            JsonElement state;
+            if (callback.State is JsonObject envelope && envelope["version"] is JsonValue version &&
+                version.TryGetValue<int>(out var storedVersion) && envelope.ContainsKey("state"))
+            {
+                var saved = JsonSerializer.SerializeToElement(envelope["state"]);
+                state = storedVersion == activity.StateVersion ? saved : activity.MigrateState(storedVersion, saved);
             }
             else if (callback.ReadVersionZeroState)
-            {
-                var state = activity.MigrateState(0, JsonSerializer.SerializeToElement(callback.State));
-                transition = await activity.ResumeAsync(context, state, payload);
-            }
+                state = activity.MigrateState(0, JsonSerializer.SerializeToElement(callback.State));
             else
                 return Fault("hosted.state-invalid", $"'{call.Activity}' has an invalid waiting checkpoint.");
+
+            var transition = callback.Cancelled
+                ? await activity.OnCancelled(context, state) ?? new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete)
+                : await activity.ResumeAsync(context, state, payload);
             return Translate(transition, call, services.GetService<Contracts.ActivityKeyRegistry>(), activity.StateVersion);
         }
         catch (Contracts.ActivityStateVersionException unsupported)

@@ -95,6 +95,52 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
+    public async Task A_registered_wait_receives_its_committed_state_and_releases_it_on_cancellation()
+    {
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivityKeys(services, "orders");
+        Declared.ActivityServiceCollectionExtensions.AddActivity<CancellationWait>(services, options => options.UsesKeys("orders"));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
+            .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
+        var wait = Node("wait", "Tests.CancellationWait", [],
+            descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", wait)), KernelHostCapabilities.All,
+            definition: null, activityRegistry: registry);
+        var invoker = new RegisteredLeafInvocation(null);
+        var options = new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        };
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), options);
+        var waiting = await NativeTurn.StartAsync(Open(), workflow);
+
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Empty(waiting.Published);
+        var cancelled = await waiting.DeliverAsync(Open(), new Contract.Message("cancel", Native.NativeKinds.Cancel));
+
+        Assert.Equal(Contract.ActorStatus.Cancelled, cancelled.Status);
+        Assert.Equal(Assert.Single(waiting.Subscribed), Assert.Single(cancelled.Unsubscribed));
+        Assert.Empty(cancelled.Native.Waits);
+        Assert.Equal(("orders:release", "\"reservation-1\""), Assert.Single(cancelled.Published));
+    }
+
+    [Declared.Activity("Tests.CancellationWait"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    public sealed class CancellationWait : Declared.StatefulActivity<string, string, string>
+    {
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, string? start) =>
+            ValueTask.FromResult(Suspend("reservation-1", Declared.Wait.On("orders:completion")));
+
+        protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context,
+            string state, string? payload) => throw new InvalidOperationException("The cancelled wait must not resume.");
+
+        protected override ValueTask<Declared.ActivityTransition?> OnCancelled(Declared.ActivityExecutionContext context, string state) =>
+            ValueTask.FromResult<Declared.ActivityTransition?>(Complete(state)
+                .With(Declared.Effect.Publish("orders:release", JsonSerializer.SerializeToElement(state))));
+    }
+
+    [Fact]
     public async Task Registered_work_runs_after_suspension_and_resumes_with_the_job_result()
     {
         var services = new ServiceCollection();

@@ -244,6 +244,9 @@ public sealed partial class Frame
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal JsonObject? RegisteredWaitInputs { get; set; }
 
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? RegisteredWaitIterationPath { get; set; }
+
     public string Id { get; set; } = "";
     public string Node { get; set; } = "";
     public string? Parent { get; set; }
@@ -333,7 +336,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     public async ValueTask RunAsync()
     {
-        try { await RunTurnAsync(); }
+        try
+        {
+            await RunTurnAsync();
+            await DeliverCancellationNoticesAsync();
+        }
         catch
         {
             // The turn's own failure is the one to report, not a session that also fails to close.
@@ -353,7 +360,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         // A saved instance its workflow can no longer run ends faulted before anything runs (SavedStateMismatch). The turn's
         // other messages still get their answers: metadata is held as always, a retry is answered (nothing is left to
         // retry), and the rest find the run ended.
-        var mismatchEnded = _s.Started && SavedStateMismatch() is { } mismatched && EndOnSavedStateMismatch(mismatched);
+        var mismatchEnded = false;
+        if (_s.Started && SavedStateMismatch() is { } mismatched)
+        {
+            _incompatibleCheckpoint = true;
+            mismatchEnded = EndOnSavedStateMismatch(mismatched);
+        }
         foreach (var message in turn.Items)
             if (HandlesMetadata(message.Kind)) turn.Hold(message);
             else if (!mismatchEnded) Accept(message);
@@ -650,8 +662,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 if (delivered) (_s.TriggerNode, _s.Trigger, _s.EmptyEventStartPending) = (null, null, false);
             }
             var transition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(node.Hosted, inputs, context, waitCallback));
-            if (waitCallback is not null && transition.Kind == TransitionKind.Suspend && frame.RecoveryInputs is null)
-                frame.RegisteredWaitInputs = (JsonObject)inputs.DeepClone();
+            if (waitCallback is not null && transition.Kind == TransitionKind.Suspend)
+            {
+                frame.RegisteredWaitIterationPath = context.IterationPath;
+                if (frame.RecoveryInputs is null) frame.RegisteredWaitInputs = (JsonObject)inputs.DeepClone();
+            }
             await ApplyAsync(frame, transition);
             return;
         }
@@ -868,9 +883,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         await ApplyAsync(frame, transition);
     }
 
-    private ActivityContext Context(Frame frame)
+    private ActivityContext Context(Frame frame, string? iterationPath = null)
     {
-        var path = IterationPath(frame);
+        var path = iterationPath ?? IterationPath(frame);
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
             Scripts = options.Scripts,
@@ -1264,12 +1279,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return child.Id;
             }
             case DetachedRegisteredWorkEffect work:
-            {
-                var id = NewId("work");
-                var key = EffectKeyOf(frame, IterationPath(frame)) + "/work/" + id;
-                turn.StartDetachedWork(new(turn.Actor.Id, new(work.Name, work.Arguments, frame.Node, id, key)));
+                StartDetachedActivityWork(frame, work, EffectKeyOf(frame, IterationPath(frame)));
                 break;
-            }
             case RegisteredResponseEffect response:
                 turn.Emit("response", response.Item);
                 break;
@@ -1509,12 +1520,61 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 _s.Waits.Remove(id);
                 Unregister(id, wait, cancel: true);
             }
+            RetainCancellationNotice(f);
             CancelChildren(frame);
             DisposeLexicalScopes(frame);
             // A frame that ended in an incident (#6727) keeps its faulted outcome.
             if (f.Incident is null) turn.RecordFrameOutcome(NativeJournalKind.Cancelled, f);
         }
         _s.Agenda.RemoveAll(w => !w.Resume && w.Frame == frame);
+    }
+
+    private List<RegisteredCancellationNotice>? _cancelledWaits;
+    private bool _incompatibleCheckpoint;
+    private sealed record RegisteredCancellationNotice(Frame Frame, HostedActivityRef Activity, JsonObject Inputs,
+        ActivityContext Context, RegisteredWaitCallback Callback);
+
+    private void RetainCancellationNotice(Frame frame)
+    {
+        if (_incompatibleCheckpoint || frame is not { Incident: null, State: { } state } ||
+            _wf.Nodes.GetValueOrDefault(frame.Node) is not { Type: var type, Hosted: { Waiting: true } activity } ||
+            type != typeof(RegisteredLeaf)) return;
+        var inputs = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;
+        var legacy = inputs is null && activity.ReadsVersionZeroWaitState && frame.ActivityType == activity.PersistedFrameType;
+        if (inputs is null && !legacy) return;
+        (_cancelledWaits ??= []).Add(new(frame, activity, inputs ?? new JsonObject(),
+            Context(frame, frame.RegisteredWaitIterationPath), new(state, null, ReadVersionZeroState: legacy, Cancelled: true)));
+    }
+
+    private async ValueTask DeliverCancellationNoticesAsync()
+    {
+        foreach (var notice in _cancelledWaits ?? [])
+        {
+            var answer = await RegisteredLeaf.ExecuteAsync(notice.Activity, notice.Inputs, notice.Context, notice.Callback);
+            if (answer.Fault is { } fault)
+            {
+                Warn(notice.Frame, new NativeWarning(fault.Code, fault.Message));
+                continue;
+            }
+
+            foreach (var effect in answer.Effects ?? [])
+            {
+                if (effect is DetachedRegisteredWorkEffect work)
+                {
+                    if (options.DetachedRegisteredWork && _s.Mode != Modes.Ephemeral && turn.TestScopeId is null)
+                        StartDetachedActivityWork(notice.Frame, work, notice.Context.EffectKey);
+                    else
+                        Warn(notice.Frame, new NativeWarning("hosted.work-unavailable", "This run cannot perform detached cancellation work."));
+                }
+                else Do(notice.Frame, effect, null);
+            }
+        }
+    }
+
+    private void StartDetachedActivityWork(Frame frame, DetachedRegisteredWorkEffect work, string effectKey)
+    {
+        var id = NewId("work");
+        turn.StartDetachedWork(new(turn.Actor.Id, new(work.Name, work.Arguments, frame.Node, id, effectKey + "/work/" + id)));
     }
 
     private void CancelChildren(string frame)

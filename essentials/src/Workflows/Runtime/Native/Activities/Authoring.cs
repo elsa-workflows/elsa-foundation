@@ -347,7 +347,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 
 // A null state denotes the first invocation. A suspended invocation stores a versioned state envelope.
 internal sealed record RegisteredWaitCallback(JsonNode? State, JsonNode? Payload, bool IsTriggerDelivery = false,
-    bool ReadVersionZeroState = false);
+    bool ReadVersionZeroState = false, bool Cancelled = false);
 
 /// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
 /// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
@@ -479,6 +479,11 @@ internal static class RegisteredLeaf
             var message = cause.GetType().FullName + ": " + cause.Message;
             return Fault("exception", message[..Math.Min(message.Length, 2048)]);
         }
+        if (waitCallback?.Cancelled == true)
+            return transition.Kind == TransitionKind.Complete &&
+                (transition.Effects ?? []).All(effect => effect is PublishKeyEffect or DetachedRegisteredWorkEffect)
+                ? transition
+                : transition.Fault is not null ? transition : Fault("hosted.cancel-effects-invalid", "A cancellation notice may publish or request detached work.");
         if (transition.Effects is { Count: > 0 } effects)
         {
             // The boundary owns the exit's outcome and output. A legacy CLR descriptor can require a normal leaf
