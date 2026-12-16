@@ -7,7 +7,8 @@ namespace Elsa.Workflows.Runtime.Services.Triggers;
 
 internal sealed class StandaloneTriggerDeliveryExecutor(IRuntimeIngressDeliveryStore store,
     IEnumerable<IStandaloneTriggerRuntimeTarget> targets, TimeProvider clock, IWorkflowExecutableStartPolicy policy,
-    IRuntimeIngressWaitTarget? waitTarget = null, IRuntimePreparedStandaloneRecipient? prepared = null) : IRuntimeDeliverySourceExecutor
+    IRuntimeIngressWaitTarget? waitTarget = null, IRuntimePreparedStandaloneRecipient? prepared = null,
+    IRuntimePreparedRequestAdapter? requests = null) : IRuntimeDeliverySourceExecutor
 {
     private readonly IReadOnlyDictionary<string, IStandaloneTriggerRuntimeTarget> targets = targets.ToDictionary(x => x.ModelKey, StringComparer.Ordinal);
 
@@ -18,7 +19,7 @@ internal sealed class StandaloneTriggerDeliveryExecutor(IRuntimeIngressDeliveryS
         var requiresPrepared = item.StandaloneIngress is { } standalone && PreparedStandaloneAdmission.IsMarked(standalone);
         if (requiresPrepared)
         {
-            PreparedStandaloneAdmission.RequireSource(item);
+            PreparedStandaloneAdmission.RequireSource(item, requests);
             if (prepared is null) throw new NotSupportedException("The accepted source's Foundation handoff is unavailable.");
             // Waits remain owed once the source is accepted, including when a later root policy or cancellation prevents every start.
             try { await prepared.PrepareSourceAsync(source, cancellationToken); }

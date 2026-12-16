@@ -43,7 +43,8 @@ internal static class RuntimeStandaloneSourceEntityFrameworkRegistration
                 var time = provider.GetRequiredService<TimeProvider>();
                 var references = provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>() as EfWorkflowExecutableSourceReferenceStore;
                 return new(context, access, time, references is not null && ReferenceEquals(references.Context, context) ? references : null,
-                    provider.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>(), preparedStandaloneOnly: true);
+                    provider.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>(), preparedStandaloneOnly: true,
+                    requests: provider.GetService<IRuntimePreparedRequestAdapter>());
             });
             services.AddScoped<IRuntimePostCommitOutboxStore>(provider => provider.GetRequiredService<EfRuntimePostCommitOutboxStorage>());
             services.AddScoped<IPostCommitOutboxLookupStore>(provider => provider.GetRequiredService<EfRuntimePostCommitOutboxStorage>());
@@ -60,7 +61,8 @@ internal static class RuntimeStandaloneSourceEntityFrameworkRegistration
                     provider.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>(), access, time,
                     schedules: provider.GetService<IRecurringTriggerScheduleStore>(),
                     preparedStarts: provider.GetService<IRuntimePreparedStartAttemptProof>(),
-                    preparedTarget: provider.GetService<IRuntimePreparedStandaloneRecipient>());
+                    preparedTarget: provider.GetService<IRuntimePreparedStandaloneRecipient>(),
+                    requests: provider.GetService<IRuntimePreparedRequestAdapter>());
             });
             RegisterResources(services, StandaloneTriggerProviderRegistration.PreparedEntityFramework, resource, ingress,
                 services.Where(x => PreparedOwnedPorts.Contains(x.ServiceType)).ToArray());
