@@ -194,6 +194,20 @@ public sealed class MissingMemberReadTests
     }
 
     [Fact]
+    public async Task A_reusable_activitys_default_that_does_not_evaluate_names_its_input()
+    {
+        // A default sees the inputs given before it.
+        var boundary = new Native.GraphBoundary { Inputs = [new("Order"), new("Total", Default: new Native.VariableBinding("Order") { Member = new("total") })] };
+        var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed", boundary,
+            Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Order", new Native.VariableBinding("input", "order"))));
+
+        var turn = await NativeTurn.StartAsync(workflow, input: Input());
+
+        AssertFailed(turn, "VF-SEL-001", "Node 'placed', input 'Total'");
+        AssertNotStarted(turn);
+    }
+
+    [Fact]
     public async Task A_composite_whose_input_misses_its_member_is_refused_before_it_starts()
     {
         var root = Node("loop", LoopType, [VariableMember(nameof(LoopActivity.Again), "v-order", "again")],

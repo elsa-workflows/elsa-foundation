@@ -45,7 +45,12 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
         {
             // A bound input is supplied, also when it evaluates to null, as the old core tells a supplied null from absence.
             if (context.Node.Inputs.ContainsKey(input.Name)) inputs[input.Name] = context.Input(input.Name);
-            else if (input.Default is { } fallback) inputs[input.Name] = context.EvaluateOver(fallback, inputs);     // sees the inputs given so far, nothing outside
+            else if (input.Default is { } fallback)
+            {
+                // Sees the inputs given so far, nothing outside.
+                try { inputs[input.Name] = context.EvaluateOver(fallback, inputs); }
+                catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(input.Name); }
+            }
             else if (input.Required)
             {
                 context.Fault(new ActivityFault(InputRequiredFaultCode, $"Required input '{input.Name}' of GraphActivity '{context.Node.Id}' has no value."));
