@@ -31,6 +31,8 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
     public bool CanAdmit(RuntimeStandaloneIngressSource source, RuntimeSubscriptionRecipient recipient) =>
         Selects(source, recipient) && (!actorRequestWaits || RequestKind(source) == RuntimePreparedRequestKind.Unrecognized || WaitPlan(source, requireCurrentRoute: true) is not null);
 
+    public bool SelectsDetachedWaits(RuntimeStandaloneIngressSource source) => SupportsRequest(source);
+
     private RuntimePreparedRequestKind RequestKind(RuntimeStandaloneIngressSource source) =>
         requests?.Classify(source) ?? RuntimePreparedRequestKind.Unrecognized;
 

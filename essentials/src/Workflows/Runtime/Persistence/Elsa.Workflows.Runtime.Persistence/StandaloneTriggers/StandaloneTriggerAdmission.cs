@@ -69,9 +69,9 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
             throw new TriggerOperationException("conflict", "The matched source route changed before admission.");
         var subscriptions = aggregate.Subscriptions.Where(x => x.Enabled).OrderBy(x => x.Id, StringComparer.Ordinal).ToArray();
         var policy = RuntimeIngressAdmissionValidation.Policy(trigger);
-        var responseMode = IsWorkflowResponse(trigger);
-        if (responseMode && subscriptions.Length != 1)
-            throw new StandaloneTriggerAdmissionRefusedException("http-response-owner-required", []);
+        var response = producer.ResponseRequirement?.Invoke(trigger);
+        if (response is not null && subscriptions.Length != 1)
+            throw new StandaloneTriggerAdmissionRefusedException(response.OwnerRequired, []);
         var now = authoredAt ?? clock.GetUtcNow();
         var envelope = JsonSerializer.SerializeToElement(new
         {
@@ -87,9 +87,9 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
         var source = new RuntimeStandaloneIngressSource(1, sourceId, sourceId, now, context.Scope.Persistence,
             context.Scope.TenantId, context.Partition, trigger.Id, trigger.Revision, trigger.AssociationRevision,
             producer.SourceFamily, signal.SourceKey, requestFingerprint, signal.PayloadSchema, envelope, policy, context.Actor);
-        if (preparedAdmission is not null && context.WaitCandidate is not null &&
-            !PreparedStandaloneHttp.HasEmptyWaitObservation(source, context.WaitCandidate))
-            throw new NotSupportedException("Prepared standalone admission requires an empty HTTP wait cohort.");
+        if (preparedAdmission is not null && context.WaitCandidate is { } wait &&
+            (prepared?.SelectsDetachedWaits(source) != true || !PreparedStandaloneWaitCohort.HasEmptyWaitObservation(wait)))
+            throw new NotSupportedException("Prepared standalone admission requires an empty ordinary wait cohort for this source.");
         var accepted = new List<RuntimeSubscriptionRecipient>();
         var refused = new List<RuntimeSubscriptionRefusal>();
         var observations = new List<RuntimeIngressTargetObservation>();
@@ -107,8 +107,8 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
                     ? target.Native is null || target.Material?.Model is not null
                     : !runtimeTargets.TryGetValue(target.Model!.ModelKey, out var adapter) || !adapter.Supports(target.Native, target.Material?.Model)))
                 reason = "target-runtime-unavailable";
-            if (reason is null && responseMode && !target.Model!.SupportsWorkflowOwnedHttpResponse)
-                reason = "target-http-response-unsupported";
+            if (reason is null && response is not null && !target.Model!.SupportsWorkflowOwnedHttpResponse)
+                reason = response.UnsupportedTarget;
             if (reason is null && context.Partition.Value != context.Scope.Persistence.Value)
                 reason = "target-partition-unsupported";
             WorkflowExecutableInputValidation? inputs = null;
@@ -156,7 +156,4 @@ internal sealed class StandaloneTriggerAdmission(IStandaloneTriggerStore resourc
     internal static bool SchemasMatch(Elsa.Primitives.Models.ValueTypeDescriptor left, Elsa.Primitives.Models.ValueTypeDescriptor right) =>
         left.Alias == right.Alias && left.CollectionKind == right.CollectionKind && left.SchemaVersion == right.SchemaVersion &&
         (left.Schema is null && right.Schema is null || left.Schema is { } a && right.Schema is { } b && Elsa.Serialization.Core.JsonCanonicalForm.Equals(a, b));
-
-    private static bool IsWorkflowResponse(StandaloneTrigger trigger) => trigger.TypeKey == "http" &&
-        trigger.Configuration.TryGetProperty("http", out var http) && http.TryGetProperty("mode", out var mode) && mode.GetString() == "WorkflowResponse";
 }

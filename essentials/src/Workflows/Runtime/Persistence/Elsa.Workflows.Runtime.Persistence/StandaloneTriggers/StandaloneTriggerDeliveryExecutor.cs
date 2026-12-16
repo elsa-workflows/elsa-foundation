@@ -30,7 +30,9 @@ internal sealed class StandaloneTriggerDeliveryExecutor(IRuntimeIngressDeliveryS
                 throw;
             }
         }
-        var blocksOrdinaryWaits = selection.WaitDelivery is not null && !PreparedStandaloneHttp.HasVerifiedEmptyWaits(item) &&
+        var blocksOrdinaryWaits = selection.WaitDelivery is not null &&
+            (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(item) ||
+                item.StandaloneIngress is not { } captured || prepared?.SelectsDetachedWaits(captured) != true) &&
             selection.Recipients.Any(recipient =>
             UsesPrepared(item, recipient, selection.Progress.Single(progress => progress.RecipientId == recipient.RecipientId)));
         var failures = new List<Exception>();

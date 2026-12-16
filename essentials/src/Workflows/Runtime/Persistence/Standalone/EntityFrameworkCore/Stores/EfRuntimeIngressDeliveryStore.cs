@@ -97,7 +97,8 @@ internal sealed partial class EfRuntimeIngressDeliveryStore(RuntimeDbContext con
         if (PreparedStandaloneOnly)
         {
             PreparedStandaloneAdmission.RequireSource(request.Candidate);
-            if (request.WaitCandidate is not null && !PreparedStandaloneHttp.HasEmptyWaitObservation(source, request.WaitCandidate) ||
+            if (request.WaitCandidate is { } wait &&
+                    (preparedTarget?.SelectsDetachedWaits(source) != true || !PreparedStandaloneWaitCohort.HasEmptyWaitObservation(wait)) ||
                 request.Candidate.SubscriptionDelivery!.Recipients.Any(recipient => !preparedTarget!.CanAdmit(source, recipient)))
                 throw new NotSupportedException("This Runtime owner admits only prepared Actor Foundation starts.");
         }

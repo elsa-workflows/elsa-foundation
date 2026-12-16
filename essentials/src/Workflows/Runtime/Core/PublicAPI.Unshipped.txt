@@ -11807,6 +11807,12 @@ Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContex
 static Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext.operator ==(Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext? left, Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext? right) -> bool
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.ToString() -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IStandaloneTriggerSourceContext<TSource>
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.ResponseRequirement.get -> System.Func<Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTrigger!, Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement?>?
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.ResponseRequirement.init -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement.StandaloneTriggerResponseRequirement(string! ownerRequired, string! unsupportedTarget) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement.OwnerRequired.get -> string!
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement.UnsupportedTarget.get -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.TypeKey.init -> void
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext.Equals(object? obj) -> bool
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.SourceFamily.init -> void
@@ -13195,6 +13201,7 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneHttpResponseState.Ready =
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeIngressDeliveryStore.RequiresEmptyHttpWaitCohort.get -> bool
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.StandaloneHttpExactPath = "runtime.standaloneHttpExactPath" -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.PrepareSourceAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeDeliverySourceContext! source, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.SelectsDetachedWaits(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.CanAdmit(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source, Elsa.Workflows.Runtime.Core.Models.RuntimeSubscriptionRecipient! recipient) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowHttpConnectionApplier
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowHttpConnectionApplier.ApplyAsync(System.Net.Http.HttpRequestMessage! request, string! name, string! tenantId, Elsa.Workflows.Runtime.Core.Contracts.IRuntimeSecretMask! mask, string! executionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask

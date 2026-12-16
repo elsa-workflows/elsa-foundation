@@ -12,8 +12,15 @@ internal sealed class HttpPreparedRequestTransport(HttpWorkflowTriggerIndex rout
         if (source.SourceFamily != "Http" || !TryObject(source.CanonicalPayload, "trigger", out var trigger) ||
             !trigger.TryGetProperty("typeKey", out var type) || type.ValueKind != JsonValueKind.String || !type.ValueEquals("http"))
             return RuntimePreparedRequestKind.Unrecognized;
-        if (!TryObject(trigger, "configuration", out var configuration) || !TryObject(configuration, "http", out var http) ||
-            !http.TryGetProperty("mode", out var mode) || mode.ValueKind != JsonValueKind.String)
+        return TryObject(trigger, "configuration", out var configuration)
+            ? ClassifyConfiguration(configuration)
+            : RuntimePreparedRequestKind.Unsupported;
+    }
+
+    internal static RuntimePreparedRequestKind ClassifyConfiguration(JsonElement configuration)
+    {
+        if (!TryObject(configuration, "http", out var http) || !http.TryGetProperty("mode", out var mode) ||
+            mode.ValueKind != JsonValueKind.String)
             return RuntimePreparedRequestKind.Unsupported;
         return mode.GetString() switch
         {
