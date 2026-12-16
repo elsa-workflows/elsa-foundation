@@ -152,7 +152,7 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
 
     // With DesignerResult, the designer's SendHttpRequestResult (spec 1257): no response is null members, as its NoResponse.
     private Transition Completed(HttpResponseResult? result, string outcome) => DesignerResult
-        ? DesignerResults.Complete(DesignerResults.Response(result?.StatusCode, result?.Body, result?.Headers), outcome)
+        ? DesignerResults.Complete(DesignerHttpResults.OutboundResponse(result?.StatusCode, result?.Body, result?.Headers), outcome)
         : Complete(result, outcome);
 
     private async ValueTask<INativeHttpConnectionMask?> ApplyConnectionAsync(HttpRequestMessage request, ActivityContext context,

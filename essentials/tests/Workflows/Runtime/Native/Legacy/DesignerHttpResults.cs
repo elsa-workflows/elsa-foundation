@@ -44,6 +44,13 @@ public static class DesignerHttpResults
         };
     }
 
+    internal static JsonObject OutboundResponse(int? statusCode, JsonNode? body, JsonObject? headers) => new()
+    {
+        ["statusCode"] = statusCode,
+        ["responseBody"] = body?.DeepClone(),
+        ["responseHeaders"] = headers?.DeepClone()
+    };
+
     // The body as the client sent it: the text the edge kept for a parsed JSON body, a text body itself, or, for a
     // request stored before the edge kept the text, the parsed body written as JSON.
     private static string? BodyText(HttpRequest request) => request.BodyText ?? request.Body switch

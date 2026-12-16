@@ -835,7 +835,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Background)
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
-            // A job whose deadline passed completes an activity that names a timeout outcome on it (SendHttpRequest's Timeout).
+            // A job whose deadline passed completes an activity that names a timeout outcome.
             if (finished.Error == "timeout" && BackgroundPlacement(node) is { TimeoutOutcome: { } timedOut })
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
