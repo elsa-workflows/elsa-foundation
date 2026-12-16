@@ -1,12 +1,49 @@
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 namespace Elsa.Activities.Http.Kernel;
 
-internal sealed class HttpPreparedRequestTransport(HttpWorkflowTriggerIndex routes) : IRuntimePreparedRequestTransport
+internal sealed class HttpPreparedRequestTransport(HttpWorkflowTriggerIndex routes) : IRuntimePreparedRequestAdapter
 {
-    public bool HasServedRoute(string method, string path) => routes.Match(method, path) is not null;
+    public RuntimePreparedRequestKind Classify(RuntimeStandaloneIngressSource source)
+    {
+        if (source.SourceFamily != "Http" || !TryObject(source.CanonicalPayload, "trigger", out var trigger) ||
+            !trigger.TryGetProperty("typeKey", out var type) || type.ValueKind != JsonValueKind.String || !type.ValueEquals("http"))
+            return RuntimePreparedRequestKind.Unrecognized;
+        if (!TryObject(trigger, "configuration", out var configuration) || !TryObject(configuration, "http", out var http) ||
+            !http.TryGetProperty("mode", out var mode) || mode.ValueKind != JsonValueKind.String)
+            return RuntimePreparedRequestKind.Unsupported;
+        return mode.GetString() switch
+        {
+            "AsyncFanOut" => RuntimePreparedRequestKind.FanOut,
+            "WorkflowResponse" => RuntimePreparedRequestKind.RetainedResponse,
+            _ => RuntimePreparedRequestKind.Unsupported
+        };
+    }
+
+    public bool QualifiesAcceptedRoute(RuntimeIngressWaitCandidate candidate, bool requireIndependentTarget)
+    {
+        if (candidate.Input is not { ValueKind: JsonValueKind.Object } request ||
+            !request.TryGetProperty("method", out var method) || method.ValueKind != JsonValueKind.String ||
+            !request.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(method.GetString()) || string.IsNullOrWhiteSpace(path.GetString()))
+            return false;
+        return !requireIndependentTarget || !HasServedRoute(method.GetString()!, "/" + path.GetString()!.TrimStart('/'));
+    }
+
+    public string WaitDeliveryOperationDomain => "elsa.runtime.foundation-http-wait-source.v1";
+
+    public string WaitAuthorityConflictCode => "actor-http-wait-authority-conflict";
+
+    private static bool TryObject(JsonElement parent, string name, out JsonElement child)
+    {
+        child = default;
+        return parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out child) && child.ValueKind == JsonValueKind.Object;
+    }
+
+    private bool HasServedRoute(string method, string path) => routes.Match(method, path) is not null;
 
     public IReadOnlyList<RuntimePreparedRequestWait>? ReadWaits(RuntimeStandaloneIngressSource source, bool requireCurrentRoute)
     {
@@ -18,7 +55,7 @@ internal sealed class HttpPreparedRequestTransport(HttpWorkflowTriggerIndex rout
         return plan.Deliveries;
     }
 
-    public RuntimeStandaloneHttpResponse ReadResponse(string actor, JsonElement payload)
+    internal RuntimeStandaloneHttpResponse ReadResponse(string actor, JsonElement payload)
     {
         if (HttpWorkflowResponse.Read(payload) is not { StatusCode: <= 599 } instruction)
             throw new InvalidDataException("The retained workflow response instruction is invalid.");

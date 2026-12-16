@@ -288,14 +288,15 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.AddScoped<IRuntimePreparedStandaloneRecipient>(sp => new KernelStandalonePreparedStartHandoff(
                 sp.GetRequiredService<IServiceScopeFactory>(), persistenceScope, tenant,
                 sp.GetRequiredService<KernelServing>().Capabilities, sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts,
-                sp.GetService<IRuntimePreparedRequestTransport>(),
+                sp.GetService<IRuntimePreparedRequestAdapter>(),
                 PreparedStandaloneHttpFanOut, PreparedStandaloneHttpResponses,
                 storage.TakesPreparedHttpWaits));
             if (PreparedStandaloneHttpResponses)
-                services.AddScoped<IRuntimeStandaloneHttpResponseReader>(sp => new KernelStandaloneRequestResponseReader(persistenceScope, tenant,
-                    sp.GetRequiredService<IRuntimeIngressDeliveryStore>(), sp.GetRequiredService<IRuntimePreparedStandaloneRecipient>(),
-                    sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts,
-                    sp.GetRequiredService<IRuntimePreparedRequestTransport>()));
+                services.AddScoped<IRuntimeStandaloneResponseReader>(sp => sp.GetService<IRuntimePreparedRequestAdapter>() is { } requests
+                    ? new KernelStandaloneRequestResponseReader(persistenceScope, tenant,
+                        sp.GetRequiredService<IRuntimeIngressDeliveryStore>(), sp.GetRequiredService<IRuntimePreparedStandaloneRecipient>(),
+                        sp.GetRequiredService<KernelShellRuntime>().StandaloneStarts, requests)
+                    : null!);
         }
         if (storage.TakesPreparedStarts)
             services.TryAddSingleton<KernelPublishedSourceCache>();

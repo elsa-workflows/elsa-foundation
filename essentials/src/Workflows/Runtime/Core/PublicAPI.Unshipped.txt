@@ -14142,10 +14142,30 @@ Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.Served
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestWaits.get -> bool
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestWaits.init -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.StoredPublishStarts.get -> bool
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport.HasServedRoute(string! method, string! path) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport.ReadResponse(string! actor, System.Text.Json.JsonElement payload) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneHttpResponse!
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestTransport.ReadWaits(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source, bool requireCurrentRoute) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait!>?
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.Classify(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.QualifiesAcceptedRoute(Elsa.Workflows.Runtime.Core.Models.RuntimeIngressWaitCandidate! candidate, bool requireIndependentTarget) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.ReadWaits(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source, bool requireCurrentRoute) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait!>?
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.WaitDeliveryOperationDomain.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.WaitAuthorityConflictCode.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.Unrecognized = 0 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.Unsupported = 1 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.FanOut = 2 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.RetainedResponse = 3 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStandaloneResponseReader
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStandaloneResponseReader.ReadAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerScope! scope, string! sourceOutboxItemId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse!>
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.RuntimeStandaloneResponse(Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState state, string? actorReference = null, System.Text.Json.JsonElement? payload = null) -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.State.get -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.ActorReference.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.Payload.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Legacy = 0 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Pending = 1 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Missing = 2 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.TooLarge = 3 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Ready = 4 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RuntimePreparedRequestWait(string! Key, string? Payload, string? RequiredSuffix = null, string? AlternateSuffix = null) -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Deconstruct(out string! Key, out string? Payload, out string? RequiredSuffix, out string? AlternateSuffix) -> void

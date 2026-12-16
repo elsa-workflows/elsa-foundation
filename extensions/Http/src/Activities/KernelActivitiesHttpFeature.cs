@@ -80,7 +80,12 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, HttpWorkflowKeys.Namespace);
         services.TryAddSingleton<HttpWorkflowTriggerIndex>();
         services.AddSingleton<Contracts.ITriggerIndex>(provider => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
-        services.TryAddSingleton<IRuntimePreparedRequestTransport, HttpPreparedRequestTransport>();
+        services.TryAddSingleton<HttpPreparedRequestTransport>();
+        services.TryAddSingleton<IRuntimePreparedRequestAdapter>(provider => provider.GetRequiredService<HttpPreparedRequestTransport>());
+        services.TryAddScoped<IRuntimeStandaloneHttpResponseReader>(provider =>
+            provider.GetService<IRuntimeStandaloneResponseReader>() is { } reader
+                ? new HttpStandaloneResponseReader(reader, provider.GetRequiredService<HttpPreparedRequestTransport>())
+                : null!);
         services.TryAddSingleton<HttpWorkflowDelivery>();
         services.TryAddSingleton<HttpWorkflowRequestHandler>();
         services.AddShellInitializer<PrepareHttpWorkflowRoutes>(LifecyclePhase.Prepare, order: -99);

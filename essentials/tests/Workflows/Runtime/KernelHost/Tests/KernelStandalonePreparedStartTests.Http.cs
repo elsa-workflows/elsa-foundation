@@ -185,8 +185,12 @@ public sealed partial class KernelStandalonePreparedStartTests
                     (RuntimePostCommitOutboxItem Retry, Contract.ActorRef Waiting)? conflict = null;
                     if (incompatibleSlot is { } slot)
                     {
-                        Assert.True(host.Services.GetRequiredService<IRuntimePreparedRequestTransport>()
-                            .HasServedRoute("POST", "/" + IncompatibleRoute + "/some"));
+                        var request = new RuntimeIngressWaitCandidate("http", "route-match",
+                            JsonSerializer.SerializeToElement(new { method = "POST", path = "/" + IncompatibleRoute + "/some" }),
+                            new Dictionary<string, string>());
+                        var adapter = host.Services.GetRequiredService<IRuntimePreparedRequestAdapter>();
+                        Assert.True(adapter.QualifiesAcceptedRoute(request, requireIndependentTarget: false));
+                        Assert.False(adapter.QualifiesAcceptedRoute(request, requireIndependentTarget: true));
                         using var incompatible = await RequestAsync(client, IncompatibleRoute + "/some", "current-route-mismatch");
                         await ExpectStatusAsync(incompatible, HttpStatusCode.ServiceUnavailable);
                         var incompatibleId = RuntimeStandaloneIngressSource.BuildOutboxItemId(
@@ -229,7 +233,7 @@ public sealed partial class KernelStandalonePreparedStartTests
                         var progress = Progress(saved);
                         Assert.Equal(RuntimeRecipientPhase.Pending, progress.Phase);
                         Assert.Equal(RuntimeRecipientRecoveryState.BlockedCapability, progress.RecoveryState);
-                        Assert.Equal(KernelStandalonePreparedStartHandoff.WaitAuthorityConflict, progress.LastFailureCode);
+                        Assert.Equal("actor-http-wait-authority-conflict", progress.LastFailureCode);
                         Assert.Null(progress.Seal);
                         return saved;
                     }
