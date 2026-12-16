@@ -84,7 +84,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.TryAddSingleton<HttpWorkflowDelivery>();
         services.TryAddSingleton<HttpWorkflowRequestHandler>();
         services.AddShellInitializer<PrepareHttpWorkflowRoutes>(LifecyclePhase.Prepare, order: -99);
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)));
+        services.AddSingleton(SendHttpRequest.GuardedRegistration);
         services.AddKeyedTransient<IActivity>(typeof(SendHttpRequest), static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
 
         services.AddElsaEndpoints();

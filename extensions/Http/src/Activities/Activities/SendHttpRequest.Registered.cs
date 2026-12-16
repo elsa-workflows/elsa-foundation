@@ -27,6 +27,26 @@ public sealed partial class SendHttpRequest
         new(["set-cookie", "set-cookie2", "authorization", "proxy-authorization", "x-api-key"], StringComparer.OrdinalIgnoreCase);
     private static readonly Encoding[] MarkedEncodings = [Encoding.UTF8, Encoding.UTF32, Encoding.Unicode, Encoding.BigEndianUnicode];
 
+    internal static RuntimeActivityRegistration GuardedRegistration { get; } = new(typeof(SendHttpRequest))
+    {
+        PersistedFrameType = "Kernel.Native.SendHttpRequest",
+        LegacyLiteralInputAdapters = new Dictionary<string, RuntimeLiteralInputAdapter>(StringComparer.Ordinal)
+        {
+            [nameof(Connection)] = new(NormalizeConnection,
+                "On this host this input takes a literal Connection reference. Select the Connection directly.")
+        }
+    };
+
+    // Preserve the name-only input in queued job material. The authored reference can also carry its declared type.
+    private static JsonNode? NormalizeConnection(JsonNode? value) => value switch
+    {
+        JsonValue scalar when Text(scalar) is { } name && !string.IsNullOrWhiteSpace(name) => JsonValue.Create(name),
+        JsonObject reference when Text(reference["connection"]) is { } name && !string.IsNullOrWhiteSpace(name)
+            && (reference["type"] is null || string.Equals(Text(reference["type"]), "http", StringComparison.OrdinalIgnoreCase))
+            => JsonValue.Create(name),
+        _ => null
+    };
+
     internal static IActivity CreateGuardedInvocation(IServiceProvider services) => new GuardedInvocation(
         ActivatorUtilities.CreateInstance<SendHttpRequest>(services), services.GetService<WorkflowConnectionAdmission>(),
         services.GetService<IWorkflowExecutionPartitionAccessor>());

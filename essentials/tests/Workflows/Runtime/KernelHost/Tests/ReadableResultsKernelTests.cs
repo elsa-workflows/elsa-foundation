@@ -219,6 +219,39 @@ public sealed class ReadableResultsKernelTests
         Assert.NotNull(whole["responseHeaders"]);
     }
 
+    [Theory]
+    [InlineData("null", false)]
+    [InlineData("42", false)]
+    [InlineData("\"partner\"", true)]
+    [InlineData("{\"connection\":\"partner\",\"type\":\"HTTP\"}", true)]
+    [InlineData("{\"connection\":\"partner\",\"type\":\"smtp\"}", false)]
+    public void The_http_module_adapts_only_valid_connection_literals(string json, bool accepted)
+    {
+        var connection = Literal("Connection", JsonNode.Parse(json));
+        var executable = Executable(Sequence("root", SendHttp("send", [connection])));
+
+        if (!accepted)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(executable));
+            Assert.Contains("takes a literal Connection reference", refusal.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        var workflow = MapRegisteredHttp(executable);
+        Assert.Equal("partner", MappingStructureTests.LiteralOf(workflow.Nodes["send"], "Connection")!.GetValue<string>());
+    }
+
+    [Fact]
+    public void The_http_module_requires_a_connection_reference_before_execution()
+    {
+        var connection = Expression("Connection", "JavaScript", "'partner'", "String");
+        var executable = Executable(Sequence("root", SendHttp("send", [connection])));
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(executable));
+
+        Assert.Contains("takes a literal Connection reference", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_pending_native_send_job_resumes_with_the_registered_module()
     {

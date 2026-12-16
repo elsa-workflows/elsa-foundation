@@ -720,9 +720,7 @@ public static partial class NativeExecutableMapper
 
             return leaf with
             {
-                // Pending jobs already committed this discriminator. Their input snapshots are read by the HTTP module.
-                PersistedFrameType = bridge?.Declaration?.PersistedFrameType ??
-                    (source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null),
+                PersistedFrameType = bridge?.Declaration?.PersistedFrameType,
                 ReadsVersionZeroWaitState = bridge?.Declaration?.ReadsVersionZeroWaitState == true,
                 PublishStart = bridge?.Declaration?.PublishStart == true,
                 PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
@@ -814,7 +812,6 @@ public static partial class NativeExecutableMapper
         }
 
         private const string DecisionActivity = "Elsa.EvaluateDecision";
-        private const string SendHttpRequestActivity = "Elsa.SendHttpRequest";
         private const string DecisionSelectionInput = "Decision";
 
         private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
@@ -1165,7 +1162,9 @@ public static partial class NativeExecutableMapper
             if (node.Hosted is not null)
             {
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
-                var inputs = registrations?.GetValueOrDefault(id)?.Descriptor.Inputs;
+                var registration = registrations?.GetValueOrDefault(id);
+                var inputs = registration?.Descriptor.Inputs;
+                var literalAdapters = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyLiteralInputAdapters;
                 foreach (var (key, binding) in bindings)
                 {
                     // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
@@ -1174,12 +1173,11 @@ public static partial class NativeExecutableMapper
                     if (mapped is Native.LiteralBinding { Value: null } &&
                         inputs?.Any(input => input.Key == key && input.OmitNullLiteral) == true)
                         continue;
-                    if (source.ActivityType == SendHttpRequestActivity && key == "Connection")
+                    if (literalAdapters?.GetValueOrDefault(key) is { } adapter)
                     {
-                        if (mapped is not Native.LiteralBinding connection || NativeActivityShape.ConnectionName(connection.Value) is not { } name)
-                            throw NativeMappingRefusedException.Binding(id, key,
-                                "On this host this input takes a literal Connection reference. Select the Connection directly.");
-                        mapped = new Native.LiteralBinding(name);
+                        if (mapped is not Native.LiteralBinding literal || adapter.Normalize(literal.Value) is not { } normalized)
+                            throw NativeMappingRefusedException.Binding(id, key, adapter.Refusal);
+                        mapped = new Native.LiteralBinding(normalized);
                     }
                     if (!node.Inputs.TryAdd(key, mapped))
                         throw NativeMappingRefusedException.Binding(id, key,
