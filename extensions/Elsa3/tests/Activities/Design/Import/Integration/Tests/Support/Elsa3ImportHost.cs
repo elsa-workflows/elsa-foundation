@@ -200,6 +200,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The SQLite file activity design, workflow design and the import share.</summary>
     public string DesignDatabase => Path.Join(_root.FullName, "design.db");
 
+    internal string ActorDatabase => Path.Join(_root.FullName, "kernel.db");
+
     /// <summary>
     /// Starts a host, activates its shell, waits for its startup tasks (catalog reconciliation among them) and checks the
     /// catalog holds the built-in activities an imported body converts to. Without <paramref name="withPublishing"/> the
