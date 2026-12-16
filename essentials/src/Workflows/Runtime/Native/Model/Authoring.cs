@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Kernel.Native;
 
@@ -32,7 +33,11 @@ public abstract record Binding
 
 public sealed record LiteralBinding(JsonNode? Value) : Binding;
 /// <summary>A variable, or a member of it by a dotted path (a workflow input's member is the variable <c>input</c>'s).</summary>
-public sealed record VariableBinding(string Name, string? Path = null) : Binding;
+public sealed record VariableBinding(string Name, string? Path = null) : Binding
+{
+    /// <summary>The member picked out of the value read, or null to read it whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
+}
 
 /// <summary>A fact of the running instance.</summary>
 public sealed record InstanceBinding(InstanceField Field) : Binding;
@@ -81,7 +86,11 @@ public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IRe
     public bool SameAs(ScriptAccess? other) => other is not null && WorkflowState == other.WorkflowState &&
         Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);
 }
-public sealed record ResultBinding(string Node, string? Path) : Binding;
+public sealed record ResultBinding(string Node, string? Path) : Binding
+{
+    /// <summary>The member picked out of the value read, or null to read it whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
+}
 public sealed record ExpressionBinding(string Text) : Binding;
 
 // ---- the graph -----------------------------------------------------------------------------------------------------
