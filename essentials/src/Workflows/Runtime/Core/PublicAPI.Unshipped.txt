@@ -14186,5 +14186,23 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix.init -> void
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<in TReply>
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.EncodeStimulus(System.Text.Json.JsonElement? stimulus) -> System.Text.Json.JsonElement
-Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.HoldsReply(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! triggerMetadata) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.PresentReply(TReply reply) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHttpReply!
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver.HoldsReply(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! triggerMetadata) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.CaptureReply(TReply reply, bool ownerAccepted) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply!
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.TestRunReplyBudget.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget?
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.TestRunReplyBudget.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.TestRunHeldReply.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply?
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.TestRunHeldReply.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.WorkflowTestRunReplyBudget(long startedAtTimestamp, System.TimeSpan timeout) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.StartedAtTimestamp.get -> long
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.Timeout.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.Remaining.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.WorkflowTestRunHeldReply(string! protocol, System.Text.Json.JsonElement payload, long retainedBytes, bool timedOut = false, bool ownerAccepted = false) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.Protocol.get -> string!
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.Payload.get -> System.Text.Json.JsonElement
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.RetainedBytes.get -> long
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.TimedOut.get -> bool
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.OwnerAccepted.get -> bool
+static Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.FromHttpReply(Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHttpReply! reply) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply!

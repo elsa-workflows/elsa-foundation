@@ -63,7 +63,7 @@ internal abstract class KernelShellStorage
     internal abstract bool TakesDirectTestRuns { get; }
     internal abstract bool TakesEphemeralTestRuns { get; }
     internal abstract bool TakesAttachedTestRuns { get; }
-    internal abstract bool TakesHeldEphemeralHttp { get; }
+    internal abstract bool TakesHeldEphemeralReply { get; }
     internal abstract bool TakesRetainedHttpResponse { get; }
     internal abstract bool TakesAuthoredStandaloneEvents { get; }
     internal virtual bool TakesUserTaskWaits => false;
@@ -266,7 +266,7 @@ internal abstract class KernelShellStorage
             (profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits) && SqliteEmbeddedHosting.TakesPreparedStarts;
         internal override bool TakesDirectTestRuns => profile == Profile.DirectTestRuns || TakesEphemeralTestRuns;
         internal override bool TakesEphemeralTestRuns => profile == Profile.EphemeralTestRuns || TakesAttachedTestRuns;
-        internal override bool TakesAttachedTestRuns => profile == Profile.AttachedTestRuns || TakesHeldEphemeralHttp;
+        internal override bool TakesAttachedTestRuns => profile == Profile.AttachedTestRuns || TakesHeldEphemeralReply;
         private bool UsesShippedStandaloneSources => profile == Profile.Shipped && publisherScope is not null;
         internal override bool TakesRetainedHttpResponse => UsesShippedStandaloneSources ||
             profile is Profile.RetainedHttpResponse or Profile.PreparedHttpWaits;
@@ -278,7 +278,7 @@ internal abstract class KernelShellStorage
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             Foundation.BindAuthoredStandaloneEvents(scope);
-        internal override bool TakesHeldEphemeralHttp => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
+        internal override bool TakesHeldEphemeralReply => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
             ? SqliteEmbeddedHosting.TakesHeldEphemeralHttpTestRuns
             : profile == Profile.HeldEphemeralHttp;
         internal override bool TakesEventStarts => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
@@ -401,7 +401,7 @@ internal abstract class KernelShellStorage
         public override bool TakesPreparedStarts => PostgresPreviewHosting.TakesPreparedStarts(OpenDatabase);
         internal override bool TakesDirectTestRuns => _profile == Profile.DirectTestRuns || TakesEphemeralTestRuns;
         internal override bool TakesEphemeralTestRuns => _profile == Profile.EphemeralTestRuns || TakesAttachedTestRuns;
-        internal override bool TakesAttachedTestRuns => _profile == Profile.AttachedTestRuns || TakesHeldEphemeralHttp;
+        internal override bool TakesAttachedTestRuns => _profile == Profile.AttachedTestRuns || TakesHeldEphemeralReply;
         private bool UsesShippedStandaloneSources => _profile == Profile.Shipped && _publisherScope is not null;
         internal override bool TakesRetainedHttpResponse => UsesShippedStandaloneSources ||
             _profile is Profile.RetainedHttpResponse or Profile.PreparedHttpWaits;
@@ -413,7 +413,7 @@ internal abstract class KernelShellStorage
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             PostgresPreviewHosting.BindAuthoredStandaloneEvents(OpenDatabase, scope);
-        internal override bool TakesHeldEphemeralHttp => PostgresPreviewHosting.TakesHeldEphemeralHttpTestRuns(OpenDatabase);
+        internal override bool TakesHeldEphemeralReply => PostgresPreviewHosting.TakesHeldEphemeralHttpTestRuns(OpenDatabase);
         internal override bool TakesEventStarts => PostgresPreviewHosting.TakesEventStarts(OpenDatabase);
         internal override bool RetainsEventStartReceipts => PostgresPreviewHosting.RetainsEventStartReceipts(OpenDatabase);
         internal override bool TakesOrderedEventScan => PostgresPreviewHosting.TakesOrderedEventScan(OpenDatabase);

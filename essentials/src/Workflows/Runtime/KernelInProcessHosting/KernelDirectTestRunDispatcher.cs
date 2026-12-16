@@ -88,7 +88,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
                 .SingleOrDefault(driver => driver.DriverId == selectedTriggerNode.ActivityType)
             : null;
         var holdReply = requestDriver?.HoldsReply(request.TriggerMetadata) == true;
-        var inlineHeld = inline && holdReply && runtime.TakesHeldEphemeralHttp;
+        var inlineHeld = inline && holdReply && runtime.TakesHeldEphemeralReply;
         if (inline && (!runtime.TakesEphemeralTestRuns || triggered && !inlineHeld))
             return Refused("EphemeralTestRunUnavailable");
         if (inline && !inlineHeld && !await ReserveInlineAsync()) return UnknownInlineResult();
@@ -141,8 +141,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var spec = WorkflowActor.Start(native, null, selection);
         if (inlineHeld)
         {
-            if (requestDriver is null || dispatchOptions?.TestRunHttpBudget is not { } budget)
-                return Refused("The selected Ephemeral HTTP Test Run is missing its synchronous request timeout.");
+            if (requestDriver is null || dispatchOptions?.TestRunReplyBudget is not { } budget)
+                return Refused("The selected Ephemeral Test Run is missing its held request timeout.");
             var attempt = Guid.NewGuid();
             if (!await ReserveInlineAsync(attempt))
             {
@@ -156,14 +156,14 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             var held = await runtime.StartInlineHeldTestAsync(test, attempt, spec, workflow, budget, cancellationToken);
             if (held.Reply is not { } reply) return InlineResult(held.Start);
             if (reply.Error is not null)
-                return InlineResult(new(InlineStartDisposition.Unknown), requestDriver.PresentReply(KernelWorkflowEvents.DescribeReply(reply)));
-            return InlineResult(held.Start, requestDriver.PresentReply(KernelWorkflowEvents.DescribeReply(reply with { Actor = held.Start.Actor })) with { OwnerAccepted = true });
+                return InlineResult(new(InlineStartDisposition.Unknown), requestDriver.CaptureReply(KernelWorkflowEvents.DescribeReply(reply), ownerAccepted: false));
+            return InlineResult(held.Start, requestDriver.CaptureReply(KernelWorkflowEvents.DescribeReply(reply with { Actor = held.Start.Actor }), ownerAccepted: true));
         }
         if (inline) return InlineResult(await runtime.StartInlineTestAsync(test, spec, workflow, cancellationToken));
         if (requestDriver is not null && holdReply)
         {
-            if (dispatchOptions?.TestRunHttpBudget is not { } budget)
-                return Refused("The selected HTTP Test Run is missing its request timeout.");
+            if (dispatchOptions?.TestRunReplyBudget is not { } budget)
+                return Refused("The selected Test Run is missing its held request timeout.");
             if (await CommittedDuplicateAsync(stored) is { } previous) return previous;
             var reply = await runtime.StartHeldTestAsync(test.ScopeId, spec, budget, cancellationToken);
             if (reply.Error == "duplicate" || reply.RefusalReason == RefusalReason.TargetMismatch)
@@ -175,7 +175,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
                 ? new Admission(AdmissionOutcome.Accepted, actor)
                 : new Admission(AdmissionOutcome.Refused, Reason: reply.RefusalReason, RetryAfter: reply.RetryAfter);
             return KernelPublishedRunDispatcher.Result(test.ScopeId, executable.Identity, provenance, heldAdmission, clock.GetUtcNow(),
-                reply.Error, requestDriver.PresentReply(KernelWorkflowEvents.DescribeReply(reply)));
+                reply.Error, requestDriver.CaptureReply(KernelWorkflowEvents.DescribeReply(reply), ownerAccepted: false));
         }
         var admission = await runtime.StartDirectTestAsync(test.ScopeId, spec, cancellationToken);
         return KernelPublishedRunDispatcher.Result(test.ScopeId, executable.Identity, provenance, admission, clock.GetUtcNow());
@@ -183,8 +183,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         WorkflowExecutionStartDispatchResult Refused(string reason) => KernelPublishedRunDispatcher.Result(
             test.ScopeId, executable.Identity, provenance, new(AdmissionOutcome.Refused), clock.GetUtcNow(), reason);
 
-        WorkflowExecutionStartDispatchResult InlineResult(InlineStartOutcome outcome, WorkflowTestRunHttpReply? reply = null) =>
-            KernelPublishedRunDispatcher.InlineResult(test.ScopeId, executable.Identity, provenance, outcome, clock.GetUtcNow(), testRun: true, httpReply: reply);
+        WorkflowExecutionStartDispatchResult InlineResult(InlineStartOutcome outcome, WorkflowTestRunHeldReply? reply = null) =>
+            KernelPublishedRunDispatcher.InlineResult(test.ScopeId, executable.Identity, provenance, outcome, clock.GetUtcNow(), testRun: true, heldReply: reply);
 
         WorkflowExecutionStartDispatchResult UnknownInlineResult() => InlineResult(new(InlineStartDisposition.Unknown));
 

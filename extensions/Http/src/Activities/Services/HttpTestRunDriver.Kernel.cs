@@ -32,7 +32,8 @@ internal sealed partial class HttpTestRunDriver : ITestRunRequestDriver<EventRep
         }, HttpWorkflowRequest.WireOptions);
     }
 
-    public WorkflowTestRunHttpReply PresentReply(EventReply reply) => HttpWorkflowResponse.Present(reply);
+    public WorkflowTestRunHeldReply CaptureReply(EventReply reply, bool ownerAccepted) =>
+        WorkflowTestRunHeldReply.FromHttpReply(HttpWorkflowResponse.Present(reply) with { OwnerAccepted = ownerAccepted });
 
     private static JsonNode? ParsedBody(string? body, string? contentType)
     {

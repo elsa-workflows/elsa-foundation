@@ -278,7 +278,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             : ValueTask.FromResult(new Admission(AdmissionOutcome.Refused, Reason: RefusalReason.NodeBusy, RetryAfter: TimeSpan.FromSeconds(1)));
     }
 
-    public async ValueTask<Reply> StartHeldTestAsync(string operationId, StartSpec start, WorkflowTestRunHttpBudget budget, CancellationToken token)
+    public async ValueTask<Reply> StartHeldTestAsync(string operationId, StartSpec start, WorkflowTestRunReplyBudget budget, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (testTenant is null || Volatile.Read(ref _testStarts) is null)
@@ -297,7 +297,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     internal bool TakesEphemeralTestRuns => storage.TakesEphemeralTestRuns;
     internal bool TakesAttachedTestRuns => storage.TakesAttachedTestRuns;
-    internal bool TakesHeldEphemeralHttp => storage.TakesHeldEphemeralHttp;
+    internal bool TakesHeldEphemeralReply => storage.TakesHeldEphemeralReply;
 
     internal async ValueTask<InlineStartOutcome> StartInlineTestAsync(WorkflowTestScope test, StartSpec start, Workflow executable,
         CancellationToken token)
@@ -311,7 +311,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     }
 
     internal async ValueTask<InlineHeldStartOutcome> StartInlineHeldTestAsync(WorkflowTestScope test, Guid attempt, StartSpec start,
-        Workflow executable, WorkflowTestRunHttpBudget budget, CancellationToken token)
+        Workflow executable, WorkflowTestRunReplyBudget budget, CancellationToken token)
     {
         if (Volatile.Read(ref _publishedInlineStarts) is not { } inline)
             return new(await SettleUnqueuedAsync(new(InlineStartDisposition.Unavailable)), null);
