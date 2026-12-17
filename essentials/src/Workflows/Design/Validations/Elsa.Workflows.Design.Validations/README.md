@@ -61,10 +61,20 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   explicit conversion on them, or on any member read publication cannot type, is reported as
   `ActivityData/SelectedMemberContractUnknown` before publishing and refused at publication.
 
-  **A missing member reads as null.** Publication checks the member of a typed activity result. It cannot check an
-  untyped read, so when the value has no such member, or a segment before the last is an array or a scalar, the
-  kernel reads null without reporting it. The step still faults when its input does not accept
-  null and has no default for it.
+  **A missing member fails the run.** Publication checks the member of a typed activity result. It cannot check an
+  untyped read, so the kernel checks it when the step reads its input. When the value has no such member, the step
+  fails with `VF-SEL-001`, which names the member, and never starts. An input that is optional and accepts null reads
+  null instead. A name looked up in a list, text, number or Boolean always fails, with `VF-SEL-003`. A null source, a
+  null on the way and a null member all read as null, and the input's own null rule applies.
+
+  A step that waits, such as an Event, reads its inputs again when it resumes. It read the member when it started, so
+  a member that is gone by then reads as null. The step carries on if the input accepts null, and otherwise fails with
+  `VF-ACT-004` (#6955). A While reads its condition before each pass, so a member missing by then fails the run.
+
+  Some values leave a member out instead of storing null: a query parameter or header the caller did not send, or a
+  .NET property that is not written when null. Picking one of these fails in the same way. To accept its absence,
+  bind an optional input that accepts null, or read it in an expression. The HTTP Endpoint's `Request` never holds
+  `files` or `form` on the kernel; read its `Files` result for uploads.
 
   **Member names are matched exactly.** Each member segment matches the stored member name exactly, case
   included. A .NET value supplied when a run starts is stored with the same names as an activity result:

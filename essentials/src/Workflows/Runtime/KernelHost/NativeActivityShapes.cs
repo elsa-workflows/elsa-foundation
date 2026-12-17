@@ -35,10 +35,10 @@ internal sealed record AbsentDefault(string Native, Func<Func<string, bool>, boo
 /// <param name="Members">The members a read may select, by their old names, to their Native names; null when any member may be read as it is named.</param>
 /// <param name="Refused">For a projection whose shape differs on this host: why, and what to read instead.</param>
 /// <param name="LowercaseFirstMember">Whether the first selected member is a name canonicalized to lower case.</param>
-/// <param name="LowercaseKeysOf">A member whose keys are canonicalized to lower case, such as a request's headers: a read
-/// selecting one of its keys selects it in lower case.</param>
+/// <param name="LowercaseKeysOf">The members whose keys are canonicalized to lower case, such as a request's headers: a read
+/// selecting one of their keys selects it in lower case.</param>
 internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string, string>? Members = null, string? Refused = null,
-    bool LowercaseFirstMember = false, string? LowercaseKeysOf = null);
+    bool LowercaseFirstMember = false, IReadOnlyList<string>? LowercaseKeysOf = null);
 
 /// <summary>
 /// What the mapper knows about each release 1 activity: how its compiled inputs, keyed as the old core's activity declares
@@ -171,8 +171,8 @@ internal sealed class NativeActivityShape
             "a literal number of bytes, 0 or more", "Use a literal file size limit, or clear it.", NullIsUnset: true);
         foreach (var list in new[] { nameof(Native.HttpEndpoint.AllowedFileExtensions), nameof(Native.HttpEndpoint.BlockedFileExtensions), nameof(Native.HttpEndpoint.AllowedMimeTypes) })
             endpoint.Rules[list] = new InputRule.Literal(list, Texts, "a literal list of text", "Use a literal list, or clear it.", NullIsUnset: true);
-        // Its header names are in lower case (HttpFields), so a read of one header selects it so.
-        endpoint.Results["Request"] = new("Request", LowercaseKeysOf: "headers");
+        // Its header names and route parameters are in lower case (HttpFields), so a read of one selects it so.
+        endpoint.Results["Request"] = new("Request", LowercaseKeysOf: ["headers", "routeData"]);
         endpoint.Results["RouteData"] = new("RouteValues", LowercaseFirstMember: true);
         endpoint.Results["ParsedContent"] = new("Body");
         // The uploaded files in the designer's shape (spec 1247 D5): Files is empty without uploads, File the first or null.

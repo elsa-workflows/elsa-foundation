@@ -346,7 +346,7 @@ public sealed class MappingStructureTests
         Assert.Equal("Output", workflow.Nodes["dispatch"].Captures["credit"]);
         Assert.Equal("Status", workflow.Nodes["dispatch"].Captures["status"]);
         Assert.Equal("ChildWorkflowExecutionId", workflow.Nodes["dispatch"].Captures["child"]);
-        Assert.Equal(new Native.ResultBinding("dispatch", "Output.Decision"), workflow.Nodes["reader"].Inputs["text"]);
+        Assert.Equal(new Native.ResultBinding("dispatch", "Output") { Member = new("Decision") }, workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public sealed class MappingStructureTests
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Assert.Single(send.CaptureConversions, capture => capture.Key == "order").Value);
         Assert.Equal("responseBody", workflow.Nodes["plain"].Captures["text"]);
         Assert.Empty(workflow.Nodes["plain"].CaptureConversions);
-        Assert.Equal(new Native.ResultBinding("send", "responseHeaders.Content-Type"), workflow.Nodes["reader"].Inputs["text"]);
+        Assert.Equal(new Native.ResultBinding("send", "responseHeaders") { Member = new("Content-Type") }, workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]
