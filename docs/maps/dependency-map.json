@@ -1810,6 +1810,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Data.SqlClient",
           "version": "7.0.2"
         },
@@ -1944,6 +1949,11 @@
           "type": "internal",
           "id": "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore",
           "path": "essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
         },
         {
           "type": "pinned-transitive",
@@ -2113,6 +2123,11 @@
           "type": "external",
           "id": "System.Security.Cryptography.Pkcs",
           "version": "9.0.21"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
         },
         {
           "type": "pinned-transitive",
@@ -3903,6 +3918,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Configuration",
           "version": "10.0.10"
         },
@@ -4107,6 +4127,11 @@
           "type": "pinned-transitive",
           "id": "CShells.Abstractions",
           "version": "0.0.31"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
         },
         {
           "type": "pinned-transitive",
@@ -4338,6 +4363,11 @@
           "type": "external",
           "id": "Microsoft.Extensions.Configuration.Abstractions",
           "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
         },
         {
           "type": "pinned-transitive",
@@ -8194,6 +8224,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Data.SqlClient",
           "version": "7.0.2"
         },
@@ -8330,6 +8365,11 @@
           "type": "pinned-transitive",
           "id": "CShells",
           "version": "0.0.31"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
         },
         {
           "type": "pinned-transitive",
@@ -25534,6 +25574,11 @@
         },
         {
           "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
+        },
+        {
+          "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Caching.Abstractions",
           "version": "10.0.12"
         },
@@ -27135,6 +27180,11 @@
           "type": "pinned-transitive",
           "id": "CShells.AspNetCore.Abstractions",
           "version": "0.0.31"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Bcl.Cryptography",
+          "version": "10.0.16"
         },
         {
           "type": "pinned-transitive",
