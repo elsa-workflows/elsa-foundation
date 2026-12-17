@@ -367,3 +367,44 @@ html[data-theme-mode="dark"] .console-stream-ansi-bg-bright-white {
     grid-column: 1 / -1;
   }
 }
+
+@media (max-width: 600px) {
+  .console-stream-panel {
+    container: console-dock / size;
+  }
+}
+
+@container console-dock (max-height: 12rem) {
+  .console-stream-panel > .studio-page-header--compact {
+    row-gap: var(--studio-space-1);
+  }
+
+  .console-stream-panel .studio-page-header-copy {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: var(--studio-space-2);
+  }
+
+  .console-stream-panel .studio-page-header-copy p {
+    flex: 1 1 8rem;
+    min-width: 0;
+    margin-block-start: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .console-stream-panel .console-stream-tools {
+    row-gap: var(--studio-space-1);
+  }
+
+  .console-stream-panel .console-stream-lines {
+    padding-block: var(--studio-space-1);
+  }
+
+  .console-stream-panel .console-stream-line {
+    row-gap: 0;
+    padding-block: 0;
+  }
+}
