@@ -659,7 +659,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         var activity = CreateActivity(frame, node, pinned, scope);
         if (activity is null) return;
-        turn.RecordFrameStart(frame);
+        if (activity is not CompositeActivity) turn.RecordFrameStart(frame);
         switch (activity)
         {
             case IIntrinsic set:
@@ -671,7 +671,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 break;
             case CompositeActivity composite:
                 _s.Frames[frame.Id] = frame;
-                composite.Execute(new CompositeContext(this, frame, node));
+                // A composite reads its inputs itself, some only later or never. Its start is recorded at its first act, so one
+                // whose input does not evaluate before that is refused without having started, as any other node is.
+                _starting = frame;
+                try
+                {
+                    composite.Execute(new CompositeContext(this, frame, node));
+                    RecordStarting();
+                }
+                finally { _starting = null; }
                 break;
             case IStateful stateful:
             {
@@ -688,6 +696,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 await ApplyAsync(frame, await InvokeAuthored(frame, () => leaf.ExecuteAsync(leafContext)));
                 break;
         }
+    }
+
+    /// <summary>The composite whose first callback runs and whose start is not recorded yet.</summary>
+    private Frame? _starting;
+
+    private void RecordStarting()
+    {
+        if (_starting is not { } frame) return;
+        _starting = null;
+        turn.RecordFrameStart(frame);
     }
 
     private void RecordExternalAttempt(Node node, Frame frame)
@@ -868,7 +886,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         IStateful? activity;
         try
         {
-            activity = (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null, new FrameScope(this, frame));
+            activity = (IStateful?)CreateActivity(frame, node, frame.RecoveryStateful ? (JsonObject)frame.RecoveryInputs!.DeepClone() : null,
+                new FrameScope(this, frame, resuming: true));
         }
         catch (NativeExpressionException failed) { Fail(frame, ExpressionFault(frame, failed)); return; }
         if (activity is null) return;
@@ -1278,6 +1297,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
     {
+        RecordStarting();
         if (faulted)
         {
             // A composite that ends faulted (a loop whose body faulted, ADR 0101 decision 3) produced nothing: no capture is
@@ -1374,6 +1394,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// <summary>A threshold join fired: record it once, complete the composite, cancel what still runs under it.</summary>
     internal void Join(Frame frame)
     {
+        RecordStarting();
         turn.Record($"j:{frame.Id}");
         if (!Has(NativeFlaw.JoinWithoutGuard))
         {
@@ -1384,9 +1405,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         NotifyParent(frame, "Done", null);
     }
 
-    internal void RecordJoin(Frame frame, string node) => turn.Record($"j:{frame.Id}:{node}");
+    internal void RecordJoin(Frame frame, string node) => Record($"j:{frame.Id}:{node}");
 
-    internal void Record(string entry) => turn.Record(entry);
+    internal void Record(string entry)
+    {
+        RecordStarting();
+        turn.Record(entry);
+    }
 
     // A background node's placement: its class's BackgroundAttribute, or an installed activity's own (spec 1263); null inline.
     private static NativeBackgroundPlacement? BackgroundPlacement(Node node) =>
@@ -1406,6 +1431,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal void Fail(Frame frame, ActivityFault fault)
     {
+        RecordStarting();
         TakeStepState(frame);
         if (CaptureIntervention(frame, fault) || RaiseIncident(frame, fault)) return;
         CloseInbox(frame.Id, "faulted");
@@ -1429,6 +1455,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal string Schedule(Frame parent, Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, string? lexicalScope = null,
         bool retryable = false)
     {
+        RecordStarting();
         if (lexicalScope is not null) _ = LexicalScopes.Accessible(_s, parent.Id, lexicalScope);
         if (retryable) EnableSelectiveRetry();
         var work = new Work { Frame = NewId("f"), Node = child.Id, Parent = parent.Id, Tag = tag, LexicalScope = lexicalScope,
@@ -1570,15 +1597,18 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal JsonNode? Evaluate(Binding binding, IScope scope) => binding switch
     {
         LiteralBinding l => l.Value?.DeepClone(),
-        VariableBinding v => Values.Path(scope.Variable(v.Name), v.Path)?.DeepClone(),
+        VariableBinding v => Picked(Values.Path(scope.Variable(v.Name), v.Path), v.Member, v, scope)?.DeepClone(),
         InstanceBinding { Field: InstanceField.Id } => JsonValue.Create(turn.Actor.Id),
         InstanceBinding { Field: InstanceField.CorrelationId } => _s.CorrelationId is { } correlation ? JsonValue.Create(correlation) : null,
         HostExpressionBinding h => EvaluateHost(h, scope),
-        ResultBinding r => Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path)?.DeepClone(),
+        ResultBinding r => Picked(Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path), r.Member, r, scope)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
         ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
     };
+
+    private JsonNode? Picked(JsonNode? source, MemberRead? member, Binding from, IScope scope) =>
+        MemberRead.Of(source, member, from, _wf.VariableLabels, scope is FrameScope { Resuming: true });
 
     // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
     private JsonNode? Converted(ConvertedBinding binding, IScope scope)
@@ -1645,9 +1675,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     }
 }
 
-internal sealed class FrameScope(Burst burst, Frame frame) : IScope, IVisibleScope
+/// <param name="resuming">Whether a step that waited reads its inputs again, after its event is consumed (<see cref="MemberRead"/>).</param>
+internal sealed class FrameScope(Burst burst, Frame frame, bool resuming = false) : IScope, IVisibleScope
 {
     internal Frame Frame => frame;
+    internal bool Resuming => resuming;
 
     public IReadOnlyDictionary<string, JsonNode?> Visible() => burst.VisibleVariables(frame);
     public JsonNode? Variable(string name) => burst.Read(frame, name);
