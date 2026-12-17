@@ -26,10 +26,27 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
     private readonly TimeProvider _clock = clock;
 
-    internal sealed record Selection(string? Token, string? OperationId = null, string? Reason = null);
+    // Keep the legacy token out of Retry requests. An older host that ignores the new fields
+    // must reject the request rather than silently accepting it as a Resume.
+    internal sealed record Selection(string? Token, string? OperationId = null, string? Reason = null,
+        string? Mode = null, string? RetryToken = null)
+    {
+        internal OperatorCommand? ParkCommand(ActorRef actor) => this switch
+        {
+            { OperationId: not null } or { Reason: not null } => null,
+            { Mode: "Retry", Token: null, RetryToken: { Length: > 0 and <= 1024 } mark } =>
+                new(mark, RecoverMode.Retry, ExpectedTarget: actor),
+            { Mode: null or "Resume", Token: { Length: > 0 and <= 1024 } mark, RetryToken: null } =>
+                new(mark, RecoverMode.Resume, ExpectedTarget: actor),
+            _ => null
+        };
+    }
     internal sealed record ActivityRetry(string ActivityId, string ActivityExecutionId, string IncidentId, string Token);
     internal sealed record RecoveryView(string Status, DateTimeOffset? ParkedAt = null, string? Token = null)
     {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool CanRetry { get; init; }
+
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<ActivityRetry>? ActivityRetries { get; init; }
     }
@@ -44,7 +61,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
             .WithName("ReadWorkflowRunRecovery")
             .Produces<RecoveryView>();
         routes.MapPost(Route, static (string workflowExecutionId, Selection selection, HttpContext context) =>
-                WithRecoveryAsync(context, (recovery, token) => recovery.ResumeAsync(workflowExecutionId, selection, context, token)))
+                WithRecoveryAsync(context, (recovery, token) => recovery.RecoverAsync(workflowExecutionId, selection, context, token)))
             .WithOwner(WorkflowsRuntimeKernelRetainedApiFeature.RouteOwner)
             .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
             .RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeManage)
@@ -62,7 +79,8 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
         try { return await action(recovery, budget.Token); }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)
         { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
-        catch (TimeoutException) { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
+        catch (Exception error) when (error is TimeoutException or System.Data.Common.DbException { IsTransient: true })
+        { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
     }
 
     private async Task<IResult> ReadAsync(string workflowExecutionId, HttpContext context, CancellationToken token)
@@ -77,18 +95,29 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
         var at = DateTimeOffset.FromUnixTimeMilliseconds(park.At);
         return Results.Ok(view.Header.Status == ActorStatus.Faulted && park.OpenResolution is null && view.Selection is { } selection
             ? new RecoveryView("Available", at, selection)
+            {
+                CanRetry = await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, selection, token)
+            }
             : new RecoveryView("Unavailable", at));
     }
 
-    private async Task<IResult> ResumeAsync(string workflowExecutionId, Selection selection, HttpContext context, CancellationToken token)
+    internal static ValueTask<bool> CanRetryAsync(KernelOperatorIngress ingress, BoundScope scope, ActorRef actor,
+        string selection, CancellationToken token) =>
+        ingress.CanRetryDelivery?.Invoke(scope, actor, selection, token) ?? ValueTask.FromResult(false);
+
+    private async Task<IResult> RecoverAsync(string workflowExecutionId, Selection selection, HttpContext context, CancellationToken token)
     {
         var view = await ReadAuthorizedAsync(workflowExecutionId, context, token);
         if (view is null) return Results.NotFound();
-        if (selection.OperationId is not null || selection.Reason is not null ||
-            view.Header.Status == ActorStatus.Running && view.Park is null)
+        if (selection.Mode is null && selection.RetryToken is null &&
+            (selection.OperationId is not null || selection.Reason is not null ||
+             view.Header.Status == ActorStatus.Running && view.Park is null))
             return await RetryActivityAsync(view.Header, selection, context, token);
         if (view is not { Header.Status: ActorStatus.Faulted, Park: { OpenResolution: null }, Selection: not null } ||
-            selection.Token is not { Length: > 0 and <= 1024 } selected) return Results.Conflict();
+            selection.ParkCommand(view.Header.Ref) is not { } command) return Results.Conflict();
+        if (command.Mode == RecoverMode.Retry &&
+            !await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, command.Selection!, token))
+            return Results.Conflict();
 
         var binding = foundation.Tenant;
         var actor = view.Header.Ref;
@@ -96,7 +125,7 @@ internal sealed class KernelParkRecovery(KernelRunReader runs, KernelRuns founda
             scope.Tenant == binding.Tenant && target == actor && operation == Kinds.Recover, token);
         // Each submission checks the presented mark. An earlier command's receipt cannot acknowledge a new Park.
         var admission = await ingress.SendAsync(binding, new Target.Ref(actor), Guid.NewGuid().ToString("N"), Kinds.Recover,
-            JsonSerializer.Serialize(new OperatorCommand(selected, ExpectedTarget: actor)), cancellationToken: token);
+            JsonSerializer.Serialize(command), cancellationToken: token);
         if (admission.Outcome is AdmissionOutcome.Accepted or AdmissionOutcome.Duplicate) return Results.Accepted();
         if (admission.Reason is RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull)
         {
