@@ -88,11 +88,12 @@ public sealed class ModuleUserTaskWaitTests
             var jobs = scope.ServiceProvider.GetServices<IActivityWork>().ToDictionary(work => work.Name);
             var open = jobs["user-task.open"];
             var settle = jobs["user-task.settle"];
+            var firstWait = (Run: "exact-run", Handle: "w2");
             var taskId = $"t{new string('a', 63)}";
-            var creation = new UserTaskCreation("exact-run", taskId, "review", taskId, "Review", null, "assignee",
+            var creation = new UserTaskCreation(firstWait.Run, taskId, "review", taskId, "Review", null, "assignee",
                 null, ["Approve"], [], null, JsonSerializer.SerializeToElement(new { }));
             var openingWork = new ActivityWorkContext(JsonSerializer.SerializeToElement(creation, Json),
-                "exact-run", "review", "w2", "physical-open", 1);
+                firstWait.Run, "review", firstWait.Handle, "physical-open", 1);
 
             var isolatedWork = openingWork with
             {
@@ -100,9 +101,9 @@ public sealed class ModuleUserTaskWaitTests
                 Arguments = JsonSerializer.SerializeToElement(creation with { WorkflowExecutionId = "isolated-run" }, Json)
             };
             Assert.False((await open.RunAsync(isolatedWork, default))!.Value.GetProperty("value").GetBoolean());
-            waits.Status = new(WaitState.Parked);
+            waits.Statuses[firstWait] = new(WaitState.Parked);
             Assert.True((await open.RunAsync(openingWork, default))!.Value.GetProperty("retry").GetBoolean());
-            waits.Status = new(WaitState.Opening);
+            waits.Statuses[firstWait] = new(WaitState.Opening);
             Assert.True((await open.RunAsync(openingWork, default))!.Value.GetProperty("value").GetBoolean());
             Assert.True((await open.RunAsync(openingWork with { Attempt = 2 }, default))!.Value.GetProperty("value").GetBoolean());
 
@@ -117,11 +118,11 @@ public sealed class ModuleUserTaskWaitTests
             };
             Assert.True(await journal.TryWriteAsync(accepted, 1));
             await runtime.ReconcileAsync(accepted);
-            waits.Status = new(WaitState.Parked);
+            waits.Statuses[firstWait] = new(WaitState.Parked);
             await runtime.ReconcileAsync(accepted);
             Assert.Empty(events.Publications);
 
-            waits.Status = new(WaitState.Live);
+            waits.Statuses[firstWait] = new(WaitState.Live);
             await runtime.ReconcileAsync(accepted);
             await runtime.ReconcileAsync(accepted);
             Assert.Equal(2, events.Publications.Count);
@@ -131,12 +132,12 @@ public sealed class ModuleUserTaskWaitTests
                 Assert.Equal(response.CompletionId, publication.Id);
             });
 
-            waits.Status = new(WaitState.Resumed, "different-event");
+            waits.Statuses[firstWait] = new(WaitState.Resumed, "different-event");
             await runtime.ReconcileAsync(accepted);
             Assert.Equal(UserTaskStatus.CompletionPending, (await journal.FindAsync(scopeId.Value, taskId))!.Status);
             Assert.Empty(waits.Acknowledged);
 
-            waits.Status = new(WaitState.Resumed, response.CompletionId);
+            waits.Statuses[firstWait] = new(WaitState.Resumed, response.CompletionId);
             ActivityWorkContext Settlement(string waitId, string completionId) => openingWork with
             {
                 EffectKey = "physical-settle",
@@ -146,8 +147,8 @@ public sealed class ModuleUserTaskWaitTests
             Assert.Equal(JsonValueKind.Null,
                 (await settle.RunAsync(Settlement("stale", response.CompletionId), default))!.Value.GetProperty("value").ValueKind);
             Assert.Equal(JsonValueKind.Null,
-                (await settle.RunAsync(Settlement("w2", "different-completion"), default))!.Value.GetProperty("value").ValueKind);
-            var settled = (await settle.RunAsync(Settlement("w2", response.CompletionId), default))!.Value
+                (await settle.RunAsync(Settlement(firstWait.Handle, "different-completion"), default))!.Value.GetProperty("value").ValueKind);
+            var settled = (await settle.RunAsync(Settlement(firstWait.Handle, response.CompletionId), default))!.Value
                 .GetProperty("value").Deserialize<UserTaskResponse>(Json);
             Assert.NotNull(settled);
             Assert.Equal(response.CompletionId, settled.CompletionId);
@@ -156,29 +157,55 @@ public sealed class ModuleUserTaskWaitTests
             Assert.Equal(UserTaskStatus.Completed, completed.Status);
             Assert.Empty(waits.Acknowledged);
             // A stale receipt cannot release a committed decision. Only the exact event may be acknowledged.
-            waits.Status = new(WaitState.Resumed, "unrelated");
+            waits.Statuses[firstWait] = new(WaitState.Resumed, "unrelated");
             await runtime.ReconcileAsync(completed);
             Assert.Empty(waits.Acknowledged);
-            waits.Status = new(WaitState.Resumed, response.CompletionId);
-            await runtime.ReconcileAsync(completed);
-            Assert.Equal(("exact-run", "w2", response.CompletionId), Assert.Single(waits.Acknowledged));
-            await runtime.ReconcileAsync(completed);
-            Assert.Single(waits.Acknowledged);
-            Assert.True((await journal.FindAsync(scopeId.Value, taskId))!.ActorAcknowledged);
-
-            // Whole-run termination can bypass the activity callback. The journal scan must close the orphan exactly once.
+            // The run-local handle can recur. Terminating another run must leave the first receipt pending.
+            var otherWait = (Run: "terminated-run", Handle: firstWait.Handle);
             var otherId = $"t{new string('b', 63)}";
-            waits.Status = new(WaitState.Opening);
-            var other = creation with { InvocationId = otherId, OperationKey = otherId };
-            var otherWork = openingWork with { Arguments = JsonSerializer.SerializeToElement(other, Json) };
+            var other = creation with { WorkflowExecutionId = otherWait.Run, InvocationId = otherId, OperationKey = otherId };
+            var otherWork = openingWork with
+            {
+                RunId = otherWait.Run,
+                WaitId = otherWait.Handle,
+                EffectKey = "other-physical-open",
+                Arguments = JsonSerializer.SerializeToElement(other, Json)
+            };
+            var pendingReceipt = new WaitStatus(WaitState.Resumed, response.CompletionId);
+            waits.Statuses[firstWait] = pendingReceipt;
+            waits.Statuses[otherWait] = new(WaitState.Opening);
             Assert.True((await open.RunAsync(otherWork, default))!.Value.GetProperty("value").GetBoolean());
-            var orphan = (await journal.FindAsync(scopeId.Value, otherId))!;
-            waits.Status = new(WaitState.Gone);
+            var orphan = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, otherId));
+            Assert.Equal(otherWait.Run, orphan.ActorRecipient!.ActorId);
+            Assert.Equal(otherWait.Handle, orphan.ActorRecipient.WaitId);
+            waits.Statuses[otherWait] = new(WaitState.Gone);
+
             await runtime.ReconcileAsync(orphan);
             await runtime.ReconcileAsync(orphan);
-            var closed = (await journal.FindAsync(scopeId.Value, otherId))!;
+            var closed = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, otherId));
             Assert.Equal(UserTaskStatus.Cancelled, closed.Status);
+            Assert.Equal(orphan.Revision + 1, closed.Revision);
             Assert.Single(closed.History, entry => entry.Operation == "cancelled");
+            await runtime.ReconcileAsync(closed);
+
+            var retained = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, taskId));
+            Assert.Equal(UserTaskStatus.Completed, retained.Status);
+            Assert.Equal(completed.Revision, retained.Revision);
+            Assert.Equal(completed.History.ToArray(), retained.History.ToArray());
+            Assert.False(retained.ActorAcknowledged);
+            Assert.Equal(pendingReceipt, await waits.FindAsync(firstWait.Run, firstWait.Handle));
+            Assert.Empty(waits.Acknowledged);
+            Assert.Equal(2, events.Publications.Count);
+
+            await runtime.ReconcileAsync(retained);
+            await runtime.ReconcileAsync(retained);
+            Assert.Equal((firstWait.Run, firstWait.Handle, response.CompletionId), Assert.Single(waits.Acknowledged));
+            Assert.Equal(WaitState.Gone, (await waits.FindAsync(firstWait.Run, firstWait.Handle)).State);
+            Assert.True((await journal.FindAsync(scopeId.Value, taskId))!.ActorAcknowledged);
+            var stillClosed = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, otherId));
+            Assert.Equal(UserTaskStatus.Cancelled, stillClosed.Status);
+            Assert.Equal(closed.Revision, stillClosed.Revision);
+            Assert.Equal(closed.History.ToArray(), stillClosed.History.ToArray());
         }
         finally
         {
@@ -188,16 +215,16 @@ public sealed class ModuleUserTaskWaitTests
 
     private sealed class Waits : IWorkflowWaits
     {
-        internal WaitStatus Status { get; set; } = new(WaitState.Gone);
+        internal Dictionary<(string Run, string Handle), WaitStatus> Statuses { get; } = [];
         internal List<(string Run, string Handle, string Event)> Acknowledged { get; } = [];
 
         public ValueTask<WaitStatus> FindAsync(string runId, string waitId, CancellationToken cancellationToken = default) =>
-            new((runId, waitId) == ("exact-run", "w2") ? Status : new(WaitState.Gone));
+            new(Statuses.GetValueOrDefault((runId, waitId), new(WaitState.Gone)));
 
         public ValueTask AcknowledgeAsync(string runId, string waitId, string eventId, CancellationToken cancellationToken = default)
         {
             Acknowledged.Add((runId, waitId, eventId));
-            Status = new(WaitState.Gone);
+            Statuses.Remove((runId, waitId));
             return ValueTask.CompletedTask;
         }
     }
