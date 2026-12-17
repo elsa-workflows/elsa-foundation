@@ -16,6 +16,55 @@ public sealed class ModuleUserTaskWaitTests
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [Fact]
+    public async Task Rehydrated_activity_keeps_the_opening_handle_and_only_completes_the_accepted_response()
+    {
+        var context = new ActivityExecutionContext("run", "review", "0", 1, "review-0");
+        var opening = await ((IStatefulActivity)new CreateUserTask { AssigneeId = "reviewer" }).ExecuteAsync(context, null);
+        var work = Assert.IsType<Wait.Work>(Assert.Single(opening.Waits!));
+        Assert.Equal("user-task.open", work.Name);
+        Assert.True(work.OpensTrackedWait);
+        Assert.Equal(TimeSpan.FromMinutes(1), work.Timeout);
+        var taskId = opening.State!.Value.GetProperty("taskId").GetString()!;
+        Assert.Equal(taskId, work.Arguments!.Value.GetProperty("operationKey").GetString());
+
+        // Recreate the activity at every boundary, including the two different retry paths.
+        async Task<ActivityTransition> Resume(ActivityTransition step, object? value) =>
+            await ((IStatefulActivity)new CreateUserTask()).ResumeAsync(context, step.State!.Value,
+                JsonSerializer.SerializeToElement(value, Json));
+
+        var retry = await Resume(opening, new { retry = true });
+        var repeated = Assert.IsType<Wait.Work>(Assert.Single(retry.Waits!));
+        Assert.True(repeated.OpensTrackedWait);
+        Assert.Equal(work.Arguments.Value.GetRawText(), repeated.Arguments!.Value.GetRawText());
+        Assert.Equal("user-task.open-refused", (await Resume(retry, new { value = false })).Fault?.Code);
+        var live = await Resume(retry, new { value = true });
+        Assert.Equal($"user-task:{taskId}", Assert.IsType<Wait.Event>(Assert.Single(live.Waits!)).Key);
+        Assert.Equal("user-task.response-invalid", (await Resume(live, new { taskId = "other", completionId = "ok" })).Fault?.Code);
+
+        var settling = await Resume(live, new { taskId, completionId = "ok" });
+        var settlement = Assert.IsType<Wait.Work>(Assert.Single(settling.Waits!));
+        Assert.Equal("user-task.settle", settlement.Name);
+        Assert.False(settlement.OpensTrackedWait);
+        var delayed = await Resume(settling, new { retry = true });
+        Assert.Equal(TimeSpan.FromSeconds(5), Assert.IsType<Wait.Delay>(Assert.Single(delayed.Waits!)).Duration);
+        var resumed = await Resume(delayed, null);
+        var attempted = Assert.IsType<Wait.Work>(Assert.Single(resumed.Waits!));
+        Assert.Equal(settlement.Name, attempted.Name);
+        Assert.Equal(settlement.Arguments!.Value.GetRawText(), attempted.Arguments!.Value.GetRawText());
+        var response = new UserTaskResponse(taskId, "ok", "Approve", JsonSerializer.SerializeToElement(new { }, Json));
+        Assert.Equal("user-task.response-invalid", (await Resume(resumed, new { value = response with { CompletionId = "other" } })).Fault?.Code);
+        var done = await Resume(resumed, new { value = response });
+        Assert.Equal(ActivityTransitionKind.Complete, done.Kind);
+        Assert.Equal("Approve", done.Outcome);
+        Assert.Equal("ok", done.Result!.Value.GetProperty("completionId").GetString());
+
+        var cancelled = await ((IStatefulActivity)new CreateUserTask()).OnCancelled(context, live.State!.Value);
+        var close = Assert.IsType<Effect.BackgroundWork>(Assert.Single(cancelled!.Effects!));
+        Assert.Equal("user-task.close", close.Name);
+        Assert.Equal(taskId, close.Arguments!.Value.GetProperty("taskId").GetString());
+    }
+
+    [Fact]
     public async Task Earlier_completion_waits_for_the_opening_handle_and_acknowledges_only_the_exact_response()
     {
         var path = Path.Combine(Path.GetTempPath(), $"elsa-user-task-module-{Guid.NewGuid():N}.db");
@@ -106,8 +155,30 @@ public sealed class ModuleUserTaskWaitTests
             var completed = Assert.IsType<UserTaskRecord>(await journal.FindAsync(scopeId.Value, taskId));
             Assert.Equal(UserTaskStatus.Completed, completed.Status);
             Assert.Empty(waits.Acknowledged);
+            // A stale receipt cannot release a committed decision. Only the exact event may be acknowledged.
+            waits.Status = new(WaitState.Resumed, "unrelated");
+            await runtime.ReconcileAsync(completed);
+            Assert.Empty(waits.Acknowledged);
+            waits.Status = new(WaitState.Resumed, response.CompletionId);
             await runtime.ReconcileAsync(completed);
             Assert.Equal(("exact-run", "w2", response.CompletionId), Assert.Single(waits.Acknowledged));
+            await runtime.ReconcileAsync(completed);
+            Assert.Single(waits.Acknowledged);
+            Assert.True((await journal.FindAsync(scopeId.Value, taskId))!.ActorAcknowledged);
+
+            // Whole-run termination can bypass the activity callback. The journal scan must close the orphan exactly once.
+            var otherId = $"t{new string('b', 63)}";
+            waits.Status = new(WaitState.Opening);
+            var other = creation with { InvocationId = otherId, OperationKey = otherId };
+            var otherWork = openingWork with { Arguments = JsonSerializer.SerializeToElement(other, Json) };
+            Assert.True((await open.RunAsync(otherWork, default))!.Value.GetProperty("value").GetBoolean());
+            var orphan = (await journal.FindAsync(scopeId.Value, otherId))!;
+            waits.Status = new(WaitState.Gone);
+            await runtime.ReconcileAsync(orphan);
+            await runtime.ReconcileAsync(orphan);
+            var closed = (await journal.FindAsync(scopeId.Value, otherId))!;
+            Assert.Equal(UserTaskStatus.Cancelled, closed.Status);
+            Assert.Single(closed.History, entry => entry.Operation == "cancelled");
         }
         finally
         {
