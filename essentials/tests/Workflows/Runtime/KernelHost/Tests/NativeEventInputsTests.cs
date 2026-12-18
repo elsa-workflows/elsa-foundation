@@ -114,8 +114,8 @@ public sealed class NativeEventInputsTests
         var (_, waiting) = await WaitAsync(Wait(expiresAt: Deadline));
         var deadline = Deadline.ToUnixTimeMilliseconds();
 
-        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1));
-        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline));
+        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1, EventCorrelation.LegacyTestWaitLabel));
+        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline, EventCorrelation.LegacyTestWaitLabel));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class NativeEventInputsTests
         Assert.Empty(first.Published);
         var local = Assert.Single(first.Sent);
         Assert.Equal(first.Instance.Ref, local.Target);
-        Assert.Equal(NativeKinds.LocalEvent, local.Message.Kind);
+        Assert.Equal(NativeKinds.LocalKey, local.Message.Kind);
 
         var resumed = await first.ResumeAsync(model);
         Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
@@ -230,7 +230,7 @@ public sealed class NativeEventInputsTests
 
     private static Node Publish(string? correlationId = null, bool local = false, string payload = "paid")
     {
-        var node = Wf.Publish("publish", "paid", payload);
+        var node = TestWf.Publish("publish", "paid", payload);
         if (correlationId is not null) node.Inputs["CorrelationId"] = correlationId;
         if (local) node.Inputs["IsLocalEvent"] = true;
         return node;

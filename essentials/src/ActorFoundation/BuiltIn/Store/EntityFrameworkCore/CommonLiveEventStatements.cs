@@ -39,7 +39,7 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
             """), token);
 
     internal override Task<List<WaitTarget>> ReadWaitsAsync(KernelDb db, string tenant, string qualified,
-        Func<FormattableString, FormattableString> bindSource, CancellationToken token)
+        Func<FormattableString, FormattableString> bindSource, CancellationToken token, string? eventId = null)
     {
         // One snapshot selects the committed wait, state and exact generated actor address. The admission transaction
         // retains that selection until it has reserved the operation and enqueued every matching delivery.
@@ -53,14 +53,27 @@ internal abstract class CommonLiveEventStatements : LiveEventStatements
                 WHERE s."Key" = {qualified} AND s."Start" IS NULL AND i."FoundationTenant" = {tenant}
                     AND i."Status" = {(int)InstanceStatus.Running} AND NOT i."Retired" AND i."FoundationParkAt" IS NULL
                     AND (SELECT "SourceReady" FROM source)
+                    /*exclude-skipped*/
                 ORDER BY i."Partition", i."Id", s."Wait" LIMIT {FoundationMetadataLimits.MaxTurnSends + 1}
                 /*share-waits*/
             )
             SELECT source."SourceReady", matches.* FROM source LEFT JOIN matches ON true
             ORDER BY matches."Partition", matches."Actor", matches."Wait"
             """;
-        query = FormattableStringFactory.Create(query.Format.Replace("/*share-waits*/", ShareWaits, StringComparison.Ordinal),
-            query.GetArguments());
+        // Filter while selecting the bounded cohort. Checking a truncated page afterwards could miss another live recipient.
+        var format = query.Format.Replace("/*share-waits*/", ShareWaits, StringComparison.Ordinal);
+        var arguments = query.GetArguments();
+        if (db.UsesFailedDeliveryRecovery && eventId is not null)
+        {
+            format = format.Replace("/*exclude-skipped*/", """
+                AND NOT EXISTS (
+                    SELECT 1 FROM "FoundationParkSkippedEvents" skipped
+                    WHERE skipped."Reference" = b."Reference" AND skipped."Key" = s."Key"
+                        AND skipped."Wait" = s."Wait" AND skipped."Event" = {4})
+                """, StringComparison.Ordinal);
+            arguments = [.. arguments, FoundationRootCreator.OperationDigest(eventId)];
+        }
+        query = FormattableStringFactory.Create(format, arguments);
         return db.Database.SqlQuery<WaitTarget>(bindSource(query)).ToListAsync(token);
     }
 

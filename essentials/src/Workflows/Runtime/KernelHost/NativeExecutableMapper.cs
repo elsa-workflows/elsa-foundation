@@ -78,13 +78,13 @@ public static partial class NativeExecutableMapper
         MapCore(executable, capabilities, definition, scopedHttpTransport, requireTestRunChildren, activityRegistry);
 
     // Only the standalone simulator supplies test activities. Installed and public mapping resolve through the host.
-    internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities,
+    internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, NativeActivityShape?> prototypeShapes,
         KernelHostCapabilities? capabilities = null) =>
-        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, false, null, prototypeActivities);
+        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, false, null, prototypeActivities, prototypeShapes);
 
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
         bool scopedHttpTransport, bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
-        Func<string, Type?>? prototypeActivities = null)
+        Func<string, Type?>? prototypeActivities = null, Func<Type, NativeActivityShape?>? prototypeShapes = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -92,7 +92,7 @@ public static partial class NativeExecutableMapper
         {
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
             var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations,
-                activityRegistry as KernelActivityRegistry, prototypeActivities);
+                activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
             Native.Workflow workflow;
@@ -272,7 +272,7 @@ public static partial class NativeExecutableMapper
 
     private sealed partial class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
         IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
-        Func<string, Type?>? prototypeActivities)
+        Func<string, Type?>? prototypeActivities, Func<Type, NativeActivityShape?>? prototypeShapes)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -282,6 +282,11 @@ public static partial class NativeExecutableMapper
         private const string InputVariable = "input";
         private const string OutputVariable = "output";
         private const string PinnedChildMetadata = "Elsa.DispatchWorkflow.PinnedTarget";
+
+        private NativeActivityShape? PrototypeShape(Type type, string node) =>
+            registrations?.GetValueOrDefault(node) is { } registration
+                ? LegacyActivitySource.BridgeFor(registration)?.PrototypeShape
+                : prototypeShapes?.Invoke(type);
 
         // Names Native uses itself: the run's input, the workflow's outputs (Set Output), and the loops' iteration
         // variables, which a loop body's scope declares.
@@ -427,14 +432,14 @@ public static partial class NativeExecutableMapper
                         return twin;
                     if (typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(bridge.ActivityType))
                         return typeof(Native.HostedComposite);
-                    if (ClrAlias(node) is not null)
+                    if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
                         return typeof(Native.RegisteredLeaf);
                 }
                 else
                 {
                     if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Composite)
                         return typeof(Native.HostedComposite);
-                    if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf)
+                    if (registration.Descriptor.Kind is Elsa.Activities.ActivityKind.Leaf or Elsa.Activities.ActivityKind.Waiting)
                         return typeof(Native.RegisteredLeaf);
                 }
                 throw NativeMappingRefusedException.Registration(id,
@@ -528,8 +533,9 @@ public static partial class NativeExecutableMapper
             var decision = source.ActivityType == DecisionActivity;
             if (decision) RequireDecisionBindings(source, scope);
             if (type == typeof(Native.CreateUserTask)) RequireUserTaskBindings(source);
-            var child = type == typeof(Native.DispatchWorkflow) ? ReadTestRunChild(source) : null;
-            if (type == typeof(Native.DispatchWorkflow) && requireTestRunChildren &&
+            var usesPrototypeChild = PrototypeShape(type, id)?.UsesPrototypeTestChild == true;
+            var child = usesPrototypeChild ? ReadTestRunChild(source) : null;
+            if (usesPrototypeChild && requireTestRunChildren &&
                 (child is null || source.InputBindings.GetValueOrDefault("WaitForCompletion") is not
                     { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.True }))
                 throw NativeMappingRefusedException.Activity(id,
@@ -539,7 +545,7 @@ public static partial class NativeExecutableMapper
             if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
-                ? LeafRef(source, registration) with { UsesDecisions = decision }
+                ? LeafRef(source, registration, executable.ValuePolicies.DefaultOnNull) with { UsesDecisions = decision }
                 : null;
             var workflowState = source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
                 source.DescriptorPayload.ValueKind == JsonValueKind.Object &&
@@ -558,7 +564,9 @@ public static partial class NativeExecutableMapper
             }
             var node = new Native.Node(id, type)
             {
+                DeclaredActivityType = source.ActivityType,
                 TestRunChild = child,
+                WorkflowReferencePins = ReadWorkflowReferencePins(source, registration),
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
                 Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
                 Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
@@ -687,12 +695,12 @@ public static partial class NativeExecutableMapper
             return new Native.ScriptAccess(variables, readOnly, workflowState);
         }
 
-        private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration)
+        private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration, bool defaultOnNull)
         {
             RequireHostedShape(source);
-            var descriptor = registration is not null && LegacyActivitySource.BridgeFor(registration) is null
-                ? registration.Descriptor
-                : null;
+            var bridge = registration is null ? null : LegacyActivitySource.BridgeFor(registration);
+            var descriptor = bridge is null || typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType)
+                ? registration?.Descriptor : null;
             if (descriptor is not null && source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
             var leaf = descriptor is not null
@@ -703,6 +711,8 @@ public static partial class NativeExecutableMapper
                     RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                         .OrderBy(output => output.Key, StringComparer.Ordinal)
                         .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
+                    RequiredNullRefusals = bridge is null ? Native.HostedActivityRef.NoRequiredNullRefusals
+                        : RegisteredLeafInvocation.RequiredNullRefusals(bridge.ActivityType, descriptor, defaultOnNull),
                     ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray()
                 }
@@ -711,9 +721,17 @@ public static partial class NativeExecutableMapper
             return leaf with
             {
                 // Pending jobs already committed this discriminator. Their input snapshots are read by the HTTP module.
-                PersistedFrameType = source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null,
+                PersistedFrameType = bridge?.Declaration?.PersistedFrameType ??
+                    (source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null),
+                ReadsVersionZeroWaitState = bridge?.Declaration?.ReadsVersionZeroWaitState == true,
+                PublishStart = bridge?.Declaration?.PublishStart == true,
+                PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
+                Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
+                KeyPrefix = registration?.KeyPrefix,
+                WorkflowReferenceInputs = registration?.Descriptor.Inputs.Where(input => input.WorkflowReference)
+                    .Select(input => input.Key).Order(StringComparer.Ordinal).ToArray() ?? [],
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey) ||
                     registration is not null && LegacyActivitySource.BridgeFor(registration)?.ActivityType.IsDefined(
                         typeof(Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute), inherit: true) == true,
@@ -722,9 +740,8 @@ public static partial class NativeExecutableMapper
             };
         }
 
-        // This host runs installed activities that run once and finish, inline or in the background, with credential inputs
-        // (spec 1263). A structure input on the old activity contract is refused here, naming the node: an installed
-        // composite runs through Elsa.Activities.CompositeActivity (spec 1265). The host refuses a type that waits where it maps.
+        // A structure input on the old activity contract is refused here, naming the node: an installed
+        // composite runs through Elsa.Activities.CompositeActivity (spec 1265).
         private static void RequireHostedShape(ExecutableNode source)
         {
             var id = source.ExecutableNodeId;
@@ -872,6 +889,40 @@ public static partial class NativeExecutableMapper
                     new(dependency.ArtifactId, provenance.DefinitionId, selection);
             }
             catch (JsonException) { return null; }
+        }
+
+        private IReadOnlyDictionary<string, Native.TestRunChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
+            Registration? registration)
+        {
+            var previous = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyWorkflowReferenceMetadata;
+            var pins = new Dictionary<string, Native.TestRunChildSelection>(StringComparer.Ordinal);
+            foreach (var input in registration?.Descriptor.Inputs.Where(input => input.WorkflowReference) ?? [])
+            {
+                if (!source.Metadata.TryGetValue(WorkflowReferencePin.MetadataPrefix + input.Key, out var saved) &&
+                    (previous?.GetValueOrDefault(input.Key) is not { } oldKey || !source.Metadata.TryGetValue(oldKey, out saved)))
+                    continue;
+                try
+                {
+                    if (JsonSerializer.Deserialize<WorkflowReferencePin>(saved, PayloadOptions) is { Executable: { } identity, Source: { } origin } &&
+                        source.InputBindings.GetValueOrDefault(input.Key) is
+                            { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String } target &&
+                        origin.DefinitionId == target.LiteralValue.Value.GetString()?.Trim() &&
+                        _testRunChildren[source.ExecutableNodeId].Any(dependency =>
+                            dependency.ArtifactId == identity.ArtifactId && dependency.ArtifactHash == identity.ArtifactHash))
+                    {
+                        var selection = JsonSerializer.Serialize(identity);
+                        if (ReadMaterialSelection(selection, identity.ArtifactId) is not null)
+                        {
+                            pins.Add(input.Key, new(identity.ArtifactId, origin.DefinitionId, selection));
+                            continue;
+                        }
+                    }
+                }
+                catch (JsonException) { }
+                throw NativeMappingRefusedException.Binding(source.ExecutableNodeId, input.Key,
+                    "The stored workflow-reference pin does not match the compiled input and dependency. Republish the workflow from source.");
+            }
+            return pins;
         }
 
         /// <summary>Maps child slots and the remaining engine-owned boundaries.</summary>
@@ -1136,7 +1187,7 @@ public static partial class NativeExecutableMapper
                 }
                 return;
             }
-            var shape = NativeActivityShape.For(node.Type);
+            var shape = PrototypeShape(node.Type, id) ?? NativeActivityShape.For(node.Type);
             foreach (var (key, binding) in bindings)
             {
                 if (consumed.Contains(key)) continue;
@@ -1166,7 +1217,7 @@ public static partial class NativeExecutableMapper
                         // not wait, because such a child is never cancelled with its parent. The converter used to write it.
                         // Not waiting is: no binding, an input the document left unset (an absent literal), null or false. A literal kept
                         // elsewhere (external or withheld) carries no value here, so it is not taken as not waiting.
-                        if (node.Type == typeof(Native.DispatchWorkflow) && key == "CancelChildOnParentCancellation" &&
+                        if (shape.UsesPrototypeTestChild && key == "CancelChildOnParentCancellation" &&
                             binding is { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False } &&
                             source.InputBindings.GetValueOrDefault("WaitForCompletion") is null or
                                 { Source: RuntimeInputBindingSource.Literal, Literal.Presence: ValuePresence.Absent or ValuePresence.ExplicitNull } or
@@ -1531,7 +1582,7 @@ public static partial class NativeExecutableMapper
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
                 return (path, segments);
             }
-            var shape = NativeActivityShape.For(type);
+            var shape = PrototypeShape(type, producer) ?? NativeActivityShape.For(type);
             if (shape.Results.TryGetValue(projection, out var mapped))
             {
                 if (mapped.Refused is { } refused)

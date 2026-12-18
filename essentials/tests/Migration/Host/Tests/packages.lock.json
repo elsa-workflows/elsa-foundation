@@ -734,6 +734,7 @@
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.31, )",
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
@@ -825,6 +826,7 @@
         "dependencies": {
           "CShells.Abstractions": "[0.0.31, )",
           "Cronos": "[0.13.0, )",
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
@@ -1475,6 +1477,7 @@
       "elsa.workflows.publishing": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",

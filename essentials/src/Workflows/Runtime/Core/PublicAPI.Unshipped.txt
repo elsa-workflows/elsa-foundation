@@ -14130,3 +14130,11 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Close() -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.WorkflowConnectionAdmission() -> void
 const Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode = "ConnectionNotAdmitted" -> string!
 static Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedMessage(string! subject) -> string!
+Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin
+Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.WorkflowReferencePin(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity! executable, Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance! source) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.Executable.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableIdentity!
+Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.Source.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceProvenance!
+const Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.MetadataPrefix = "Elsa.WorkflowReference." -> string!
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.RuntimeTriggerCapabilities(bool storedPublishStarts) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.StoredPublishStarts.get -> bool

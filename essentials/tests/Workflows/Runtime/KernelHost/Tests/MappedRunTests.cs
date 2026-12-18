@@ -463,7 +463,7 @@ public sealed class MappedRunTests
         Assert.Equal("expected", finished.Output?["value"]?.GetValue<string>());
 
         static Native.Workflow ExactPlan(string selection, string output) => new("same-id", Native.TestWf.Sequence("root",
-            Native.Wf.Dispatch("dispatch", "child", wait: false), Native.Wf.SetOutput("output", "value", output)))
+            Native.TestWf.Dispatch("dispatch", "child", wait: false), Native.Wf.SetOutput("output", "value", output)))
             { ExecutableSelection = selection };
     }
 
@@ -516,11 +516,11 @@ public sealed class MappedRunTests
     [Fact]
     public async Task A_migration_uses_the_selected_runs_logical_definition_after_cold_material_resolution()
     {
-        var source = new Native.Workflow("before", Native.Wf.Event("wait", "ready"), definition: "logical")
+        var source = new Native.Workflow("before", Native.TestWf.Event("wait", "ready"), definition: "logical")
             { ExecutableSelection = "first-material" };
         var canonical = new Native.Workflow(source.Id, source.Root, definition: "original-source")
             { ExecutableSelection = source.ExecutableSelection };
-        var target = new Native.Workflow("after", Native.Wf.Event("wait", "ready"), definition: source.Definition)
+        var target = new Native.Workflow("after", Native.TestWf.Event("wait", "ready"), definition: source.Definition)
             { ExecutableSelection = "second-material" };
         var turn = await NativeTurn.StartAsync(source);
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(canonical).Add(target));

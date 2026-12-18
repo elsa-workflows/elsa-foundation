@@ -120,6 +120,24 @@ public sealed class ClrReconciliationTests
         await AssertRetainsHistoricalVersion(source, historical, current, "1.3.0");
     }
 
+    [Fact]
+    public async Task Bulk_dispatch_retry_policy_appends_a_version_beside_the_old_catalog_row()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows).Assembly);
+        var source = FolderSource(folder.Path);
+        var current = Assert.Single(await source.Read(CancellationToken.None), model => model.ActivityTypeKey == "Elsa.BulkDispatchWorkflows");
+        var retry = Assert.Single(current.Inputs, input => input.ReferenceKey == "RetryFailedItems");
+        Assert.False(retry.DefaultValue!.Value.GetBoolean());
+
+        var historical = current with
+        {
+            Version = "1.0.0",
+            Inputs = current.Inputs.Where(input => input != retry).ToArray()
+        };
+
+        await AssertRetainsHistoricalVersion(source, historical, current, "1.1.0");
+    }
+
     private static async Task AssertRetainsHistoricalVersion(
         IActivityReconciliationSource source,
         ActivityVersionReconciliationModel historical,

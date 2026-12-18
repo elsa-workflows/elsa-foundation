@@ -7,6 +7,22 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
+    internal async Task<bool> HasCommittedRootRetirementAsync(string tenant, string reference, CancellationToken token)
+    {
+        await using var db = create();
+        if (!db.UsesRootRetirement) return false;
+        await using var transaction = await BeginPinnedRootOperationAsync(db, token);
+        return await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1 FROM "FoundationRootBirths" b JOIN "Instances" i
+                    ON i."Id" = b."Actor" AND i."Partition" = b."Partition"
+                    AND i."FoundationReference" = b."Reference" AND i."FoundationTenant" = b."Tenant"
+                WHERE b."Tenant" = {tenant} AND b."Reference" = {reference}
+                    AND i."Retired" AND i."FoundationTerminalRevision" IS NOT NULL AND i."FoundationTerminalAt" IS NOT NULL
+            ) AS "Value"
+            """).SingleAsync(token);
+    }
+
     // Keep the marker lock and the pinned PostgreSQL namespace for the whole operation.
     internal static async ValueTask<IDbContextTransaction?> BeginPinnedRootOperationAsync(KernelDb db, CancellationToken token,
         bool genericPlans = false)

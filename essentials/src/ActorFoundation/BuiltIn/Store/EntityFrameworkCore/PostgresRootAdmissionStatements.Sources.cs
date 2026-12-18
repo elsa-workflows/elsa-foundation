@@ -35,7 +35,8 @@ internal sealed partial class PostgresRootAdmissionStatements
         var dispatch = db.UsesRootPagedPublicEvents ? """, ONLY "FoundationPublicEventDispatch", ONLY "FoundationPagedEventStarts" """ : "";
         var bridge = db.UsesAuthoredStandaloneEvents
             ? """, ONLY "FoundationAuthoredStandaloneEventHost", ONLY "FoundationAuthoredStandaloneEventTransfers" """ : "";
-        return db.Database.ExecuteSqlRawAsync(tables + host + dispatch + bridge + " IN ACCESS SHARE MODE", token);
+        var suppression = db.UsesFailedDeliveryRecovery ? """, ONLY "FoundationParkSkippedEvents" """ : "";
+        return db.Database.ExecuteSqlRawAsync(tables + host + dispatch + bridge + suppression + " IN ACCESS SHARE MODE", token);
     }
 
     internal static FormattableString BindPublicEventStarts(KernelDb db, FormattableString sql, PinnedRootSource pin)
@@ -49,9 +50,11 @@ internal sealed partial class PostgresRootAdmissionStatements
         var dispatch = db.UsesRootPagedPublicEvents ? """ , ('"FoundationPublicEventDispatch"'), ('"FoundationPagedEventStarts"') """ : "";
         var bridge = db.UsesAuthoredStandaloneEvents
             ? """ , ('"FoundationAuthoredStandaloneEventHost"'), ('"FoundationAuthoredStandaloneEventTransfers"') """ : "";
+        var suppression = db.UsesFailedDeliveryRecovery ? """ , ('"FoundationParkSkippedEvents"') """ : "";
         return WithAdmissionSource(sql, pin, RootPublicEventStarts.Source,
-            11 + (db.UsesRootPublicEventHost ? 1 : 0) + (db.UsesRootPagedPublicEvents ? 2 : 0) + (db.UsesAuthoredStandaloneEvents ? 2 : 0),
-            tables + host + dispatch + bridge, requirePermanentDirectRelations: true);
+            11 + (db.UsesRootPublicEventHost ? 1 : 0) + (db.UsesRootPagedPublicEvents ? 2 : 0) +
+            (db.UsesAuthoredStandaloneEvents ? 2 : 0) + (db.UsesFailedDeliveryRecovery ? 1 : 0),
+            tables + host + dispatch + bridge + suppression, requirePermanentDirectRelations: true);
     }
 
     internal static FormattableString WithEventSource(FormattableString sql, PinnedRootSource? pin) =>

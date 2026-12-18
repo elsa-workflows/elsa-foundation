@@ -59,16 +59,20 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         var value = new RuntimeKernelEventPublication(new(scope.Persistence, reference.TenantId), plan.SlotId, served.SlotName,
             identity.DefinitionId, revision, source,
             claims.Select(claim => new RuntimeKernelEventEntry(claim.ExecutableNodeId,
-                claim.Metadata[RuntimeKernelEventPublication.EventNameMetadata])).ToArray());
+                claim.Metadata[RuntimeKernelEventPublication.EventNameMetadata])
+            {
+                Key = claim.Metadata.GetValueOrDefault(RuntimeKernelEventPublication.PublishKeyMetadata)
+            }).ToArray());
         KernelScheduleAuthority.RequireBoundScope(value.Scope, actors);
-        EventStartRegistration.ValidatePublication(value.SlotId, Compose(value, source, workflow));
+        using var validation = scopes.CreateScope();
+        EventStartRegistration.ValidatePublication(value.SlotId, Compose(value, source, workflow, validation.ServiceProvider));
     }
 
-    public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken)
+    public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken)
     {
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
         return await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
-            .FindAsync(scope, slot.SlotId, slot.Revision, cancellationToken);
+            .FindAsync(scope, slotId, revision, cancellationToken);
     }
 
     public ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken cancellationToken) =>
@@ -314,26 +318,44 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             throw new InvalidDataException("The immutable Event executable is unavailable.");
         var workflow = NativeExecutableMapper.Map(material, capabilities.Published, value.DefinitionId,
             activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
-        return Compose(value, source, workflow);
+        return Compose(value, source, workflow, services);
     }
 
-    private static EventStartRegistration[] Compose(RuntimeKernelEventPublication value, RuntimeKernelEventSource source, Workflow workflow)
+    private static EventStartRegistration[] Compose(RuntimeKernelEventPublication value, RuntimeKernelEventSource source, Workflow workflow, IServiceProvider services)
     {
         if (workflow.ExecutableSelection is not { } selection)
             throw new InvalidDataException("The immutable Event executable selection is unavailable.");
-        var nodes = NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal);
-        if (nodes.Count != value.Entries.Count)
+        var legacyOnly = value.Entries.All(entry => entry.Key is null);
+        var legacyNodes = legacyOnly || value.Entries.Any(entry => entry.Key is null)
+            ? NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal)
+            : null;
+        if (legacyOnly && legacyNodes!.Count != value.Entries.Count)
             throw new InvalidDataException("The immutable Event executable does not match the registered start nodes.");
 
         var published = new WorkflowPublishedStart(source.ReferenceId, source.Kind, source.SourceId, source.SourceVersion,
             source.Executable.DefinitionVersionId, source.Executable.ArtifactVersion, source.ActivationId, value.SlotId,
             value.SlotName, value.Revision, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source))), null);
         var template = WorkflowActor.Start(NativeExecutionModel.Start(workflow), published) with { Input = null };
+        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? moduleStarts = null;
         return value.Entries.Select(entry =>
         {
-            if (!nodes.TryGetValue(entry.Node, out var node) || KernelEventClaims.Name(node) != entry.Name)
+            var key = KernelEventClaims.PublishedKey(entry);
+            if (entry.Key is not null)
+            {
+                if (moduleStarts is null)
+                {
+                    var (starts, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(
+                        services.GetServices<Elsa.Activities.ITriggerIndex>(), workflow, []);
+                    if (refusal is not null)
+                        throw new InvalidDataException("The installed trigger index refused the retained publish starts.");
+                    moduleStarts = starts;
+                }
+                if (!moduleStarts.TryGetValue(entry.Node, out var start) || start.Key != key)
+                    throw new InvalidDataException("The immutable Event executable does not match the registered Event key.");
+            }
+            else if (legacyNodes is null || !legacyNodes.TryGetValue(entry.Node, out var node) || KernelEventClaims.Name(node) != entry.Name)
                 throw new InvalidDataException("The immutable Event executable does not match the registered Event name.");
-            return new EventStartRegistration(entry.Node, "event:" + entry.Name, source.ActivationId, source.ReferenceId,
+            return new EventStartRegistration(entry.Node, key, source.ActivationId, source.ReferenceId,
                 workflow.Id, selection, template)
             {
                 Mode = source.Mode switch

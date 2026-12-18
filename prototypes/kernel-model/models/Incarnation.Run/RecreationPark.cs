@@ -7,7 +7,7 @@ sealed partial class CreationWitness
 {
     internal void RecreationPark(string failure)
     {
-        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", Wf.Node<IdentityReceiver>("receiver").With(Wf.Event("finish", "finish"))));
+        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", Wf.Node<IdentityReceiver>("receiver").With(TestWf.Event("finish", "finish"))));
         Apply(new("take", Actor.Id)); Send(Kinds.Start, 1, start: Spec(1)); Drain(); Retire(1);
         var predecessor = Row; var refusals = 0;
         var attempted = new List<InstanceRow>();

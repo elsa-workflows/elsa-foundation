@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Persistence;
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -26,7 +27,8 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     bool protectChildExecutables = false, BoundScope? testTenant = null, KernelEventPublicationRelay? events = null,
-    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null, NativeAssignmentCapturePolicy? assignmentCapture = null)
+    bool preparedStandaloneStarts = false, KernelUserTaskRuntime? userTasks = null, NativeAssignmentCapturePolicy? assignmentCapture = null,
+    Elsa.Activities.ActivityKeyRegistry? activityKeys = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan MaintenanceStopBudget = TimeSpan.FromSeconds(1);
@@ -140,19 +142,25 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             Scripts = new ScopedScripts(scopes),
             RunRegisteredLeaf = RunRegisteredLeafAsync,
+            LegacyTestWaitLabel = ReadLegacyTestWaitKey,
+            RunRegisteredWork = RunRegisteredWorkAsync,
+            DetachedRegisteredWork = storage.TakesChildren && storage.TakesTimers,
             HostedComposites = new InstalledComposites(scopes),
             UserTaskJobs = userTasks,
+            ReadAcknowledgedRegisteredWaits = ReadAcknowledgedRegisteredWaitsAsync,
             AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
             Http = new NativeHttpOptions { Client = _client, ApplyConnection = ApplyHttpConnectionAsync },
             Expressions = expressions,
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
+            MaxOutstandingJobs = 1, // The built-in SQLite and PostgreSQL root job protocols keep one outstanding job.
             UseStructuralJournal = Foundation.Reads is IActorSequencedJournalReads { SupportsSequencedJournal: true },
             AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
             StampPreparedHttpWaits = storage.TakesPreparedHttpWaits,
             ServedWorkflow = serving.ServedWorkflow,
             ValidateTestRunChildInputs = storage.TakesAttachedTestRuns ? ValidateTestRunChildInputsAsync : null,
+            ValidatePublishedChildInputs = storage.TakesChildren ? ValidatePublishedChildInputsAsync : null,
             ResolveWorkflow = ResolveWorkflowAsync
         });
         InlineRootRequests? inline = null;
@@ -187,7 +195,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model]), logs, retention.Window, auxiliary,
+        (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), logs, retention.Window, auxiliary,
             protectChildExecutables || inline is not null ? protection!.ProtectAsync : null, inline);
         await _owner.StartAsync(token);
         if (storage.TakesPreparedStarts) Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
@@ -202,6 +210,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             retention.Unavailable, logs.CreateLogger<KernelRetentionWorker>());
         var maintenanceToken = _maintenanceStop.Token;
         List<Task> maintenance = [Task.Run(() => worker.RunAsync(maintenanceToken))];
+        if (Foundation.Reads is IActorCommittedRetirementReads retirements)
+            maintenance.Add(Task.Run(() => new RegisteredWaitAcknowledgmentCleanup(scopes, persistenceScope, tenant, retirements,
+                logs.CreateLogger<RegisteredWaitAcknowledgmentCleanup>()).RunAsync(maintenanceToken)));
         if (storage.TakesAssignmentCapture && Foundation.Reads is IActorAssignmentCapture assignments)
             maintenance.Add(Task.Run(() => ExpireAssignmentsAsync(assignments, maintenanceToken)));
         if (storage.CanSharePublicationState && schedules is not null)
@@ -559,20 +570,28 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
-    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token)
+    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
+        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
+        ValidateChildInputsAsync(selection, supplied, "dispatch.test.material-unavailable", "dispatch.test.invalid-input", token);
+
+    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidatePublishedChildInputsAsync(
+        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
+        ValidateChildInputsAsync(selection, supplied, "dispatch.material-unavailable", "dispatch.input.invalid", token);
+
+    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateChildInputsAsync(
+        TestRunChildSelection selection, JsonObject? supplied, string unavailable, string invalid, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
         var executable = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(selection.ArtifactId, token);
         if (executable is null || executable.Identity != NativeExecutableMapper.ReadMaterialSelection(selection.ExecutableSelection, selection.ArtifactId) ||
             executable.InputContract is not { Version: WorkflowExecutableInputContract.CurrentVersion } contract)
-            return (null, new("dispatch.test.material-unavailable", "The selected child executable does not carry an available input contract."));
+            return (null, new(unavailable, "The selected child executable does not carry an available input contract."));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
-        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs);
+        var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs, executable.ValuePolicies);
         if (!result.IsValid)
-            return (null, new("dispatch.test.invalid-input", string.Join(" ", result.Findings.Select(finding => finding.Message))));
+            return (null, new(invalid, string.Join(" ", result.Findings.Select(finding => finding.Message))));
         var normalized = new JsonObject();
         foreach (var input in result.NormalizedInputs)
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));
@@ -614,6 +633,9 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }
     }
 
+    internal string? ReadLegacyTestWaitKey(string key) =>
+        activityKeys?.CanDeliverHistoricalTestWait(key) == true ? key : null;
+
     // An installed activity gets its services from a scope of the shell's partition, one per activation. Its
     // connections and its credentials' secrets are the shell tenant's, so they are applied only to a run the foundation admitted under that tenant or
     // under the shell's own Test Run namespace (#6396, spec 1261), as ApplyHttpConnectionAsync applies them to a protected job.
@@ -624,6 +646,45 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var admitted = ConnectionTenantFor(call.Tenant);
         return await scope.ServiceProvider.GetRequiredService<RegisteredLeafInvocation>().RunInScopeAsync(scope, call, cancellationToken,
             appliesConnections: admitted is not null, secretTenant: admitted);
+    }
+
+    private ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, RegisteredWorkRequest request, CancellationToken cancellationToken) =>
+        RunRegisteredWorkAsync(job, job.Actor.Id, request.PublicWaitId ?? request.WaitId, request, cancellationToken);
+
+    private ValueTask<JsonElement?> RunDetachedRegisteredWorkAsync(IJob job, DetachedRegisteredWorkRequest request,
+        CancellationToken cancellationToken) => RunRegisteredWorkAsync(job, request.RunId, null, request.Work, cancellationToken);
+
+    internal async ValueTask<IReadOnlySet<string>> ReadAcknowledgedRegisteredWaitsAsync(string actorTenant, ActorRef actor,
+        IReadOnlyDictionary<string, string> receipts, CancellationToken token)
+    {
+        if (!StringComparer.Ordinal.Equals(actorTenant, tenant.Tenant)) return new HashSet<string>(StringComparer.Ordinal);
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var store = scope.ServiceProvider.GetService<IRegisteredWaitAcknowledgments>();
+        return store is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : await store.FindAcknowledgedAsync(actorTenant, actor.Id, receipts, token);
+    }
+
+    internal async ValueTask AcknowledgeRegisteredWaitAsync(string runId, string waitId, string eventId, CancellationToken token)
+    {
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var store = scope.ServiceProvider.GetService<IRegisteredWaitAcknowledgments>() ??
+            throw new NotSupportedException("The selected Runtime store does not support durable workflow wait acknowledgement.");
+        await store.AcknowledgeAsync(tenant.Tenant, runId, waitId, eventId, token);
+    }
+
+    private async ValueTask<JsonElement?> RunRegisteredWorkAsync(IJob job, string runId, string? waitId, RegisteredWorkRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (ConnectionTenantFor(job.Tenant) is null)
+            throw new InvalidOperationException("Registered activity work belongs to another shell.");
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        var work = scope.ServiceProvider.GetServices<Elsa.Activities.IActivityWork>()
+            .SingleOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Name, request.Name))
+            ?? throw new InvalidOperationException("No activity work handler is registered for the committed operation.");
+        var arguments = request.Arguments is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(request.Arguments);
+        return await work.RunAsync(new(arguments, runId, request.Node, waitId, request.EffectKey,
+            job.AttemptNumber), cancellationToken);
     }
 
     /// <summary>

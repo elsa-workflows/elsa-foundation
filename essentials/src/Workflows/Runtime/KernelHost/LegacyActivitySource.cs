@@ -20,15 +20,17 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
 {
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
 
-    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin)
+    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin,
+        RuntimeActivityRegistration? declaration = null, NativeActivityShape? prototypeShape = null)
     {
-        Bridges.Add(registration, new(activityType, nativeTwin));
+        Bridges.Add(registration, new(activityType, nativeTwin, declaration, prototypeShape));
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
-    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin);
+    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin, RuntimeActivityRegistration? Declaration,
+        NativeActivityShape? PrototypeShape);
 
     private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
 
@@ -114,7 +116,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var trigger = ActivityTypeMetadata.IsTrigger(type);
         var kind = typeof(Contracts.IActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Leaf :
             structure is not null || typeof(IRuntimeStructuralActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Composite :
-            trigger || typeof(IStatefulActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Waiting : Contracts.ActivityKind.Leaf;
+            trigger || typeof(IStatefulActivity).IsAssignableFrom(type) || typeof(Contracts.IStatefulActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Waiting : Contracts.ActivityKind.Leaf;
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
         var valueOutcomes = type.GetCustomAttribute<ActivityValueOutcomesAttribute>();
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
@@ -131,6 +133,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 : Contracts.SideEffectProfile.External,
             type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false) ||
             twin?.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) == true,
+            type.IsDefined(typeof(Contracts.WaitsOnTimerOnlyAttribute), inherit: false) ||
             twin?.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false) == true,
             ReadBackground(type), new(type.Name, Icon: activity.Icon)
             {
@@ -145,7 +148,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var registeredComposite = typeof(Contracts.CompositeActivity).IsAssignableFrom(type);
+        var registeredCallbacks = typeof(Contracts.IActivityImplementation).IsAssignableFrom(type);
         var registration = new Contracts.ActivityRegistration(descriptor,
             scope => Activate(scope) switch
             {
@@ -153,8 +156,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 var legacy => new LegacyImplementation(legacy)
             },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null && !registeredComposite ? RegisteredLeafInvocation.Refusal(type) : null));
-        return Register(registration, type, twin);
+            (twin is null && !registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix);
+        return Register(registration, type, twin, declaration);
 
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
         // Keyed adapter factories resolve in the module DI scope. Invocation-only state, script and decision services
@@ -197,6 +200,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             CollectionKind = type.CollectionKind.ToString(), DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
             IsNullable = IsNullable(property),
             OmitNullLiteral = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.OmitNullLiteral == true,
+            WorkflowReference = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.WorkflowReference == true,
             DefaultValue = ReadDefault(property.PropertyType, input.DefaultValue), DefaultSyntax = input.DefaultSyntax, UIHint = input.UIHint,
             Tier = Enum.IsDefined(input.Tier) ? (Contracts.InputTier)input.Tier : null,
             SecretBindingRefusal = secretRefusals.TryGetValue(key, out var refusal) ? refusal : null,

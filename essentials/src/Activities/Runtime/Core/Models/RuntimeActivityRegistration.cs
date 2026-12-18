@@ -2,7 +2,17 @@ namespace Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>Contributes a module-owned declaration while the activity still uses the legacy runtime contract.</summary>
 public sealed record RuntimeActivityRegistration(Type ActivityType, Func<IServiceProvider, string?>? Unavailable = null,
-    Func<IRuntimeActivityCapabilities, string?>? Availability = null, bool UseNativeTwin = false);
+    Func<IRuntimeActivityCapabilities, string?>? Availability = null, bool UseNativeTwin = false)
+{
+    public string? KeyPrefix { get; init; }
+    public bool PublishStart { get; init; }
+    public string? PersistedFrameType { get; init; }
+    public bool ReadsVersionZeroWaitState { get; init; }
+    /// <summary>Reads the existing module-owned pin of an older compiled workflow-reference input.</summary>
+    public IReadOnlyDictionary<string, string>? LegacyWorkflowReferenceMetadata { get; init; }
+    /// <summary>Legacy result members whose absence leaves a capture unchanged.</summary>
+    public IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
+}
 
 /// <summary>Capabilities that determine which legacy activities a composed runtime can run.</summary>
 public interface IRuntimeActivityCapabilities

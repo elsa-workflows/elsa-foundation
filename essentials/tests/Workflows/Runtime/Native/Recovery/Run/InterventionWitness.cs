@@ -54,7 +54,7 @@ internal sealed class InterventionWitness
     {
         var fault = Wf.Node<MutableFault>("fault", ("Value", Binding.Var("local")), ("Data", Binding.Literal(new JsonObject { ["kept"] = 9 })));
         var before = Wf.Set("before", "before", 1);
-        var sibling = TestWf.Sequence("sibling", before, Wf.Event("wait", "release"), Wf.Set("sibling-done", "sibling-done", 1));
+        var sibling = TestWf.Sequence("sibling", before, TestWf.Event("wait", "release"), Wf.Set("sibling-done", "sibling-done", 1));
         var children = c.Parallel ? (c.Reverse ? new[] { sibling, fault } : new[] { fault, sibling }) :
             (c.Reverse ? new[] { before, fault, Wf.Set("after", "after", 1) } : new[] { fault, before });
         var parent = c.Parallel ? TestWf.Parallel("parent", null, children) : TestWf.Sequence("parent", children);

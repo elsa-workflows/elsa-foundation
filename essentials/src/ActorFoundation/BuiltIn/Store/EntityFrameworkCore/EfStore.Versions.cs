@@ -105,6 +105,8 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // A change to an engine's definitions advances its own StoreDefinitionsRevision.
     public static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
 
+    internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 41 };
+
     internal static StoreFormat RootShippedBeforeAssignmentCapture => Current with { MessageProtocol = 39 };
 
     // The previous composed format is used only by the coordinated upgrade and compatibility checks.
@@ -170,7 +172,8 @@ internal enum RootCapabilities : long
     AuthoredStandaloneEvents = 1L << 48,
     PreparedWaitDelivery = 1L << 49,
     UserTaskWaits = 1L << 50,
-    AssignmentCapture = 1L << 51
+    AssignmentCapture = 1L << 51,
+    FailedDeliveryRecovery = 1L << 52
 }
 
 internal static class RootProfiles
@@ -273,7 +276,8 @@ internal static class RootProfiles
         [StoreFormat.RootParkArrivals] = ParkInspection | RootCapabilities.ParkArrivals,
         // Recover composes with the Park capabilities and admits only its own operator occurrence.
         [StoreFormat.RootParkRecovery] = ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol,
-        [StoreFormat.RootShipped] = Shipped
+        [StoreFormat.RootShipped] = Shipped,
+        [StoreFormat.RootFailedDeliveryRecovery] = Shipped | RootCapabilities.FailedDeliveryRecovery
     };
 
     internal static RootCapabilities CapabilitiesOf(StoreFormat format) =>
@@ -283,6 +287,7 @@ internal static class RootProfiles
     // (profile-capabilities checks it), and an unshipped composition must be closed too.
     internal static IReadOnlyDictionary<RootCapabilities, RootCapabilities> Prerequisites { get; } = new Dictionary<RootCapabilities, RootCapabilities>
     {
+        [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
         [RootCapabilities.Timers] = RootCapabilities.SelfProtocol,
         [RootCapabilities.Termination] = RootCapabilities.OperatorProtocol,
         [RootCapabilities.StableBody] = RootCapabilities.Termination,
@@ -699,6 +704,7 @@ internal static class StoreDefinitionsRevision
                     sqlite ? SqliteRetainedResponseRevision : PostgreSqlRetainedResponseRevision,
                 _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
                     sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
+                _ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,
                 _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
                 _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ||
                     db.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks ||

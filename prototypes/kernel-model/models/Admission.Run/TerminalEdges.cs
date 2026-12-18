@@ -76,9 +76,9 @@ internal static class TerminalEdges
         ReturnCounter.Calls = 0;
         TerminalReceiver.Forbidden = false;
         var child = Wf.Workflow("receipt-child", Wf.Node<TerminalReceiver>("receiver")
-            .With(Wf.Event("step", "step"), Wf.Event("waiting", "waiting")));
+            .With(TestWf.Event("step", "step"), TestWf.Event("waiting", "waiting")));
         NativeWorkflows.Registry.Add(child).Add(Wf.Workflow("receipt-caller",
-            TestWf.Sequence("caller", Wf.Dispatch("call", child.Id, true), Wf.Node<ReturnCounter>("after"))));
+            TestWf.Sequence("caller", TestWf.Dispatch("call", child.Id, true), Wf.Node<ReturnCounter>("after"))));
         h.Apply(new("take", h.World.Of(0, 0).Id)); h.Send(Kinds.Start, start: NativeModel.Spec("receipt-caller")); h.Drain();
         var childRow = h.World.Store.Instances.Values.Single(row => row.Parent == h.Target.Id);
         var target = new InstanceRef(childRow.Id);
@@ -103,7 +103,7 @@ internal static class TerminalEdges
     internal static void SharedClock(AdmissionFlaw defect = AdmissionFlaw.None)
     {
         var h = new EdgeHarness(defect);
-        Node Receiver(string id, int retention) => Wf.Node<SharedReceiptReceiver>(id, ("Retention", retention)).With(Wf.Event(id + "-step", "close"));
+        Node Receiver(string id, int retention) => Wf.Node<SharedReceiptReceiver>(id, ("Retention", retention)).With(TestWf.Event(id + "-step", "close"));
         var workflow = Wf.Workflow("shared-terminal-clock", TestWf.Parallel("all", null, Receiver("fast", 1000), Receiver("slow", 2000)));
         NativeWorkflows.Registry.Add(workflow);
         h.Apply(new("take", h.World.Of(0, 0).Id)); h.Send(Kinds.Start, start: NativeModel.Spec(workflow.Id)); h.Drain();

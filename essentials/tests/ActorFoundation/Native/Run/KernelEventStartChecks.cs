@@ -34,7 +34,7 @@ internal static partial class KernelAuthoredEventChecks
         const string eventKey = "event:Order";
         var registry = new WorkflowRegistry().Add(Producer("first-publisher", "Order", "old payload"))
             .Add(Producer("next-publisher", "Order", "new payload"))
-            .Add(Wf.Workflow("null-publisher", Wf.Publish("publish", "Order")));
+            .Add(Wf.Workflow("null-publisher", TestWf.Publish("publish", "Order")));
         var chart = MapPrototype(ExecutableOf("chart-start", "published-orders", Node("chart", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {

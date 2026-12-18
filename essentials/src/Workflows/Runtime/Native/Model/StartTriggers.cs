@@ -27,5 +27,10 @@ public static class NativeStartTriggers
 
     /// <summary>The Events a run of <paramref name="workflow"/> can begin at, by their event: where a run begins, and allowed to start one.</summary>
     public static IEnumerable<Node> StartEvents(Workflow workflow) =>
-        HttpRoutes.StartsOf(workflow.Root, events: true).Where(node => node.Type == typeof(Event) && CanStart(node));
+        HttpRoutes.StartsOf(workflow.Root, events: true).Where(node => (IsPrototypePublishStart(node) || node.Hosted?.PublishStart == true) && CanStart(node));
+
+    internal static bool DeliversLegacyEmptyStart(Workflow workflow, string selected) =>
+        StartEvents(workflow).Any(node => IsPrototypePublishStart(node) && node.Id == selected);
+
+    private static bool IsPrototypePublishStart(Node node) => typeof(IPrototypePublishStart).IsAssignableFrom(node.Type);
 }

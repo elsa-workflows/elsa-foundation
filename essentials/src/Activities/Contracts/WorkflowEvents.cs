@@ -45,7 +45,11 @@ public enum WaitState
 {
     Live,
     Resumed,
-    Gone
+    Gone,
+    /// <summary>The committed work that opens a tracked event wait has yet to settle.</summary>
+    Opening,
+    /// <summary>The committed wait belongs to a parked workflow and cannot yet accept a delivery.</summary>
+    Parked
 }
 
 public sealed record WaitStatus(WaitState State, string? EventId = null);

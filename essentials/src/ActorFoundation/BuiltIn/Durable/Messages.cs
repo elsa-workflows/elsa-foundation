@@ -69,6 +69,7 @@ internal sealed record FoundationOperatorCommand(string? Selection)
     internal bool RootThenDelete { get; init; }
     internal bool RootHeldReply { get; init; }
     internal ParkRecoveryMode? RecoverMode { get; init; }
+    internal string? FailedDeliveryProof { get; init; }
     internal IReadOnlyList<string>? RecoverHandles { get; init; }
     // A qualified root recover: the Park mark its selection sealed, the admission's ordinary window in milliseconds
     // for the rows it restores or clears, and the store's Park facts read when it was polled.
@@ -98,8 +99,17 @@ internal sealed record FoundationRootParkTimer(string Id, long Sequence, ParkKee
     }
 }
 
+internal sealed record FoundationFailedParkDelivery(string Id, long Scope, long Sequence, long Bytes, string Proof,
+    string? EventKey, string? EventWait, string? EventId, string Target, int Partition);
+
 internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, int Arrived, int Consumed, bool FitsPage, string KeptDigest)
 {
+    internal FoundationFailedParkDelivery? FailedInput { get; init; }
+    internal bool RetryFitsPage { get; init; }
+    internal bool RestoresFailedDelivery(FoundationOperatorCommand command) =>
+        command.RecoverMode == ParkRecoveryMode.Retry && RetryFitsPage &&
+        FailedInput is { } input && input.Proof == command.FailedDeliveryProof;
+
     internal Message? InlineRetry { get; init; }
     internal bool KeepsInlineRetry { get; init; }
     internal bool KeepsQueuedCreator { get; init; }

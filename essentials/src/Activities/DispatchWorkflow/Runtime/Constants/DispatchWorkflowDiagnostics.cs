@@ -63,7 +63,7 @@ public static class DispatchWorkflowDiagnostics
         "(3) Nothing is checked at publication. Whether the workflow exists, and whether it declares the inputs this step passes, is only known when the step runs. " +
         "A value that names no published workflow faults the step.";
 
-    internal static IReadOnlyDictionary<string, string> Faulted(IReadOnlyCollection<string> incidentIds)
+    internal static IReadOnlyDictionary<string, string> Faulted(IReadOnlyCollection<string> incidentIds, int? incidentCount = null)
     {
         ArgumentNullException.ThrowIfNull(incidentIds);
         var sortedIds = incidentIds
@@ -72,8 +72,9 @@ public static class DispatchWorkflowDiagnostics
             .Order(StringComparer.Ordinal)
             .ToArray();
         var metadata = Fixed(FaultedCode, FaultedSummary);
-        metadata[IncidentCountKey] = sortedIds.Length.ToString(CultureInfo.InvariantCulture);
-        metadata[IncidentIdsTruncatedKey] = sortedIds.Length > MaximumIncidentIds ? "true" : "false";
+        var count = incidentCount ?? sortedIds.Length;
+        metadata[IncidentCountKey] = count.ToString(CultureInfo.InvariantCulture);
+        metadata[IncidentIdsTruncatedKey] = count > MaximumIncidentIds ? "true" : "false";
         for (var index = 0; index < Math.Min(sortedIds.Length, MaximumIncidentIds); index++)
             metadata[IncidentKey(index)] = sortedIds[index];
         return metadata;

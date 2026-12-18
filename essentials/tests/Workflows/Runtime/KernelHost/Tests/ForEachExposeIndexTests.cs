@@ -125,7 +125,7 @@ public sealed class ForEachExposeIndexTests
     [InlineData(true, null, true, false)]
     public void A_retried_pass_is_accepted_with_or_without_its_index(bool hidesIndex, string? tag, bool indexInScope, bool accepted)
     {
-        var definition = Native.TestWf.ForEach("each", Native.Binding.Literal(new[] { "a", "b" }), Native.Wf.Event("pass", "go"));
+        var definition = Native.TestWf.ForEach("each", Native.Binding.Literal(new[] { "a", "b" }), Native.TestWf.Event("pass", "go"));
         var state = new JsonObject { ["Items"] = new JsonArray("a", "b"), ["Index"] = 1 };
         if (hidesIndex) state["HidesIndex"] = true;
         var scope = new Dictionary<string, JsonNode?> { ["currentItem"] = "b" };

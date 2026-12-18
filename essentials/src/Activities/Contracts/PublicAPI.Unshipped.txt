@@ -505,6 +505,7 @@ Elsa.Activities.Effect.Publication.Deconstruct(out string! Key, out System.Text.
 Elsa.Activities.Effect.Publication.Equals(Elsa.Activities.Effect.Publication? other) -> bool
 Elsa.Activities.Effect.Publication.Key.get -> string!
 Elsa.Activities.Effect.Publication.Key.init -> void
+Elsa.Activities.Effect.Publication.LocalOnly.get -> bool
 Elsa.Activities.Effect.Publication.Payload.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Effect.Publication.Payload.init -> void
 Elsa.Activities.Effect.Publication.Publication(string! Key, System.Text.Json.JsonElement? Payload) -> void
@@ -659,6 +660,13 @@ Elsa.Activities.RunEnded.RunId.get -> string!
 Elsa.Activities.RunEnded.RunId.init -> void
 Elsa.Activities.RunEnded.Status.get -> string!
 Elsa.Activities.RunEnded.Status.init -> void
+Elsa.Activities.RunEnded.Terminal.get -> Elsa.Activities.RunTerminalReceipt?
+Elsa.Activities.RunEnded.Terminal.init -> void
+Elsa.Activities.RunTerminalReceipt
+Elsa.Activities.RunTerminalReceipt.IncidentCount.get -> int
+Elsa.Activities.RunTerminalReceipt.IncidentIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.RunTerminalReceipt.IncidentsTruncated.get -> bool
+Elsa.Activities.RunTerminalReceipt.RunTerminalReceipt(int incidentCount, System.Collections.Generic.IReadOnlyList<string!>! incidentIds, bool incidentsTruncated) -> void
 Elsa.Activities.RunRequest
 Elsa.Activities.RunRequest.<Clone>$() -> Elsa.Activities.RunRequest!
 Elsa.Activities.RunRequest.CorrelationId.get -> string?
@@ -764,6 +772,8 @@ Elsa.Activities.Wait.Event.Equals(Elsa.Activities.Wait.Event? other) -> bool
 Elsa.Activities.Wait.Event.Event(string! Key, string? MatchStamp) -> void
 Elsa.Activities.Wait.Event.Key.get -> string!
 Elsa.Activities.Wait.Event.Key.init -> void
+Elsa.Activities.Wait.Event.MatchDeadline.get -> System.DateTimeOffset?
+Elsa.Activities.Wait.Event.MatchDeadline.init -> void
 Elsa.Activities.Wait.Event.MatchStamp.get -> string?
 Elsa.Activities.Wait.Event.MatchStamp.init -> void
 Elsa.Activities.Wait.Run
@@ -780,12 +790,16 @@ Elsa.Activities.Wait.Work.Deconstruct(out string! Name, out System.Text.Json.Jso
 Elsa.Activities.Wait.Work.Equals(Elsa.Activities.Wait.Work? other) -> bool
 Elsa.Activities.Wait.Work.Name.get -> string!
 Elsa.Activities.Wait.Work.Name.init -> void
+Elsa.Activities.Wait.Work.OpensTrackedWait.get -> bool
+Elsa.Activities.Wait.Work.OpensTrackedWait.init -> void
 Elsa.Activities.Wait.Work.Timeout.get -> System.TimeSpan?
 Elsa.Activities.Wait.Work.Timeout.init -> void
 Elsa.Activities.Wait.Work.Work(string! Name, System.Text.Json.JsonElement? Arguments, System.TimeSpan? Timeout) -> void
 Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Gone = 2 -> Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Live = 0 -> Elsa.Activities.WaitState
+Elsa.Activities.WaitState.Opening = 3 -> Elsa.Activities.WaitState
+Elsa.Activities.WaitState.Parked = 4 -> Elsa.Activities.WaitState
 Elsa.Activities.WaitState.Resumed = 1 -> Elsa.Activities.WaitState
 Elsa.Activities.WaitStatus
 Elsa.Activities.WaitStatus.<Clone>$() -> Elsa.Activities.WaitStatus!
@@ -812,6 +826,7 @@ abstract Elsa.Activities.CompositeContext.Input(string! key) -> System.Text.Json
 abstract Elsa.Activities.CompositeContext.Record(System.Text.Json.JsonElement entry) -> void
 abstract Elsa.Activities.CompositeContext.Running.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.ChildActivation!>!
 abstract Elsa.Activities.CompositeContext.Schedule(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
+virtual Elsa.Activities.CompositeContext.ScheduleForRetry(string! child, string? tag = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? variables = null) -> void
 abstract Elsa.Activities.CompositeContext.SetState<T>(T state) -> void
 abstract Elsa.Activities.CompositeContext.StartAt.get -> string?
 abstract Elsa.Activities.CompositeContext.Structure<T>() -> T?
@@ -999,8 +1014,22 @@ static Elsa.Activities.ActivityPresentation.operator ==(Elsa.Activities.Activity
 static Elsa.Activities.ActivityResultDescriptor.operator !=(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
 static Elsa.Activities.ActivityResultDescriptor.operator ==(Elsa.Activities.ActivityResultDescriptor? left, Elsa.Activities.ActivityResultDescriptor? right) -> bool
 static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<TActivity>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Activities.ActivityRegistrationOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityKeys(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! prefix, bool allowsTestDelivery = false, bool tracksResumption = false) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityRegistry(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Elsa.Activities.ActivityKeyNamespace
+Elsa.Activities.ActivityKeyNamespace.ActivityKeyNamespace(string! Prefix, bool AllowsTestDelivery, bool TracksResumption) -> void
+Elsa.Activities.ActivityKeyNamespace.AllowsTestDelivery.get -> bool
+Elsa.Activities.ActivityKeyNamespace.AllowsTestDelivery.init -> void
+Elsa.Activities.ActivityKeyNamespace.Prefix.get -> string!
+Elsa.Activities.ActivityKeyNamespace.Prefix.init -> void
+Elsa.Activities.ActivityKeyNamespace.TracksResumption.get -> bool
+Elsa.Activities.ActivityKeyNamespace.TracksResumption.init -> void
+Elsa.Activities.ActivityKeyRegistry
+Elsa.Activities.ActivityKeyRegistry.ActivityKeyRegistry(System.Collections.Generic.IEnumerable<Elsa.Activities.ActivityKeyNamespace!>! namespaces) -> void
+Elsa.Activities.ActivityKeyRegistry.CanDeliverHistoricalTestWait(string! key) -> bool
+Elsa.Activities.ActivityKeyRegistry.Find(string! key) -> Elsa.Activities.ActivityKeyNamespace?
+Elsa.Activities.ActivityKeyRegistry.FindOwned(string! key, string? ownerPrefix) -> Elsa.Activities.ActivityKeyNamespace?
 static Elsa.Activities.ActivitySlotDescriptor.operator !=(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivitySlotDescriptor.operator ==(Elsa.Activities.ActivitySlotDescriptor? left, Elsa.Activities.ActivitySlotDescriptor? right) -> bool
 static Elsa.Activities.ActivityStructureDescriptor.operator !=(Elsa.Activities.ActivityStructureDescriptor? left, Elsa.Activities.ActivityStructureDescriptor? right) -> bool
@@ -1076,7 +1105,9 @@ static Elsa.Activities.Wait.Event.operator ==(Elsa.Activities.Wait.Event? left, 
 static Elsa.Activities.Wait.For(System.TimeSpan delay) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.ForRun(Elsa.Activities.RunRequest! request) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout = null) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.ForWork(string! name, System.Text.Json.JsonElement? arguments, System.TimeSpan? timeout, bool opensTrackedWait) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.On(string! key, string? matchStamp = null) -> Elsa.Activities.Wait!
+static Elsa.Activities.Wait.On(string! key, string? matchStamp, System.DateTimeOffset? matchDeadline) -> Elsa.Activities.Wait!
 static Elsa.Activities.Wait.Run.operator !=(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
 static Elsa.Activities.Wait.Run.operator ==(Elsa.Activities.Wait.Run? left, Elsa.Activities.Wait.Run? right) -> bool
 static Elsa.Activities.Wait.Until(System.DateTimeOffset instant) -> Elsa.Activities.Wait!
@@ -1108,3 +1139,6 @@ virtual Elsa.Activities.StatefulActivity<TResult, TState, TEvent>.StateVersion.g
 virtual Elsa.Activities.Wait.EqualityContract.get -> System.Type!
 virtual Elsa.Activities.Wait.Equals(Elsa.Activities.Wait? other) -> bool
 virtual Elsa.Activities.Wait.PrintMembers(System.Text.StringBuilder! builder) -> bool
+Elsa.Activities.Effect.DetachedRun.RunIdResultMember.get -> string?
+Elsa.Activities.Effect.DetachedRun.RunIdResultMember.init -> void
+static Elsa.Activities.Effect.StartRun(Elsa.Activities.RunRequest! request, string? runIdResultMember) -> Elsa.Activities.Effect!

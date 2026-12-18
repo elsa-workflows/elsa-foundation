@@ -38,6 +38,9 @@ public sealed partial class NativeState
 }
 public sealed partial class Frame
 {
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool SelectiveRetry { get; set; }
+
     /// <summary>
     /// The activity type the frame started as (<see cref="Burst.TypeKey"/>), so a turn can tell when the workflow now
     /// runs another type under the same node id. Frames saved before it carry none and are not checked for type.
@@ -117,6 +120,14 @@ internal sealed partial class Burst
         _s.InterventionPolicy = 5;
     }
 
+    private void EnableSelectiveRetry()
+    {
+        if (!turn.HasExactIdentity || _s.Mode is not (Modes.Balanced or Modes.Durable))
+            throw new InvalidOperationException("Selective item retry requires a persisted Balanced or Durable workflow.");
+        _s.InterventionEnabled = true;
+        _s.InterventionPolicy = 5;
+    }
+
     private bool InterventionParent(Frame frame, bool retryAlreadyPrepared = false)
     {
         if (frame.Parent is not { } id || !_s.Frames.TryGetValue(id, out var parent) || parent.Intervention is not null)
@@ -154,7 +165,8 @@ internal sealed partial class Burst
     {
         // Existing Snapshot/Create owns binding materialization. The bounded profile requires every input bound;
         // Unbound CLR defaults do not supply recovery material; policy5 handles activation only after this snapshot.
-        if (!_s.InterventionEnabled || !RecoverableKind(node) || node.Background || !InterventionBoundary(frame) ||
+        if (!_s.InterventionEnabled || !(_wf.InterventionRequested || frame.SelectiveRetry) ||
+            !RecoverableKind(node) || node.Background && !frame.SelectiveRetry || !InterventionBoundary(frame) ||
             Hydrator.Of(node.Type).Any(p => !node.Inputs.ContainsKey(p.Name))) return null;
         var snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
         frame.RecoveryStateful = typeof(IStateful).IsAssignableFrom(node.Type);
@@ -171,6 +183,7 @@ internal sealed partial class Burst
         frame.Intervention = new(NewId("i"), fault);
         _s.Frames.Add(frame.Id, frame);
         turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
+        if (frame.SelectiveRetry) turn.RecordIncident(frame, fault, open: true);
         turn.Record($"intervention:{frame.Id}:{frame.Intervention.Id}");
         return true;
     }

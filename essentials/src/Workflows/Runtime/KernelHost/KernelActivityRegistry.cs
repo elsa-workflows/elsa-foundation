@@ -12,10 +12,9 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
 {
     private readonly ActivityRegistry _declared = new(registrations, sources);
 
-    public IReadOnlyList<ActivityRegistration> All => _declared.All.Select(WithKernelAvailability).ToArray();
+    public IReadOnlyList<ActivityRegistration> All => _declared.All;
 
-    public ActivityRegistration? Find(string type, string version) =>
-        _declared.Find(type, version) is { } registration ? WithKernelAvailability(registration) : null;
+    public ActivityRegistration? Find(string type, string version) => _declared.Find(type, version);
 
     internal IReadOnlyList<string> StartChildren(ActivityRegistration registration, JsonElement? structure, IEnumerable<string> inputs,
         IReadOnlyList<(string Slot, string Child)> children, out string? refusal)
@@ -31,12 +30,4 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
             .SingleOrDefault(provider => StringComparer.Ordinal.Equals(provider.StructureKind, node.Structure?.Kind))
             ?.Prepare(node);
 
-    // Waiting activities on the public contract still need the engine's generic waits.
-    private static ActivityRegistration WithKernelAvailability(ActivityRegistration registration) =>
-        registration.Unavailable is not null || LegacyActivitySource.BridgeFor(registration) is not null ||
-        registration.Descriptor.Kind is ActivityKind.Composite or ActivityKind.Leaf
-            ? registration
-            : new(registration.Descriptor, registration.Create,
-                $"This host does not run the implementation registered for {registration.Descriptor.Type} {registration.Descriptor.Version} yet.",
-                registration.KeyPrefix);
 }

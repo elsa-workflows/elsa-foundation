@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using CShells.Features;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Activities.Primitives.Activities;
@@ -33,8 +35,17 @@ public class ActivitiesPrimitivesFeature : IShellFeature
 
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Event), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.PublishEvent), UseNativeTwin: true));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Event))
+        {
+            KeyPrefix = EventTriggerIndex.Namespace,
+            PublishStart = true,
+            PersistedFrameType = "Kernel.Native.Event",
+            ReadsVersionZeroWaitState = true
+        });
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.PublishEvent))
+        {
+            KeyPrefix = EventTriggerIndex.Namespace
+        });
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLine)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLines)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Log)));
@@ -58,6 +69,11 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         // Contribute the Event start-trigger's stimulus provider so the publish-time trigger extractor
         // can recognize published Event nodes and index them. Enumerable so other activity features add their own.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityTriggerStimulusProvider, EventTriggerStimulusProvider>());
+        services.AddSingleton(new ActivityContracts::Elsa.Activities.ActivityKeyNamespace(EventTriggerIndex.Namespace,
+            AllowsTestDelivery: true, TracksResumption: false) { AllowsLegacyTestDelivery = true });
+        services.AddSingleton(new ActivityContracts::Elsa.Activities.ActivityKeyNamespace(EventTriggerIndex.CorrelationNamespace,
+            AllowsTestDelivery: false, TracksResumption: false) { OwnerPrefix = EventTriggerIndex.Namespace });
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ActivityContracts::Elsa.Activities.ITriggerIndex, EventTriggerIndex>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunTriggerDriver, EventTestRunDriver>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunWaitDriver, EventTestRunWaitDriver>());
 

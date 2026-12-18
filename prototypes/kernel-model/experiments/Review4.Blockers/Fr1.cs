@@ -150,10 +150,10 @@ sealed class Fr1(string variant, FrRules rules)
         var ticket = variant.StartsWith("ticket-control", StringComparison.Ordinal);
         var workflow = held || heldCrash ? "held" : heldPoll ? "held2" : variant == "model-end" || ticket ? "evt" : "two";
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("two", TestWf.Parallel("p", null, Wf.Delay("F", 50), Wf.Delay("F2", 100))))
-            .Add(Wf.Workflow("evt", Wf.Event("go", "go")))
-            .Add(Wf.Workflow("held", Wf.Node<HeldGate>("H").With(Wf.Event("go", "go"))))
-            .Add(Wf.Workflow("held2", TestWf.Parallel("p", null, Wf.Node<HeldGate>("H").With(Wf.Event("go", "go")), Wf.Event("X", "x"))));
+            .Add(Wf.Workflow("two", TestWf.Parallel("p", null, TestWf.Delay("F", 50), TestWf.Delay("F2", 100))))
+            .Add(Wf.Workflow("evt", TestWf.Event("go", "go")))
+            .Add(Wf.Workflow("held", Wf.Node<HeldGate>("H").With(TestWf.Event("go", "go"))))
+            .Add(Wf.Workflow("held2", TestWf.Parallel("p", null, Wf.Node<HeldGate>("H").With(TestWf.Event("go", "go")), TestWf.Event("X", "x"))));
         _model = new NativeModel(registry);
         var spec = NativeModel.Spec(workflow);
         _info = new InstanceInfo(Self, NativeModel.ModelKey, workflow, null, _instance.Creation);

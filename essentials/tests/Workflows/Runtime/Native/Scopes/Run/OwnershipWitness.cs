@@ -33,17 +33,17 @@ internal sealed class OwnershipWitness(string mode, bool nested, string kind)
             root = disposal switch
             {
                 "complete" => queued,
-                "fault" => TestWf.Parallel("pair", 1, Wf.Event("survivor-wait", "survivor"), queued),
+                "fault" => TestWf.Parallel("pair", 1, TestWf.Event("survivor-wait", "survivor"), queued),
                 _ => TestWf.Parallel("pair", 1, queued, Wf.Set("winner", "winner", true))
             };
         }
         else if (kind == "borrow-parent") root = Wf.Node<BorrowingParent>("parent").With(
-            Wf.Node<ScopeBorrower>("borrower", ("Ancestor", Binding.Var("ancestor"))).With(TestWf.Sequence("borrow-work", Wf.Event("borrow-wait", "borrow"), Wf.Set("borrow-write", "total", Binding.Expr("total + 1")))),
+            Wf.Node<ScopeBorrower>("borrower", ("Ancestor", Binding.Var("ancestor"))).With(TestWf.Sequence("borrow-work", TestWf.Event("borrow-wait", "borrow"), Wf.Set("borrow-write", "total", Binding.Expr("total + 1")))),
             Wf.Set("read", "observed", Binding.Var("total")));
         else
         {
             Node Owner(string label, bool fail) => Wf.Node<OwningScope>(label, ("Fail", fail)).With(
-                Wf.Event("wait-" + label, label), Wf.Node<ExpectedScopeFault>("fault-" + label), Wf.Set("escape-" + label, "escaped", true));
+                TestWf.Event("wait-" + label, label), Wf.Node<ExpectedScopeFault>("fault-" + label), Wf.Set("escape-" + label, "escaped", true));
             var a = Owner("A", false); var b = Owner("B", kind == "fault-absorbed");
             root = kind == "fault-absorbed" ? TestWf.Parallel("pair", 1, a, b) : Wf.Node<ScopePair>("pair").With(a, b);
         }

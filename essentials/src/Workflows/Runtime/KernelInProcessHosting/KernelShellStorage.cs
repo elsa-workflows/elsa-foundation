@@ -85,6 +85,14 @@ internal abstract class KernelShellStorage
     public abstract ValueTask<KernelShellFoundation> OpenAsync(CancellationToken token);
     public abstract Task<IIngress> OpenOperatorsAsync(Func<BoundScope, ActorRef, string, bool> authorize, CancellationToken token);
     public abstract ValueTask<long> ReadClockAsync(CancellationToken token);
+
+    internal async ValueTask<bool> CanRetryDeliveryAsync(BoundScope scope, ActorRef actor, string selection, CancellationToken token)
+    {
+        var foundation = await OpenAsync(token);
+        return foundation.Reads is IActorParkInboxReads reads &&
+            await reads.CanRetryParkDeliveryAsync(scope, actor, selection, token);
+    }
+
     public abstract ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(BoundScope scope, ActorRef actor, string issuance,
         CancellationToken token);
     public abstract (IHostedService Service, IAsyncDisposable Lifetime) CreateOwner(IActorType actor, ILoggerFactory logs,
@@ -321,6 +329,8 @@ internal abstract class KernelShellStorage
                     Profile.PreparedHttpWaits => SqliteEmbeddedFoundation.ForPreparedWaitQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.RetainedHttpResponse => SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.HeldEphemeralHttp => SqliteEmbeddedFoundation.ForHeldEphemeralHttpQualification(path, node, WorkflowActor.ActorType, protectRootStart),
+                    Profile.Shipped when !upgradeActorStoreFormat => SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node,
+                        WorkflowActor.ActorType, protectRootStart, publisherScope),
                     _ => SqliteEmbeddedFoundation.WithRootStartProtection(path, node, WorkflowActor.ActorType, protectRootStart, publisherScope)
                 };
             }
@@ -424,7 +434,7 @@ internal abstract class KernelShellStorage
         internal override bool SupportsAtomicAdmission => true;
 
         internal override Task InstallBeforeMigrationsAsync(CancellationToken token) => _profile == Profile.Shipped && !_upgradeActorStoreFormat
-            ? PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
+            ? PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
                 sharedDatabase: true, token)
             : Task.CompletedTask;
 
@@ -501,7 +511,7 @@ internal abstract class KernelShellStorage
                     else
                         // A store that shares the Runtime database installs beside the tables other modules (or host-owned
                         // migrations such as OpenIddict's) created before the shell started (#6350).
-                        await PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
+                        await PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
                             sharedDatabase: SharesRuntimeConnection, token);
                     break;
             }
@@ -633,6 +643,8 @@ internal abstract class KernelShellStorage
             Profile.PreparedHttpWaits => PostgresPreviewHosting.CreatePreparedWaitQualificationContext(_options, WorkflowActor.ActorType),
             Profile.RetainedHttpResponse => PostgresPreviewHosting.CreateRetainedResponseQualificationContext(_options, WorkflowActor.ActorType),
             Profile.HeldEphemeralHttp => PostgresPreviewHosting.CreateHeldEphemeralHttpQualificationContext(_options),
+            Profile.Shipped when !_upgradeActorStoreFormat => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(_options,
+                WorkflowActor.ActorType, protectsStarts: true, _publisherScope),
             _ => PostgresPreviewHosting.CreateShippedContext(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope)
         };
     }

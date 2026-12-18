@@ -181,6 +181,13 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
 
     public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
     {
+        if (RegisteredWork.WaitId(job.Key) is { } registered)
+        {
+            if (_options.RunRegisteredWork is not { } run || job.Arguments is not { } json ||
+                JsonSerializer.Deserialize<RegisteredWorkRequest>(json) is not { } request || request.WaitId != registered)
+                throw new InvalidOperationException("The job does not own this registered activity work.");
+            return await run(job, request, cancellationToken);
+        }
         if (NativeUserTaskWaits.TryGetJob(job.Key, out var wait, out var settling))
             return await ExecuteUserTaskJobAsync(job, wait, settling, cancellationToken);
         var args = JsonSerializer.Deserialize<BackgroundArgs>(job.Arguments!)!;
@@ -260,7 +267,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
                     timers.Add(new(entry.Key, NativeKinds.Timer, JsonSerializer.Serialize(new TimerFired(wait)),
                         entry.Due ?? throw new InvalidOperationException("The timer checkpoint has no original due time.")));
                     break;
-                case "job" when !queuedResumes.Contains(wait):
+                case "job" or RegisteredWork.Kind when entry.PendingRegisteredWork is null && !queuedResumes.Contains(wait):
                     jobs.Add(entry.Job ?? throw new InvalidOperationException("The job checkpoint has no invocation recipe."));
                     break;
                 case NativeUserTaskWaits.Kind when entry.Job is { } journalJob:
@@ -316,7 +323,8 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         return new(waiting, waiting ? wait!.AcceptedTaskCompletionId : null, null);
     }
 
-    bool Models.IModelTerminalDeletionGuard.HasExternalDeletionGuard => _options.UserTaskJobs is not null;
+    bool Models.IModelTerminalDeletionGuard.HasExternalDeletionGuard =>
+        _options.UserTaskJobs is not null || _options.ReadAcknowledgedRegisteredWaits is not null;
 
     async ValueTask<bool> Models.IModelTerminalDeletionGuard.ProtectsTerminalDeletionAsync(Contract.ActorHeader header, object state,
         long now, CancellationToken cancellationToken)
@@ -324,6 +332,13 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         if (state is null) return false;
         if (state is not NativeState native || InvocationLifetime.Protected(native, now, new ModelReceiptClock(now, header.EndedAt)))
             return true;
+        if (native.RegisteredWaitReceipts is { Count: > 0 } receipts)
+        {
+            if (_options.ReadAcknowledgedRegisteredWaits is not { } read) return true;
+            var acknowledged = await read(header.Tenant, header.Ref,
+                receipts.ToDictionary(pair => pair.Key, pair => pair.Value.EventId), cancellationToken);
+            if (acknowledged.Count != receipts.Count) return true;
+        }
         if (native.UserTaskConsumptions is not { Count: > 0 } consumptions) return false;
         if (consumptions.Count > NativeUserTaskWaits.OutstandingLimit || _options.UserTaskJobs is not { } jobs) return true;
 
@@ -338,6 +353,6 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     }
 
     public bool ProtectsDeletion(object state, long? endedAt, long now) =>
-        state is NativeState native && (native.UserTaskConsumptions is { Count: > 0 } ||
+        state is NativeState native && (native.UserTaskConsumptions is { Count: > 0 } || native.RegisteredWaitReceipts is { Count: > 0 } ||
             InvocationLifetime.Protected(native, now, new ModelReceiptClock(now, endedAt)));
 }

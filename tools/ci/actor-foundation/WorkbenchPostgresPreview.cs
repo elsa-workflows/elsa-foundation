@@ -792,7 +792,7 @@ internal static partial class WorkbenchPostgresPreview
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(actorDatabase.ConnectionString).Options;
             var published = EmbeddedTenant.Bind("default");
             var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
-            var store = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType,
+            var store = new EfStore(() => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(options, WorkflowActorType.ActorType,
                 protectsStarts: true, publisherScope: published), postgres: true);
             var reads = await store.OpenPreviewRootReadsAsync(cancellationToken: token);
             Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&
@@ -995,7 +995,8 @@ internal static partial class WorkbenchPostgresPreview
         "timed" or "timeout" or "takeover" or "takeover-complete" => PostgresPreviewHosting.CreateTimedNativeJobContext(options),
         "jobs" => PostgresPreviewHosting.CreateNativeJobContext(options),
         // The release profile: publications run on the shipped format.
-        "publications" => PostgresPreviewHosting.CreateShippedContext(options),
+        "publications" => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(options, WorkflowActorType.ActorType,
+            protectsStarts: true, publisherScope: EmbeddedTenant.Bind("default")),
         _ => new(options)
     };
 

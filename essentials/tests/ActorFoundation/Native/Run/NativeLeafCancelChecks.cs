@@ -23,7 +23,7 @@ internal static class NativeLeafCancelChecks
                 Wf.SetOutput("after", "after", "ran")))))
         .Add(Wf.Workflow(WithJob, TestWf.Parallel("branches", null,
             new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) },
-            Wf.Delay("timer", 600_000),
+            TestWf.Delay("timer", 600_000),
             TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), Wf.Node<CancelStep>("cancel")))));
 
     /// <summary>Starts both runs on the first owner: one cancels in its first turn, the other leaves two durable waits.</summary>

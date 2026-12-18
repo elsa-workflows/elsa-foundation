@@ -74,7 +74,7 @@ internal sealed class NativeActivityShape
 
     private readonly Dictionary<string, string> _nativeInputs;
 
-    private NativeActivityShape(Type type)
+    internal NativeActivityShape(Type type)
     {
         _nativeInputs = type.GetProperties()
             .Where(property => property.IsDefined(typeof(Native.InputAttribute), inherit: true))
@@ -99,6 +99,8 @@ internal sealed class NativeActivityShape
     /// it, the Native input named here is bound to true.
     /// </summary>
     public Dictionary<string, string> BoundMarkers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal bool UsesPrototypeTestChild { get; set; }
 
     public Dictionary<string, ResultProjection> Results { get; } = new(StringComparer.Ordinal);
 
@@ -142,39 +144,8 @@ internal sealed class NativeActivityShape
         userTask.Results["Action"] = new("action");
         userTask.Results["Data"] = new("data");
 
-        var @event = Add(typeof(Native.Event));
-        // Start new workflows is fixed at publish on the old core: a literal boolean. Event's old default, true, is Native's.
-        @event.Rules[Native.NativeStartTriggers.Input] = StartsWorkflows(true);
-        // CorrelationId and ExpiresAt pass by name: Native's Event narrows its wait and checks the deadline (spec 1259).
-        @event.Results["Result"] = new("EventName");
-        @event.Results["Payload"] = new("Payload");
-
-        // CorrelationId and IsLocalEvent pass by name (spec 1259).
-        Add(typeof(Native.PublishEvent));
-
-        Add(typeof(Native.Delay)).Rules["Duration"] = new InputRule.Literal("Milliseconds", Milliseconds, "a literal time span such as 00:00:05",
-            "Use a literal duration.");
-
         Designer(typeof(Native.Timer)).Results["Result"] = new("interval");
         Designer(typeof(Native.Cron)).Results["Result"] = new("expression");
-
-        var dispatch = Add(typeof(Native.DispatchWorkflow));
-        // The definition id as given: the host resolves it to the artifact it serves when the child starts
-        // (NativeExecutionOptions.ServedWorkflow).
-        dispatch.Rules["WorkflowDefinitionId"] = new InputRule.Pass("Workflow");
-        dispatch.Rules["Inputs"] = new InputRule.Pass("Input");
-        // Spec 1245 FR-028: the input is gone. A workflow published before that may still carry it. Literal true is
-        // what this host does anyway, so it runs, and so does literal false on a dispatch that does not wait (the
-        // mapper sees that). Anything else is refused with what the author can do, because the designer no longer
-        // shows the input to clear it there.
-        dispatch.Rules["CancelChildOnParentCancellation"] = new InputRule.Unmodelled(IsTrue,
-            "Dispatch Workflow no longer has Cancel child on parent cancellation, and a child that a workflow waits for is always cancelled with it",
-            "Import the Elsa 3 workflow again, or remove CancelChildOnParentCancellation from this activity in the workflow's JSON and publish it again.");
-        // The correlation id passes by name: Native's Dispatch reads it as the designer's activity does.
-        // The designer's outputs (spec 1245 FR-004), which Native's result names alike.
-        dispatch.Results["Output"] = new(nameof(Native.DispatchResult.Output));
-        dispatch.Results["Status"] = new(nameof(Native.DispatchResult.Status));
-        dispatch.Results["ChildWorkflowExecutionId"] = new(nameof(Native.DispatchResult.ChildWorkflowExecutionId));
 
         // The endpoint's result keeps the Native request's members, so RouteData and ParsedContent keep their paths, and adds
         // the designer's request as Request. Its whole result is not the designer's and stays unmapped.
@@ -214,7 +185,7 @@ internal sealed class NativeActivityShape
     }
 
     // A literal boolean; a literal null is the old default.
-    private static InputRule StartsWorkflows(bool fallback) => new InputRule.Literal(Native.NativeStartTriggers.Input,
+    internal static InputRule StartsWorkflows(bool fallback) => new InputRule.Literal(Native.NativeStartTriggers.Input,
         value => value switch
         {
             null => JsonValue.Create(fallback),
@@ -223,7 +194,6 @@ internal sealed class NativeActivityShape
         }, "a literal on or off", "Set Start new workflows on or off.");
 
     private static bool IsNull(JsonNode? value) => value is null;
-    private static bool IsTrue(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.True;
     private static bool IsFalse(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.False;
 
     // ResponseMode serializes as its name or its number: Async is 0, Sync is 1.
@@ -262,7 +232,7 @@ internal sealed class NativeActivityShape
     }
 
     // Publishing writes a time span as System.Text.Json does, [-][d.]hh:mm:ss[.fffffff]; anything else is refused.
-    private static JsonNode? Milliseconds(JsonNode? value)
+    internal static JsonNode? Milliseconds(JsonNode? value)
     {
         if (value is not JsonValue v || !v.TryGetValue<string>(out var text) || !text.Contains(':', StringComparison.Ordinal) ||
             !TimeSpan.TryParseExact(text, "c", CultureInfo.InvariantCulture, out var span) || span < TimeSpan.Zero)

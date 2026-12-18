@@ -56,7 +56,10 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         var attached = new List<(RuntimeKernelExecutablePin Pin, WorkflowTestStart Test, PendingChildParent Parent, KernelExecutableSelection Selection)>();
         foreach (var birth in births)
         {
-            if (scope.Value != actors.Tenant || KernelExecutableSelection.Read(birth.Type, birth.TypeData) is not { } selected)
+            if (scope.Value != actors.Tenant) return ChildBirthProtectionOutcome.Refused;
+            if (birth.Tenant == actors.Tenant && birth.Parent is null && KernelExecutableSelection.IsDetachedWork(birth.Type, birth.TypeData))
+                continue;
+            if (KernelExecutableSelection.Read(birth.Type, birth.TypeData) is not { } selected)
                 return ChildBirthProtectionOutcome.Refused;
             if (selected.TestStart is { } test)
             {

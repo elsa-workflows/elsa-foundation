@@ -82,6 +82,7 @@ public class WorkflowsRuntimeKernelFeature : IShellFeature, IPostConfigureShellS
         {
             ActivityRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>(),
             EventPublications = provider.GetService<IKernelEventPublicationRegistration>(),
+            TriggerIndexes = provider.GetServices<Elsa.Activities.ITriggerIndex>().ToArray(),
             SelectHttpPersistenceMode = executable => KernelPersistenceMode.Resolve(provider, executable),
             SelectEventPersistenceMode = provider.GetService<IKernelEventPublicationRegistration>() is { SupportsDurableMode: true }
                 ? executable => KernelPersistenceMode.Resolve(provider, executable)

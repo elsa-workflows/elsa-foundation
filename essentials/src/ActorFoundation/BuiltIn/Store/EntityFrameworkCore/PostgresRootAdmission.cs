@@ -169,6 +169,10 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await EfStore.InstallRootParkRecoveryAsync(db, cancellationToken);
         else if (db.UsesRootParkedOperators)
             await EfStore.InstallRootParkedOutcomeAsync(db, cancellationToken);
+        if (db.UsesFailedDeliveryRecovery)
+            await db.Database.ExecuteSqlRawAsync($"""
+                CREATE TABLE IF NOT EXISTS "{EfStore.SkippedParkEventTable}" ({EfStore.SkippedParkEventColumns(sqlite: false)})
+                """, cancellationToken);
         if (db.UsesRootParkedOperators)
             await EfStore.InstallRootParkClearingAsync(db, cancellationToken);
         if (db.UsesRootValueProtocol)
@@ -195,6 +199,16 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await EfStore.MayCreatePostgresRetainedResponseAuthorityAsync(db, token) ||
             await MayCreatePreparedWaitAuthorityAsync(db, token))
             throw new StoreFormatException("The shipped PostgreSQL root authority is incomplete.");
+
+        if (db.UsesFailedDeliveryRecovery && !await db.Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_class relation
+                JOIN pg_catalog.pg_namespace ns ON ns.oid = relation.relnamespace
+                WHERE relation.oid = pg_catalog.to_regclass('"FoundationParkSkippedEvents"')
+                    AND relation.relkind = 'r' AND relation.relpersistence = 'p'
+                    AND ns.nspname = pg_catalog.current_schema()) AS "Value"
+            """).SingleAsync(token))
+            throw new StoreFormatException("The shipped PostgreSQL failed-delivery recovery table is missing from the store schema.");
 
         await RequireIngressIssuerAsync(db, token);
         await ReadInstalledPartitionCountAsync(db, token);

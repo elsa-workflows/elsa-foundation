@@ -30,7 +30,16 @@ public static class ActivityServiceCollectionExtensions
     public static IServiceCollection AddActivityRegistry(this IServiceCollection services)
     {
         services.TryAddScoped<IActivityRegistry, ActivityRegistry>();
+        services.TryAddSingleton<ActivityKeyRegistry>();
         return services;
+    }
+
+    public static IServiceCollection AddActivityKeys(this IServiceCollection services, string prefix,
+        bool allowsTestDelivery = false, bool tracksResumption = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
+        services.AddSingleton(new ActivityKeyNamespace(prefix, allowsTestDelivery, tracksResumption));
+        return services.AddActivityRegistry();
     }
 }
 

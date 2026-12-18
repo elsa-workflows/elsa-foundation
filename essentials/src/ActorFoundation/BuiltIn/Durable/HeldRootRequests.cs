@@ -7,6 +7,8 @@ internal enum HeldRootAdmission { Accepted, Duplicate, Refused, Expired, NoWaite
 
 internal sealed record HeldRootRequest(string Tenant, string Node, Request Caller, bool ReleaseBeforeCommit, TimeSpan? KeepFor)
 {
+    internal bool SingleWait { get; init; }
+    internal Contract.ActorRef? Receiver { get; set; }
     internal bool IsOpen => Caller.Tenant == Tenant && !Caller.Done;
     internal string Address => Caller.ReplyAddress(Node, ReleaseBeforeCommit);
 
@@ -144,6 +146,8 @@ internal sealed class HeldRootRequests : IReplyTransport
         Contract.ActorRef? actor = target is Contract.Target.Ref exact ? exact.Actor : null;
         var reply = await HoldAsync(scope, id, request, add?.KeepFor, IssueAsync, ReadStatusAsync, stop);
         // An early response can arrive before the actor has a readable checkpoint.
+        if (target is Contract.Target.Event { SingleWait: true })
+            return reply with { Actor = actor };
         return (spec is not null || target is Contract.Target.Key { Spec: not null }) &&
             !request.ReleaseBeforeCommit && reply.Error is null ? reply with { Actor = actor } : reply;
 
@@ -174,12 +178,18 @@ internal sealed class HeldRootRequests : IReplyTransport
             }
             else
             {
-                var result = target is Contract.Target.Event publish
-                    ? await admission.PublishAsync(caller, publish.CorrelationKey, payload, token)
-                    : await admission.SendAsync(caller, actor!.Value.Id, kind, payload, token);
+                HeldRootAdmission result;
+                if (target is Contract.Target.Event publish)
+                {
+                    if (publish.SingleWait) caller = caller with { SingleWait = true };
+                    result = await admission.PublishAsync(caller, publish.CorrelationKey, payload, token);
+                    actor = caller.Receiver;
+                }
+                else result = await admission.SendAsync(caller, actor!.Value.Id, kind, payload, token);
                 if (result == HeldRootAdmission.Expired) return new(null, null, Error: "timeout");
                 if (result == HeldRootAdmission.Refused) return new(null, null, Error: "missing");
                 if (result == HeldRootAdmission.NoWaiter) return new(null, null, Error: "no waiter");
+                if (caller.SingleWait && result == HeldRootAdmission.Duplicate) return new(null, null, Error: "repeat");
             }
             // A duplicate does not attach this new registration to an earlier operation.
             return null;

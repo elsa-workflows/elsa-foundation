@@ -122,7 +122,7 @@ internal static class PostgresShippedFormatChecks
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Set("fetched", "outcome", Binding.Result("send", "StatusCode")))))
             .Add(Records("stuck", TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(400))))
-            .Add(Wf.Workflow("delayed", TestWf.Sequence("main", Wf.Delay("pause", 300L), Wf.Set("after", "outcome", "delayed"))))
+            .Add(Wf.Workflow("delayed", TestWf.Sequence("main", TestWf.Delay("pause", 300L), Wf.Set("after", "outcome", "delayed"))))
             .Add(Wf.Workflow("long-fetch", TestWf.Sequence("main",
                 TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), TestWf.WriteLine("after", "after"))))
             .Add(Wf.Workflow("waits", TestWf.Sequence("main",

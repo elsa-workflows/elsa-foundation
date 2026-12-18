@@ -163,6 +163,27 @@
   overflow-wrap: anywhere;
 }
 
+.wf-park-recovery,
+.wf-park-recovery-actions {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+.wf-park-recovery-actions {
+  display: flex;
+  min-width: 0;
+}
+
+.wf-park-recovery-actions summary {
+  cursor: pointer;
+}
+
+.wf-park-recovery-actions p {
+  margin: 6px 0;
+  max-width: 42ch;
+}
+
 .wf-operator-status:empty {
   margin: 0;
   padding: 0;

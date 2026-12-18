@@ -1,0 +1,64 @@
+using Native = Kernel.Native;
+
+namespace Elsa.Workflows.Runtime.KernelHost.TestSupport;
+
+internal static class PrototypeWaitingActivityShapes
+{
+    internal static IReadOnlyDictionary<string, Type> Types { get; } = new Dictionary<string, Type>(StringComparer.Ordinal)
+    {
+        ["Elsa.Event"] = typeof(Native.Event),
+        ["Elsa.PublishEvent"] = typeof(Native.PublishEvent),
+        ["Elsa.Delay"] = typeof(Native.Delay),
+        ["Elsa.DispatchWorkflow"] = typeof(Native.DispatchWorkflow)
+    };
+
+    private static readonly IReadOnlyDictionary<Type, NativeActivityShape> Shapes = Build();
+
+    internal static NativeActivityShape? Find(Type type) => Shapes.GetValueOrDefault(type);
+
+    private static Dictionary<Type, NativeActivityShape> Build()
+    {
+        var shapes = new Dictionary<Type, NativeActivityShape>();
+        NativeActivityShape Add(Type type)
+        {
+            var shape = new NativeActivityShape(type);
+            shapes.Add(type, shape);
+            return shape;
+        }
+
+        var @event = Add(typeof(Native.Event));
+        // Start new workflows is fixed at publish on the old core: a literal boolean. Event's old default, true, is Native's.
+        @event.Rules[Native.NativeStartTriggers.Input] = NativeActivityShape.StartsWorkflows(true);
+        // CorrelationId and ExpiresAt pass by name: Native's Event narrows its wait and checks the deadline (spec 1259).
+        @event.Results["Result"] = new("EventName");
+        @event.Results["Payload"] = new("Payload");
+
+        // CorrelationId and IsLocalEvent pass by name (spec 1259).
+        Add(typeof(Native.PublishEvent));
+
+        Add(typeof(Native.Delay)).Rules["Duration"] = new InputRule.Literal("Milliseconds", NativeActivityShape.Milliseconds, "a literal time span such as 00:00:05",
+            "Use a literal duration.");
+
+        var dispatch = Add(typeof(Native.DispatchWorkflow));
+        dispatch.UsesPrototypeTestChild = true;
+        // The definition id as given: the host resolves it to the artifact it serves when the child starts
+        // (NativeExecutionOptions.ServedWorkflow).
+        dispatch.Rules["WorkflowDefinitionId"] = new InputRule.Pass("Workflow");
+        dispatch.Rules["Inputs"] = new InputRule.Pass("Input");
+        // Spec 1245 FR-028: the input is gone. A workflow published before that may still carry it. Literal true is
+        // what this host does anyway, so it runs, and so does literal false on a dispatch that does not wait (the
+        // mapper sees that). Anything else is refused with what the author can do, because the designer no longer
+        // shows the input to clear it there.
+        dispatch.Rules["CancelChildOnParentCancellation"] = new InputRule.Unmodelled(value => value is System.Text.Json.Nodes.JsonValue literal &&
+            literal.GetValueKind() == System.Text.Json.JsonValueKind.True,
+            "Dispatch Workflow no longer has Cancel child on parent cancellation, and a child that a workflow waits for is always cancelled with it",
+            "Import the Elsa 3 workflow again, or remove CancelChildOnParentCancellation from this activity in the workflow's JSON and publish it again.");
+        // The correlation id passes by name: Native's Dispatch reads it as the designer's activity does.
+        // The designer's outputs (spec 1245 FR-004), which Native's result names alike.
+        dispatch.Results["Output"] = new(nameof(Native.DispatchResult.Output));
+        dispatch.Results["Status"] = new(nameof(Native.DispatchResult.Status));
+        dispatch.Results["ChildWorkflowExecutionId"] = new(nameof(Native.DispatchResult.ChildWorkflowExecutionId));
+
+        return shapes;
+    }
+}

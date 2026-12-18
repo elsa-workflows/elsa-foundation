@@ -19,13 +19,24 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>Admits the exact material and Runtime scope of an ordinary direct authoring Test Run.</summary>
 internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
-    KernelShellRuntime runtime, KernelTestRuns testRuns, KernelOperatorIngress operators, TimeProvider time) : IWorkflowDirectTestRunDispatcher
+    KernelShellRuntime runtime, KernelTestRuns testRuns, KernelOperatorIngress operators, TimeProvider time,
+    IReadOnlyList<Elsa.Activities.ITriggerIndex> triggerIndexes) : IWorkflowDirectTestRunDispatcher
 {
     private static readonly TimeSpan StopBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan InlineReservationBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
 
-    public bool SupportsTrigger(string driverId) => driverId is "Elsa.Event" or "Elsa.HttpEndpoint" or "Elsa.Timer" or "Elsa.Cron";
+    public bool SupportsTrigger(string driverId) =>
+        triggerIndexes.Any(index => index.ActivityTypes.Contains(driverId)) ||
+        driverId is "Elsa.HttpEndpoint" or "Elsa.Timer" or "Elsa.Cron";
+
+    private bool IsModuleStart(WorkflowExecutable executable, string node, IServiceProvider services)
+    {
+        if (!executable.NodesById.TryGetValue(node, out var selected) ||
+            !triggerIndexes.Any(index => index.ActivityTypes.Contains(selected.ActivityType))) return false;
+        var extractor = services.GetRequiredKeyedService<IWorkflowTriggerBindingExtractor>(IWorkflowDirectTestRunDispatcher.TriggerBindingKey);
+        return extractor.Extract(executable).Any(binding => binding.ExecutableNodeId == node);
+    }
 
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.TestRun,
@@ -84,9 +95,6 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
                 scopedHttpTransport: true, requireTestRunChildren: runtime.TakesAttachedTestRuns,
                 activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
-            // Attached child execution is a Test Run transport capability, even on a host that normally runs Dispatch.
-            if (!runtime.TakesAttachedTestRuns && workflow.Nodes.Values.FirstOrDefault(node => node.Type == typeof(DispatchWorkflow)) is { } dispatch)
-                throw NativeMappingRefusedException.Activity(dispatch.Id, KernelHostCapabilities.DispatchUnavailable);
         }
         catch (NativeMappingRefusedException error)
         {
@@ -107,7 +115,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             try { stimulus = Values.From(wire.ToNative()); }
             catch (HttpFieldsException error) { return Refused(error.Message); }
         }
-        else if (triggered && !NativeStartTriggers.StartEvents(workflow).Any(node => node.Id == request.TriggerNodeId))
+        else if (request.TriggerNodeId is { } selectedTrigger && !IsModuleStart(executable, selectedTrigger, services) &&
+                 !NativeStartTriggers.DeliversLegacyEmptyStart(workflow, selectedTrigger))
         {
             try
             {

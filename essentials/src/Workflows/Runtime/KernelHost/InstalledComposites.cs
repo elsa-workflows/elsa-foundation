@@ -284,13 +284,19 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
             native.RawState = Envelope(stateVersion, JsonSerializer.SerializeToElement(state, Json));
         }
 
-        public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null)
+        public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>
+            ScheduleChild(child, tag, variables, retryable: false);
+
+        public override void ScheduleForRetry(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>
+            ScheduleChild(child, tag, variables, retryable: true);
+
+        private void ScheduleChild(string child, string? tag, IReadOnlyDictionary<string, JsonElement>? variables, bool retryable)
         {
             RequireLive();
             var node = native.Node.Children.FirstOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, child)) ??
                 throw new Refusal(new(ChildUnknownCode, $"'{composite.Activity}' scheduled '{child}', which is not one of its children."));
-            native.Schedule(node, tag, variables?.ToDictionary(pair => IterationVariableNames.Store(native.Node.Id, pair.Key),
-                pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal));
+            native.ScheduleChild(node, tag, variables?.ToDictionary(pair => IterationVariableNames.Store(native.Node.Id, pair.Key),
+                pair => JsonNode.Parse(pair.Value.GetRawText()), StringComparer.Ordinal), retryable);
         }
 
         public override void Cancel(string activation)

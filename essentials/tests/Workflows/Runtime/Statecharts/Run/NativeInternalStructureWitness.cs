@@ -34,7 +34,7 @@ internal static class NativeInternalStructureWitness
             else
             {
                 nodes.AddRange([new("EF", NodeKind.Final, "E", Entry: "wait-e"), new("LF", NodeKind.Final, "L", Entry: "wait-l")]);
-                children.AddRange([Wf.Event("wait-e", "region-e"), Wf.Event("wait-l", "region-l")]);
+                children.AddRange([TestWf.Event("wait-e", "region-e"), TestWf.Event("wait-l", "region-l")]);
                 Rule("complete", 0, "P", "Done", TriggerKind.Completion, action: "complete"); children.Add(Mark("complete"));
             }
         }

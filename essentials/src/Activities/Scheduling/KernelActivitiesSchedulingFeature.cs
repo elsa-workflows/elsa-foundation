@@ -30,9 +30,13 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
                 ? "Cron triggers are unavailable on this host. Choose another workflow start."
                 : null));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Delay),
-            UseNativeTwin: true, Availability: capabilities => capabilities is { Timers: false }
+            Availability: capabilities => capabilities is { Timers: false }
                 ? "Delay is unavailable on this host. Wait for an event or an HTTP request instead."
-                : null));
+                : null)
+        {
+            PersistedFrameType = "Kernel.Native.Delay",
+            ReadsVersionZeroWaitState = true
+        });
 
         services.TryAddSingleton<KernelWorkflowScheduleActivities>();
         services.TryAddSingleton<KernelTimerTestRunIntervalPolicy>();
