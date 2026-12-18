@@ -288,6 +288,7 @@ public sealed class KernelShellHeldExecutableTests
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
             Compiled.RegisterFixtureActivities(services);
+            new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }

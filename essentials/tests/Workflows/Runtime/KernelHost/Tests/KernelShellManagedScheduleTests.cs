@@ -220,6 +220,7 @@ public sealed class KernelShellManagedScheduleTests
                 if (stopLog is not null) builder.AddProvider(stopLog);
             });
             KernelRuntimeFixture.Add(services, provider, runtime);
+            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
             new WorkflowsRuntimeKernelHostingFeature().ConfigureServices(services, storage);
             Compiled.RegisterFixtureActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);

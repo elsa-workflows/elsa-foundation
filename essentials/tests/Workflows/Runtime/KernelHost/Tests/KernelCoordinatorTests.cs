@@ -313,11 +313,13 @@ public sealed class KernelCoordinatorTests
 
         /// <summary>Another coordinator over these stores and this host's serving state, as a second shell composes one.</summary>
         public KernelActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
-            KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false) =>
+            KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false,
+            IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
+                TriggerIndexes = triggerIndexes ?? [],
                 ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
                     [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
             };
@@ -871,6 +873,34 @@ public sealed class KernelCoordinatorTests
         Assert.Equal("orders-1", failed.Slot.ActiveActivationId);
         Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
         Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow);
+    }
+
+    [Fact]
+    public async Task The_http_module_rechecks_and_projects_a_route_when_activation_reverts()
+    {
+        using var services = KernelHttpServedRequestTests.ModuleServices();
+        var index = services.GetRequiredService<Elsa.Activities.ITriggerIndex>();
+        var serving = new KernelServing(null, null, null, [index]);
+        using var host = new Host();
+        var coordinator = host.NewCoordinator(host.Switch, serving: serving, triggerIndexes: [index]);
+        var old = await host.ActivateAsync(Orders("orders@1"), "orders-1", coordinator: coordinator);
+        Assert.True(old.Succeeded, old.Diagnostic);
+        var original = Assert.Single(KernelActivationCoordinator.DescribeTriggers(serving.Find(old.Slot.SlotId)!.Workflow,
+            index.ActivityTypes, slot: serving.Find(old.Slot.SlotId)));
+        host.Observer.Fail = true;
+
+        var failed = await host.ActivateAsync(Orders("orders@2"), "orders-2", coordinator: coordinator);
+
+        Assert.Equal(WorkflowActivationStep.TriggerObserverNotification, failed.FailedStep);
+        Assert.Equal(old.Slot.ActiveActivationId, failed.Slot.ActiveActivationId);
+        Assert.True(failed.Slot.Revision > old.Slot.Revision);
+        var restored = serving.Find(old.Slot.SlotId)!;
+        Assert.Equal("orders@1", restored.Workflow.Id);
+        var trigger = Assert.Single(KernelActivationCoordinator.DescribeTriggers(restored.Workflow, index.ActivityTypes, slot: restored));
+        Assert.Equal(original.Start!.Key, trigger.Start!.Key);
+        Assert.NotEqual(original.ServedStart, trigger.ServedStart);
+        Assert.Null(serving.ResolveRequestStart(original.ServedStart!, original.Start.Key));
+        Assert.Equal(restored, serving.ResolveRequestStart(trigger.ServedStart!, trigger.Start.Key)?.Slot);
     }
 
     [Fact]

@@ -30,7 +30,6 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
         ArgumentNullException.ThrowIfNull(options);
         if (options.AllowMultipleWaiters && (options.ServedStart is not null || options.StartWithoutReply))
             return new(EventReplyStatus.Refused);
-        var ingress = await runtime.IngressAsync(cancellationToken);
         var target = (Contract.Target)new Contract.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters, WaitsOnly = true };
         var kind = Contract.Kinds.Event;
         var input = payload?.GetRawText();
@@ -53,6 +52,9 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
         else if (options.StartWithoutReply)
             return new(EventReplyStatus.Refused);
 
+        var ingress = await runtime.IngressAsync(cancellationToken);
+        if (options.ServedStart is { } selected && serving.ResolveRequestStart(selected, key) is null)
+            return new(EventReplyStatus.NoReceiver);
         if (options.StartWithoutReply)
         {
             var admission = await ingress.SendAsync(tenant, target, options.EventId, kind, input, null, cancellationToken);

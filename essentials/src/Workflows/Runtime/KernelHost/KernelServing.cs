@@ -127,7 +127,9 @@ public sealed class KernelServing
         var slotId = "host:" + workflow.Id;
         await RunAsync(async () =>
         {
-            Apply(Plan(slotId, new KernelServedSlot(slotId, workflow.Definition, "host", slotId, workflow, 0)));
+            // Revision zero identifies host ownership, not a particular installation of the workflow.
+            var activation = Guid.NewGuid().ToString("N");
+            Apply(Plan(slotId, new KernelServedSlot(slotId, workflow.Definition, "host", activation, workflow, 0)));
             foreach (var index in _triggerIndexes)
                 await index.ApplyAsync(Slots.SelectMany(slot => KernelActivationCoordinator.DescribeTriggers(
                     slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray(), Generation, cancellationToken);
