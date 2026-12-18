@@ -30,11 +30,10 @@ contract as other registered waiting activities. Use the same module configurati
 owner of a task-bearing store. Read-only task archives and reusable forms can be served without
 enabling task execution.
 
-Before the one-time move from kernel-owned tasks, finish active task workflows on the earlier host.
-Previously completed tasks stay in the archive. Any old task still open after the cutover remains
-readable there, with task actions disabled. The new `Elsa.CreateUserTask` activity is version
-`2.0.0`. Use that version and republish workflows that still reference the earlier activity before
-starting new runs. The task and form journal stays on the existing store format.
+Before moving from kernel-owned tasks, finish active task workflows on the earlier host.
+Keep the Runtime task and form journal to retain completed tasks and reusable forms. The archive
+can also display earlier tasks that are still open, with task actions disabled. Update existing
+workflows to `Elsa.CreateUserTask` version `2.0.0` and republish them before starting new runs.
 
 When upgrading an existing catalog on a custom shell, keep its configured CLR reconciliation
 source identity. In `ClrActivityReconciliation.Options.RegisteredClrVersions`, set
@@ -46,21 +45,16 @@ accepted while the workflow is opening the task or is parked stays in the journa
 workflow can resume. The workflow run stays protected from deletion until the journal records
 completion and the module acknowledges the matching wait receipt.
 
-To keep workflows in an existing Actor store, stop its owners and let their leases expire.
-For the next startup, set
-`CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__UpgradeActorStoreFormat=true`.
-Use the selected kernel hosting feature name for that shell. Remove the setting once the host
-is ready. The upgrade checks the installed roles, publisher scope and store definitions before
-advancing the storage protocol. Reusable forms are retained.
+Provision a separate, empty Actor store for the current host. Its default composition uses Actor
+protocol 41. Keep the stopped earlier store, including any SQLite companion files, for use by a
+matching earlier owner. The historical `UpgradeActorStoreFormat` setting targets protocol 40.
+An Actor store opened with that setting still needs a protocol-40 owner when it reopens.
+See the [pre-GA store recreation policy](program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed).
 
-For the SQLite store shipped in Essentials `4.0.0-preview.3078`, the upgrade also rebuilds four
-Actor tables in a single transaction and retains their referenced rows. Keep a complete stopped
-copy of the original store, including any SQLite companion files, before upgrading. To roll
-back, stop the upgraded owner and restore the stopped copy before starting the previous image.
-
-The Actor profile accepts up to 64 outstanding tasks per workflow run. Each task's prefill
-and response data can use up to 64 KiB of JSON. Test Run remains available for workflows
-that do not open user tasks.
+A workflow run can hold up to 64 live tracked waits and unacknowledged responses combined.
+A response keeps its slot until the module acknowledges the matching wait receipt.
+Each task's prefill and response data can use up to 64 KiB of JSON. Test Run remains available
+for workflows that do not open user tasks.
 
 ### Participant API
 
