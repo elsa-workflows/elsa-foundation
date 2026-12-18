@@ -217,7 +217,8 @@ public static partial class NativeExecutableMapper
         var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
         outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(node.Structure));
         if (descriptor.ValueOutcomes is { } values)
-            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome ?? "Unmatched");
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome ?? "Unmatched",
+                values.SelectsOnEveryCompletion ? true : null);
         if (outcomes.Count == 0)
             outcomes.Add("Done");
         return outcomes;
@@ -532,7 +533,6 @@ public static partial class NativeExecutableMapper
             var type = _types[id];
             var decision = source.ActivityType == DecisionActivity;
             if (decision) RequireDecisionBindings(source, scope);
-            if (type == typeof(Native.CreateUserTask)) RequireUserTaskBindings(source);
             var usesPrototypeChild = PrototypeShape(type, id)?.UsesPrototypeTestChild == true;
             var child = usesPrototypeChild ? ReadTestRunChild(source) : null;
             if (usesPrototypeChild && requireTestRunChildren &&
@@ -542,6 +542,7 @@ public static partial class NativeExecutableMapper
                     "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
+            if (registration is not null) kernelRegistry?.ValidateInputs(source);
             if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
@@ -846,25 +847,6 @@ public static partial class NativeExecutableMapper
                 ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
             return source.InputBindings.Where(pair =>
                 !RequiresProtectedValue(pair.Value) && (verified || !IsWorkflowRequest(pair.Value)));
-        }
-
-        private static void RequireUserTaskBindings(ExecutableNode source)
-        {
-            var id = source.ExecutableNodeId;
-            const string actions = nameof(Native.CreateUserTask.Actions);
-            if (source.InputBindings.GetValueOrDefault(actions) is not
-                { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.Array } values } ||
-                values.GetArrayLength() == 0 || values.EnumerateArray().Any(value =>
-                    value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString())))
-                throw NativeMappingRefusedException.Binding(id, actions, "Set the user task actions to a fixed list of action names.");
-
-            foreach (var binding in source.InputBindings.Values)
-            {
-                if (binding.Source != RuntimeInputBindingSource.Literal || UnsupportedOutputPolicy(binding.EffectivePolicy) ||
-                    binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy))
-                    throw NativeMappingRefusedException.Binding(id, binding.InputKey,
-                        "Use a plain literal for a user task field.");
-            }
         }
 
         private Native.TestRunChildSelection? ReadTestRunChild(ExecutableNode source)

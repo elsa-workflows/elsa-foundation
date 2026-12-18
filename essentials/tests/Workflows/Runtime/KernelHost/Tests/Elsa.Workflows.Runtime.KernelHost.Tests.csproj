@@ -46,6 +46,7 @@
     <ProjectReference Include="../../../../../src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj" />
     <ProjectReference Include="../../../../../src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj" />
     <ProjectReference Include="../../../../../src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="../../../../../../extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
     <ProjectReference Include="../../../../../../extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
     <ProjectReference Include="../../../../../src/Workflows/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="../../../../../../extensions/Http/src/Elsa.Http/Elsa.Http.csproj" />

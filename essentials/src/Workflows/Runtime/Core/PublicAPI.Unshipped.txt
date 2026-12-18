@@ -14138,3 +14138,10 @@ const Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.MetadataPrefix = "
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.RuntimeTriggerCapabilities(bool storedPublishStarts) -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.StoredPublishStarts.get -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IRegisteredActivityInputValidator
+Elsa.Workflows.Runtime.Core.Contracts.IRegisteredActivityInputValidator.Validate(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> (string! Input, string! Reason)?
+Elsa.Workflows.Runtime.Core.UserTasks.UserTaskJournalProtocol
+static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskJournalProtocol.IsTemporarilyUnavailable(System.Exception! exception, System.Threading.CancellationToken cancellationToken) -> bool
+static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskJournalProtocol.ValidateData(System.Text.Json.JsonElement value) -> void
+Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord.ActorAcknowledged.get -> bool
+Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord.Acknowledge(string! completionId) -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord?

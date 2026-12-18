@@ -2359,6 +2359,15 @@
           "Elsa.Tasks.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.usertasks": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.31, )",
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.weaver": {
         "type": "Project",
         "dependencies": {
@@ -2568,6 +2577,7 @@
           "Elsa.Tasks": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Schedules": "[4.0.0-dev, )",
+          "Elsa.UserTasks": "[4.0.0-dev, )",
           "Elsa.Weaver": "[4.0.0-dev, )",
           "Elsa.Weaver.Api": "[4.0.0-dev, )",
           "Elsa.Weaver.Core": "[4.0.0-dev, )",
@@ -2887,6 +2897,8 @@
       "elsa.workflows.runtime.api.http": {
         "type": "Project",
         "dependencies": {
+          "CShells.Abstractions": "[0.0.31, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.31, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",

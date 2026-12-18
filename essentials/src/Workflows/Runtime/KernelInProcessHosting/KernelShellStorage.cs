@@ -66,7 +66,6 @@ internal abstract class KernelShellStorage
     internal abstract bool TakesHeldEphemeralHttp { get; }
     internal abstract bool TakesRetainedHttpResponse { get; }
     internal abstract bool TakesAuthoredStandaloneEvents { get; }
-    internal virtual bool TakesUserTaskWaits => false;
     internal virtual bool TakesAssignmentCapture => false;
     internal abstract IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope);
     internal abstract bool TakesPreparedHttpWaits { get; }
@@ -153,8 +152,8 @@ internal abstract class KernelShellStorage
         "Atomic admission requires the Runtime store and the Actor Foundation to use the same database and connection string.";
 
     public static KernelShellStorage CreateBuiltIn(string provider, string? sqlitePath, string? postgresConnectionString,
-        BoundScope? publisherScope = null, bool actorUserTaskWaits = false, bool upgradeActorStoreFormat = false) =>
-        Create(provider, sqlitePath, postgresConnectionString, Profile.Shipped, publisherScope, actorUserTaskWaits, upgradeActorStoreFormat);
+        BoundScope? publisherScope = null, bool upgradeActorStoreFormat = false) =>
+        Create(provider, sqlitePath, postgresConnectionString, Profile.Shipped, publisherScope, upgradeActorStoreFormat);
 
     internal static KernelShellStorage CreateManagedSchedulesQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
         Create(provider, sqlitePath, postgresConnectionString, Profile.ManagedSchedules);
@@ -199,20 +198,17 @@ internal abstract class KernelShellStorage
         Create(provider, sqlitePath, postgresConnectionString, Profile.PreparedHttpWaits);
 
     private static KernelShellStorage Create(string provider, string? sqlitePath, string? postgresConnectionString, Profile profile,
-        BoundScope? publisherScope = null, bool actorUserTaskWaits = false, bool upgradeActorStoreFormat = false)
+        BoundScope? publisherScope = null, bool upgradeActorStoreFormat = false)
     {
-        // Actor user task waits read the committed checkpoint of an ordinary root, which only the shipped format holds.
-        if (actorUserTaskWaits && profile != Profile.Shipped)
-            throw new InvalidOperationException("This store does not support Actor user task waits.");
         var node = $"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}";
         return provider?.Trim().ToLowerInvariant() switch
         {
             "sqlite" when !string.IsNullOrWhiteSpace(sqlitePath) && string.IsNullOrWhiteSpace(postgresConnectionString) =>
-                new Sqlite(node, Path.GetFullPath(sqlitePath), profile, publisherScope, actorUserTaskWaits, upgradeActorStoreFormat),
+                new Sqlite(node, Path.GetFullPath(sqlitePath), profile, publisherScope, upgradeActorStoreFormat),
             // Without a connection string of its own, the PostgreSQL kernel shares the Runtime store's (bound at start).
             "postgresql" when string.IsNullOrWhiteSpace(sqlitePath) =>
                 new Postgres(node, string.IsNullOrWhiteSpace(postgresConnectionString) ? null : postgresConnectionString, profile,
-                    publisherScope, actorUserTaskWaits, upgradeActorStoreFormat),
+                    publisherScope, upgradeActorStoreFormat),
             "sqlite" => throw new InvalidOperationException("Set SqlitePath to a dedicated local database file and leave PostgresConnectionString empty."),
             "postgresql" => throw new InvalidOperationException("Leave SqlitePath empty for the PostgreSQL kernel."),
             _ => throw new InvalidOperationException("Use SQLite or PostgreSQL for WorkflowsRuntimeKernelHosting's Provider.")
@@ -250,7 +246,7 @@ internal abstract class KernelShellStorage
         new(occurrence.Executable.DefinitionId, occurrence.ScheduleKey, new(occurrence.ScheduleReference),
             occurrence.ArmGeneration, occurrence.TimerDeliveryId, occurrence.Due.ToUnixTimeMilliseconds());
 
-    private sealed class Sqlite(string node, string path, Profile profile, BoundScope? publisherScope, bool actorUserTaskWaits, bool upgradeActorStoreFormat) : KernelShellStorage
+    private sealed class Sqlite(string node, string path, Profile profile, BoundScope? publisherScope, bool upgradeActorStoreFormat) : KernelShellStorage
     {
         private SqliteEmbeddedFoundation? _foundation = profile switch
         {
@@ -281,7 +277,6 @@ internal abstract class KernelShellStorage
         internal override bool TakesPreparedHttpWaits => UsesShippedStandaloneSources ||
             profile == Profile.PreparedHttpWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
-        internal override bool TakesUserTaskWaits => actorUserTaskWaits;
         internal override bool TakesAssignmentCapture => profile == Profile.Shipped;
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
@@ -386,15 +381,15 @@ internal abstract class KernelShellStorage
         private readonly string _node;
         private readonly Profile _profile;
         private readonly BoundScope? _publisherScope;
-        private readonly bool _actorUserTaskWaits, _upgradeActorStoreFormat;
+        private readonly bool _upgradeActorStoreFormat;
+        private readonly bool __upgradeActorStoreFormat;
         private string? _connectionString;
 
-        public Postgres(string node, string? connectionString, Profile profile, BoundScope? publisherScope, bool actorUserTaskWaits, bool upgradeActorStoreFormat)
+        public Postgres(string node, string? connectionString, Profile profile, BoundScope? publisherScope, bool upgradeActorStoreFormat)
         {
             _node = node;
             _profile = profile;
             _publisherScope = publisherScope;
-            _actorUserTaskWaits = actorUserTaskWaits;
             _upgradeActorStoreFormat = upgradeActorStoreFormat;
             // The same defaults every Elsa EF module applies, so a string shared with the Runtime store stays one string.
             _connectionString = connectionString is null ? null : EfPostgresConnectionDefaults.Apply(connectionString);
@@ -418,7 +413,6 @@ internal abstract class KernelShellStorage
         internal override bool TakesPreparedHttpWaits => UsesShippedStandaloneSources ||
             _profile == Profile.PreparedHttpWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
-        internal override bool TakesUserTaskWaits => _actorUserTaskWaits;
         internal override bool TakesAssignmentCapture => _profile == Profile.Shipped;
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>

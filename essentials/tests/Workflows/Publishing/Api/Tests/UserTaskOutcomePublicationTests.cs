@@ -1,11 +1,20 @@
 using System.Text.Json;
-using System.Reflection;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Primitives.Activities;
+using Elsa.Activities.Design.Core.Reconciliation;
+using Elsa.Activities.Design.Persistence.Core.Entities;
+using Elsa.Activities.Design.Reconciliation.Clr.Options;
+using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Http.Activities;
 using Elsa.Activities.Scripting.Activities;
+using Elsa.Events;
 using Elsa.Expressions.Core.Models;
+using Elsa.Serialization.Core;
+using Elsa.Serialization.Testing;
+using Elsa.Tasks.Core;
+using Elsa.UserTasks;
 using Elsa.Workflows.Design.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 using static Elsa.Workflows.Publishing.Api.Tests.SecretBindingCompilerFixture;
 namespace Elsa.Workflows.Publishing.Api.Tests;
@@ -30,13 +39,14 @@ public sealed class UserTaskOutcomePublicationTests
     [Fact]
     public async Task Unedited_catalog_defaults_pin_arrays_and_an_object_instead_of_JSON_text()
     {
-        // These are the raw string defaults advertised by CLR reconciliation and saved by the real property panel.
+        var version = await RegisteredUserTaskVersion();
         var authoredDefaults = new[] { nameof(CreateUserTask.Actions), nameof(CreateUserTask.OptionalFormActions), nameof(CreateUserTask.Prefill) }
-            .Select(key => {
-                var declaration = typeof(CreateUserTask).GetProperty(key)!.GetCustomAttribute<ActivityInputAttribute>()!;
-                return new ArgumentState(key, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(declaration.DefaultValue), declaration.DefaultSyntax!), null, null, null, null);
+            .Select(key =>
+            {
+                var declaration = version.Inputs.Single(input => input.ReferenceKey == key);
+                return new ArgumentState(key, ArgumentValue.FromClr(declaration.DefaultValue!.Value, declaration.DefaultSyntax!), null, null, null, null);
             }).ToArray();
-        var executable = await CompileAsync(Node(typeof(CreateUserTask), authoredDefaults), [typeof(CreateUserTask)], includeDeclaredInputDefaults: true);
+        var executable = await CompileAsync(new ActivityNode(NodeId, version.Id, authoredDefaults, []), [], otherVersions: [version]);
         var bindings = executable.RootActivity.InputBindings;
         Assert.Equal(JsonValueKind.Array, bindings[nameof(CreateUserTask.Actions)].LiteralValue!.Value.ValueKind);
         Assert.Equal(2, bindings[nameof(CreateUserTask.Actions)].LiteralValue!.Value.GetArrayLength());
@@ -47,16 +57,64 @@ public sealed class UserTaskOutcomePublicationTests
     [Fact]
     public async Task Dynamic_action_names_are_refused_before_a_task_can_open()
     {
-        var node = Node(typeof(CreateUserTask), new ArgumentState(nameof(CreateUserTask.Actions), ArgumentValue.FromClr(JsonSerializer.SerializeToElement("[\"Approve\"]"), "JavaScript"), null, null, null, null));
-        var failure = await Assert.ThrowsAnyAsync<ArgumentException>(() => CompileAsync(node, [typeof(CreateUserTask)]));
+        var version = await RegisteredUserTaskVersion();
+        var actions = new ArgumentState(nameof(CreateUserTask.Actions),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement("[\"Approve\"]"), "JavaScript"), null, null, null, null);
+        var node = new ActivityNode(NodeId, version.Id, [actions], []);
+        var failure = await Assert.ThrowsAnyAsync<ArgumentException>(() => CompileAsync(node, [], otherVersions: [version]));
         Assert.Contains("authored literal", failure.Message);
     }
     [Fact]
     public async Task Literal_action_names_are_pinned_to_the_executable_contract()
     {
-        var node = Node(typeof(CreateUserTask), new ArgumentState(nameof(CreateUserTask.Actions), ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new[] { "Approve", "Request More Info" }), "Literal"), null, null, null, null));
-        var executable = await CompileAsync(node, [typeof(CreateUserTask)]);
+        var version = await RegisteredUserTaskVersion();
+        var actions = new ArgumentState(nameof(CreateUserTask.Actions),
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new[] { "Approve", "Request More Info" }), "Literal"), null, null, null, null);
+        var node = new ActivityNode(NodeId, version.Id, [actions], []);
+        var executable = await CompileAsync(node, [], otherVersions: [version]);
         Assert.Contains("Approve", executable.RootActivity.ActivityContract!.Outcomes);
         Assert.Contains("Request More Info", executable.RootActivity.ActivityContract!.Outcomes);
+        Assert.DoesNotContain("Done", executable.RootActivity.ActivityContract!.Outcomes);
+    }
+
+    private static async Task<ActivityDefinitionVersion> RegisteredUserTaskVersion()
+    {
+        var services = SerializationServices.Compose();
+        new EventsFeature().ConfigureServices(services);
+        new UserTasksRuntimeFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        foreach (var task in scope.ServiceProvider.GetServices<IStartupTask>())
+            await task.ExecuteAsync(CancellationToken.None);
+
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var options = Options.Create(new ClrReconciliationOptions
+        {
+            RegisteredClrVersions = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [CreateUserTask.ActivityType] = "2.0.0"
+            }
+        });
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var source = new ClrActivityReconciliationSource(scanner, options, activityRegistry: registry);
+        var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == CreateUserTask.ActivityType);
+        Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ProviderKey);
+        Assert.Equal("elsa.activity-registry", entry.ConsumerKey);
+
+        var definitionId = ActivityCatalogStableIds.DefinitionId(entry.ActivityTypeKey)!;
+        return new ActivityDefinitionVersion(entry.Version, definitionId, executionType: entry.ExecutionType)
+        {
+            Id = ActivityCatalogStableIds.VersionId(entry.ActivityTypeKey, entry.Version)!,
+            Definition = new ActivityDefinition { Id = definitionId, ActivityTypeKey = entry.ActivityTypeKey, Category = entry.Category },
+            ProviderKey = entry.ProviderKey,
+            ProviderSchemaVersion = entry.ProviderSchemaVersion,
+            ConsumerKey = entry.ConsumerKey,
+            ConsumerSchemaVersion = entry.ConsumerSchemaVersion,
+            DescriptorPayload = scope.ServiceProvider.GetRequiredService<IPayloadSerializer>().SerializeToElement(entry.Descriptor),
+            Inputs = entry.Inputs,
+            Outputs = entry.Outputs,
+            DesignFacets = entry.DesignFacets
+        };
     }
 }

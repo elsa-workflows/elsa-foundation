@@ -59,8 +59,6 @@ internal interface INativeTurn
     void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout);
     void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout) =>
         throw new NotSupportedException("The turn does not carry registered activity work.");
-    void StartUserTaskJob(string key, object arguments, TimeSpan timeout) =>
-        throw new NotSupportedException("The turn does not carry Actor user task jobs.");
     void CancelJob(string key);
     void Subscribe(string key, string wait);
     void Unsubscribe(string key, string wait);

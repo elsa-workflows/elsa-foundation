@@ -5,18 +5,15 @@ using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
-using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.UserTasks;
-using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
-using Elsa.Workflows.Runtime.UserTasks;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using MinimalEndpoints;
 
-namespace Elsa.Workflows.Runtime.KernelApi;
+namespace Elsa.Workflows.Runtime.Api;
 
 /// <summary>Serves the retained task journal and reusable task forms on a kernel shell.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
@@ -26,25 +23,13 @@ namespace Elsa.Workflows.Runtime.KernelApi;
     name: "WorkflowsRuntimeKernelUserTasksApi",
     DisplayName = "Workflows Runtime User Tasks and Forms API",
     Description = "Views the task inbox, edits reusable task forms, and serves actions on actor-owned tasks when task execution is selected.",
-    DependsOn = new object[] { WorkflowsRuntimeKernelRetainedApiFeature.FeatureName, "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore" })]
-public sealed class WorkflowsRuntimeKernelUserTasksApiFeature : IWebShellFeature, IPostConfigureShellServices
+    DependsOn = new object[] { "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore" })]
+public sealed class WorkflowsRuntimeUserTasksApiFeature : IWebShellFeature, IPostConfigureShellServices
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddOptions<UserTaskOptions>();
-        services.TryAddSingleton<UserTaskCursorCodec>();
         services.TryAddScoped<IUserTaskAccess, TaskRequestAccess>();
         services.TryAddScoped<UserTaskPeople>();
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IUserTaskFormProvider, BasicUserTaskForms>());
-        services.AddScoped<IUserTaskOperations>(provider => new UserTaskOperations(
-            provider.GetRequiredService<IUserTaskStore>(),
-            provider.GetRequiredService<IUserTaskAccess>(),
-            provider.GetServices<IUserTaskFormProvider>(),
-            provider.GetRequiredService<TimeProvider>(),
-            null,
-            provider.GetRequiredService<UserTaskCursorCodec>(),
-            provider.GetRequiredService<IPersistenceAccessContextAccessor>(),
-            actorRuntime: provider.GetService<IActorUserTaskRuntime>()));
         services.AddPermissionContributor<UserTaskArchivePermissions>();
     }
 

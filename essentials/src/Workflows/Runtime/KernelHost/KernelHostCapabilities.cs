@@ -32,7 +32,6 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     public bool Decisions { get; init; }
 
     /// <summary>Whether this shell serves durable Actor user task waits and responses.</summary>
-    public bool UserTaskWaits { get; init; }
 
     /// <summary>
     /// The installed .NET activities this shell runs, which refuse one it does not; null where mapping only reconstructs a

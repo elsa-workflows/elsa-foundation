@@ -22,5 +22,4 @@ public interface IRuntimeActivityCapabilities
     bool Children { get; }
     bool HttpEndpoints { get; }
     bool Decisions { get; }
-    bool UserTaskWaits { get; }
 }

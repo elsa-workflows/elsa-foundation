@@ -93,7 +93,7 @@ internal sealed class UserTaskOperations(IUserTaskStore store, IUserTaskAccess a
             throw Failure("forbidden", "Claim the task or ask its assignee to complete it.");
         if (!task.Actions.Contains(request.Action, StringComparer.Ordinal)) throw Failure("validation", "Choose one of this task's actions.");
         if (request.Data.ValueKind != JsonValueKind.Object) throw Failure("validation", "The response must be an object.");
-        if (actorRuntime?.Owns(task) == true) UserTaskRules.ValidateActorData(request.Data);
+        if (actorRuntime?.Owns(task) == true) UserTaskJournalProtocol.ValidateData(request.Data);
         if (task.Form is { } form)
         {
             var errors = await Provider(form.Provider).ValidateResponseAsync(form, task.Prefill, request.Data,
@@ -277,7 +277,7 @@ internal sealed class UserTaskOperations(IUserTaskStore store, IUserTaskAccess a
             else await actorRuntime!.ReconcileAsync(task, ct);
         }
         catch (Exception exception) when (task.Status == UserTaskStatus.CompletionPending &&
-            !ct.IsCancellationRequested && (UserTaskAvailability.IsUnavailable(exception, ct) ||
+            !ct.IsCancellationRequested && (UserTaskJournalProtocol.IsTemporarilyUnavailable(exception, ct) ||
                 exception is Elsa.Workflows.Runtime.Core.Exceptions.RuntimeSchedulerWorkUnavailableException))
         {
             // Acceptance already owns durable delivery responsibility. Re-read and reauthorize its receipt below.

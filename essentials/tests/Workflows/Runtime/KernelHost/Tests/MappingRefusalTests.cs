@@ -148,42 +148,14 @@ public sealed class MappingRefusalTests
     public void A_secret_read_is_refused() => AssertBinding(Refused(Reading(Secret("text", "api-key"))), "reader", "text");
 
     [Fact]
-    public void A_user_task_requires_the_hosts_task_wait_capability()
+    public void An_uninstalled_user_task_cannot_fall_back_to_a_native_wait()
     {
-        var task = Executable(Node("review", Kernel.Native.CreateUserTask.ActivityType,
+        var task = Executable(Node("review", "Elsa.CreateUserTask",
             [Literal("Actions", new[] { "Approve", "Reject" }), Literal("Title", "Review purchase")]));
         var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(task, KernelHostCapabilities.All,
             definition: null, activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All)));
         AssertActivity(refused, "review");
-        Assert.Contains("Actor User Tasks", refused.Message, StringComparison.Ordinal);
-
-        var supported = KernelHostCapabilities.All with { UserTaskWaits = true };
-        Assert.Equal(typeof(Kernel.Native.CreateUserTask), NativeExecutableMapper.Map(task, supported,
-            definition: null, activityRegistry: FixtureActivityRegistry(supported)).Nodes["review"].Type);
-    }
-
-    [Fact]
-    public void A_user_task_refuses_dynamic_and_protected_task_values()
-    {
-        var supported = KernelHostCapabilities.All with { UserTaskWaits = true };
-        var actions = Literal("Actions", new[] { "Approve" });
-        var title = Literal("Title", "Review purchase");
-        var protectedTitle = new RuntimeInputBinding(title.InputKey, title.TargetType,
-            new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true), title.Source,
-            literal: title.Literal);
-
-        AssertExactRefusal("Actions", Request("Actions", "Actions"));
-        AssertExactRefusal("Title", actions, Secret("Title", "task-title"));
-        AssertExactRefusal("Title", actions, protectedTitle);
-        AssertExactRefusal("Title", actions, Request("Title", "Title"));
-        AssertExactRefusal("Prefill", actions, RequestMember("Prefill", "Order", "Details"));
-
-        void AssertExactRefusal(string input, params RuntimeInputBinding[] bindings)
-        {
-            var workflow = Executable(Node("review", Kernel.Native.CreateUserTask.ActivityType, bindings));
-            var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(workflow, supported));
-            AssertBinding(refused, "review", input);
-        }
+        Assert.Contains("Elsa.CreateUserTask", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -242,8 +242,8 @@
     {
       "alias": "Elsa.CreateUserTask",
       "activityTypeKey": "Elsa.CreateUserTask",
-      "version": "1.0.0",
-      "category": "Primitives",
+      "version": "2.0.0",
+      "category": null,
       "executionType": "Action",
       "inputs": [
         {
@@ -254,7 +254,10 @@
           "isRequired": false,
           "isNullable": false,
           "uiHint": "user-task-actions",
-          "defaultValue": "[\"Approve\",\"Reject\"]",
+          "defaultValue": [
+            "Approve",
+            "Reject"
+          ],
           "defaultSyntax": "Object",
           "uiSpecifications": null
         },
@@ -326,7 +329,7 @@
           "isRequired": false,
           "isNullable": false,
           "uiHint": null,
-          "defaultValue": "[]",
+          "defaultValue": [],
           "defaultSyntax": "Object",
           "uiSpecifications": null
         },

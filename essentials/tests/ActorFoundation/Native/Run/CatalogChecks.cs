@@ -12,17 +12,16 @@ internal static class CatalogChecks
             $"the {BridgedKeys.Length} bridged activities map to their native implementations ({Keys(supported)})");
         check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
             "each native bridge uses the activity's declared key");
-        check(NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) &&
-              NativeActivityCatalog.Resolve(CreateUserTask.ActivityType, "task") == typeof(CreateUserTask),
+        check(NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) ,
             "declared keys resolve to their native implementations");
         check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(ModuleKeys.Order(StringComparer.Ordinal)) &&
               PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
             $"the shipped bridge refuses all {ModuleKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
         check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
             "the shipped bridge refuses Flowchart and Complete");
-        check(new[] { "Event", "PublishEvent", "Delay", "DispatchWorkflow" }
+        check(new[] { "Event", "PublishEvent", "Delay", "DispatchWorkflow", "CreateUserTask" }
                 .All(name => Refusal($"Elsa.{name}", "waiting-activity") is { Node: "waiting-activity" }),
-            "the four waiting activity keys require their installed module registrations");
+            "the ported activity keys require their installed module registrations");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
               Refusal("Elsa.CompensationScope", "scope") is { Node: "scope" } &&
               Refusal("Elsa.EvaluateDecision", "decision") is { Node: "decision" } &&
@@ -35,7 +34,6 @@ internal static class CatalogChecks
     // The bridge still runs these through native implementations; each port to a registered module moves its key below.
     private static readonly string[] BridgedKeys =
     [
-        "Elsa.CreateUserTask",
         "Elsa.HttpEndpoint", "Elsa.WriteHttpResponse", "Elsa.Timer", "Elsa.Cron",
     ];
 

@@ -14,7 +14,6 @@ using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Core.UserTasks;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.Durable;
@@ -100,10 +99,6 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         Category = "Runtime")]
     public bool PreparedStandaloneStarts { get; set; }
 
-    /// <summary>Enables ordinary Actor user tasks for a shell with the durable task journal and authorized inbox.</summary>
-    [ManifestSetting(DisplayName = "Actor user tasks", Description = "Enable Actor user tasks with a durable task journal.", Category = "Runtime")]
-    public bool ActorUserTaskWaits { get; set; }
-
     /// <summary>Explicitly advances an existing, stopped Actor store to the current shipped format.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool UpgradeActorStoreFormat { get; set; }
@@ -148,7 +143,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
 
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
         var storage = KernelShellStorage.CreateBuiltIn(Provider, SqlitePath, PostgresConnectionString, publisherScope,
-            ActorUserTaskWaits, UpgradeActorStoreFormat);
+            UpgradeActorStoreFormat);
         // The settings that contradict each other or the store are refused here; the rest is decided at start, once the kernel
         // knows whether it shares the Runtime store's connection (KernelShellStorage.ResolveAtomicModeAsync).
         if (AtomicAdmission == true && (!storage.SupportsAtomicAdmission || !storage.TakesPreparedStarts))
@@ -209,13 +204,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         var retention = new KernelRetentionActivation(tenant, proposedRetention, RetentionConfirmation);
         var assignmentCapture = GetAssignmentCapturePolicy(storage);
         services.AddSingleton(storage);
-        if (storage.TakesUserTaskWaits)
-        {
-            services.AddSingleton(sp => new KernelUserTaskRuntime(sp.GetRequiredService<IServiceScopeFactory>(),
-                persistenceScope, tenant, sp.GetService<TimeProvider>() ?? TimeProvider.System,
-                sp.GetRequiredService<ILogger<KernelUserTaskRuntime>>()));
-            services.AddSingleton<IActorUserTaskRuntime>(sp => sp.GetRequiredService<KernelUserTaskRuntime>());
-        }
+        services.AddSingleton(persistenceScope);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
         services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync, storage.CanRetryDeliveryAsync));
         services.TryAddSingleton<Elsa.Activities.ActivityKeyRegistry>();
@@ -246,7 +235,6 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     Children: storage.TakesChildren, SelfSends: storage.TakesSelfSends, HttpWaits: storage.TakesHttpWaits)
                 {
                     HttpEndpoints = httpSelection.IsSelected(sp),
-                    UserTaskWaits = storage.TakesUserTaskWaits,
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
                 },
                 publicationScope: persistenceScope)
@@ -272,7 +260,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(sp => new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, protectChildExecutables, testTenant,
-            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, sp.GetService<KernelUserTaskRuntime>(), assignmentCapture,
+            sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture,
             sp.GetService<Elsa.Activities.ActivityKeyRegistry>()));
         if (storage.TakesAuthoredStandaloneEvents)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();
