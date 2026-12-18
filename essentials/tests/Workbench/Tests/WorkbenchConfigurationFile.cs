@@ -42,6 +42,11 @@ internal static class WorkbenchConfigurationFile
         }
 
         update(current, segments[^1]);
+        WriteAtomically(path, root);
+    }
+
+    public static void WriteAtomically(string path, JsonObject root)
+    {
         var temporary = path + ".candidate";
         File.WriteAllText(temporary, root.ToJsonString());
         File.Move(temporary, path, overwrite: true);

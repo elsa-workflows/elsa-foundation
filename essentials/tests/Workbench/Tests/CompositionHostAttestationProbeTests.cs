@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -192,23 +193,39 @@ public sealed class CompositionHostAttestationProbeTests
     {
         const string oldOrigin = "https://old-studio.example.invalid";
         const string newOrigin = "https://new-studio.example.invalid";
-        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Reloadable, directory =>
-        {
-            WorkbenchConfigurationFile.WriteValue(
-                Path.Join(directory, "appsettings.Development.json"),
-                ["Cors", "AllowedOrigins", "0"], oldOrigin);
-            WriteSetting(Path.Join(directory, "shells.Development.json"), 401);
-        });
+        const string probeHost = "reload-observed.example.invalid";
+        const string blueprintPath = "/_admin/shells/default/blueprint";
+        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Reloadable,
+            directory => WriteReloadOverlay(directory, oldOrigin, "127.0.0.1", 401));
 
+        async Task<HttpStatusCode> ProbeHostAsync(CancellationToken cancellationToken = default)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+            request.Headers.Host = probeHost;
+            using var result = await host.Client.SendAsync(request, cancellationToken);
+            return result.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, await ProbeHostAsync());
         Assert.True(await CorsAllowsAsync(host, oldOrigin));
         Assert.False(await CorsAllowsAsync(host, newOrigin));
         var before = await ReadinessAsync(host);
 
-        WorkbenchConfigurationFile.WriteValue(
-            Path.Join(host.ContentRoot, "appsettings.Development.json"),
-            ["Cors", "AllowedOrigins", "0"], newOrigin);
-        WriteSetting(Path.Join(host.ContentRoot, "shells.Development.json"), 402);
-        await WorkbenchConfigurationFile.WaitForBlueprintValueAsync(host, $"{ArtifactFeature}:{CacheCapacitySetting}", "402");
+        // Publish the root and shell settings together. Host filtering observes the live configuration without
+        // composing a shell against an in-flight configuration generation.
+        WriteReloadOverlay(host.ContentRoot, newOrigin, $"127.0.0.1;{probeHost}", 402);
+        using var publicationDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            var status = await ProbeHostAsync(publicationDeadline.Token);
+            if (status == HttpStatusCode.OK)
+                break;
+            Assert.Equal(HttpStatusCode.BadRequest, status);
+            await Task.Delay(100, publicationDeadline.Token);
+        }
+
+        var candidate = await host.ManagementClient.GetFromJsonAsync<JsonObject>(blueprintPath, publicationDeadline.Token);
+        Assert.Equal("402", candidate?["configurationData"]?[$"{ArtifactFeature}:{CacheCapacitySetting}"]?.ToString());
 
         using var response = await host.ManagementClient.PostAsync("/_admin/shells/reload/default", null);
         response.EnsureSuccessStatusCode();
@@ -218,8 +235,8 @@ public sealed class CompositionHostAttestationProbeTests
         Assert.True((int?)after["generation"] > (int?)before["generation"]);
 
         // CShells reads the changed shell source, while Program.cs's root CORS policy retains its startup value.
-        var blueprint = await host.ManagementClient.GetStringAsync("/_admin/shells/default/blueprint");
-        Assert.Contains("402", blueprint, StringComparison.Ordinal);
+        var blueprint = await host.ManagementClient.GetFromJsonAsync<JsonObject>(blueprintPath);
+        Assert.Equal("402", blueprint?["configurationData"]?[$"{ArtifactFeature}:{CacheCapacitySetting}"]?.ToString());
         Assert.True(await CorsAllowsAsync(host, oldOrigin));
         Assert.False(await CorsAllowsAsync(host, newOrigin));
     }
@@ -343,6 +360,29 @@ public sealed class CompositionHostAttestationProbeTests
         response.EnsureSuccessStatusCode();
         return response.Headers.TryGetValues("Access-Control-Allow-Origin", out var allowed) &&
                allowed.Contains(origin, StringComparer.Ordinal);
+    }
+
+    private static void WriteReloadOverlay(string directory, string origin, string allowedHosts, int capacity)
+    {
+        var overlay = new JsonObject
+        {
+            ["Cors"] = new JsonObject { ["AllowedOrigins"] = new JsonArray(origin) },
+            ["AllowedHosts"] = allowedHosts,
+            ["CShells"] = new JsonObject
+            {
+                ["Shells"] = new JsonObject
+                {
+                    ["default"] = new JsonObject
+                    {
+                        ["Features"] = new JsonObject
+                        {
+                            [ArtifactFeature] = new JsonObject { [CacheCapacitySetting] = capacity }
+                        }
+                    }
+                }
+            }
+        };
+        WorkbenchConfigurationFile.WriteAtomically(Path.Combine(directory, "shells.Development.json"), overlay);
     }
 
     private static void WriteSetting(string path, int value) =>
