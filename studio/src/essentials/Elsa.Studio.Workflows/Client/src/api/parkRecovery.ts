@@ -4,7 +4,7 @@ import { capabilityIds, hasCapabilityLink, resolveCapabilityLink } from "./capab
 const recoveryLink = "workflow-instance-recovery";
 
 export type WorkflowParkRecovery =
-  | { status: "Available"; parkedAt: string; token: string }
+  | { status: "Available"; parkedAt: string; token: string; canRetry?: boolean }
   | { status: "Unavailable"; parkedAt: string }
   | { status: "NotParked" };
 
@@ -23,6 +23,11 @@ export async function readWorkflowParkRecovery(context: StudioEndpointContext, p
   }
 }
 
-export async function requestWorkflowParkRecovery(context: StudioEndpointContext, path: string, token: string, signal: AbortSignal) {
-  await context.http.postJson(path, { token }, { signal });
+export type ParkRecoveryMode = "Retry" | "Resume";
+
+export async function requestWorkflowParkRecovery(context: StudioEndpointContext, path: string, token: string,
+  mode: ParkRecoveryMode, signal: AbortSignal) {
+  // A legacy server must never interpret Retry as its token-only Resume command.
+  const body = mode === "Retry" ? { mode, retryToken: token } : { mode, token };
+  await context.http.postJson(path, body, { signal });
 }

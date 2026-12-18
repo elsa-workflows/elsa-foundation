@@ -15,7 +15,7 @@ internal sealed partial class SqliteRootAdmission
 
     internal async Task<Contract.Admission> OperateAsync(string tenant, Contract.ActorRef reference, string operation, string kind,
         string selection, long? due, TimeSpan? keepFor, CancellationToken token, bool thenDelete = false, bool retentionDelete = false,
-        HeldRootRequest? reply = null, RootAdmissionPressure.Attempt? reserved = null)
+        HeldRootRequest? reply = null, RootAdmissionPressure.Attempt? reserved = null, bool retryFailedDelivery = false)
     {
         if (!FoundationRootCreator.IsGeneratedReference(reference.Id) || !retentionDelete && !FoundationMetadataLimits.IsOutsideMessageId(operation) ||
             kind is not (Kinds.Terminate or Kinds.Delete or Kinds.Recover) || thenDelete && kind != Kinds.Terminate || retentionDelete && kind != Kinds.Delete)
@@ -33,7 +33,7 @@ internal sealed partial class SqliteRootAdmission
         var attempt = reserved ?? localAttempt;
         return await WriteAsync<Contract.Admission>(async (db, now, ct) =>
         {
-            if (recover && !db.UsesRootParkRecovery) return new(Contract.AdmissionOutcome.Refused);
+            if (recover && !db.UsesRootParkRecovery || retryFailedDelivery && (!recover || !db.UsesFailedDeliveryRecovery)) return new(Contract.AdmissionOutcome.Refused);
             var cursor = await ReadSelectionCursorAsync(db, ct);
             var terminal = deletion ? PostgresRootSelection.OpenTerminal(cursor, selection, tenant, reference.Id) : null;
             var park = terminal is null && !retentionDelete ? PostgresRootSelection.OpenPark(cursor, selection, tenant, reference.Id) : null;
@@ -50,7 +50,7 @@ internal sealed partial class SqliteRootAdmission
                 ? await EfStore.ReadRetentionAdmissionPolicyAsync(db, tenant, marker: null, now, ct) : null;
             var idKey = retentionDelete
                 ? PostgresRootAdmission.RetentionOperationFor(tenant, reference.Id, 1, terminal!, policy?.Policy.Revision) : operation;
-            var digest = FoundationRootCreator.OperationDigest(idKey);
+            var digest = PostgresRootAdmission.OperatorDigest(idKey, retryFailedDelivery ? park : null);
             var prior = await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "FoundationOperatorReceipts"
                 WHERE "Tenant" = {tenant} AND "Operation" = {digest} AND "Until" >= {now}
@@ -60,7 +60,9 @@ internal sealed partial class SqliteRootAdmission
                 : terminal is not null ? target.Terminal && await MatchesTerminalAsync(db, tenant, reference.Id, target, terminal, ct)
                 : target.Status == (int)InstanceStatus.Running ||
                     thenDelete && target.Terminal && await MatchesTerminalAsync(db, tenant, reference.Id, target, null, ct);
-            if (prior is not null || !eligible || policy is not null && (target.Status is not { } status ||
+            var failed = retryFailedDelivery && eligible && prior is null
+                ? await EfStore.ReadFailedParkDeliveryAsync(db, tenant, reference.Id, park!, ct) : null;
+            if (prior is not null || !eligible || retryFailedDelivery && failed is null || policy is not null && (target.Status is not { } status ||
                 !policy.Allows(target.Header, (InstanceStatus)status, terminal!.At)))
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
             attempt?.RequireCapacity();
@@ -76,7 +78,7 @@ internal sealed partial class SqliteRootAdmission
                 """, ct));
             var (id, header) = PostgresRootAdmission.EncodeOperator(reference.Id, idKey, digest, 1, kind, due,
                 terminal, thenDelete: thenDelete, retentionDelete: retentionDelete, replyAddress: replyAddress,
-                park: park, window: park is null ? null : (long)window.TotalMilliseconds);
+                park: park, window: park is null ? null : (long)window.TotalMilliseconds, failedDeliveryProof: failed?.Proof);
             await EnqueueAsync(db, target.Actor, target.Partition, id, InboxKey.FoundationOccurrenceScope, kind,
                 header, null, due, until, replyTo: replyAddress, token: ct);
             return new(Contract.AdmissionOutcome.Accepted, reference);

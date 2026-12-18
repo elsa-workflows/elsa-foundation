@@ -140,8 +140,12 @@ public sealed class InstalledActivityTests
                 .With(Declared.Effect.Publish("orders:release", JsonSerializer.SerializeToElement(state))));
     }
 
-    [Fact]
-    public async Task Registered_work_runs_after_suspension_and_resumes_with_the_job_result()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(800)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Registered_work_validates_its_budget_and_resumes_with_the_job_result(int? timeoutMilliseconds)
     {
         var services = new ServiceCollection();
         Declared.ActivityServiceCollectionExtensions.AddActivity<WorkWait>(services);
@@ -149,7 +153,8 @@ public sealed class InstalledActivityTests
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(FixtureActivityRegistry(KernelHostCapabilities.All).All
             .Concat(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()), []);
-        var wait = Node("wait", "Tests.WorkWait", [], descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var input = timeoutMilliseconds is { } timeout ? new[] { Literal("TimeoutMilliseconds", timeout, "Int32") } : [];
+        var wait = Node("wait", "Tests.WorkWait", input, descriptorType: Declared.ActivityRegistry.CatalogConsumer);
         var root = Sequence("root", wait, SetOutput("store", "observed", Result("Value", "wait", "$result")));
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation(null);
@@ -170,7 +175,17 @@ public sealed class InstalledActivityTests
 
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(0, executed);
+        if (timeoutMilliseconds is <= 0)
+        {
+            Assert.Equal(Contract.ActorStatus.Faulted, waiting.Status);
+            Assert.Equal("hosted.transition-invalid", waiting.SubStatus);
+            Assert.Empty(waiting.Jobs);
+            return;
+        }
         Assert.Single(waiting.Jobs);
+        var recipe = Assert.Single(waiting.Native.Waits.Values).Job;
+        Assert.NotNull(recipe);
+        Assert.Equal(waiting.Now + (timeoutMilliseconds ?? 300_000), recipe.Deadline);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
 
         var completed = await waiting.FinishJobsAsync(model);
@@ -182,8 +197,12 @@ public sealed class InstalledActivityTests
     [Declared.Activity("Tests.WorkWait"), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
     public sealed class WorkWait : Declared.StatefulActivity<int, int, int>
     {
+        [Declared.ActivityInput]
+        public int? TimeoutMilliseconds { get; set; }
+
         protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context, int start) =>
-            ValueTask.FromResult(Suspend(5, Declared.Wait.ForWork("tests.work", JsonSerializer.SerializeToElement(7))));
+            ValueTask.FromResult(Suspend(5, Declared.Wait.ForWork("tests.work", JsonSerializer.SerializeToElement(7),
+                TimeoutMilliseconds is { } timeout ? TimeSpan.FromMilliseconds(timeout) : null)));
 
         protected override ValueTask<Declared.ActivityTransition> ResumeAsync(Declared.ActivityExecutionContext context,
             int state, int payload) => ValueTask.FromResult(Complete(state + payload));

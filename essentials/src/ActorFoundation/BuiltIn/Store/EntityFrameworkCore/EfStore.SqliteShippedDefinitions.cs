@@ -500,6 +500,8 @@ public sealed partial class EfStore
         if (db.UsesRetainedRootResponse) yield return SqliteRetainedRootResponseDefinition();
         if (db.UsesPreparedWaitDelivery)
             yield return Table(RootEventAdmission.PreparedWaitReceiptTable, RootEventAdmission.PreparedWaitReceiptColumns(sqlite: true));
+        if (db.UsesFailedDeliveryRecovery)
+            yield return Table(SkippedParkEventTable, SkippedParkEventColumns(sqlite: true));
         foreach (var outcome in SqliteRootOutcomes(db)) yield return outcome;
     }
 

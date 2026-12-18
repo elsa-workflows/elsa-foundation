@@ -184,7 +184,7 @@ internal static partial class KernelAuthoredEventChecks
             bool retainReceipts = false, bool orderedScan = false, bool publicStarts = false,
             Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator = null, RootPublicEventHost? publicEventHost = null,
             Func<IReplyTransport, IReplyTransport>? observeReplies = null, bool pagedPublicEvents = false,
-            string node = "authored-event-owner", bool attachExisting = false, bool shipped = false)
+            string node = "authored-event-owner", bool attachExisting = false, bool shipped = false, bool failedDeliveryRecovery = false, TimeSpan? qualificationDeduplicationWindow = null)
     {
         if (eventStarts) authorizeOperator ??= Authorize;
         var loop = new LoopOptions
@@ -196,7 +196,8 @@ internal static partial class KernelAuthoredEventChecks
 
         if (provider == "sqlite")
         {
-            var sqlite = shipped
+            var sqlite = failedDeliveryRecovery ? SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node, model.Type, Protect, null)
+                : shipped
                 ? publicEventHost?.ProtectsStarts == true ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect)
                     : new SqliteEmbeddedFoundation(path, node, model.Type)
                 : pagedPublicEvents ? SqliteEmbeddedFoundation.ForPagedPublicEventsQualification(path, node, model.Type) :
@@ -211,15 +212,21 @@ internal static partial class KernelAuthoredEventChecks
             await sqlite.InstallShippedAsync(token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
-            KernelDb Open() => KernelDb.ForSqliteRootShipped(options, shipped ? null :
+            KernelDb Open() => KernelDb.ForSqliteRootShipped(options, failedDeliveryRecovery ? StoreFormat.RootFailedDeliveryRecovery :
+                shipped ? null :
                 pagedPublicEvents ? StoreFormat.RootPagedPublicEventsQualification :
                 publicEventHost is not null ? StoreFormat.RootPublicEventHostQualification :
                 publicStarts ? StoreFormat.RootPublicEventStartsQualification : orderedScan ? StoreFormat.RootEventStartScanQualification :
                 retainReceipts ? StoreFormat.RootEventStartReceiptsQualification :
                 eventStarts ? StoreFormat.RootEventStartsQualification : StoreFormat.RootAuthoredEventsQualification);
+            var bounded = failedDeliveryRecovery && authorizeOperator is not null && qualificationDeduplicationWindow is { } window
+                ? SqliteEmbeddedHosting.CreateRequests(path, node, model.Type, window,
+                    qualificationFormat: StoreFormat.RootFailedDeliveryRecovery, protectRootStart: Protect)
+                : null;
             var owner = await StartAsync(token);
             var ingress = authorizeOperator is null ? await sqlite.OpenIngressAsync(token) :
-                await sqlite.OpenIngressWithOperatorsAsync(authorizeOperator, token);
+                bounded is null ? await sqlite.OpenIngressWithOperatorsAsync(authorizeOperator, token)
+                : await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, model.Type, authorizeOperator, bounded, token);
             var events = eventStarts ? new EventStartPort(sqlite.EventStarts.ApplyEventStartsAsync, sqlite.EventStarts.ListEventStartsAsync,
                 sqlite.EventStarts.AdmitEventStartAsync, sqlite.EventStarts.ConfirmEventStartRegistrationDrainedAsync,
                 sqlite.ConfirmPreparedStartAsync, sqlite.EventStarts.PruneSettledEventStartsAsync,
@@ -228,7 +235,8 @@ internal static partial class KernelAuthoredEventChecks
 
             async Task<IAsyncDisposable> StartAsync(CancellationToken cancellationToken)
             {
-                var host = sqlite.CreateHostedService(model, EndProcess, loop, inBatch);
+                var host = bounded is null ? sqlite.CreateHostedService(model, EndProcess, loop, inBatch)
+                    : SqliteEmbeddedHostedService.ForFoundation(path, node, model, EndProcess, loop, inBatch, requests: bounded);
                 await host.StartAsync(cancellationToken);
                 return host;
             }
@@ -236,7 +244,9 @@ internal static partial class KernelAuthoredEventChecks
 
         var pg = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
-        KernelDb OpenPostgres() => shipped ? PostgresPreviewHosting.CreateShippedContext(pg, model.Type, publicEventHost?.ProtectsStarts == true) :
+        KernelDb OpenPostgres() => failedDeliveryRecovery
+            ? PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(pg, model.Type, protectsStarts: true, null)
+            : shipped ? PostgresPreviewHosting.CreateShippedContext(pg, model.Type, publicEventHost?.ProtectsStarts == true) :
             pagedPublicEvents ? KernelDb.ForPostgresRootPagedPublicEventsQualification(pg) :
             publicEventHost is not null ? KernelDb.ForPostgresRootPublicEventHostQualification(pg, publicEventHost) :
             publicStarts ? KernelDb.ForPostgresRootPublicEventStartsQualification(pg) :
@@ -252,8 +262,9 @@ internal static partial class KernelAuthoredEventChecks
             await cold.CreateAsync(1);
             await cold.InstallPreviewRootSchemaAsync(token);
         }
-        var requests = publicEventHost?.ProtectsStarts == true
-            ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenPostgres, node, model.Type, Protect)
+        var requests = publicEventHost?.ProtectsStarts == true || failedDeliveryRecovery
+            ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenPostgres, node, model.Type, Protect,
+                qualificationDeduplicationWindow)
             : PostgresPreviewHosting.CreateRequests(OpenPostgres, node, model.Type);
         var foundation = authorizeOperator is null
             ? await PostgresPreviewHosting.OpenFoundationAsync(OpenPostgres, model.Type, requests, cancellationToken: token)

@@ -61,6 +61,11 @@ public static partial class SqliteEmbeddedHosting
 
         public bool SupportsParkInbox => supportsParkInbox;
 
+        public ValueTask<bool> CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor, string selection,
+            CancellationToken cancellationToken = default) =>
+            ReadAsync(reads => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken),
+                cancellationToken, normalizeLockTimeout: true);
+
         public ValueTask<Contract.Page<Contract.ParkInboxEntry>?> ReadParkInboxAsync(Contract.BoundScope scope,
             Contract.ActorRef actor, string selection, Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ReadParkInboxAsync(scope, actor, selection, from, cancellationToken),

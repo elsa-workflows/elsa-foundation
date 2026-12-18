@@ -99,9 +99,9 @@ public sealed partial class KernelPublishedExecuteTests
                 services.AddSingleton<RecordingCredentialResolver>();
                 services.AddSingleton<IRuntimeSecretResolver>(provider => provider.GetRequiredService<RecordingCredentialResolver>());
             });
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(connection).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
 
         var binding = new RuntimeInputBinding("Credential", new ValueTypeDescriptor("String"),
             new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true, requiresEncryption: true),
@@ -204,9 +204,9 @@ public sealed partial class KernelPublishedExecuteTests
         // Not eligible: terminal output is outside the one shape the shared commit takes.
         var output = ExecutableOf("first-turn-output", "first-turn-output", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "durable admission"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -396,9 +396,9 @@ public sealed partial class KernelPublishedExecuteTests
         // A first burst that stops at a Delay commits on the owner with the timer it sends.
         var waiting = ExecutableOf("recorded-waiting", "recorded-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")])));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -555,8 +555,8 @@ public sealed partial class KernelPublishedExecuteTests
         var kernel = new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options;
         // The partition count is fixed at creation, so the store is created here with the same two steps the shipped
         // install runs. The shell then finds an established store and only verifies it.
-        var store = new Kernel.EntityFramework.EfStore(() => Kernel.Foundation.Postgres.PostgresPreviewHosting.CreateShippedContext(
-            kernel, Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true), postgres: true);
+        var store = new Kernel.EntityFramework.EfStore(() => Kernel.Foundation.Postgres.PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(
+            kernel, Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null), postgres: true);
         await store.CreateAsync(2);
         await store.InstallPreviewRootSchemaAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
@@ -768,9 +768,9 @@ public sealed partial class KernelPublishedExecuteTests
             }),
             slots: [Slot("Parallel.Branch[left]", Node("l", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")])),
                 Slot("Parallel.Branch[right]", Node("r", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")]))]));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -903,9 +903,9 @@ public sealed partial class KernelPublishedExecuteTests
         var shared = database.ConnectionString;
         var waiting = ExecutableOf("crash-waiting", "crash-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:04", "TimeSpan")])));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var bound = EmbeddedTenant.Bind(Scope.Value);
         string reference;
         long epoch, leaseUntil;
@@ -1023,9 +1023,9 @@ public sealed partial class KernelPublishedExecuteTests
         var waiting = ExecutableOf("stream-waiting", "stream-waiting", Sequence("sequence",
             WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.300", "TimeSpan")]),
             WriteLine("after", Literal("text", "after"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -1129,9 +1129,9 @@ public sealed partial class KernelPublishedExecuteTests
         var timer = ExecutableOf("soak-timer", "soak-timer", Sequence("sequence",
             WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]),
             WriteLine("after", Literal("text", "after"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -1267,9 +1267,9 @@ public sealed partial class KernelPublishedExecuteTests
         var waiting = ExecutableOf("plan-waiting", "plan-waiting", Sequence("sequence",
             WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]),
             WriteLine("after", Literal("text", "after"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared.ConnectionString).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
