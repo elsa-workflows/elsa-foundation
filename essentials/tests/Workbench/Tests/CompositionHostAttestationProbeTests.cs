@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -21,10 +20,12 @@ public sealed class CompositionHostAttestationProbeTests
     private const string ProcessValue = "73190483";
     private const string Canary = "host-attestation-secret-canary-2039";
     private const string PackageId = "Elsa.AttestationProbe.Loadable";
+    private static readonly string[] CacheCapacityPath = ["CShells", "Shells", "default", "Features", ArtifactFeature, CacheCapacitySetting];
+    // Active files appear in increasing precedence so each live probe can reach the host filter.
     private static readonly string[] BundleFiles =
     [
-        "shells.json", "shells.Development.json", "shells.Staging.json",
-        "appsettings.json", "appsettings.Development.json", "appsettings.Staging.json"
+        "appsettings.json", "appsettings.Development.json", "shells.json", "shells.Development.json",
+        "appsettings.Staging.json", "shells.Staging.json"
     ];
 
     [Fact]
@@ -193,39 +194,23 @@ public sealed class CompositionHostAttestationProbeTests
     {
         const string oldOrigin = "https://old-studio.example.invalid";
         const string newOrigin = "https://new-studio.example.invalid";
-        const string probeHost = "reload-observed.example.invalid";
-        const string blueprintPath = "/_admin/shells/default/blueprint";
-        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Reloadable,
-            directory => WriteReloadOverlay(directory, oldOrigin, "127.0.0.1", 401));
-
-        async Task<HttpStatusCode> ProbeHostAsync(CancellationToken cancellationToken = default)
+        const string overlayFile = "shells.Development.json";
+        const string blueprintKey = $"{ArtifactFeature}:{CacheCapacitySetting}";
+        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Reloadable, directory =>
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, "/");
-            request.Headers.Host = probeHost;
-            using var result = await host.Client.SendAsync(request, cancellationToken);
-            return result.StatusCode;
-        }
+            WorkbenchConfigurationFile.PrepareReloadObservation(directory);
+            var overlay = new JsonObject();
+            SetReloadOverlay(overlay, oldOrigin, 401);
+            WorkbenchConfigurationFile.WriteAtomically(Path.Combine(directory, overlayFile), overlay);
+        });
 
-        Assert.Equal(HttpStatusCode.BadRequest, await ProbeHostAsync());
         Assert.True(await CorsAllowsAsync(host, oldOrigin));
         Assert.False(await CorsAllowsAsync(host, newOrigin));
         var before = await ReadinessAsync(host);
 
-        // Publish the root and shell settings together. Host filtering observes the live configuration without
-        // composing a shell against an in-flight configuration generation.
-        WriteReloadOverlay(host.ContentRoot, newOrigin, $"127.0.0.1;{probeHost}", 402);
-        using var publicationDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        while (true)
-        {
-            var status = await ProbeHostAsync(publicationDeadline.Token);
-            if (status == HttpStatusCode.OK)
-                break;
-            Assert.Equal(HttpStatusCode.BadRequest, status);
-            await Task.Delay(100, publicationDeadline.Token);
-        }
-
-        var candidate = await host.ManagementClient.GetFromJsonAsync<JsonObject>(blueprintPath, publicationDeadline.Token);
-        Assert.Equal("402", candidate?["configurationData"]?[$"{ArtifactFeature}:{CacheCapacitySetting}"]?.ToString());
+        await WorkbenchConfigurationFile.WriteAndObserveAsync(host, Path.Combine(host.ContentRoot, overlayFile),
+            overlay => SetReloadOverlay(overlay, newOrigin, 402));
+        await WorkbenchConfigurationFile.AssertBlueprintValueAsync(host, blueprintKey, "402");
 
         using var response = await host.ManagementClient.PostAsync("/_admin/shells/reload/default", null);
         response.EnsureSuccessStatusCode();
@@ -235,8 +220,7 @@ public sealed class CompositionHostAttestationProbeTests
         Assert.True((int?)after["generation"] > (int?)before["generation"]);
 
         // CShells reads the changed shell source, while Program.cs's root CORS policy retains its startup value.
-        var blueprint = await host.ManagementClient.GetFromJsonAsync<JsonObject>(blueprintPath);
-        Assert.Equal("402", blueprint?["configurationData"]?[$"{ArtifactFeature}:{CacheCapacitySetting}"]?.ToString());
+        await WorkbenchConfigurationFile.AssertBlueprintValueAsync(host, blueprintKey, "402");
         Assert.True(await CorsAllowsAsync(host, oldOrigin));
         Assert.False(await CorsAllowsAsync(host, newOrigin));
     }
@@ -250,6 +234,7 @@ public sealed class CompositionHostAttestationProbeTests
         };
         await using var host = await WorkbenchProcess.StartAsync(shell, directory =>
         {
+            WorkbenchConfigurationFile.PrepareReloadObservation(directory);
             WriteSetting(Path.Combine(directory, "shells.Development.json"), 900101);
             WriteSetting(Path.Combine(directory, "appsettings.Development.json"), 900102);
             WriteSetting(Path.Combine(directory, "shells.Staging.json"), 900103);
@@ -265,8 +250,12 @@ public sealed class CompositionHostAttestationProbeTests
         foreach (var file in BundleFiles)
         {
             var path = Path.Combine(host.ContentRoot, file);
-            WriteSetting(path, 200 + safeResponses.Count);
-            await Task.Delay(TimeSpan.FromMilliseconds(1200)); // Let the JSON provider observe the replacement.
+            var capacity = 200 + safeResponses.Count;
+            if (file.EndsWith(".Staging.json", StringComparison.Ordinal))
+                WriteSetting(path, capacity);
+            else
+                await WorkbenchConfigurationFile.WriteAndObserveAsync(host, path,
+                    root => WorkbenchConfigurationFile.SetValue(root, CacheCapacityPath, capacity));
 
             using var response = await host.ManagementClient.PostAsync("/_admin/shells/reload/default", null);
             Assert.True(response.IsSuccessStatusCode);
@@ -283,8 +272,8 @@ public sealed class CompositionHostAttestationProbeTests
         // while the previously active generation remains the one served by readiness.
         var failedGeneration = (int)readiness["generation"]!;
         var failedOverlay = Path.Combine(host.ContentRoot, "shells.Development.json");
-        WorkbenchConfigurationFile.WriteOpenIddictSigningKey(failedOverlay, Canary);
-        await WorkbenchConfigurationFile.WaitForBlueprintValueAsync(host, "FoundationIdentityOpenIddict:SigningKey", Canary);
+        await WorkbenchConfigurationFile.WriteOpenIddictSigningKeyAsync(host, failedOverlay, Canary);
+        await WorkbenchConfigurationFile.AssertBlueprintValueAsync(host, "FoundationIdentityOpenIddict:SigningKey", Canary);
         using (var response = await host.ManagementClient.PostAsync("/_admin/shells/reload/default", null))
         {
             Assert.True(response.IsSuccessStatusCode);
@@ -362,32 +351,14 @@ public sealed class CompositionHostAttestationProbeTests
                allowed.Contains(origin, StringComparer.Ordinal);
     }
 
-    private static void WriteReloadOverlay(string directory, string origin, string allowedHosts, int capacity)
+    private static void SetReloadOverlay(JsonObject overlay, string origin, int capacity)
     {
-        var overlay = new JsonObject
-        {
-            ["Cors"] = new JsonObject { ["AllowedOrigins"] = new JsonArray(origin) },
-            ["AllowedHosts"] = allowedHosts,
-            ["CShells"] = new JsonObject
-            {
-                ["Shells"] = new JsonObject
-                {
-                    ["default"] = new JsonObject
-                    {
-                        ["Features"] = new JsonObject
-                        {
-                            [ArtifactFeature] = new JsonObject { [CacheCapacitySetting] = capacity }
-                        }
-                    }
-                }
-            }
-        };
-        WorkbenchConfigurationFile.WriteAtomically(Path.Combine(directory, "shells.Development.json"), overlay);
+        overlay["Cors"] = new JsonObject { ["AllowedOrigins"] = new JsonArray(origin) };
+        WorkbenchConfigurationFile.SetValue(overlay, CacheCapacityPath, capacity);
     }
 
     private static void WriteSetting(string path, int value) =>
-        WorkbenchConfigurationFile.WriteValue(
-            path, ["CShells", "Shells", "default", "Features", ArtifactFeature, CacheCapacitySetting], value);
+        WorkbenchConfigurationFile.WriteValue(path, CacheCapacityPath, value);
 
     private static string CreateBundle()
     {
