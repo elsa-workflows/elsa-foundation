@@ -855,6 +855,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
@@ -1479,6 +1484,11 @@
       "package_id": "Elsa.Activities.Scheduling",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
@@ -6834,6 +6844,11 @@
       "package_id": "Elsa.Workflows.Publishing",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Activities.Design.Core",
@@ -17842,6 +17857,11 @@
           "type": "internal",
           "id": "Elsa.Activities.ControlFlow",
           "path": "essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.DispatchWorkflow.Design",
+          "path": "essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj"
         },
         {
           "type": "internal",
