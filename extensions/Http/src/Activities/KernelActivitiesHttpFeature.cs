@@ -93,7 +93,6 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.AddKeyedTransient<IActivity>(typeof(SendHttpRequest), static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
 
         services.AddElsaEndpoints();
-        services.AddSingleton<KernelWorkflowHttpActivities>();
 
         var basePath = BasePath;
         var syncRequestTimeout = SyncRequestTimeout;

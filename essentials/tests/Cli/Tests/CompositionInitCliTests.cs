@@ -72,7 +72,7 @@ public sealed class CompositionInitCliTests
         using var report = JsonDocument.Parse(plan.Output);
         var selected = Strings(report.RootElement.GetProperty("candidate").GetProperty("featureIds"));
         Assert.Equal(profile.Members.ToArray(), selected);
-        Assert.Contains("WorkflowsRuntimeKernelOptionalHttpHosting", selected);
+        Assert.Contains("WorkflowsRuntimeKernelHosting", selected);
         Assert.Contains("ActivitiesSequence", selected);
         Assert.Contains("ActivitiesFlowchart", selected);
         Assert.DoesNotContain("ActivitiesRuntime", selected);

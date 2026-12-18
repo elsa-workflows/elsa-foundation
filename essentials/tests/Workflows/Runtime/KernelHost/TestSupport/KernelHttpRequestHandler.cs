@@ -174,8 +174,8 @@ public sealed class KernelHttpRequestHandler(KernelServing serving,
         string? payload;
         bool respondBeforeCommit;
         var accept = false;
-        var selected = serving.ProtectsHttpStarts && slot is { Revision: > 0 } ? slot : null;
-        var publication = selected?.HttpPublication;
+        var selected = serving.ProtectsRequestStarts && slot is { Revision: > 0 } ? slot : null;
+        var publication = selected?.RequestPublication;
         if (selected is not null && publication is null) return KernelHttpEdge.NotFound;
         try
         {

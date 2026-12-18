@@ -1,3 +1,4 @@
+using Elsa.Activities.Http.Kernel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -254,7 +255,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             return;
         }
 
-        if (dispatchResult.Dispatch.TestRunHttpReply is { } held)
+        if (HttpWorkflowResponse.ReadTestRunReply(dispatchResult.Dispatch.TestRunHeldReply) is { } held)
         {
             context.Response.StatusCode = held.StatusCode;
             context.Response.ContentType = held.ContentType;

@@ -1,5 +1,6 @@
 extern alias ActivityContracts;
 
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
@@ -18,9 +19,10 @@ internal static class HttpWorkflowResponse
     };
 
     internal const string WorkflowInstanceIdHeader = "x-elsa-workflow-instance-id";
+    private const string TestRunReplyProtocol = "elsa.http.test-run.v1";
     private const string TextType = "text/plain; charset=utf-8";
 
-    internal static WorkflowTestRunHttpReply Present(EventReply reply, bool admissionOnly = false)
+    internal static HttpRequestReply Present(EventReply reply, bool admissionOnly = false)
     {
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (reply.RunId is { } runId) headers[WorkflowInstanceIdHeader] = runId;
@@ -46,9 +48,9 @@ internal static class HttpWorkflowResponse
             _ => Text(500, "the workflow answered with something this edge cannot send")
         };
 
-        WorkflowTestRunHttpReply Text(int status, string message) => new(status, TextType, message, headers);
+        HttpRequestReply Text(int status, string message) => new(status, TextType, message, headers);
 
-        WorkflowTestRunHttpReply Designed(HttpResponseInstruction instruction)
+        HttpRequestReply Designed(HttpResponseInstruction instruction)
         {
             foreach (var (key, values) in instruction.Headers)
                 if (!key.Equals(WorkflowInstanceIdHeader, StringComparison.OrdinalIgnoreCase))
@@ -65,6 +67,22 @@ internal static class HttpWorkflowResponse
         }
     }
 
+    internal static WorkflowTestRunHeldReply CaptureTestRunReply(HttpRequestReply reply, bool ownerAccepted)
+    {
+        var retainedBytes = sizeof(char) *
+            ((long)(reply.Body?.Length ?? 0) + reply.ContentType.Length + reply.Headers.Sum(field => (long)field.Key.Length + field.Value.Length));
+        return new(TestRunReplyProtocol, JsonSerializer.SerializeToElement(reply), Math.Max(1, retainedBytes),
+            timedOut: reply.StatusCode == 408, ownerAccepted: ownerAccepted);
+    }
+
+    internal static HttpRequestReply? ReadTestRunReply(WorkflowTestRunHeldReply? reply)
+    {
+        if (reply is not { Protocol: TestRunReplyProtocol } || reply.Payload.Deserialize<HttpRequestReply>() is not { } http)
+            return null;
+
+        return http with { Headers = http.Headers.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase) };
+    }
+
     internal static HttpResponseInstruction? Read(JsonElement payload)
     {
         try
@@ -78,3 +96,5 @@ internal static class HttpWorkflowResponse
         }
     }
 }
+
+internal sealed record HttpRequestReply(int StatusCode, string ContentType, string? Body, IReadOnlyDictionary<string, string> Headers);

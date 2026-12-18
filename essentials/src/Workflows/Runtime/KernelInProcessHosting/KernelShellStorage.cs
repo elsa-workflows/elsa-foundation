@@ -50,12 +50,12 @@ internal abstract class KernelShellStorage
     internal virtual TimeSpan PublishedStartDeduplicationWindow => TimeSpan.FromHours(1);
     internal virtual IProtectedRootStarts BindAtomicPublishedStarts(BoundScope scope, KernelExecutableProtection protection) =>
         throw new InvalidOperationException("Atomic admission requires a kernel store that supports it.");
-    private enum Profile { Shipped, ManagedSchedules, PreparedStarts, InlineStarts, EventStarts, EventStartReceipts, EventStartScan, SharedActivation, DirectTestRuns, EphemeralTestRuns, PublicEventHost, AttachedTestRuns, HeldEphemeralHttp, RetainedHttpResponse, PreparedHttpWaits }
+    private enum Profile { Shipped, ManagedSchedules, PreparedStarts, InlineStarts, EventStarts, EventStartReceipts, EventStartScan, SharedActivation, DirectTestRuns, EphemeralTestRuns, PublicEventHost, AttachedTestRuns, HeldEphemeralRequest, RetainedRequestResponse, PreparedRequestWaits }
 
     public abstract bool TakesSelfSends { get; }
     public abstract bool TakesTimers { get; }
     public abstract bool TakesChildren { get; }
-    public abstract bool TakesHttpWaits { get; }
+    public abstract bool TakesRequestWaits { get; }
     public abstract bool TakesManagedSchedules { get; }
     internal virtual bool CanSharePublicationState => false;
     public abstract ValueTask<KernelScheduleProvider> OpenSchedulesAsync(BoundScope scope, CancellationToken token);
@@ -64,11 +64,11 @@ internal abstract class KernelShellStorage
     internal abstract bool TakesEphemeralTestRuns { get; }
     internal abstract bool TakesAttachedTestRuns { get; }
     internal abstract bool TakesHeldEphemeralReply { get; }
-    internal abstract bool TakesRetainedHttpResponse { get; }
+    internal abstract bool TakesRetainedRequestResponse { get; }
     internal abstract bool TakesAuthoredStandaloneEvents { get; }
     internal virtual bool TakesAssignmentCapture => false;
     internal abstract IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope);
-    internal abstract bool TakesPreparedHttpWaits { get; }
+    internal abstract bool TakesPreparedRequestWaits { get; }
     internal virtual bool TakesEventStarts => false;
     internal virtual bool RetainsEventStartReceipts => false;
     internal virtual bool TakesOrderedEventScan => false;
@@ -188,14 +188,14 @@ internal abstract class KernelShellStorage
     internal static KernelShellStorage CreateAttachedTestRunQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
         Create(provider, sqlitePath, postgresConnectionString, Profile.AttachedTestRuns);
 
-    internal static KernelShellStorage CreateHeldEphemeralHttpQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
-        Create(provider, sqlitePath, postgresConnectionString, Profile.HeldEphemeralHttp);
+    internal static KernelShellStorage CreateHeldEphemeralRequestQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
+        Create(provider, sqlitePath, postgresConnectionString, Profile.HeldEphemeralRequest);
 
-    internal static KernelShellStorage CreateRetainedHttpResponseQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
-        Create(provider, sqlitePath, postgresConnectionString, Profile.RetainedHttpResponse);
+    internal static KernelShellStorage CreateRetainedRequestResponseQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
+        Create(provider, sqlitePath, postgresConnectionString, Profile.RetainedRequestResponse);
 
-    internal static KernelShellStorage CreatePreparedHttpWaitQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
-        Create(provider, sqlitePath, postgresConnectionString, Profile.PreparedHttpWaits);
+    internal static KernelShellStorage CreatePreparedRequestWaitQualification(string provider, string? sqlitePath, string? postgresConnectionString) =>
+        Create(provider, sqlitePath, postgresConnectionString, Profile.PreparedRequestWaits);
 
     private static KernelShellStorage Create(string provider, string? sqlitePath, string? postgresConnectionString, Profile profile,
         BoundScope? publisherScope = null, bool upgradeActorStoreFormat = false)
@@ -253,7 +253,7 @@ internal abstract class KernelShellStorage
             Profile.ManagedSchedules => SqliteEmbeddedFoundation.ForManagedSchedulesQualification(path, node, WorkflowActor.ActorType),
             Profile.PreparedStarts or Profile.InlineStarts or Profile.EventStarts or Profile.EventStartReceipts or Profile.EventStartScan or
                 Profile.SharedActivation or Profile.DirectTestRuns or Profile.EphemeralTestRuns or Profile.PublicEventHost or Profile.AttachedTestRuns or
-                Profile.HeldEphemeralHttp or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits => null,
+                Profile.HeldEphemeralRequest or Profile.RetainedRequestResponse or Profile.PreparedRequestWaits => null,
             Profile.Shipped when SqliteEmbeddedHosting.TakesPreparedStarts => null,
             _ => new(path, node, WorkflowActor.ActorType)
         };
@@ -264,37 +264,37 @@ internal abstract class KernelShellStorage
         public override bool TakesSelfSends => SqliteEmbeddedHosting.TakesSelfSends;
         public override bool TakesTimers => SqliteEmbeddedHosting.TakesTimers;
         public override bool TakesChildren => SqliteEmbeddedHosting.TakesChildren;
-        public override bool TakesHttpWaits => SqliteEmbeddedHosting.TakesHttpWaits;
+        public override bool TakesRequestWaits => SqliteEmbeddedHosting.TakesRequestWaits;
         public override bool TakesManagedSchedules => TakesPreparedStarts || Foundation.TakesManagedSchedules;
         public override bool TakesPreparedStarts => profile is Profile.PreparedStarts or Profile.InlineStarts or Profile.DirectTestRuns || TakesEventStarts ||
-            (profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits) && SqliteEmbeddedHosting.TakesPreparedStarts;
+            (profile is Profile.Shipped or Profile.RetainedRequestResponse or Profile.PreparedRequestWaits) && SqliteEmbeddedHosting.TakesPreparedStarts;
         internal override bool TakesDirectTestRuns => profile == Profile.DirectTestRuns || TakesEphemeralTestRuns;
         internal override bool TakesEphemeralTestRuns => profile == Profile.EphemeralTestRuns || TakesAttachedTestRuns;
         internal override bool TakesAttachedTestRuns => profile == Profile.AttachedTestRuns || TakesHeldEphemeralReply;
         private bool UsesShippedStandaloneSources => profile == Profile.Shipped && publisherScope is not null;
-        internal override bool TakesRetainedHttpResponse => UsesShippedStandaloneSources ||
-            profile is Profile.RetainedHttpResponse or Profile.PreparedHttpWaits;
-        internal override bool TakesPreparedHttpWaits => UsesShippedStandaloneSources ||
-            profile == Profile.PreparedHttpWaits;
+        internal override bool TakesRetainedRequestResponse => UsesShippedStandaloneSources ||
+            profile is Profile.RetainedRequestResponse or Profile.PreparedRequestWaits;
+        internal override bool TakesPreparedRequestWaits => UsesShippedStandaloneSources ||
+            profile == Profile.PreparedRequestWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
         internal override bool TakesAssignmentCapture => profile == Profile.Shipped;
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             Foundation.BindAuthoredStandaloneEvents(scope);
-        internal override bool TakesHeldEphemeralReply => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
-            ? SqliteEmbeddedHosting.TakesHeldEphemeralHttpTestRuns
-            : profile == Profile.HeldEphemeralHttp;
-        internal override bool TakesEventStarts => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
+        internal override bool TakesHeldEphemeralReply => profile is Profile.Shipped or Profile.RetainedRequestResponse or Profile.PreparedRequestWaits
+            ? SqliteEmbeddedHosting.TakesHeldEphemeralRequestTestRuns
+            : profile == Profile.HeldEphemeralRequest;
+        internal override bool TakesEventStarts => profile is Profile.Shipped or Profile.RetainedRequestResponse or Profile.PreparedRequestWaits
             ? SqliteEmbeddedHosting.TakesEventStarts
             : profile == Profile.EventStarts || RetainsEventStartReceipts;
-        internal override bool RetainsEventStartReceipts => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
+        internal override bool RetainsEventStartReceipts => profile is Profile.Shipped or Profile.RetainedRequestResponse or Profile.PreparedRequestWaits
             ? SqliteEmbeddedHosting.RetainsEventStartReceipts
             : profile == Profile.EventStartReceipts || TakesOrderedEventScan;
-        internal override bool TakesOrderedEventScan => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
+        internal override bool TakesOrderedEventScan => profile is Profile.Shipped or Profile.RetainedRequestResponse or Profile.PreparedRequestWaits
             ? SqliteEmbeddedHosting.TakesOrderedEventScan
             : profile is Profile.EventStartScan or Profile.SharedActivation or Profile.PublicEventHost || TakesEphemeralTestRuns;
         internal override IEventStartAdmissions BindEventStarts(BoundScope scope) => Foundation.BindEventStarts(scope);
-        public override bool TakesInlineStarts => profile is Profile.Shipped or Profile.RetainedHttpResponse or Profile.PreparedHttpWaits
+        public override bool TakesInlineStarts => profile is Profile.Shipped or Profile.RetainedRequestResponse or Profile.PreparedRequestWaits
             ? SqliteEmbeddedHosting.TakesInlineStarts
             : profile is Profile.InlineStarts or Profile.SharedActivation or Profile.PublicEventHost || TakesEphemeralTestRuns;
         public override IProtectedRootStarts BindPublishedStarts(BoundScope scope) => Foundation.BindProtectedRootStarts(scope);
@@ -321,9 +321,9 @@ internal abstract class KernelShellStorage
                     Profile.DirectTestRuns => SqliteEmbeddedFoundation.ForDirectTestRunQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.EphemeralTestRuns => SqliteEmbeddedFoundation.ForEphemeralTestRunQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.AttachedTestRuns => SqliteEmbeddedFoundation.ForAttachedTestRunQualification(path, node, WorkflowActor.ActorType, protectRootStart),
-                    Profile.PreparedHttpWaits => SqliteEmbeddedFoundation.ForPreparedWaitQualification(path, node, WorkflowActor.ActorType, protectRootStart),
-                    Profile.RetainedHttpResponse => SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, node, WorkflowActor.ActorType, protectRootStart),
-                    Profile.HeldEphemeralHttp => SqliteEmbeddedFoundation.ForHeldEphemeralHttpQualification(path, node, WorkflowActor.ActorType, protectRootStart),
+                    Profile.PreparedRequestWaits => SqliteEmbeddedFoundation.ForPreparedWaitQualification(path, node, WorkflowActor.ActorType, protectRootStart),
+                    Profile.RetainedRequestResponse => SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, node, WorkflowActor.ActorType, protectRootStart),
+                    Profile.HeldEphemeralRequest => SqliteEmbeddedFoundation.ForHeldEphemeralRequestQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.Shipped when !upgradeActorStoreFormat => SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node,
                         WorkflowActor.ActorType, protectRootStart, publisherScope),
                     _ => SqliteEmbeddedFoundation.WithRootStartProtection(path, node, WorkflowActor.ActorType, protectRootStart, publisherScope)
@@ -400,7 +400,7 @@ internal abstract class KernelShellStorage
         public override bool TakesSelfSends => PostgresPreviewHosting.TakesSelfSends(OpenDatabase);
         public override bool TakesTimers => PostgresPreviewHosting.TakesTimers(OpenDatabase);
         public override bool TakesChildren => PostgresPreviewHosting.TakesChildren(OpenDatabase);
-        public override bool TakesHttpWaits => PostgresPreviewHosting.TakesHttpWaits(OpenDatabase);
+        public override bool TakesRequestWaits => PostgresPreviewHosting.TakesRequestWaits(OpenDatabase);
         public override bool TakesManagedSchedules => PostgresPreviewHosting.TakesManagedSchedules(OpenDatabase);
         internal override bool CanSharePublicationState => true;
         public override bool TakesPreparedStarts => PostgresPreviewHosting.TakesPreparedStarts(OpenDatabase);
@@ -408,16 +408,16 @@ internal abstract class KernelShellStorage
         internal override bool TakesEphemeralTestRuns => _profile == Profile.EphemeralTestRuns || TakesAttachedTestRuns;
         internal override bool TakesAttachedTestRuns => _profile == Profile.AttachedTestRuns || TakesHeldEphemeralReply;
         private bool UsesShippedStandaloneSources => _profile == Profile.Shipped && _publisherScope is not null;
-        internal override bool TakesRetainedHttpResponse => UsesShippedStandaloneSources ||
-            _profile is Profile.RetainedHttpResponse or Profile.PreparedHttpWaits;
-        internal override bool TakesPreparedHttpWaits => UsesShippedStandaloneSources ||
-            _profile == Profile.PreparedHttpWaits;
+        internal override bool TakesRetainedRequestResponse => UsesShippedStandaloneSources ||
+            _profile is Profile.RetainedRequestResponse or Profile.PreparedRequestWaits;
+        internal override bool TakesPreparedRequestWaits => UsesShippedStandaloneSources ||
+            _profile == Profile.PreparedRequestWaits;
         internal override bool TakesAuthoredStandaloneEvents => UsesShippedStandaloneSources;
         internal override bool TakesAssignmentCapture => _profile == Profile.Shipped;
 
         internal override IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(BoundScope scope) =>
             PostgresPreviewHosting.BindAuthoredStandaloneEvents(OpenDatabase, scope);
-        internal override bool TakesHeldEphemeralReply => PostgresPreviewHosting.TakesHeldEphemeralHttpTestRuns(OpenDatabase);
+        internal override bool TakesHeldEphemeralReply => PostgresPreviewHosting.TakesHeldEphemeralRequestTestRuns(OpenDatabase);
         internal override bool TakesEventStarts => PostgresPreviewHosting.TakesEventStarts(OpenDatabase);
         internal override bool RetainsEventStartReceipts => PostgresPreviewHosting.RetainsEventStartReceipts(OpenDatabase);
         internal override bool TakesOrderedEventScan => PostgresPreviewHosting.TakesOrderedEventScan(OpenDatabase);
@@ -484,14 +484,14 @@ internal abstract class KernelShellStorage
                 case Profile.AttachedTestRuns:
                     await PostgresPreviewHosting.InstallAttachedTestRunQualificationAsync(_options, token);
                     break;
-                case Profile.PreparedHttpWaits:
+                case Profile.PreparedRequestWaits:
                     await PostgresPreviewHosting.InstallPreparedWaitQualificationAsync(_options, WorkflowActor.ActorType, token);
                     break;
-                case Profile.RetainedHttpResponse:
+                case Profile.RetainedRequestResponse:
                     await PostgresPreviewHosting.InstallRetainedResponseQualificationAsync(_options, WorkflowActor.ActorType, token);
                     break;
-                case Profile.HeldEphemeralHttp:
-                    await PostgresPreviewHosting.InstallHeldEphemeralHttpQualificationAsync(_options, token);
+                case Profile.HeldEphemeralRequest:
+                    await PostgresPreviewHosting.InstallHeldEphemeralRequestQualificationAsync(_options, token);
                     break;
                 case Profile.PreparedStarts:
                     await PostgresPreviewHosting.InstallPreparedStartsQualificationAsync(_options, token);
@@ -634,9 +634,9 @@ internal abstract class KernelShellStorage
             Profile.DirectTestRuns => PostgresPreviewHosting.CreateDirectTestRunQualificationContext(_options),
             Profile.EphemeralTestRuns => PostgresPreviewHosting.CreateEphemeralTestRunQualificationContext(_options),
             Profile.AttachedTestRuns => PostgresPreviewHosting.CreateAttachedTestRunQualificationContext(_options),
-            Profile.PreparedHttpWaits => PostgresPreviewHosting.CreatePreparedWaitQualificationContext(_options, WorkflowActor.ActorType),
-            Profile.RetainedHttpResponse => PostgresPreviewHosting.CreateRetainedResponseQualificationContext(_options, WorkflowActor.ActorType),
-            Profile.HeldEphemeralHttp => PostgresPreviewHosting.CreateHeldEphemeralHttpQualificationContext(_options),
+            Profile.PreparedRequestWaits => PostgresPreviewHosting.CreatePreparedWaitQualificationContext(_options, WorkflowActor.ActorType),
+            Profile.RetainedRequestResponse => PostgresPreviewHosting.CreateRetainedResponseQualificationContext(_options, WorkflowActor.ActorType),
+            Profile.HeldEphemeralRequest => PostgresPreviewHosting.CreateHeldEphemeralRequestQualificationContext(_options),
             Profile.Shipped when !_upgradeActorStoreFormat => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(_options,
                 WorkflowActor.ActorType, protectsStarts: true, _publisherScope),
             _ => PostgresPreviewHosting.CreateShippedContext(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope)

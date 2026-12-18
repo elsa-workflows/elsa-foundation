@@ -139,11 +139,6 @@ public sealed class WorkflowExecutionCommandDispatchOptions
     public IReadOnlyDictionary<string, string> Metadata { get; }
     public WorkflowTestRunReplyBudget? TestRunReplyBudget { get; init; }
 
-    public WorkflowTestRunHttpBudget? TestRunHttpBudget
-    {
-        get => TestRunReplyBudget is { } budget ? new(budget.StartedAtTimestamp, budget.Timeout) : null;
-        init => TestRunReplyBudget = value is null ? null : new(value.StartedAtTimestamp, value.Timeout);
-    }
 }
 
 /// <summary>Elapsed-time budget for the selected test request, including preparation and reply delivery.</summary>
@@ -151,12 +146,6 @@ public sealed class WorkflowTestRunReplyBudget(long startedAtTimestamp, TimeSpan
 {
     public long StartedAtTimestamp { get; } = startedAtTimestamp;
     public TimeSpan Timeout { get; } = timeout;
-    public TimeSpan Remaining => Timeout - Stopwatch.GetElapsedTime(StartedAtTimestamp);
-}
-
-/// <summary>The selected scoped HTTP target's elapsed-time budget, including request preparation and response delivery.</summary>
-public sealed record WorkflowTestRunHttpBudget(long StartedAtTimestamp, TimeSpan Timeout)
-{
     public TimeSpan Remaining => Timeout - Stopwatch.GetElapsedTime(StartedAtTimestamp);
 }
 

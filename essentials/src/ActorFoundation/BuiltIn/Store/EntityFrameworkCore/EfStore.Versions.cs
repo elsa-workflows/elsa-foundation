@@ -83,7 +83,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootEphemeralTestRunQualification => new(3, 134, 1);
     internal static StoreFormat RootPublicEventHostQualification => new(3, 135, 1);
     internal static StoreFormat RootAttachedTestRunQualification => new(3, 136, 1);
-    internal static StoreFormat RootHeldEphemeralHttpQualification => new(3, 138, 1);
+    internal static StoreFormat RootHeldEphemeralRequestQualification => new(3, 138, 1);
     internal static StoreFormat RootRetainedResponseQualification => new(3, 139, 1);
     internal static StoreFormat RootAuthoredStandaloneEventQualification => new(3, 140, 1);
     internal static StoreFormat RootPreparedWaitQualification => new(3, 141, 1);
@@ -94,7 +94,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal bool SupportsIsolatedInlineQualification =>
         this == RootEphemeralTestRunQualification || SupportsAttachedTestRunQualification;
     internal bool SupportsAttachedTestRunQualification =>
-        this == RootAttachedTestRunQualification || this == RootHeldEphemeralHttpQualification;
+        this == RootAttachedTestRunQualification || this == RootHeldEphemeralRequestQualification;
     internal static StoreFormat SqliteParkRecoveryQualification => Current with { MessageProtocol = 84 };
     internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };

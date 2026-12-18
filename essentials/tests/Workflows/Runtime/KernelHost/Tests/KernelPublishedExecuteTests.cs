@@ -304,7 +304,7 @@ public sealed partial class KernelPublishedExecuteTests
             kernelHosting.ConfigureServices(builder.Services);
         else if (heldEphemeralTests)
             kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateHeldEphemeralHttpQualification(provider, kernelHosting.SqlitePath, foundation),
+                KernelShellStorage.CreateHeldEphemeralRequestQualification(provider, kernelHosting.SqlitePath, foundation),
                 protectChildExecutables: true);
         else if (attachedTests)
             kernelHosting.ConfigureServices(builder.Services,
@@ -1193,7 +1193,7 @@ public sealed partial class KernelPublishedExecuteTests
                 {
                     var lost = await DispatchAsync(prepared.Request, TimeSpan.FromSeconds(5));
                     Assert.True(lost.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred, lost.CommandDispatch.Reason);
-                    Assert.Null(lost.TestRunHttpReply);
+                    Assert.Null(lost.TestRunHeldReply);
                     var restored = await scopeStore.FindAsync(prepared.Test.ScopeId, token);
                     Assert.Null(restored?.HeldInlineAttempt);
                     Assert.Null(restored?.InlineStart);
@@ -1202,7 +1202,7 @@ public sealed partial class KernelPublishedExecuteTests
                 finally { scopeAdmission.BeganHeld = null; }
 
                 var unqueued = await DispatchAsync(prepared.Request, TimeSpan.Zero);
-                Assert.Equal(408, unqueued.TestRunHttpReply?.StatusCode);
+                Assert.Equal(408, unqueued.TestRunHeldReply?.Payload.GetProperty("StatusCode").GetInt32());
                 var cleared = await scopeStore.FindAsync(prepared.Test.ScopeId, token);
                 Assert.Null(cleared?.HeldInlineAttempt);
                 Assert.Null(cleared?.InlineStart);
@@ -1237,7 +1237,7 @@ public sealed partial class KernelPublishedExecuteTests
                         var uncertain = await StartAsync(immediate, TimeSpan.FromSeconds(5));
                         Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, uncertain.Dispatch.CommandDispatch.Status);
                         Assert.False(uncertain.Dispatch.TestRunCompletedWithoutRecord);
-                        Assert.Null(uncertain.Dispatch.TestRunHttpReply);
+                        Assert.Null(uncertain.Dispatch.TestRunHeldReply);
                         Assert.Equal(WorkflowTestRunInlineState.Pending, (await scopeStore.FindAsync(uncertain.Test.ScopeId, token))?.InlineStart);
                     }
                     finally { scopeAdmission.Settling = null; }
@@ -1253,7 +1253,7 @@ public sealed partial class KernelPublishedExecuteTests
                         var refused = await StartAsync(immediate, TimeSpan.FromSeconds(10));
                         Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5));
                         Assert.Equal(WorkflowExecutionCommandDispatchStatus.Rejected, refused.Dispatch.CommandDispatch.Status);
-                        Assert.Null(refused.Dispatch.TestRunHttpReply);
+                        Assert.Null(refused.Dispatch.TestRunHeldReply);
                         Assert.Equal(WorkflowTestRunInlineState.Refused, (await scopeStore.FindAsync(refused.Test.ScopeId, token))?.InlineStart);
                     }
                     finally { pinBoundary.BeforeTestAdmission = null; }
@@ -1265,8 +1265,8 @@ public sealed partial class KernelPublishedExecuteTests
                 {
                     await scripts.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
                     var timedOut = await beginning;
-                    Assert.Equal(408, timedOut.Dispatch.TestRunHttpReply?.StatusCode);
-                    Assert.False(timedOut.Dispatch.TestRunHttpReply?.OwnerAccepted);
+                    Assert.Equal(408, timedOut.Dispatch.TestRunHeldReply?.Payload.GetProperty("StatusCode").GetInt32());
+                    Assert.False(timedOut.Dispatch.TestRunHeldReply?.OwnerAccepted);
                     var during = await scopeStore.FindAsync(timedOut.Test.ScopeId, token);
                     Assert.Equal(WorkflowTestRunInlineState.Pending, during?.InlineStart);
                 }
@@ -1281,11 +1281,11 @@ public sealed partial class KernelPublishedExecuteTests
                 {
                     await scripts.AfterReply.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
                     var live = await answering.WaitAsync(TimeSpan.FromSeconds(5), token);
-                    var reply = Assert.IsType<WorkflowTestRunHttpReply>(live.Dispatch.TestRunHttpReply);
-                    Assert.Equal(201, reply.StatusCode);
-                    Assert.Equal("held-ephemeral-owner", reply.Body);
+                    var reply = Assert.IsType<WorkflowTestRunHeldReply>(live.Dispatch.TestRunHeldReply);
+                    Assert.Equal(201, reply.Payload.GetProperty("StatusCode").GetInt32());
+                    Assert.Equal("held-ephemeral-owner", reply.Payload.GetProperty("Body").GetString());
                     Assert.True(reply.OwnerAccepted);
-                    Assert.False(reply.Headers.ContainsKey("x-elsa-workflow-instance-id"));
+                    Assert.False(reply.Payload.GetProperty("Headers").TryGetProperty("x-elsa-workflow-instance-id", out _));
                     Assert.False(live.Dispatch.TestRunCompletedWithoutRecord);
                     Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, live.Dispatch.CommandDispatch.Status);
                     Assert.Equal(WorkflowTestRunInlineState.Pending, (await scopeStore.FindAsync(live.Test.ScopeId, token))?.InlineStart);
@@ -1310,21 +1310,21 @@ public sealed partial class KernelPublishedExecuteTests
 
                 async Task CheckImmediateAsync((WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchResult Dispatch) first)
                 {
-                    var reply = Assert.IsType<WorkflowTestRunHttpReply>(first.Dispatch.TestRunHttpReply);
-                    Assert.Equal(201, reply.StatusCode);
-                    Assert.Equal("held-ephemeral-owner", reply.Body);
+                    var reply = Assert.IsType<WorkflowTestRunHeldReply>(first.Dispatch.TestRunHeldReply);
+                    Assert.Equal(201, reply.Payload.GetProperty("StatusCode").GetInt32());
+                    Assert.Equal("held-ephemeral-owner", reply.Payload.GetProperty("Body").GetString());
                     Assert.True(reply.OwnerAccepted);
                     if (recordCompletion)
                     {
                         Assert.False(first.Dispatch.TestRunCompletedWithoutRecord);
-                        Assert.Equal(first.Dispatch.WorkflowExecutionId, reply.Headers["x-elsa-workflow-instance-id"]);
+                        Assert.Equal(first.Dispatch.WorkflowExecutionId, reply.Payload.GetProperty("Headers").GetProperty("x-elsa-workflow-instance-id").GetString());
                         Assert.True((await production.GetAsync(new(first.Dispatch.WorkflowExecutionId), token)).Missing);
                         Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(services, first.Dispatch.WorkflowExecutionId, token));
                         return;
                     }
 
                     Assert.True(first.Dispatch.TestRunCompletedWithoutRecord);
-                    Assert.False(reply.Headers.ContainsKey("x-elsa-workflow-instance-id"));
+                    Assert.False(reply.Payload.GetProperty("Headers").TryGetProperty("x-elsa-workflow-instance-id", out _));
                     await RequireNoRecordAsync(first.Test, first.Source);
                     Assert.Equal(durableBefore, await DurableRowCountAsync());
                 }
@@ -1348,7 +1348,7 @@ public sealed partial class KernelPublishedExecuteTests
                 async Task<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request, TimeSpan budget) =>
                     await dispatcher.DispatchAsync(request, WorkflowExecutableReferenceScope.TestRun, new()
                     {
-                        TestRunHttpBudget = new(System.Diagnostics.Stopwatch.GetTimestamp(), budget)
+                        TestRunReplyBudget = new(System.Diagnostics.Stopwatch.GetTimestamp(), budget)
                     }, token);
 
                 Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchRequest Request)>

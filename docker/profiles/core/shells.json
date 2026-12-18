@@ -36,7 +36,7 @@
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
-          "WorkflowsRuntimeKernelOptionalHttpHosting": {
+          "WorkflowsRuntimeKernelHosting": {
             "Provider": "SQLite",
             "SqlitePath": "/app/data/elsa-kernel.db",
             "Tenant": "default"

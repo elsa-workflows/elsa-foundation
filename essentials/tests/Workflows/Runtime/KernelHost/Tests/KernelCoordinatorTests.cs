@@ -629,7 +629,7 @@ public sealed class KernelCoordinatorTests
     public async Task Peer_refresh_replaces_the_committed_route_and_preserves_older_artifacts_and_local_routes()
     {
         using var host = new Host();
-        var serving = new KernelServing { ProtectsHttpStarts = true }.WithPrototypeHttp();
+        var serving = new KernelServing { ProtectsRequestStarts = true }.WithPrototypeHttp();
         var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
         var local = MapPrototype(ExecutableOf("local@1", "local", HttpWorkflow("local", "local")));
         await serving.ServeHostWorkflowAsync(local);
@@ -639,7 +639,7 @@ public sealed class KernelCoordinatorTests
         Assert.True(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
         var initial = serving.MatchHttp("POST", "orders")!.Value.Slot!;
         Assert.Equal(first.Slot.Revision, initial.Revision);
-        Assert.NotNull(initial.HttpPublication);
+        Assert.NotNull(initial.RequestPublication);
         Assert.False(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
 
         var replacement = ExecutableOf("orders@2", "orders", HttpWorkflow("ordered", "second"));
@@ -1180,7 +1180,7 @@ public sealed class KernelCoordinatorTests
             displayName: "Wait for the decision"),
         Node("out", Types.WriteHttpResponse, [Literal("Body", "decided", "String")])));
 
-    private static readonly KernelHostCapabilities StartRoutesOnly = new(HttpWaits: false);
+    private static readonly KernelHostCapabilities StartRoutesOnly = new(RequestWaits: false);
 
     [Fact]
     public async Task A_host_whose_edge_serves_no_wait_routes_refuses_a_waiting_http_endpoint_where_it_maps_it()
@@ -1190,7 +1190,7 @@ public sealed class KernelCoordinatorTests
         var refused = await host.ActivateAsync(Decisions("decisions@1"), "decisions-1");
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait for the decision' (wait): {KernelHostCapabilities.HttpWaitUnavailable}",
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait for the decision' (wait): {PrototypeHttpMapping.WaitUnavailable}",
             refused.Diagnostic);
         Assert.Null(refused.Slot.ActiveActivationId);
         Assert.True((await host.ActivateAsync(Approvals("approvals@1"), "approvals-1")).Succeeded);
@@ -1207,7 +1207,7 @@ public sealed class KernelCoordinatorTests
         var refused = await host.ActivateAsync(waitsFirst, "waits-first-1");
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'in': {KernelHostCapabilities.HttpWaitUnavailable}", refused.Diagnostic);
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'in': {PrototypeHttpMapping.WaitUnavailable}", refused.Diagnostic);
     }
 
     [Fact]
@@ -1320,7 +1320,7 @@ public sealed class KernelCoordinatorTests
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Serving.ServeHostWorkflowAsync(waits).AsTask());
 
-        Assert.Contains(KernelHostCapabilities.HttpWaitUnavailable, refused.Message, StringComparison.Ordinal);
+        Assert.Contains(PrototypeHttpMapping.WaitUnavailable, refused.Message, StringComparison.Ordinal);
         Assert.Contains("node 'decision'", refused.Message, StringComparison.Ordinal);
         Assert.False(host.Serving.Routes().TryStart("POST", "waits", out _));
     }

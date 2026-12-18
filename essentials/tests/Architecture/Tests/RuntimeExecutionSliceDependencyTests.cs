@@ -69,8 +69,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
         var web = typeof(WorkflowsRuntimeKernelHostingFeature).Assembly;
         Assert.Equal("Elsa.Workflows.Runtime.KernelHosting", web.GetName().Name);
         Assert.Contains(web.GetReferencedAssemblies(), reference => reference.Name == hosting.GetName().Name);
-        Assert.Equal(web, typeof(WorkflowsRuntimeKernelOptionalHttpHostingFeature).Assembly);
-        Assert.DoesNotContain(web.GetTypes(), type => type.Name.EndsWith("HttpRequestHandler", StringComparison.Ordinal));
+        AssertNoReferences(web, "Elsa.Activities.Http", "Elsa.Http", "Elsa.Workflows.Runtime.Http");
         var http = typeof(Elsa.Activities.Http.KernelActivitiesHttpFeature).Assembly;
         Assert.Contains(http.GetTypes(), type => type.Name == "HttpWorkflowRequestHandler");
         AssertNoReferences(http, "Elsa.Workflows.Runtime.KernelHosting", "Elsa.Workflows.Runtime.KernelInProcessHosting");
@@ -90,7 +89,11 @@ public sealed class RuntimeExecutionSliceDependencyTests
             "HttpRouteMatcher", "HttpRoutes", "KernelHttpEdge", "KernelHttpRequestHandler", "KernelHttpRequestFields",
             "NativeHttpOptions", "INativeHttpConnectionMask", "HttpSendEffect", "OutboundHttpRequest", "HttpConnectionMask"
         };
-        Assert.DoesNotContain(engine.SelectMany(type => type.Assembly.GetTypes()), type => legacy.Contains(type.Name));
+        var assemblies = engine.Select(type => type.Assembly).Distinct();
+        Assert.DoesNotContain(assemblies.SelectMany(assembly => assembly.GetTypes()),
+            type => legacy.Contains(type.Name) || type.Name.Contains("Http", StringComparison.OrdinalIgnoreCase));
+        foreach (var assembly in assemblies)
+            AssertNoReferences(assembly, "Elsa.Activities.Http", "Elsa.Http", "Elsa.Workflows.Runtime.Http");
     }
 
     [Fact]

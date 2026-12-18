@@ -90,7 +90,7 @@ internal static class ShippedDelayRecoveryChecks
                 Timers: postgres ? PostgresPreviewHosting.TakesTimers(Open) : SqliteEmbeddedHosting.TakesTimers,
                 Children: false,
                 SelfSends: postgres ? PostgresPreviewHosting.TakesSelfSends(Open) : SqliteEmbeddedHosting.TakesSelfSends,
-                HttpWaits: false);
+                RequestWaits: false);
             var serving = new KernelServing(capabilities: capabilities);
             var native = Wf.Workflow(NativeDefinition, TestWf.Sequence("root",
                 TestWf.Delay("wait", NativeDelay), Wf.Set("after-delay", "finished", true)));
@@ -113,7 +113,7 @@ internal static class ShippedDelayRecoveryChecks
                 Wf.Set("after-race", "finished", true))), token);
             await serving.ServeHostWorkflowAsync(Wf.Workflow(AfterEndDefinition, TestWf.Sequence("root",
                 TestWf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))), token);
-            Check(capabilities is { Timers: true, SelfSends: true, Schedules: false, Children: false, HttpWaits: false },
+            Check(capabilities is { Timers: true, SelfSends: true, Schedules: false, Children: false, RequestWaits: false },
                 "the shipped capabilities serve Native and mapped Flowchart Delay with no schedule-actor dependency");
 
             var runtime = new WorkflowRuntime(ingress, reads);

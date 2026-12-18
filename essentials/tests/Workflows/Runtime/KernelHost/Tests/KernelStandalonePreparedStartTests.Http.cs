@@ -477,11 +477,11 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var hosting = new WorkflowsRuntimeKernelHostingFeature
                 {
                     Provider = provider, SqlitePath = path, PostgresConnectionString = foundation, PreparedStandaloneStarts = true,
-                    PreparedStandaloneHttpFanOut = true, PreparedStandaloneHttpResponses = true
+                    PreparedStandaloneRequestFanOut = true, PreparedStandaloneRequestResponses = true
                 };
                 hosting.ConfigureServices(services, actorWaits
-                    ? KernelShellStorage.CreatePreparedHttpWaitQualification(provider, path, foundation)
-                    : KernelShellStorage.CreateRetainedHttpResponseQualification(provider, path, foundation), protectChildExecutables: true);
+                    ? KernelShellStorage.CreatePreparedRequestWaitQualification(provider, path, foundation)
+                    : KernelShellStorage.CreateRetainedRequestResponseQualification(provider, path, foundation), protectChildExecutables: true);
                 var proof = services.Single(descriptor => descriptor.ServiceType == typeof(IRuntimePreparedStartAttemptProof));
                 services.Replace(ServiceDescriptor.Scoped<IRuntimePreparedStartAttemptProof>(provider =>
                     proofs.Wrap((IRuntimePreparedStartAttemptProof)proof.ImplementationFactory!(provider))));

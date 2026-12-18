@@ -11,8 +11,8 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// <param name="Revision">The slot's revision when its workflow began to serve; schedules are set at it.</param>
 public sealed record KernelServedSlot(string SlotId, string DefinitionId, string SlotName, string ActivationId, Workflow Workflow, long Revision)
 {
-    internal WorkflowPublishedStart? HttpPublication { get; init; }
-    internal string HttpStartMode { get; init; } = Modes.Balanced;
+    internal WorkflowPublishedStart? RequestPublication { get; init; }
+    internal string RequestStartMode { get; init; } = Modes.Balanced;
     internal IReadOnlyDictionary<string, TriggerStart>? PublishStarts { get; init; }
     internal IReadOnlyDictionary<string, TriggerStart>? RequestStarts { get; init; }
 }
@@ -62,7 +62,7 @@ public sealed class KernelServing
 
     internal PersistenceScope? PublicationScope { get; }
 
-    internal bool ProtectsHttpStarts { get; init; }
+    internal bool ProtectsRequestStarts { get; init; }
 
     public WorkflowRegistry Registry { get; } = new();
 
@@ -160,7 +160,7 @@ public sealed class KernelServing
 
     /// <summary>
     /// The serving state with <paramref name="slotId"/> serving <paramref name="served"/>, or nothing when it is null. Building it
-    /// checks its routes and schedules: a route conflict (<see cref="HttpRouteConflictException"/>), a route template the model
+    /// checks its routes and schedules: a conflicting route or a route template the module
     /// refuses, or a recurring trigger it refuses (<see cref="NativeScheduleException"/>), throws, and nothing changes.
     /// </summary>
     internal KernelServingPlan Plan(string slotId, KernelServedSlot? served)

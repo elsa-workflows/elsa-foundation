@@ -7,6 +7,10 @@ namespace Elsa.Workflows.Runtime.KernelHost.TestSupport;
 
 public static class PrototypeHttpMapping
 {
+    public const string WaitUnavailable =
+        "An HTTP Endpoint that waits for a request doesn't run on this host yet: only one that starts the workflow does. " +
+        "Turn on its start-a-workflow option and put it where the workflow begins, or wait for an event instead.";
+
     private static readonly IReadOnlyDictionary<string, Type> Activities = new Dictionary<string, Type>(StringComparer.Ordinal)
     {
         ["Elsa.HttpEndpoint"] = typeof(Native.HttpEndpoint),
@@ -72,7 +76,7 @@ public static class PrototypeHttpMapping
         endpoint.PrototypeRefusal = (capabilities, workflow, node) =>
         {
             if (Native.PrototypeHttp.StartEndpoints(workflow).Contains(node)) return null;
-            if (!capabilities.HttpWaits) return KernelHostCapabilities.HttpWaitUnavailable;
+            if (!capabilities.RequestWaits) return WaitUnavailable;
             if (node.Inputs.GetValueOrDefault("Path") is not Native.LiteralBinding { Value: not null })
                 return "An HTTP Endpoint that waits needs a route template the host can publish. Set a literal Path and bind its parameters through Route values.";
             if (node.Inputs.GetValueOrDefault("Method") is { } method && method is not Native.LiteralBinding { Value: not null })

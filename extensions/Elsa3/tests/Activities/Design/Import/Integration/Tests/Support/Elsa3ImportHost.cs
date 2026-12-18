@@ -379,8 +379,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         var features = $"CShells:Shells:{ShellName}:Features:";
         var design = Sqlite(Path.Join(root, "design.db"));
-        var hosting = withHttp ? WorkflowsRuntimeKernelHostingFeature.FeatureName
-            : WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName;
+        const string hosting = WorkflowsRuntimeKernelHostingFeature.FeatureName;
         const string artifacts = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
         var settings = new Dictionary<string, string?>
         {
@@ -397,7 +396,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         foreach (var feature in Features
                      .Concat(withPublishing ? ["Elsa3ImportActivitiesPublishing"] : [])
                      .Concat(withPublishSeam ? [Elsa3ImportPublishSeamFeature.Name] : [])
-                     .Concat(withHttp ? [] : ["KernelActivitiesScheduling"]))
+                     .Concat(withHttp ? ["KernelActivitiesHttp"] : []))
             settings.TryAdd($"{features}{feature}", null);
         return settings;
     }
@@ -424,6 +423,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "ActivitiesDispatchWorkflowDesign",
         "ActivitiesGraphDesign",
         "ActivitiesGraphRuntimeHosting",
+        "KernelActivitiesScheduling",
         "ActivitiesDesignApi",
         "ActivitiesDesignEntityFrameworkCore",
         "ActivitiesDesignReconciliation",

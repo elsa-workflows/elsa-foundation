@@ -203,7 +203,7 @@ public class KernelDb : DbContext
     internal bool UsesRootDirectTestRuns => Has(RootCapabilities.DirectTestRuns);
     internal bool UsesRootEphemeralTestRuns => RequiredFormat.SupportsIsolatedInlineQualification || UsesRootHeldEphemeralHttpTestRuns;
     internal bool UsesRootAttachedTestRuns => RequiredFormat.SupportsAttachedTestRunQualification || UsesRootHeldEphemeralHttpTestRuns;
-    internal bool UsesRootHeldEphemeralHttpTestRuns => RequiredFormat == StoreFormat.RootHeldEphemeralHttpQualification ||
+    internal bool UsesRootHeldEphemeralHttpTestRuns => RequiredFormat == StoreFormat.RootHeldEphemeralRequestQualification ||
         Has(RootCapabilities.HeldEphemeralHttpTestRuns);
     internal bool UsesRootInlinePromotion => Has(RootCapabilities.InlinePromotion);
     internal uint? RootCommitMarker { get; set; }
@@ -286,8 +286,8 @@ public class KernelDb : DbContext
         ForUnshippedComposition(options, StoreFormat.RootEphemeralTestRunQualification, RootProfiles.EphemeralTestRunQualification);
     internal static KernelDb ForPostgresRootAttachedTestRunQualification(DbContextOptions<KernelDb> options) =>
         ForUnshippedComposition(options, StoreFormat.RootAttachedTestRunQualification, RootProfiles.EphemeralTestRunQualification);
-    internal static KernelDb ForPostgresRootHeldEphemeralHttpQualification(DbContextOptions<KernelDb> options) =>
-        ForUnshippedComposition(options, StoreFormat.RootHeldEphemeralHttpQualification, RootProfiles.EphemeralTestRunQualification);
+    internal static KernelDb ForPostgresRootHeldEphemeralRequestQualification(DbContextOptions<KernelDb> options) =>
+        ForUnshippedComposition(options, StoreFormat.RootHeldEphemeralRequestQualification, RootProfiles.EphemeralTestRunQualification);
     internal static KernelDb ForPostgresRetainedRootResponseQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
         new(options, StoreFormat.RootRetainedResponseQualification, RootProfiles.RetainedResponseQualification, publicEventHost: host);
     internal static KernelDb ForPostgresPreparedWaitQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>

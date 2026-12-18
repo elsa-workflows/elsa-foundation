@@ -60,7 +60,7 @@ public sealed class KernelActivationCoordinator(
     internal Elsa.Activities.IActivityRegistry? ActivityRegistry { get; init; }
     internal IKernelEventPublicationRegistration? EventPublications { get; init; }
     internal IReadOnlyList<Elsa.Activities.ITriggerIndex> TriggerIndexes { get; init; } = [];
-    internal Func<WorkflowExecutable, PersistenceMode>? SelectHttpPersistenceMode { get; init; }
+    internal Func<WorkflowExecutable, PersistenceMode>? SelectRequestPersistenceMode { get; init; }
     internal Func<WorkflowExecutable, PersistenceMode>? SelectEventPersistenceMode { get; init; }
 
     public bool RequiresInactiveAcknowledgment => EventPublications is not null;
@@ -179,7 +179,7 @@ public sealed class KernelActivationCoordinator(
                 {
                     Workflow = NativeExecutableMapper.Map(material, serving.Capabilities, definitionId, activityRegistry: ActivityRegistry)
                 };
-                var selected = WithHttpStartMode(mapped, material);
+                var selected = WithRequestStartMode(mapped, material);
                 var selectedPlan = ReferenceEquals(selected, requested) ? plan : serving.Plan(slotId, selected);
                 result = await RunSequenceAsync(command, reference, selectedPlan, publishStarts, leaseToken);
             }, cancellationToken);
@@ -338,8 +338,8 @@ public sealed class KernelActivationCoordinator(
             await RequireScheduleClaimsAsync(served, after, cancellationToken);
             // The slot's revision is known only once the switch commits.
             var committed = WithPublishStarts(state.Slots[plan.SlotId] with { Revision = revision }, publication);
-            if (serving.ProtectsHttpStarts && committed.RequestStarts is { Count: > 0 })
-                committed = committed with { HttpPublication = await ReadHttpPublicationAsync(committed, restoredSource, cancellationToken) };
+            if (serving.ProtectsRequestStarts && committed.RequestStarts is { Count: > 0 })
+                committed = committed with { RequestPublication = await ReadRequestPublicationAsync(committed, restoredSource, cancellationToken) };
             state = state with { Slots = new Dictionary<string, KernelServedSlot>(state.Slots, StringComparer.Ordinal) { [plan.SlotId] = committed } };
         }
         var before = (replaced ?? serving.Find(plan.SlotId)?.Workflow) is { } previous ? serving.SchedulesOf(previous) : [];
@@ -377,14 +377,14 @@ public sealed class KernelActivationCoordinator(
             throw new InvalidOperationException("The activation's schedules need publication claims before they can be served.");
     }
 
-    private KernelServedSlot WithHttpStartMode(KernelServedSlot slot, WorkflowExecutable executable)
+    private KernelServedSlot WithRequestStartMode(KernelServedSlot slot, WorkflowExecutable executable)
     {
-        var mode = SelectHttpPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode;
+        var mode = SelectRequestPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode;
         // This edge uses durable ingress. Ephemeral HTTP requires a separate inline start path.
-        return mode == PersistenceMode.Durable ? slot with { HttpStartMode = Modes.Durable } : slot;
+        return mode == PersistenceMode.Durable ? slot with { RequestStartMode = Modes.Durable } : slot;
     }
 
-    private async ValueTask<WorkflowPublishedStart> ReadHttpPublicationAsync(KernelServedSlot slot,
+    private async ValueTask<WorkflowPublishedStart> ReadRequestPublicationAsync(KernelServedSlot slot,
         WorkflowExecutableSourceReference? source, CancellationToken token)
     {
         var sourceId = WorkflowActivationReferenceIdentity.Create(slot.ActivationId);
@@ -718,12 +718,12 @@ public sealed class KernelActivationCoordinator(
                 return null;
 
             var (materialSlot, source, executable) = await material.ReadAsync(slot, cancellationToken);
-            var served = WithHttpStartMode(materialSlot, executable);
+            var served = WithRequestStartMode(materialSlot, executable);
             if (TriggerIndexes.Count > 0 && EventPublications is { } events)
                 served = WithPublishStarts(served, await events.ReadAsync(slot.SlotId, slot.Revision, cancellationToken));
             await RequireScheduleClaimsAsync(served, [.. serving.SchedulesOf(served.Workflow)], cancellationToken);
-            var publication = await ReadHttpPublicationAsync(served, source, cancellationToken);
-            return serving.ProtectsHttpStarts ? served with { HttpPublication = publication } : served;
+            var publication = await ReadRequestPublicationAsync(served, source, cancellationToken);
+            return serving.ProtectsRequestStarts ? served with { RequestPublication = publication } : served;
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or InvalidDataException)
         {
@@ -947,7 +947,7 @@ public sealed class KernelActivationCoordinator(
 
         try
         {
-            var served = WithHttpStartMode(new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activation, workflow, slot.Revision), executable);
+            var served = WithRequestStartMode(new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activation, workflow, slot.Revision), executable);
             var plan = serving.Plan(slot.SlotId, served);
             var identity = executable.Identity with
             {

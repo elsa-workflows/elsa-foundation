@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 
 namespace Elsa.Workbench.Qualification;
 
@@ -36,7 +36,7 @@ internal static partial class WorkbenchPostgresPreview
                 var publication = await PublishAsync($"HTTP wait {kind}", [start, accepted, wait, cancelled], flowchart);
                 if (gated)
                 {
-                    Require(!publication.Ok && publication.Body.Contains(KernelHostCapabilities.HttpWaitUnavailable, StringComparison.Ordinal),
+                    Require(!publication.Ok && publication.Body.Contains(PrototypeHttpMapping.WaitUnavailable, StringComparison.Ordinal),
                         $"{kind}: the authored RouteValues binding reaches kernel publication and the unavailable provider gate refuses it ({publication.Body}).");
                     var control = await EndpointAsync("start", $"{kind}/control/{{Id}}", starts: true);
                     var startOnly = await PublishAsync($"HTTP start {kind}", [control, accepted], flowchart);

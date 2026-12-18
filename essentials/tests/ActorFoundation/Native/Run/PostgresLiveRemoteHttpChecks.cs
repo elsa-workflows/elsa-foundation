@@ -62,7 +62,7 @@ internal static class PostgresLiveRemoteHttpChecks
         const string caller = "z-http-caller";
         var scope = ContractScopes.Bind("postgres-live-replies");
         var body = new string('π', 96 * 1024);
-        var serving = new KernelServing(capabilities: new(Schedules: false, Children: false, HttpWaits: false)).WithPrototypeHttp();
+        var serving = new KernelServing(capabilities: new(Schedules: false, Children: false, RequestWaits: false)).WithPrototypeHttp();
         await serving.ServeHostWorkflowAsync(Wf.Workflow("reply", TestWf.Sequence("main",
             PrototypeHttp.HttpEndpoint("open", "reply"), PrototypeHttp.Respond("answer", body, 202))), stop);
         await serving.ServeHostWorkflowAsync(Wf.Workflow("oversized", TestWf.Sequence("main",

@@ -28,7 +28,7 @@ public static class PrototypeHttpServing
     {
         var slots = serving.Slots;
         var match = HttpRouteMatcher.Match(Routes(slots), method, path);
-        if (match.Route is not { } route || !route.Start && !serving.Capabilities.HttpWaits) return null;
+        if (match.Route is not { } route || !route.Start && !serving.Capabilities.RequestWaits) return null;
         return (match, route.Start ? slots.Single(slot => slot.Workflow.Id == route.Workflow) : null);
     }
 

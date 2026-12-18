@@ -22,7 +22,7 @@ using System.Data.Common;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-/// <summary>Composes Actor workflow hosting with the retained Runtime API and workflow HTTP ingress.</summary>
+/// <summary>Composes Actor workflow hosting with the retained Runtime API.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Runtime")]
@@ -30,15 +30,13 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
     name: FeatureName,
     DisplayName = "Workflows Runtime Kernel Hosting",
     Description = "Runs published Native and Flowchart workflows on the built-in Actor Foundation. Enable on the default shell at host startup.",
-    DependsOn = new object[] { WorkflowsRuntimeKernelRetainedApiFeature.FeatureName, "KernelActivitiesHttp", "JavaScriptJintEngine", "Tasks" })]
+    DependsOn = new object[] { WorkflowsRuntimeKernelRetainedApiFeature.FeatureName, "JavaScriptJintEngine", "Tasks" })]
 public class WorkflowsRuntimeKernelHostingFeature : WorkflowsRuntimeKernelInProcessHostingFeature, IWebShellFeature
 {
     public new const string FeatureName = "WorkflowsRuntimeKernelHosting";
 
     internal override string SelectedFeatureName => FeatureName;
-    internal override bool AllowsHttp => true;
-    internal override bool RequiresHttp => true;
-    internal override bool RequiresScheduleActivities => false;
+    internal override bool AllowsRequestEndpoints => true;
 
     internal override void ConfigureHostServices(IServiceCollection services, KernelShellStorage storage, BoundScope tenant)
     {

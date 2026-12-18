@@ -38,12 +38,12 @@ internal sealed class KernelWorkflowEvents(KernelShellRuntime runtime, Contract.
             if (serving.ResolveRequestStart(served, key) is not { } exact)
                 return new(EventReplyStatus.NoReceiver);
             var (slot, node) = exact;
-            if (serving.ProtectsHttpStarts && slot.Revision > 0 && slot.HttpPublication is null)
+            if (serving.ProtectsRequestStarts && slot.Revision > 0 && slot.RequestPublication is null)
                 return new(EventReplyStatus.NoReceiver);
-            var start = NativeExecutionModel.Start(slot.Workflow.Id, slot.HttpStartMode, null, node,
+            var start = NativeExecutionModel.Start(slot.Workflow.Id, slot.RequestStartMode, null, node,
                 input is null ? null : JsonNode.Parse(input), slot.DefinitionId)
                 with { ExecutableSelection = slot.Workflow.ExecutableSelection };
-            target = new Contract.Target.Start(slot.HttpPublication is { } publication
+            target = new Contract.Target.Start(slot.RequestPublication is { } publication
                 ? WorkflowActor.StartPublished(start, publication) : WorkflowActor.Start(start));
             kind = Contract.Kinds.Start;
             input = null;

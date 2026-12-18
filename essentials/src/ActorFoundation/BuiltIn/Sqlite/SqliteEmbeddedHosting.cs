@@ -31,7 +31,7 @@ public static partial class SqliteEmbeddedHosting
     public static bool TakesSequencedJournal => RootProfiles.Shipped.HasFlag(RootCapabilities.SequencedJournal);
 
     /// <summary>Whether the shipped profile can register and deliver live HTTP waits.</summary>
-    public static bool TakesHttpWaits => RootProfiles.Shipped.HasFlag(RootCapabilities.LiveEventWaits);
+    public static bool TakesRequestWaits => RootProfiles.Shipped.HasFlag(RootCapabilities.LiveEventWaits);
 
     /// <summary>Whether the shipped Embedded profile supports protected held root preparation.</summary>
     public static bool TakesPreparedStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.PreparedStarts);
@@ -40,7 +40,7 @@ public static partial class SqliteEmbeddedHosting
     public static bool TakesInlineStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.InlinePromotion);
 
     /// <summary>Whether the shipped format takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralHttpTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralHttpTestRuns);
+    public static bool TakesHeldEphemeralRequestTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralHttpTestRuns);
 
     /// <summary>Whether the shipped Embedded profile supports Event-triggered starts.</summary>
     public static bool TakesEventStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStarts);

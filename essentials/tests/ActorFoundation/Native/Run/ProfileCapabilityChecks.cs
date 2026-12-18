@@ -709,7 +709,7 @@ internal static class ProfileCapabilityChecks
                     throw new InvalidOperationException("The profile check requires an empty PostgreSQL database.");
             await (profile switch
             {
-                TestRunProfile.HeldEphemeralHttp => PostgresPreviewHosting.InstallHeldEphemeralHttpQualificationAsync(options, token),
+                TestRunProfile.HeldEphemeralRequest => PostgresPreviewHosting.InstallHeldEphemeralRequestQualificationAsync(options, token),
                 TestRunProfile.Attached => PostgresPreviewHosting.InstallAttachedTestRunQualificationAsync(options, token),
                 TestRunProfile.Ephemeral => PostgresPreviewHosting.InstallEphemeralTestRunQualificationAsync(options, token),
                 _ => PostgresPreviewHosting.InstallDirectTestRunQualificationAsync(options, token)
@@ -726,7 +726,7 @@ internal static class ProfileCapabilityChecks
                 var path = Path.Combine(directory.FullName, "store.db");
                 var privateStore = profile switch
                 {
-                    TestRunProfile.HeldEphemeralHttp => SqliteEmbeddedFoundation.ForHeldEphemeralHttpQualification(path, node, actor.Type, refuse),
+                    TestRunProfile.HeldEphemeralRequest => SqliteEmbeddedFoundation.ForHeldEphemeralRequestQualification(path, node, actor.Type, refuse),
                     TestRunProfile.Attached => SqliteEmbeddedFoundation.ForAttachedTestRunQualification(path, node, actor.Type, refuse),
                     TestRunProfile.Ephemeral => SqliteEmbeddedFoundation.ForEphemeralTestRunQualification(path, node, actor.Type, refuse),
                     _ => SqliteEmbeddedFoundation.ForDirectTestRunQualification(path, node, actor.Type, refuse)

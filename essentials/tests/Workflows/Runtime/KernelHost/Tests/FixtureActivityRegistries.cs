@@ -31,7 +31,7 @@ internal static partial class Compiled
                 "Elsa.Timer" or "Elsa.Cron" when !capabilities.Schedules => KernelHostCapabilities.SchedulesUnavailable,
                 "Elsa.Delay" when !capabilities.Timers => KernelHostCapabilities.DelayUnavailable,
                 "Elsa.DispatchWorkflow" when !capabilities.Children => KernelHostCapabilities.DispatchUnavailable,
-                "Elsa.HttpEndpoint" when !capabilities.HttpEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
+                "Elsa.HttpEndpoint" when !capabilities.RequestEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value));
         return new Activities.ActivityRegistry(registrations.Concat(PrimitiveRegistrations.Values).Concat(additional ?? []), sources);
