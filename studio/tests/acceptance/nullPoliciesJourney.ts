@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -30,13 +31,18 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(response.ok(), `${method} ${path}: ${response.status()} ${text}`).toBe(true);
     return text ? JSON.parse(text) as T : undefined as T;
   }
+  async function browseActivities(runPath: string) {
+    const page = await api<{ items: { execution: { authoredActivityId: string; activityExecutionId: string } }[] }>(`${runPath}/activity-executions?limit=100`);
+    return page.items.map(item => item.execution);
+  }
   async function completed(id: string) {
     const path = `/runtime/workflows/instances/${id}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(path)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(statusPath => page.request.fetch(`${backend}${statusPath}`), id), { timeout: 30_000 }).toBe("Completed");
     const detail = await api<{ instance: { blockingIncidentCount?: number }; activities: unknown[] }>(path);
     expect(detail.instance.blockingIncidentCount ?? 0).toBe(0);
-    expect(detail.activities.length).toBeGreaterThan(0);
-    return detail;
+    const activityExecutions = await browseActivities(path);
+    expect(activityExecutions.length).toBeGreaterThan(0);
+    return { ...detail, activityExecutions };
   }
   async function runWorkflowTest(expectedInputs: Record<string, unknown>) {
     const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/test-runs"));
@@ -78,10 +84,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     definitionIds.set(key, definition.definitionId);
     return definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const write = await version("Elsa.Activities.Primitives.Activities.WriteLine");
-  const script = await version("Elsa.Activities.Scripting.Activities.RunJavaScript");
-  const publishEvent = await version("Elsa.Activities.Primitives.Activities.PublishEvent");
+  const sequence = await version("Elsa.Sequence");
+  const write = await version("Elsa.WriteLine");
+  const script = await version("Elsa.RunJavaScript");
+  const publishEvent = await version("Elsa.PublishEvent");
   const sequenceContract = await api<{ contract: { outcomes: { referenceKey: string; name: string; isEmitted: boolean }[] } }>(`/design/activities/versions/${sequence}`);
   const done = sequenceContract.contract.outcomes.find(item => item.isEmitted && item.name.toLowerCase() === "done")!;
   const type = (alias: string) => ({ alias, collectionKind: "Single" });
@@ -458,10 +464,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const diagPublication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${diagVersion.id}/publish`, "POST", {});
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${diagPublication.artifactId}/execute`, "POST", { sourceReferenceId: diagPublication.sourceReferenceId });
     const runtimePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(runtimePath)).instance.status, { timeout: 30_000 }).toBe("Completed");
-    const detail = await api<{ activities: { authoredActivityId: string; activityExecutionId: string }[] }>(runtimePath);
+    await expect.poll(() => runStatus(statusPath => page.request.fetch(`${backend}${statusPath}`), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
+    const activityExecutions = await browseActivities(runtimePath);
     async function warnings(node: string) {
-      const execution = detail.activities.find(item => item.authoredActivityId === node)!;
+      const execution = activityExecutions.find(item => item.authoredActivityId === node)!;
       expect(execution).toBeTruthy();
       await page.goto(`/workflows/instances/${run.workflowExecutionId}?selected=${encodeURIComponent(execution.activityExecutionId)}`);
       const inspector = page.getByRole("complementary", { name: "Run details panel", exact: true });
