@@ -80,6 +80,8 @@ internal static class EffectKeyRetryWitness
             Check(second.Id != first.Id && second.Intervention is not null && EffectKeyLeaf.Calls.Count == 2, $"EK2 {mode}: the first retry did not run a fresh activation that faulted again");
             Retry("retry-2", second);
             Check(world.Store.Instances[target.Id].Status == InstanceStatus.Finished && EffectKeyLeaf.Calls.Count == 3, $"EK3 {mode}: the second retry did not complete the run");
+            Check(world.Native.Outbound.Values.Select(send => send.Key).SequenceEqual([EffectKeyLeaf.Calls[^1].Key]),
+                $"EK4 {mode}: only the successful retry should send, using its own activation key");
             return EffectKeyLeaf.Calls.ToList();
         }
         finally { NativeWorkflows.Registry.Remove(workflow.Id); }
@@ -95,7 +97,11 @@ internal sealed class EffectKeyLeaf : Kernel.Native.Activity
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
         Calls.Add((context.FrameId, context.IterationPath, context.EffectKey));
-        return ValueTask.FromResult(Calls.Count <= 2 ? Fault("dependency", "repair required")
-            : Complete().With(new HttpSendEffect(new OutboundHttpRequest("POST", "https://partner.example/retried", null, new Dictionary<string, string> { [SendHttpRequest.IdempotencyKeyHeader] = context.EffectKey }))));
+        if (Calls.Count <= 2)
+            return new(Fault("dependency", "repair required"));
+
+        var request = new OutboundHttpRequest("POST", "https://partner.example/retried", null,
+            new Dictionary<string, string> { [SendHttpRequest.IdempotencyKeyHeader] = context.EffectKey });
+        return new(Complete().With(PrototypeEffects.Send(context, new HttpSendEffect(request))));
     }
 }
