@@ -1,0 +1,142 @@
+using System.Text.Json;
+using Elsa.ActorFoundation.TestSupport;
+using Kernel.Durable;
+using Microsoft.EntityFrameworkCore;
+using Contract = Kernel.Foundation.Contracts;
+
+namespace Kernel.Native.Run;
+
+internal static partial class KernelAuthoredEventChecks
+{
+    internal static async Task<int> RunFailedPublicEventRecoveryAsync(string provider, bool retry)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+        var token = stop.Token;
+        var scope = ContractScopes.Bind("public-park-recovery");
+        var model = new FailedPublicEventActor();
+        var directory = Directory.CreateTempSubdirectory("public-park-recovery");
+        try
+        {
+            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
+                Path.Combine(directory.FullName, "store.db"), inBatch: true, token, failedDeliveryRecovery: true,
+                qualificationDeduplicationWindow: TimeSpan.FromSeconds(5),
+                authorizeOperator: (called, _, kind) => called == scope && kind == Contract.Kinds.Recover);
+            await using var first = owner;
+            var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "public-park-fixture", null)),
+                "start", Contract.Kinds.Start, null, cancellationToken: token);
+            var actor = started.Actor ?? throw new InvalidOperationException($"Fixture start was refused: {started}");
+            var target = new Contract.Target.Ref(actor);
+            var topic = new Contract.Target.Event(FailedPublicEventActor.Topic);
+            var qualified = scope.Tenant + "_" + FailedPublicEventActor.Topic;
+
+            await UntilAsync(async () =>
+            {
+                await using var db = open();
+                return await db.Subscriptions.AnyAsync(wait => wait.Key == qualified, token);
+            });
+            var rollingWindow = new Contract.AddOptions(KeepFor: TimeSpan.FromSeconds(5));
+            Check((await ingress.SendAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored",
+                FailedPublicEventActor.OriginalPayload, rollingWindow, token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                "the public event is admitted before its callback fails");
+            Contract.ActorView? parked = null;
+            await UntilAsync(async () =>
+            {
+                parked = await reads.GetAsync(scope, actor, token);
+                return parked is { Header.Status: Contract.ActorStatus.Faulted, Park: not null };
+            });
+
+            await first.DisposeAsync();
+            model.Repair();
+            await using (var successor = await restart(token))
+            {
+                var selection = parked!.Selection!;
+                Check(await ((Contract.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, actor, selection, token),
+                    "the selected Park still offers the exact public event after owner replacement");
+                var resume = JsonSerializer.Serialize(new Contract.OperatorCommand(selection,
+                    retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume, ExpectedTarget: actor));
+                Check((await ingress.SendAsync(scope, target, "operator", Contract.Kinds.Recover, resume, cancellationToken: token)).Outcome ==
+                    Contract.AdmissionOutcome.Accepted, "the owner admits the chosen recovery mode");
+                await UntilAsync(async () => await reads.GetAsync(scope, actor, token) is
+                    { Header.Status: Contract.ActorStatus.Running, Park: null } view &&
+                    (!retry || view.Header.TypeData == "original"));
+                if (retry)
+                {
+                    Check(await reads.GetAsync(scope, actor, token) is { Header.TypeData: "original" },
+                        "Retry delivers the original event ID, wait and payload exactly once");
+                    return 0;
+                }
+            }
+
+            // Pause past the actual public dedup window before starting the replacement owner.
+            await Task.Delay(TimeSpan.FromSeconds(5.1), token);
+            await using var reopened = await restart(token);
+            var reissued = await ingress.SendAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored", "later body",
+                rollingWindow, token);
+            Check(reissued.Outcome == Contract.AdmissionOutcome.Accepted,
+                $"the identical business event is admitted again after ordinary expiry ({reissued.Outcome})");
+            Check((await ingress.SendAsync(scope, topic, "next", "ignored", null, rollingWindow, token)).Outcome ==
+                Contract.AdmissionOutcome.Accepted, "a different event can still reach the restored wait");
+            await UntilAsync(async () =>
+            {
+                var current = await reads.GetAsync(scope, actor, token);
+                if (current?.Park is not null) throw new InvalidOperationException("The selected callback ran again after Resume.");
+                return current is { Header.Status: Contract.ActorStatus.Finished, Header.TypeData: "next" };
+            });
+            Check(model.FailedInvocations == 1, "Resume suppresses the failed event after reopening and dedup expiry");
+            return 0;
+
+            async Task UntilAsync(Func<Task<bool>> condition)
+            {
+                while (!await condition()) await Task.Delay(20, token);
+            }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private sealed class FailedPublicEventActor : Contract.IActorType
+    {
+        internal const string Topic = "recovery-events";
+        internal const string FailedId = "failed-business-event";
+        internal const string OriginalPayload = """{"original":true}""";
+        private const string Wait = "wait";
+        private int repaired;
+        private int failedInvocations;
+
+        internal int FailedInvocations => Volatile.Read(ref failedInvocations);
+        internal void Repair() => Volatile.Write(ref repaired, 1);
+        public string Type => "public-park-recovery";
+        public bool Withholds(Contract.ActorHeader header) => false;
+
+        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        {
+            foreach (var delivery in turn.Inbox)
+            {
+                if (delivery.Kind == Contract.Kinds.Start)
+                {
+                    turn.State = "{}";
+                    turn.Subscribe(Topic, Wait, keep: true);
+                }
+                if (delivery.Event is { Wait: Wait, Id: FailedId })
+                {
+                    var invocation = Interlocked.Increment(ref failedInvocations);
+                    if (Volatile.Read(ref repaired) == 0) throw new InvalidOperationException("deliberate public delivery failure");
+                    if (invocation != 2 || delivery.Payload != OriginalPayload)
+                        throw new InvalidOperationException("The delivery differs from the original occurrence.");
+                    turn.SetHeader("original", turn.Header.Labels);
+                }
+                if (delivery.Event is { Wait: Wait, Id: "next" })
+                {
+                    turn.SetHeader("next", turn.Header.Labels);
+                    turn.End(Contract.ActorStatus.Finished);
+                }
+            }
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+            new([], [], [new(Topic, Wait, Keep: true)]);
+        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+    }
+}

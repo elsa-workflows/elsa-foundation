@@ -95,9 +95,9 @@ public sealed partial class KernelPublishedExecuteTests
             ExecutableOf("snap-fault", "snap-fault", Sequence("root", WriteLine("first", Literal("text", "first")),
                 Node("boom", Types.RunJavaScript, [Literal("Script", "throw new Error('boom');", "String")])))
         ];
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(database.ConnectionString).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;

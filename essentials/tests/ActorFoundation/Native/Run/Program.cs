@@ -186,6 +186,8 @@ if (args is ["pg-root-operators", var operatorWriter and ("owned" or "ef"), var 
         return await PostgresRootOperatorChecks.RunAsync([a, b, c], operatorWriter == "owned", operatorFence == "in-batch", operatorPhase == "resume");
 }
 if (args is ["sqlite-plan-projection", ..]) return await SqlitePlanFixtureCommand.RunAsync(args);
+if (args is ["kernel-public-event-failed-delivery", var eventRetryProvider and ("postgres" or "sqlite"), var eventRecovery and ("resume" or "retry")])
+    return await KernelAuthoredEventChecks.RunFailedPublicEventRecoveryAsync(eventRetryProvider, eventRecovery == "retry");
 if (args is ["kernel-public-event-recover", var recoverEventProvider and ("postgres" or "sqlite"), var recoverEventFence and ("checked" or "in-batch")])
     return await KernelAuthoredEventChecks.RunPublicEventRecoverAsync(recoverEventProvider, recoverEventFence == "in-batch");
 if (args is ["keyed-root", var keyedProvider and ("postgres" or "sqlite"), var keyedFence and ("checked" or "in-batch")])

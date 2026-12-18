@@ -96,6 +96,9 @@ internal static partial class RootEventAdmission
                 ? FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new[] { "authored", publication.Key, publication.Id }))
                 : null;
             var waits = await ReadWaitsAsync(db, statements, publication.FoundationTenant!, publication.Key, BindSource, token);
+            var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, publication.Key, publication.Id,
+                waits.Select(wait => wait.Reference!).Distinct(StringComparer.Ordinal).ToArray(), token);
+            if (skipped.Count != 0) waits.RemoveAll(wait => skipped.Contains((wait.Reference!, wait.Wait!)));
             count += waits.Count;
             if (count > FoundationMetadataLimits.MaxTurnSends) throw AuthoredFanoutFull();
             var messages = new List<MessageEntity>(waits.Count);
