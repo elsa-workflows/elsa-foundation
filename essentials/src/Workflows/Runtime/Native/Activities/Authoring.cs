@@ -140,7 +140,6 @@ public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mod
 }
 internal sealed record RegisteredResponseEffect(JsonNode? Item) : Effect;
 internal sealed record DetachedRegisteredWorkEffect(string Name, JsonNode? Arguments) : Effect;
-public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;                 // live, not durable: the kernel's Emit
 
 /// <summary>
 /// The exit a graph <c>Complete</c> sends: the model completes the leaf without telling its parent, and its nearest
@@ -153,23 +152,6 @@ public sealed record ExitEffect(IReadOnlyList<string> Outcomes, ComputedExit? Co
 
 /// <summary>What a Complete computed, as its boundary names it in a fault: the value's JSON text and the Complete's name.</summary>
 public sealed record ComputedExit(string Value, string Complete);
-
-/// <summary>
-/// An effect on the outside world that is not replay-safe, performed by the host (round 5 C). <see cref="Key"/> is the
-/// effect key the activity put where the receiver looks for a repeat: an HTTP request's <c>Idempotency-Key</c> header,
-/// an email's <c>Message-ID</c>. The activity derives it from <see cref="ActivityContext.EffectKey"/>; the host sends it
-/// as it is. It runs at least once: whether a repeat is dropped is the receiver's business.
-/// </summary>
-public abstract record OutboundEffect : Effect
-{
-    public abstract string Key { get; }
-}
-
-public sealed record OutboundEmail(string To, string Subject, string Body, string MessageId);
-public sealed record EmailSendEffect(OutboundEmail Mail) : OutboundEffect
-{
-    public override string Key => Mail.MessageId;
-}
 
 /// <summary>The closed set of what an activation can end in. Not generic: the typed result is serialized by the helper.</summary>
 /// <param name="Outcomes">

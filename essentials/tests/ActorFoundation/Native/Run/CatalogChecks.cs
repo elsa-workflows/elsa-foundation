@@ -14,9 +14,9 @@ internal static class CatalogChecks
             "each native bridge uses the activity's declared key");
         check(NativeActivityCatalog.Resolve("Elsa.Timer", "timer") == typeof(Timer),
             "declared keys resolve to their native implementations");
-        check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(ModuleKeys.Order(StringComparer.Ordinal)) &&
+        check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(CompositeKeys.Order(StringComparer.Ordinal)) &&
               PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
-            $"the shipped bridge refuses all {ModuleKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
+            $"the shipped bridge refuses all {CompositeKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
         check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
             "the shipped bridge refuses Flowchart and Complete");
         check(new[] { "Event", "PublishEvent", "Delay", "DispatchWorkflow", "CreateUserTask", "HttpEndpoint", "WriteHttpResponse" }
@@ -37,12 +37,11 @@ internal static class CatalogChecks
         "Elsa.Timer", "Elsa.Cron",
     ];
 
-    // Ported to registered activity modules: the shipped bridge refuses them, and the simulator runs their legacy twins.
-    private static readonly string[] ModuleKeys =
+    // The simulator composite catalog contains the ported structural activities.
+    private static readonly string[] CompositeKeys =
     [
         "Elsa.Sequence", "Elsa.If", "Elsa.Switch", "Elsa.For", "Elsa.ForEach", "Elsa.While", "Elsa.Do", "Elsa.Parallel",
-        "Elsa.Flowchart", "Elsa.Complete", "Elsa.Event", "Elsa.PublishEvent", "Elsa.Delay", "Elsa.DispatchWorkflow",
-        "Elsa.HttpEndpoint", "Elsa.WriteHttpResponse",
+        "Elsa.Flowchart", "Elsa.Complete",
     ];
 
     private static string Keys(IReadOnlyDictionary<string, Type> catalog) => string.Join(", ", catalog.Keys.Order(StringComparer.Ordinal));

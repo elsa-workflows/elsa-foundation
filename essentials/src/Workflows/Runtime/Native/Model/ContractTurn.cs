@@ -6,7 +6,7 @@ using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
 
-internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? outbound, long? endedAt = null,
+internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     bool structuralJournal = false) : INativeTurn
 {
     private HashSet<string>? _timerHandles;
@@ -123,9 +123,6 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public bool TryReadInstanceName(out string? value) => turn.TryReadInstanceName(out value);
     public string EffectKey(string node, string iteration, int attempt) => Models.EffectKey.For(Actor.Id, node, iteration, attempt);
     public void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun) { }
-
-    public void SendOutbound(string frame, string node, string iteration, int attempt, string key, OutboundEffect effect) =>
-        outbound?.Invoke(new(Actor, frame, node, iteration, attempt, key, effect));
 }
 
 /// <summary>Receipt times owned by the model, with the foundation's end time supplied for retention checks.</summary>

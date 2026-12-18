@@ -19,7 +19,7 @@ public sealed class PostHttp : Activity
     {
         var request = new OutboundHttpRequest(Method, Url, Body,
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [SendHttpRequest.IdempotencyKeyHeader] = context.EffectKey });
-        return new(Complete().With(new HttpSendEffect(request)));
+        return new(Complete().With(PrototypeEffects.Send(context, new HttpSendEffect(request))));
     }
 }
 

@@ -1243,10 +1243,12 @@ public sealed class InstalledActivityTests
         Assert.True(JsonNode.DeepEquals(first.Result, replay.Result));
     }
 
+    private sealed record UnregisteredEffect : Native.Effect;
+
     public static TheoryData<string, Native.Transition> InvalidHostAnswers => new()
     {
         { "hosted.suspend-unsupported", new Native.Transition(Native.TransitionKind.Suspend) },
-        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Complete, Outcome: "Found", Effects: [new Native.EmitEffect("response", null)]) },
+        { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Complete, Outcome: "Found", Effects: [new UnregisteredEffect()]) },
         { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Fault) },
         { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Cancel) },
     };

@@ -49,7 +49,7 @@ internal static class ContractNativeChecks
                 TestWf.Event("signal", "approval"),
                 TestWf.Post("send", "https://partner.invalid/notify"))));
         var sent = new List<NativeOutbound>();
-        var model = new NativeExecutionModel(registry, outbound: sent.Add);
+        var model = new PrototypeEffectModel(new NativeExecutionModel(registry), sent.Add);
         var reference = (await runtime.StartAsync(scope, "start-native", NativeExecutionModel.Start("main", mode))).Actor!.Value;
         var target = new Contract.Target.Ref(reference);
         var owner = await Activate("native-first");

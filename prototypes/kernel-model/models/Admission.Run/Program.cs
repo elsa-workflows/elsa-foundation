@@ -59,6 +59,8 @@ foreach (var defect in controls)
     { Console.WriteLine($"Detected {defect}: {error.Message}"); detected++; continue; }
     throw new InvalidOperationException($"Negative control {defect} did not fail its named assertion {name}.");
 }
+foreach (var drop in new[] { false, true })
+    new Witness(Modes.Balanced, false, Cut.None).CheckNoticeCommit(drop);
 Console.WriteLine($"{passed}/{scenarios.Length} schedules passed; {detected}/{controls.Length} named controls detected. Model reload only, not host/provider qualification.");
 
 enum Cut { None, BeforeCommit, LostAcknowledgement, Reload, StaleOwner }
@@ -161,6 +163,27 @@ sealed class Witness(string mode, bool nested, Cut cut, AdmissionFlaw defect = A
         Require(Replies[^1].Result == "Conflict" && Inbox.Pending.Count == 0, "A2: receipt capacity hid an ID conflict");
         Require(Inbox.Receipts.Keys.Order().SequenceEqual(new[] { "a", "b", "d", "e" }.Order()), "A9: accepted receipt disappeared");
         Console.WriteLine($"PASS {mode},nested={nested},cut={cut},blockedSignal={signals}");
+    }
+
+    public void CheckNoticeCommit(bool drop)
+    {
+        NativeWorkflows.Registry.Add(Wf.Workflow("notice-probe", Wf.Node<ProbeNotice>("notice")));
+        Apply(new("take", Actor.Id));
+        Add(new("notice-start", _instance, Kinds.Start, Start: NativeModel.Spec("notice-probe", mode),
+            ReplyTo: ReplyTo.Of("outside", "notice-reader", _world.Time + 30_000)));
+        PrepareTurn();
+        _world.Auto = false;
+        var call = Actor.Calls.Count;
+        Apply(new("flush", Actor.Id));
+        Require(Actor.Calls.Count == call + 1 && Actor.Calls[call].Kind == "commit", "Notice turn did not stage its commit.");
+        Require(!_world.Deliveries.Any(delivery => delivery.Reply.Channel == "notice"), "Notice escaped before the commit.");
+        Apply(new(drop ? "lose" : "exec", Actor.Id, call));
+        Apply(new("answer", Actor.Id, call));
+        var notices = _world.Deliveries.Where(delivery => delivery.Reply.Channel == "notice").ToArray();
+        Require(drop ? notices.Length == 0 : notices.Length == 1 && notices[0].Reply.Request == "notice-reader" &&
+            notices[0].Reply.Item is System.Text.Json.Nodes.JsonValue value && value.GetValue<string>() == "ordinary output",
+            "Notice delivery did not follow the outcome of the commit.");
+        Console.WriteLine($"PASS ordinary notice, dropped commit={drop}");
     }
 
     private string Send(string id, string name, string? value, string? frame = null)
@@ -271,7 +294,7 @@ public sealed class ProbeFault : Activity
 public sealed class ProbeNotice : Activity
 {
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
-        new(Complete().With(new EmitEffect("notice", Values.From("ordinary output"))));
+        new(Complete().With(PrototypeEffects.Emit("notice", Values.From("ordinary output"))));
 }
 public sealed class ProbeReceiver : CompositeActivity, ISignalledComposite
 {

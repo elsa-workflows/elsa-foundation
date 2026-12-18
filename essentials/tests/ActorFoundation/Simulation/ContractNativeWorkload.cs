@@ -52,7 +52,7 @@ internal static class ContractNativeWorkload
     {
         var random = new Random(seed);
         var sends = new List<NativeOutbound>();
-        var model = new NativeExecutionModel(NativeWorkflows.Registry, new() { Flaws = nativeFlaws }, sends.Add);
+        var model = new PrototypeEffectModel(new NativeExecutionModel(NativeWorkflows.Registry, new() { Flaws = nativeFlaws }), sends.Add);
         await using ContractWorkload.IDriver driver = new ContractWorkload.InMemoryDriver(partitions, flaws, new PublicWorkflow([model]));
         var scope = ContractScopes.Bind("native");
         var runtime = new PublicRuntime(driver.Ingress, driver.Reads);

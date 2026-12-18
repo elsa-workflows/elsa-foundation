@@ -1263,8 +1263,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.Emit("response", response.Item);
                 break;
             default:
-                ApplyLegacyEffect(frame, effect);
-                break;
+                throw new InvalidOperationException($"Unsupported activity effect '{effect.GetType().Name}'.");
         }
         return null;
     }
