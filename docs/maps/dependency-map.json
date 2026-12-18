@@ -7634,18 +7634,23 @@
         },
         {
           "type": "external",
-          "id": "ValenceWorks.MinimalEndpoints",
-          "version": "1.0.0"
-        },
-        {
-          "type": "pinned-transitive",
           "id": "CShells.Abstractions",
           "version": "0.0.31"
         },
         {
-          "type": "pinned-transitive",
+          "type": "external",
           "id": "CShells.AspNetCore.Abstractions",
           "version": "0.0.31"
+        },
+        {
+          "type": "external",
+          "id": "Elsa.Specifications.PackageManifest.Generator",
+          "version": "0.0.1-preview.8"
+        },
+        {
+          "type": "external",
+          "id": "ValenceWorks.MinimalEndpoints",
+          "version": "1.0.0"
         },
         {
           "type": "pinned-transitive",
@@ -9843,6 +9848,11 @@
           "path": "extensions/Http/src/Activities/Elsa.Activities.Http.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.UserTasks",
+          "path": "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj"
+        },
+        {
           "type": "external",
           "id": "CShells.FastEndpoints",
           "version": "0.0.31"
@@ -11834,6 +11844,11 @@
           "type": "internal",
           "id": "Elsa.Tasks",
           "path": "extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.UserTasks",
+          "path": "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj"
         },
         {
           "type": "internal",
@@ -16789,6 +16804,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Design.Reconciliation.Clr",
+          "path": "essentials/src/Activities/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Flowchart",
           "path": "essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj"
         },
@@ -16921,6 +16941,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Http",
           "path": "extensions/Http/src/Activities/Elsa.Activities.Http.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.UserTasks",
+          "path": "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj"
         },
         {
           "type": "external",
@@ -18032,6 +18057,11 @@
           "type": "internal",
           "id": "Elsa.Tasks",
           "path": "extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.UserTasks",
+          "path": "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj"
         },
         {
           "type": "external",
@@ -29743,6 +29773,75 @@
       ]
     },
     {
+      "path": "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj",
+      "name": "Elsa.UserTasks",
+      "kind": "source",
+      "domain": "Elsa.UserTasks",
+      "sub_domain": "(root)",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.UserTasks",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Validations.Core",
+          "path": "essentials/src/Workflows/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Core",
+          "path": "essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells.Abstractions",
+          "version": "0.0.31"
+        },
+        {
+          "type": "external",
+          "id": "Elsa.Specifications.PackageManifest.Generator",
+          "version": "0.0.1-preview.8"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
       "path": "extensions/Weaver/src/Anthropic/Elsa.Weaver.Anthropic.csproj",
       "name": "Elsa.Weaver.Anthropic",
       "kind": "source",
@@ -32127,6 +32226,11 @@
           "type": "internal",
           "id": "Elsa.Tasks",
           "path": "extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.UserTasks",
+          "path": "extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj"
         },
         {
           "type": "internal",
