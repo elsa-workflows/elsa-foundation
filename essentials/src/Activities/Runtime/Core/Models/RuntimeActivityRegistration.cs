@@ -33,6 +33,6 @@ public interface IRuntimeActivityCapabilities
     bool Schedules { get; }
     bool Timers { get; }
     bool Children { get; }
-    bool HttpEndpoints { get; }
+    bool RequestEndpoints { get; }
     bool Decisions { get; }
 }

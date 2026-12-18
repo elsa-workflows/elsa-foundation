@@ -61,13 +61,16 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
     [ManifestSetting(DisplayName = "Synchronous request timeout", Description = "Maximum duration of synchronous HTTP requests.", Category = "Routing", UIHint = "duration")]
     public TimeSpan SyncRequestTimeout { get; set; } = new HttpEndpointOptions().SyncRequestTimeout;
 
+    [ManifestSetting(DisplayName = "Maximum request body bytes", Description = "Host limit for workflow HTTP request bodies. A published endpoint can lower this limit.", Category = "Routing")]
+    public long? MaxRequestBodyBytes { get; set; }
+
     // Request-handler authentication schemes initialize request-scoped state before HTTP ingress uses it.
     public int Order => 1;
 
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton(new RuntimeActivityRegistration(typeof(HttpEndpoint),
-            Availability: capabilities => capabilities is { HttpEndpoints: false }
+            Availability: capabilities => capabilities is { RequestEndpoints: false }
                 ? "Select Kernel Activities HTTP on the shell to use HTTP Endpoint."
                 : null)
         {
@@ -101,6 +104,12 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.Configure<HttpEndpointOptions>(options => options.BasePath = basePath);
         services.Configure<HttpEndpointOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         services.Configure<HttpEndpointOptions>(options => options.SyncRequestTimeout = syncRequestTimeout);
+        if (MaxRequestBodyBytes is { } maxRequestBodyBytes)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRequestBodyBytes);
+            ArgumentOutOfRangeException.ThrowIfEqual(maxRequestBodyBytes, long.MaxValue);
+            services.Configure<HttpEndpointOptions>(options => options.MaxRequestBodyBytes = maxRequestBodyBytes);
+        }
         services.Configure<HttpRoutePublicationOptions>(options => options.BasePath = basePath);
         services.TryAddSingleton(provider =>
         {
