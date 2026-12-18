@@ -211,7 +211,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Contract.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (qualificationFormat is { SupportsAuthoredStandaloneEventQualification: false })
+        if (!UsesShippedProfile && qualificationFormat is { SupportsAuthoredStandaloneEventQualification: false })
             throw new NotSupportedException("This SQLite profile cannot transfer authored standalone Events.");
         return requests.Value.BindAuthoredStandaloneEvents(scope);
     }
