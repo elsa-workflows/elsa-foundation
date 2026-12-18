@@ -26,7 +26,7 @@ public sealed partial class EfStore
                 SELECT 1 FROM (VALUES ('"Instances"'), ('"Messages"'), ('"Journal"'), ('"Partitions"'), ('"KernelStoreVersions"'),
                     ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'), ('"FoundationRootReceipts"'),
                     ('"FoundationActorList"'), ('"FoundationWorkflowHistory"'), ('"FoundationWorkflowHistoryFormat"'),
-                    ('"FoundationRetentionPolicies"')) expected(name)
+                    ('"FoundationRetentionPolicies"'), ('"FoundationParkSkippedEvents"')) expected(name)
                 JOIN pg_catalog.pg_class relation ON relation.oid = to_regclass(expected.name)
                 JOIN pg_catalog.pg_namespace ns ON ns.oid = relation.relnamespace
                 WHERE ns.nspname IS DISTINCT FROM pg_catalog.current_schema()

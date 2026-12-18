@@ -200,6 +200,16 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await MayCreatePreparedWaitAuthorityAsync(db, token))
             throw new StoreFormatException("The shipped PostgreSQL root authority is incomplete.");
 
+        if (db.UsesFailedDeliveryRecovery && !await db.Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_class relation
+                JOIN pg_catalog.pg_namespace ns ON ns.oid = relation.relnamespace
+                WHERE relation.oid = pg_catalog.to_regclass('"FoundationParkSkippedEvents"')
+                    AND relation.relkind = 'r' AND relation.relpersistence = 'p'
+                    AND ns.nspname = pg_catalog.current_schema()) AS "Value"
+            """).SingleAsync(token))
+            throw new StoreFormatException("The shipped PostgreSQL failed-delivery recovery table is missing from the store schema.");
+
         await RequireIngressIssuerAsync(db, token);
         await ReadInstalledPartitionCountAsync(db, token);
         await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);

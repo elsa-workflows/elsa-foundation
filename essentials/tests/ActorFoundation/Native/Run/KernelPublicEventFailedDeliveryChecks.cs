@@ -70,6 +70,16 @@ internal static partial class KernelAuthoredEventChecks
             // Pause past the actual public dedup window before starting the replacement owner.
             await Task.Delay(TimeSpan.FromSeconds(5.1), token);
             await using var reopened = await restart(token);
+            var request = new Contract.RequestOptions(null, await ReplyClockAsync(open, token) + 10_000);
+            var held = await ingress.RequestAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored",
+                "later held body", null, request, token);
+            Check(held is { Error: "no waiter" }, $"the skipped wait refuses the expired ID on the held Event route ({held.Error})");
+            var single = new Contract.Target.Event(FailedPublicEventActor.Topic) { SingleWait = true };
+            var heldSingle = await ingress.RequestAsync(scope, single, FailedPublicEventActor.FailedId, "ignored",
+                "later held body", null, request, token);
+            Check(heldSingle is { Error: "no waiter" }, "single-wait admission also refuses the skipped event");
+            var related = await ingress.RequestAsync(scope, single, "held-control", "ignored", null, null, request, token);
+            Check(related is { Channel: "control", Error: null }, "a distinct held request reaches the restored wait");
             var reissued = await ingress.SendAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored", "later body",
                 rollingWindow, token);
             Check(reissued.Outcome == Contract.AdmissionOutcome.Accepted,
@@ -124,6 +134,8 @@ internal static partial class KernelAuthoredEventChecks
                         throw new InvalidOperationException("The delivery differs from the original occurrence.");
                     turn.SetHeader("original", turn.Header.Labels);
                 }
+                if (delivery.Event is { Wait: Wait, Id: "held-control" })
+                    turn.Reply(delivery, "control", "held-control");
                 if (delivery.Event is { Wait: Wait, Id: "next" })
                 {
                     turn.SetHeader("next", turn.Header.Labels);

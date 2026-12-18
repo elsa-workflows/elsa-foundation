@@ -64,7 +64,7 @@ internal static partial class RootEventAdmission
             await dispatch.EnqueueAsync(db, bind, token);
             return (HeldRootAdmission.Accepted, new(key, id, incarnation, Contract.PublicationStatus.Pending));
         }
-        var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, qualified, BindLive, token);
+        var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, qualified, BindLive, token, id);
         if (caller?.SingleWait == true && waits.Count != 1)
             return (waits.Count == 0 ? HeldRootAdmission.NoWaiter : HeldRootAdmission.Refused, null);
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();

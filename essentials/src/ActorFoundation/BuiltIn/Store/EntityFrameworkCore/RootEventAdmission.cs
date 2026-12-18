@@ -23,10 +23,7 @@ internal static partial class RootEventAdmission
         var statements = LiveEventStatements.For(db);
         if ((await ReadReceiptAsync()).Duplicate) return HeldRootAdmission.Duplicate;
 
-        var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token);
-        var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, qualified, id,
-            waits.Select(wait => wait.Reference!).Distinct(StringComparer.Ordinal).ToArray(), token);
-        if (skipped.Count != 0) waits.RemoveAll(wait => skipped.Contains((wait.Reference!, wait.Wait!)));
+        var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token, id);
         if (waits.Count == 0) return HeldRootAdmission.NoWaiter;
         if (request.SingleWait && waits.Count != 1) return HeldRootAdmission.Refused;
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();
@@ -95,10 +92,8 @@ internal static partial class RootEventAdmission
             var occurrence = db.UsesRootPublicEventStarts
                 ? FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new[] { "authored", publication.Key, publication.Id }))
                 : null;
-            var waits = await ReadWaitsAsync(db, statements, publication.FoundationTenant!, publication.Key, BindSource, token);
-            var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, publication.Key, publication.Id,
-                waits.Select(wait => wait.Reference!).Distinct(StringComparer.Ordinal).ToArray(), token);
-            if (skipped.Count != 0) waits.RemoveAll(wait => skipped.Contains((wait.Reference!, wait.Wait!)));
+            var waits = await ReadWaitsAsync(db, statements, publication.FoundationTenant!, publication.Key, BindSource, token,
+                publication.Id);
             count += waits.Count;
             if (count > FoundationMetadataLimits.MaxTurnSends) throw AuthoredFanoutFull();
             var messages = new List<MessageEntity>(waits.Count);
@@ -149,9 +144,9 @@ internal static partial class RootEventAdmission
     }
 
     private static async Task<List<LiveEventStatements.WaitTarget>> ReadWaitsAsync(KernelDb db, LiveEventStatements statements,
-        string tenant, string qualified, Func<FormattableString, FormattableString> bindSource, CancellationToken token)
+        string tenant, string qualified, Func<FormattableString, FormattableString> bindSource, CancellationToken token, string? eventId = null)
     {
-        var waits = await statements.ReadWaitsAsync(db, tenant, qualified, bindSource, token);
+        var waits = await statements.ReadWaitsAsync(db, tenant, qualified, bindSource, token, eventId);
         RequireSource(waits[0].SourceReady);
         return waits is [{ Actor: null }] ? [] : waits;
 
