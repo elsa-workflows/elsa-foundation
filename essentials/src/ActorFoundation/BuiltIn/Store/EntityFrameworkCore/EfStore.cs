@@ -168,6 +168,7 @@ public class KernelDb : DbContext
     internal bool UsesRootParkInspection => Has(RootCapabilities.ParkInspection);
     internal bool UsesRootParkArrivals => Has(RootCapabilities.ParkArrivals);
     internal bool UsesRootParkRecovery => Has(RootCapabilities.ParkRecovery);
+    internal bool UsesFailedDeliveryRecovery => Has(RootCapabilities.FailedDeliveryRecovery);
     internal bool UsesRootChildren => Has(RootCapabilities.Children);
     internal bool UsesRootDueBacklog => Has(RootCapabilities.DueBacklog);
     internal bool UsesRootPrivateParkInputs => UsesRootSelfProtocol && UsesRootParkArrivals && UsesRootComposedParkRecovery;
@@ -238,6 +239,8 @@ public class KernelDb : DbContext
         new(options, StoreFormat.RootShipped, RootProfiles.Shipped, publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresRootShippedBeforeAssignmentCapture(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
         new(options, StoreFormat.RootShippedBeforeAssignmentCapture, RootProfiles.ShippedBeforeAssignmentCapture, publicEventHost: host);
+    internal static KernelDb ForPostgresFailedDeliveryRecovery(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
+        new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresRootShippedBeforeUserTasks(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootShippedBeforeUserTasks, RootProfiles.ShippedBeforeUserTasks, publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresRootSequencedJournalQualification(DbContextOptions<KernelDb> options) =>
@@ -316,6 +319,9 @@ public class KernelDb : DbContext
     private static KernelDb ForSqliteRootFormat(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat,
         SqliteAdmissionDefinitions? definitions, RootPublicEventHost? publicEventHost)
     {
+        if (qualificationFormat == StoreFormat.RootFailedDeliveryRecovery)
+            return new(options, qualificationFormat.Value, RootProfiles.CapabilitiesOf(qualificationFormat.Value),
+                sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
         if (qualificationFormat == StoreFormat.SqliteRootChildrenQualification)
             return new(options, qualificationFormat.Value, RootProfiles.ChildQualification, sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions);
         if (qualificationFormat == StoreFormat.RootSequencedJournalQualification)

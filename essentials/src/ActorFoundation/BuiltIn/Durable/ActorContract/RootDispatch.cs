@@ -77,7 +77,7 @@ internal sealed partial class ActorAdapter
         Kind: Contract.Kinds.Recover, InboxScope: Durable.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1,
         KeepUntil: not null, ReplyTo: null, Start: null, Payload: null, EventMatch: null, Sender: null, SenderCreation: 0,
         ActorAuthored: false, JobGeneration: 0,
-        Operator: { Selection: null, RecoverMode: Durable.ParkRecoveryMode.Resume, RecoverHandles: null, QualifiedTerminal: null,
+        Operator: { Selection: null, RecoverMode: Durable.ParkRecoveryMode.Resume or Durable.ParkRecoveryMode.Retry, RecoverHandles: null, QualifiedTerminal: null,
             DeleteTarget: null, RootThenDelete: false, RetentionDelete: false, RootHeldReply: false, RootParkMark: not null, RootParkWindow: >= 0, RootParkFacts: not null }
     };
 
@@ -86,13 +86,16 @@ internal sealed partial class ActorAdapter
     private Durable.TurnOutcome RecoverRootPark(Durable.TurnInput input, Durable.InstanceRow row, Durable.Delivery recover)
     {
         var message = recover.Message;
-        var facts = message.Operator!.RootParkFacts!;
+        var command = message.Operator!;
+        var facts = command.RootParkFacts!;
+        var retriesFailed = facts.RestoresFailedDelivery(command);
         var rearms = new List<Durable.ParkTimerRecipe>();
         var subscriptions = new List<Durable.SubscriptionRow>();
         var reason = message.Target.Id != row.Id || row.Creation != 1 ? "target"
             : row is not { Status: Durable.InstanceStatus.Faulted, Retired: false, Suspended: false } ||
-                facts.Mark != message.Operator.RootParkMark ? "selection"
+                facts.Mark != command.RootParkMark ? "selection"
             : facts.Clearing is not null ? "clearing"
+            : command.RecoverMode == Durable.ParkRecoveryMode.Retry && !retriesFailed ? "failed-delivery"
             : roots?.KeepsPrivateParkInputs == true && !facts.FitsPage ? "page"
             : !CanRecoverRootWaits(row, facts, rearms, subscriptions) ? "plan" : !facts.FitsPage ? "page" : null;
         var proposed = Outcome(reason, reason is null && rearms.Count != 0 ? rearms.ToArray() : null);
@@ -113,7 +116,7 @@ internal sealed partial class ActorAdapter
                 FoundationRootTimerRearms = recipes,
                 Subscribed = refusal is null ? subscriptions : [],
                 Journal = refusal is null
-                    ? Durable.Json.Write(new { Outcome = "recovered", Operation = message.Id, Restored = facts.Arrived, Cleared = facts.Consumed, AlreadyRearmed = 0 })
+                    ? Durable.Json.Write(new { Outcome = "recovered", Operation = message.Id, Restored = facts.Arrived + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
                     : Durable.Json.Write(new { Outcome = "refused", Operation = message.Id, Reason = refusal })
             };
         }

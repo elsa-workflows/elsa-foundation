@@ -169,6 +169,10 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await EfStore.InstallRootParkRecoveryAsync(db, cancellationToken);
         else if (db.UsesRootParkedOperators)
             await EfStore.InstallRootParkedOutcomeAsync(db, cancellationToken);
+        if (db.UsesFailedDeliveryRecovery)
+            await db.Database.ExecuteSqlRawAsync($"""
+                CREATE TABLE IF NOT EXISTS "{EfStore.SkippedParkEventTable}" ({EfStore.SkippedParkEventColumns(sqlite: false)})
+                """, cancellationToken);
         if (db.UsesRootParkedOperators)
             await EfStore.InstallRootParkClearingAsync(db, cancellationToken);
         if (db.UsesRootValueProtocol)

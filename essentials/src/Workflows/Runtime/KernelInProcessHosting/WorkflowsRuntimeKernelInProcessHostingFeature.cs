@@ -217,7 +217,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             services.AddSingleton<IActorUserTaskRuntime>(sp => sp.GetRequiredService<KernelUserTaskRuntime>());
         }
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
-        services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync));
+        services.AddSingleton(new KernelOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync, storage.CanRetryDeliveryAsync));
         services.TryAddSingleton<Elsa.Activities.ActivityKeyRegistry>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowEvents>(sp =>
             new KernelWorkflowEvents(sp.GetRequiredService<KernelShellRuntime>(), tenant, sp.GetRequiredService<Elsa.Activities.ActivityKeyRegistry>()));

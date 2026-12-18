@@ -30,6 +30,16 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
 
     public bool SupportsParkInbox => store.SupportsParkInbox();
 
+    public async ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        cancellationToken.ThrowIfCancellationRequested();
+        return !scope.IsHostIsolated && PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) &&
+            PostgresRootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is { Revision: > 0, At: > 0 } mark &&
+            await store.CanRetryParkDeliveryAsync(scope.Tenant, actor.Id, mark, cancellationToken);
+    }
+
     public async ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,
         PageToken? from = null, CancellationToken cancellationToken = default)
     {

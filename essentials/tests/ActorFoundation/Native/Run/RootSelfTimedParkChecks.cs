@@ -10,7 +10,7 @@ namespace Kernel.Native.Run;
 
 internal static class RootSelfTimedParkChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool rearm = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool rearm = false, bool retryFailed = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -29,11 +29,14 @@ internal static class RootSelfTimedParkChecks
 
             var definitions = new SqliteAdmissionDefinitions();
             DbContextOptions<KernelDb>? shadowOptions = null;
-            KernelDb Open() => (postgres, rearm) switch
+            var eventHost = new RootPublicEventHost(Probe.ActorType, false);
+            KernelDb Open() => (postgres, rearm, retryFailed) switch
             {
-                (true, false) => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options),
-                (true, true) => KernelDb.ForPostgresRootTimerRearmQualification(shadowOptions ?? options.Options),
-                (false, false) => KernelDb.ForSqliteRootSelfTimedParkQualification(options.Options, definitions),
+                (true, _, true) => KernelDb.ForPostgresFailedDeliveryRecovery(options.Options, eventHost),
+                (false, _, true) => KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootFailedDeliveryRecovery, eventHost),
+                (true, false, false) => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options),
+                (true, true, false) => KernelDb.ForPostgresRootTimerRearmQualification(shadowOptions ?? options.Options),
+                (false, false, false) => KernelDb.ForSqliteRootSelfTimedParkQualification(options.Options, definitions),
                 _ => KernelDb.ForSqliteRootTimerRearmQualification(options.Options, definitions)
             };
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
@@ -45,7 +48,8 @@ internal static class RootSelfTimedParkChecks
             if (postgres)
             {
                 await store.CreateAsync(1);
-                await pg.InstallAsync(token);
+                if (retryFailed) await store.InstallPreviewRootSchemaAsync(token);
+                else await pg.InstallAsync(token);
             }
             else await EfStore.InstallSqliteShippedAsync(db, 1, token);
 
@@ -167,6 +171,34 @@ internal static class RootSelfTimedParkChecks
             var selection = parkedView.Selection!;
             await using var successor = await OwnAsync("resumer");
             Check(successor.Epoch > firstEpoch, "the new owner takes the parked root at a newer epoch");
+            if (retryFailed)
+            {
+                var poison = before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Consumed);
+                Check(await ((Contract.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, root, selection, token),
+                    "the stopped and reopened store offers Retry for the one consumed timer");
+                Check(await RecoverAsync("stale", selection + "x", retry: true) is { Outcome: Contract.AdmissionOutcome.Refused },
+                    "a modified Park selection cannot authorize retry");
+                probe.RepairPoison = true;
+                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                    "the exact Retry is admitted by the new owner");
+                var running = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
+                var restored = (await TimersAsync(parked.Actor.Id)).Single(timer => timer.Id == poison.Id);
+                Check(restored == poison with { Done = false, KeptBy = null, Released = 1 },
+                    "the committed Retry restores the identical private timer ID, due time, and sequence");
+                await DriveAsync(successor, _ => probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Invocations == 2);
+                Check(probe.Arrivals.ToHashSet(StringComparer.Ordinal).SetEquals(["arrival", "outside"]),
+                    "the repaired timer runs once and both independent arrivals are delivered");
+                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Duplicate } &&
+                      await RecoverAsync("late-retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Refused },
+                    "an exact duplicate and a new command with the stale mark leave the root unchanged");
+                await successor.ReleaseAsync(token);
+                await using var reopened = await OwnAsync("final");
+                probe.Release.TrySetResult();
+                var completed = await DriveAsync(reopened, row => row.Status == InstanceStatus.Finished);
+                Check(completed.Revision > running.Revision && probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Results == 1,
+                    "another owner finishes the same root without replaying the recovered timer or unrelated arrivals");
+                return 0;
+            }
             probe.ChangeRecipe = true;
             Check(await RecoverAsync("mismatched", selection) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "the provider admits a Recover command before the owner compares the restored recipe");
@@ -216,16 +248,17 @@ internal static class RootSelfTimedParkChecks
                 "the successor delivers the mixed arrivals and one timed result, and recalls the remaining timer");
             return 0;
 
-            async ValueTask<Contract.Admission> SendAsync(string id, string kind, string? payload, string? selected)
+            async ValueTask<Contract.Admission> SendAsync(string id, string kind, string? payload, string? selected, bool retry = false)
             {
                 if (postgres)
                     return await ingress.SendAsync(scope, new Contract.Target.Ref(root), id, kind, payload, cancellationToken: token);
                 return selected is null ? await sqlite.SendAsync(scope.Tenant, root, id, kind, payload, null, null, token)
-                    : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, null, token);
+                    : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, null, token, retryFailedDelivery: retry);
             }
 
-            ValueTask<Contract.Admission> RecoverAsync(string id, string selected) =>
-                SendAsync(id, Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected)), selected);
+            ValueTask<Contract.Admission> RecoverAsync(string id, string selected, bool retry = false) =>
+                SendAsync(id, Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected,
+                    Mode: retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume)), selected, retry);
 
             Task<PhysicalTimer[]> TimersAsync(string actor) => db.Database.SqlQuery<PhysicalTimer>($"""
                 SELECT "Id", "Seq", "Due", "Done", "FoundationKeptBy" AS "KeptBy", "FoundationReleasedBy" AS "Released"
@@ -265,6 +298,7 @@ internal static class RootSelfTimedParkChecks
         private const string ExactPayload = "with null\0 and unmatched \ud800";
         private volatile int _invocations;
         internal bool ChangeRecipe { get; set; }
+        internal bool RepairPoison { get; set; }
         internal string? ForeignTimer { get; set; }
         internal bool ChangeDonePayload { get; set; }
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -315,7 +349,9 @@ internal static class RootSelfTimedParkChecks
                         break;
                     case "poison":
                         PoisonCalls++;
-                        throw new InvalidOperationException("the timer poisoned its turn");
+                        if (!RepairPoison) throw new InvalidOperationException("the timer poisoned its turn");
+                        Check(input.Payload == ExactPayload, "the retried timer delivers the original payload");
+                        break;
                     case "arrival":
                     case "missing":
                     case "done":

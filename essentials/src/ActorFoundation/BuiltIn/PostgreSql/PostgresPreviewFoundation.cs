@@ -112,6 +112,9 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
 
     bool Contract.IActorParkInboxReads.SupportsParkInbox => reads.SupportsParkInbox;
 
+    ValueTask<bool> Contract.IActorParkInboxReads.CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        string selection, CancellationToken cancellationToken) => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken);
+
     ValueTask<Contract.Page<Contract.ParkInboxEntry>?> Contract.IActorParkInboxReads.ReadParkInboxAsync(
         Contract.BoundScope scope, Contract.ActorRef actor, string selection, Contract.PageToken? from,
         CancellationToken cancellationToken) => reads.ReadParkInboxAsync(scope, actor, selection, from, cancellationToken);

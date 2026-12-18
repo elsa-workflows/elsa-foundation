@@ -77,6 +77,10 @@ public interface IActorParkInboxReads
 {
     bool SupportsParkInbox { get; }
 
+    /// <summary>Whether this committed Park selection has one supported and exact failed delivery to retry.</summary>
+    ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+
     /// <summary>Returns null if the selected mark changed or the Park advanced since the preceding page.</summary>
     ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,
         PageToken? from = null, CancellationToken cancellationToken = default);

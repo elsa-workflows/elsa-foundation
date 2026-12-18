@@ -24,6 +24,9 @@ internal static partial class RootEventAdmission
         if ((await ReadReceiptAsync()).Duplicate) return HeldRootAdmission.Duplicate;
 
         var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token);
+        var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, qualified, id,
+            waits.Select(wait => wait.Reference!).Distinct(StringComparer.Ordinal).ToArray(), token);
+        if (skipped.Count != 0) waits.RemoveAll(wait => skipped.Contains((wait.Reference!, wait.Wait!)));
         if (waits.Count == 0) return HeldRootAdmission.NoWaiter;
         if (request.SingleWait && waits.Count != 1) return HeldRootAdmission.Refused;
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();

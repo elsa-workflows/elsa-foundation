@@ -86,7 +86,9 @@ internal static class RootPublicEventLiveWaits
         {
             var id = DurableKeyJson.Read<string>(publication.EventId!);
             var delivery = PublicEventOccurrence(position.Reference, occurrence, id, candidate.Wait!);
-            if (await RememberAsync(db, occurrence, delivery, bind, token))
+            var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, candidate.Key!, id, [position.Reference], token);
+            if (!skipped.Contains((position.Reference, candidate.Wait!)) &&
+                await RememberAsync(db, occurrence, delivery, bind, token))
             {
                 var payload = DecodePayload(publication.Payload, publication.PayloadEscaped == true);
                 var (header, body, kind) = EncodeDirect(id, 1, Kinds.Event, payload, null, held: false,
