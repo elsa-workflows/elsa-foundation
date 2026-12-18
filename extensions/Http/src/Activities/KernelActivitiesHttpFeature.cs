@@ -1,5 +1,12 @@
+extern alias ActivityContracts;
+
+using CShells;
+using Contracts = ActivityContracts::Elsa.Activities;
+using Elsa.Activities.Http.Kernel;
+using Microsoft.AspNetCore.Http;
 using CShells.AspNetCore.Features;
 using CShells.Features;
+using CShells.Lifecycle;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Http.Activities;
@@ -54,21 +61,44 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
     [ManifestSetting(DisplayName = "Synchronous request timeout", Description = "Maximum duration of synchronous HTTP requests.", Category = "Routing", UIHint = "duration")]
     public TimeSpan SyncRequestTimeout { get; set; } = new HttpEndpointOptions().SyncRequestTimeout;
 
+    [ManifestSetting(DisplayName = "Maximum request body bytes", Description = "Host limit for workflow HTTP request bodies. A published endpoint can lower this limit.", Category = "Routing")]
+    public long? MaxRequestBodyBytes { get; set; }
+
     // Request-handler authentication schemes initialize request-scoped state before HTTP ingress uses it.
     public int Order => 1;
 
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddSingleton(new RuntimeActivityRegistration(typeof(HttpEndpoint),
-            UseNativeTwin: true, Availability: capabilities => capabilities is { HttpEndpoints: false }
+            Availability: capabilities => capabilities is { RequestEndpoints: false }
                 ? "Select Kernel Activities HTTP on the shell to use HTTP Endpoint."
-                : null));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse), UseNativeTwin: true));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(SendHttpRequest)));
+                : null)
+        {
+            KeyPrefix = HttpWorkflowKeys.Namespace,
+            IsIndependentGraphEntry = true,
+            PersistedFrameType = "Kernel.Native.HttpEndpoint",
+            ReadsVersionZeroWaitState = true,
+            LowercaseResultMapKeys = ["request.headers", "request.routeData", "routeData"]
+        });
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(WriteHttpResponse)));
+        Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, HttpWorkflowKeys.Namespace);
+        services.TryAddSingleton<HttpWorkflowTriggerIndex>();
+        services.AddSingleton<Contracts.ITriggerIndex>(provider => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
+        services.AddKeyedSingleton<Contracts.ITriggerIndex>(Contracts.TriggerReach.Request,
+            (provider, _) => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
+        services.TryAddSingleton<HttpPreparedRequestTransport>();
+        services.TryAddSingleton<IRuntimePreparedRequestAdapter>(provider => provider.GetRequiredService<HttpPreparedRequestTransport>());
+        services.TryAddScoped<IRuntimeStandaloneHttpResponseReader>(provider =>
+            provider.GetService<IRuntimeStandaloneResponseReader>() is { } reader
+                ? new HttpStandaloneResponseReader(reader, provider.GetRequiredService<HttpPreparedRequestTransport>())
+                : null!);
+        services.TryAddSingleton<HttpWorkflowDelivery>();
+        services.TryAddSingleton<HttpWorkflowRequestHandler>();
+        services.AddShellInitializer<PrepareHttpWorkflowRoutes>(LifecyclePhase.Prepare, order: -99);
+        services.AddSingleton(SendHttpRequest.GuardedRegistration);
         services.AddKeyedTransient<IActivity>(typeof(SendHttpRequest), static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
 
         services.AddElsaEndpoints();
-        services.AddSingleton<KernelWorkflowHttpActivities>();
 
         var basePath = BasePath;
         var syncRequestTimeout = SyncRequestTimeout;
@@ -77,6 +107,12 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.Configure<HttpEndpointOptions>(options => options.BasePath = basePath);
         services.Configure<HttpEndpointOptions>(options => options.PublicBaseUrl = publicBaseUrl);
         services.Configure<HttpEndpointOptions>(options => options.SyncRequestTimeout = syncRequestTimeout);
+        if (MaxRequestBodyBytes is { } maxRequestBodyBytes)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRequestBodyBytes);
+            ArgumentOutOfRangeException.ThrowIfEqual(maxRequestBodyBytes, long.MaxValue);
+            services.Configure<HttpEndpointOptions>(options => options.MaxRequestBodyBytes = maxRequestBodyBytes);
+        }
         services.Configure<HttpRoutePublicationOptions>(options => options.BasePath = basePath);
         services.TryAddSingleton(provider =>
         {
@@ -145,8 +181,22 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         bool Has<T>() => services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(T));
     }
 
-    public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment) =>
+    public void MapEndpoints(IEndpointRouteBuilder endpoints, IHostEnvironment? environment)
+    {
         HttpActivitiesApi.Map(endpoints);
+        var services = endpoints.ServiceProvider;
+        if (services.GetService<RuntimeTriggerCapabilities>() is not { ServedRequestStarts: true }) return;
+
+        var basePath = HttpWorkflowRequestHandler.BasePath(services.GetRequiredService<WorkflowHttpEndpointSettings>());
+
+        var shellPath = services.GetRequiredService<ShellSettings>().GetConfigurationRoot()["WebRouting:Path"]?.Trim().Trim('/');
+        var requestBasePath = string.IsNullOrEmpty(shellPath) ? basePath : "/" + shellPath + basePath;
+        endpoints.Map(basePath + "/{**path}", (HttpContext context) =>
+                context.RequestServices.GetRequiredService<HttpWorkflowRequestHandler>().HandleAsync(context, requestBasePath))
+            .WithOwner(FeatureName)
+            .WithAuthoringModel(EndpointAuthoringModels.MinimalApi)
+            .AllowPublic("workflow HTTP endpoints", "Starts or resumes a published workflow on its configured HTTP route and returns its response.");
+    }
 
     public void UseMiddleware(IApplicationBuilder app, IHostEnvironment? environment)
     {

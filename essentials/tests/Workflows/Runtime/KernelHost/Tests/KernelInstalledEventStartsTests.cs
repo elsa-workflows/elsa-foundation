@@ -122,8 +122,12 @@ public sealed class KernelInstalledEventStartsTests
     public Task Sqlite_registered_Event_retains_correlation_locality_and_passive_deadline() =>
         RunAsync(false, shipped: true, registeredEvents: true);
 
+    [Fact]
+    public Task Sqlite_module_requests_select_the_wait_set_without_publication_starts() =>
+        RunAsync(false, shipped: true, heldWaitCohort: true);
+
     private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
-        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false, bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false)
+        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false, bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
@@ -145,6 +149,91 @@ public sealed class KernelInstalledEventStartsTests
             var wrongName = Producer("producer-wrong-case", "ignored", eventName: "changed");
             var gate = new RelayGate { Hold = true };
             PublicationActivationResult original;
+
+            if (heldWaitCohort)
+            {
+                static WorkflowExecutable Catcher(string id) =>
+                    ExecutableOf(id, id, Sequence("body",
+                        Node("wait", Types.Event, [Literal("EventName", "Changed", "String")]),
+                        SetOutput("seen", "seen", Result("value", "wait", "Payload"))));
+                var left = Catcher("cohort-left");
+                var right = Catcher("cohort-right");
+                var publisher = Producer("cohort-publication", "publication-control");
+                gate.Hold = false;
+
+                await using var app = OpenShell();
+                var services = app.Services.GetRequiredService<IServiceScopeFactory>();
+                await MigrateAsync(services);
+                var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+                await shell.StartAsync(token);
+                try
+                {
+                    await app.StartAsync(token);
+                    foreach (var executable in new[] { first, left, right, publisher })
+                    {
+                        var activated = await PublishAsync(services, executable, 0, null);
+                        Assert.True(activated.Succeeded, activated.Failure?.Message);
+                    }
+
+                    await ExecuteAsync(app, left);
+                    await ExecuteAsync(app, right);
+                    var runs = app.Services.GetRequiredService<KernelRuns>();
+                    var actors = new Dictionary<string, Contract.ActorRef>();
+                    foreach (var executable in new[] { left, right })
+                        await UntilAsync(async () =>
+                        {
+                            await foreach (var (actor, _) in runs.ListAsync(executable.Identity.DefinitionId, token))
+                            {
+                                if ((await runs.ReadCommittedStateAsync(actor.Header.Ref, token))?.State?.Contains("event:Changed",
+                                        StringComparison.Ordinal) != true) continue;
+                                actors.Add(executable.Identity.DefinitionId, actor.Header.Ref);
+                                return true;
+                            }
+                            return false;
+                        });
+
+                    var events = app.Services.GetRequiredService<Elsa.Activities.IWorkflowEvents>();
+                    const string key = "event:Changed";
+                    var payload = JsonSerializer.SerializeToElement("held-cohort");
+                    Elsa.Activities.RequestOptions Options(string id) => new(id, DateTimeOffset.UtcNow.AddSeconds(5));
+                    Assert.Equal(Elsa.Activities.EventReplyStatus.NoReceiver,
+                        (await events.RequestAsync(key, payload, Options("single"), token)).Status);
+                    Assert.Equal(Elsa.Activities.EventReplyStatus.Refused,
+                        (await events.RequestAsync(key, payload, Options("invalid-mode") with { StartWithoutReply = true }, token)).Status);
+                    foreach (var actor in actors.Values)
+                        Assert.Equal(Contract.ActorStatus.Running, (await runs.GetAsync(actor, token)).Run!.Value.View.Header.Status);
+
+                    var cohort = Options("cohort") with { AllowMultipleWaiters = true };
+                    var reply = await events.RequestAsync(key, payload, cohort, token);
+                    Assert.Equal(Elsa.Activities.EventReplyStatus.Ended, reply.Status);
+                    foreach (var actor in actors.Values)
+                        await UntilAsync(async () =>
+                        {
+                            var header = (await runs.GetAsync(actor, token)).Run!.Value.View.Header;
+                            if (header.Status != Contract.ActorStatus.Finished) return false;
+                            var output = await runs.ReadTerminalOutputAsync(actor, header.EndedAt!.Value, true, token);
+                            Assert.Equal("held-cohort", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
+                            return true;
+                        });
+                    Assert.Equal(Elsa.Activities.EventReplyStatus.NoReceiver,
+                        (await events.RequestAsync(key, payload, Options("no-waiter") with { AllowMultipleWaiters = true }, token)).Status);
+
+                    await ExecuteAsync(app, publisher);
+                    await UntilAsync(async () =>
+                    {
+                        var count = 0;
+                        await foreach (var (_, _) in runs.ListAsync(Definition, token)) count++;
+                        Assert.InRange(count, 0, 1);
+                        return count == 1;
+                    });
+                }
+                finally
+                {
+                    await app.StopAsync(CancellationToken.None);
+                    await shell.StopAsync(CancellationToken.None);
+                }
+                return;
+            }
 
             if (registeredEvents)
             {
@@ -1015,6 +1104,7 @@ public sealed class KernelInstalledEventStartsTests
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();
                 var api = new WorkflowsRuntimeKernelRetainedApiFeature();
                 api.ConfigureServices(services);
+                new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
                 var hosting = new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation };
                 if (publicEventHost)
                     hosting.ConfigureServices(services, KernelShellStorage.CreatePublicEventHostQualification(provider, path, foundation),
@@ -1052,7 +1142,7 @@ public sealed class KernelInstalledEventStartsTests
                     services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
                 }
                 RegisterFixtureActivities(services);
-                if (registeredEvents || waitOnly || verifyFreshKey && !moduleKey)
+                if (registeredEvents || waitOnly || heldWaitCohort || verifyFreshKey && !moduleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);

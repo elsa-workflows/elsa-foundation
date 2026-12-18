@@ -32,7 +32,7 @@ public sealed record NativeSchedule(string Workflow, string Node, string Kind, s
 public sealed class NativeScheduleException(string message) : ArgumentException(message);
 
 /// <summary>
-/// The recurring start triggers of the registered definitions, as <see cref="HttpRoutes"/> holds their routes. A Timer or
+/// The recurring start triggers of the registered definitions. A Timer or
 /// Cron must be where a run begins: the root, or, following the start path through containers, the first child of a
 /// Sequence, a direct child of a Flowchart that no connection leads to, or deeper through a Flowchart's start node. One elsewhere is refused, as the old core refuses to
 /// publish it ("use Delay instead"). The interval or expression is a literal, fixed when the definition is registered; one

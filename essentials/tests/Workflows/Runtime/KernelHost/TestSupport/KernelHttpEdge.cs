@@ -60,7 +60,7 @@ public static class KernelHttpEdge
         var (route, slot) = startBinding;
         var workflow = slot.Workflow;
         var trigger = Values.From(request with { RouteValues = match.Values });
-        var start = NativeExecutionModel.Start(workflow.Id, slot.HttpStartMode, null, route.Node, trigger, workflow.Definition) with
+        var start = NativeExecutionModel.Start(workflow.Id, slot.RequestStartMode, null, route.Node, trigger, workflow.Definition) with
         {
             ExecutableSelection = workflow.ExecutableSelection
         };
@@ -81,8 +81,8 @@ public static class KernelHttpEdge
         ArgumentNullException.ThrowIfNull(serving);
         ArgumentNullException.ThrowIfNull(match);
         ArgumentNullException.ThrowIfNull(request);
-        if (!serving.Capabilities.HttpWaits || match.Route is not { Start: false } route ||
-            !serving.Routes.Routes.Any(current => current == route ||
+        if (!serving.Capabilities.RequestWaits || match.Route is not { Start: false } route ||
+            !serving.Routes().Routes.Any(current => current == route ||
                 !current.Start && current.Method == route.Method && current.Workflow == route.Workflow && current.Node == route.Node &&
                 current.RespondBeforeCommit == route.RespondBeforeCommit && current.Options == route.Options &&
                 current.Template.Text == route.Template.Text)) return null;

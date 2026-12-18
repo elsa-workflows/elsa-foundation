@@ -51,7 +51,7 @@ public sealed partial class EfStore
                 throw new InvalidOperationException("Configure inline starts once before binding the worker.");
             _inlineStarts = new(scope, origin.Key, origin.Postgres, validate, protect, receiptWindow,
                 additionalScope, allowsAdditionalWriteFreeCompletion,
-                db.UsesRootHeldEphemeralHttpTestRuns && additionalScope is not null, atomicPrimary,
+                db.UsesRootHeldEphemeralRequestTestRuns && additionalScope is not null, atomicPrimary,
                 atomicPrimary is null ? null : commitGroup);
         }
     }

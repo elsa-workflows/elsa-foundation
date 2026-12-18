@@ -137,10 +137,10 @@ public sealed class KernelHttpEndpointInputsTests
     {
         static Workflow Waiting(string id, long fileSizeLimit)
         {
-            var wait = Wf.HttpEndpoint("wait", "orders/approve");
+            var wait = PrototypeHttp.HttpEndpoint("wait", "orders/approve");
             wait.Inputs[NativeStartTriggers.Input] = Binding.Literal(false);
             wait.Inputs[nameof(Native.HttpEndpoint.FileSizeLimit)] = Binding.Literal(fileSizeLimit);
-            return Wf.Workflow(id, TestWf.Sequence("root", Wf.HttpEndpoint("start", id), wait));
+            return Wf.Workflow(id, TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("start", id), wait));
         }
 
         var registry = new WorkflowRegistry().Add(Waiting("first", 10)).Add(Waiting("second", 20));
@@ -156,9 +156,9 @@ public sealed class KernelHttpEndpointInputsTests
     {
         static Workflow Waiting(string id, params string[] extensions)
         {
-            var wait = Wf.HttpEndpoint("wait", "orders/approve");
+            var wait = PrototypeHttp.HttpEndpoint("wait", "orders/approve");
             wait.Inputs[nameof(Native.HttpEndpoint.AllowedFileExtensions)] = Binding.Literal(new JsonArray([.. extensions.Select(e => (JsonNode)e)]));
-            return Wf.Workflow(id, TestWf.Sequence("root", Wf.HttpEndpoint("start", id), wait));
+            return Wf.Workflow(id, TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("start", id), wait));
         }
 
         var routes = new HttpRoutes(new WorkflowRegistry().Add(Waiting("first", ".txt", ".pdf")).Add(Waiting("second", ".PDF", ".txt")));
@@ -227,7 +227,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public async Task The_endpoint_result_holds_files_and_the_first_file()
     {
-        var workflow = Wf.Workflow("uploads", TestWf.Sequence("root", Wf.HttpEndpoint("http", "uploads"),
+        var workflow = Wf.Workflow("uploads", TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("http", "uploads"),
             Wf.SetOutput("files", "files", Binding.Result("http", "Files")), Wf.SetOutput("file", "file", Binding.Result("http", "File"))));
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow));
         var first = File("a.txt", "text/plain", 3);
@@ -475,11 +475,11 @@ public sealed class KernelHttpEndpointInputsTests
     {
         if (workflow is null)
         {
-            var endpoint = Wf.HttpEndpoint("http", "uploads");
+            var endpoint = PrototypeHttp.HttpEndpoint("http", "uploads");
             configure?.Invoke(endpoint);
             workflow = Wf.Workflow("uploads", TestWf.Sequence("root", endpoint));
         }
-        var serving = new KernelServing();
+        var serving = new KernelServing().WithPrototypeHttp();
         await serving.ServeHostWorkflowAsync(workflow);
         var ingress = new RecordingIngress { Hang = hang };
         var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult<Contract.IIngress>(ingress), _ => ValueTask.FromResult(Now),

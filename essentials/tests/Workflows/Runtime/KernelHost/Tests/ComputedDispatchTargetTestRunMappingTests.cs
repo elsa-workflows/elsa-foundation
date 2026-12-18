@@ -29,7 +29,7 @@ public sealed class ComputedDispatchTargetTestRunMappingTests
     {
         // As KernelDirectTestRunDispatcher maps a Test Run's executable on a host that takes attached Test Runs.
         var refusal = Record.Exception(() => NativeExecutableMapper.Map(Parent(), KernelHostCapabilities.All, definition: null,
-            scopedHttpTransport: true, requireTestRunChildren: true));
+            requireTestRunChildren: true));
 
         Assert.True(refusal is null, refusal?.Message);
     }

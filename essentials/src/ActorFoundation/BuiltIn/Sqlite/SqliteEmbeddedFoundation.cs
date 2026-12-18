@@ -152,11 +152,11 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Binds the private SQLite format for qualifying held Ephemeral HTTP Test Runs.</summary>
-    public static SqliteEmbeddedFoundation ForHeldEphemeralHttpQualification(string databasePath, string node, string actorType,
+    public static SqliteEmbeddedFoundation ForHeldEphemeralRequestQualification(string databasePath, string node, string actorType,
         ProtectRootStartAsync protectRootStart)
     {
         ArgumentNullException.ThrowIfNull(protectRootStart);
-        return new(databasePath, node, actorType, StoreFormat.RootHeldEphemeralHttpQualification, protectRootStart);
+        return new(databasePath, node, actorType, StoreFormat.RootHeldEphemeralRequestQualification, protectRootStart);
     }
 
     /// <summary>Binds a SQLite owner that can retain the first response of a qualified prepared root.</summary>

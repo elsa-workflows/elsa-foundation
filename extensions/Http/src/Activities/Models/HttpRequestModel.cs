@@ -70,17 +70,31 @@ public sealed class HttpRequestModel
         IReadOnlyDictionary<string, string>? RouteData = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? Form = null,
         IReadOnlyList<WorkflowFile>? Files = null)
+        : this(Path, Method, Headers, Query, Body, RouteData, Form, Files, StringComparer.OrdinalIgnoreCase)
     {
-        this.Path = Path;
-        this.Method = Method;
-        this.Headers = SnapshotValues(Headers);
-        this.Query = SnapshotValues(Query);
-        this.Body = Body;
-        this.RouteData = Snapshot(RouteData);
+    }
+
+    internal HttpRequestModel(
+        string path,
+        string method,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? headers,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? query,
+        string? body,
+        IReadOnlyDictionary<string, string>? routeData,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? form,
+        IReadOnlyList<WorkflowFile>? files,
+        StringComparer queryKeys)
+    {
+        Path = path;
+        Method = method;
+        Headers = SnapshotValues(headers);
+        Query = SnapshotValues(query, queryKeys);
+        Body = body;
+        RouteData = Snapshot(routeData);
         // Field names keep their case: a form field is data the author named, unlike a header. Both stay off the wire
         // when empty, so a request without form content serializes exactly as before.
-        this.Form = Form is { Count: > 0 } ? SnapshotValues(Form, StringComparer.Ordinal) : null;
-        this.Files = Files is { Count: > 0 } ? Array.AsReadOnly(Files.ToArray()) : null;
+        Form = form is { Count: > 0 } ? SnapshotValues(form, StringComparer.Ordinal) : null;
+        Files = files is { Count: > 0 } ? Array.AsReadOnly(files.ToArray()) : null;
     }
 
     public string Path { get; }

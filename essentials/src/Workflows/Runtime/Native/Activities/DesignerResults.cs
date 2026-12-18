@@ -16,14 +16,6 @@ internal static class DesignerResults
     /// <summary>Cron's <c>CronResult</c>.</summary>
     public static JsonObject Cron(string expression) => new() { ["expression"] = expression };
 
-    /// <summary>Send HTTP Request's <c>SendHttpRequestResult</c>; null members when no response came, as the designer's <c>NoResponse</c>.</summary>
-    public static JsonObject Response(int? statusCode, JsonNode? body, JsonObject? headers) => new()
-    {
-        ["statusCode"] = statusCode,
-        ["responseBody"] = body?.DeepClone(),
-        ["responseHeaders"] = headers?.DeepClone(),
-    };
-
     /// <summary>A completion with <paramref name="result"/> on <paramref name="outcome"/>.</summary>
     public static Transition Complete(JsonNode? result, string outcome = "Done") => new(TransitionKind.Complete, result, outcome);
 }

@@ -91,17 +91,17 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
 
     protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
     {
-        if (context.Http?.Client is not { } client) return Fault("http.sender.unavailable", "The host composes no HTTP client for SendHttpRequest.");
+        if (context.PrototypeBackgroundServices is not NativeHttpOptions { Client: { } client } fixtureHttpOptions) return Fault("http.sender.unavailable", "The host composes no HTTP client for SendHttpRequest.");
         if (!ActivityTimeouts.TryParse(Timeout, MaxTimeout, out var timeout))
             return Fault("http.request.invalid", $"The timeout '{Timeout?.ToJsonString()}' is not milliseconds or a time span of at most a day.");
         if (!TryStatusCodes(ExpectedStatusCodes, out var expected))
             return Fault("http.request.invalid", $"The expected status codes '{ExpectedStatusCodes?.ToJsonString()}' are not status codes.");
         using var request = Request(context, out var refused);
         if (request is null) return Fault("http.request.invalid", refused!);
-        var usesScopedConnection = Connection is { Length: > 0 } && context.Http.ApplyConnection is not null;
+        var usesScopedConnection = Connection is { Length: > 0 } && fixtureHttpOptions.ApplyConnection is not null;
         if (Connection is { Length: > 0 } connection && !usesScopedConnection)
         {
-            if (context.Http.Connection is not { } resolve) return Fault("http.connection.unavailable", $"The host resolves no Connection, so '{connection}' cannot be used.");
+            if (fixtureHttpOptions.Connection is not { } resolve) return Fault("http.connection.unavailable", $"The host resolves no Connection, so '{connection}' cannot be used.");
             foreach (var (name, value) in await resolve(connection, context.CancellationToken))
                 if (!request.Headers.TryAddWithoutValidation(name, value)) request.Content?.Headers.TryAddWithoutValidation(name, value);
         }
@@ -124,7 +124,7 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
                     : "The bound HTTP client followed a redirect. Use a client that keeps redirects disabled.");
             var headers = ResponseHeaders(response, mask, DesignerResult);
             var status = (int)response.StatusCode;
-            var (body, tooLarge, unknownCharset) = await ReadAsync(response, context.Http.MaxResponseBytes, mask is not null, DesignerResult, deadline.Token);
+            var (body, tooLarge, unknownCharset) = await ReadAsync(response, fixtureHttpOptions.MaxResponseBytes, mask is not null, DesignerResult, deadline.Token);
             if (unknownCharset is not null)
                 return Fault("http.response.invalid", $"The response names the charset '{unknownCharset}', which this host cannot read.");
             return tooLarge
@@ -152,13 +152,13 @@ public sealed class SendHttpRequest : Activity<HttpResponseResult?>
 
     // With DesignerResult, the designer's SendHttpRequestResult (spec 1257): no response is null members, as its NoResponse.
     private Transition Completed(HttpResponseResult? result, string outcome) => DesignerResult
-        ? DesignerResults.Complete(DesignerResults.Response(result?.StatusCode, result?.Body, result?.Headers), outcome)
+        ? DesignerResults.Complete(DesignerHttpResults.OutboundResponse(result?.StatusCode, result?.Body, result?.Headers), outcome)
         : Complete(result, outcome);
 
     private async ValueTask<INativeHttpConnectionMask?> ApplyConnectionAsync(HttpRequestMessage request, ActivityContext context,
         CancellationToken cancellationToken)
     {
-        if (Connection is not { Length: > 0 } name || context.Http?.ApplyConnection is not { } apply)
+        if (Connection is not { Length: > 0 } name || context.PrototypeBackgroundServices is not NativeHttpOptions { ApplyConnection: { } apply })
             return null;
 
         var selectedKey = request.Headers.NonValidated[IdempotencyKeyHeader].ToArray();

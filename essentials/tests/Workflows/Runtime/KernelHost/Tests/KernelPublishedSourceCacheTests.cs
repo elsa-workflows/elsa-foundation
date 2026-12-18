@@ -13,7 +13,7 @@ public sealed class KernelPublishedSourceCacheTests
     [Fact]
     public async Task A_remembered_source_answers_only_for_its_key_and_the_served_snapshot_it_was_resolved_against()
     {
-        var serving = new KernelServing { ProtectsHttpStarts = true };
+        var serving = new KernelServing { ProtectsRequestStarts = true };
         var cache = new KernelPublishedSourceCache();
         var now = DateTimeOffset.UtcNow;
         var source = new WorkflowExecutableSourceReference("candidate", "artifact", "definition", "definition", "1",

@@ -28,7 +28,10 @@ internal sealed class CandidateInspectionFixture : IDisposable
     public const string PrivateEnvironmentCanary = "candidate-environment-private-canary-2292";
     public const string SafePrivateEnvironmentCanary = "PrivateEnvironmentValue2292";
     public const string WorkbenchModularityApiFeatureId = "ModularityApi";
-    public const string WorkbenchActorUserTaskAuthoringFeatureId = "WorkbenchActorUserTaskAuthoring";
+    public const string WorkbenchUserTasksRuntimeFeatureId = "UserTasksRuntime";
+    public const string WorkbenchUserTaskArchiveFeatureId = "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore";
+    public const string WorkbenchRuntimeArtifactsFeatureId = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
+    public const string WorkbenchTasksFeatureId = "Tasks";
     public const string WorkbenchRuntimeFaultStackTraceFeatureId = "RuntimeFaultStackTrace";
 
     public static byte[] EnvironmentDocument(params (string Key, string Value)[] entries) =>
@@ -152,7 +155,10 @@ internal sealed class CandidateInspectionFixture : IDisposable
         {
             [ApiCapabilitiesFeatureId] = new JsonObject(),
             [WorkbenchModularityApiFeatureId] = new JsonObject(),
-            [WorkbenchActorUserTaskAuthoringFeatureId] = new JsonObject(),
+            [WorkbenchUserTasksRuntimeFeatureId] = new JsonObject(),
+            [WorkbenchUserTaskArchiveFeatureId] = new JsonObject(),
+            [WorkbenchRuntimeArtifactsFeatureId] = new JsonObject(),
+            [WorkbenchTasksFeatureId] = new JsonObject(),
             [WorkbenchRuntimeFaultStackTraceFeatureId] = new JsonObject(),
             [StructuredLogsFeatureId] = new JsonObject(),
             [StructuredLogsEfFeatureId] = new JsonObject()

@@ -32,7 +32,7 @@ internal static partial class NativeHttpEdgeChecks
         Worker Owner(string node)
         {
             var requests = new Requests(node);
-            return new Worker(node, 0, store, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeExecutionOptions { Http = http })]), (requests, node)),
+            return new Worker(node, 0, store, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeExecutionOptions().WithHttp(http))]), (requests, node)),
                 new WorkerOptions { Lease = lease, Transport = new LocalTransport(node, requests) });
         }
 

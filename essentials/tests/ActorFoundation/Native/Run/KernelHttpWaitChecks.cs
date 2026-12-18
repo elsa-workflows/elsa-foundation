@@ -26,12 +26,12 @@ internal static class KernelHttpWaitChecks
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = stop.Token;
-        var serving = new KernelServing(capabilities: new(Schedules: false, HttpWaits: true));
+        var serving = new KernelServing(capabilities: new(Schedules: false, RequestWaits: true)).WithPrototypeHttp();
         await serving.ServeHostWorkflowAsync(Wf.Workflow("native-orders", TestWf.Sequence("root",
-            Wf.HttpEndpoint("start", "native/orders/{ID}/ship"),
-            Wf.Respond("accepted", Binding.Result("start", "RouteValues.id"), status: 202),
-            Wf.HttpEndpoint("wait", "native/orders/{ID}/cancel", routeValues: Binding.Result("start", "RouteValues")),
-            Wf.Respond("cancelled", Binding.Result("wait", "RouteValues.id")))), token);
+            PrototypeHttp.HttpEndpoint("start", "native/orders/{ID}/ship"),
+            PrototypeHttp.Respond("accepted", Binding.Result("start", "RouteValues.id"), status: 202),
+            PrototypeHttp.HttpEndpoint("wait", "native/orders/{ID}/cancel", routeValues: Binding.Result("start", "RouteValues")),
+            PrototypeHttp.Respond("cancelled", Binding.Result("wait", "RouteValues.id")))), token);
         var chart = ExecutableOf("chart-orders@1", "chart-orders", Node("chart", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {

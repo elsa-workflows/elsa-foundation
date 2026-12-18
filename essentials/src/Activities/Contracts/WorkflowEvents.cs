@@ -5,7 +5,14 @@ namespace Elsa.Activities;
 public sealed record PublishOptions(string EventId, TimeSpan? KeepFor = null);
 
 public sealed record RequestOptions(
-    string EventId, DateTimeOffset Deadline, bool ReplyBeforeCommit = false, string? ServedStart = null);
+    string EventId, DateTimeOffset Deadline, bool ReplyBeforeCommit = false, string? ServedStart = null)
+{
+    /// <summary>Acknowledge admission of an exact served start without holding for its reply.</summary>
+    public bool StartWithoutReply { get; init; }
+
+    /// <summary>Deliver to the matching wait cohort and hold for its first reply.</summary>
+    public bool AllowMultipleWaiters { get; init; }
+}
 
 public enum EventReplyStatus
 {
@@ -14,7 +21,8 @@ public enum EventReplyStatus
     NoReceiver,
     TimedOut,
     HostLost,
-    Refused
+    Refused,
+    Accepted
 }
 
 public enum EventRunStatus
@@ -98,6 +106,8 @@ public sealed record ServedTrigger(
 public sealed record TriggerCheck(IReadOnlyDictionary<string, TriggerStart> Starts, IReadOnlyList<ActivityFault> Refusals);
 
 /// <summary>Checks and projects a module's triggers from an ordered snapshot of served publications.</summary>
+/// <remarks>Register request route indexes as keyed services under <see cref="TriggerReach.Request"/> as well as
+/// ordinary services so the host can validate request routes when it reopens retained publications.</remarks>
 public interface ITriggerIndex
 {
     string KeyPrefix { get; }

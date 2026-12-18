@@ -1,3 +1,4 @@
+using Elsa.Activities.Http.Kernel;
 using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;

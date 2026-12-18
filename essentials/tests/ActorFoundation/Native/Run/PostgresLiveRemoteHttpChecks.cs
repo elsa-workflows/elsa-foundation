@@ -62,12 +62,12 @@ internal static class PostgresLiveRemoteHttpChecks
         const string caller = "z-http-caller";
         var scope = ContractScopes.Bind("postgres-live-replies");
         var body = new string('π', 96 * 1024);
-        var serving = new KernelServing(capabilities: new(Schedules: false, Children: false, HttpWaits: false));
+        var serving = new KernelServing(capabilities: new(Schedules: false, Children: false, RequestWaits: false)).WithPrototypeHttp();
         await serving.ServeHostWorkflowAsync(Wf.Workflow("reply", TestWf.Sequence("main",
-            Wf.HttpEndpoint("open", "reply"), Wf.Respond("answer", body, 202))), stop);
+            PrototypeHttp.HttpEndpoint("open", "reply"), PrototypeHttp.Respond("answer", body, 202))), stop);
         await serving.ServeHostWorkflowAsync(Wf.Workflow("oversized", TestWf.Sequence("main",
-            Wf.HttpEndpoint("open", "oversized"), Wf.Node<OverWireBudget>("answer"))), stop);
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("end-only", Wf.HttpEndpoint("open", "end-only")), stop);
+            PrototypeHttp.HttpEndpoint("open", "oversized"), Wf.Node<OverWireBudget>("answer"))), stop);
+        await serving.ServeHostWorkflowAsync(Wf.Workflow("end-only", PrototypeHttp.HttpEndpoint("open", "end-only")), stop);
         var flowchart = MapPrototype(ExecutableOf("mapped-http", "mapped-http",
             Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
             {

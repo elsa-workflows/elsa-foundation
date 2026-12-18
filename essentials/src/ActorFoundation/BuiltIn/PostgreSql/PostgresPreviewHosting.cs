@@ -333,11 +333,11 @@ public static partial class PostgresPreviewHosting
     }
 
     /// <summary>Whether the selected profile takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralHttpTestRuns(Func<KernelDb> create)
+    public static bool TakesHeldEphemeralRequestTestRuns(Func<KernelDb> create)
     {
         ArgumentNullException.ThrowIfNull(create);
         using var db = create();
-        return db.UsesRootHeldEphemeralHttpTestRuns;
+        return db.UsesRootHeldEphemeralRequestTestRuns;
     }
 
     /// <summary>Whether the selected format takes durable actor-owned timers, as used by the Native Delay activity.</summary>
@@ -365,7 +365,7 @@ public static partial class PostgresPreviewHosting
     }
 
     /// <summary>Whether the selected profile can register and deliver live HTTP waits.</summary>
-    public static bool TakesHttpWaits(Func<KernelDb> create)
+    public static bool TakesRequestWaits(Func<KernelDb> create)
     {
         ArgumentNullException.ThrowIfNull(create);
         using var db = create();

@@ -117,7 +117,7 @@ class RecipeInputs(unittest.TestCase):
         features = data(SERVER / 'core/shells.json')['CShells']['Shells']['default']['Features']
         enabled = {k for k, v in features.items() if v is not False}
         self.assertTrue({'JavaScriptExpressions', 'JavaScriptJintEngine', 'ActivitiesScripting', 'JavaScriptWorkflowsDesign',
-                         'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeKernelOptionalHttpHosting'} <= enabled)
+                         'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeKernelHosting'} <= enabled)
         self.assertTrue({'FoundationIdentityAbstractions', 'FoundationIdentityApi', 'FoundationIdentityAspNetCoreIdentity',
                          'FoundationIdentityOpenIddict'} <= enabled)
         self.assertTrue(features['FoundationIdentityAspNetCoreIdentity']['IsDefault'])

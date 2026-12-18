@@ -166,7 +166,7 @@ public sealed class KernelShellHeldExecutableTests
                 Assert.True(await sourceReads.BlockedReadFinished.WaitAsync(token));
 
                 unavailable.FailWrites = true;
-                var probe = Wf.Workflow("held-probe", TestWf.Sequence("main", Wf.HttpEndpoint("start", "held-probe"), Wf.Respond("out", "ok")));
+                var probe = Wf.Workflow("held-probe", TestWf.Sequence("main", PrototypeHttp.HttpEndpoint("start", "held-probe"), PrototypeHttp.Respond("out", "ok")));
                 await services.GetRequiredService<KernelServing>().ServeHostWorkflowAsync(probe, token);
                 var hosted = await RequestAsync(handler, "/workflows/http/held-probe");
                 Assert.Equal(200, hosted.StatusCode);
@@ -287,7 +287,9 @@ public sealed class KernelShellHeldExecutableTests
             new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = foundationPath, PostgresConnectionString = foundation }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
+            new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(services);
+            // The test handler still drives the provider's timeout and pinning controls. The installed module alone projects request starts.
+            Compiled.RegisterFixtureActivities(services, projectPrototypeRequests: false);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }

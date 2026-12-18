@@ -57,7 +57,8 @@ internal static partial class RootEventAdmission
             var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, key, Apply, token);
             if (waits.Count == 0) continue;
             var conflicts = delivery.RequiredWaitSuffix is { } suffix
-                ? waits.Any(wait => wait.Wait?.EndsWith(suffix, StringComparison.Ordinal) != true)
+                ? waits.Any(wait => wait.Wait?.EndsWith(suffix, StringComparison.Ordinal) != true &&
+                    (delivery.AlternateWaitSuffix is not { } alternate || wait.Wait?.EndsWith(alternate, StringComparison.Ordinal) != true))
                 : delivery.Payload is null;
             // The extra row is the bounded read's overflow marker. A probe must never vouch for
             // unseen matches, even when every row in its returned page has the expected stamp.

@@ -6,11 +6,13 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
-    public static void RegisterFixtureActivities(IServiceCollection services) =>
+    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true) =>
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
         {
             using var scope = provider.CreateScope();
-            var capabilities = provider.GetService<KernelServing>()?.Capabilities ?? KernelHostCapabilities.All;
+            var serving = provider.GetService<KernelServing>();
+            if (projectPrototypeRequests) serving?.WithPrototypeHttp();
+            var capabilities = serving?.Capabilities ?? KernelHostCapabilities.All;
             var scripts = ScriptSource(scope.ServiceProvider).Activities().ToArray();
             return FixtureActivityRegistry(capabilities, additional: scripts);
         });
@@ -20,6 +22,7 @@ internal static partial class Compiled
     {
         var registrations = Kernel.Native.NativeActivityCatalog.Supported.Concat(Kernel.Native.PrototypeCompositeCatalog.Supported)
             .Concat(PrototypeExecutableMapper.WaitingActivities)
+            .Concat(TestSupport.PrototypeHttpMapping.Supported)
             .Select(pair => PrototypeExecutableMapper.Register(new Activities.ActivityRegistration(
             new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
                 Activities.SideEffectProfile.External,
@@ -30,7 +33,7 @@ internal static partial class Compiled
                 "Elsa.Timer" or "Elsa.Cron" when !capabilities.Schedules => KernelHostCapabilities.SchedulesUnavailable,
                 "Elsa.Delay" when !capabilities.Timers => KernelHostCapabilities.DelayUnavailable,
                 "Elsa.DispatchWorkflow" when !capabilities.Children => KernelHostCapabilities.DispatchUnavailable,
-                "Elsa.HttpEndpoint" when !capabilities.HttpEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
+                "Elsa.HttpEndpoint" when !capabilities.RequestEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value));
         return new Activities.ActivityRegistry(registrations.Concat(PrimitiveRegistrations.Values).Concat(additional ?? []), sources);

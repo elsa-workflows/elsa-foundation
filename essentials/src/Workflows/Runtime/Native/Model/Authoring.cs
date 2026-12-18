@@ -91,6 +91,7 @@ public sealed record ResultBinding(string Node, string? Path) : Binding
     /// <summary>The member picked out of the value read, or null to read it whole.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
 }
+internal sealed record SegmentedResultBinding(string Node, IReadOnlyList<string> Segments) : Binding;
 public sealed record ExpressionBinding(string Text) : Binding;
 
 // ---- the graph -----------------------------------------------------------------------------------------------------

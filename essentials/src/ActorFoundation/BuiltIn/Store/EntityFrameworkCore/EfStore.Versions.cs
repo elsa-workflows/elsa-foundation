@@ -83,7 +83,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootEphemeralTestRunQualification => new(3, 134, 1);
     internal static StoreFormat RootPublicEventHostQualification => new(3, 135, 1);
     internal static StoreFormat RootAttachedTestRunQualification => new(3, 136, 1);
-    internal static StoreFormat RootHeldEphemeralHttpQualification => new(3, 138, 1);
+    internal static StoreFormat RootHeldEphemeralRequestQualification => new(3, 138, 1);
     internal static StoreFormat RootRetainedResponseQualification => new(3, 139, 1);
     internal static StoreFormat RootAuthoredStandaloneEventQualification => new(3, 140, 1);
     internal static StoreFormat RootPreparedWaitQualification => new(3, 141, 1);
@@ -94,7 +94,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal bool SupportsIsolatedInlineQualification =>
         this == RootEphemeralTestRunQualification || SupportsAttachedTestRunQualification;
     internal bool SupportsAttachedTestRunQualification =>
-        this == RootAttachedTestRunQualification || this == RootHeldEphemeralHttpQualification;
+        this == RootAttachedTestRunQualification || this == RootHeldEphemeralRequestQualification;
     internal static StoreFormat SqliteParkRecoveryQualification => Current with { MessageProtocol = 84 };
     internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
@@ -167,7 +167,7 @@ internal enum RootCapabilities : long
     KeyedStarts = 1L << 43,
     PublicEventHost = 1L << 44,
     PagedPublicEvents = 1L << 45,
-    HeldEphemeralHttpTestRuns = 1L << 46,
+    HeldEphemeralRequestTestRuns = 1L << 46,
     RetainedRootResponse = 1L << 47,
     AuthoredStandaloneEvents = 1L << 48,
     PreparedWaitDelivery = 1L << 49,
@@ -209,7 +209,7 @@ internal static class RootProfiles
     private const RootCapabilities Shipped33 = Shipped31 | RootCapabilities.LiveEventWaits | RootCapabilities.RetentionPolicy;
     private const RootCapabilities Shipped34 = Shipped33 | RootCapabilities.Playback | RootCapabilities.PlaybackDescendants;
     private const RootCapabilities Shipped37 = KeyedStartsQualification | PublicEventHostQualification | PagedPublicEventsQualification |
-        RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns;
+        RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns;
     internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
     internal const RootCapabilities ShippedBeforeAssignmentCapture = ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits;
     internal const RootCapabilities RetainedResponseQualification = Shipped37 | RootCapabilities.RetainedRootResponse;
@@ -322,7 +322,7 @@ internal static class RootProfiles
         [RootCapabilities.RetainedRootResponse] = RootCapabilities.PreparedStarts | RootCapabilities.StableBody,
         [RootCapabilities.AuthoredStandaloneEvents] = RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
         [RootCapabilities.DirectTestRuns] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
-        [RootCapabilities.HeldEphemeralHttpTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
+        [RootCapabilities.HeldEphemeralRequestTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
             RootCapabilities.ReplyProtocol | RootCapabilities.Children,
         [RootCapabilities.KeyedStarts] = RootCapabilities.PreparedStarts | RootCapabilities.Retirement | RootCapabilities.Children,
         [RootCapabilities.Playback] = RootCapabilities.SequencedJournal,

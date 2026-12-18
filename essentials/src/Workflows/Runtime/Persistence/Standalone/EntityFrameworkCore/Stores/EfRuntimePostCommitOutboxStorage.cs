@@ -23,7 +23,8 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
     EfWorkflowExecutableSourceReferenceStore? retentionReferences,
     IWorkflowExecutableRootWriteLeaseManager? retentionLeases,
     bool preparedStandaloneOnly,
-    IEfOutboxWorkflowDispatchCompletion? dispatchCompletion = null)
+    IEfOutboxWorkflowDispatchCompletion? dispatchCompletion = null,
+    IRuntimePreparedRequestAdapter? requests = null)
     : IRuntimePostCommitOutboxStore, IPostCommitOutboxLookupStore, IRuntimePostCommitOutboxClaimStore,
       IRuntimePostCommitOutboxClaimCompletionStore, IEfRuntimePostCommitOutboxOwner
 {
@@ -319,7 +320,7 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
         // The prepared owner leaves a mixed page untouched for the preceding source owner.
         if (PreparedStandaloneOnly)
             foreach (var candidate in candidates)
-                PreparedStandaloneAdmission.RequireSource(candidate);
+                PreparedStandaloneAdmission.RequireSource(candidate, requests);
         var claims = new List<RuntimePostCommitOutboxClaim>(Math.Min(request.Limit, candidates.Count));
         foreach (var candidate in candidates)
         {
@@ -331,7 +332,7 @@ internal sealed class EfRuntimePostCommitOutboxStorage(
             if (row is null)
                 continue;
             var current = ReadChecked(row, scope, candidate.OutboxItemId);
-            if (PreparedStandaloneOnly) PreparedStandaloneAdmission.RequireSource(current);
+            if (PreparedStandaloneOnly) PreparedStandaloneAdmission.RequireSource(current, requests);
             if (!RuntimePostCommitOutboxClaimTransitions.CanClaim(current, request))
                 continue;
 
