@@ -172,8 +172,8 @@ internal enum RootCapabilities : long
     AuthoredStandaloneEvents = 1L << 48,
     PreparedWaitDelivery = 1L << 49,
     UserTaskWaits = 1L << 50,
-    FailedDeliveryRecovery = 1L << 51,
-    AssignmentCapture = 1L << 51
+    AssignmentCapture = 1L << 51,
+    FailedDeliveryRecovery = 1L << 52
 }
 
 internal static class RootProfiles
