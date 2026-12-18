@@ -15,7 +15,7 @@ public sealed class RegisteredWorkSlotTests
 {
     [Theory]
     [InlineData("release")]
-    [InlineData("untimed")]
+    [InlineData("default-timeout")]
     [InlineData("expire")]
     [InlineData("cancel-pending")]
     [InlineData("cancel-issued")]
@@ -45,7 +45,7 @@ public sealed class RegisteredWorkSlotTests
                     return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete));
                 callbacks.Add(call.Node);
                 var work = new Native.RegisteredWorkTrigger("tests.work", JsonValue.Create(call.Node),
-                    call.Node == "a" || scenario == "untimed" ? null : TimeSpan.FromMilliseconds(50));
+                    call.Node == "a" || scenario == "default-timeout" ? null : TimeSpan.FromMilliseconds(50));
                 Native.Trigger[] triggers = ((scenario == "cancel-issued" && call.Node == "a") ||
                     (scenario == "cancel-pending" && call.Node == "b")) ? [work, new Native.TimerTrigger(10)] : [work];
                 return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Suspend, State: JsonValue.Create(0), Triggers: triggers));
@@ -63,7 +63,8 @@ public sealed class RegisteredWorkSlotTests
         var staged = Assert.Single(started.Native.Waits.Values, wait => wait.PendingRegisteredWork is not null);
         var stagedArgs = staged.PendingRegisteredWork!;
         Assert.Equal("b", stagedArgs.Node);
-        long? due = scenario == "untimed" ? null : started.Now + 50;
+        var due = started.Now + (scenario == "default-timeout" ? 300_000 : 50);
+        Assert.Equal(started.Now + 300_000, started.Native.Waits.Values.Single(wait => wait.Job is not null).Job!.Deadline);
         Assert.Equal(due, staged.Due);
         Assert.Equal(["a", "b"], callbacks);
 

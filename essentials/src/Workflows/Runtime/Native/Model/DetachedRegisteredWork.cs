@@ -13,7 +13,6 @@ internal sealed class DetachedRegisteredWork(
     internal const string ModelKey = "registered-work";
     private const string JobKey = "work";
     // Timed job providers require a deadline on issuance, including jobs with no authored waiter.
-    private static readonly TimeSpan JobTimeout = TimeSpan.FromMinutes(5);
 
     public string Key => ModelKey;
     public Type StateType => typeof(State);
@@ -43,8 +42,8 @@ internal sealed class DetachedRegisteredWork(
         if (state.Request is null) return ValueTask.CompletedTask;
         if (state.DueAt is null && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
         {
-            turn.StartJob(JobKey, state.Request, JobTimeout);
-            turn.State = state with { DueAt = checked(turn.Now + (long)JobTimeout.TotalMilliseconds) };
+            turn.StartJob(JobKey, state.Request, RegisteredWork.DefaultTimeout);
+            turn.State = state with { DueAt = checked(turn.Now + (long)RegisteredWork.DefaultTimeout.TotalMilliseconds) };
         }
         else
         {

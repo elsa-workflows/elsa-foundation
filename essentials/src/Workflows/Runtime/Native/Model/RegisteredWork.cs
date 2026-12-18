@@ -24,6 +24,7 @@ public sealed partial class Frame
 internal static class RegisteredWork
 {
     internal const string Kind = "registered-work";
+    internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(5);
     private const string Prefix = Kind + "/";
 
     internal static string Key(string wait) => Prefix + wait;
@@ -40,16 +41,19 @@ internal sealed partial class Burst
         frame.RegisteredWorkPublicWaitId = publicWait;
         var arguments = new RegisteredWorkRequest(work.Name, work.Arguments, frame.Node, wait,
             EffectKeyOf(frame, IterationPath(frame)) + "/work/" + wait, publicWait == wait ? null : publicWait, work.OpeningWaitPrefix);
-        var deadline = work.Timeout is { } timeout ? checked(turn.Now + (long)timeout.TotalMilliseconds) : (long?)null;
+        var timeout = work.Timeout ?? RegisteredWork.DefaultTimeout;
+        // Durable deadlines have millisecond resolution. Keep a positive sub-millisecond request positive.
+        var budget = (long)Math.Ceiling(timeout.TotalMilliseconds);
+        var deadline = checked(turn.Now + budget);
         if (HasJobSlot())
         {
-            IssueRegisteredWork(frame.Id, arguments, work.Timeout, deadline);
+            IssueRegisteredWork(frame.Id, arguments, TimeSpan.FromMilliseconds(budget), deadline);
             return;
         }
 
         // Registering the wait starts its original timeout budget, including time queued for a slot.
-        var timer = deadline is { } due ? turn.SendToSelf(NativeKinds.Timer, new TimerFired(wait), due) : null;
-        _s.Waits[wait] = new(frame.Id, timer is null ? RegisteredWork.Kind : "timer", timer ?? RegisteredWork.Key(wait))
+        var timer = turn.SendToSelf(NativeKinds.Timer, new TimerFired(wait), deadline);
+        _s.Waits[wait] = new(frame.Id, "timer", timer)
         {
             Due = deadline,
             PendingRegisteredWork = arguments,

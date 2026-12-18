@@ -141,6 +141,8 @@ public abstract record Wait
     public static Wait For(TimeSpan delay) => new Delay(delay);
     public static Wait Until(DateTimeOffset instant) => new Deadline(instant);
     public static Wait ForRun(RunRequest request) => new Run(request);
+    /// <summary>Waits for work using a positive explicit timeout or the host's default budget.</summary>
+    /// <remarks>The budget includes time queued for a worker and is preserved on restart.</remarks>
     public static Wait ForWork(string name, JsonElement? arguments, TimeSpan? timeout = null) => new Work(name, arguments, timeout);
     public static Wait ForWork(string name, JsonElement? arguments, TimeSpan? timeout, bool opensTrackedWait) =>
         new Work(name, arguments, timeout) { OpensTrackedWait = opensTrackedWait };

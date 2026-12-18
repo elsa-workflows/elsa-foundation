@@ -198,6 +198,11 @@ about who uses them:
 | `Wait.ForRun(request)` | The end of a run this activity starts | DispatchWorkflow, a bulk dispatch composite |
 | `Wait.ForWork(name, arguments, timeout)` | The result of background work a module handles | CreateUserTask's task journal, any module |
 
+If `Wait.ForWork` omits its timeout, the host uses five minutes. An explicit timeout must be positive
+and takes precedence. The host commits the deadline from the initial scheduling time. Time waiting
+for a worker slot counts toward the deadline, and reopening the workflow keeps the original budget.
+The work handler receives the host's cancellation token.
+
 The first wait that arrives resumes the activity with its payload; the engine withdraws the others. A resumed
 activity may suspend again. When a waiting activity is cancelled, the engine withdraws its waits and calls
 `OnCancelled` with its state, so the module can release what it holds outside (close a task, free a reservation).
