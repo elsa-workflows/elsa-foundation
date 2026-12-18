@@ -1,4 +1,3 @@
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Flowchart.Internal;
 using Elsa.Activities.Flowchart.Models;
@@ -102,7 +101,7 @@ public sealed class FlowchartStartEntryProviderTests
         Assert.DoesNotContain(absent.Structure.GetProperty("children").EnumerateArray(), node => node.TryGetProperty("isTrigger", out _));
     }
 
-    [Activity("leaf")]
+    [Elsa.Activities.Runtime.Core.Attributes.Activity("leaf")]
     private sealed class IndependentEntry;
 
     private static FlowchartConnection Connection(string source, string target) => new(new(source), new(target));

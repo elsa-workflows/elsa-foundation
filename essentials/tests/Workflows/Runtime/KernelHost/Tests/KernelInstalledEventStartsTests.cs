@@ -158,6 +158,7 @@ public sealed class KernelInstalledEventStartsTests
                         SetOutput("seen", "seen", Result("value", "wait", "Payload"))));
                 var left = Catcher("cohort-left");
                 var right = Catcher("cohort-right");
+                var publisher = Producer("cohort-publication", "publication-control");
                 gate.Hold = false;
 
                 await using var app = OpenShell();
@@ -168,7 +169,7 @@ public sealed class KernelInstalledEventStartsTests
                 try
                 {
                     await app.StartAsync(token);
-                    foreach (var executable in new[] { first, left, right })
+                    foreach (var executable in new[] { first, left, right, publisher })
                     {
                         var activated = await PublishAsync(services, executable, 0, null);
                         Assert.True(activated.Succeeded, activated.Failure?.Message);
@@ -217,7 +218,7 @@ public sealed class KernelInstalledEventStartsTests
                     Assert.Equal(Elsa.Activities.EventReplyStatus.NoReceiver,
                         (await events.RequestAsync(key, payload, Options("no-waiter") with { AllowMultipleWaiters = true }, token)).Status);
 
-                    await events.PublishAsync(key, payload, new("ordinary-publication"), token);
+                    await ExecuteAsync(app, publisher);
                     await UntilAsync(async () =>
                     {
                         var count = 0;
@@ -1103,6 +1104,7 @@ public sealed class KernelInstalledEventStartsTests
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();
                 var api = new WorkflowsRuntimeKernelRetainedApiFeature();
                 api.ConfigureServices(services);
+                new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
                 var hosting = new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation };
                 if (publicEventHost)
                     hosting.ConfigureServices(services, KernelShellStorage.CreatePublicEventHostQualification(provider, path, foundation),

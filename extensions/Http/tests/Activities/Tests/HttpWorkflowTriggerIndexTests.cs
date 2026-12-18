@@ -40,6 +40,19 @@ public sealed class HttpWorkflowTriggerIndexTests
         Assert.Empty(result.Starts);
     }
 
+    [Fact]
+    public void Refuses_async_mode_for_a_waiting_endpoint()
+    {
+        var waiting = Candidate("waiting", JsonSerializer.SerializeToElement("orders"), true, false);
+        var inputs = waiting.LiteralInputs.ToDictionary();
+        inputs[nameof(HttpEndpoint.ResponseMode)] = JsonSerializer.SerializeToElement("Async");
+
+        var result = _routes.Check([waiting with { LiteralInputs = inputs }], []);
+
+        Assert.Equal("http.route.invalid-response-mode", Assert.Single(result.Refusals).Code);
+        Assert.Empty(result.Starts);
+    }
+
     private static ServedTrigger Candidate(string id, JsonElement? path, bool bound, bool starts)
     {
         var inputs = new Dictionary<string, JsonElement>
