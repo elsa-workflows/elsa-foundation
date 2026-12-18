@@ -222,8 +222,10 @@ public sealed class KernelShellManagedScheduleTests
             KernelRuntimeFixture.Add(services, provider, runtime);
             new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
             new WorkflowsRuntimeKernelHostingFeature().ConfigureServices(services, storage);
+            var kernel = new WorkflowsRuntimeKernelFeature();
+            kernel.ConfigureServices(services);
             Compiled.RegisterFixtureActivities(services);
-            new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
+            kernel.PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }
 

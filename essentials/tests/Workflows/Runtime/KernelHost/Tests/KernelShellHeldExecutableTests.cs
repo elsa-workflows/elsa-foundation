@@ -287,8 +287,9 @@ public sealed class KernelShellHeldExecutableTests
             new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = foundationPath, PostgresConnectionString = foundation }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
             new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(services);
+            // The test handler still drives the provider's timeout and pinning controls. The installed module alone projects request starts.
+            Compiled.RegisterFixtureActivities(services, projectPrototypeRequests: false);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }

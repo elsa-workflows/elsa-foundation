@@ -6,11 +6,13 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
-    public static void RegisterFixtureActivities(IServiceCollection services) =>
+    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true) =>
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
         {
             using var scope = provider.CreateScope();
-            var capabilities = provider.GetService<KernelServing>()?.WithPrototypeHttp().Capabilities ?? KernelHostCapabilities.All;
+            var serving = provider.GetService<KernelServing>();
+            if (projectPrototypeRequests) serving?.WithPrototypeHttp();
+            var capabilities = serving?.Capabilities ?? KernelHostCapabilities.All;
             var scripts = ScriptSource(scope.ServiceProvider).Activities().ToArray();
             return FixtureActivityRegistry(capabilities, additional: scripts);
         });
