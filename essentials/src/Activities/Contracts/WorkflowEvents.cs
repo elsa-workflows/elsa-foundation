@@ -106,6 +106,8 @@ public sealed record ServedTrigger(
 public sealed record TriggerCheck(IReadOnlyDictionary<string, TriggerStart> Starts, IReadOnlyList<ActivityFault> Refusals);
 
 /// <summary>Checks and projects a module's triggers from an ordered snapshot of served publications.</summary>
+/// <remarks>Register request route indexes as keyed services under <see cref="TriggerReach.Request"/> as well as
+/// ordinary services so the host can validate request routes when it reopens retained publications.</remarks>
 public interface ITriggerIndex
 {
     string KeyPrefix { get; }

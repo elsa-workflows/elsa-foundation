@@ -43,7 +43,7 @@
         "WorkflowsPublishingEntityFrameworkCore",
         "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence",
         "WorkflowsRuntimeKernel",
-        "WorkflowsRuntimeKernelHosting",
+        "WorkflowsRuntimeKernelOptionalHttpHosting",
         "WorkflowsRuntimeKernelRetainedApi",
         "WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence",
         "WorkflowsRuntimePreparedStandaloneSourcePump",

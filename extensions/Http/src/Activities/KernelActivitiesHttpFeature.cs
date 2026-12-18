@@ -84,6 +84,8 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, HttpWorkflowKeys.Namespace);
         services.TryAddSingleton<HttpWorkflowTriggerIndex>();
         services.AddSingleton<Contracts.ITriggerIndex>(provider => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
+        services.AddKeyedSingleton<Contracts.ITriggerIndex>(Contracts.TriggerReach.Request,
+            (provider, _) => provider.GetRequiredService<HttpWorkflowTriggerIndex>());
         services.TryAddSingleton<HttpPreparedRequestTransport>();
         services.TryAddSingleton<IRuntimePreparedRequestAdapter>(provider => provider.GetRequiredService<HttpPreparedRequestTransport>());
         services.TryAddScoped<IRuntimeStandaloneHttpResponseReader>(provider =>

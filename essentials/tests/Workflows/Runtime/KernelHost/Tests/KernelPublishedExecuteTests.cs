@@ -266,6 +266,8 @@ public sealed partial class KernelPublishedExecuteTests
         kernel.ConfigureServices(builder.Services);
         // The imported compatibility fixture still reads a historical Event wait. Its module owns the old key.
         new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(builder.Services);
+        var verifiesRecovery = !recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline;
+        var usesHttp = heldEphemeralTests || verifiesRecovery;
         if (recordEphemeralTestCompletion.HasValue && !heldEphemeralTests && !attachedTests && !shippedTestRuns)
         {
             // This Test Run profile cannot start attached children. Re-evaluate the installed Dispatch
@@ -282,9 +284,7 @@ public sealed partial class KernelPublishedExecuteTests
                 return new KernelActivityRegistry(fixtures.Append(installed), [], services);
             });
         }
-        else Compiled.RegisterFixtureActivities(builder.Services);
-        var usesHttp = heldEphemeralTests ||
-            (!recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline);
+        else Compiled.RegisterFixtureActivities(builder.Services, projectPrototypeRequests: false);
         var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         if (usesHttp)
         {
@@ -371,14 +371,17 @@ public sealed partial class KernelPublishedExecuteTests
         await materials.SaveAsync(canonical, token);
         await materials.SaveAsync(flowchart, token);
         await materials.SaveAsync(waiting, token);
-        await materials.SaveAsync(recoverable, token);
-        await materials.SaveAsync(recoverableFlowchart, token);
         await PublishAsync(alias, "blue");
         await PublishAsync(sibling, "default");
         await PublishAsync(flowchart, "default");
         await PublishAsync(waiting, "default");
-        await PublishAsync(recoverable, "default");
-        await PublishAsync(recoverableFlowchart, "default");
+        if (verifiesRecovery)
+        {
+            await materials.SaveAsync(recoverable, token);
+            await materials.SaveAsync(recoverableFlowchart, token);
+            await PublishAsync(recoverable, "default");
+            await PublishAsync(recoverableFlowchart, "default");
+        }
         await materials.SaveAsync(pure, token);
         await PublishAsync(pure, "default");
         if (recordEphemeralTestCompletion.HasValue)

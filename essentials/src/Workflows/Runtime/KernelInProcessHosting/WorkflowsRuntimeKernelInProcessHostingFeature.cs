@@ -234,7 +234,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     RequestEndpoints = ServesRequestEndpoints(sp),
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
                 },
-                publicationScope: persistenceScope, triggerIndexes: sp.GetServices<Elsa.Activities.ITriggerIndex>().ToArray())
+                publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
+                    Elsa.Activities.TriggerReach.Request).ToArray())
             {
                 ProtectsRequestStarts = storage.TakesPreparedStarts
             };

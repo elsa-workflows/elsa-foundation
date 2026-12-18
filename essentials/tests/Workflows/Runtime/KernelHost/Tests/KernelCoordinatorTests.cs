@@ -879,7 +879,8 @@ public sealed class KernelCoordinatorTests
     public async Task The_http_module_rechecks_and_projects_a_route_when_activation_reverts()
     {
         using var services = KernelHttpServedRequestTests.ModuleServices();
-        var index = services.GetRequiredService<Elsa.Activities.ITriggerIndex>();
+        var index = services.GetRequiredKeyedService<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Request);
+        Assert.Same(services.GetRequiredService<Elsa.Activities.ITriggerIndex>(), index);
         var serving = new KernelServing(null, null, null, [index]);
         using var host = new Host();
         var coordinator = host.NewCoordinator(host.Switch, serving: serving, triggerIndexes: [index]);

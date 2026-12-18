@@ -36,7 +36,7 @@ public sealed class KernelServing
     public const string DefaultSlotName = "default";
 
     private readonly Func<string, string?>? _cronError;
-    private readonly IReadOnlyList<ITriggerIndex> _triggerIndexes;
+    private readonly IReadOnlyList<ITriggerIndex> _requestIndexes;
     private readonly Lock _lock = new();
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile ServingState _state;
@@ -51,10 +51,10 @@ public sealed class KernelServing
         PersistenceScope? publicationScope = null) : this(cronError, capabilities, publicationScope, []) { }
 
     internal KernelServing(Func<string, string?>? cronError, KernelHostCapabilities? capabilities,
-        PersistenceScope? publicationScope, IReadOnlyList<ITriggerIndex> triggerIndexes)
+        PersistenceScope? publicationScope, IReadOnlyList<ITriggerIndex> requestIndexes)
     {
         _cronError = cronError;
-        _triggerIndexes = triggerIndexes;
+        _requestIndexes = requestIndexes;
         PublicationScope = publicationScope;
         Capabilities = capabilities ?? KernelHostCapabilities.All;
         _state = Build(new Dictionary<string, KernelServedSlot>(StringComparer.Ordinal));
@@ -130,7 +130,7 @@ public sealed class KernelServing
             // Revision zero identifies host ownership, not a particular installation of the workflow.
             var activation = Guid.NewGuid().ToString("N");
             Apply(Plan(slotId, new KernelServedSlot(slotId, workflow.Definition, "host", activation, workflow, 0)));
-            foreach (var index in _triggerIndexes)
+            foreach (var index in _requestIndexes)
                 await index.ApplyAsync(Slots.SelectMany(slot => KernelActivationCoordinator.DescribeTriggers(
                     slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray(), Generation, cancellationToken);
             return true;
@@ -209,12 +209,12 @@ public sealed class KernelServing
     {
         var ordered = slots.Values.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
         var prototype = PrototypeRequestStarts?.Invoke(ordered);
-        if (_triggerIndexes.Count > 0 || prototype is not null)
+        if (_requestIndexes.Count > 0 || prototype is not null)
         {
-            // Validate against the same candidate set used for publication, peer refresh and reversion.
+            // Retained slots need a route projection without running fresh publication admission again.
             foreach (var slot in ordered)
             {
-                var (requests, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(_triggerIndexes, slot.Workflow,
+                var (requests, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(_requestIndexes, slot.Workflow,
                     ordered.Where(other => other.SlotId != slot.SlotId).ToArray(), TriggerReach.Request);
                 if (refusal is not null) throw new ServedTriggerConflictException(refusal.Message);
                 if (prototype?.GetValueOrDefault(slot.SlotId) is { } fixtureStarts)

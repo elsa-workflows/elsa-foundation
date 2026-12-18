@@ -687,7 +687,7 @@ internal static class ProfileCapabilityChecks
         return failures == 0 ? 0 : 1;
     }
 
-    internal enum TestRunProfile { Direct, Ephemeral, Attached, HeldEphemeralHttp }
+    internal enum TestRunProfile { Direct, Ephemeral, Attached, HeldEphemeralRequest }
 
     internal static async Task<int> RunDirectTestRunStoreAsync(bool postgres, TestRunProfile profile = TestRunProfile.Direct)
     {

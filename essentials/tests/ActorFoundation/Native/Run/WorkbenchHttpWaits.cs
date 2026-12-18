@@ -272,7 +272,7 @@ internal static partial class WorkbenchPostgresPreview
                 using var reply = await PostAsync(client, kind, order, "ship");
                 Require(reply.StatusCode == HttpStatusCode.Accepted && await reply.Content.ReadAsStringAsync(token) == order,
                     $"{kind}: the authored start returns 202 and sees the exact decoded route value.");
-                return reply.Headers.GetValues(KernelHttpEdge.WorkflowInstanceIdHeader).Single();
+                return reply.Headers.GetValues("X-Elsa-Workflow-Instance-Id").Single();
             }
 
             async Task ResumeAsync(HttpClient session, string kind, string order)
