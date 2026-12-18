@@ -39,11 +39,14 @@ internal static class ContractStatechartChecks
         var modelAssembly = typeof(Models.ITurn).Assembly.GetName().Name;
         var activityAssembly = typeof(Kernel.Native.CallService).Assembly;
         var activityReferences = activityAssembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToArray();
-        check(typeof(Kernel.Native.WriteLine).Assembly == typeof(Kernel.Native.PostHttp).Assembly &&
-            typeof(Kernel.Native.Delay).Assembly == typeof(Kernel.Native.PostHttp).Assembly &&
-            typeof(Kernel.Native.SendHttpRequest).Assembly == typeof(Kernel.Native.PostHttp).Assembly &&
-            typeof(Kernel.Native.SendEmail).Assembly == activityAssembly &&
-            typeof(Kernel.Native.ActivityContext).GetProperty(nameof(Kernel.Native.ActivityContext.Instance))?.PropertyType == typeof(Contract.ActorRef) &&
+        var fixtureAssembly = typeof(Kernel.Native.PostHttp).Assembly;
+        check(fixtureAssembly != activityAssembly &&
+            typeof(Kernel.Native.WriteLine).Assembly == fixtureAssembly &&
+            typeof(Kernel.Native.Delay).Assembly == fixtureAssembly &&
+            typeof(Kernel.Native.SendHttpRequest).Assembly == fixtureAssembly &&
+            typeof(Kernel.Native.SendEmail).Assembly == fixtureAssembly,
+            "the legacy Native fixtures, including SendEmail, are in a separate assembly from the compiled Native activities");
+        check(typeof(Kernel.Native.ActivityContext).GetProperty(nameof(Kernel.Native.ActivityContext.Instance))?.PropertyType == typeof(Contract.ActorRef) &&
             activityReferences.Contains(foundationAssembly) &&
             activityReferences.All(name => name == foundationAssembly || name?.StartsWith("System.", StringComparison.Ordinal) == true),
             "the compiled Native activities depend only on the foundation contract and framework and receive an opaque ref");
