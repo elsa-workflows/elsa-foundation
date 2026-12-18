@@ -201,10 +201,10 @@ public class KernelDb : DbContext
     internal bool UsesRootScheduleLineage => Has(RootCapabilities.ScheduleLineage);
     internal bool UsesRootPreparedStarts => Has(RootCapabilities.PreparedStarts);
     internal bool UsesRootDirectTestRuns => Has(RootCapabilities.DirectTestRuns);
-    internal bool UsesRootEphemeralTestRuns => RequiredFormat.SupportsIsolatedInlineQualification || UsesRootHeldEphemeralHttpTestRuns;
-    internal bool UsesRootAttachedTestRuns => RequiredFormat.SupportsAttachedTestRunQualification || UsesRootHeldEphemeralHttpTestRuns;
-    internal bool UsesRootHeldEphemeralHttpTestRuns => RequiredFormat == StoreFormat.RootHeldEphemeralRequestQualification ||
-        Has(RootCapabilities.HeldEphemeralHttpTestRuns);
+    internal bool UsesRootEphemeralTestRuns => RequiredFormat.SupportsIsolatedInlineQualification || UsesRootHeldEphemeralRequestTestRuns;
+    internal bool UsesRootAttachedTestRuns => RequiredFormat.SupportsAttachedTestRunQualification || UsesRootHeldEphemeralRequestTestRuns;
+    internal bool UsesRootHeldEphemeralRequestTestRuns => RequiredFormat == StoreFormat.RootHeldEphemeralRequestQualification ||
+        Has(RootCapabilities.HeldEphemeralRequestTestRuns);
     internal bool UsesRootInlinePromotion => Has(RootCapabilities.InlinePromotion);
     internal uint? RootCommitMarker { get; set; }
     // The format generation that this context's latest pinned PostgreSQL operation read with the marker.

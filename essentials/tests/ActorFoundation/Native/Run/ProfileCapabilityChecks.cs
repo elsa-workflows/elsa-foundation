@@ -59,7 +59,7 @@ internal static class ProfileCapabilityChecks
             RootCapabilities.AuthoredEvents | RootCapabilities.EventStarts | RootCapabilities.EventStartReceipts |
             RootCapabilities.EventStartScan | RootCapabilities.InlinePromotion | RootCapabilities.KeyedStarts |
             RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
-            RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
+            RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns |
             RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
             RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture;
         // Each factory and the closed set its old subclass chain implied, written out so that no edit widens a profile silently.
@@ -140,7 +140,7 @@ internal static class ProfileCapabilityChecks
                 "UsesAuthoredStandaloneEvents", "UsesPreparedWaitDelivery", "UsesRetainedRootResponse",
                 "UsesRootAssignmentCapture", "UsesRootAttachedTestRuns", "UsesRootAuthoredEvents", "UsesRootChildren", "UsesRootComposedParkRecovery",
                 "UsesRootDirectTestRuns", "UsesRootDueBacklog", "UsesRootEphemeralTestRuns", "UsesRootEventStartReceipts", "UsesRootEventStartScan", "UsesRootEventStarts",
-                "UsesRootHeldEphemeralHttpTestRuns", "UsesRootInlinePromotion", "UsesRootJobProtocol", "UsesRootKeyedStarts", "UsesRootLiveEventWaits",
+                "UsesRootHeldEphemeralRequestTestRuns", "UsesRootInlinePromotion", "UsesRootJobProtocol", "UsesRootKeyedStarts", "UsesRootLiveEventWaits",
                 "UsesRootOperatorProtocol", "UsesRootOperatorReplies", "UsesRootPagedPublicEvents", "UsesRootParkArrivals", "UsesRootParkInspection", "UsesRootParkOpening",
                 "UsesRootParkRecovery", "UsesRootParkedOperators", "UsesRootPlayback", "UsesRootPlaybackDescendants", "UsesRootPreparedStarts",
                 "UsesRootPrivateParkInputs", "UsesRootPublicEventHost", "UsesRootPublicEventStarts", "UsesRootReplyProtocol", "UsesRootRetention", "UsesRootRetentionPolicy", "UsesRootRetirement",
@@ -275,13 +275,13 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.AuthoredEvents | RootCapabilities.EventStarts | RootCapabilities.EventStartReceipts |
                 RootCapabilities.EventStartScan | RootCapabilities.InlinePromotion | RootCapabilities.KeyedStarts |
                 RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
-                RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
+                RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns |
                 RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
                 RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture) &&
             sharedSqlite.Capabilities == sharedPostgres.Capabilities &&
             sharedPostgres.UsesRootEphemeralTestRuns && sharedSqlite.UsesRootEphemeralTestRuns &&
             sharedPostgres.UsesRootAttachedTestRuns && sharedSqlite.UsesRootAttachedTestRuns &&
-            sharedPostgres.UsesRootHeldEphemeralHttpTestRuns && sharedSqlite.UsesRootHeldEphemeralHttpTestRuns &&
+            sharedPostgres.UsesRootHeldEphemeralRequestTestRuns && sharedSqlite.UsesRootHeldEphemeralRequestTestRuns &&
             sharedPostgres.AllowsDisabledAuthoredStandaloneEvents && sharedSqlite.AllowsDisabledAuthoredStandaloneEvents &&
             StoreDefinitionsRevision.Seed(sharedPostgres) is { StoreSchema: 1, MessageProtocol: 38 } && DefinitionsCodec(sharedPostgres) &&
             StoreDefinitionsRevision.Seed(sharedSqlite) is { StoreSchema: 2, MessageProtocol: 41 } && DefinitionsCodec(sharedSqlite),
@@ -547,7 +547,7 @@ internal static class ProfileCapabilityChecks
             ephemeralTestSqlite.Capabilities == ephemeralTestPostgres.Capabilities &&
             ephemeralTestPostgres.UsesRootEphemeralTestRuns && ephemeralTestSqlite.UsesRootEphemeralTestRuns &&
             !ephemeralTestPostgres.UsesRootAttachedTestRuns && !ephemeralTestSqlite.UsesRootAttachedTestRuns &&
-            !ephemeralTestPostgres.UsesRootHeldEphemeralHttpTestRuns && !ephemeralTestSqlite.UsesRootHeldEphemeralHttpTestRuns &&
+            !ephemeralTestPostgres.UsesRootHeldEphemeralRequestTestRuns && !ephemeralTestSqlite.UsesRootHeldEphemeralRequestTestRuns &&
             !ephemeralTestPostgres.UsesRootPublicEventStarts && !ephemeralTestSqlite.UsesRootPublicEventStarts &&
             !ephemeralTestPostgres.UsesRootKeyedStarts && !ephemeralTestSqlite.UsesRootKeyedStarts &&
             !keyedPostgres.UsesRootDirectTestRuns && !keyedSqlite.UsesRootDirectTestRuns &&
@@ -633,7 +633,7 @@ internal static class ProfileCapabilityChecks
             [RootCapabilities.UserTaskWaits] = RootCapabilities.TimedJobPreview | RootCapabilities.StableBody |
                 RootCapabilities.Timers | RootCapabilities.ParkRecovery,
             [RootCapabilities.DirectTestRuns] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
-            [RootCapabilities.HeldEphemeralHttpTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
+            [RootCapabilities.HeldEphemeralRequestTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
                 RootCapabilities.ReplyProtocol | RootCapabilities.Children,
             [RootCapabilities.KeyedStarts] = RootCapabilities.PreparedStarts | RootCapabilities.Retirement | RootCapabilities.Children,
             [RootCapabilities.Playback] = RootCapabilities.SequencedJournal,

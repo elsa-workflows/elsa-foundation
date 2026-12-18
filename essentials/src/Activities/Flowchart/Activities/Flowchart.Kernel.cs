@@ -25,7 +25,7 @@ public sealed partial class Flowchart
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault
     };
 
-    internal static StructuralPreparation PrepareKernel(ExecutableNode node)
+    internal static StructuralPreparation PrepareKernel(ExecutableNode node, IReadOnlySet<string> independentEntries)
     {
         var source = node.Structure?.Payload.Deserialize<CompiledStructure>(CheckpointJson) ??
             throw new StructuralPreparationException(node.ExecutableNodeId, "A Flowchart requires its compiled structure. Republish the workflow from source.");
@@ -58,10 +58,9 @@ public sealed partial class Flowchart
             policies.Add(child, new FlowchartNodeMetadata(policy));
         }
 
-        // The existing schedule and HTTP roots participate in static loop classification. Event admission does not
-        // change those loop boundaries. Reopening an existing run retains its iteration and effect identities.
+        // Owning modules declare the independent roots that participate in static loop classification.
         var graphChildren = children.Select(child => new FlowchartNode(child.ExecutableNodeId,
-            !targets.Contains(child.ExecutableNodeId) && child.ActivityType is "Elsa.HttpEndpoint" or "Elsa.Timer" or "Elsa.Cron")).ToArray();
+            !targets.Contains(child.ExecutableNodeId) && independentEntries.Contains(child.ActivityType))).ToArray();
         var structure = new FlowchartStructure(connections, start, policies);
         var graph = Kernel.Graph.Internal.FlowchartGraph.From(graphChildren, structure);
         return new StructuralPreparation(

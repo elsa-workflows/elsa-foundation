@@ -8,6 +8,8 @@ public sealed record RuntimeActivityRegistration(Type ActivityType, Func<IServic
 {
     public string? KeyPrefix { get; init; }
     public bool PublishStart { get; init; }
+    /// <summary>A root node of this activity type is an independent entry for graph loop analysis.</summary>
+    public bool IsIndependentGraphEntry { get; init; }
     public string? PersistedFrameType { get; init; }
     public bool ReadsVersionZeroWaitState { get; init; }
     /// <summary>Module-owned adaptations of literals written by older activity contracts.</summary>

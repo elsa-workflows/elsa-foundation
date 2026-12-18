@@ -8,6 +8,7 @@ internal enum HeldRootAdmission { Accepted, Duplicate, Refused, Expired, NoWaite
 internal sealed record HeldRootRequest(string Tenant, string Node, Request Caller, bool ReleaseBeforeCommit, TimeSpan? KeepFor)
 {
     internal bool SingleWait { get; init; }
+    internal bool WaitsOnly { get; init; }
     internal Contract.ActorRef? Receiver { get; set; }
     internal bool IsOpen => Caller.Tenant == Tenant && !Caller.Done;
     internal string Address => Caller.ReplyAddress(Node, ReleaseBeforeCommit);
@@ -181,7 +182,7 @@ internal sealed class HeldRootRequests : IReplyTransport
                 HeldRootAdmission result;
                 if (target is Contract.Target.Event publish)
                 {
-                    if (publish.SingleWait) caller = caller with { SingleWait = true };
+                    caller = caller with { SingleWait = publish.SingleWait, WaitsOnly = publish.WaitsOnly };
                     result = await admission.PublishAsync(caller, publish.CorrelationKey, payload, token);
                     actor = caller.Receiver;
                 }
@@ -189,7 +190,7 @@ internal sealed class HeldRootRequests : IReplyTransport
                 if (result == HeldRootAdmission.Expired) return new(null, null, Error: "timeout");
                 if (result == HeldRootAdmission.Refused) return new(null, null, Error: "missing");
                 if (result == HeldRootAdmission.NoWaiter) return new(null, null, Error: "no waiter");
-                if (caller.SingleWait && result == HeldRootAdmission.Duplicate) return new(null, null, Error: "repeat");
+                if ((caller.SingleWait || caller.WaitsOnly) && result == HeldRootAdmission.Duplicate) return new(null, null, Error: "repeat");
             }
             // A duplicate does not attach this new registration to an earlier operation.
             return null;

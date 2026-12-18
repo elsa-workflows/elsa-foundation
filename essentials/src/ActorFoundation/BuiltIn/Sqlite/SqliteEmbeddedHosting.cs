@@ -40,7 +40,7 @@ public static partial class SqliteEmbeddedHosting
     public static bool TakesInlineStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.InlinePromotion);
 
     /// <summary>Whether the shipped format takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralRequestTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralHttpTestRuns);
+    public static bool TakesHeldEphemeralRequestTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralRequestTestRuns);
 
     /// <summary>Whether the shipped Embedded profile supports Event-triggered starts.</summary>
     public static bool TakesEventStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStarts);

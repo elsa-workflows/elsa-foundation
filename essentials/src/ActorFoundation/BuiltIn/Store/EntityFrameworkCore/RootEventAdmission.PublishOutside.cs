@@ -92,7 +92,7 @@ internal static partial class RootEventAdmission
         var liveRecipients = recipients?.Count ?? 0;
         try
         {
-            var captured = caller?.SingleWait == true ? default : await RootPublicEventStarts.CaptureAsync(db, tenant, qualified, id, occurrence, payload,
+            var captured = caller is { SingleWait: true } or { WaitsOnly: true } ? default : await RootPublicEventStarts.CaptureAsync(db, tenant, qualified, id, occurrence, payload,
                 FoundationMetadataLimits.MaxTurnSends - waits.Count, FoundationMetadataLimits.MessageContentBytes - bytes, bind, token,
                 caller is null ? 0 : Encoding.UTF8.GetByteCount(caller.EventAddress(FoundationMetadataLimits.MaxTurnSends - 1)));
             startCount = captured.Count;

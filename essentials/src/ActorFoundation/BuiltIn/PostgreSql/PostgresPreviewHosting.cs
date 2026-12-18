@@ -337,7 +337,7 @@ public static partial class PostgresPreviewHosting
     {
         ArgumentNullException.ThrowIfNull(create);
         using var db = create();
-        return db.UsesRootHeldEphemeralHttpTestRuns;
+        return db.UsesRootHeldEphemeralRequestTestRuns;
     }
 
     /// <summary>Whether the selected format takes durable actor-owned timers, as used by the Native Delay activity.</summary>

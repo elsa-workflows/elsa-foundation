@@ -19,7 +19,7 @@ internal sealed class HttpWorkflowDelivery(IWorkflowEvents events, HttpWorkflowT
         return events.RequestAsync(key, payload,
             new RequestOptions(Guid.NewGuid().ToString("N"), deadline, ServedStart: route.Trigger.ServedStart)
             {
-                StartWithoutReply = route.Options.ResponseMode == ResponseMode.Async,
+                StartWithoutReply = route.StartsRun && route.Options.ResponseMode == ResponseMode.Async,
                 AllowMultipleWaiters = !route.StartsRun
             }, cancellationToken);
     }
