@@ -128,6 +128,22 @@ class CorePreviewCompositionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
                     acceptance.shipped_markers('sqlite')
 
+    def test_fresh_recovery_profile_requires_its_own_protocol_and_provider_revisions(self):
+        declarations = self.marker_source("""
+            internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
+            internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 41 };
+            _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
+        """).replace('MessageProtocol = 34', 'MessageProtocol = 40')
+        arm = '_ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,\n'
+        with patch.object(acceptance, "STORE_VERSIONS") as source:
+            source.read_text.return_value = declarations + arm
+            self.assertEqual([(1, 3, 41, 1), (2, 2, 42, 24)], acceptance.shipped_markers('sqlite'))
+            self.assertEqual([(1, 3, 41, 1), (2, 1, 39, 24)], acceptance.shipped_markers('postgres'))
+            for invalid in (declarations, declarations + arm + arm, declarations.replace('= 41 };', '= unknown };') + arm):
+                source.read_text.return_value = invalid
+                with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
+                    acceptance.shipped_markers('sqlite')
+
     def test_sqlite_markers_refuse_an_unresolved_ambiguous_or_cyclic_alias(self):
         for declarations in (
             "",
