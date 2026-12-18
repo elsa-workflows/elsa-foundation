@@ -445,6 +445,7 @@
       "elsa.workflows.runtime.kernelhost.testsupport": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.KernelHost": "[4.0.0-dev, )",
           "Kernel.Native.Legacy": "[1.0.0, )"
         }

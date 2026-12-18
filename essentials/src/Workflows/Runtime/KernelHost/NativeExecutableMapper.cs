@@ -74,16 +74,16 @@ public static partial class NativeExecutableMapper
 
     /// <summary>Maps canonical material under the logical definition of its selected publication.</summary>
     internal static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool scopedHttpTransport = false, bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
-        MapCore(executable, capabilities, definition, scopedHttpTransport, requireTestRunChildren, activityRegistry);
+        bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
+        MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry);
 
     // Only the standalone simulator supplies test activities. Installed and public mapping resolve through the host.
     internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, NativeActivityShape?> prototypeShapes,
         KernelHostCapabilities? capabilities = null) =>
-        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, false, null, prototypeActivities, prototypeShapes);
+        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, null, prototypeActivities, prototypeShapes);
 
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool scopedHttpTransport, bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
+        bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
         Func<string, Type?>? prototypeActivities = null, Func<Type, NativeActivityShape?>? prototypeShapes = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
@@ -91,7 +91,7 @@ public static partial class NativeExecutableMapper
         try
         {
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
-            var mapping = new Mapping(executable, scopedHttpTransport, requireTestRunChildren, registrations,
+            var mapping = new Mapping(executable, requireTestRunChildren, registrations,
                 activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
@@ -271,7 +271,7 @@ public static partial class NativeExecutableMapper
     /// </summary>
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables);
 
-    private sealed partial class Mapping(WorkflowExecutable executable, bool scopedHttpTransport, bool requireTestRunChildren,
+    private sealed partial class Mapping(WorkflowExecutable executable, bool requireTestRunChildren,
         IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
         Func<string, Type?>? prototypeActivities, Func<Type, NativeActivityShape?>? prototypeShapes)
     {
@@ -721,9 +721,7 @@ public static partial class NativeExecutableMapper
 
             return leaf with
             {
-                // Pending jobs already committed this discriminator. Their input snapshots are read by the HTTP module.
-                PersistedFrameType = bridge?.Declaration?.PersistedFrameType ??
-                    (source.ActivityType == SendHttpRequestActivity ? "Kernel.Native.SendHttpRequest" : null),
+                PersistedFrameType = bridge?.Declaration?.PersistedFrameType,
                 ReadsVersionZeroWaitState = bridge?.Declaration?.ReadsVersionZeroWaitState == true,
                 PublishStart = bridge?.Declaration?.PublishStart == true,
                 PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
@@ -815,7 +813,6 @@ public static partial class NativeExecutableMapper
         }
 
         private const string DecisionActivity = "Elsa.EvaluateDecision";
-        private const string SendHttpRequestActivity = "Elsa.SendHttpRequest";
         private const string DecisionSelectionInput = "Decision";
 
         private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
@@ -1147,7 +1144,9 @@ public static partial class NativeExecutableMapper
             if (node.Hosted is not null)
             {
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
-                var inputs = registrations?.GetValueOrDefault(id)?.Descriptor.Inputs;
+                var registration = registrations?.GetValueOrDefault(id);
+                var inputs = registration?.Descriptor.Inputs;
+                var literalAdapters = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyLiteralInputAdapters;
                 foreach (var (key, binding) in bindings)
                 {
                     // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
@@ -1156,12 +1155,11 @@ public static partial class NativeExecutableMapper
                     if (mapped is Native.LiteralBinding { Value: null } &&
                         inputs?.Any(input => input.Key == key && input.OmitNullLiteral) == true)
                         continue;
-                    if (source.ActivityType == SendHttpRequestActivity && key == "Connection")
+                    if (literalAdapters?.GetValueOrDefault(key) is { } adapter)
                     {
-                        if (mapped is not Native.LiteralBinding connection || NativeActivityShape.ConnectionName(connection.Value) is not { } name)
-                            throw NativeMappingRefusedException.Binding(id, key,
-                                "On this host this input takes a literal Connection reference. Select the Connection directly.");
-                        mapped = new Native.LiteralBinding(name);
+                        if (mapped is not Native.LiteralBinding literal || adapter.Normalize(literal.Value) is not { } normalized)
+                            throw NativeMappingRefusedException.Binding(id, key, adapter.Refusal);
+                        mapped = new Native.LiteralBinding(normalized);
                     }
                     if (!node.Inputs.TryAdd(key, mapped))
                         throw NativeMappingRefusedException.Binding(id, key,
@@ -1191,10 +1189,6 @@ public static partial class NativeExecutableMapper
                         break;
                     case InputRule.Unmodelled unmodelled:
                         if (mapped is null) break;
-                        // The scoped HTTP edge checks its target's literal settings before admitting its exact test root.
-                        // These settings do not participate in the activity's model state or effects.
-                        if (scopedHttpTransport && node.Type == typeof(Native.HttpEndpoint) && mapped is Native.LiteralBinding &&
-                            key is "Authorize" or "Policy") break;
                         // Spec 1245 FR-028: the removed cancel policy set to false changes nothing on a dispatch that does
                         // not wait, because such a child is never cancelled with its parent. The converter used to write it.
                         // Not waiting is: no binding, an input the document left unset (an absent literal), null or false. A literal kept
@@ -1289,7 +1283,8 @@ public static partial class NativeExecutableMapper
         {
             if (binding.ConversionPlan is null && binding.ConversionRequest is { Mode: not (ValueConversionMode.Auto or ValueConversionMode.None) } request)
                 throw NativeMappingRefusedException.Binding(node, input, $"This host applies no {request.Mode} conversion. Remove the conversion.");
-            var segments = Segments(binding.Selection, node, input);
+            var readsResult = binding.Source is RuntimeInputBindingSource.ActivityResult or RuntimeInputBindingSource.ActivityResultMember;
+            var segments = readsResult ? binding.Selection?.Segments : Segments(binding.Selection, node, input);
             switch (binding.Source)
             {
                 case RuntimeInputBindingSource.Literal:
@@ -1312,8 +1307,7 @@ public static partial class NativeExecutableMapper
                 case RuntimeInputBindingSource.ActivityResult or RuntimeInputBindingSource.ActivityResultMember:
                     // Native keeps one result per node, so a read of a result an iteration scoped reads the latest.
                     var result = binding.ActivityResult!;
-                    var (path, picked) = ResultPath(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input);
-                    return new Native.ResultBinding(result.ProducerExecutableNodeId, path) { Member = Member(picked, node, input) };
+                    return ResultRead(result.ProducerExecutableNodeId, result.ProjectionKey, segments, node, input);
                 case RuntimeInputBindingSource.Expression:
                     return HostExpression(binding, node, input, scope);
                 case RuntimeInputBindingSource.SecretRead:
@@ -1534,6 +1528,40 @@ public static partial class NativeExecutableMapper
         private string VariableLabel(string key, string declaringScope) =>
             declaringScope == WorkflowScopeId && _variables.TryGetValue(key, out var declaration) ? declaration.Name
             : _mappedContainerLabels.GetValueOrDefault(ContainerName(declaringScope, key), key);
+
+        private Native.Binding ResultRead(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)
+        {
+            if (segments is { Count: > 0 } && _types.GetValueOrDefault(producer) == typeof(Native.RegisteredLeaf) &&
+                registrations?.GetValueOrDefault(producer) is { } registered &&
+                LegacyActivitySource.BridgeFor(registered)?.Declaration?.LowercaseResultMapKeys is { Count: > 0 } maps)
+            {
+                var (path, _) = ResultPath(producer, projection, null, node, input);
+                List<string> parts = string.IsNullOrEmpty(path) ? [] : [.. path.Split('.')];
+                var memberStart = parts.Count;
+                var containsDottedKey = false;
+                foreach (var segment in segments)
+                {
+                    if (maps.Contains(string.Join('.', parts), StringComparer.Ordinal) && segment.Length > 0)
+                    {
+                        parts.Add(segment.ToLowerInvariant());
+                        containsDottedKey |= segment.Contains('.', StringComparison.Ordinal);
+                    }
+                    else
+                    {
+                        RequireSegment(segment, node, input);
+                        parts.Add(segment);
+                    }
+                }
+
+                // Preserve exact map keys that the owning module declares, including keys containing a dot.
+                return containsDottedKey
+                    ? new Native.SegmentedResultBinding(producer, parts)
+                    : new Native.ResultBinding(producer, path) { Member = Member(parts.Skip(memberStart).ToArray(), node, input) };
+            }
+
+            var (projectionPath, picked) = ResultPath(producer, projection, segments, node, input);
+            return new Native.ResultBinding(producer, projectionPath) { Member = Member(picked, node, input) };
+        }
 
         /// <summary>The Native path of a producer's result projection, and apart from it the member names a member read selects, as the kernel stores them.</summary>
         private (string Path, IReadOnlyList<string>? Picked) ResultPath(string producer, string projection, IReadOnlyList<string>? segments, string node, string input)

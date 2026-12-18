@@ -176,7 +176,7 @@ internal static partial class NativeHttpEdgeChecks
 
     // A Flowchart that answers its caller with the outcome SendHttpRequest completed on and the response it returned.
     private static Workflow Sends(string id, Node send) => Wf.Workflow(id, TestWf.Flowchart("flow",
-        [send, .. SendOutcomes.Select(outcome => Wf.Respond($"on-{outcome}", Binding.Result(send.Id), contentType: "application/json",
+        [send, .. SendOutcomes.Select(outcome => PrototypeHttp.Respond($"on-{outcome}", Binding.Result(send.Id), contentType: "application/json",
             headers: Binding.Literal(new JsonObject { ["X-Outcome"] = outcome })))],
         [.. SendOutcomes.Select(outcome => new Connection(send.Id, $"on-{outcome}", outcome))]));
 
@@ -285,7 +285,7 @@ internal static partial class NativeHttpEdgeChecks
         {
             var store = new InMemoryStore(1, () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             var requests = new Requests(Node);
-            var model = new NativeExecutionModel(registry, new NativeExecutionOptions { Http = http });
+            var model = new NativeExecutionModel(registry, new NativeExecutionOptions().WithHttp(http));
             var worker = new Worker(Node, 0, store, new ActorAdapter(store, new PublicWorkflow([model]), (requests, Node)),
                 new WorkerOptions { Lease = TimeSpan.FromMinutes(2), Transport = new LocalTransport(Node, requests) });
             var activation = await new DurableHost([worker]).ActivateAsync(0, token) ?? throw new InvalidOperationException("The owner could not activate.");

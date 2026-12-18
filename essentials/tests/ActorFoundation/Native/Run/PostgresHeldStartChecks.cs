@@ -39,15 +39,15 @@ internal static class PostgresHeldStartChecks
 
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("orders", TestWf.Sequence("main",
-                Wf.HttpEndpoint("start", "orders"),
-                Wf.Respond("created", Binding.Result("start", "Body.name"), 201))))
+                PrototypeHttp.HttpEndpoint("start", "orders"),
+                PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))))
             .Add(Wf.Workflow("slow", TestWf.Sequence("main",
-                Wf.HttpEndpoint("start", "slow"),
+                PrototypeHttp.HttpEndpoint("start", "slow"),
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.Respond("approved", "approved"))))
+                PrototypeHttp.Respond("approved", "approved"))))
             .Add(Wf.Workflow("early", TestWf.Sequence("main",
-                Wf.HttpEndpoint("start", "early", respondBeforeCommit: true),
-                Wf.Respond("early-response", "early", 202))));
+                PrototypeHttp.HttpEndpoint("start", "early", respondBeforeCommit: true),
+                PrototypeHttp.Respond("early-response", "early", 202))));
         var routes = new HttpRoutes(registry);
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
 
@@ -412,7 +412,7 @@ internal static class PostgresHeldStartChecks
             $"after {failures} failed time reads, each response is still delivered before the end sent after the failure");
 
         var registry = new WorkflowRegistry().Add(Wf.Workflow("orders", TestWf.Sequence("main",
-            Wf.HttpEndpoint("start", "orders"), Wf.Respond("created", Binding.Result("start", "Body.name"), 201))));
+            PrototypeHttp.HttpEndpoint("start", "orders"), PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))));
         var routes = new HttpRoutes(registry);
         await using var service = new PostgresPreviewHostedService(Open, Node, new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]),
             message => throw new InvalidOperationException(message), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: requests);

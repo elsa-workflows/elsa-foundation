@@ -82,7 +82,7 @@ public static class KernelHttpEdge
         ArgumentNullException.ThrowIfNull(match);
         ArgumentNullException.ThrowIfNull(request);
         if (!serving.Capabilities.HttpWaits || match.Route is not { Start: false } route ||
-            !serving.Routes.Routes.Any(current => current == route ||
+            !serving.Routes().Routes.Any(current => current == route ||
                 !current.Start && current.Method == route.Method && current.Workflow == route.Workflow && current.Node == route.Node &&
                 current.RespondBeforeCommit == route.RespondBeforeCommit && current.Options == route.Options &&
                 current.Template.Text == route.Template.Text)) return null;

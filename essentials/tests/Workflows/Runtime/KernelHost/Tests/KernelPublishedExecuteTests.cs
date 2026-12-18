@@ -283,6 +283,17 @@ public sealed partial class KernelPublishedExecuteTests
             });
         }
         else Compiled.RegisterFixtureActivities(builder.Services);
+        var usesHttp = heldEphemeralTests ||
+            (!recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline);
+        var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
+        if (usesHttp)
+        {
+            new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
+            new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
+                .ConfigureServices(builder.Services);
+            httpActivities.ConfigureServices(builder.Services);
+            Compiled.UseRegisteredHttpActivities(builder.Services);
+        }
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = provider,
@@ -310,6 +321,7 @@ public sealed partial class KernelPublishedExecuteTests
         else kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
+        if (usesHttp) httpActivities.PostConfigureServices(builder.Services);
         // #6752: Cancel's Terminate replies can be scripted, so its unconfirmed (503) answers are driven through the endpoint.
         var operatorDescriptor = builder.Services.Last(item => item.ServiceType == typeof(KernelOperatorIngress));
         var operators = (KernelOperatorIngress)operatorDescriptor.ImplementationInstance!;
@@ -350,6 +362,7 @@ public sealed partial class KernelPublishedExecuteTests
         app.UseAuthorization();
         retainedApi.MapEndpoints(app, app.Environment);
         kernelHosting.MapEndpoints(app, app.Environment);
+        if (usesHttp) httpActivities.MapEndpoints(app, app.Environment);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -1179,7 +1192,7 @@ public sealed partial class KernelPublishedExecuteTests
                 try
                 {
                     var lost = await DispatchAsync(prepared.Request, TimeSpan.FromSeconds(5));
-                    Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, lost.CommandDispatch.Status);
+                    Assert.True(lost.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred, lost.CommandDispatch.Reason);
                     Assert.Null(lost.TestRunHttpReply);
                     var restored = await scopeStore.FindAsync(prepared.Test.ScopeId, token);
                     Assert.Null(restored?.HeldInlineAttempt);
@@ -1984,7 +1997,12 @@ public sealed partial class KernelPublishedExecuteTests
     private static WorkflowExecutable HeldExecutable(string id, params ExecutableNode[] afterEndpoint) => Ephemeral(ExecutableOf(id, id,
         Sequence("root", [Node("http", Types.HttpEndpoint,
             [Literal("Path", "held/entry", "String"), Literal("SupportedMethods", new[] { "POST" }),
-             Literal("CanStartWorkflow", true, "Boolean"), Literal("ResponseMode", "Sync", "String")]), .. afterEndpoint])));
+             Literal("CanStartWorkflow", true, "Boolean"), Literal("ResponseMode", "Sync", "String")],
+            metadata: new Dictionary<string, string>
+            {
+                [Elsa.Workflows.Runtime.Core.Constants.TriggerNodeMetadata.ExecutionTypeKey] =
+                    Elsa.Workflows.Runtime.Core.Constants.TriggerNodeMetadata.TriggerExecutionType
+            }), .. afterEndpoint])));
 
     private static ExecutableNode HeldResponse() => Node("response", Types.WriteHttpResponse,
         [Literal("StatusCode", 201, "Int32"), Literal("ContentType", "text/plain", "String"), Literal("Body", "held-ephemeral-owner", "String")]);

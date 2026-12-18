@@ -13,8 +13,6 @@ public static class NativeActivityCatalog
 {
     private static readonly Dictionary<string, Type> Runs = new(StringComparer.Ordinal)
     {
-        ["Elsa.HttpEndpoint"] = typeof(HttpEndpoint),
-        ["Elsa.WriteHttpResponse"] = typeof(WriteHttpResponse),
         ["Elsa.Timer"] = typeof(Timer),
         ["Elsa.Cron"] = typeof(Cron),
     };

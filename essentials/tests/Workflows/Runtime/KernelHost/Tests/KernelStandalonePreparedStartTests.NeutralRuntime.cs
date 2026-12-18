@@ -573,7 +573,8 @@ public sealed partial class KernelStandalonePreparedStartTests
         public async ValueTask<StandaloneTriggerInvocationContext> GetAsync(CancellationToken cancellationToken = default) =>
             (await source.GetAsync(cancellationToken)) with
             {
-                WaitCandidate = new("event", "unqualified-waits", null, new Dictionary<string, string>())
+                // An empty observation is insufficient unless the installed source owns a detached wait plan.
+                WaitCandidate = new("event", "unqualified-waits", null, new Dictionary<string, string>(), observedWaits: [])
             };
 
         public ValueTask<bool> AuthorizeAsync(StandaloneTrigger trigger, StandaloneTriggerSignal signal, CancellationToken cancellationToken = default) =>

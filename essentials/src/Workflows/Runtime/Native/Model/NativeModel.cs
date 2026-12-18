@@ -96,8 +96,6 @@ public class NativeExecutionOptions
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
 
-    /// <summary>Attests the exact resolved HTTP template on waits created by a prepared-standalone host.</summary>
-    public bool StampPreparedHttpWaits { get; init; }
 
     /// <summary>
     /// Whether the host's foundation takes the model's self-sends. With them, a Balanced or Ephemeral burst that reaches
@@ -121,8 +119,7 @@ public class NativeExecutionOptions
     public TimeSpan MaxBurstDuration { get; init; } = TimeSpan.FromSeconds(30);
     public AdmissionFlaw AdmissionFlaws { get; init; }
     public TimeSpan EventWindow { get; init; } = TimeSpan.FromHours(1);
-    /// <summary>The host's outbound HTTP for SendHttpRequest's job; without it the activity faults.</summary>
-    public NativeHttpOptions? Http { get; init; }
+    internal object? PrototypeBackgroundServices { get; set; }
     /// <summary>The console stream for WriteLine and WriteLines in this model.</summary>
     public TextWriter? ConsoleOutput { get; init; }
     /// <summary>The host's script engine for RunJavaScript; without it a script faults.</summary>
@@ -830,7 +827,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Background)
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
-            // A job whose deadline passed completes an activity that names a timeout outcome on it (SendHttpRequest's Timeout).
+            // A job whose deadline passed completes an activity that names a timeout outcome.
             if (finished.Error == "timeout" && BackgroundPlacement(node) is { TimeoutOutcome: { } timedOut })
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
@@ -1144,8 +1141,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.Record($"s:{frame.Id}:{child.Key}");
                 break;
             default:
-                RegisterLegacyTrigger(frame, id, trigger);
-                break;
+                throw new InvalidOperationException($"Unsupported wait trigger '{trigger.GetType().Name}'.");
         }
     }
 
@@ -1602,6 +1598,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         InstanceBinding { Field: InstanceField.CorrelationId } => _s.CorrelationId is { } correlation ? JsonValue.Create(correlation) : null,
         HostExpressionBinding h => EvaluateHost(h, scope),
         ResultBinding r => Picked(Values.Path(_s.Results.GetValueOrDefault(r.Node), r.Path), r.Member, r, scope)?.DeepClone(),
+        SegmentedResultBinding r => ReadResultSegments(_s.Results.GetValueOrDefault(r.Node), r.Segments)?.DeepClone(),
         ExpressionBinding e => Expression.Evaluate(e.Text, scope),
         ConvertedBinding c => Converted(c, scope),
         _ => throw new InvalidOperationException(binding.ToString()),
@@ -1609,6 +1606,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     private JsonNode? Picked(JsonNode? source, MemberRead? member, Binding from, IScope scope) =>
         MemberRead.Of(source, member, from, _wf.VariableLabels, scope is FrameScope { Resuming: true });
+
+    private static JsonNode? ReadResultSegments(JsonNode? value, IReadOnlyList<string> segments)
+    {
+        foreach (var segment in segments)
+        {
+            if (value is not JsonObject parent || !parent.TryGetPropertyValue(segment, out value)) return null;
+        }
+        return value;
+    }
 
     // An input's pinned conversion, applied where the input is read. A value that does not convert faults the node.
     private JsonNode? Converted(ConvertedBinding binding, IScope scope)

@@ -127,6 +127,8 @@ internal static class StructuredMigration
             (LiteralBinding left, LiteralBinding right) => SameJson(left.Value, right.Value),
             (VariableBinding left, VariableBinding right) => left == right,
             (ResultBinding left, ResultBinding right) => left == right,
+            (SegmentedResultBinding left, SegmentedResultBinding right) => left.Node == right.Node &&
+                left.Segments.SequenceEqual(right.Segments, StringComparer.Ordinal),
             (ExpressionBinding left, ExpressionBinding right) => left == right,
             (InstanceBinding left, InstanceBinding right) => left == right,
             (HostExpressionBinding left, HostExpressionBinding right) => JsonNode.DeepEquals(

@@ -118,7 +118,7 @@ internal static class PostgresShippedFormatChecks
         var registry = new WorkflowRegistry()
             // Answers its caller from the start's own turn, then runs a job.
             .Add(Wf.Workflow("answer-then-fetch", TestWf.Sequence("main",
-                Wf.Respond("accepted", "accepted", 202),
+                PrototypeHttp.Respond("accepted", "accepted", 202),
                 TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Set("fetched", "outcome", Binding.Result("send", "StatusCode")))))
             .Add(Records("stuck", TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(400))))
@@ -130,7 +130,7 @@ internal static class PostgresShippedFormatChecks
                 TestWf.WriteLine("approved", "approved"))));
         var partner = new Partner();
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);
+            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = new HttpClient(partner) }))]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));

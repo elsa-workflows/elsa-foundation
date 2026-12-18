@@ -19,7 +19,8 @@ internal sealed partial class EfRuntimeIngressDeliveryStore(RuntimeDbContext con
     IWorkflowExecutableRootWriteLeaseManager leases, IPersistenceAccessContextAccessor access, TimeProvider time,
     IEfLegacyRuntimeIngress? legacy = null, IRecurringTriggerScheduleStore? schedules = null,
     IRuntimePreparedStartAttemptProof? preparedStarts = null,
-    IRuntimePreparedStandaloneRecipient? preparedTarget = null) : IRuntimeIngressDeliveryStore
+    IRuntimePreparedStandaloneRecipient? preparedTarget = null,
+    IRuntimePreparedRequestAdapter? requests = null) : IRuntimeIngressDeliveryStore
 {
     public ValueTask<RuntimeIngressAdmissionReceipt?> FindAcceptedAsync(TriggerScope scope, string sourceOutboxItemId,
         string requestFingerprint, CancellationToken cancellationToken = default) =>
@@ -96,8 +97,9 @@ internal sealed partial class EfRuntimeIngressDeliveryStore(RuntimeDbContext con
         RuntimeIngressAdmissionValidation.CheckCandidate(request);
         if (PreparedStandaloneOnly)
         {
-            PreparedStandaloneAdmission.RequireSource(request.Candidate);
-            if (request.WaitCandidate is not null && !PreparedStandaloneHttp.HasEmptyWaitObservation(source, request.WaitCandidate) ||
+            PreparedStandaloneAdmission.RequireSource(request.Candidate, requests);
+            if (request.WaitCandidate is { } wait &&
+                    (preparedTarget?.SelectsDetachedWaits(source) != true || !PreparedStandaloneWaitCohort.HasEmptyWaitObservation(wait)) ||
                 request.Candidate.SubscriptionDelivery!.Recipients.Any(recipient => !preparedTarget!.CanAdmit(source, recipient)))
                 throw new NotSupportedException("This Runtime owner admits only prepared Actor Foundation starts.");
         }
@@ -407,7 +409,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore(RuntimeDbContext con
     private RuntimePostCommitOutboxItem Read(RuntimePostCommitOutboxEntity row, PersistenceScope scope, string id)
     {
         var item = RuntimePostCommitOutboxRow.ReadChecked(row, scope.Value, id);
-        if (PreparedStandaloneOnly) PreparedStandaloneAdmission.RequireSource(item);
+        if (PreparedStandaloneOnly) PreparedStandaloneAdmission.RequireSource(item, requests);
         return item;
     }
 

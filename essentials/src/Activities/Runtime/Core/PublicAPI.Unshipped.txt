@@ -889,3 +889,11 @@ Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowRe
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowReferenceMetadata.init -> void
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.get -> System.Collections.Generic.IReadOnlyList<string!>?
 Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LowercaseResultMapKeys.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LowercaseResultMapKeys.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyLiteralInputAdapters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyLiteralInputAdapters.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter.RuntimeLiteralInputAdapter(System.Func<System.Text.Json.Nodes.JsonNode?, System.Text.Json.Nodes.JsonNode?>! normalize, string! refusal) -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter.Normalize.get -> System.Func<System.Text.Json.Nodes.JsonNode?, System.Text.Json.Nodes.JsonNode?>!
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter.Refusal.get -> string!

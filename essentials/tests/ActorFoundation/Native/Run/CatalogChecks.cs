@@ -12,14 +12,14 @@ internal static class CatalogChecks
             $"the {BridgedKeys.Length} bridged activities map to their native implementations ({Keys(supported)})");
         check(supported.All(entry => entry.Key == $"Elsa.{entry.Value.Name}" && typeof(ActivityBase).IsAssignableFrom(entry.Value)),
             "each native bridge uses the activity's declared key");
-        check(NativeActivityCatalog.Resolve("Elsa.HttpEndpoint", "in") == typeof(HttpEndpoint) ,
+        check(NativeActivityCatalog.Resolve("Elsa.Timer", "timer") == typeof(Timer),
             "declared keys resolve to their native implementations");
         check(PrototypeCompositeCatalog.Supported.Keys.Order(StringComparer.Ordinal).SequenceEqual(ModuleKeys.Order(StringComparer.Ordinal)) &&
               PrototypeCompositeCatalog.Supported.Keys.All(key => Refusal(key, "composite") is { Node: "composite" }),
             $"the shipped bridge refuses all {ModuleKeys.Length} activities in the simulator's composite catalog ({Keys(PrototypeCompositeCatalog.Supported)})");
         check(Refusal("Elsa.Flowchart", "flow") is { Node: "flow" } && Refusal("Elsa.Complete", "complete") is { Node: "complete" },
             "the shipped bridge refuses Flowchart and Complete");
-        check(new[] { "Event", "PublishEvent", "Delay", "DispatchWorkflow", "CreateUserTask" }
+        check(new[] { "Event", "PublishEvent", "Delay", "DispatchWorkflow", "CreateUserTask", "HttpEndpoint", "WriteHttpResponse" }
                 .All(name => Refusal($"Elsa.{name}", "waiting-activity") is { Node: "waiting-activity" }),
             "the ported activity keys require their installed module registrations");
         check(Refusal("Elsa.Activities.Switch.Activities.Switch", "legacy") is { Node: "legacy" } &&
@@ -34,14 +34,15 @@ internal static class CatalogChecks
     // The bridge still runs these through native implementations; each port to a registered module moves its key below.
     private static readonly string[] BridgedKeys =
     [
-        "Elsa.HttpEndpoint", "Elsa.WriteHttpResponse", "Elsa.Timer", "Elsa.Cron",
+        "Elsa.Timer", "Elsa.Cron",
     ];
 
     // Ported to registered activity modules: the shipped bridge refuses them, and the simulator runs their legacy twins.
     private static readonly string[] ModuleKeys =
     [
         "Elsa.Sequence", "Elsa.If", "Elsa.Switch", "Elsa.For", "Elsa.ForEach", "Elsa.While", "Elsa.Do", "Elsa.Parallel",
-        "Elsa.Flowchart", "Elsa.Complete",
+        "Elsa.Flowchart", "Elsa.Complete", "Elsa.Event", "Elsa.PublishEvent", "Elsa.Delay", "Elsa.DispatchWorkflow",
+        "Elsa.HttpEndpoint", "Elsa.WriteHttpResponse",
     ];
 
     private static string Keys(IReadOnlyDictionary<string, Type> catalog) => string.Join(", ", catalog.Keys.Order(StringComparer.Ordinal));

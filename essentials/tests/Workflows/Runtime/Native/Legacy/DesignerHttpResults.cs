@@ -9,7 +9,7 @@ namespace Kernel.Native;
 /// designer's: each field is an array of values. The edge reads JSON and text bodies only, so the request has no form
 /// fields or files to hold.
 /// </summary>
-internal static class DesignerHttpResults
+public static class DesignerHttpResults
 {
     /// <summary>
     /// The designer's <c>HttpRequestModel</c>: <c>{ path, method, headers, query, body, routeData }</c>. The path is in
@@ -43,6 +43,13 @@ internal static class DesignerHttpResults
             ["contentType"] = contentType,
         };
     }
+
+    internal static JsonObject OutboundResponse(int? statusCode, JsonNode? body, JsonObject? headers) => new()
+    {
+        ["statusCode"] = statusCode,
+        ["responseBody"] = body?.DeepClone(),
+        ["responseHeaders"] = headers?.DeepClone()
+    };
 
     // The body as the client sent it: the text the edge kept for a parsed JSON body, a text body itself, or, for a
     // request stored before the edge kept the text, the parsed body written as JSON.

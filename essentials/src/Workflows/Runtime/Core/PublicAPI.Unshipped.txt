@@ -11807,6 +11807,12 @@ Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContex
 static Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext.operator ==(Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext? left, Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext? right) -> bool
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.ToString() -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.IStandaloneTriggerSourceContext<TSource>
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.ResponseRequirement.get -> System.Func<Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTrigger!, Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement?>?
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.ResponseRequirement.init -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement.StandaloneTriggerResponseRequirement(string! ownerRequired, string! unsupportedTarget) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement.OwnerRequired.get -> string!
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerResponseRequirement.UnsupportedTarget.get -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.TypeKey.init -> void
 override Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerInvocationContext.Equals(object? obj) -> bool
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor.SourceFamily.init -> void
@@ -13195,6 +13201,7 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneHttpResponseState.Ready =
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeIngressDeliveryStore.RequiresEmptyHttpWaitCohort.get -> bool
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.StandaloneHttpExactPath = "runtime.standaloneHttpExactPath" -> string!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.PrepareSourceAsync(Elsa.Workflows.Runtime.Core.Models.RuntimeDeliverySourceContext! source, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.SelectsDetachedWaits(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedStandaloneRecipient.CanAdmit(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source, Elsa.Workflows.Runtime.Core.Models.RuntimeSubscriptionRecipient! recipient) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowHttpConnectionApplier
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowHttpConnectionApplier.ApplyAsync(System.Net.Http.HttpRequestMessage! request, string! name, string! tenantId, Elsa.Workflows.Runtime.Core.Contracts.IRuntimeSecretMask! mask, string! executionId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
@@ -14137,6 +14144,10 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.Source.get -> Elsa.Workf
 const Elsa.Workflows.Runtime.Core.Models.WorkflowReferencePin.MetadataPrefix = "Elsa.WorkflowReference." -> string!
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.RuntimeTriggerCapabilities(bool storedPublishStarts) -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestStarts.get -> bool
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestStarts.init -> void
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestWaits.get -> bool
+Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.ServedRequestWaits.init -> void
 Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities.StoredPublishStarts.get -> bool
 Elsa.Workflows.Runtime.Core.Contracts.IRegisteredActivityInputValidator
 Elsa.Workflows.Runtime.Core.Contracts.IRegisteredActivityInputValidator.Validate(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> (string! Input, string! Reason)?
@@ -14145,3 +14156,60 @@ static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskJournalProtocol.IsTemporari
 static Elsa.Workflows.Runtime.Core.UserTasks.UserTaskJournalProtocol.ValidateData(System.Text.Json.JsonElement value) -> void
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord.ActorAcknowledged.get -> bool
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord.Acknowledge(string! completionId) -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskRecord?
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.Classify(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.QualifiesAcceptedRoute(Elsa.Workflows.Runtime.Core.Models.RuntimeIngressWaitCandidate! candidate, bool requireIndependentTarget) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.ReadWaits(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source, bool requireCurrentRoute) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait!>?
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.WaitDeliveryOperationDomain.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.WaitAuthorityConflictCode.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.Unrecognized = 0 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.Unsupported = 1 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.FanOut = 2 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind.RetainedResponse = 3 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStandaloneResponseReader
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStandaloneResponseReader.ReadAsync(Elsa.Workflows.Runtime.Core.StandaloneTriggers.TriggerScope! scope, string! sourceOutboxItemId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse!>
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.RuntimeStandaloneResponse(Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState state, string? actorReference = null, System.Text.Json.JsonElement? payload = null) -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.State.get -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.ActorReference.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponse.Payload.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Legacy = 0 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Pending = 1 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Missing = 2 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.TooLarge = 3 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState.Ready = 4 -> Elsa.Workflows.Runtime.Core.Contracts.RuntimeStandaloneResponseState
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RuntimePreparedRequestWait(string! Key, string? Payload, string? RequiredSuffix = null, string? AlternateSuffix = null) -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Deconstruct(out string! Key, out string? Payload, out string? RequiredSuffix, out string? AlternateSuffix) -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Key.get -> string!
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Key.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Payload.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.Payload.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RequiredSuffix.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RequiredSuffix.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix.get -> string?
+Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix.init -> void
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<in TReply>
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.EncodeStimulus(System.Text.Json.JsonElement? stimulus) -> System.Text.Json.JsonElement
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver.HoldsReply(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! triggerMetadata) -> bool
+Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.CaptureReply(TReply reply, bool ownerAccepted) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply!
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.TestRunReplyBudget.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget?
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandDispatchOptions.TestRunReplyBudget.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.TestRunHeldReply.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply?
+Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionStartDispatchResult.TestRunHeldReply.init -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.WorkflowTestRunReplyBudget(long startedAtTimestamp, System.TimeSpan timeout) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.StartedAtTimestamp.get -> long
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.Timeout.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunReplyBudget.Remaining.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.WorkflowTestRunHeldReply(string! protocol, System.Text.Json.JsonElement payload, long retainedBytes, bool timedOut = false, bool ownerAccepted = false) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.Protocol.get -> string!
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.Payload.get -> System.Text.Json.JsonElement
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.RetainedBytes.get -> long
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.TimedOut.get -> bool
+Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.OwnerAccepted.get -> bool
+static Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply.FromHttpReply(Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHttpReply! reply) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply!

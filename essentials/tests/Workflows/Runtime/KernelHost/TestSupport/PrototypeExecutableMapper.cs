@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.TestSupport;
 public static class PrototypeExecutableMapper
 {
     public static Workflow Map(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
-        NativeExecutableMapper.MapPrototype(executable, key => PrototypeWaitingActivityShapes.Types.GetValueOrDefault(key) ??
+        NativeExecutableMapper.MapPrototype(executable, key => PrototypeHttpMapping.Find(key) ?? PrototypeWaitingActivityShapes.Types.GetValueOrDefault(key) ??
             PrototypeCompositeCatalog.Find(key), PrototypeWaitingActivityShapes.Find, capabilities);
 
     public static IReadOnlyDictionary<string, Type> WaitingActivities => PrototypeWaitingActivityShapes.Types;
