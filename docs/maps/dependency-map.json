@@ -17856,6 +17856,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Api.AspNetCore",
+          "path": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.KernelHost",
           "path": "essentials/src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj"
         },
@@ -26472,6 +26477,11 @@
       "package_id": "Elsa.Activities.Http",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
