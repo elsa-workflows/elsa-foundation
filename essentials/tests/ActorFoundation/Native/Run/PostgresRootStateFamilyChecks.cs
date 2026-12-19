@@ -100,9 +100,12 @@ internal static class PostgresRootStateFamilyChecks
         var family = db.RootStateFamily;
         Check(family == new RootStateFamily(FamilyPrefix, true, true),
             $"the {set} writes one family that names timed jobs, stable body and replies: {family.Prefix}");
-        // S7: the shipped format writes this family; no qualification profile's prefix matches it in either direction.
-        Check(RootStateFamily.Of(RootProfiles.Shipped) == family, $"the shipped format writes the {set} family");
-        var qualification = RootProfiles.Formats.Where(entry => entry.Key != StoreFormat.RootShipped)
+        // Protocol 41 adds failed-delivery recovery without changing the shipped checkpoint family.
+        Check(RootStateFamily.Of(RootProfiles.CapabilitiesOf(StoreFormat.RootShipped)) == family &&
+              RootStateFamily.Of(RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery)) == family,
+            $"shipped protocols 40 and 41 write the {set} family");
+        var qualification = RootProfiles.Formats.Where(entry =>
+                entry.Key != StoreFormat.RootShipped && entry.Key != StoreFormat.RootFailedDeliveryRecovery)
             .Select(entry => RootStateFamily.Of(entry.Value).Prefix).Distinct().ToArray();
         Check(qualification.Length == 6 && qualification.All(prefix => !family.Prefix.StartsWith(prefix, StringComparison.Ordinal) &&
                 !prefix.StartsWith(family.Prefix, StringComparison.Ordinal)),
@@ -113,7 +116,8 @@ internal static class PostgresRootStateFamilyChecks
         await admission.InstallAsync(ct);
         await admission.InstallAsync(ct);
         foreach (var other in new[] { KernelDb.ForPostgresRootTimedJobPreview(options), KernelDb.ForPostgresRootOperatorReplies(options),
-                     KernelDb.ForPostgresRootReplies(options), KernelDb.ForPostgresRootShipped(options) })
+                     KernelDb.ForPostgresRootReplies(options), KernelDb.ForPostgresRootShipped(options),
+                     KernelDb.ForPostgresFailedDeliveryRecovery(options) })
             await using (other)
             {
                 try
