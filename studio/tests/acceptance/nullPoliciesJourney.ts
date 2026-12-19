@@ -123,12 +123,17 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   }
   async function selectWithKeyboard(control: Locator, value: string) {
     await expect(control).toBeVisible(); await expect(control).toBeEnabled();
-    const options = await control.locator("option:not([disabled])").evaluateAll(items => items.map(item => (item as HTMLOptionElement).value));
-    expect(options).toContain(value);
-    await control.focus(); await page.keyboard.press("Home");
-    for (let index = 0; index < options.indexOf(value); index++) await page.keyboard.press("ArrowDown");
-    await expect(control).toHaveValue(value);
-    keyboardActions.push(`Home/ArrowDown: ${value}`);
+    const options = await control.locator("option:not([disabled])").evaluateAll(items => items.map(item => ({ value: (item as HTMLOptionElement).value, label: (item as HTMLOptionElement).label })));
+    const chosen = options.find(option => option.value === value);
+    expect(chosen, value).toBeTruthy();
+    // Arrow keys on a closed native select open the operating-system popup on macOS and commit no value; type-ahead
+    // commits one on every platform (dashboardKeyboard.selectOption). A type-ahead still pending from an earlier
+    // choice on the same control swallows this one, so type again once it has lapsed.
+    await expect(async () => {
+      await control.focus(); await page.keyboard.type(chosen!.label);
+      await expect(control).toHaveValue(value, { timeout: 1_500 });
+    }).toPass({ timeout: 15_000 });
+    keyboardActions.push(`Type-ahead: ${value}`);
   }
   async function inputs() {
     await activate(views().getByRole("tab", { name: /^Inputs/ }), "Inputs tab");
