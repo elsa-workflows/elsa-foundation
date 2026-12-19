@@ -61,6 +61,11 @@ public sealed class MissingMemberReadTests
         var turn = await NativeTurn.StartAsync(workflow, Answering(new() { ["customer"] = new JsonObject { ["name"] = "Ada" } }, []));
 
         AssertFailed(turn, "VF-SEL-001", "result of 'producer'", "'nam'");
+        // Where the run is read, both steps are shown by name (#6959): the kernel's own wording is what that reads.
+        var shown = Elsa.Workflows.Runtime.KernelApi.IncidentStepNames.Show(turn.Output!["Message"]!.GetValue<string>(),
+            new Dictionary<string, string> { ["output"] = "Report", ["producer"] = "Look up" });
+        Assert.StartsWith("Node 'Report' (output)", shown, StringComparison.Ordinal);
+        Assert.Contains("the result of 'Look up' (producer)", shown, StringComparison.Ordinal);
     }
 
     [Theory]

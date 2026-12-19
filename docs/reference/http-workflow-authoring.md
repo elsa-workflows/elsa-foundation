@@ -23,8 +23,9 @@ waits in the middle of a workflow.
 Bind a request output when a later activity reads it. The Actor HTTP edge reads JSON, supported text and
 `multipart/form-data` bodies and captures the decoded template values. For a multipart body, `ParsedContent`
 holds the form fields, `Request.form` holds each field as a list of its values when the form has fields, and `Files`
-and `File` hold the uploaded files (spec 1247). `Request.files` is never filled and is not offered to pick; a read of it is refused at publication. Read `Files`. Select one HTTP method
-in the activity.
+and `File` hold the uploaded files (spec 1247). `Request.files` is never filled and is not offered to pick. A draft
+with an input that picks it from the `Request` output has a validation error and cannot become a version, so it is
+never published. Read `Files`. Select one HTTP method in the activity.
 
 **Request timeout** shortens the route's deadline below the synchronous request timeout; it cannot lengthen it.
 **Request size limit** lowers the largest body the route reads below `HttpEndpointOptions.MaxRequestBodyBytes`;
