@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = Record<string, unknown> & { nodeId: string };
@@ -31,9 +32,9 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
   const [flowchart, writeLine, event] = await Promise.all([
-    version("Elsa.Activities.Flowchart.Activities.Flowchart"),
-    version("Elsa.Activities.Primitives.Activities.WriteLine"),
-    version("Elsa.Activities.Primitives.Activities.Event")
+    version("Elsa.Flowchart"),
+    version("Elsa.WriteLine"),
+    version("Elsa.Event")
   ]);
 
   const definitions: string[] = [];
@@ -111,7 +112,7 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
     const resumed = await api<{ resumedCount: number }>("/runtime/workflows/stimuli", "POST", { stimulusType: bookmark!.stimulusType, stimulusHash: bookmark!.stimulusHash, input: 42 });
     expect(resumed.resumedCount).toBe(1);
     const expected = mode === "Fault" ? "Faulted" : "Completed";
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 30_000 }).toBe(expected);
+    await expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`), run.workflowExecutionId), { timeout: 30_000 }).toBe(expected);
     return { definitionId: submitted.definition.id, draftId: submitted.draftId, runId: run.workflowExecutionId, step };
   }
 

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -32,7 +33,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   }
   async function completed(id: string) {
     const path = `/runtime/workflows/instances/${id}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(path)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), id), { timeout: 30_000 }).toBe("Completed");
     const detail = await api<{ instance: { blockingIncidentCount?: number }; activities: unknown[] }>(path);
     expect(detail.instance.blockingIncidentCount ?? 0).toBe(0);
     expect(detail.activities.length).toBeGreaterThan(0);
@@ -78,10 +79,10 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     definitionIds.set(key, definition.definitionId);
     return definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const write = await version("Elsa.Activities.Primitives.Activities.WriteLine");
-  const script = await version("Elsa.Activities.Scripting.Activities.RunJavaScript");
-  const publishEvent = await version("Elsa.Activities.Primitives.Activities.PublishEvent");
+  const sequence = await version("Elsa.Sequence");
+  const write = await version("Elsa.WriteLine");
+  const script = await version("Elsa.RunJavaScript");
+  const publishEvent = await version("Elsa.PublishEvent");
   const sequenceContract = await api<{ contract: { outcomes: { referenceKey: string; name: string; isEmitted: boolean }[] } }>(`/design/activities/versions/${sequence}`);
   const done = sequenceContract.contract.outcomes.find(item => item.isEmitted && item.name.toLowerCase() === "done")!;
   const type = (alias: string) => ({ alias, collectionKind: "Single" });
@@ -458,7 +459,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const diagPublication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${diagVersion.id}/publish`, "POST", {});
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${diagPublication.artifactId}/execute`, "POST", { sourceReferenceId: diagPublication.sourceReferenceId });
     const runtimePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(runtimePath)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
     const detail = await api<{ activities: { authoredActivityId: string; activityExecutionId: string }[] }>(runtimePath);
     async function warnings(node: string) {
       const execution = detail.activities.find(item => item.authoredActivityId === node)!;
@@ -537,8 +538,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
       return { definitionId, versionId, input };
     }
     proof.clrContracts = [
-      await clrContract("Elsa.Activities.Primitives.Activities.WriteLine", write, "text", true, "clr-nullable-contract"),
-      await clrContract("Elsa.Activities.Primitives.Activities.PublishEvent", publishEvent, "EventName", false, "clr-nonnullable-contract")
+      await clrContract("Elsa.WriteLine", write, "text", true, "clr-nullable-contract"),
+      await clrContract("Elsa.PublishEvent", publishEvent, "EventName", false, "clr-nonnullable-contract")
     ];
     proof.status = "passed";
   } finally {
