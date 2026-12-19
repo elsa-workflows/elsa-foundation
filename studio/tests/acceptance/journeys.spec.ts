@@ -34,6 +34,7 @@ import { userTaskGroupedInputsJourney } from "./userTaskGroupedInputsJourney";
 import { userTasksJourney } from "./userTasksJourney";
 import { userTaskFormsJourney } from "./userTaskFormsJourney";
 import { decisionsJourney } from "./decisionsJourney";
+import { startTriggerPlacementJourney } from "./startTriggerPlacementJourney";
 import { settingsTabsJourney } from "./settingsTabsJourney";
 import { assertToastPlacementHolds, holdToastForPlacement, releaseToastPlacementHolds } from "./toastPlacementControl";
 import { structuredLogsJourney } from "./structuredLogsJourney";
@@ -156,6 +157,7 @@ test("activity definition identity survives reopening", async ({ page }, info) =
 test("collection variable defaults", async ({ page }, info) => collectionVariableDefaultsJourney(page, info, capture));
 
 test("business decisions authoring and explanations", async ({ page }, info) => decisionsJourney(page, info, capture));
+test("start trigger placement and recovery", async ({ page }, info) => startTriggerPlacementJourney(page, info, capture));
 test("settings tabs and preserved edits", async ({ page }, info) => settingsTabsJourney(page, info, capture));
 test("structured logs table accessibility", async ({ page }, info) => structuredLogsJourney(page, info, capture));
 test("structured logs readability and recovery", async ({ page }, info) => structuredLogsReadabilityJourney(page, info, capture));
