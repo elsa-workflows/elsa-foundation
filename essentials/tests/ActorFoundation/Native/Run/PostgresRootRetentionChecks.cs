@@ -44,9 +44,9 @@ internal static class PostgresRootRetentionChecks
             (scope, _) => ReferenceEquals(scope, blue), stop, (scope, _) => ReferenceEquals(scope, blue));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow(Expiring, Wf.Sequence("done")))
-            .Add(Wf.Workflow(PolicyChange, Wf.Sequence("done")))
-            .Add(Wf.Workflow(Keep, Wf.Sequence("done")))
+            .Add(Wf.Workflow(Expiring, TestWf.Sequence("done")))
+            .Add(Wf.Workflow(PolicyChange, TestWf.Sequence("done")))
+            .Add(Wf.Workflow(Keep, TestWf.Sequence("done")))
             .Add(Wf.Workflow(Wait, Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")));
 
         var expired = await Start(blue, "expired", Expiring);

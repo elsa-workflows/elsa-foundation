@@ -8,6 +8,9 @@ dotnet "$runner" sqlite-root-ingress
 dotnet "$runner" shipped-child-workflows sqlite in-batch
 # A restarted owner settles a protected parent from its child's store-written completion notice (#6350).
 dotnet "$runner" inline-root-promotion sqlite in-batch 125
+dotnet "$runner" root-failed-delivery-retry sqlite in-batch
+dotnet "$runner" kernel-public-event-failed-delivery sqlite retry
+dotnet "$runner" kernel-public-event-failed-delivery sqlite resume
 for fence in checked in-batch; do
   dotnet "$runner" shipped-delay-recovery sqlite "$fence"
   dotnet "$runner" kernel-http-waits sqlite "$fence" shipped

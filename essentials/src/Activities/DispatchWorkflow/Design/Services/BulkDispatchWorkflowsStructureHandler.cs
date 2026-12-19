@@ -2,10 +2,13 @@ using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Design.Models;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
+using Elsa.Activities.DispatchWorkflow.Runtime.Services;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Activities.DispatchWorkflow.Design.Services;
 
@@ -13,7 +16,7 @@ namespace Elsa.Activities.DispatchWorkflow.Design.Services;
 /// Design-side handler that projects and compiles the <c>BulkDispatchWorkflows</c> slots (spec 1242 plan §1). The
 /// runtime activity references no design types.
 /// </summary>
-internal sealed class BulkDispatchWorkflowsStructureHandler : IActivityStructureHandler
+internal sealed class BulkDispatchWorkflowsStructureHandler : IActivityStructureHandler, IStructuralStartEntryProvider
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
@@ -26,6 +29,25 @@ internal sealed class BulkDispatchWorkflowsStructureHandler : IActivityStructure
     public string SchemaVersion => BulkDispatchWorkflowsConstants.StructureSchemaVersion;
 
     public Type AuthoredPayloadType => typeof(BulkDispatchWorkflowsAuthoredStructure);
+
+    string IStructuralStartEntryProvider.StructureKind => Kind;
+
+    ExecutableNode? IStructuralStartEntryProvider.SelectStartChild(ExecutableNode composite, string triggerNodeId) => null;
+
+    StructuralPreparation IStructuralStartEntryProvider.Prepare(ExecutableNode composite)
+    {
+        var navigator = BulkDispatchWorkflowsNavigator.From(composite);
+        if (navigator.Dispatch is null)
+            throw new StructuralPreparationException(composite.ExecutableNodeId, "Bulk Dispatch Workflows requires a Dispatch child.");
+        var expected = new[] { navigator.Dispatch, navigator.ChildCompleted, navigator.ChildFaulted }.OfType<ExecutableNode>().ToArray();
+        if (expected.Length != composite.ChildSlots.Sum(slot => slot.Activities.Count))
+            throw new StructuralPreparationException(composite.ExecutableNodeId, "The compiled Bulk Dispatch children do not match its child slots. Republish the workflow from source.");
+        if (composite.InputBindings.TryGetValue("Items", out var binding) &&
+            (binding.EffectivePolicy.Lifecycle == DurableValueLifecycle.None ||
+             binding.EffectivePolicy.Storage is DurableValueStorage.External or DurableValueStorage.Custom))
+            throw new StructuralPreparationException(composite.ExecutableNodeId, "Bulk Dispatch Workflows requires a persistable inline Items input.");
+        return new(composite.Structure!.Payload, [], []);
+    }
 
     public IReadOnlyCollection<ActivityChildProjection> ProjectChildren(ActivityNode activity)
     {

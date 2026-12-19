@@ -61,7 +61,32 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     private readonly CancellationTokenSource _heartbeatsExit;
     private readonly TaskScheduler _scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private Task? _loop, _heartbeats, _halted;
+    private Task? _passLoop, _balanceLoop, _loop, _heartbeats, _halted;
+    private volatile StopPhase _stopPhase;
+
+    internal enum StopPhase
+    {
+        NotStarted,
+        SignalingLoopExit,
+        JoiningPassAndBalance,
+        JoiningRelease,
+        DrainingEnteredTurns,
+        StoppingOwnedRuntime,
+        JoiningHeartbeats,
+        RunningAfterRelease,
+        SignalingBesideExit,
+        JoiningBeside,
+        ClosingOwner,
+        Finished
+    }
+
+    internal readonly record struct StopSnapshot(StopPhase Phase, TaskStatus? Pass, TaskStatus? Balance,
+        TaskStatus? Heartbeat, TaskStatus? Beside);
+
+    // Sample at the warning without waiting for any of the tasks that may have stalled.
+    internal StopSnapshot ObserveStop() =>
+        new(_halted?.IsCompleted is true ? StopPhase.Finished : _stopPhase,
+            _passLoop?.Status, _balanceLoop?.Status, _heartbeats?.Status, _besideRun?.Status);
     private readonly Func<CancellationToken, Task>? _beside;
     private readonly Func<CancellationToken, Task>? _beforeRelease;
     private readonly Action<Exception>? _onFault;
@@ -132,7 +157,9 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         lock (_halting)
             if (_halted is null)     // a stop or kill that came first leaves the node unstarted
             {
-                _loop = Task.WhenAll(OnNode(LoopAsync), OnNode(BalanceLoopAsync));
+                _passLoop = OnNode(LoopAsync);
+                _balanceLoop = OnNode(BalanceLoopAsync);
+                _loop = Task.WhenAll(_passLoop, _balanceLoop);
                 if (heartbeatEvery is { } every) _heartbeats = Task.Run(() => HeartbeatLoopAsync(every));
                 if (_beside is { } beside) _besideRun = Task.Run(() => Beside(beside));     // not in _loop: the stop must not wait on it
                 return;
@@ -410,14 +437,26 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         {
             await HaltLoopsAsync();
             if (!_kill.IsCancellationRequested && AfterReleaseAsync is { } afterRelease)
+            {
+                _stopPhase = StopPhase.RunningAfterRelease;
                 await afterRelease(_kill.Token);
+            }
         }
-        finally { _besideEnd.Cancel(); if (_besideRun is not null) await _besideRun; }
+        finally
+        {
+            _stopPhase = StopPhase.SignalingBesideExit;
+            _besideEnd.Cancel();
+            _stopPhase = StopPhase.JoiningBeside;
+            if (_besideRun is not null) await _besideRun;
+        }
+        _stopPhase = StopPhase.ClosingOwner;
         if (!_kill.IsCancellationRequested) AfterCleanStop?.Invoke();
+        _stopPhase = StopPhase.Finished;
     }
 
     private async Task HaltLoopsAsync()
     {
+        _stopPhase = StopPhase.SignalingLoopExit;
         _gone = true;
         _exit.Cancel();
 
@@ -426,13 +465,16 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         Exception? drainError = null;
         try
         {
+            _stopPhase = StopPhase.JoiningPassAndBalance;
             if (_loop is not null) await _loop;
+            _stopPhase = StopPhase.JoiningRelease;
             Task releases;
             lock (_halting) releases = _releases;
             try { await releases.WaitAsync(_kill.Token); }
             catch (OperationCanceledException) when (_kill.IsCancellationRequested) { }     // a kill does not wait for it
             if (_beforeRelease is { } drain && !_kill.IsCancellationRequested)
             {
+                _stopPhase = StopPhase.DrainingEnteredTurns;
                 var draining = OnNode(() => drain(_kill.Token));
                 try { await draining.WaitAsync(_kill.Token); }
                 catch (OperationCanceledException) when (_kill.IsCancellationRequested) { RecordLater(draining); }
@@ -459,6 +501,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 // A fence the job drain lost before the kill is recorded when it is judged; one the turn drain lost too is
                 // the same loss, recorded already.
                 Action<ScopeOwnershipLostException>? drainLost = drainError is ScopeOwnershipLostException ? null : RecordFault;
+                _stopPhase = StopPhase.StoppingOwnedRuntime;
                 var stopping = OnNode(() => _runtime.StopAsync(_kill.Token, beforeRelease, drainLost).AsTask());
                 if (_options.BeforeStopWait is { } beforeStopWait) await beforeStopWait(stopping);
                 try { await stopping.WaitAsync(_kill.Token); }
@@ -490,7 +533,11 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 finally { if (_kill.IsCancellationRequested) RecordLater(InterruptedAsync(stopping)); }
             }
         }
-        finally { await StopHeartbeatsAsync(); }
+        finally
+        {
+            _stopPhase = StopPhase.JoiningHeartbeats;
+            await StopHeartbeatsAsync();
+        }
         if (drainError is not null) ExceptionDispatchInfo.Throw(drainError);
     }
 

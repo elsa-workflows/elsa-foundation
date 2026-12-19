@@ -24,7 +24,7 @@ public static class OrderStatechart
              new("shipment-released", 2, "ReleasingShipment", "ReleasingStock", VisitMode.Reenter, "shipment-released"),
              new("stock-released", 3, "ReleasingStock", "Reversed", VisitMode.Reenter, "stock-released")]);
         var machine = Wf.Node<StateMachine>(Node, ("StructuralDefinition", Binding.Literal(chart)))
-            .With(Wf.Sequence("prepare", TestWf.WriteLine("reserve-stock", Binding.Literal("reserve stock")),
+            .With(TestWf.Sequence("prepare", TestWf.WriteLine("reserve-stock", Binding.Literal("reserve stock")),
                     TestWf.WriteLine("book-shipment", Binding.Literal("book shipment"))),
                 TestWf.WriteLine("fulfill", Binding.Literal("fulfill order")),
                 TestWf.WriteLine("reverse-shipment", Binding.Literal("release shipment")),

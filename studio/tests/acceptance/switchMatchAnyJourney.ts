@@ -39,7 +39,16 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   editorUrl.pathname = "/workflows/definitions";
   editorUrl.searchParams.set("definition", submitted.definition.id);
   const cases = () => page.getByRole("region", { name: "Cases", exact: true });
+  async function canvas() {
+    // At phone width an open inspector is a sheet over the canvas (#4779): it hides the steps and the editor view tabs.
+    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
+    if (!await back.isVisible()) return;
+    await back.click();
+    // Back to canvas moves focus to the canvas selection in the next animation frame; a key pressed before it lands there.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+  }
   async function selectOwner() {
+    await canvas();
     await page.locator('.wf-sequence-step[data-id="switch"]').press("Enter");
     const inspector = page.getByRole("complementary", { name: "Inspector panel", exact: true });
     const expand = inspector.getByRole("button", { name: "Expand inspector panel", exact: true });
@@ -52,12 +61,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeVisible();
   }
   async function returnToOwner() {
-    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
-    if (await back.isVisible()) {
-      await back.click();
-      // Let the inspector return focus to the canvas before selecting another activity.
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
-    }
+    await canvas();
     const designer = page.getByRole("tab", { name: "Designer", exact: true });
     if (await designer.isVisible() && await designer.getAttribute("aria-selected") !== "true") await designer.press("Enter");
     // A primitive is selected in the current canvas; a container creates a navigable scope crumb.
@@ -110,7 +114,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(() => runStatus(path => page.request.get(`${base}${path}`, { timeout: 30_000 }), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`, { timeout: 30_000 }), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
     const executions = await api<{ items: { execution: { authoredActivityId: string; status: string; startedAt: string; completedAt: string; outcomeNames: string[] } }[] }>(`${instance}/activity-executions`);
     await info.attach(`run-${expected.length}.json`, { body: JSON.stringify({ published, run, executions }, null, 2), contentType: "application/json" });
     expect(executions.items.map(item => item.execution.authoredActivityId).sort()).toEqual(["root", "switch", "after", ...expected].sort());

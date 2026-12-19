@@ -44,6 +44,8 @@ internal sealed record NativeStructuralJournal(int NativeStructure, NativeJourna
 
     private const int Version = 1;
 
+    internal static string IncidentId(string frame, int ordinal) => $"{frame}:incident:{ordinal}";
+
     internal static NativeStructuralJournal Create(NativeJournalKind kind, long at, string? frame = null, string? node = null,
         string? parent = null) => new(Version, kind, at, frame, node, parent);
 

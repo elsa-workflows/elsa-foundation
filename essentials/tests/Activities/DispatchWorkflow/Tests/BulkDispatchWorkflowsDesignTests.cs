@@ -57,8 +57,13 @@ public sealed class BulkDispatchWorkflowsDesignTests
         Assert.True(typeof(IRuntimeAcceptsRescheduledFaultedChild).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
         Assert.Equal(16, BulkDispatchWorkflowsConstants.Window);
         Assert.Equal(1000, BulkDispatchWorkflowsConstants.ItemCap);
-        Assert.Equal(["Items"], typeof(BulkDispatchWorkflowsActivity).GetProperties()
-            .Where(property => property.IsDefined(typeof(LegacyActivityInputAttribute), false)).Select(property => property.Name));
+        var inputs = typeof(BulkDispatchWorkflowsActivity).GetProperties()
+            .Where(property => property.IsDefined(typeof(LegacyActivityInputAttribute), false)).ToArray();
+        Assert.Equal(["Items", "RetryFailedItems"], inputs.Select(property => property.Name).Order(StringComparer.Ordinal));
+        var retry = Assert.Single(inputs, property => property.Name == nameof(BulkDispatchWorkflowsActivity.RetryFailedItems));
+        Assert.Equal(typeof(bool), retry.PropertyType);
+        Assert.Equal("false", Assert.IsType<LegacyActivityInputAttribute>(retry.GetCustomAttributes(typeof(LegacyActivityInputAttribute), false).Single()).DefaultValue);
+        Assert.False(new BulkDispatchWorkflowsActivity().RetryFailedItems);
     }
 
     [Fact]

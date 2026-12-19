@@ -124,8 +124,8 @@ export async function executableDesignerJourney(page: Page, info: TestInfo, capt
   }
   const [sequenceVersion, lineVersion, flowVersion, compensationVersion, bpmnVersion] = await Promise.all([
     version("Elsa.Sequence"), version("Elsa.WriteLine"),
-    version("Elsa.Flowchart"), version("Elsa.Activities.Compensation.Activities.CompensationScope"),
-    version("Elsa.Activities.Bpmn.Activities.BpmnProcess")
+    version("Elsa.Flowchart"), version("Elsa.CompensationScope"),
+    version("Elsa.BpmnProcess")
   ]);
   const line = (id: string, text: string): Node => ({ nodeId: id, activityVersionId: lineVersion, inputs: [{ referenceKey: "text", value: { expressionType: "Literal", value: text } }], outputs: [] });
   const structure = (id: string, activityVersionId: string, kind: string, payload: Record<string, unknown>): Node => ({ nodeId: id, activityVersionId, inputs: [], outputs: [], structure: { kind, schemaVersion: "1.0.0", payload } });

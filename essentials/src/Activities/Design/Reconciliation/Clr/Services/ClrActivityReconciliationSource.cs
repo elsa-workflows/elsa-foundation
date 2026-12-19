@@ -36,8 +36,15 @@ public sealed class ClrActivityReconciliationSource(
         var catalog = scanner is ClrAssemblyScanner declaredScanner ? declaredScanner.ReadRegistered(_registeredTypes) : [];
         var legacyFormats = catalog.ToDictionary(model => (model.ActivityTypeKey, model.Version));
         var versions = activityRegistry.All.Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
-            .Select(registration => RegisteredActivityCatalogModel.From(registration.Descriptor,
-                legacyFormats.GetValueOrDefault((registration.Descriptor.Type, registration.Descriptor.Version))));
+            .Select(registration =>
+            {
+                var descriptor = registration.Descriptor;
+                var legacy = legacyFormats.GetValueOrDefault((descriptor.Type, descriptor.Version));
+                var model = RegisteredActivityCatalogModel.From(descriptor, legacy);
+                return legacy is null && _options.RegisteredClrVersions.GetValueOrDefault(descriptor.Type) == descriptor.Version
+                    ? model with { ProviderKey = ClrAssemblyScanner.ProviderKey }
+                    : model;
+            });
         return versions.ToArray();
     }
 }

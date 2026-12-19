@@ -200,8 +200,10 @@ public sealed partial class EfStore
     internal static async Task<bool> BindSqliteRootTurnAsync(KernelDb db, RootTurnCheckpoint turn, CancellationToken token)
     {
         var timedFault = turn.Status == InstanceStatus.Faulted && db.RootStateFamily.Ends(turn.Status);
+        // A Cancelled end comes from a Terminate, a parent's child input, or the model's own step Cancel on ordinary inputs (#6739).
         var terminated = db.UsesRootTermination && turn.Status == InstanceStatus.Cancelled &&
-            (turn.OperatorTermination || db.UsesRootChildren && turn.Inputs is [{ FoundationRootChildInput: true }]);
+            (turn.OperatorTermination || db.UsesRootChildren && turn.Inputs is [{ FoundationRootChildInput: true }] ||
+                turn.Inputs.All(input => input.Operator is null));
         if (turn.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated ||
             turn.Current.Suspended && !terminated || turn.OperatorSuspension is not null ||
             !turn.TimedJob && turn.JobCompletion is not null || turn.Values is not null ||

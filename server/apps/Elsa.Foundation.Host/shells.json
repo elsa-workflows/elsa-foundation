@@ -16,6 +16,7 @@
           "ApiCapabilities": {},
           "ModularityApi": {},
           "Http": {},
+          "KernelActivitiesHttp": {},
           "ActivitiesPrimitives": {},
           "ActivitiesGraphRuntimeHosting": {},
           "ActivitiesRuntimeHosting": {},

@@ -101,7 +101,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
     /// activation ends. <paramref name="appliesConnections"/> says whether the host applies its tenant's connections to
     /// this run; when it does not, the scope's <see cref="Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission"/> is
     /// closed, so a connection applicator refuses any connection, and an activity whose connection input is bound faults
-    /// before any input is set or it runs. Through <c>IHttpConnectionApplicator</c> it can never resolve another tenant's
+    /// before any input is set or it runs. The invocation cannot resolve another tenant's
     /// connection, as a protected HTTP job declines one. Spec 1260: both refusals fault the step with
     /// <see cref="Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.NotAdmittedCode"/>; an applicator's
     /// refusal the activity throws keeps that code and its message.
@@ -231,7 +231,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         var type = activity.GetType();
         try
         {
-            var properties = activity is Contracts.IActivity
+            var properties = activity is Contracts.IActivityImplementation
                 ? RegisteredInputProperties.GetOrAdd(type, DiscoverRegistered)
                 : InputProperties.GetOrAdd(type, Discover);
             // Checked on the type the host created before hydration.
@@ -243,7 +243,9 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
                 await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
             if (activity is Contracts.IActivity registered)
-                return await RunRegisteredAsync(registered, call, cancellationToken);
+                return await RunRegisteredAsync(registered, services, call, cancellationToken);
+            if (activity is Contracts.IStatefulActivity waiting && call.WaitCallback is { } callback)
+                return await RunWaitingAsync(waiting, services, call, callback, cancellationToken);
             if (activity is not IActivity legacy)
                 return Fault("hosted.unavailable", $"'{call.Activity}' did not create an activity leaf.");
             var context = new ActivityExecutionContext(call.Instance, invocation,
@@ -285,22 +287,166 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         }
     }
 
-    private static async ValueTask<Native.Transition> RunRegisteredAsync(Contracts.IActivity activity, Native.NativeHostedCall call,
+    private static async ValueTask<Native.Transition> RunRegisteredAsync(Contracts.IActivity activity, IServiceProvider services, Native.NativeHostedCall call,
         CancellationToken cancellationToken)
     {
-        var transition = await activity.ExecuteAsync(new Contracts.ActivityExecutionContext(call.Instance, call.Node,
-            call.IterationPath, call.Attempt, call.EffectKey, cancellationToken));
-        if (transition.Effects is { Count: > 0 } || transition.Waits is { Count: > 0 })
-            return Fault("hosted.transition-invalid", $"'{call.Activity}' returned effects or waits from a leaf.");
+        var transition = await activity.ExecuteAsync(RegisteredContext(call, cancellationToken));
+        return Translate(transition, call, services.GetService<Contracts.ActivityKeyRegistry>());
+    }
+
+    private static async ValueTask<Native.Transition> RunWaitingAsync(Contracts.IStatefulActivity activity, IServiceProvider services,
+        Native.NativeHostedCall call, Native.RegisteredWaitCallback callback, CancellationToken cancellationToken)
+    {
+        var context = RegisteredContext(call, cancellationToken);
+        var payload = callback.Payload is not null || callback.IsTriggerDelivery
+            ? JsonSerializer.SerializeToElement(callback.Payload)
+            : (JsonElement?)null;
+        try
+        {
+            if (callback.State is null)
+            {
+                if (callback.Cancelled) return Fault("hosted.state-invalid", $"'{call.Activity}' has no waiting checkpoint to cancel.");
+                return Translate(await activity.ExecuteAsync(context, payload), call,
+                    services.GetService<Contracts.ActivityKeyRegistry>(), activity.StateVersion);
+            }
+
+            JsonElement state;
+            if (callback.State is JsonObject envelope && envelope["version"] is JsonValue version &&
+                version.TryGetValue<int>(out var storedVersion) && envelope.ContainsKey("state"))
+            {
+                var saved = JsonSerializer.SerializeToElement(envelope["state"]);
+                state = storedVersion == activity.StateVersion ? saved : activity.MigrateState(storedVersion, saved);
+            }
+            else if (callback.ReadVersionZeroState)
+                state = activity.MigrateState(0, JsonSerializer.SerializeToElement(callback.State));
+            else
+                return Fault("hosted.state-invalid", $"'{call.Activity}' has an invalid waiting checkpoint.");
+
+            var transition = callback.Cancelled
+                ? await activity.OnCancelled(context, state) ?? new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete)
+                : await activity.ResumeAsync(context, state, payload);
+            return Translate(transition, call, services.GetService<Contracts.ActivityKeyRegistry>(), activity.StateVersion);
+        }
+        catch (Contracts.ActivityStateVersionException unsupported)
+        {
+            return Fault(unsupported.Fault.Code, unsupported.Fault.Message);
+        }
+    }
+
+    private static Contracts.ActivityExecutionContext RegisteredContext(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
+        new(call.Instance, call.Node, call.IterationPath, call.Attempt, call.EffectKey, cancellationToken);
+
+    private static Native.Transition Translate(Contracts.ActivityTransition transition, Native.NativeHostedCall call,
+        Contracts.ActivityKeyRegistry? keys, int? stateVersion = null)
+    {
+        var suspend = transition.Kind == Contracts.ActivityTransitionKind.Suspend;
+        if (suspend && (stateVersion is null || transition.State is null || transition.Waits is null or []) ||
+            !suspend && transition.Waits is { Count: > 0 } ||
+            transition.Effects is { Count: > 0 } && transition.Kind is not (Contracts.ActivityTransitionKind.Complete or Contracts.ActivityTransitionKind.Suspend))
+            return Fault("hosted.transition-invalid", $"'{call.Activity}' returned incompatible effects, waits or state.");
+
+        var effects = new List<Native.Effect>();
+        var projectedRunIds = new HashSet<string>(StringComparer.Ordinal);
+        if (transition.Effects is { Count: > 0 } returned)
+        {
+            if (returned.All(effect => effect is Contracts.Effect.BodyExit) && !suspend)
+            {
+                var selection = returned.Cast<Contracts.Effect.BodyExit>().ToArray();
+                var computed = selection[0].ComputedSelection;
+                var source = computed is { } json ? new Native.ComputedExit(json.GetRawText(), $"'{call.Node}'") : null;
+                effects.Add(new Native.ExitEffect([.. selection.Select(exit => exit.Outcome)], source));
+            }
+            else foreach (var effect in returned)
+            {
+                switch (effect)
+                {
+                    case Contracts.Effect.Publication publication:
+                        if (Owned(publication.Key) is null) return WrongPrefix();
+                        effects.Add(new Native.PublishKeyEffect(publication.Key, ToNode(publication.Payload), publication.LocalOnly));
+                        break;
+                    case Contracts.Effect.DetachedRun detached:
+                        if (!TryReadRun(detached.Request, call, out var child))
+                            return Fault("hosted.workflow-reference-refused", $"'{call.Activity}' must start a workflow through a declared workflow-reference input.");
+                        if (detached.RunIdResultMember is { } member &&
+                            (suspend || transition.Result?.ValueKind != JsonValueKind.Object || string.IsNullOrWhiteSpace(member) ||
+                             member.Length > 256 || member.Contains('.') || !projectedRunIds.Add(member)))
+                            return Fault("hosted.transition-invalid", $"'{call.Activity}' must project each detached child ID into a distinct top-level completion result member.");
+                        effects.Add(new Native.DispatchEffect(child.Workflow, child.Input, child.Mode)
+                        {
+                            ReferenceInput = child.ReferenceInput,
+                            CorrelationId = child.CorrelationId,
+                            RunIdResultMember = detached.RunIdResultMember
+                        });
+                        break;
+                    case Contracts.Effect.BackgroundWork work when !string.IsNullOrWhiteSpace(work.Name):
+                        effects.Add(new Native.DetachedRegisteredWorkEffect(work.Name, ToNode(work.Arguments)));
+                        break;
+                    case Contracts.Effect.Response response:
+                        effects.Add(new Native.RegisteredResponseEffect(ToNode(response.Item)));
+                        break;
+                    default:
+                        return Fault("hosted.transition-invalid", $"'{call.Activity}' returned an effect this activation cannot apply.");
+                }
+            }
+        }
+
+        if (suspend)
+        {
+            var waits = new List<Native.Trigger>();
+            foreach (var wait in transition.Waits!)
+            {
+                switch (wait)
+                {
+                    case Contracts.Wait.Event keyed:
+                        if (Owned(keyed.Key) is not { } registration) return WrongPrefix();
+                        waits.Add(new Native.KeyTrigger(keyed.Key, keyed.MatchStamp, registration.AllowsTestDelivery,
+                            registration.TracksResumption, keyed.MatchDeadline));
+                        break;
+                    case Contracts.Wait.Delay delay when delay.Duration >= TimeSpan.Zero:
+                        waits.Add(new Native.TimerTrigger((long)delay.Duration.TotalMilliseconds));
+                        break;
+                    case Contracts.Wait.Deadline deadline:
+                        waits.Add(new Native.TimerTrigger(0) { DueAt = deadline.Instant.ToUnixTimeMilliseconds() });
+                        break;
+                    case Contracts.Wait.Work work when !string.IsNullOrWhiteSpace(work.Name) &&
+                                                       (work.Timeout is null || work.Timeout > TimeSpan.Zero):
+                        string? openingPrefix = null;
+                        if (work.OpensTrackedWait)
+                        {
+                            if (transition.Waits!.Count != 1 || call.KeyPrefix is not { } prefix ||
+                                Owned(prefix + ":work") is not { TracksResumption: true })
+                                return Fault("hosted.transition-invalid", $"'{call.Activity}' must open a single tracked wait in its own registered namespace.");
+                            openingPrefix = prefix + ":";
+                        }
+                        waits.Add(new Native.RegisteredWorkTrigger(work.Name, ToNode(work.Arguments), work.Timeout, openingPrefix));
+                        break;
+                    case Contracts.Wait.Run run:
+                        if (!TryReadRun(run.Request, call, out var child))
+                            return Fault("hosted.workflow-reference-refused", $"'{call.Activity}' must start a workflow through a declared workflow-reference input.");
+                        waits.Add(child);
+                        break;
+                    default:
+                        return Fault("hosted.transition-invalid", $"'{call.Activity}' returned a wait this activation cannot apply.");
+                }
+            }
+            return new(Native.TransitionKind.Suspend, State: new JsonObject
+            {
+                ["version"] = stateVersion!.Value,
+                ["state"] = ToNode(transition.State)
+            }, Triggers: waits, Effects: effects);
+        }
+
         if (transition.Kind == Contracts.ActivityTransitionKind.Complete)
         {
-            var result = transition.Result is { } value ? JsonNode.Parse(value.GetRawText()) : null;
+            var result = ToNode(transition.Result);
             var completed = transition.Outcomes is { } outcomes
                 ? Native.Transition.Selecting(result, outcomes)
                 : new Native.Transition(Native.TransitionKind.Complete, result, transition.Outcome ?? "Done");
-            return transition.Result is { ValueKind: JsonValueKind.Null }
-                ? completed with { HasExplicitNullResult = true }
-                : completed;
+            return completed with
+            {
+                Effects = effects.Count == 0 ? null : effects,
+                HasExplicitNullResult = transition.Result is { ValueKind: JsonValueKind.Null }
+            };
         }
         var fault = transition.Fault is { } failure
             ? new Native.ActivityFault(failure.Code, failure.Message) { Category = failure.Category, FaultType = failure.FaultType }
@@ -311,6 +457,36 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             Contracts.ActivityTransitionKind.Cancel => new(Native.TransitionKind.Cancel, Outcome: "Cancelled", Fault: fault),
             _ => Fault("hosted.suspend-unsupported", $"'{call.Activity}' did not finish when it ran.")
         };
+
+        Contracts.ActivityKeyNamespace? Owned(string key) =>
+            keys?.FindOwned(key, call.KeyPrefix);
+
+        Native.Transition WrongPrefix() =>
+            Fault("hosted.key-prefix-refused", $"'{call.Activity}' can use only its registered event-key prefix.");
+    }
+
+    private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;
+
+    private static bool TryReadRun(Contracts.RunRequest request, Native.NativeHostedCall call, out Native.ChildTrigger child)
+    {
+        child = null!;
+        if (string.IsNullOrWhiteSpace(request.Workflow) ||
+            request.Input?.ValueKind is not (null or JsonValueKind.Null or JsonValueKind.Object)) return false;
+        var definition = request.Workflow.Trim();
+        var reference = call.WorkflowReferenceInputs.FirstOrDefault(key =>
+            call.Inputs[key] is JsonValue value && value.TryGetValue<string>(out var supplied) && supplied?.Trim() == definition);
+        if (reference is null) return false;
+        var correlation = request.CorrelationId?.Trim();
+        if (correlation is { Length: > 0 } &&
+            (System.Text.Encoding.UTF8.GetByteCount(correlation) > Native.NativeLabels.MaxValueBytes ||
+             System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(correlation)) != correlation))
+            return false;
+        child = new(definition, ToNode(request.Input), Native.Modes.Balanced)
+        {
+            ReferenceInput = reference,
+            CorrelationId = string.IsNullOrEmpty(correlation) ? null : correlation
+        };
+        return true;
     }
 
     /// <summary>A credential input takes a secret, and the host composes no secret resolver or no secret mask (spec 1263).</summary>
@@ -498,6 +674,22 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
             .Select(property => (Property: property, Attribute: property.GetCustomAttribute<Contracts.ActivityInputAttribute>()))
             .Where(input => input.Attribute is not null)
             .ToDictionary(input => input.Attribute!.Key ?? input.Property.Name, input => input.Property, StringComparer.Ordinal);
+
+    // These bound nulls would always be refused by Hydrate. Identify them without activating the CLR activity or
+    // running converters so the model can refuse the input before it starts a frame.
+    internal static IReadOnlyDictionary<string, string> RequiredNullRefusals(Type activity, Contracts.ActivityDescriptor descriptor,
+        bool defaultOnNull)
+    {
+        if (!descriptor.Inputs.Any(input => input.Required && !input.IsNullable))
+            return Native.HostedActivityRef.NoRequiredNullRefusals;
+        var properties = RegisteredInputProperties.GetOrAdd(activity, DiscoverRegistered);
+        return descriptor.Inputs.Where(input => input.Required && !input.IsNullable &&
+                properties.GetValueOrDefault(input.Key) is { } property && !AcceptsNull.GetOrAdd(property, AcceptsNullValue) &&
+                !property.IsDefined(typeof(JsonConverterAttribute), inherit: true) &&
+                (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out _)))
+            .OrderBy(input => input.Key, StringComparer.Ordinal)
+            .ToDictionary(input => input.Key, input => $"{activity.Name}'s input '{input.Key}'", StringComparer.Ordinal);
+    }
 
     // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not
     // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.

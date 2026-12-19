@@ -178,7 +178,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             if (!frames.TryGetValue(id, out var frame))
                 if (node is null || NeverStarted(id, node, parent, time) is not { } refused) return;
                 else frame = refused;
-            var incident = new ActivityExecutionIncidentSummary($"{id}:incident:{(frame.Incidents?.Count ?? 0) + 1}", IncidentSeverity.Error,
+            var incident = new ActivityExecutionIncidentSummary(NativeStructuralJournal.IncidentId(id, (frame.Incidents?.Count ?? 0) + 1), IncidentSeverity.Error,
                 open ? IncidentStatus.Open : IncidentStatus.Blocking, null, code ?? "", message ?? "", time, null, !open, FrozenDictionary<string, string>.Empty);
             frames[id] = frame with { Incidents = [.. frame.Incidents ?? [], incident] };
         }

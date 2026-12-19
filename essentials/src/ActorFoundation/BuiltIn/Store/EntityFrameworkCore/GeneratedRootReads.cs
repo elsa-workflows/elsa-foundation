@@ -8,10 +8,17 @@ namespace Kernel.EntityFramework;
 
 internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, int pageSize, string provider)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
-      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads
+      IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
     ValueTask<CommittedActorCheckpoint?> IActorCommittedStateReads.ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken) => ReadInspectedStateAsync(scope, actor, cancellationToken);
+
+    public ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (scope.IsHostIsolated || !PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return ValueTask.FromResult(false);
+        return new(store.HasCommittedRootRetirementAsync(scope.Tenant, actor.Id, cancellationToken));
+    }
 
     private readonly int _pageSize = pageSize is > 0 and < int.MaxValue
         ? pageSize : throw new ArgumentOutOfRangeException(nameof(pageSize));
@@ -22,6 +29,16 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
     public bool SupportsAssignmentCapture => store.SupportsAssignmentCapture();
 
     public bool SupportsParkInbox => store.SupportsParkInbox();
+
+    public async ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        cancellationToken.ThrowIfCancellationRequested();
+        return !scope.IsHostIsolated && PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) &&
+            PostgresRootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is { Revision: > 0, At: > 0 } mark &&
+            await store.CanRetryParkDeliveryAsync(scope.Tenant, actor.Id, mark, cancellationToken);
+    }
 
     public async ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,
         PageToken? from = null, CancellationToken cancellationToken = default)

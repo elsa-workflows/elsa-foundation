@@ -7,8 +7,8 @@ sealed partial class CreationWitness
 {
     internal void TransportRace(string kind)
     {
-        Node Root(int delay) => kind == "event" ? Wf.Event("event", "creation-event")
-            : Wf.Node<FirstWait>("receiver").With(Wf.Event("finish", "finish"), Wf.Delay("timer", delay));
+        Node Root(int delay) => kind == "event" ? TestWf.Event("event", "creation-event")
+            : Wf.Node<FirstWait>("receiver").With(TestWf.Event("finish", "finish"), TestWf.Delay("timer", delay));
         NativeWorkflows.Registry.Add(Wf.Workflow("creation-old", Root(1000))).Add(Wf.Workflow("creation-new", Root(10_000)));
         Apply(new("take", Actor.Id)); Send(Kinds.Start, 1, start: Spec(1) with { Definition = "creation-old" }); Drain();
         Message old;

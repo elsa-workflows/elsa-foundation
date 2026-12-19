@@ -20,12 +20,22 @@ internal static partial class RootEventAdmission
         var waitPage = await ReadLiveMatchPageAsync(db, statements, tenant, key, after, BindLive, token);
         if (waitPage is [{ Instance: null }]) return new(after, Complete: true);
 
+        var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, key, eventId,
+            waitPage.Select(wait => wait.Reference!).Distinct(StringComparer.Ordinal).ToArray(), token);
         var pending = new List<MessageEntity>(waitPage.Count);
+        var examined = 0;
         var through = after;
         var bytes = 0L;
         var bodyBytes = payload.Text is { } body ? Encoding.UTF8.GetByteCount(body) : 0;
         foreach (var wait in waitPage)
         {
+            if (skipped.Contains((wait.Reference!, wait.Wait!)))
+            {
+                through = new(wait.Instance!, wait.Wait!);
+                examined++;
+                continue;
+            }
+
             var (header, stored, kind) = EncodeDirect(eventId, 1, Kinds.Event, payload, null, held: false,
                 new(key, wait.Wait!), eventOccurrence: occurrence);
             var wireBytes = (long)bodyBytes + Encoding.UTF8.GetByteCount(header);
@@ -40,10 +50,10 @@ internal static partial class RootEventAdmission
                 Kind = kind, Start = header, Payload = stored
             });
             bytes += size;
+            examined++;
             through = new(wait.Instance!, wait.Wait!);
         }
 
-        var examined = pending.Count;
         var deliveries = await RootPublicEventLiveWaits.ClaimPublishedAsync(db, occurrence,
             pending.Select(message => message.Id).ToArray(), bind, token);
         pending.RemoveAll(message => !deliveries.Contains(message.Id));

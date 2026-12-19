@@ -1,4 +1,7 @@
 using System.Text.Json;
+using CShells;
+using Elsa.Activities;
+using Elsa.Activities.Http;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -100,30 +103,41 @@ public sealed class KernelShellChildExecutableTests
             try
             {
                 var serving = services.GetRequiredService<KernelServing>();
-                var selection = KernelHttpEdge.Match(serving, new("POST", "dispatch-parent"), "dispatch-parent");
-                Check(selection is not null &&
-                    KernelExecutableSelection.Read(selection.Spec.Type, selection.Spec.TypeData)?.Executable == parent.Identity,
-                    "the normal HTTP route carries the exact full selected root executable");
+                var parentSlot = serving.Slots.Single(slot => slot.DefinitionId == parent.Identity.DefinitionId);
+                var index = services.GetRequiredKeyedService<ITriggerIndex>(TriggerReach.Request);
+                var trigger = Assert.Single(KernelActivationCoordinator.DescribeTriggers(parentSlot.Workflow, index.ActivityTypes,
+                    slot: parentSlot));
+                var start = Assert.IsType<TriggerStart>(trigger.Start);
+                Assert.Equal(TriggerReach.Request, start.Reach);
+                Assert.NotNull(trigger.ServedStart);
                 var plainStart = KernelWorkflowActor.Start(NativeExecutionModel.Start("host-plan"));
                 Check(!plainStart.TypeData.Contains("ExecutableSelection", StringComparison.Ordinal) &&
                     KernelExecutableSelection.Read(plainStart.Type, plainStart.TypeData) is { Executable: null, Workflow: "host-plan" },
                     "a historical start without selection retains the same header shape");
-                var ingress = await shell.IngressAsync(token);
-                var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(selection!.Spec), "protected-parent", Contract.Kinds.Start,
-                    cancellationToken: token);
-                Check(admitted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the installed owner admitted the authored parent");
-                parentRef = admitted.Actor!.Value;
+                var admitted = await services.GetRequiredService<IWorkflowEvents>().RequestAsync(start.Key,
+                    JsonSerializer.SerializeToElement(new { method = "POST", path = "dispatch-parent" }),
+                    new RequestOptions("protected-parent", DateTimeOffset.UtcNow.AddSeconds(5), ServedStart: trigger.ServedStart)
+                    {
+                        StartWithoutReply = true
+                    }, token);
+                Assert.Equal(EventReplyStatus.Accepted, admitted.Status);
+                parentRef = new(Assert.IsType<string>(admitted.RunId));
+                var reads = await shell.ReadAsync(token);
+                var parentActor = await WaitAsync(() => reads.GetAsync(scope, parentRef, token), actor => actor is not null, token);
+                Assert.Equal(parent.Identity, KernelExecutableSelection.Read(parentActor!.Header.Type, parentActor.Header.TypeData)?.Executable);
 
                 await using var runtimeScope = await services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
                 var runtimeServices = runtimeScope.ServiceProvider;
                 var pins = runtimeServices.GetRequiredService<IRuntimeKernelExecutablePinStore>();
                 var pin = await WaitAsync(async () =>
                 {
+                    var parentState = Assert.IsType<Contract.ActorView>(await reads.GetAsync(scope, parentRef, token));
+                    Assert.True(parentState.Header.Status == Contract.ActorStatus.Running && parentState.Park is null,
+                        parentState.Header.Fault ?? parentState.Park?.OpenResolution);
                     var through = await pins.ReadOpenTailAsync(Scope, token);
                     return through is null ? null : (await pins.ListOpenAsync(Scope, null, through, 16, token)).Items.Single();
                 }, item => item is not null, token);
                 childRef = new(pin!.ActorReference);
-                var reads = await shell.ReadAsync(token);
                 var waiting = await WaitAsync(() => reads.GetAsync(scope, childRef, token),
                     item => item?.Header.Status == Contract.ActorStatus.Running, token);
                 Check(pin.Executable == material.Identity && pin.Tenant == scope.Tenant &&
@@ -204,7 +218,11 @@ public sealed class KernelShellChildExecutableTests
             new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation }
                 .ConfigureServices(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
+            new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
+                .ConfigureServices(services);
+            new KernelActivitiesHttpFeature().ConfigureServices(services);
+            Compiled.RegisterFixtureActivities(services, projectPrototypeRequests: false);
+            UseRegisteredHttpActivities(services);
             new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }
@@ -219,7 +237,7 @@ public sealed class KernelShellChildExecutableTests
                 WorkflowExecutableReferenceScope.Published);
             var published = await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(new(executable, source,
                 KernelServing.DefaultSlotName, "publish-" + identity.ArtifactId, WorkflowActivationSource.Publishing, 0), token);
-            Check(published.Succeeded, $"publication of {identity.ArtifactId} succeeded");
+            Assert.True(published.Succeeded, $"Publication of {identity.ArtifactId} failed. {published.Diagnostic}");
         }
 
         async Task RefuseReplacedIdentityAsync(IServiceProvider shellServices, KernelServing serving, IServiceProvider runtimeServices,
@@ -231,7 +249,7 @@ public sealed class KernelShellChildExecutableTests
                 old.ResumeTargets, old.CreatedAt, old.CompatibilityMetadata, old.IncidentStrategy);
             var material = runtimeServices.GetRequiredService<IWorkflowExecutableStore>();
             await material.SaveAsync(old, token);
-            var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(NativeExecutableMapper.Map(old)));
+            var selectedStart = KernelWorkflowActor.Start(NativeExecutionModel.Start(MapPrototype(old)));
             Check(await material.DeleteAsync(old.Identity.ArtifactId, token), "old unreferenced material was removed before protection");
             await material.SaveAsync(replacement, token);
             var protector = new KernelExecutableProtection(shellServices.GetRequiredService<IServiceScopeFactory>(), Scope, scope, serving,

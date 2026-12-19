@@ -125,8 +125,8 @@ sealed partial class CreationWitness(string mode, bool nested)
     }
     public void Run(string cut)
     {
-        var receiver = Wf.Node<IdentityReceiver>("receiver").With(Wf.Event("finish", "finish"));
-        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", nested ? Wf.Sequence("parent", receiver, Wf.Set("after", "returned", true)) : receiver));
+        var receiver = Wf.Node<IdentityReceiver>("receiver").With(TestWf.Event("finish", "finish"));
+        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", nested ? TestWf.Sequence("parent", receiver, Wf.Set("after", "returned", true)) : receiver));
         Apply(new("take", Actor.Id)); Send(Kinds.Start, 1, start: Spec(1));
         if (cut != "recreation")
         {

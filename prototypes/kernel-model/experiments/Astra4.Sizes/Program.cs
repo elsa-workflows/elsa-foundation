@@ -131,9 +131,9 @@ Check(InstanceRef.Spread("a_Invoice", 1024) != InstanceRef.Spread("a_invoice", 1
 
 // ---- R4-M3: what Native keeps at a background arm, and what a restart needs ------------------------------------
 Console.WriteLine("R4-M3 Native background job (existing NativeModel.cs 129, 185-195, 347-355)");
-var wf = Wf.Workflow("job", Wf.Sequence("root",
+var wf = Wf.Workflow("job", TestWf.Sequence("root",
     Wf.Set("s1", "svc", "alpha"),
-    Wf.Parallel("p", null, Wf.Node<EffectEcho>("c", ("Service", Binding.Var("svc"))), Wf.Set("s2", "svc", "beta"))));
+    TestWf.Parallel("p", null, Wf.Node<EffectEcho>("c", ("Service", Binding.Var("svc"))), Wf.Set("s2", "svc", "beta"))));
 var model = new NativeModel(new WorkflowRegistry().Add(wf));
 var input = NativeModel.Spec("job");
 var turn = DispatchProxy.Create<ITurn, Host>();

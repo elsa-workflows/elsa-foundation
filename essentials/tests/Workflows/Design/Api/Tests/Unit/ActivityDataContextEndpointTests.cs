@@ -466,7 +466,7 @@ public sealed class ActivityDataContextEndpointTests
     [Fact]
     public async Task With_member_reads_off_a_member_path_parameter_query_is_invalid_with_its_reason_and_writes_nothing()
     {
-        using var host = new Host();
+        using var host = new Host(services => services.Configure<WorkflowDesignValidatorOptions>(options => options.MemberReads = false));
         var before = host.Drafts.Draft.State;
         var parameter = new ActivityResultExpressionParameterBinding("producer", "$result");
         var refused = await host.Invoke(host.Request() with { Query = new() { ExpressionType = "JavaScript", ParameterSource = parameter, MemberPath = ["customerId"] } });

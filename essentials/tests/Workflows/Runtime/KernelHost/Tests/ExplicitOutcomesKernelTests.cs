@@ -213,7 +213,7 @@ public sealed class ExplicitOutcomesKernelTests
             slots: [Slot("Flowchart.Activities", [Node("in-stock", Types.If, [Literal("Condition", condition, "Boolean")], Structure("elsa.if.structure", new { then = (string?)null, @else = (string?)null })),
                 .. ports.Select(port => SetOutput($"on-{port}", port, Literal("Value", port, "String")))])]);
 
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root)));
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root)));
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         var output = Assert.IsType<JsonObject>(turn.Output);

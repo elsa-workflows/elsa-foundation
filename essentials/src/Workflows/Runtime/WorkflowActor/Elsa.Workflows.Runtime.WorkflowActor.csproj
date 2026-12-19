@@ -8,7 +8,7 @@
     <KernelContractOnly>true</KernelContractOnly>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHosting" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.TestSupport" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelInProcessHosting" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.RetentionFixture" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Native.Migration.Run" />

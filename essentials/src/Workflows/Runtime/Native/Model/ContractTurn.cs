@@ -6,7 +6,7 @@ using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
 
-internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? outbound, long? endedAt = null,
+internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     bool structuralJournal = false) : INativeTurn
 {
     private HashSet<string>? _timerHandles;
@@ -14,6 +14,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public Contract.ActorRef Actor => turn.Instance.Ref;
     public string Workflow => turn.Instance.Workflow;
     public bool HasExactIdentity => true;
+    public bool IsAttachedChild => turn.Instance.Parent is not null;
     public bool SavesWaitRecipes => true;
     public string OperationOrigin => Actor.Id;
     public string? TestScopeId => turn.Instance.TestScopeId;
@@ -57,9 +58,12 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     public Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
         turn.Start(workflow.Start(mode, input), detached: true);
 
+    public void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
+        turn.Start(DetachedRegisteredWork.Start(request), detached: true);
+
     public void CancelChild(WaitEntry child) => turn.Send(new Contract.ActorRef(child.Key), NativeKinds.Cancel);
     public void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout) => turn.StartJob(key, arguments, timeout);
-    public void StartUserTaskJob(string key, object arguments, TimeSpan timeout) => turn.StartJob(key, arguments, timeout);
+    public void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout) => turn.StartJob(key, arguments, timeout);
     public void CancelJob(string key) => turn.CancelJob(key);
     public void Subscribe(string key, string wait) => turn.Subscribe(key, wait);
     public void Unsubscribe(string key, string wait) => turn.Unsubscribe(key, wait);
@@ -97,6 +101,7 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
     }
     public void RecordIncident(Frame frame, ActivityFault fault, bool open)
     {
+        State.ChildIncidents?.Record(frame.Id);
         if (structuralJournal)
             turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Incident, Now, frame.Id, frame.Node, frame.Parent) with { Code = fault.Code, Message = fault.Message, Open = open });
         else Record($"{INativeTurn.OutcomeCode(NativeJournalKind.Incident)}:{frame.Id}:{frame.Node}");
@@ -111,15 +116,13 @@ internal sealed class ContractTurn(Models.ITurn turn, Action<NativeOutbound>? ou
             });
     }
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
+    public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
     public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) =>
         turn.TrySetCorrelationAndInstanceName(correlationId, instanceName);
     public bool TryReadInstanceName(out string? value) => turn.TryReadInstanceName(out value);
     public string EffectKey(string node, string iteration, int attempt) => Models.EffectKey.For(Actor.Id, node, iteration, attempt);
     public void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun) { }
-
-    public void SendOutbound(string frame, string node, string iteration, int attempt, string key, OutboundEffect effect) =>
-        outbound?.Invoke(new(Actor, frame, node, iteration, attempt, key, effect));
 }
 
 /// <summary>Receipt times owned by the model, with the foundation's end time supplied for retention checks.</summary>

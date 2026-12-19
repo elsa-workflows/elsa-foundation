@@ -333,8 +333,10 @@ internal static partial class RootEventStarts
         RequireName(registration.ActivationId);
         RequireName(registration.SourceReferenceId);
         RequireName(registration.ArtifactId);
-        if (!registration.Key.StartsWith("event:", StringComparison.Ordinal) || registration.Key.Length == "event:".Length ||
+        var separator = registration.Key.IndexOf(':');
+        if (separator <= 0 || separator == registration.Key.Length - 1 ||
             !FoundationMetadataLimits.FitsLiveWaitName(registration.Key) ||
+            registration.Key[..separator].Any(char.IsWhiteSpace) ||
             !FoundationMetadataLimits.FitsContent(registration.ExecutableSelection, FoundationMetadataLimits.TypeDataBytes) ||
             string.IsNullOrEmpty(registration.ExecutableSelection) || registration.Mode is not (null or "Durable") ||
             registration.Template is not { Input: null, Ephemeral: false } template || !Enum.IsDefined(template.History) ||

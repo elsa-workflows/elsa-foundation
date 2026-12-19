@@ -1,5 +1,9 @@
+extern alias ActivityContracts;
+
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Models;
+using Elsa.Activities.Http.Serialization;
 using Elsa.Primitives.Models;
 using Elsa.Activities.Runtime.Core;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -28,8 +32,8 @@ namespace Elsa.Activities.Http.Activities;
 [RefusesSecretBinding(nameof(AllowedMimeTypes), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity("Elsa.HttpEndpoint", Icon = "Webhook")]
 [TriggerActivity]
-[Version("1.2.0")]
-public sealed class HttpEndpoint :
+[Version("1.3.0")]
+public sealed partial class HttpEndpoint :
     StatefulTriggerActivity<HttpEndpointResult, HttpEndpointState, HttpRequestModel>
 {
     public const string ActivityType = "Elsa.HttpEndpoint";
@@ -44,17 +48,20 @@ public sealed class HttpEndpoint :
     }
 
     /// <summary>The endpoint-relative route template.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(Path))]
     [ActivityInput(Key = nameof(Path), Category = "Simple", Order = 10, Tier = InputTier.Essential)]
     [Required]
     public string Path { get; set; } = string.Empty;
 
     /// <summary>Values from the running workflow that resolve the parameters of a mid-flow route on the Actor Foundation runtime.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(RouteValues))]
     [ActivityInput(Key = nameof(RouteValues), DisplayName = "Route values",
         Description = "Set the parameters of a mid-flow route from workflow data. Requires the Actor Foundation workflow runtime.",
         Category = "Advanced", Order = 90, Tier = InputTier.Optional)]
     public IReadOnlyDictionary<string, string>? RouteValues { get; set; }
 
     /// <summary>The accepted HTTP methods; defaults to GET.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(SupportedMethods))]
     [ActivityInput(
         Key = nameof(SupportedMethods),
         Category = "Simple",
@@ -67,37 +74,49 @@ public sealed class HttpEndpoint :
     public ICollection<string>? SupportedMethods { get; set; }
 
     /// <summary>Whether this node may start a workflow.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(CanStartWorkflow))]
     [ActivityInput(Key = nameof(CanStartWorkflow), DisplayName = "Start new workflows", Description = "Allow incoming requests to start new workflow instances. When off, this activity can still wait for requests in an existing workflow.", Category = "Simple", Order = 0, DefaultValue = "false", DefaultSyntax = "Literal", Tier = InputTier.Setting)]
+    [JsonConverter(typeof(HttpRouteSwitchConverter))]
     public bool CanStartWorkflow { get; set; }
 
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(Authorize))]
     [ActivityInput(Key = nameof(Authorize), Category = "Advanced", Order = 100, Tier = InputTier.Setting)]
+    [JsonConverter(typeof(HttpRouteSwitchConverter))]
     public bool Authorize { get; set; }
 
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(Policy))]
     [ActivityInput(Key = nameof(Policy), Category = "Advanced", Order = 110, Tier = InputTier.Setting)]
     public string? Policy { get; set; }
 
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(RequestTimeout))]
     [ActivityInput(Key = nameof(RequestTimeout), Category = "Advanced", Order = 120, Tier = InputTier.Optional)]
     public TimeSpan? RequestTimeout { get; set; }
 
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(RequestSizeLimit))]
     [ActivityInput(Key = nameof(RequestSizeLimit), Category = "Advanced", Order = 130, Tier = InputTier.Optional)]
     public long? RequestSizeLimit { get; set; }
 
     /// <summary>The largest uploaded file allowed, in bytes; checked before the workflow sees the request (spec 1247).</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(FileSizeLimit))]
     [ActivityInput(Key = nameof(FileSizeLimit), DisplayName = "File size limit", Description = "The maximum size in bytes of each uploaded file. Larger uploads are refused with 413.", Category = "Upload", Order = 140, Tier = InputTier.Optional)]
     public long? FileSizeLimit { get; set; }
 
     /// <summary>Only uploads with these extensions are allowed; empty allows every extension.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(AllowedFileExtensions))]
     [ActivityInput(Key = nameof(AllowedFileExtensions), DisplayName = "Allowed file extensions", Description = "Only files with these extensions (for example .pdf) are accepted. Leave empty to allow all. Others are refused with 415.", Category = "Upload", Order = 150, Tier = InputTier.Optional)]
     public ICollection<string>? AllowedFileExtensions { get; set; }
 
     /// <summary>Uploads with these extensions are refused; empty refuses none.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(BlockedFileExtensions))]
     [ActivityInput(Key = nameof(BlockedFileExtensions), DisplayName = "Blocked file extensions", Description = "Files with these extensions (for example .exe) are refused with 415. Leave empty to block none.", Category = "Upload", Order = 160, Tier = InputTier.Optional)]
     public ICollection<string>? BlockedFileExtensions { get; set; }
 
     /// <summary>Only uploads with these content types are allowed; empty allows every type.</summary>
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(AllowedMimeTypes))]
     [ActivityInput(Key = nameof(AllowedMimeTypes), DisplayName = "Allowed MIME types", Description = "Only files with these content types (for example application/pdf) are accepted. Leave empty to allow all. Others are refused with 415.", Category = "Upload", Order = 170, Tier = InputTier.Optional)]
     public ICollection<string>? AllowedMimeTypes { get; set; }
 
+    [ActivityContracts::Elsa.Activities.ActivityInput(Key = nameof(ResponseMode))]
     [ActivityInput(
         Key = nameof(ResponseMode),
         DisplayName = "Response mode",
@@ -109,6 +128,7 @@ public sealed class HttpEndpoint :
         Tier = InputTier.Essential)]
     [ActivityInputOption("Wait for workflow response", ResponseMode.Sync)]
     [ActivityInputOption("Accept and run in background", ResponseMode.Async)]
+    [JsonConverter(typeof(HttpRouteResponseModeConverter))]
     public ResponseMode ResponseMode { get; set; } = ResponseMode.Sync;
 
     protected override ValueTask<ActivityTransition<HttpEndpointResult, HttpEndpointState>> ExecuteAsync(

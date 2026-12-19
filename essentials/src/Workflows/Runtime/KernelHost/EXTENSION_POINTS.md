@@ -88,7 +88,7 @@ module's availability reason for the pinned activity version.
 
 - `KernelServing` is a sealed host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
   `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
-  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` over its executable store as
+  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` with its store and installed activity registry as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
 - `KernelHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
   and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused
@@ -130,6 +130,6 @@ The optional `IActorCommittedStateReads` foundation read (spec 1266) returns one
 commit. The shipped SQLite and PostgreSQL profiles implement it; an isolated scope reads only an isolated Test Run root
 and an ordinary scope only an ordinary root. `KernelRuns.ReadCommittedStateAsync` calls it when the host's reads
 offer it and returns nothing otherwise. Kernel run inspection uses it to show a run's current workflow variable values;
-the retained API applies the sensitive-inspect permission to them, as it does to outputs. Actor user task reconciliation
-(`KernelUserTaskRuntime` in KernelInProcessHosting) reads each task's run checkpoint through the same read and refuses
-user task waits when the host's reads do not offer it.
+the retained API applies the sensitive-inspect permission to them, as it does to outputs. The registered User Tasks
+module reads its tracked waits through `IWorkflowWaits` and uses the exact resumed event receipt to settle the durable
+task journal.

@@ -9,6 +9,9 @@ public sealed class ActivityInputAttribute : Attribute
     /// <summary>The stable contract key. Defaults to the CLR property name when omitted.</summary>
     public string? Key { get; init; }
 
+    /// <summary>A stored null literal leaves this input unset. An evaluated null still reaches the activity.</summary>
+    public bool OmitNullLiteral { get; init; }
+
     /// <summary>
     /// The human-readable label shown for this input in the designer. When omitted, reconciliation derives a
     /// humanized label from the CLR property name (e.g. <c>ExpectedStatusCodes</c> → <c>Expected Status Codes</c>).

@@ -1,3 +1,6 @@
+using System.Reflection;
+using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Flowchart.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -10,9 +13,18 @@ namespace Elsa.Activities.Flowchart.Internal;
 /// it is an entry of this Flowchart (a direct child with no inbound connection, or the start node), and at the start
 /// node when the trigger is deeper. See <see cref="FlowchartGraph.SelectTriggerStartChild"/>.
 /// </summary>
-public sealed class FlowchartStartEntryProvider : IStructuralStartEntryProvider
+public sealed class FlowchartStartEntryProvider(IEnumerable<RuntimeActivityRegistration> declarations) : IStructuralStartEntryProvider
 {
+    private readonly HashSet<string> _independentEntries = declarations.Where(activity => activity.IsIndependentGraphEntry)
+        .Select(activity => activity.ActivityType.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type)
+        .OfType<string>()
+        .ToHashSet(StringComparer.Ordinal);
+
+    public FlowchartStartEntryProvider() : this([]) { }
+
     public string StructureKind => FlowchartActivity.StructureKind;
+
+    public StructuralPreparation Prepare(ExecutableNode composite) => FlowchartActivity.PrepareKernel(composite, _independentEntries);
 
     /// <exception cref="InvalidOperationException">The Flowchart's structure is malformed, so its entries cannot be read.</exception>
     public ExecutableNode? SelectStartChild(ExecutableNode composite, string triggerNodeId)

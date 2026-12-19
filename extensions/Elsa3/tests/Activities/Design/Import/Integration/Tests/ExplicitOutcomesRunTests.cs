@@ -165,6 +165,8 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
 
         var run = await host.RunAsync(caller);
         output.WriteLine(run.Describe());
+        if (run.Workflow is { Status: WorkflowExecutionStatus.Faulted } faulted)
+            output.WriteLine(await host.ReadFaultAsync(faulted.WorkflowExecutionId) ?? "No committed fault detail.");
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Equal(ActivityExecutionStatus.Completed, Node(run, "call").Status);

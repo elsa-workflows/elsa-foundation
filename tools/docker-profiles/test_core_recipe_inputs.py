@@ -117,7 +117,7 @@ class RecipeInputs(unittest.TestCase):
         features = data(SERVER / 'core/shells.json')['CShells']['Shells']['default']['Features']
         enabled = {k for k, v in features.items() if v is not False}
         self.assertTrue({'JavaScriptExpressions', 'JavaScriptJintEngine', 'ActivitiesScripting', 'JavaScriptWorkflowsDesign',
-                         'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeKernelOptionalHttpHosting'} <= enabled)
+                         'JavaScriptEndpoints', 'ExpressionsApi', 'WorkflowsRuntimeKernelHosting'} <= enabled)
         self.assertTrue({'FoundationIdentityAbstractions', 'FoundationIdentityApi', 'FoundationIdentityAspNetCoreIdentity',
                          'FoundationIdentityOpenIddict'} <= enabled)
         self.assertTrue(features['FoundationIdentityAspNetCoreIdentity']['IsDefault'])
@@ -132,8 +132,7 @@ class RecipeInputs(unittest.TestCase):
         self.assertIn('Elsa__Identity__OpenIddict__EntityFrameworkCore__Enabled=true', dockerfile)
         self.assertTrue({'KernelActivitiesHttp', 'KernelActivitiesScheduling', 'StandaloneTriggersApi',
                          'StandaloneEventTriggerAuthoring', 'StandaloneHttpTriggerAuthoring', 'StandaloneScheduleTriggerAuthoring',
-                         'PreparedStandaloneScheduleTriggers', 'WorkflowsRuntimeKernelUserTasksApi'}.isdisjoint(enabled))
-        self.assertFalse(features['WorkflowsRuntimeKernelOptionalHttpHosting'].get('ActorUserTaskWaits', False))
+                         'PreparedStandaloneScheduleTriggers', 'WorkflowsRuntimeKernelUserTasksApi', 'UserTasksRuntime'}.isdisjoint(enabled))
         self.assertEqual(set((STUDIO / 'core/packages.txt').read_text().split()),
                          {'Elsa.Studio.ExpressionEditors.JavaScript', 'Elsa.Studio.Workflows'})
         studio = data(STUDIO / 'core/settings/shells.json')['CShells']['Shells']['Default']['Features']

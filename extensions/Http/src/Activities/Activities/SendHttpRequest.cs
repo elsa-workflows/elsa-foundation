@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -13,7 +15,6 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.Options;
-using Native = Kernel.Native;
 
 namespace Elsa.Activities.Http.Activities;
 
@@ -62,7 +63,7 @@ namespace Elsa.Activities.Http.Activities;
 // a code or the unmatched status code (the Done rule, spec 1208 FR-012a). Done is the no-codes success branch.
 // ResponseTooLarge is the kernel's: it ends there when the body is larger than the host allows (spec 1256).
 [Activity("Elsa.SendHttpRequest", Icon = "Send")]
-[Native.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = GuardedDefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout)]
+[ActivityContracts::Elsa.Activities.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = GuardedDefaultTimeoutMilliseconds, TimeoutOutcome = HttpActivityOutcomes.Timeout)]
 [ActivityPalette(Description = "Sends an outbound HTTP request and captures the response.")]
 [ActivityOutcome(ActivityOutcomes.Done)]
 [ActivityOutcome(HttpActivityOutcomes.Failed)]

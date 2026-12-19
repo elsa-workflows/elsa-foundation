@@ -23,4 +23,7 @@ public sealed class ActivityValueOutcomesAttribute(string inputKey) : Attribute
 
     /// <summary>The outcome taken when the runtime value matches none of the configured items. Defaults to <c>Unmatched</c>.</summary>
     public string UnmatchedOutcome { get; init; } = "Unmatched";
+
+    /// <summary>Whether each successful completion selects a named outcome when the input configures outcomes.</summary>
+    public bool SelectsOnEveryCompletion { get; init; }
 }

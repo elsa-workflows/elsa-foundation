@@ -212,7 +212,7 @@ public static partial class SqliteEmbeddedHosting
                   format == StoreFormat.RootEventStartReceiptsQualification || format == StoreFormat.RootEventStartScanQualification ||
                   format == StoreFormat.RootDirectTestRunQualification || format == StoreFormat.RootSharedActivationQualification ||
                   format == StoreFormat.RootKeyedStartsQualification || format is { SupportsIsolatedInlineQualification: true }
-                : TakesHttpWaits);
+                : TakesRequestWaits);
 
             public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
