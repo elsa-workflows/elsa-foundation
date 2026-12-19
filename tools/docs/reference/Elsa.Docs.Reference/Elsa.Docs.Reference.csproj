@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Generates website/docs/reference/ from the built activity assemblies. See tools/docs/reference/README.md.
+    Every project that declares an [Activity] class is referenced here, so its assembly lands in this tool's output
+    folder, where the CLR activity scanner reads it. The generator fails when a project that declares one is missing.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Docs.Reference</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- What reads the metadata: the scanner Studio's activity catalog is built from, the built-in descriptors
+         (Set Variable and the other engine steps), and the kernel host's tables of what it runs. -->
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Design\Reconciliation\Clr\Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Design\Api\Elsa.Activities.Design.Api.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Workflows\Runtime\KernelHost\Elsa.Workflows.Runtime.KernelHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The activity-bearing projects. -->
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Compensation\Elsa.Activities.Compensation.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\ControlFlow\Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\DispatchWorkflow\Runtime\Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Flowchart\Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Primitives\Elsa.Activities.Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Scheduling\Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Scripting\Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\..\essentials\src\Activities\Sequence\Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Agent\src\Elsa.Agent\Elsa.Agent.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Bpmn\src\Composite\Elsa.Activities.Bpmn.Composite.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Decisions\src\Workflows\Actor\Elsa.Decisions.Workflows.Actor.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Http\src\Activities\Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Integrations\src\Connectors\Microsoft365\Elsa.Integrations.Connectors.Microsoft365.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Integrations\src\Connectors\Slack\Elsa.Integrations.Connectors.Slack.csproj" />
+  </ItemGroup>
+
+</Project>
