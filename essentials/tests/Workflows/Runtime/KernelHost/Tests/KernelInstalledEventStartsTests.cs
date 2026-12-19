@@ -126,8 +126,21 @@ public sealed class KernelInstalledEventStartsTests
     public Task Sqlite_module_requests_select_the_wait_set_without_publication_starts() =>
         RunAsync(false, shipped: true, heldWaitCohort: true);
 
+    [Fact]
+    public Task Sqlite_recurring_events_resume_waits_and_start_later_publications_through_reopen() =>
+        RunAsync(false, shipped: true, recurringEvents: true);
+
+    [SkippableFact]
+    public Task Postgres_recurring_events_resume_waits_and_start_later_publications_through_reopen()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        return RunAsync(true, shipped: true, recurringEvents: true);
+    }
+
     private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
-        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false, bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false)
+        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
+        bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false, bool recurringEvents = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
@@ -149,6 +162,12 @@ public sealed class KernelInstalledEventStartsTests
             var wrongName = Producer("producer-wrong-case", "ignored", eventName: "changed");
             var gate = new RelayGate { Hold = true };
             PublicationActivationResult original;
+
+            if (recurringEvents)
+            {
+                await CheckRecurringEventsAsync();
+                return;
+            }
 
             if (heldWaitCohort)
             {
@@ -1059,6 +1078,197 @@ public sealed class KernelInstalledEventStartsTests
                 finally { await installed.StopAsync(token); }
             }
 
+            async Task CheckRecurringEventsAsync()
+            {
+                gate.Hold = false;
+                string[] eventNames = ["IntervalHeartbeat", "CronHeartbeat"];
+                var waiters = eventNames.ToDictionary(name => name, name => ExecutableOf(name + "-wait", name + "-wait", Sequence("sequence",
+                    Node("wait", Types.Event, [Literal("EventName", name, "String"), Literal("CanStartWorkflow", false, "Boolean")]),
+                    SetOutput("seen", "seen", Result("value", "wait", "Payload")))));
+                var starters = eventNames.ToDictionary(name => name, name => ExecutableOf(name + "-start", name + "-start", Sequence("sequence",
+                    Node("start", Types.Event, [Literal("EventName", name, "String")]),
+                    SetOutput("seen", "seen", Result("value", "start", "Payload")))));
+                var waiting = new Dictionary<string, Contract.ActorRef>();
+                var controls = new Dictionary<string, Elsa.Activities.Recurrence>();
+                const string removedBeforeSet = "event:RetiredBeforeSet";
+                var otherTenant = EmbeddedTenant.Isolate(Tenant, "recurring-event-qualification");
+                long lastDue = 0;
+                Dictionary<string, (string Delivery, long Due)> armed;
+                await using (var app = OpenShell())
+                {
+                    var services = app.Services.GetRequiredService<IServiceScopeFactory>();
+                    await MigrateAsync(services);
+                    var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+                    await shell.StartAsync(token);
+                    try
+                    {
+                        await app.StartAsync(token);
+                        var schedules = app.Services.GetRequiredService<Elsa.Activities.IRecurringEvents>();
+                        var runs = app.Services.GetRequiredService<KernelRuns>();
+                        foreach (var (name, waiter) in waiters)
+                        {
+                            Assert.True((await PublishAsync(services, waiter, 0, null)).Succeeded);
+                            await ExecuteAsync(app, waiter);
+                            await UntilAsync(async () =>
+                            {
+                                await foreach (var (actor, _) in runs.ListAsync(waiter.Identity.DefinitionId, token))
+                                {
+                                    if ((await runs.ReadCommittedStateAsync(actor.Header.Ref, token))?.State?.Contains("event:" + name,
+                                            StringComparison.Ordinal) != true) continue;
+                                    waiting.Add(name, actor.Header.Ref);
+                                    return true;
+                                }
+                                return false;
+                            });
+                        }
+
+                        var interval = new Elsa.Activities.Recurrence.Interval(TimeSpan.FromSeconds(15));
+                        await Assert.ThrowsAsync<ArgumentException>(() => schedules.SetAsync("unregistered:key", interval, 1, token).AsTask());
+                        await Assert.ThrowsAsync<ArgumentException>(() => schedules.SetAsync("schedule:definition:trigger", interval, 1, token).AsTask());
+                        await Assert.ThrowsAsync<ArgumentException>(() => schedules.SetAsync("event:Invalid", new Elsa.Activities.Recurrence.Cron("invalid"), 1, token).AsTask());
+                        await Assert.ThrowsAsync<ArgumentException>(() => schedules.SetAsync("event:Invalid", new Elsa.Activities.Recurrence.Interval(TimeSpan.Zero), 1, token).AsTask());
+                        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => schedules.RemoveAsync("event:Invalid", 0, token).AsTask());
+
+                        // A higher revision in a different tenant must not supersede this tenant's Set.
+                        var foreignProvider = await app.Services.GetRequiredService<KernelShellStorage>().OpenSchedulesAsync(otherTenant, token);
+                        var isolated = await foreignProvider.ApplyRecurringEventAsync!("event:" + eventNames[0], 50, Contract.ScheduleControlKind.Stop, null, token);
+                        Assert.Equal(Contract.ScheduleControlOutcome.Applied, isolated.Outcome);
+                        Assert.Null(isolated.Actor);
+                        await schedules.RemoveAsync(removedBeforeSet, 2, token);
+                        await schedules.SetAsync(removedBeforeSet, interval, 1, token);
+
+                        controls.Add(eventNames[0], interval);
+                        var at = DateTimeOffset.UtcNow.AddSeconds(15);
+                        controls.Add(eventNames[1], new Elsa.Activities.Recurrence.Cron($"{at.Second} * * * * *"));
+                        foreach (var (name, recurrence) in controls)
+                        {
+                            await schedules.SetAsync("event:" + name, recurrence, 2, token);
+                            await schedules.SetAsync("event:" + name, recurrence, 2, token);
+                            await schedules.RemoveAsync("event:" + name, 1, token);
+                            await Assert.ThrowsAsync<InvalidOperationException>(() => schedules.RemoveAsync("event:" + name, 2, token).AsTask());
+                        }
+                        var reads = (await app.Services.GetRequiredService<KernelShellStorage>().OpenAsync(token)).Reads;
+                        await UntilAsync(async () => (await ReadTimersAsync(reads)).Count == 2);
+                        armed = await ReadTimersAsync(reads);
+                        Assert.Equal(2, armed.Count);
+                        lastDue = armed.Values.Max(timer => timer.Due);
+                    }
+                    finally
+                    {
+                        await app.StopAsync(CancellationToken.None);
+                        await shell.StopAsync(CancellationToken.None);
+                    }
+                }
+
+                await using (var staging = OpenShell())
+                {
+                    // The owner is stopped. Register both matching starts after the schedules and their timers exist.
+                    await staging.Services.GetRequiredService<KernelShellRuntime>().PreparePublicationsAsync(token);
+                    foreach (var starter in starters.Values)
+                    {
+                        var activated = await PublishAsync(staging.Services.GetRequiredService<IServiceScopeFactory>(), starter, 0, null);
+                        Assert.True(activated.Succeeded, activated.Failure?.Message);
+                    }
+                    var reads = (await staging.Services.GetRequiredService<KernelShellStorage>().OpenAsync(token)).Reads;
+                    Assert.Equal(armed.OrderBy(timer => timer.Key), (await ReadTimersAsync(reads)).OrderBy(timer => timer.Key));
+                }
+
+                await using var reopened = OpenShell();
+                var owner = reopened.Services.GetRequiredService<KernelShellRuntime>();
+                await owner.StartAsync(token);
+                try
+                {
+                    var runs = reopened.Services.GetRequiredService<KernelRuns>();
+                    var schedules = reopened.Services.GetRequiredService<Elsa.Activities.IRecurringEvents>();
+                    foreach (var name in eventNames)
+                    {
+                        var occurrence = armed["event:" + name].Due;
+                        var starter = starters[name];
+                        await UntilAsync(async () =>
+                        {
+                            await foreach (var (actor, _) in runs.ListAsync(starter.Identity.DefinitionId, token))
+                            {
+                                if (actor.Header.Status != Contract.ActorStatus.Finished) continue;
+                                Assert.Equal(occurrence, await ReadOutputAsync(runs, actor.Header));
+                                return true;
+                            }
+                            return false;
+                        });
+                        await schedules.RemoveAsync("event:" + name, 3, token);
+                        await schedules.RemoveAsync("event:" + name, 3, token);
+                        await schedules.SetAsync("event:" + name, controls[name], 2, token);
+                        var originalWaiter = waiting[name];
+                        await UntilAsync(async () =>
+                        {
+                            var header = (await runs.GetAsync(originalWaiter, token)).Run!.Value.View.Header;
+                            if (header.Status != Contract.ActorStatus.Finished) return false;
+                            Assert.Equal(occurrence, await ReadOutputAsync(runs, header));
+                            return true;
+                        });
+                    }
+                    var reads = (await reopened.Services.GetRequiredService<KernelShellStorage>().OpenAsync(token)).Reads;
+                    await UntilAsync(async () => (await ReadTimersAsync(reads)).Count == 0);
+                }
+                finally { await owner.StopAsync(CancellationToken.None); }
+
+                await using var stopped = OpenShell();
+                var finalOwner = stopped.Services.GetRequiredService<KernelShellRuntime>();
+                await finalOwner.StartAsync(token);
+                try
+                {
+                    var schedules = stopped.Services.GetRequiredService<Elsa.Activities.IRecurringEvents>();
+                    foreach (var (name, recurrence) in controls)
+                        await schedules.SetAsync("event:" + name, recurrence, 2, token);
+                    // After reopening, pass the next interval and check that both recalled timers stayed absent.
+                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(0, lastDue + 15_200 - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())), token);
+                    var reads = (await stopped.Services.GetRequiredService<KernelShellStorage>().OpenAsync(token)).Reads;
+                    Assert.Empty(await ReadTimersAsync(reads));
+                    var runs = stopped.Services.GetRequiredService<KernelRuns>();
+                    foreach (var starter in starters.Values)
+                    {
+                        var count = 0;
+                        await foreach (var _ in runs.ListAsync(starter.Identity.DefinitionId, token)) count++;
+                        Assert.Equal(1, count);
+                    }
+                }
+                finally { await finalOwner.StopAsync(CancellationToken.None); }
+
+                async Task<long> ReadOutputAsync(KernelRuns runs, Contract.ActorHeader header)
+                {
+                    var output = await runs.ReadTerminalOutputAsync(header.Ref, header.EndedAt!.Value, true, token);
+                    return JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<long>();
+                }
+
+                async Task<Dictionary<string, (string Delivery, long Due)>> ReadTimersAsync(Contract.IActorReads reads)
+                {
+                    await using System.Data.Common.DbConnection db = postgres ? new NpgsqlConnection(foundation) :
+                        new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
+                    await db.OpenAsync(token);
+                    await using var read = db.CreateCommand();
+                    read.CommandText = """
+                        SELECT s."Reference", m."Id", m."Due" FROM "FoundationScheduleRoots" s
+                        JOIN "FoundationRootBirths" b ON b."Reference" = s."Reference" AND b."Tenant" = s."Tenant"
+                        JOIN "Messages" m ON m."Target" = b."Actor" AND m."Partition" = b."Partition"
+                        WHERE s."Tenant" = @tenant AND m."Due" > 0 AND NOT m."Done"
+                        """;
+                    var tenant = read.CreateParameter();
+                    tenant.ParameterName = "tenant";
+                    tenant.Value = Tenant.Tenant;
+                    read.Parameters.Add(tenant);
+                    List<(Contract.ActorRef Actor, string Delivery, long Due)> selected = [];
+                    await using (var rows = await read.ExecuteReaderAsync(token))
+                        while (await rows.ReadAsync(token)) selected.Add((new(rows.GetString(0)), rows.GetString(1), rows.GetInt64(2)));
+                    var timers = new Dictionary<string, (string Delivery, long Due)>();
+                    foreach (var (actor, delivery, due) in selected)
+                    {
+                        var view = Assert.IsType<Contract.ActorView>(await reads.GetAsync(Tenant, actor, token));
+                        var header = JsonSerializer.Deserialize<Kernel.WorkflowActor.ScheduleHeader>(view.Header.TypeData)!;
+                        timers.Add(header.StartKey, (delivery, due));
+                    }
+                    return timers;
+                }
+            }
+
             async Task MigrateAsync(IServiceScopeFactory services)
             {
                 await using var initialize = await services.CreateAsyncScopeAsync(Persistence);
@@ -1143,7 +1353,7 @@ public sealed class KernelInstalledEventStartsTests
                     services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
                 }
                 RegisterFixtureActivities(services);
-                if (registeredEvents || waitOnly || heldWaitCohort || verifyFreshKey && !moduleKey)
+                if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || verifyFreshKey && !moduleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);

@@ -22,7 +22,10 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 internal sealed record KernelScheduleProvider(
     Func<RuntimeKernelScheduleControl, ScheduleHeader?, CancellationToken, ValueTask<Admission>> ApplyControlAsync,
     Func<RuntimeKernelScheduleOccurrence, StartSpec, CancellationToken, ValueTask<Admission>> AdmitOccurrenceAsync,
-    Func<RuntimeKernelScheduleOccurrence, ActorRef, CancellationToken, ValueTask<bool>> ConfirmRetiredAsync);
+    Func<RuntimeKernelScheduleOccurrence, ActorRef, CancellationToken, ValueTask<bool>> ConfirmRetiredAsync)
+{
+    internal Func<string, long, ScheduleControlKind, string?, CancellationToken, ValueTask<ScheduleControlResult>>? ApplyRecurringEventAsync { get; init; }
+}
 
 /// <summary>The shell-owned schedule reconciliation loop. Start it after the provider can route both actor types.</summary>
 internal sealed class KernelScheduleReconciliationWorker

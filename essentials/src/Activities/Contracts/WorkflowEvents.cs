@@ -76,10 +76,15 @@ public abstract record Recurrence
     public sealed record Cron(string Expression) : Recurrence;
 }
 
-/// <summary>Schedules recurring publications for keys outside workflow publication.</summary>
+/// <summary>Schedules ordinary publications of registered event keys within the current tenant.</summary>
+/// <remarks>Each occurrence can resume matching waits and start matching published workflows. The schedule's
+/// lifetime is independent of the workflows that consume its events.</remarks>
 public interface IRecurringEvents
 {
+    /// <summary>Creates or updates a schedule at a positive revision. Older revisions have no effect.</summary>
     ValueTask SetAsync(string key, Recurrence recurrence, long revision, CancellationToken cancellationToken = default);
+
+    /// <summary>Disarms a schedule at a positive revision, including when a Set has yet to arrive.</summary>
     ValueTask RemoveAsync(string key, long revision, CancellationToken cancellationToken = default);
 }
 
