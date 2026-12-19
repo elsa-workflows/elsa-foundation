@@ -480,6 +480,8 @@ public sealed class ShellReadinessTests
         harness.Gate.Release();
         await WaitForStatusAsync(harness.State, ShellReadinessStatus.Ready);
 
+        // Overall telemetry is recorded when the ready publication finishes.
+        await harness.Warmup.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
         telemetry.AssertAttempt(
             testTrace.TraceId,
             ShellActivationTelemetry.SuccessOutcome,
