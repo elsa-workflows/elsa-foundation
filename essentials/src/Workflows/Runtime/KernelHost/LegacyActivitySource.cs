@@ -18,16 +18,15 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
 
     internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType,
-        RuntimeActivityRegistration? declaration = null, IPrototypeExecutableShape? prototypeShape = null)
+        RuntimeActivityRegistration? declaration = null)
     {
-        Bridges.Add(registration, new(activityType, declaration, prototypeShape));
+        Bridges.Add(registration, new(activityType, declaration));
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
-    internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration,
-        IPrototypeExecutableShape? PrototypeShape);
+    internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration);
 
     // Only modules that own the historical publication format opt in to decoding declarations from their payload.
     internal static bool ReadsLegacyScopeDeclarations(Contracts.ActivityRegistration registration) =>

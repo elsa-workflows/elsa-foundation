@@ -1,5 +1,6 @@
 extern alias PublicationValues;
 
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
@@ -24,6 +25,18 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// </summary>
 public static partial class NativeExecutableMapper
 {
+    private static readonly ConditionalWeakTable<Registration, IPrototypeExecutableShape> PrototypeRegistrations = new();
+
+    // Non-packable kernel fixtures can select a prototype shape through their registry without a legacy CLR declaration.
+    internal static Registration RegisterPrototype(Registration registration, IPrototypeExecutableShape shape)
+    {
+        PrototypeRegistrations.Add(registration, shape);
+        return registration;
+    }
+
+    internal static IPrototypeExecutableShape? FindPrototype(Registration registration) =>
+        PrototypeRegistrations.TryGetValue(registration, out var shape) ? shape : null;
+
     /// <summary>
     /// The Native workflow of a stored artifact, by its id (the workflow id), or null when <paramref name="executables"/> holds
     /// none: what a kernel host's <see cref="Native.NativeExecutionOptions.ResolveWorkflow"/> loads, so an instance started on
@@ -289,9 +302,7 @@ public static partial class NativeExecutableMapper
         private const string OutputVariable = "output";
 
         private IPrototypeExecutableShape? PrototypeShape(Type type, string node) =>
-            registrations?.GetValueOrDefault(node) is { } registration
-                ? LegacyActivitySource.BridgeFor(registration)?.PrototypeShape
-                : prototypeShapes?.Invoke(type);
+            registrations?.GetValueOrDefault(node) is { } registration ? FindPrototype(registration) : prototypeShapes?.Invoke(type);
 
         public string? RefuseFixture(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node) =>
             PrototypeShape(node.Type, node.Id)?.Refuse(capabilities, workflow, node);
@@ -434,10 +445,10 @@ public static partial class NativeExecutableMapper
             if (registrations is not null)
             {
                 var registration = registrations[id];
+                if (FindPrototype(registration) is { } fixtureShape)
+                    return fixtureShape.ActivityType;
                 if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
                 {
-                    if (bridge.PrototypeShape is { } fixtureShape)
-                        return fixtureShape.ActivityType;
                     if (typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(bridge.ActivityType))
                         return typeof(Native.HostedComposite);
                     if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)

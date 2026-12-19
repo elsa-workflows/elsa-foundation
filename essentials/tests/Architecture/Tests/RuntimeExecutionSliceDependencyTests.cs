@@ -130,7 +130,9 @@ public sealed class RuntimeExecutionSliceDependencyTests
             "Elsa.Workflows.Runtime.KernelHost.InputRule" or
             "Elsa.Workflows.Runtime.KernelHost.AbsentDefault" or
             "Elsa.Workflows.Runtime.KernelHost.ResultProjection");
-        Assert.Null(kernel.GetType("Elsa.Workflows.Runtime.KernelHost.LegacyActivitySource+LegacyActivityBridge")?.GetProperty("NativeTwin"));
+        var bridge = kernel.GetType("Elsa.Workflows.Runtime.KernelHost.LegacyActivitySource+LegacyActivityBridge");
+        Assert.Null(bridge?.GetProperty("NativeTwin"));
+        Assert.Null(bridge?.GetProperty("PrototypeShape"));
     }
 
     [Fact]

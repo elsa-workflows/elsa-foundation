@@ -17,7 +17,7 @@ public static class PrototypeExecutableMapper
     public static IReadOnlyDictionary<string, Type> WaitingActivities => PrototypeWaitingActivityShapes.Types;
 
     public static Activities.ActivityRegistration Register(Activities.ActivityRegistration registration, Type activity) =>
-        LegacyActivitySource.Register(registration, activity, prototypeShape: FindShape(activity) ??
+        NativeExecutableMapper.RegisterPrototype(registration, FindShape(activity) ??
             throw new InvalidOperationException($"No prototype shape for {activity.Name}."));
 
     private static PrototypeActivityShape? FindShape(Type activity) =>

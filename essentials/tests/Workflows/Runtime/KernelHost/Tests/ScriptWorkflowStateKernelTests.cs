@@ -114,7 +114,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     {
         var activitySource = new LegacyActivitySource(_provider.GetServices<RuntimeActivityRegistration>(), _provider);
         var registration = Assert.Single(activitySource.Activities());
-        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.PrototypeShape);
+        Assert.Null(NativeExecutableMapper.FindPrototype(registration));
         var leaf = new Native.HostedActivityRef(registration.Descriptor.Type)
         {
             CreateActivity = registration.Create,
