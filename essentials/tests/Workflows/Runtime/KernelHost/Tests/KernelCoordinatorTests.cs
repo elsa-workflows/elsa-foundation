@@ -3,6 +3,7 @@ using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Options;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
@@ -1043,6 +1044,66 @@ public sealed class KernelCoordinatorTests
     {
         ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, host.Coordinator.ActivityRegistry!, workflow, token),
     });
+
+    [Fact]
+    public async Task A_registered_leaf_without_background_cannot_activate_or_reopen_with_background_placement()
+    {
+        var services = new ServiceCollection();
+        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.LeafActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All);
+        Assert.Null(registration.Descriptor.Background);
+
+        var activity = registration.Descriptor;
+        var descriptor = new RuntimeActivityDescriptor(Elsa.Activities.ActivityRegistry.CatalogConsumer, "1",
+            System.Text.Json.JsonSerializer.SerializeToElement(activity));
+        var background = ExecutableOf("leaf@1", "leaf", new ExecutableNode("leaf", "leaf", activity.Type, activity.Version,
+            descriptor, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>(), ActivityExecutionPlacement.Background));
+        using var host = new Host();
+        var coordinator = host.NewCoordinator(host.Switch, activityRegistry: registry);
+
+        var rejected = await host.ActivateAsync(background, "leaf-background", coordinator: coordinator);
+
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, rejected.FailedStep);
+        Assert.Contains("[Background]", rejected.Diagnostic, StringComparison.Ordinal);
+        Assert.Null(rejected.Slot.ActiveActivationId);
+        Assert.Null(await host.ReferenceAsync("leaf-background"));
+        Assert.False(host.Serving.Registry.Contains(background.Identity.ArtifactId));
+        var reopened = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
+            await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, background.Identity.ArtifactId));
+        Assert.Equal("leaf", reopened.Node);
+        Assert.Contains("[Background]", reopened.Reason, StringComparison.Ordinal);
+
+        var inline = ExecutableOf("leaf@2", "leaf", Node("leaf", activity.Type,
+            descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer, version: activity.Version));
+        Assert.True((await host.ActivateAsync(inline, "leaf-inline", coordinator: coordinator)).Succeeded);
+        Assert.False((await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, inline.Identity.ArtifactId))!.Root.Background);
+    }
+
+    [Fact]
+    public async Task A_historical_clr_leaf_keeps_its_authored_background_placement()
+    {
+        var original = WriteLine("write", Literal("text", "legacy placement"));
+        var contract = original.ActivityContract!;
+        var pinned = new ActivityContract(contract.ActivityTypeKey, contract.ContractVersion, contract.DescriptorKind,
+            contract.DescriptorPayload, contract.Inputs.Values, contract.Result, contract.Outcomes, contract.Activation,
+            contract.SideEffectProfile, supportsBackgroundExecution: true);
+        var descriptor = new RuntimeActivityDescriptor(original.DescriptorType, original.DescriptorSchemaVersion, original.DescriptorPayload);
+        var executable = ExecutableOf("historical@1", "historical", new ExecutableNode(original.ExecutableNodeId, original.AuthoredActivityId,
+            original.ActivityType, original.ActivityTypeVersion, descriptor, original.InputBindings, original.OutputCaptures,
+            original.Metadata, ActivityExecutionPlacement.Background, activityContract: pinned));
+        using var host = new Host();
+
+        Assert.True((await host.ActivateAsync(executable, "historical-background")).Succeeded);
+
+        var reopened = await NativeExecutableMapper.MapStoredAsync(host.Executables, host.Coordinator.ActivityRegistry!, executable.Identity.ArtifactId);
+        Assert.True(reopened!.Root.Background);
+        Assert.Equal(new Native.NativeBackgroundPlacement(), reopened.Root.Hosted!.Background);
+    }
 
     [Fact]
     public async Task A_compiled_clr_leaf_cannot_activate_or_reopen_without_an_installed_registration()

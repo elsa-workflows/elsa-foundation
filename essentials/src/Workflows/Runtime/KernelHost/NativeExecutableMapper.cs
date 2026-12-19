@@ -822,12 +822,18 @@ public static partial class NativeExecutableMapper
             return secrets.Count == 0 ? null : secrets;
         }
 
-        // Spec 1263: an installed activity runs in the background when its registration declares it (ADR 0101's Background
-        // trait, with its timeout rule) or the author placed the node there, which publication checked against the activity.
-        private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Registration? registration) =>
-            registration?.Descriptor.Background is { } declared
-                ? new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
-                : source.ExecutionPlacement == ActivityExecutionPlacement.Background ? new() : null;
+        private static Native.NativeBackgroundPlacement? BackgroundPlacement(ExecutableNode source, Registration? registration)
+        {
+            if (registration?.Descriptor.Background is { } declared)
+                return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome);
+            if (source.ExecutionPlacement != ActivityExecutionPlacement.Background)
+                return null;
+            if (source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer)
+                throw NativeMappingRefusedException.Registration(source.ExecutableNodeId,
+                    $"The installed activity does not declare background placement. {Native.RetiredBackgroundDeclaration.Migration}");
+            // Legacy CLR publications pinned the workflow author's placement separately from the activity declaration.
+            return new();
+        }
 
         /// <summary>
         /// What an installed composite's node may hold on this host (spec 1265): children only in the slots its registration
