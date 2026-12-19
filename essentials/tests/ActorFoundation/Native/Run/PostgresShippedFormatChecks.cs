@@ -1216,8 +1216,8 @@ internal static class PostgresShippedFormatChecks
             .ToDictionaryAsync(row => row.Target, token);
     }
 
-    // Each preview format and the current shipped format refuse each other's marker. The preview
-    // databases are recreated (card 3).
+    // The protocol 40 fixture and each other format refuse each other's marker, including protocol 41
+    // which shares the checkpoint family. Each other protocol is installed in its own schema.
     private static async Task RefusalsAsync(string connection, DbContextOptions<KernelDb> shipped, CancellationToken stop)
     {
         foreach (var (name, schema, open) in new (string, string, Func<DbContextOptions<KernelDb>, KernelDb>)[]
@@ -1237,20 +1237,20 @@ internal static class PostgresShippedFormatChecks
             ("shipped 27", "refuse_27", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 27 },
                 RootProfiles.TimerRearmQualification)),
             ("shipped 32", "refuse_32", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 32 },
-                RootProfiles.LiveEventQualification))
+                RootProfiles.LiveEventQualification)),
+            ("failed-delivery recovery 41", "refuse_41", options => KernelDb.ForPostgresFailedDeliveryRecovery(options))
         })
         {
-            await using (var older = open(shipped))
-                await RequireMarkerRefusedAsync(older, $"the {name} profile refuses the current shipped marker", stop);
-            // The older format's own database, in a schema of its own: the current shipped format refuses its marker.
+            await using (var other = open(shipped))
+                await RequireMarkerRefusedAsync(other, $"the {name} profile refuses the protocol 40 marker", stop);
             await using (var db = PostgresPreviewHosting.CreateShippedContext(shipped))
                 await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
-            var olderOptions = new DbContextOptionsBuilder<KernelDb>()
+            var otherOptions = new DbContextOptionsBuilder<KernelDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString).Options;
-            await using (var created = open(olderOptions))
+            await using (var created = open(otherOptions))
                 await created.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
-            await using (var newer = PostgresPreviewHosting.CreateShippedContext(olderOptions))
-                await RequireMarkerRefusedAsync(newer, $"the current shipped format refuses the {name} marker, so its database is recreated", stop);
+            await using (var protocol40 = PostgresPreviewHosting.CreateShippedContext(otherOptions))
+                await RequireMarkerRefusedAsync(protocol40, $"the protocol 40 profile refuses the {name} marker", stop);
         }
     }
 
