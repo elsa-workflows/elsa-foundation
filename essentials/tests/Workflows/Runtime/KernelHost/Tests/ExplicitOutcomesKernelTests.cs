@@ -21,6 +21,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class ExplicitOutcomesKernelTests
 {
     private const string RegisteredChoice = "Tests.RegisteredChoice";
+    private const string RegisteredBackgroundChoice = "Tests.RegisteredBackgroundChoice";
 
     [Theory]
     [InlineData(false, "default", new[] { "Done" })]
@@ -32,13 +33,16 @@ public sealed class ExplicitOutcomesKernelTests
     public async Task A_registered_leaf_preserves_its_outcome_selection(bool background, string shape, string[] expected)
     {
         var services = new ServiceCollection();
-        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
+        if (background)
+            Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredBackgroundChoiceActivity>(services);
+        else
+            Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredChoiceActivity>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. provider.GetServices<Declared.ActivityRegistration>()], []);
 
-        var leaf = new ExecutableNode("choice", "choice", RegisteredChoice, "1.0.0",
+        var leaf = new ExecutableNode("choice", "choice", background ? RegisteredBackgroundChoice : RegisteredChoice, "1.0.0",
             new RuntimeActivityDescriptor(Declared.ActivityRegistry.CatalogConsumer, RuntimeActivityDescriptor.InitialSchemaVersion,
                 JsonSerializer.SerializeToElement(new { })),
             new Dictionary<string, RuntimeInputBinding> { ["Shape"] = Literal("Shape", shape, "String") }, new Dictionary<string, string>(),
@@ -69,6 +73,8 @@ public sealed class ExplicitOutcomesKernelTests
             Assert.Single(turn.Jobs);
             turn = await turn.FinishJobsAsync(model);
         }
+        else
+            Assert.Empty(turn.Jobs);
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(expected, Assert.Single(selections));
@@ -78,7 +84,7 @@ public sealed class ExplicitOutcomesKernelTests
 
     [Declared.Activity(RegisteredChoice), Declared.Version("1.0.0")]
     [Declared.ActivityOutcome("Done"), Declared.ActivityOutcome("Approved"), Declared.ActivityOutcome("Audit")]
-    public sealed class RegisteredChoiceActivity : Declared.Activity<bool>
+    public class RegisteredChoiceActivity : Declared.Activity<bool>
     {
         [Declared.ActivityInput]
         public string Shape { get; set; } = "";
@@ -92,6 +98,9 @@ public sealed class ExplicitOutcomesKernelTests
             _ => throw new InvalidOperationException("The choice test needs a known selection.")
         });
     }
+
+    [Declared.Activity(RegisteredBackgroundChoice), Declared.Version("1.0.0"), Declared.Background]
+    public sealed class RegisteredBackgroundChoiceActivity : RegisteredChoiceActivity;
 
     // Spec 1208 FR-012a (the Done rule), from the removed HttpDrives: with expected codes every response selects its code
     // or the catch-all, never Done; without them a success selects Done.
