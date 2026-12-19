@@ -49,6 +49,31 @@ public sealed class SchedulingTriggerIndexTests
         Assert.Equal("schedule.start.placement", Assert.Single(misplaced.Refusals).Code);
     }
 
+    [Fact]
+    public void The_module_registers_alongside_an_existing_recurrence_index()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IRecurringScheduleCalculator, RecurringScheduleCalculator>();
+        services.AddKeyedSingleton<ITriggerIndex, OtherRecurrence>(TriggerReach.Recurrence);
+        new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+
+        var indexes = provider.GetKeyedServices<ITriggerIndex>(TriggerReach.Recurrence).ToArray();
+        Assert.Collection(indexes,
+            index => Assert.IsType<OtherRecurrence>(index),
+            index => Assert.Contains(Timer.ActivityType, index.ActivityTypes));
+    }
+
+    private sealed class OtherRecurrence : ITriggerIndex
+    {
+        public string KeyPrefix => "external-schedule";
+        public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string> { "External.RecurringActivity" };
+        public TriggerCheck Check(IReadOnlyList<ServedTrigger> candidates, IReadOnlyList<ServedTrigger> served) =>
+            new(new Dictionary<string, TriggerStart>(), []);
+        public ValueTask ApplyAsync(IReadOnlyList<ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+    }
+
     private static ServiceProvider Module()
     {
         var services = new ServiceCollection();

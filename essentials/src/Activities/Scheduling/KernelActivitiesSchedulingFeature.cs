@@ -41,7 +41,7 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
             ReadsVersionZeroWaitState = true
         });
 
-        services.TryAddKeyedSingleton<Contracts.ITriggerIndex, SchedulingTriggerIndex>(Contracts.TriggerReach.Recurrence);
+        services.TryAddEnumerable(ServiceDescriptor.KeyedSingleton<Contracts.ITriggerIndex, SchedulingTriggerIndex>(Contracts.TriggerReach.Recurrence));
         services.TryAddSingleton<KernelWorkflowScheduleActivities>();
         services.TryAddSingleton<KernelTimerTestRunIntervalPolicy>();
         services.TryAddEnumerable(new[]
