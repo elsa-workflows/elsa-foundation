@@ -119,17 +119,20 @@ public sealed class MappingDecisionBindingsTests
             });
 
     [Theory]
-    [InlineData("tenant", true, true)]
-    [InlineData("tenant", false, false)]
-    [InlineData("other-tenant", true, false)]
-    public async Task A_registered_invocation_exposes_only_its_host_identity(string partition, bool authenticated, bool allowed)
+    [InlineData("tenant", "tenant", false, true)]
+    [InlineData("tenant", null, false, false)]
+    [InlineData("other-tenant", "tenant", false, false)]
+    [InlineData("tenant", "other-tenant", false, false)]
+    [InlineData("tenant", "tenant", true, false)]
+    public async Task A_registered_invocation_exposes_only_its_host_identity(
+        string partition, string? subjectTenant, bool background, bool allowed)
     {
         var decision = Node("decision", DecisionType, [Literal(SelectionKey, "asset@1", "String")],
             metadata: new Dictionary<string, string> { [ExecutableDecisionPinMetadata.BehavioralKey] = "{" + PinFields + "}" });
         Activities.IActivityInvocationIdentity? bound = null;
         Activities.ActivityInvocationIdentity? observed = null;
         var workflow = Map(decision, sp => new DecisionLeaf(bound = sp.GetRequiredService<Activities.IActivityInvocationIdentity>(),
-            identity => observed = identity));
+            identity => observed = identity), background);
         await using var services = new ServiceCollection()
             .AddPersistenceCore(partition)
             .AddSingleton<Activities.IActivityInvocationIdentity>(new SubstitutedIdentity())
@@ -143,7 +146,13 @@ public sealed class MappingDecisionBindingsTests
         });
 
         var turn = await NativeTurn.StartAsync(model, workflow,
-            subject: authenticated ? new Models.WorkflowExecutionSubject("tenant", "admitted-user") : null);
+            subject: subjectTenant is not null ? new Models.WorkflowExecutionSubject(subjectTenant, "admitted-user") : null);
+        if (background)
+        {
+            Assert.Single(turn.Jobs);
+            Assert.Null(bound);
+            turn = await turn.FinishJobsAsync(model);
+        }
         if (allowed)
         {
             Assert.NotNull(observed);
@@ -161,7 +170,8 @@ public sealed class MappingDecisionBindingsTests
         Assert.Null(bound.Current);
     }
 
-    internal static Activities.ActivityRegistration RegisteredDecision(Func<IServiceProvider, Activities.IActivityImplementation>? create = null)
+    internal static Activities.ActivityRegistration RegisteredDecision(
+        Func<IServiceProvider, Activities.IActivityImplementation>? create = null, bool background = false)
     {
         var services = new ServiceCollection();
         new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
@@ -169,7 +179,7 @@ public sealed class MappingDecisionBindingsTests
         var options = provider.GetRequiredKeyedService<Activities.ActivityRegistrationOptions>(typeof(EvaluateDecision));
         var descriptor = new Activities.ActivityDescriptor(DecisionType, "1.0.0",
             Activities.ActivityKind.Leaf, [], [], ["Done", "NoMatch", "Refused"], [], null, false,
-            Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Evaluate Decision"));
+            Activities.SideEffectProfile.ReplaySafe, false, false, background ? new(null, 0, null) : null, new("Evaluate Decision"));
         return new(descriptor, create ?? (_ => throw new InvalidOperationException("The refused activity was activated.")))
         {
             BeforeExecution = options.BeforeExecution,
@@ -177,9 +187,9 @@ public sealed class MappingDecisionBindingsTests
         };
     }
 
-    private static Workflow Map(ExecutableNode decision, Func<IServiceProvider, Activities.IActivityImplementation>? create = null) =>
-        NativeExecutableMapper.Map(Executable(decision), KernelHostCapabilities.All, definition: null,
-            activityRegistry: new Activities.ActivityRegistry([RegisteredDecision(create)]));
+    private static Workflow Map(ExecutableNode decision, Func<IServiceProvider, Activities.IActivityImplementation>? create = null,
+        bool background = false) => NativeExecutableMapper.Map(Executable(decision), KernelHostCapabilities.All, definition: null,
+        activityRegistry: new Activities.ActivityRegistry([RegisteredDecision(create, background)]));
 
     private sealed class DecisionLeaf(Activities.IActivityInvocationIdentity identity,
         Action<Activities.ActivityInvocationIdentity?> observe) : Activities.Activity<string>
