@@ -10248,7 +10248,6 @@ Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.Completed = 4 -> Elsa.Workf
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.CompletionPending = 3 -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.Open = 1 -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus
 Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus.Staged = 0 -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskStatus
-const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.ActivityType = "Elsa.CreateUserTask" -> string!
 const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.BasicForms = "elsa.basic-forms/1" -> string!
 const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.ResumeTarget = "resume-target:user-task" -> string!
 const Elsa.Workflows.Runtime.Core.UserTasks.UserTaskProtocol.StimulusType = "Elsa.UserTask" -> string!

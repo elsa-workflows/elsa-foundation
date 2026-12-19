@@ -8,7 +8,7 @@ using Contracts = ActivityContracts::Elsa.Activities;
 namespace Elsa.UserTasks;
 
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
-[Contracts.Activity("Elsa.CreateUserTask", Icon = "ClipboardCheck")]
+[Contracts.Activity(CreateUserTask.ActivityType, Icon = "ClipboardCheck")]
 [Contracts.Version("2.0.0")]
 [Contracts.ActivityValueOutcomes(nameof(Actions), SelectsOnEveryCompletion = true)]
 [Contracts.RefusesSecretBinding(nameof(Title), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
@@ -22,7 +22,7 @@ namespace Elsa.UserTasks;
 [Contracts.RefusesSecretBinding(nameof(Prefill), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
 public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivityResult, UserTaskWait, JsonElement?>
 {
-    public const string ActivityType = UserTaskProtocol.ActivityType;
+    public const string ActivityType = "Elsa.CreateUserTask";
 
     [Contracts.ActivityInput(DefaultValue = "User task", DefaultSyntax = "Literal")] public string Title { get; set; } = "User task";
     [Contracts.ActivityInput] public string? Description { get; set; }
