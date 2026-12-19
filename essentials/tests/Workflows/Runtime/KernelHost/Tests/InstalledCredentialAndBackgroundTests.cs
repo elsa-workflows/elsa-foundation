@@ -579,7 +579,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         new Declared.ActivityRegistry([LegacyActivitySource.Register(new Declared.ActivityRegistration(
             new Declared.ActivityDescriptor(Alias, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done", "Found"], [], null, false,
                 Declared.SideEffectProfile.External, false, false, background, new(Alias)),
-            _ => throw new InvalidOperationException("Not created while mapping.")), typeof(CallPartner), nativeTwin: null)]);
+            _ => throw new InvalidOperationException("Not created while mapping.")), typeof(CallPartner))]);
 
     private sealed class Hook(RegisteredLeafInvocation runner, IServiceProvider services)
     {

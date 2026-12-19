@@ -10,6 +10,7 @@ using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -30,7 +31,7 @@ public sealed class MappedRunTests
         var descriptor = new Activities.ActivityDescriptor(key, "1.4.0", Activities.ActivityKind.Leaf,
             [new("text", "String", false)], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Write Line"));
         var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            PrimitiveRegistrations[key].Create), typeof(Elsa.Activities.Primitives.Activities.WriteLine), nativeTwin: null);
+            PrimitiveRegistrations[key].Create), typeof(Elsa.Activities.Primitives.Activities.WriteLine));
         var registry = new Activities.ActivityRegistry([registration]);
 
         var earlier = Executable(Node("line", key, [Literal("text", "earlier minor")], version: "1.2.0"));
@@ -85,7 +86,7 @@ public sealed class MappedRunTests
             ["Done", "Found"], [], null, false, installed, false, false, null, new("Get Customer")) { Result = new("Object") };
         var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
             _ => throw new InvalidOperationException("Mapping must not activate the installed activity.")),
-            typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+            typeof(InstalledActivityTests.GetCustomer));
         var registry = new Activities.ActivityRegistry([registration]);
         var executable = Executable(node);
 
@@ -128,7 +129,7 @@ public sealed class MappedRunTests
             ValueOutcomes = new("statusCodes")
         };
         var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer));
         var registry = new Activities.ActivityRegistry([registration]);
 
         if (!literal)
@@ -163,8 +164,8 @@ public sealed class MappedRunTests
         var descriptor = new Activities.ActivityDescriptor(Types.Switch, "1.1.0", Activities.ActivityKind.Composite,
             [new("Value", "String", false)], [], ["Default", "Break"], [], new("elsa.switch.structure", "2.0.0"), false,
             Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Switch")) { Result = new("Object") };
-        var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("The native bridge executes the Switch.")), typeof(Native.Switch), typeof(Native.Switch));
+        var registration = PrototypeExecutableMapper.Register(new Activities.ActivityRegistration(descriptor,
+            _ => throw new InvalidOperationException("The prototype executes the Switch.")), typeof(Native.Switch));
         var workflow = NativeExecutableMapper.Map(Executable(node), KernelHostCapabilities.All, null,
             activityRegistry: new Activities.ActivityRegistry([registration]));
 
@@ -201,7 +202,7 @@ public sealed class MappedRunTests
         var descriptor = new Activities.ActivityDescriptor(activity, version, Activities.ActivityKind.Leaf,
             [], [], ["Done"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
         var registration = LegacyActivitySource.Register(new Activities.ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer), nativeTwin: null);
+            _ => throw new InvalidOperationException("Mapping cannot activate a class.")), typeof(InstalledActivityTests.GetCustomer));
         var registry = new Activities.ActivityRegistry([registration]);
 
         if (!admitted)

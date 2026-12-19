@@ -19,16 +19,16 @@ internal static class PrototypeWaitingActivityShapes
     };
 
     private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
-    private static readonly IReadOnlyDictionary<Type, NativeActivityShape> Shapes = Build();
+    private static readonly IReadOnlyDictionary<Type, PrototypeActivityShape> Shapes = Build();
 
-    internal static NativeActivityShape? Find(Type type) => Shapes.GetValueOrDefault(type);
+    internal static PrototypeActivityShape? Find(Type type) => Shapes.GetValueOrDefault(type);
 
-    private static Dictionary<Type, NativeActivityShape> Build()
+    private static Dictionary<Type, PrototypeActivityShape> Build()
     {
-        var shapes = new Dictionary<Type, NativeActivityShape>();
-        NativeActivityShape Add(Type type)
+        var shapes = new Dictionary<Type, PrototypeActivityShape>();
+        PrototypeActivityShape Add(Type type)
         {
-            var shape = new NativeActivityShape(type);
+            var shape = new PrototypeActivityShape(type);
             shapes.Add(type, shape);
             return shape;
         }

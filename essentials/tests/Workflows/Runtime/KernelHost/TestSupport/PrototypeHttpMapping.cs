@@ -17,22 +17,22 @@ public static class PrototypeHttpMapping
         ["Elsa.WriteHttpResponse"] = typeof(Native.WriteHttpResponse)
     };
 
-    private static readonly IReadOnlyDictionary<Type, NativeActivityShape> Shapes = Build();
+    private static readonly IReadOnlyDictionary<Type, PrototypeActivityShape> Shapes = Build();
 
-    private static IReadOnlyDictionary<Type, NativeActivityShape> Build()
+    private static IReadOnlyDictionary<Type, PrototypeActivityShape> Build()
     {
         const string DesignerResult = "DesignerResult";
-        var shapes = new Dictionary<Type, NativeActivityShape>();
-        NativeActivityShape Add(Type type)
+        var shapes = new Dictionary<Type, PrototypeActivityShape>();
+        PrototypeActivityShape Add(Type type)
         {
-            var shape = new NativeActivityShape(type);
+            var shape = new PrototypeActivityShape(type);
             shapes.Add(type, shape);
             return shape;
         }
 
         // Spec 1257: each of these completes with the designer's result when DesignerResult is on, which every published node
         // asks for, so a read selects inside the designer's shape by the designer's names.
-        NativeActivityShape Designer(Type type)
+        PrototypeActivityShape Designer(Type type)
         {
             var shape = Add(type);
             shape.AbsentDefaults.Add(new(DesignerResult, _ => true, JsonValue.Create(true)));
@@ -89,7 +89,7 @@ public static class PrototypeHttpMapping
         return shapes;
     }
 
-    internal static NativeActivityShape? FindShape(Type type) => Shapes.GetValueOrDefault(type);
+    internal static PrototypeActivityShape? FindShape(Type type) => Shapes.GetValueOrDefault(type);
 
     public static IReadOnlyDictionary<string, Type> Supported => Activities;
 

@@ -289,10 +289,10 @@ section lists what is applied.
   that holds a dot, or is empty, is refused. The host advertises this as the runtime capability link
   `member-paths-split-on-dot`, and Studio's data chooser refuses such a member name while authoring, with the same
   guidance: read the whole value and select the member in an expression (#6692).
-- **Result projections.** A compiled read names the old core's output key. Native results have their own shapes, for
-  example `{ "Value": ... }` for RunJavaScript and `{ "Interval": ... }` for Timer. The mapper holds a table, per
-  activity, from projection key to Native path. Native keeps one result per node, so a read of a result an iteration
-  scoped (`ProducerScopeId`) reads the latest.
+- **Result projections.** For an installed activity, a compiled read uses the projection path pinned by the
+  activity contract or declared by its registration. A graph boundary exposes its own outputs by reference key.
+  The simulator's older input and result shapes live in non-packable test support.
+  Native keeps one result per node, so an iteration-scoped read (`ProducerScopeId`) reads the latest result.
 - **Conversions.** The kernel applies the conversion plan publication pins (spec 1228), with the values the designer's
   runtime gave, at three places: where an input binding is read, where an expression parameter is read, and where a
   capture is written (#6694). The mapper turns a plan into a `Conversion` of the Native model, which does not know the

@@ -122,15 +122,15 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
-    public void PrototypeActivityShapesAreNotRegisteredInTheShippingMapper()
+    public void KernelMapperDoesNotShipPrototypeActivityShapeRules()
     {
         var kernel = typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly;
-        var shape = kernel.GetType("Elsa.Workflows.Runtime.KernelHost.NativeActivityShape");
-        var fields = shape?.GetFields(System.Reflection.BindingFlags.Static |
-            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) ?? [];
-
-        Assert.DoesNotContain(fields, field =>
-            typeof(System.Collections.IDictionary).IsAssignableFrom(field.FieldType));
+        Assert.DoesNotContain(kernel.GetTypes(), type => type.FullName is
+            "Elsa.Workflows.Runtime.KernelHost.NativeActivityShape" or
+            "Elsa.Workflows.Runtime.KernelHost.InputRule" or
+            "Elsa.Workflows.Runtime.KernelHost.AbsentDefault" or
+            "Elsa.Workflows.Runtime.KernelHost.ResultProjection");
+        Assert.Null(kernel.GetType("Elsa.Workflows.Runtime.KernelHost.LegacyActivitySource+LegacyActivityBridge")?.GetProperty("NativeTwin"));
     }
 
     [Fact]

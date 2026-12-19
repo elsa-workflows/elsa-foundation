@@ -14,8 +14,10 @@ public static class PrototypeExecutableMapper
     public static IReadOnlyDictionary<string, Type> WaitingActivities => PrototypeWaitingActivityShapes.Types;
 
     public static Activities.ActivityRegistration Register(Activities.ActivityRegistration registration, Type activity) =>
-        LegacyActivitySource.Register(registration, activity, activity, prototypeShape: FindShape(activity));
+        LegacyActivitySource.Register(registration, activity, prototypeShape: FindShape(activity) ??
+            throw new InvalidOperationException($"No prototype shape for {activity.Name}."));
 
-    private static NativeActivityShape? FindShape(Type activity) =>
-        PrototypeWaitingActivityShapes.Find(activity) ?? PrototypeHttpMapping.FindShape(activity);
+    private static PrototypeActivityShape? FindShape(Type activity) =>
+        PrototypeWaitingActivityShapes.Find(activity) ?? PrototypeHttpMapping.FindShape(activity) ??
+        (PrototypeCompositeCatalog.Inputs(activity) is { } inputs ? new(activity, inputs.Aliases, inputs.BoundMarkers) : null);
 }

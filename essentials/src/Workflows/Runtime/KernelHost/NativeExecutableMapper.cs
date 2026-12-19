@@ -78,13 +78,13 @@ public static partial class NativeExecutableMapper
         MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry);
 
     // Only the standalone simulator supplies test activities. Installed and public mapping resolve through the host.
-    internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, NativeActivityShape?> prototypeShapes,
+    internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, IPrototypeExecutableShape?> prototypeShapes,
         KernelHostCapabilities? capabilities = null) =>
         MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, null, prototypeActivities, prototypeShapes);
 
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
         bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
-        Func<string, Type?>? prototypeActivities = null, Func<Type, NativeActivityShape?>? prototypeShapes = null)
+        Func<string, Type?>? prototypeActivities = null, Func<Type, IPrototypeExecutableShape?>? prototypeShapes = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -273,7 +273,7 @@ public static partial class NativeExecutableMapper
 
     private sealed partial class Mapping(WorkflowExecutable executable, bool requireTestRunChildren,
         IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
-        Func<string, Type?>? prototypeActivities, Func<Type, NativeActivityShape?>? prototypeShapes)
+        Func<string, Type?>? prototypeActivities, Func<Type, IPrototypeExecutableShape?>? prototypeShapes)
     {
         private const string WorkflowScopeId = VariableReference.WorkflowScopeId;
         private const string LegacyGraphScopeId = "activity-graph";
@@ -283,13 +283,13 @@ public static partial class NativeExecutableMapper
         private const string InputVariable = "input";
         private const string OutputVariable = "output";
 
-        private NativeActivityShape? PrototypeShape(Type type, string node) =>
+        private IPrototypeExecutableShape? PrototypeShape(Type type, string node) =>
             registrations?.GetValueOrDefault(node) is { } registration
                 ? LegacyActivitySource.BridgeFor(registration)?.PrototypeShape
                 : prototypeShapes?.Invoke(type);
 
         public string? RefuseFixture(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node) =>
-            PrototypeShape(node.Type, node.Id)?.PrototypeRefusal?.Invoke(capabilities, workflow, node);
+            PrototypeShape(node.Type, node.Id)?.Refuse(capabilities, workflow, node);
 
         // Names Native uses itself: the run's input, the workflow's outputs (Set Output), and the loops' iteration
         // variables, which a loop body's scope declares.
@@ -431,8 +431,8 @@ public static partial class NativeExecutableMapper
                 var registration = registrations[id];
                 if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
                 {
-                    if (bridge.NativeTwin is { } twin)
-                        return twin;
+                    if (bridge.PrototypeShape is { } fixtureShape)
+                        return fixtureShape.ActivityType;
                     if (typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(bridge.ActivityType))
                         return typeof(Native.HostedComposite);
                     if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
@@ -528,7 +528,7 @@ public static partial class NativeExecutableMapper
         {
             var id = source.ExecutableNodeId;
             var type = _types[id];
-            var child = PrototypeShape(type, id)?.BindTestChild?.Invoke(source, _testRunChildren[id], requireTestRunChildren);
+            var child = PrototypeShape(type, id)?.SelectTestChild(source, _testRunChildren[id], requireTestRunChildren);
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
             if (registration is not null) kernelRegistry?.ValidateInputs(source);
@@ -1071,10 +1071,10 @@ public static partial class NativeExecutableMapper
         {
             if (node.PreExecutionRefusal is not null) return;
             var id = source.ExecutableNodeId;
-            var bindings = source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal);
             if (node.Hosted is not null)
             {
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
+                var bindings = source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal);
                 var registration = registrations?.GetValueOrDefault(id);
                 var inputs = registration?.Descriptor.Inputs;
                 var literalAdapters = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyLiteralInputAdapters;
@@ -1098,41 +1098,9 @@ public static partial class NativeExecutableMapper
                 }
                 return;
             }
-            var shape = PrototypeShape(node.Type, id) ?? NativeActivityShape.For(node.Type);
-            foreach (var (key, binding) in bindings)
-            {
-                if (consumed.Contains(key)) continue;
-                var mapped = MapBinding(binding, id, key, scope);
-                switch (shape.RuleFor(key))
-                {
-                    case InputRule.Pass pass:
-                        if (mapped is null) break;
-                        node.Inputs[pass.Native] = mapped;
-                        // As the old core reads it, an explicit null literal binds nothing.
-                        if (shape.BoundMarkers.TryGetValue(key, out var marker) && mapped is not Native.LiteralBinding { Value: null })
-                            node.Inputs[marker] = new Native.LiteralBinding(JsonValue.Create(true));
-                        break;
-                    case InputRule.Literal literal:
-                        if (mapped is null || literal.NullIsUnset && mapped is Native.LiteralBinding { Value: null }) break;
-                        if (mapped is not Native.LiteralBinding value || literal.Convert(value.Value) is not { } converted)
-                            throw NativeMappingRefusedException.Binding(id, key, $"On this host this input takes {literal.Expected}. {literal.Action}");
-                        node.Inputs[literal.Native] = new Native.LiteralBinding(converted);
-                        break;
-                    case InputRule.Unmodelled unmodelled:
-                        if (mapped is null || unmodelled.AcceptsBinding?.Invoke(source, binding) == true) break;
-                        if (mapped is not Native.LiteralBinding fixedValue || !unmodelled.Accepts(fixedValue.Value))
-                            throw NativeMappingRefusedException.Binding(id, key, $"This value does not run on this host: {unmodelled.Reason}. {unmodelled.Action}");
-                        break;
-                    default:
-                        // An input the design activity declares and the document leaves unset reaches here as an absent
-                        // binding. It carries no value, so there is nothing for this host to refuse.
-                        if (mapped is null) break;
-                        throw NativeMappingRefusedException.Binding(id, key, $"{node.Type.Name} has no such input on this host. Clear the input.");
-                }
-            }
-            foreach (var fallback in shape.AbsentDefaults)
-                if (fallback.Applies(key => source.InputBindings.ContainsKey(key)) && !node.Inputs.ContainsKey(fallback.Native))
-                    node.Inputs[fallback.Native] = new Native.LiteralBinding(fallback.Value.DeepClone());
+            var prototype = PrototypeShape(node.Type, id)
+                ?? throw new InvalidOperationException($"No activity shape for {node.Type.Name}.");
+            prototype.MapInputs(source, node, consumed, (binding, key) => MapBinding(binding, id, key, scope));
         }
 
         private void MapCaptures(ExecutableNode source, Native.Node node, Scope scope)
@@ -1514,37 +1482,18 @@ public static partial class NativeExecutableMapper
                 foreach (var segment in segments ?? []) RequireSegment(segment, node, input);
                 return (path, segments);
             }
-            var shape = PrototypeShape(type, producer) ?? NativeActivityShape.For(type);
-            if (shape.Results.TryGetValue(projection, out var mapped))
+            // The graph boundary exposes its own outputs by reference key.
+            if (type == typeof(Native.GraphActivity))
             {
-                if (mapped.Refused is { } refused)
-                    throw NativeMappingRefusedException.Binding(node, input, $"This reads {projection} of '{producer}'. {refused}");
-                if (segments is not { Count: > 0 })
-                {
-                    if (mapped.Path is null)
-                        throw NativeMappingRefusedException.Binding(node, input,
-                            $"On this host the whole {projection} of {type.Name} '{producer}' reads differently. {(mapped.Members is { Count: > 0 } allowed ? $"Read a member of it: {string.Join(", ", allowed.Keys)}." : "Remove this read until the shapes match.")}");
-                    return (mapped.Path, null);
-                }
-                if (mapped.Members is { } members)
-                {
-                    if (!members.TryGetValue(segments[0], out var first))
-                        throw NativeMappingRefusedException.Binding(node, input,
-                            $"On this host the member '{segments[0]}' of {type.Name} '{producer}''s {projection} reads differently. {(members.Count > 0 ? $"Read one of: {string.Join(", ", members.Keys)}." : "Remove this read until the shapes match.")}");
-                    segments = [first, .. segments.Skip(1)];
-                }
-                if (mapped.LowercaseFirstMember)
-                    segments = [segments[0].ToLowerInvariant(), .. segments.Skip(1)];
-                if (mapped.LowercaseKeysOf is { } keyed && segments.Count > 1 && keyed.Contains(segments[0], StringComparer.Ordinal))
-                    segments = [segments[0], segments[1].ToLowerInvariant(), .. segments.Skip(2)];
-                return (mapped.Path ?? "", segments);
-            }
-            // A GraphActivity's result is its outputs, by reference key.
-            if (type == typeof(Native.GraphActivity) && projection != WholeResult)
-            {
+                if (projection == WholeResult)
+                    return ("", segments is { Count: > 0 } ? segments : null);
                 RequireSegment(projection, node, input);
                 return (projection, segments);
             }
+            var prototype = PrototypeShape(type, producer)
+                ?? throw new InvalidOperationException($"No activity shape for {type.Name}.");
+            if (prototype.MapResult(producer, projection, segments, node, input) is { } mapped)
+                return mapped;
             throw NativeMappingRefusedException.Binding(node, input, $"{type.Name} '{producer}' has no result '{projection}' on this host. Read another of its results, or remove this read.");
         }
 

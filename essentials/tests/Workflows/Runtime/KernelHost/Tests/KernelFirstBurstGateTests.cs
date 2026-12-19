@@ -24,7 +24,7 @@ public sealed class KernelFirstBurstGateTests
         var registration = Assert.Single(new LegacyActivitySource([declaration], provider).Activities());
 
         Assert.True(registration.Descriptor.EffectFree);
-        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.NativeTwin);
+        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.PrototypeShape);
     }
 
     [Fact]
