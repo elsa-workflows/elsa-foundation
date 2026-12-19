@@ -16,9 +16,16 @@ public sealed class KernelEventRelayShutdownTests
         using var root = new ServiceCollection().BuildServiceProvider();
         var scopes = root.GetRequiredService<IServiceScopeFactory>();
         root.Dispose();
-        var relay = Relay(scopes);
+        var opened = 0;
+        var relay = Relay(new ScopeFactory(() =>
+        {
+            opened++;
+            return scopes.CreateScope();
+        }));
 
         await relay.RunAsync(null!, new CancellationToken(canceled: true));
+
+        Assert.Equal(0, opened);
     }
 
     [Fact]
@@ -38,12 +45,12 @@ public sealed class KernelEventRelayShutdownTests
         try
         {
             await gate.Entered.WaitAsync(TimeSpan.FromSeconds(10));
-            stop.Cancel();
-            root.Dispose();
         }
         finally
         {
-            gate.Release();
+            stop.Cancel();
+            try { root.Dispose(); }
+            finally { gate.Release(); }
         }
 
         await running.WaitAsync(TimeSpan.FromSeconds(10));
@@ -65,10 +72,10 @@ public sealed class KernelEventRelayShutdownTests
         try
         {
             await gate.Entered.WaitAsync(TimeSpan.FromSeconds(10));
-            stop.Cancel();
         }
         finally
         {
+            stop.Cancel();
             gate.Release();
         }
 
