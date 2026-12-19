@@ -392,10 +392,11 @@ internal static class ContractWorkload
 
         public Task LoseTurnCommit(bool landed) => LoseTurnCommit(landed, stopAfterLoss: false);
 
-        internal async Task LoseTurnCommit(bool landed, bool stopAfterLoss)
+        internal async Task LoseTurnCommit(bool landed, bool stopAfterLoss, bool allScopes = false)
         {
             _loseAt = landed;
-            if (!stopAfterLoss) await Pass(6);
+            if (allScopes) await PassAll(6);
+            else if (!stopAfterLoss) await Pass(6);
             else
             {
                 for (var pass = 0; pass < 6 && _loseAt is not null; pass++) await Pass(1);

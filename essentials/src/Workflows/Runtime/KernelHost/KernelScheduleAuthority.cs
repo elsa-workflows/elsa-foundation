@@ -26,8 +26,9 @@ internal static class KernelScheduleAuthority
     /// <returns>Null when the control has been released or its exact source or artifact no longer matches.</returns>
     internal static async ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl control, TriggerScope scope, BoundScope actors,
         IWorkflowExecutableSourceReferenceStore references, IWorkflowExecutableStore executables, KernelHostCapabilities capabilities,
-        ICronCalendar? calendar, IPersistenceAccessContextAccessor access, TimeProvider timeProvider, CancellationToken cancellationToken = default,
-        Elsa.Activities.IActivityRegistry? activityRegistry = null)
+        Func<Workflow, NativeSchedule[]> selectSchedules, IPersistenceAccessContextAccessor access, TimeProvider timeProvider,
+        CancellationToken cancellationToken = default, Elsa.Activities.IActivityRegistry? activityRegistry = null,
+        Func<WorkflowExecutable, PersistenceMode>? selectPersistenceMode = null)
     {
         RequireBoundScope(scope, actors);
         if (access.Current.RequireScope() != scope.Persistence)
@@ -48,13 +49,14 @@ internal static class KernelScheduleAuthority
             executable.Identity.ArtifactHash != owner.Executable.ArtifactHash) return null;
         var workflow = NativeExecutableMapper.Map(executable, capabilities.Published, control.DefinitionId,
             activityRegistry: activityRegistry);
-        var schedules = NativeSchedules.ForPublications([workflow], calendar is null ? null : expression => CronError(calendar, expression));
-        var schedule = schedules.All.SingleOrDefault(item => item.Workflow == owner.Executable.ArtifactId &&
+        var schedule = selectSchedules(workflow).SingleOrDefault(item => item.Workflow == owner.Executable.ArtifactId &&
             item.Definition == control.DefinitionId && item.Node == control.TriggerNode && item.Key == control.ScheduleKey);
         if (schedule is null || owner.Continuity is { } continuity &&
             continuity.Stimulus != KernelScheduleClaim.Stimulus(schedule)) return null;
 
-        var start = JsonSerializer.Serialize(WorkflowActor.Start(schedule.Start() with { ExecutableSelection = workflow.ExecutableSelection }));
+        var mode = (selectPersistenceMode?.Invoke(executable) ?? executable.PersistenceMode) == PersistenceMode.Durable
+            ? Modes.Durable : Modes.Balanced;
+        var start = JsonSerializer.Serialize(WorkflowActor.Start(schedule.Start(mode) with { ExecutableSelection = workflow.ExecutableSelection }));
         var authority = new Authority(AuthorityVersion, control.Scope, actors.Tenant, control.ScheduleKey, control.TriggerNode, owner, start);
         var header = new ScheduleHeader(new(schedule.Kind, schedule.Value), schedule.StartKey, control.Revision)
         {
@@ -89,7 +91,8 @@ internal static class KernelScheduleAuthority
                 CanonicalScope(exactScope) != CanonicalScope(scope) || authority.FoundationTenant != actors.Tenant ||
                 !MatchesClaim(authority.ScheduleKey, executable.DefinitionId, authority.TriggerNode, owner) ||
                 ReadPinnedStart(authority.PinnedStart, authority.FoundationTenant, executable, authority.TriggerNode, authority.ScheduleKey,
-                    out material) is null || (authority.Version == AuthorityVersion) != (material is not null))
+                    out material, allowDurable: authority.Version != LegacyAuthorityVersion) is null ||
+                (authority.Version == AuthorityVersion) != (material is not null))
                 return null;
 
             if (owner.Continuity is { } span)
@@ -127,7 +130,7 @@ internal static class KernelScheduleAuthority
         ReadPinnedStart(pinned, tenant, executable, triggerNode, scheduleKey, out _);
 
     private static StartSpec? ReadPinnedStart(string? pinned, string tenant, WorkflowExecutableIdentity executable, string triggerNode,
-        string scheduleKey, out WorkflowExecutableIdentity? material)
+        string scheduleKey, out WorkflowExecutableIdentity? material, bool allowDurable = true)
     {
         material = null;
         if (pinned is not { Length: > 0 } || !FitsTypeData(pinned) ||
@@ -151,16 +154,10 @@ internal static class KernelScheduleAuthority
             null, null, null, start.TypeData, new Dictionary<string, string>()));
         var matches = run is { Model: NativeExecutionModel.ModelKey, StartedAt: null, Suspended: false, SubStatus: null, History: History.Full } &&
             run.Workflow == executable.ArtifactId && run.Definition == executable.DefinitionId &&
-            JsonSerializer.Deserialize<NativeStart>(input) is { Mode: Modes.Balanced, Input: null, Trigger: System.Text.Json.Nodes.JsonValue key } native &&
+            JsonSerializer.Deserialize<NativeStart>(input) is { Input: null, Trigger: System.Text.Json.Nodes.JsonValue key } native &&
+            (native.Mode == Modes.Balanced || allowDurable && native.Mode == Modes.Durable) &&
             native.TriggerNode == triggerNode && key.TryGetValue<string>(out var value) && value == scheduleKey;
         return matches ? start : null;
-    }
-
-    private static string? CronError(ICronCalendar calendar, string expression)
-    {
-        if (string.IsNullOrWhiteSpace(expression)) return "the expression is empty";
-        try { _ = calendar.Next(expression.Trim(), 0); return null; }
-        catch (Exception invalid) when (invalid is FormatException or ArgumentException) { return invalid.Message; }
     }
 
     private static bool FitsTypeData(string json) => json.Length <= MaxTypeDataBytes && Encoding.UTF8.GetByteCount(json) <= MaxTypeDataBytes;
