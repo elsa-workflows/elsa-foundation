@@ -13,13 +13,15 @@
     "6f3fffd6e89f845bd321e7208a535b9d6197e4b6": {"journey": "collection variable defaults", "attempts": 6},
     "ec66f8787ceea1a22250d55bb74a2f2c2095a414": {"journey": "disable BPMN block commands without an available process version", "attempts": 6},
     "f1f86dff45aa6f11b82fe817029bd84a571afbd0": {"journey": "choose declared and scoped activity data", "attempts": 6},
-    "0dd04a30163facceddcfc010792ac56626210ff8": {"journey": "start trigger placement and recovery", "attempts": 6}
+    "0dd04a30163facceddcfc010792ac56626210ff8": {"journey": "start trigger placement and recovery", "attempts": 6},
+    "f331084688ca82bbe62c0c5a9d57483b7274511c": {"journey": "cancel waiting runs from the run header and the Runs list", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "activity definition identity survives reopening": {"maxTraceSeconds": 12.105, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "activity validation explains and locates graph settings": {"maxTraceSeconds": 10.779, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "agent authoring and navigation": {"maxTraceSeconds": 120.868, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
+    "cancel waiting runs from the run header and the Runs list": {"maxTraceSeconds": 12.874, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "choose data for activity outputs": {"maxTraceSeconds": 3.004, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "choose declared and scoped activity data": {"maxTraceSeconds": 58.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "choose nested activity data": {"maxTraceSeconds": 54.44, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
