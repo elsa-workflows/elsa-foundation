@@ -42,9 +42,18 @@ public sealed class LogOnKernelTests
             ["attributes"] = new JsonObject { ["AcmeTenant"] = "north" },
         }, "instance-1", "frame-1", "log", 0, "effect-1");
 
-        var transition = await LogEntries.Runner().RunAsync(LogEntries.Services(entries), call, CancellationToken.None);
+        using var services = LogEntries.Services(entries);
+        var declarations = new ServiceCollection();
+        new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(declarations);
+        var installed = new LegacyActivitySource(declarations.Select(declaration => declaration.ImplementationInstance)
+            .OfType<RuntimeActivityRegistration>(), services).Activities();
+        var log = Assert.Single(installed, registration => registration.Descriptor.Type == LogKey);
+        Assert.IsType<Log>(log.Create(services));
+        var transition = await new RegisteredLeafInvocation(null).RunAsync(services, call with { CreateActivity = log.Create },
+            CancellationToken.None);
 
-        Assert.Equal(Native.TransitionKind.Complete, transition.Kind);
+        Assert.Equal((Native.TransitionKind.Complete, "Done"), (transition.Kind, transition.Outcome));
+        Assert.Empty(Assert.IsType<JsonObject>(transition.Result));
         var entry = Assert.Single(entries.All);
         Assert.Equal((LogLevel.Error, "Acme.Orders", "Acme order 42 failed"), (entry.Level, entry.Category, entry.Text));
         Assert.Equal("north", entry.Scope["AcmeTenant"]);

@@ -418,6 +418,28 @@ public sealed class InstalledActivityTests
                 .With(Declared.Effect.StartRun(new(Target), "runId")));
     }
 
+    [Theory]
+    [InlineData(null, null, null, null, "workflow.fault", "The workflow faulted.", null, null)]
+    [InlineData(" order.failed ", " Order failed. ", " Order ", " Invalid ", "order.failed", "Order failed.", "Order", "Invalid")]
+    public async Task Installed_Fault_preserves_defaults_and_classification(string? code, string? message, string? category, string? faultType,
+        string expectedCode, string expectedMessage, string? expectedCategory, string? expectedFaultType)
+    {
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var installed = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities();
+        var fault = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Fault);
+        Assert.IsType<Elsa.Activities.Primitives.Activities.Fault>(fault.Create(scope.ServiceProvider));
+        var call = Call(new JsonObject { ["code"] = code, ["message"] = message, ["category"] = category, ["faultType"] = faultType })
+            with { Activity = Types.Fault, CreateActivity = fault.Create };
+        var transition = await new RegisteredLeafInvocation(null).RunAsync(scope.ServiceProvider, call, CancellationToken.None);
+
+        Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
+        Assert.Equal((expectedCode, expectedMessage, expectedCategory, expectedFaultType),
+            (transition.Fault!.Code, transition.Fault.Message, transition.Fault.Category, transition.Fault.FaultType));
+    }
+
     [Fact]
     public async Task Installed_Delay_uses_the_registered_wait_and_resumes_its_saved_timer()
     {

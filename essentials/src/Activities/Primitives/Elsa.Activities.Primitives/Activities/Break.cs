@@ -1,6 +1,10 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -42,9 +46,13 @@ namespace Elsa.Activities.Primitives.Activities;
 [SelectsOutcomeOnEveryCompletion]
 [Activity("Elsa.Break", Icon = "LogOut")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Break : Activity<ActivityUnit>
+public sealed class Break : Activity<ActivityUnit>, Registered.IActivity
 {
     /// <summary>Completes with the break outcome so the enclosing loop can stop.</summary>
     protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value, ActivityOutcomes.Break));
+
+    ValueTask<Registered.ActivityTransition> Registered.IActivity.ExecuteAsync(Registered.ActivityExecutionContext context) =>
+        ValueTask.FromResult(new Registered.ActivityTransition(Registered.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(ActivityUnit.Value), ActivityOutcomes.Break));
 }
