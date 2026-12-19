@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Native = Kernel.Native;
 
@@ -40,25 +38,7 @@ internal sealed record AbsentDefault(string Native, Func<Func<string, bool>, boo
 internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string, string>? Members = null, string? Refused = null,
     bool LowercaseFirstMember = false, IReadOnlyList<string>? LowercaseKeysOf = null);
 
-/// <summary>
-/// What the mapper knows about each release 1 activity: how its compiled inputs, keyed as the old core's activity declares
-/// them, become Native inputs, the Native inputs an absent one implies, and where its result projections are. An input
-/// whose key names a Native input (ignoring case) passes through unless a rule says otherwise; an input with neither is
-/// refused, so a behaviour this host does not model is never dropped without a word.
-/// </summary>
-/// <remarks>
-/// Limits, each refused with the node and input named:
-/// <list type="bullet">
-/// <item>Delay takes a literal duration only, in the form publishing writes a time span (<c>00:00:05</c>,
-/// <c>1.00:00:00</c>). Publishing reads an authored bare number such as <c>5</c> as days, as System.Text.Json does, and
-/// writes <c>5.00:00:00</c>, so both cores wait five days. A value in any other form is refused.</item>
-/// <item>Event takes a literal <c>CanStartWorkflow</c> flag to distinguish a start from a wait.</item>
-/// <item>A loop body reads its own loop's item or index, or an outer loop's when no loop between declares the same name;
-/// an outer loop's item behind an inner ForEach is refused.</item>
-/// <item>A Publish Event with a correlation id resumes only the Event waits that hold it, as on the old core, but starts
-/// no run: Event starts listen on the event name alone (spec 1259).</item>
-/// </list>
-/// </remarks>
+/// <summary>Describes the engine graph boundary's results and the shapes registered by simulator fixtures.</summary>
 internal sealed class NativeActivityShape
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, NativeActivityShape> Shapes = new(Build());
@@ -124,26 +104,4 @@ internal sealed class NativeActivityShape
         Add(typeof(Native.GraphActivity)).Results["$result"] = new("");
         return shapes;
     }
-
-    // A literal boolean; a literal null is the old default.
-    internal static InputRule StartsWorkflows(bool fallback) => new InputRule.Literal(Native.NativeStartTriggers.Input,
-        value => value switch
-        {
-            null => JsonValue.Create(fallback),
-            JsonValue v when v.GetValueKind() is JsonValueKind.True or JsonValueKind.False => JsonValue.Create(v.GetValueKind() == JsonValueKind.True),
-            _ => null,
-        }, "a literal on or off", "Set Start new workflows on or off.");
-
-    private static bool IsNull(JsonNode? value) => value is null;
-    private static bool IsFalse(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.False;
-
-    // Publishing writes a time span as System.Text.Json does, [-][d.]hh:mm:ss[.fffffff]; anything else is refused.
-    internal static JsonNode? Milliseconds(JsonNode? value)
-    {
-        if (value is not JsonValue v || !v.TryGetValue<string>(out var text) || !text.Contains(':', StringComparison.Ordinal) ||
-            !TimeSpan.TryParseExact(text, "c", CultureInfo.InvariantCulture, out var span) || span < TimeSpan.Zero)
-            return null;
-        return JsonValue.Create((long)span.TotalMilliseconds);
-    }
-
 }
