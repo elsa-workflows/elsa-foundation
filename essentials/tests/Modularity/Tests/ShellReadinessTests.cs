@@ -387,6 +387,8 @@ public sealed class ShellReadinessTests
     [InlineData(false)]
     public async Task StopBeforePublicationWinsInEitherActivationCancellationOrder(bool deliverCancellationFirst)
     {
+        using var testTrace = new Activity("elsa.test.shell-readiness").Start();
+        using var telemetry = new ShellActivationTelemetryRecorder();
         var bound = TimeSpan.FromSeconds(10);
         using var runnerCancellation = new CancellationTokenSource();
         var activationStarted = new TaskCompletionSource<(CancellationToken Parent, Task InitialPass)>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -419,6 +421,10 @@ public sealed class ShellReadinessTests
         Assert.Null(harness.State.Snapshot.Generation);
         await harness.Warmup.StartAsync(CancellationToken.None).WaitAsync(bound);
         Assert.Equal(1, harness.Gate.Attempts);
+        telemetry.AssertAttempt(
+            testTrace.TraceId,
+            ShellActivationTelemetry.CancelledOutcome,
+            deliverCancellationFirst ? ShellActivationTelemetry.CancelledOutcome : ShellActivationTelemetry.SuccessOutcome);
     }
 
     private sealed class DelayedCancellationRunner(IShellActivationRunner inner, CancellationToken runnerCancellation,

@@ -101,14 +101,14 @@ public sealed class DefaultShellWarmup(
                 return;
 
             logger.LogInformation("Preparing default shell {ShellName} after the server began listening", value.DefaultShellName);
-            var generation = await ObservePhaseAsync(
+            var generation = await ObservePhaseAsync<int?>(
                 ShellActivationTelemetry.OverallPhase,
                 async () =>
                 {
                     await ObservePhaseAsync(
                         ShellActivationTelemetry.FeatureDiscoveryPhase,
                         () => featureCatalog.GetSnapshotAsync(cancellationToken));
-                    return await ObservePhaseAsync(
+                    var activatedGeneration = await ObservePhaseAsync(
                         ShellActivationTelemetry.ShellActivationPhase,
                         async () =>
                         {
@@ -130,8 +130,10 @@ public sealed class DefaultShellWarmup(
                                 _ => throw new InvalidOperationException("The shell activation did not return a current generation.")
                             };
                         });
-                });
-            if (!TryPublishReady(generation, cancellationToken))
+                    return TryPublishReady(activatedGeneration, cancellationToken) ? activatedGeneration : null;
+                },
+                static generation => generation is null);
+            if (generation is null)
             {
                 MarkCancelled();
                 return;
@@ -198,7 +200,7 @@ public sealed class DefaultShellWarmup(
         }
     }
 
-    private static async Task<T> ObservePhaseAsync<T>(string phase, Func<Task<T>> action)
+    private static async Task<T> ObservePhaseAsync<T>(string phase, Func<Task<T>> action, Func<T, bool>? cancelledWhen = null)
     {
         var started = Stopwatch.GetTimestamp();
         var outcome = ShellActivationTelemetry.SuccessOutcome;
@@ -208,7 +210,13 @@ public sealed class DefaultShellWarmup(
 
         try
         {
-            return await action();
+            var result = await action();
+            if (cancelledWhen?.Invoke(result) == true)
+            {
+                outcome = ShellActivationTelemetry.CancelledOutcome;
+                activity.SetStatus(ActivityStatusCode.Error);
+            }
+            return result;
         }
         catch (OperationCanceledException)
         {
