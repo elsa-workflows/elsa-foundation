@@ -165,20 +165,28 @@ faults before the activity runs with `hosted.secret-unavailable` (the shell comp
 `hosted.secret-not-admitted` (a run of another tenant) or `hosted.secret-unresolved` (the store's failure code, never its
 text). A secret bound to any other input stays refused.
 To write a custom background activity (spec 1263), implement an `Elsa.Activities` leaf, mark the class with
-`Elsa.Activities.BackgroundAttribute`, and register it with `services.AddActivity<T>()`. For a preview extension
-using the Native marker or a legacy CLR callback, move the callback to the public activity contract and rebuild
-against the host's packages. `TimeoutInput` accepts the registered input key or the property name that declares it.
-An author can also choose background placement for an eligible registered node, which publication checks against
-the activity. It runs as the background job a built-in background activity runs as: the job runs the same hosted node
-through the host's runner, with the job's tenant, so connections, secrets and masking work as inline. A declared
-timeout input or default sets the job's deadline, and a passed deadline completes the step on the declared timeout
-outcome, or faults it without one. A node placed in the background whose class declares nothing has no deadline.
-What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation;
-the host masks the fault message it records with it, and releases the values when the activity ends. Only that fault
-text is masked: a result, a warning or a log line the activity writes with a revealed value is its own to keep clean, as
-for any activity. A slot already published is restored
-without that check, since a shell restores its publications before its startup tasks register its types. Anything else
-is refused as unknown.
+`[Background]`, and register it with `services.AddActivity<T>()`. For a preview extension using the Native marker
+or a legacy CLR callback, move the callback to the public activity contract and rebuild against the host's packages.
+For registered catalog nodes, the installed declaration determines background placement. If the compiled node
+requests background placement and the declaration is missing, activation refuses the node before creating an
+activation reference.
+
+At startup the shell maps the published artifact against its installed activity registry before serving the slot.
+A registration refusal, including a missing background declaration, is logged and leaves that slot unserved.
+Reconstructing an already admitted run also maps its stored executable against the installed registry and checks
+background placement. It does not re-admit the publication. Input evaluation and invocation-scoped connection
+and secret checks still happen when the step is scheduled or invoked.
+
+The worker runs after the requesting turn commits, in the job's tenant. `TimeoutInput` accepts the registered
+input key or the property name that declares it. At scheduling, a positive timeout no longer than one day
+(milliseconds or a duration) overrides `DefaultTimeoutMilliseconds`. An omitted, null or invalid value uses the
+positive default, if one is declared. Without a usable input or a positive default, the declaration supplies no
+deadline. The committed deadline includes queue time. On expiry the activity completes on `TimeoutOutcome` if
+declared, or faults if none is declared.
+A worker can also validate its own inputs. Send HTTP Request refuses an invalid timeout before sending.
+
+Connection admission, secret resolution and recorded-fault masking follow the same tenant-scoped rules as an inline
+invocation. The activity remains responsible for any revealed value it writes to a result, warning or log.
 
 **Installed composites** (spec 1265, ADR 0101 slice 4, #6396). A node whose registration in the activity registry is
 a composite on the public contract (a class derived from `Elsa.Activities.CompositeActivity`, registered with
@@ -200,8 +208,7 @@ reaches `OnChildFaulted` under Fault (the run still ends on the first incident, 
 `OnChildCompleted` with outcome `Faulted` under ContinueWithIncidents. Mapping refuses a child in a slot the
 registration does not declare, a compiled structure of another kind or schema version, a credential or connection
 input and background placement. A trigger under an installed composite is no place a run begins (`StartChildren` is
-the rest of slice 4), and a live instance is not moved to another version across one. A leaf or a waiting activity on
-the public contract is still refused ("does not run the implementation registered"); slices 3 and 6 run them.
+the rest of slice 4), and a live instance is not moved to another version across one.
 
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
