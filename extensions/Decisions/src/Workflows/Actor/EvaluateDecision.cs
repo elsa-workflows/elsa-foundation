@@ -5,8 +5,9 @@ using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Decisions.Core;
+using Elsa.Decisions.Workflows.Actor;
 using Elsa.Serialization.Core;
-using Native = Kernel.Native;
+using Contracts = Elsa.Activities;
 
 namespace Elsa.Decisions.Workflows.Runtime.Activities;
 
@@ -21,7 +22,7 @@ namespace Elsa.Decisions.Workflows.Runtime.Activities;
 [RefusesSecretBinding(nameof(Decision), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.EchoedToOutput)]
 public sealed class EvaluateDecision(
-    Native.IInvocationDecisionEvaluator? evaluator = null) : Activity<DecisionEvaluation>
+    ActorDecisionRunner? evaluator = null, Contracts.IActivityInvocationIdentity? identity = null) : Activity<DecisionEvaluation>
 {
     public const string ActivityType = "Elsa.EvaluateDecision";
 
@@ -45,7 +46,7 @@ public sealed class EvaluateDecision(
 
     protected override async ValueTask<ActivityTransition<DecisionEvaluation>> ExecuteAsync(ActivityExecutionContext context)
     {
-        if (evaluator is null)
+        if (evaluator is null || identity is null)
             return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.authority-unavailable",
                 "This decision requires an authenticated workflow start and an exact executable."));
 
@@ -53,7 +54,7 @@ public sealed class EvaluateDecision(
         var input = _inputs is BoundInputs bound ? bound.Json : JsonSerializer.SerializeToNode(_inputs, JsonBaseline.Options);
         if (input is not (null or JsonObject))
             return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.inputs-invalid", "Decision inputs must be an object."));
-        var result = await evaluator.EvaluateAsync(Decision, (JsonObject?)input, OperationBudget, context.CancellationToken);
+        var result = await evaluator.EvaluateAsync(identity, Decision, (JsonObject?)input, OperationBudget, context.CancellationToken);
         if (result.Fault is { } fault)
             return ActivityTransition.Fault<DecisionEvaluation>(new(fault.Code, fault.Message, category: fault.Category, faultType: fault.FaultType));
         return result.Outcome == "Cancelled"

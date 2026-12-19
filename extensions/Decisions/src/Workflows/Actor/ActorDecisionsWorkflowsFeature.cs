@@ -9,7 +9,6 @@ using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
-using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,13 +26,16 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision),
-            Availability: capabilities => capabilities is { Decisions: false }
-                ? "Select Actor Decision Workflows on this shell to use Evaluate Decision."
-                : null));
+        var activity = typeof(Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision);
+        services.AddSingleton(new RuntimeActivityRegistration(activity));
+        services.AddKeyedSingleton<Elsa.Activities.ActivityRegistrationOptions>(activity, new Elsa.Activities.ActivityRegistrationOptions
+        {
+            BeforeExecution = DecisionPreExecution.Registration,
+            UsesInvocationIdentity = true
+        });
 
         services.AddHttpContextAccessor();
-        services.TryAddScoped<INativeDecisions, ActorDecisionRunner>();
+        services.TryAddScoped<ActorDecisionRunner>();
         services.TryAddScoped<IDecisionPublicationAuthorizer, DecisionPublicationAuthorizer>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, DecisionPinSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputSourceConstraintProvider, DecisionInputSourceConstraintProvider>());

@@ -716,6 +716,32 @@
           "Microsoft.Extensions.Options": "[10.0.10, )"
         }
       },
+      "elsa.decisions.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Serialization.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.decisions.persistence.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Decisions.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.decisions.workflows.actor": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.31, )",
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
+          "Elsa.Decisions.Core": "[4.0.0-dev, )",
+          "Elsa.Decisions.Persistence.Core": "[4.0.0-dev, )",
+          "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Persistence.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Publishing.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.events": {
         "type": "Project",
         "dependencies": {

@@ -146,6 +146,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
         var registeredCallbacks = typeof(Contracts.IActivityImplementation).IsAssignableFrom(type);
+        // The module can extend its pinned runtime registration without changing its legacy authoring descriptor.
+        var execution = services.GetKeyedService<Contracts.ActivityRegistrationOptions>(type);
         var registration = new Contracts.ActivityRegistration(descriptor,
             scope => Activate(scope) switch
             {
@@ -153,7 +155,11 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 var legacy => new LegacyImplementation(legacy)
             },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (!registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix);
+            (!registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix)
+        {
+            BeforeExecution = execution?.BeforeExecution,
+            UsesInvocationIdentity = execution?.UsesInvocationIdentity == true
+        };
         return Register(registration, type, null, declaration);
 
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.

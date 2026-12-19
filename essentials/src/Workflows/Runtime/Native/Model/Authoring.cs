@@ -210,6 +210,8 @@ public sealed class Node(string id, Type type)
         new Dictionary<string, TestRunChildSelection>(StringComparer.Ordinal);
     /// <summary>For a registered leaf or composite: the .NET activity it runs.</summary>
     internal HostedActivityRef? Hosted { get; init; }
+    // The pinned registration can decline the compiled binding sources before the turn reads an input.
+    internal ActivityFault? PreExecutionRefusal { get; init; }
     /// <summary>
     /// For a <see cref="HostedComposite"/>: the structure publication compiled for the node (its payload), which the installed
     /// composite reads (spec 1265). Part of the node's recovery material.

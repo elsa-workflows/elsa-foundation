@@ -210,7 +210,7 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask,
         CancellationToken cancellationToken)
     {
-        using var activation = state is not null || call.UsesScripts || call.UsesDecisions
+        using var activation = state is not null || call.UsesScripts || call.UsesInvocationIdentity
             ? new RegisteredActivationServices(services, state, call)
             : null;
         object activity;

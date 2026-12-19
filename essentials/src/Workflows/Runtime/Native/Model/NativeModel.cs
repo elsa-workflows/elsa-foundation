@@ -583,12 +583,16 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (work.Parent is not null && !_s.Frames.ContainsKey(work.Parent)) return;     // its parent was cancelled meanwhile
         var node = _wf.Nodes[work.Node!];     // a saved work item's node exists (SavedStateMismatch); a new one's always does
         var frame = new Frame { Id = work.Frame, Node = node.Id, Parent = work.Parent, Tag = work.Tag, Scope = work.Scope, Attempt = work.Attempt, LiveScope = work.LiveScope, LexicalScope = work.LexicalScope,
-            ActivityType = TypeKey(node), SelectiveRetry = work.SelectiveRetry };
+            ActivityType = TypeKey(node), SelectiveRetry = work.SelectiveRetry, RetrySource = work.RetrySource, OperationKey = work.OperationKey };
+        if (node.PreExecutionRefusal is { } refused)
+        {
+            Fail(frame, refused);
+            return;
+        }
         // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
         // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
         if (work.RetrySource is not null)
         {
-            frame.RetrySource = work.RetrySource; frame.OperationKey = work.OperationKey;
             var source = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source;
             frame.RecoveryStateful = source.RecoveryStateful;
             // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
@@ -824,6 +828,11 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (frame.RecoveryStateful) _s.Agenda.RemoveAll(w => w.Resume && w.Frame == frame.Id);
         if (wait.Kind == "child") turn.Record($"r:{work.Wait}:{wait.Key}:{work.Payload?["Child"]}");
         _s.Frames.Remove(frame.Id);
+        if (node.PreExecutionRefusal is { } refused)
+        {
+            Fail(frame, refused);
+            return;
+        }
         if (node.Background)
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
@@ -1512,7 +1521,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private void RetainCancellationNotice(Frame frame)
     {
         if (_incompatibleCheckpoint || frame is not { Incident: null, State: { } state } ||
-            _wf.Nodes.GetValueOrDefault(frame.Node) is not { Type: var type, Hosted: { Waiting: true } activity } ||
+            _wf.Nodes.GetValueOrDefault(frame.Node) is not { Type: var type, Hosted: { Waiting: true } activity, PreExecutionRefusal: null } ||
             type != typeof(RegisteredLeaf)) return;
         var inputs = frame.RecoveryInputs ?? frame.RegisteredWaitInputs;
         var legacy = inputs is null && activity.ReadsVersionZeroWaitState && frame.ActivityType == activity.PersistedFrameType;

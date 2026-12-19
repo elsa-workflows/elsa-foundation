@@ -88,6 +88,51 @@ public sealed class SelectiveItemRetryTests
         }
     }
 
+    [Fact]
+    public async Task Rehydrated_intervention_refuses_a_retry_before_copying_its_original_inputs()
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(
+            collection => Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection));
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var executable = Executable(Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
+            slots: [Slot("Items", Leaf("denied", background: false))]));
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var calls = 0;
+        var options = new FixtureNativeOptions
+        {
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (_, _) =>
+            {
+                calls++;
+                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Fault,
+                    Fault: new("item.failed", "Repair this item.")));
+            }
+        };
+        Native.NativeExecutionModel Open(Native.Workflow candidate) => new(new Native.WorkflowRegistry().Add(candidate), options);
+        var waiting = await NativeTurn.StartAsync(Open(workflow), workflow);
+        var source = Assert.Single(waiting.Native.Frames.Values, frame => frame.Intervention is not null);
+        Assert.NotNull(source.RecoveryInputs);
+
+        var registrations = registry.All.Select(registration => registration.Descriptor.Type == "Tests.Leaf"
+            ? new Activities.ActivityRegistration(registration.Descriptor, registration.Create, registration.Unavailable, registration.KeyPrefix)
+            {
+                BeforeExecution = new(_ => new("item.refused", "The installed input policy refuses this item."))
+            }
+            : registration);
+        var reopened = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+            activityRegistry: new Activities.ActivityRegistry(registrations));
+        var retry = await waiting.DeliverAsync(Open(reopened), Retry(source, "reopen"));
+        Assert.Equal(Contract.ActorStatus.Running, retry.Status);
+        Assert.Equal(1, calls);
+        Assert.True(retry.Native.Retries is null or { Count: 0 });
+        Assert.Empty(retry.Native.Agenda);
+        Assert.Contains(retry.Recorded, record => record.ValueKind == JsonValueKind.String &&
+            record.GetString()!.Contains("NotEligible", StringComparison.Ordinal));
+        var unchanged = Assert.Single(retry.Native.Frames.Values, frame => frame.Intervention is not null);
+        Assert.Equal(source.Id, unchanged.Id);
+        Assert.Equal(source.RecoveryInputs.ToJsonString(), unchanged.RecoveryInputs?.ToJsonString());
+    }
+
     private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Leaf(string node, bool background) =>
         Node(node, background ? "Tests.BackgroundItem" : "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
 

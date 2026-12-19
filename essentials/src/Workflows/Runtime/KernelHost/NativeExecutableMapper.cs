@@ -528,8 +528,6 @@ public static partial class NativeExecutableMapper
         {
             var id = source.ExecutableNodeId;
             var type = _types[id];
-            var decision = source.ActivityType == DecisionActivity;
-            if (decision) RequireDecisionBindings(source, scope);
             var child = PrototypeShape(type, id)?.BindTestChild?.Invoke(source, _testRunChildren[id], requireTestRunChildren);
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
@@ -537,7 +535,7 @@ public static partial class NativeExecutableMapper
             if (composite is not null) RequireCompositeShape(source, registration!);
             var descriptor = registration?.Descriptor;
             var leaf = type == typeof(Native.RegisteredLeaf)
-                ? LeafRef(source, registration, executable.ValuePolicies.DefaultOnNull) with { UsesDecisions = decision }
+                ? LeafRef(source, registration, executable.ValuePolicies.DefaultOnNull) with { UsesInvocationIdentity = registration?.UsesInvocationIdentity == true }
                 : null;
             var workflowState = source.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
                 source.DescriptorPayload.ValueKind == JsonValueKind.Object &&
@@ -561,6 +559,9 @@ public static partial class NativeExecutableMapper
                 WorkflowReferencePins = ReadWorkflowReferencePins(source, registration),
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
                 Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
+                PreExecutionRefusal = registration is null ? null : RegisteredInputAdmission.Check(source, registration,
+                    scope.Graph is not null ||
+                    source.Metadata.GetValueOrDefault(RuntimeMetadataKeys.ActivityExecutionScope) == RuntimeMetadataKeys.ActivityExecutionScopeClosed),
                 Structure = composite is not null && source.Structure is { } structure ? ToNode(structure.Payload) : null,
                 FaultsOnLostUpdate = source.Metadata.GetValueOrDefault(Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateMode) == Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.LostUpdateModeFault
             };
@@ -801,40 +802,6 @@ public static partial class NativeExecutableMapper
                     ? Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(implementation) : null,
                 Outcomes = [.. outcomes.Order(StringComparer.Ordinal)]
             };
-        }
-
-        private const string DecisionActivity = "Elsa.EvaluateDecision";
-        private const string DecisionSelectionInput = "Decision";
-
-        private static void RequireDecisionBindings(ExecutableNode source, Scope scope)
-        {
-            var id = source.ExecutableNodeId;
-            if (ExecutableDecisionPinMetadata.Read(source.Metadata) is null ||
-                source.InputBindings.GetValueOrDefault(DecisionSelectionInput) is not
-                    { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String })
-                throw NativeMappingRefusedException.Activity(id, "Evaluate Decision needs an exact published decision selection.");
-
-            foreach (var binding in source.InputBindings.Values)
-            {
-                var safeSource = binding.Source == RuntimeInputBindingSource.Literal ||
-                    scope.Graph is null && IsWorkflowRequest(binding);
-                if (!safeSource)
-                    throw NativeMappingRefusedException.Binding(id, binding.InputKey,
-                        "Use a plain literal or an unprotected workflow input for Evaluate Decision.");
-            }
-        }
-
-        // Older publications still restore. Their runner refuses unchecked input, and the engine never
-        // materializes or snapshots a protected value or an unverified workflow input.
-        private static IEnumerable<KeyValuePair<string, RuntimeInputBinding>> DecisionInputs(ExecutableNode source)
-        {
-            var verified = source.InputBindings.Values.Any(IsWorkflowRequest) &&
-                !source.InputBindings.Values.Any(RequiresProtectedValue) &&
-                source.InputBindings.GetValueOrDefault(DecisionSelectionInput)?.LiteralValue is
-                    { ValueKind: JsonValueKind.String } selector &&
-                ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
-            return source.InputBindings.Where(pair =>
-                !RequiresProtectedValue(pair.Value) && (verified || !IsWorkflowRequest(pair.Value)));
         }
 
         private IReadOnlyDictionary<string, Native.TestRunChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
@@ -1098,16 +1065,13 @@ public static partial class NativeExecutableMapper
             UnsupportedOutputPolicy(binding.EffectivePolicy) ||
             binding.Literal is { } literal && UnsupportedOutputPolicy(literal.Policy);
 
-        private static bool IsWorkflowRequest(RuntimeInputBinding binding) =>
-            binding.Source is RuntimeInputBindingSource.WorkflowRequest or RuntimeInputBindingSource.WorkflowRequestMember;
-
         // ---- inputs, captures ------------------------------------------------------------------------------------
 
         private void MapInputs(ExecutableNode source, Native.Node node, IReadOnlySet<string> consumed, Scope scope)
         {
+            if (node.PreExecutionRefusal is not null) return;
             var id = source.ExecutableNodeId;
-            var bindings = (node.Hosted?.UsesDecisions == true ? DecisionInputs(source) : source.InputBindings)
-                .OrderBy(pair => pair.Key, StringComparer.Ordinal);
+            var bindings = source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal);
             if (node.Hosted is not null)
             {
                 // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.

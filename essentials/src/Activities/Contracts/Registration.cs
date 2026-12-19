@@ -114,6 +114,8 @@ public sealed class ActivityRegistration(
     public ActivityDescriptor Descriptor { get; } = descriptor;
     public string? Unavailable { get; } = unavailable;
     public string? KeyPrefix { get; } = keyPrefix;
+    public ActivityPreExecutionCheck? BeforeExecution { get; init; }
+    public bool UsesInvocationIdentity { get; init; }
 
     public IActivityImplementation Create(IServiceProvider services) => create(services);
 }

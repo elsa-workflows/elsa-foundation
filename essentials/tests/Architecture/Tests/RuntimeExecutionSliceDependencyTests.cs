@@ -100,6 +100,20 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
+    public void ActorKernelHasNoDecisionActivityOrModuleDependency()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Kernel.Native.Transition),
+            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing), typeof(WorkflowsRuntimeKernelHostingFeature),
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
+        foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
+        {
+            AssertNoReferences(assembly, "Elsa.Decisions");
+            Assert.DoesNotContain(assembly.GetTypes(), type => type.Name is "EvaluateDecision" or
+                "INativeDecisions" or "IInvocationDecisionEvaluator" or "NativeDecisionRequest" or "NativeDecisionResult");
+        }
+    }
+
+    [Fact]
     public void NativeKernelHasNoActivityTypeCatalog()
     {
         var native = typeof(Kernel.Native.NativeExecutionModel).Assembly;
@@ -120,7 +134,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
-    public void KernelMapperDoesNotNamePrototypeDispatchMetadata()
+    public void KernelMapperDoesNotNamePrototypeDispatchOrDecisionMetadata()
     {
         using var stream = File.OpenRead(typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly.Location);
         using var image = new PEReader(stream);
@@ -132,6 +146,9 @@ public sealed class RuntimeExecutionSliceDependencyTests
 
         Assert.DoesNotContain("Elsa.DispatchWorkflow.PinnedTarget", values);
         Assert.DoesNotContain("CancelChildOnParentCancellation", values);
+        Assert.DoesNotContain("Elsa.EvaluateDecision", values);
+        Assert.DoesNotContain("decisions.artifact.v1", values);
+        Assert.DoesNotContain("decisions.artifact.v2", values);
     }
 
     [Fact]

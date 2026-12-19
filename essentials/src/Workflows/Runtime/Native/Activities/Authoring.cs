@@ -5,6 +5,9 @@ using Kernel.Foundation.Contracts;
 
 namespace Kernel.Native;
 
+/// <summary>Attribution selected at admission for an exact, authenticated workflow start.</summary>
+internal sealed record ExactWorkflowStart(string Artifact, string ExecutableSelection, string Tenant, string SubjectId);
+
 /// <summary>A bound input. Leaf inputs are materialized once per activation; composites are activated per callback.</summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputAttribute : Attribute;
@@ -273,7 +276,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     internal INativeStepState? ScriptState { get; init; }
     internal INativeStepState? ActivationWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
-    internal bool UsesDecisions { get; init; }
+    internal bool UsesInvocationIdentity { get; init; }
     internal INativeScripts? ScriptEvaluator { get; init; }
 
 
@@ -348,7 +351,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
     internal bool AccessesWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
-    internal bool UsesDecisions { get; init; }
+    internal bool UsesInvocationIdentity { get; init; }
 
     // A module migration can preserve the discriminator of frames already committed by its Native implementation.
     internal string? PersistedFrameType { get; init; }
@@ -388,7 +391,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&
         PublishStart == other.PublishStart && KeyPrefix == other.KeyPrefix &&
         WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
-        AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesDecisions == other.UsesDecisions &&
+        AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesInvocationIdentity == other.UsesInvocationIdentity &&
         SameSecrets(Secrets, other.Secrets);
 
     private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
@@ -396,7 +399,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         (left ?? new Dictionary<string, NativeSecretReference>()).All(pair => right!.TryGetValue(pair.Key, out var other) && pair.Value == other);
 
     public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count,
-        AccessesWorkflowState, UsesScripts, UsesDecisions);
+        AccessesWorkflowState, UsesScripts, UsesInvocationIdentity);
 }
 
 /// <summary>
@@ -427,7 +430,7 @@ internal static class RegisteredLeaf
                 ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
                 ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
                 UsesScripts = leaf.UsesScripts,
-                UsesDecisions = leaf.UsesDecisions,
+                UsesInvocationIdentity = leaf.UsesInvocationIdentity,
                 ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,

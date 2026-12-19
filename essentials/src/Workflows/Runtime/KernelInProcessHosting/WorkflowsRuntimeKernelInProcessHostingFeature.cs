@@ -232,8 +232,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             return new KernelServing(capabilities: new KernelHostCapabilities(Schedules: servesSchedules, Timers: storage.TakesTimers,
                     Children: storage.TakesChildren, SelfSends: storage.TakesSelfSends, RequestWaits: storage.TakesRequestWaits)
                 {
-                    RequestEndpoints = ServesRequestEndpoints(sp),
-                    Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
+                    RequestEndpoints = ServesRequestEndpoints(sp)
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
                     Elsa.Activities.TriggerReach.Request).ToArray(),

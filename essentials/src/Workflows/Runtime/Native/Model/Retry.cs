@@ -129,9 +129,12 @@ internal sealed partial class Burst
         if (source.Parent is { } parentId)
         { if (!_s.Frames.TryGetValue(parentId, out parent) || Blocked(parent.Id)) return Result("ParentUnavailable"); }
         else if (!NativeInterventions.Root(_s, source)) return Result("RootUnavailable");
+        if (!_wf.Nodes.TryGetValue(source.Node, out var node) || !RecoverableKind(node))
+            return Result("UnsupportedBoundary");
+        // Refuse before preparing the parent or copying any pinned inputs from the incident.
+        if (node.PreExecutionRefusal is not null) return Result("NotEligible");
         if (!JsonNode.DeepEquals(source.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf))) return Result("MaterialUnavailable");
-        if (!_wf.Nodes.TryGetValue(source.Node, out var node) || !RecoverableKind(node) ||
-            node.Background && !source.SelectiveRetry || source.RecoveryInputs is null ||
+        if (node.Background && !source.SelectiveRetry || source.RecoveryInputs is null ||
             Hydrator.Of(node.Type).Any(p => !source.RecoveryInputs.ContainsKey(p.Name)) || !InterventionBoundary(source)) return Result("UnsupportedBoundary");
         if (_s.Waits.Values.Any(w => w.Frame == source.Id) || _s.Frames.Values.Any(f => f.Parent == source.Id) ||
             _s.Agenda.Any(w => w.Frame == source.Id || w.Parent == source.Id) || (_s.LexicalScopes?.Values.Any(s => s.Owner == source.Id) ?? false)) return Result("SourceBusy");

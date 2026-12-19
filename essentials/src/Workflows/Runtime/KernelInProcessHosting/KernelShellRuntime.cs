@@ -501,10 +501,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var executable = await scope.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().FindAsync(artifactId, token);
         // A stored actor already passed admission. The runtime only rebuilds its execution model here. Published
         // routes still use their strict mapping and separate serving authority.
-        var reconstruction = KernelHostCapabilities.All with
-        {
-            Decisions = serving.Capabilities.Decisions
-        };
+        var reconstruction = KernelHostCapabilities.All;
         return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
             activityRegistry: LegacyActivitySource.ForCapabilities(scope.ServiceProvider, reconstruction));
     }

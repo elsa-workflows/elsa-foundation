@@ -5,6 +5,10 @@ using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Extensions;
+using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Decisions.Core;
+using Elsa.Decisions.Workflows.Actor;
+using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -138,12 +142,22 @@ public sealed class KernelInstalledEventStartsTests
         return RunAsync(true, shipped: true, recurringEvents: true);
     }
 
+    [Fact]
+    public Task Sqlite_cold_resume_refuses_a_protected_decision_before_its_callback() =>
+        RunAsync(false, waitOnly: true, decisionRefusal: "decisions.republish-required");
+
+    [Fact]
+    public Task Sqlite_cold_resume_checks_the_decision_subjects_current_permission() =>
+        RunAsync(false, waitOnly: true, decisionRefusal: "decisions.forbidden");
+
     private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
         (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
-        bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false, bool recurringEvents = false)
+        bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false, bool recurringEvents = false,
+        string? decisionRefusal = null)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
+        var permission = decisionRefusal == "decisions.forbidden" ? new DecisionPermissionState() : null;
         var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-installed-events-");
         try
         {
@@ -492,7 +506,12 @@ public sealed class KernelInstalledEventStartsTests
                 var waiter = ExecutableOf("wait-only", "wait-only", Sequence("sequence",
                     WriteLine("before", Literal("text", "before")),
                     Node("wait", Types.Event, [Literal("EventName", "Changed", "String")]),
-                    SetOutput("seen", "seen", Result("value", "wait", "Payload"))));
+                    decisionRefusal switch
+                    {
+                        "decisions.republish-required" => MappingDecisionBindingsTests.ProtectedDecision(),
+                        "decisions.forbidden" => MappingDecisionBindingsTests.AuthorizedDecision(Persistence.Value),
+                        _ => SetOutput("seen", "seen", Result("value", "wait", "Payload"))
+                    }));
                 var accepted = await PublishAsync(services, waiter, 0, null);
                 Assert.True(accepted.Succeeded, accepted.Failure?.Message);
                 Assert.NotNull(accepted.Slot.ActiveActivationId);
@@ -523,6 +542,11 @@ public sealed class KernelInstalledEventStartsTests
                     await shell.StopAsync(CancellationToken.None);
                 }
 
+                if (permission is not null)
+                {
+                    Assert.Empty(permission.Requests);
+                    permission.Revoke();
+                }
                 await using var reopened = OpenShell(priorCapabilities: true);
                 var owner = reopened.Services.GetRequiredService<KernelShellRuntime>();
                 await owner.StartAsync(token);
@@ -536,11 +560,24 @@ public sealed class KernelInstalledEventStartsTests
                     var reply = await events.RequestAsync("event:Changed", JsonSerializer.SerializeToElement("from-module"),
                         new("wait-only", DateTimeOffset.UtcNow.AddSeconds(5)), token);
                     Assert.Equal(Elsa.Activities.EventReplyStatus.Ended, reply.Status);
-                    Assert.Equal(Elsa.Activities.EventRunStatus.Finished, reply.RunStatus);
                     Assert.Equal(waiting!.Value.Id, reply.RunId);
-                    var view = (await runs.GetAsync(waiting.Value, token)).Run!.Value.View;
-                    var output = await runs.ReadTerminalOutputAsync(waiting.Value, view.Header.EndedAt!.Value, true, token);
-                    Assert.Equal("from-module", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
+                    var run = (await runs.GetAsync(waiting.Value, token)).Run!.Value;
+                    if (decisionRefusal is not null)
+                    {
+                        Assert.Equal(Elsa.Activities.EventRunStatus.Faulted, reply.RunStatus);
+                        Assert.Equal(decisionRefusal, run.Run.SubStatus);
+                        if (permission is not null)
+                        {
+                            var current = Assert.Single(permission.Requests);
+                            Assert.Equal((Persistence.Value, "accepted", "asset"), (current.TenantId, current.SubjectId, current.Resource));
+                        }
+                    }
+                    else
+                    {
+                        Assert.Equal(Elsa.Activities.EventRunStatus.Finished, reply.RunStatus);
+                        var output = await runs.ReadTerminalOutputAsync(waiting.Value, run.View.Header.EndedAt!.Value, true, token);
+                        Assert.Equal("from-module", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
+                    }
                     Assert.Equal(Elsa.Activities.EventReplyStatus.NoReceiver,
                         (await events.RequestAsync("event:Changed", null, new("no-receiver", DateTimeOffset.UtcNow.AddSeconds(5)), token)).Status);
                     await foreach (var (actor, _) in runs.ListAsync(Definition, token))
@@ -1353,6 +1390,13 @@ public sealed class KernelInstalledEventStartsTests
                     services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
                 }
                 RegisterFixtureActivities(services);
+                if (permission is not null)
+                {
+                    services.AddSingleton(permission);
+                    services.ReplaceCurrentSubjectPermissionAuthorizer<DecisionPermission>();
+                    services.AddScoped<ActorDecisionRunner>();
+                    services.AddScoped<IDecisionEvaluator, UnreachableDecisionEvaluator>();
+                }
                 if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || verifyFreshKey && !moduleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
@@ -1368,7 +1412,9 @@ public sealed class KernelInstalledEventStartsTests
                         return new KernelActivityRegistry(
                             FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities).All
                                 .Where(registration => registration.Descriptor.Type is not (Types.Event or Types.PublishEvent or Types.Flowchart))
-                                .Concat(installed), [], sp);
+                                .Concat(installed)
+                                .Concat(decisionRefusal is null ? [] : [MappingDecisionBindingsTests.RegisteredDecision(permission is null
+                                    ? null : scope => new LegacyActivitySource.LegacyImplementation(ActivatorUtilities.CreateInstance<EvaluateDecision>(scope)))]), [], sp);
                     }));
                 }
                 if (moduleKey)
@@ -1586,6 +1632,32 @@ public sealed class KernelInstalledEventStartsTests
         }
 
         public ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken token) => inner.ApplyAsync(publication, token);
+    }
+
+    private sealed class DecisionPermissionState
+    {
+        internal bool Revoked { get; private set; }
+        internal List<CurrentSubjectPermissionRequest> Requests { get; } = [];
+
+        internal void Revoke() => Revoked = true;
+    }
+
+    private sealed class DecisionPermission(DecisionPermissionState state) : ICurrentSubjectPermissionAuthorizer
+    {
+
+        public ValueTask<CurrentSubjectPermissionResult> AuthorizeAsync(CurrentSubjectPermissionRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            state.Requests.Add(request);
+            return ValueTask.FromResult(state.Revoked ? CurrentSubjectPermissionResult.Denied("revoked") : CurrentSubjectPermissionResult.Granted);
+        }
+    }
+
+    private sealed class UnreachableDecisionEvaluator : IDecisionEvaluator
+    {
+        public DecisionEvaluation Evaluate(DecisionArtifact artifact, IReadOnlyDictionary<string, DecisionValue> inputs, int operationBudget,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("The revoked decision must not run.");
     }
 
     private sealed class SlotSnapshot(WorkflowActivationSlot snapshot) : IWorkflowActivationAuthority

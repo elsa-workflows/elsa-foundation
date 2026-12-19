@@ -25,9 +25,6 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// <summary>Whether this shell serves authored HTTP endpoints.</summary>
     public bool RequestEndpoints { get; init; } = true;
 
-    /// <summary>Whether the shell composes the exact decision execution port.</summary>
-    public bool Decisions { get; init; }
-
     /// <summary>
     /// The installed .NET activities this shell runs, which refuse one it does not; null where mapping only reconstructs a
     /// workflow published before, whose installed activities were checked when it was published.

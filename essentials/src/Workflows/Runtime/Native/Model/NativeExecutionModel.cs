@@ -199,6 +199,8 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? runRegisteredLeaf = null)
     {
         var node = executable.Nodes[args.Node];
+        if (node.PreExecutionRefusal is { } refused)
+            return new BackgroundResult(TransitionKind.Fault, null, "Faulted", refused);
         var path = args.IterationPath ?? throw new InvalidOperationException("A background job needs an iteration path.");
         var key = args.EffectKey ?? throw new InvalidOperationException("A background job needs an effect key.");
         var context = new ActivityContext(actor, args.Frame, node.Id, args.Attempt,
