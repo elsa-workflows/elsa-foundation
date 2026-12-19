@@ -9,7 +9,9 @@ internal static class PrototypeWaitingActivityShapes
         ["Elsa.Event"] = typeof(Native.Event),
         ["Elsa.PublishEvent"] = typeof(Native.PublishEvent),
         ["Elsa.Delay"] = typeof(Native.Delay),
-        ["Elsa.DispatchWorkflow"] = typeof(Native.DispatchWorkflow)
+        ["Elsa.DispatchWorkflow"] = typeof(Native.DispatchWorkflow),
+        ["Elsa.Timer"] = typeof(Native.Timer),
+        ["Elsa.Cron"] = typeof(Native.Cron)
     };
 
     private static readonly IReadOnlyDictionary<Type, NativeActivityShape> Shapes = Build();
@@ -24,6 +26,14 @@ internal static class PrototypeWaitingActivityShapes
             var shape = new NativeActivityShape(type);
             shapes.Add(type, shape);
             return shape;
+        }
+
+        foreach (var (type, member) in new[] { (typeof(Native.Timer), "interval"), (typeof(Native.Cron), "expression") })
+        {
+            var shape = Add(type);
+            shape.AbsentDefaults.Add(new("DesignerResult", _ => true, System.Text.Json.Nodes.JsonValue.Create(true)));
+            shape.Results["$result"] = new("");
+            shape.Results["Result"] = new(member);
         }
 
         var @event = Add(typeof(Native.Event));
