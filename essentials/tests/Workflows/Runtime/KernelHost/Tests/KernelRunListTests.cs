@@ -621,14 +621,14 @@ public sealed class KernelRunListTests
     [InlineData(ActorStatus.Cancelled)]
     public async Task Selected_outcomes_follow_exact_frames_and_survive_a_sibling_termination(ActorStatus termination)
     {
-        var choice = Native.Wf.Switch("choice", null,
-            (Native.Wf.Case("Approved", Native.Binding.Expr("index < 1")), null),
-            (Native.Wf.Case("Audit", Native.Binding.Expr("index >= 1")), null));
-        var loop = Native.Wf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2), choice);
+        var choice = Native.TestWf.Switch("choice", null,
+            (Native.TestWf.Case("Approved", Native.Binding.Expr("index < 1")), null),
+            (Native.TestWf.Case("Audit", Native.Binding.Expr("index >= 1")), null));
+        var loop = Native.TestWf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2), choice);
         var interrupted = termination == ActorStatus.Cancelled
-            ? Native.Wf.Delay("interrupted", Native.Binding.Literal(1_000))
-            : Native.Wf.Switch("interrupted", null, (Native.Wf.Case("Unreachable", Native.Binding.Literal(123)), null));
-        var workflow = new Native.Workflow("frame-outcomes", Native.Wf.Sequence("root", loop, interrupted));
+            ? Native.TestWf.Delay("interrupted", Native.Binding.Literal(1_000))
+            : Native.TestWf.Switch("interrupted", null, (Native.TestWf.Case("Unreachable", Native.Binding.Literal(123)), null));
+        var workflow = new Native.Workflow("frame-outcomes", Native.TestWf.Sequence("root", loop, interrupted));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new() { UseStructuralJournal = true });
         var first = await NativeTurn.StartAsync(model, workflow);
         var terminal = first;
