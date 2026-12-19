@@ -58,7 +58,70 @@ public sealed class HttpWorkflowRequestFormTests
 
         Assert.Null(result.Request.Form);
         Assert.Equal("Ada", result.ParsedContent!.Value.GetProperty("customer").GetString());
-        Assert.DoesNotContain("form", JsonSerializer.Serialize(read, HttpWorkflowRequest.WireOptions), StringComparison.OrdinalIgnoreCase);
+        Assert.False(JsonSerializer.SerializeToElement(read, HttpWorkflowRequest.WireOptions).TryGetProperty("formBody", out _));
+    }
+
+    [Fact]
+    public async Task Field_names_that_differ_only_by_case_stay_apart()
+    {
+        var read = await ReadAsync(
+            "--b\r\nContent-Disposition: form-data; name=\"Customer\"\r\n\r\nA\r\n" +
+            "--b\r\nContent-Disposition: form-data; name=\"customer\"\r\n\r\nb\r\n--b--\r\n", "multipart/form-data; boundary=b");
+
+        var completed = HttpEndpoint.CompleteRequest(JsonSerializer.SerializeToElement(read, HttpWorkflowRequest.WireOptions));
+
+        Assert.Equal("Complete", completed.Kind.ToString());
+        var form = completed.Result!.Value.GetProperty("request").GetProperty("form");
+        Assert.Equal("A", form.GetProperty("Customer")[0].GetString());
+        Assert.Equal("b", form.GetProperty("customer")[0].GetString());
+    }
+
+    [Theory]
+    [InlineData("""{"a":1}""")]
+    [InlineData("""{"a":["x",null]}""")]
+    [InlineData("""{"a":{"b":"c"}}""")]
+    [InlineData("""{"a":"x","a":"y"}""")]
+    public void A_stored_form_that_is_no_form_of_text_fields_is_an_invalid_request(string body)
+    {
+        using var stored = JsonDocument.Parse($$"""{"method":"POST","path":"/uploads","body":{{body}},"formBody":true}""");
+
+        var completed = HttpEndpoint.CompleteRequest(stored.RootElement);
+
+        Assert.Equal("Fault", completed.Kind.ToString());
+        Assert.Equal("http.request.invalid", completed.Fault!.Code);
+    }
+
+    [Fact]
+    public async Task An_upload_without_fields_has_no_form_live_and_in_a_Test_Run()
+    {
+        const string upload = "--b\r\nContent-Disposition: form-data; name=\"document\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--b--\r\n";
+        var submitted = new HttpRequestModel("uploads", "POST",
+            new Dictionary<string, string[]> { ["Content-Type"] = ["multipart/form-data; boundary=b"] }, new Dictionary<string, string[]>(), Body: null,
+            Files: [WorkflowFile.FromBytes("document", "a.txt", "text/plain", "hello"u8)]);
+
+        var live = Completed(await ReadAsync(upload, "multipart/form-data; boundary=b"));
+        var testRun = Completed(Encoded(submitted));
+
+        foreach (var result in new[] { live, testRun })
+        {
+            Assert.Null(result.Request.Form);
+            Assert.Equal("{}", result.ParsedContent!.Value.GetRawText());
+            Assert.Equal("a.txt", Assert.Single(result.Files).FileName);
+        }
+    }
+
+    [Fact]
+    public void A_url_encoded_Test_Run_request_stays_as_it_was()
+    {
+        // The live edge answers 415 to this content type (#6973), so a Test Run shows no form for it either.
+        var submitted = new HttpRequestModel("uploads", "POST",
+            new Dictionary<string, string[]> { ["Content-Type"] = ["application/x-www-form-urlencoded"] }, new Dictionary<string, string[]>(), Body: "customer=Ada",
+            Form: new Dictionary<string, string[]> { ["customer"] = ["Ada"] });
+
+        var result = Completed(Encoded(submitted));
+
+        Assert.Null(result.Request.Form);
+        Assert.Null(result.ParsedContent);
     }
 
     [Fact]
@@ -69,15 +132,18 @@ public sealed class HttpWorkflowRequestFormTests
             Form: new Dictionary<string, string[]> { ["customer"] = ["Ada"], ["tag"] = ["new", "vip"] },
             Files: [WorkflowFile.FromBytes("document", "a.txt", "text/plain", "hello"u8)]);
 
-        var stimulus = new HttpTestRunDriver().EncodeStimulus(Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(submitted));
-
-        var result = Completed(stimulus.Deserialize<HttpWorkflowRequest>(HttpWorkflowRequest.WireOptions)!);
+        var result = Completed(Encoded(submitted));
         Assert.Equal(["Ada"], result.Request.Form!["customer"]);
         Assert.Equal(["new", "vip"], result.Request.Form["tag"]);
         Assert.Equal("Ada", result.ParsedContent!.Value.GetProperty("customer").GetString());
         Assert.Equal(JsonValueKind.Array, result.ParsedContent.Value.GetProperty("tag").ValueKind);
         Assert.Equal("a.txt", Assert.Single(result.Files).FileName);
     }
+
+    // A submitted Test Run request as the driver hands it to the kernel.
+    private static HttpWorkflowRequest Encoded(HttpRequestModel submitted) =>
+        new HttpTestRunDriver().EncodeStimulus(Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(submitted))
+            .Deserialize<HttpWorkflowRequest>(HttpWorkflowRequest.WireOptions)!;
 
     // The request as the workflow receives it: stored, read back, and completed by the endpoint.
     private static HttpEndpointResult Completed(HttpWorkflowRequest request) =>

@@ -22,15 +22,18 @@ internal sealed partial class HttpTestRunDriver : ITestRunRequestDriver<EventRep
             throw new ArgumentException("The selected HTTP Test Run is missing its request.");
 
         var headers = HttpFields.RequestHeaders(Flatten(request.Headers));
-        // A form's fields are the request's body, as the live edge reads them.
-        var body = request.Form is { } form ? HttpWorkflowRequest.FormBodyOf(form) : ParsedBody(request.Body, headers.GetValueOrDefault("content-type"));
+        // A multipart form's fields are the request's body, as the live edge reads them. A url-encoded form stays as it
+        // was: the live edge does not read one (#6973).
+        var contentType = headers.GetValueOrDefault("content-type");
+        var formBody = HttpRequestFields.IsMultipartForm(contentType) && (request.Form is not null || request.Files is { Count: > 0 });
+        var body = formBody ? HttpRequestFields.FormBody(request.Form ?? Enumerable.Empty<KeyValuePair<string, IReadOnlyList<string>>>()) : ParsedBody(request.Body, contentType);
         return JsonSerializer.SerializeToElement(new HttpWorkflowRequest(request.Method, request.Path, body)
         {
             Headers = headers,
             Query = HttpFields.Query(Flatten(request.Query)),
             RouteValues = HttpFields.RouteValues(request.RouteData),
             Files = request.Files,
-            FormBody = request.Form is not null
+            FormBody = formBody
         }, HttpWorkflowRequest.WireOptions);
     }
 
