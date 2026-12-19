@@ -97,6 +97,21 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
+    public void NativeKernelShipsOnlyTheFourWaitsAndFiveEffects()
+    {
+        var assemblies = new[] { typeof(Kernel.Native.Trigger).Assembly, typeof(Kernel.Native.NativeExecutionModel).Assembly }.Distinct();
+        var types = assemblies.SelectMany(assembly => assembly.GetTypes()).ToArray();
+
+        Assert.Equal(new[] { "ChildTrigger", "KeyTrigger", "RegisteredWorkTrigger", "TimerTrigger" },
+            types.Where(type => type.IsSubclassOf(typeof(Kernel.Native.Trigger)))
+                .Select(type => type.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "DetachedRegisteredWorkEffect", "DispatchEffect", "ExitEffect", "PublishKeyEffect", "RegisteredResponseEffect" },
+            types.Where(type => type.IsSubclassOf(typeof(Kernel.Native.Effect)))
+                .Select(type => type.Name).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(types, type => type.FullName is "Kernel.Native.SendEmail" or "Kernel.Native.NativeOutbound");
+    }
+
+    [Fact]
     public void ActorKernelModules_DoNotReferenceTheClassicRunner()
     {
         foreach (var module in new[] { typeof(WorkflowsRuntimeKernelRetainedApiFeature), typeof(WorkflowsRuntimeKernelInProcessHostingFeature) })

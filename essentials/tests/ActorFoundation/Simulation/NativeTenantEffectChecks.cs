@@ -29,7 +29,7 @@ internal static class NativeTenantEffectChecks
         var workflow = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Sequence("root",
             TestWf.Delay("wait", Expr("input.delay")),
             TestWf.Post("http", HttpUrl, Expr("input.payload")),
-            Wf.Email("mail", MailTo, "Invoice", Expr("input.payload")),
+            TestWf.Email("mail", MailTo, "Invoice", Expr("input.payload")),
             Wf.Set("out", "output", Expr("input.payload"))), ("output", null)));
         var receiver = new FakeReceiver();
 
@@ -130,7 +130,7 @@ internal static class NativeTenantEffectChecks
 
         async ValueTask<IScopeActivation> Own(string node, IKernelStore wire)
         {
-            var model = new NativeExecutionModel(workflow, outbound: effect => receiver.Receive(node, effect));
+            var model = new PrototypeEffectModel(new NativeExecutionModel(workflow), effect => receiver.Receive(node, effect));
             var worker = new Worker(node, 0, wire, new ActorAdapter(store, new PublicWorkflow([model])),
                 new WorkerOptions { Monotonic = () => now - start, Lease = TimeSpan.FromMilliseconds(100) });
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");

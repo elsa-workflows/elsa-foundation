@@ -94,7 +94,6 @@ internal interface INativeTurn
     }
     string EffectKey(string node, string iteration, int attempt);
     void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun);
-    void SendOutbound(string frame, string node, string iteration, int attempt, string key, OutboundEffect effect);
 }
 
 internal interface IReceiptClock

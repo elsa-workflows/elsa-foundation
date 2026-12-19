@@ -79,7 +79,7 @@ internal static class PostgresLiveRemoteHttpChecks
                 Node("answer", Types.WriteHttpResponse, [Literal("StatusCode", 201, "Int32"), Literal("Body", "mapped flowchart")]))])),
             serving.Capabilities);
         await serving.ServeHostWorkflowAsync(flowchart, stop);
-        var model = new LiveWorkflowActor([new NativeExecutionModel(serving.Registry)]);
+        var model = new LiveWorkflowActor([new PrototypeEffectModel(new NativeExecutionModel(serving.Registry))]);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(125), PollInterval = TimeSpan.FromMilliseconds(25) };
         var edge = PostgresPreviewHosting.CreateRequests(Open, caller, model.Type);
         var ownerEdge = PostgresPreviewHosting.CreateRequests(Open, owner, model.Type);
@@ -240,7 +240,7 @@ internal static class PostgresLiveRemoteHttpChecks
         {
             var body = JsonValue.Create(new string('π', 3 * 1024 * 1024));
             var reply = Values.From(new NativeHttpResponse(202, "text/plain", body));
-            return new(Complete().With(new EmitEffect("response", reply)));
+            return new(Complete().With(PrototypeEffects.Emit("response", reply)));
         }
     }
 

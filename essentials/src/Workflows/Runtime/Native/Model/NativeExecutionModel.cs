@@ -5,12 +5,8 @@ using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
 
-public sealed record NativeOutbound(Contract.ActorRef Actor, string Frame, string Node, string IterationPath, int Attempt,
-    string EffectKey, OutboundEffect Effect);
-
 /// <summary>The Native execution model hosted through the public workflow turn.</summary>
-public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecutionOptions? options = null,
-    Action<NativeOutbound>? outbound = null) : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
+public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecutionOptions? options = null) : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
 {
     private readonly NativeExecutionOptions _options = options ?? new();
     public const string ModelKey = "native";
@@ -138,7 +134,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
 
     private ValueTask RunTurnAsync(Models.ITurn turn, CancellationToken cancellationToken, Workflow? executable = null)
     {
-        var bridge = new ContractTurn(turn, outbound, structuralJournal: _options.UseStructuralJournal);
+        var bridge = new ContractTurn(turn, structuralJournal: _options.UseStructuralJournal);
         bridge.RecordClock();
         return new Burst(registry, _options, bridge, cancellationToken, executable: executable).RunAsync();
     }
@@ -253,7 +249,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     public bool HandlesMetadata(Contract.Message message) => Burst.HandlesMetadata(message.Kind);
     public ValueTask MetadataAsync(Models.ITurn turn, Contract.ActorStatus status, long? endedAt, CancellationToken cancellationToken)
     {
-        var bridge = new ContractTurn(turn, outbound, endedAt, structuralJournal: _options.UseStructuralJournal);
+        var bridge = new ContractTurn(turn, endedAt, structuralJournal: _options.UseStructuralJournal);
         if (_options.UseStructuralJournal) bridge.RecordClock();
         return turn.State is NativeState
             ? new Burst(registry, _options, bridge, cancellationToken, status).MetadataAsync()

@@ -194,6 +194,6 @@ public sealed class WriteHttpResponse : Activity<HttpResponse>
         var status = DesignerResult && StatusCode < 1 ? 200 : StatusCode;
         var response = new HttpResponse(status, mediaType, Body) { Headers = headers };
         var result = DesignerResult ? DesignerHttpResults.Response(status, Headers, headers, Body, ContentType) : Values.From(response);
-        return new(DesignerResults.Complete(result).With(new EmitEffect("response", Values.From(response))));
+        return new(DesignerResults.Complete(result).With(new RegisteredResponseEffect(Values.From(response))));
     }
 }
