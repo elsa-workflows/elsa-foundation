@@ -72,8 +72,8 @@ public enum WorkflowRunValueDisclosure
 /// <param name="Selection">The selected activity execution, when one was requested.</param>
 /// <param name="CanInspectValues">Whether the caller may inspect the Run's sensitive values (incident messages, metadata, values).</param>
 /// <param name="CanResolveValues">Whether the caller may resolve the Run's captured values through the payload read.</param>
-/// <param name="PersistenceMode">The persistence mode the Run executed under.</param>
-/// <param name="InspectionGranularity">Whether activity evidence is exact (<c>activity-level</c>) or folded to commit boundaries (<c>boundary-level</c>).</param>
+/// <param name="PersistenceMode">The persistence mode the Run executed under, when established.</param>
+/// <param name="InspectionGranularity">Whether activity evidence is exact (<c>activity-level</c>) or folded to commit boundaries (<c>boundary-level</c>), when established.</param>
 /// <param name="ReadAt">When the read began, before its first store read; an in-progress Run is reported as of this time.</param>
 public sealed record WorkflowRunInspectionDetails(
     WorkflowRunInspectionInstance Instance,
@@ -82,8 +82,8 @@ public sealed record WorkflowRunInspectionDetails(
     WorkflowRunInspectionSelection? Selection,
     bool CanInspectValues,
     bool CanResolveValues,
-    string PersistenceMode,
-    string InspectionGranularity,
+    string? PersistenceMode,
+    string? InspectionGranularity,
     DateTimeOffset ReadAt);
 
 /// <summary>

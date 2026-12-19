@@ -112,8 +112,8 @@ public sealed record WorkflowInstanceDetailsView(
     IReadOnlyCollection<ActivityExecutionInspectionSummaryView> Activities,
     IReadOnlyCollection<IncidentStateView> Incidents,
     [property: JsonConverter(typeof(WorkflowOutputsJsonConverter))] IReadOnlyDictionary<string, WorkflowOutputView> Outputs,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PersistenceMode,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InspectionGranularity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PersistenceMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InspectionGranularity = null,
     string? ActivityNextContinuationToken = null,
     WorkflowInstancePermissionsView? Permissions = null,
     // Spec 1229 FR-009: omitted while 0, so a run without lost updates reads as before; clients read a missing count as 0.
