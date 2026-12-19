@@ -38,9 +38,8 @@ public static partial class NativeExecutableMapper
         PrototypeRegistrations.TryGetValue(registration, out var shape) ? shape : null;
 
     /// <summary>
-    /// The Native workflow of a stored artifact, by its id (the workflow id), or null when <paramref name="executables"/> holds
-    /// none: what a kernel host's <see cref="Native.NativeExecutionOptions.ResolveWorkflow"/> loads, so an instance started on
-    /// a version no slot serves after a restart still runs it.
+    /// Reopens an artifact that uses only kernel intrinsics and graph boundaries, or returns null when the store has no match.
+    /// A host with activities supplies its registry when it reopens an artifact.
     /// </summary>
     /// <exception cref="NativeMappingRefusedException">The artifact holds an activity or a binding this host does not run.</exception>
     public static async ValueTask<Native.Workflow?> MapStoredAsync(IWorkflowExecutableStore executables, string artifactId, CancellationToken cancellationToken = default)
@@ -65,8 +64,8 @@ public static partial class NativeExecutableMapper
     public static Native.Workflow Map(WorkflowExecutable executable) => Map(executable, KernelHostCapabilities.All);
 
     /// <summary>
-    /// The Native workflow for <paramref name="executable"/> on a host whose foundation runs <paramref name="capabilities"/>:
-    /// a node that needs what the host lacks is refused as one this host does not run, named as every refusal is.
+    /// Maps the kernel intrinsics and graph boundaries of <paramref name="executable"/> on a foundation with
+    /// <paramref name="capabilities"/>. Activities require the host's registry.
     /// </summary>
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
     public static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities) =>
@@ -469,6 +468,10 @@ public static partial class NativeExecutableMapper
             if (node.Structure is not null || node.ChildSlots.Count != 0)
                 throw NativeMappingRefusedException.Registration(id,
                     $"Install a compatible registration for composite {node.ActivityType} {node.ActivityTypeVersion} in this host's activity registry.");
+            if (prototypeActivities is null)
+                throw NativeMappingRefusedException.Registration(id,
+                    $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
+            // Simulator fixtures bind explicitly supplied callbacks for their compiled CLR leaves.
             if (HostedRef(node) is not null)
                 return typeof(Native.RegisteredLeaf);
 

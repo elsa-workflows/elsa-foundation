@@ -1045,6 +1045,30 @@ public sealed class KernelCoordinatorTests
     });
 
     [Fact]
+    public async Task A_compiled_clr_leaf_cannot_activate_or_reopen_without_an_installed_registration()
+    {
+        using var host = new Host();
+        var executable = ExecutableOf("leaf@1", "leaf", WriteLine("write", Literal("text", "must not run")));
+        var coordinator = host.NewCoordinator(host.Switch, useStandaloneMapper: true);
+
+        var rejected = await host.ActivateAsync(executable, "leaf-1", coordinator: coordinator);
+
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, rejected.FailedStep);
+        Assert.Null(rejected.Slot.ActiveActivationId);
+        Assert.Null(await host.ReferenceAsync("leaf-1"));
+        Assert.False(host.Serving.Registry.Contains(executable.Identity.ArtifactId));
+
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var refused = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
+            await NativeExecutableMapper.MapStoredAsync(store, executable.Identity.ArtifactId));
+        Assert.Equal("write", refused.Node);
+        Assert.True(refused.IsRegistrationRefusal);
+        Assert.Contains("Elsa.WriteLine", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_public_coordinator_and_resolver_require_a_registration_for_a_module_composite()
     {
         using var host = new Host();
