@@ -29,6 +29,11 @@ public sealed class ActivityAuthoringCatalogReader(
     IOptions<ActivityAvailabilityOptions>? availability = null,
     IActivityRegistry? activityRegistry = null) : IActivityAuthoringCatalogReader
 {
+    private static readonly JsonSerializerOptions DescriptorOptions = new(JsonSerializerDefaults.Web)
+    {
+        AllowOutOfOrderMetadataProperties = true
+    };
+
     public async Task<ActivityAuthoringCatalogView> ListAsync(ListActivityAuthoringCatalog request, CancellationToken cancellationToken)
     {
         var definitions = await definitionStore.ListAsync(new ActivityDefinitionFilter(), cancellationToken);
@@ -68,6 +73,7 @@ public sealed class ActivityAuthoringCatalogReader(
                 ? new ActivityTypeReferenceView(registeredResult.Type, registeredResult.CollectionKind ?? CollectionKind.Single.ToString())
                 : ResolveResultType(clrType);
             persisted.Add(ToView(item.Version, item.Definition, available, featureId,
+                ReadExecutionType(item.Version, registration?.Descriptor.IsTrigger),
                 clrType is null ? null : ActivityTypeMetadata.GetDeclaredActivityType(clrType),
                 item.RuntimeRefusal ?? availability?.Value.ExclusionReason(item.Definition.ActivityTypeKey)) with { Result = result });
         }
@@ -113,6 +119,7 @@ public sealed class ActivityAuthoringCatalogReader(
         Persistence.Core.Entities.ActivityDefinition definition,
         bool available,
         string? featureId,
+        string executionType,
         string? runtimeActivityType,
         string? exclusionReason)
     {
@@ -135,7 +142,7 @@ public sealed class ActivityAuthoringCatalogReader(
             string.IsNullOrWhiteSpace(displayName) ? definition.DisplayName ?? definition.ActivityTypeKey : displayName,
             definition.Category,
             definition.Description,
-            version.ExecutionType.ToString(),
+            executionType,
             available,
             available ? null : exclusionReason ?? "Excluded by the effective activity availability policy.",
             version.Inputs.Select(ToView).ToArray(),
@@ -156,6 +163,35 @@ public sealed class ActivityAuthoringCatalogReader(
             RuntimeActivityType = runtimeActivityType,
             AccessesUndeclaredVariables = VariableAccessDesignFacet.AccessesUndeclaredVariables(version.DesignFacets)
         };
+    }
+
+    private string ReadExecutionType(Persistence.Core.Entities.ActivityDefinitionVersion version, bool? isRegisteredTrigger)
+    {
+        var stored = version.ExecutionType.ToString();
+        if (isRegisteredTrigger is { } isTrigger)
+            return isTrigger
+                ? ActivityExecutionType.Trigger.ToString()
+                : version.ExecutionType == ActivityExecutionType.Trigger ? ActivityExecutionType.Action.ToString() : stored;
+
+        if (wellKnownTypeRegistry is null || version.ConsumerKey != ActivityProvenanceConstants.ClrActivityConsumerKey ||
+            version.DescriptorPayload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            return stored;
+
+        ClrActivityDescriptor? descriptor;
+        try
+        {
+            // Match publication's CLR descriptor semantics; the definition type key is not the descriptor alias.
+            descriptor = version.DescriptorPayload.Deserialize<ClrActivityDescriptor>(DescriptorOptions);
+        }
+        catch (JsonException)
+        {
+            return stored;
+        }
+
+        return descriptor is not null && !string.IsNullOrWhiteSpace(descriptor.TypeAlias) &&
+               ResolveClrType(descriptor.TypeAlias) is { } type && ActivityTypeMetadata.IsTrigger(type)
+            ? ActivityExecutionType.Trigger.ToString()
+            : stored;
     }
 
     private static ActivityInputDescriptorView ToView(InputDefinition input) =>

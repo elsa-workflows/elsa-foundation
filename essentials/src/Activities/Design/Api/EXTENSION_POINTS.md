@@ -144,3 +144,10 @@ Activity definitions are populated by Activity Design reconciliation sources, no
 The catalog endpoint normalizes those stored definitions and applies availability evaluation. Context-sensitive input options deliberately belong to Workflow Design API because they require submitted workflow state and node context.
 
 Canonical ownership is defined in the [domain-owned API spec](../../../../../specs/220-domain-owned-apis/spec.md); terminology is defined in the [Elsa glossary](../../../../../docs/glossary/elsa.md).
+
+The catalog reader projects an activity's pinned registration trigger capability through the existing
+`ExecutionType` view. Without a matching registration, the reader can use the composed `IWellKnownTypeRegistry`
+and `ActivityTypeMetadata.IsTrigger` to resolve a stored CLR descriptor alias. Missing or malformed metadata
+retains the stored classification. Catalog reads preserve the stored execution type, version, hash and descriptor.
+Trigger capability does not prove that a provider registers a start for a particular node, so local placement
+guidance remains advisory (#2859).
