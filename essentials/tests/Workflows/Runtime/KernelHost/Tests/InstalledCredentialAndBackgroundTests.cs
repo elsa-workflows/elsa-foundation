@@ -175,21 +175,43 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void The_registration_reads_the_background_trait_a_class_declares()
     {
-        var source = new LegacyActivitySource([new RuntimeActivityRegistration(typeof(CallPartner))], new ServiceCollection().BuildServiceProvider());
+        var services = new ServiceCollection().AddSingleton(new SecretLog());
+        Declared.ActivityServiceCollectionExtensions.AddActivity<RegisteredPartner>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>().All);
 
-        var registration = Assert.Single(source.Activities());
-
-        Assert.Equal(new Declared.BackgroundPlacement("timeout", 5_000, "TimedOut"), registration.Descriptor.Background);
+        Assert.Equal(new Declared.BackgroundPlacement(null, 5_000, "TimedOut"), registration.Descriptor.Background);
         Assert.Null(registration.Unavailable);
         Assert.Contains(registration.Descriptor.Inputs, input => input is { Key: "apiKey", IsCredential: true });
     }
 
     [Fact]
-    public void A_timeout_input_named_by_its_property_is_read_as_that_inputs_key()
+    public void An_inherited_timeout_property_name_resolves_to_its_registered_input_key()
     {
-        var source = new LegacyActivitySource([new RuntimeActivityRegistration(typeof(TimeoutByProperty))], new ServiceCollection().BuildServiceProvider());
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<TimeoutByProperty>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>().All);
 
-        Assert.Equal("timeout", Assert.Single(source.Activities()).Descriptor.Background!.TimeoutInput);
+        Assert.Equal(new Declared.BackgroundPlacement("timeout", 1_000, null), registration.Descriptor.Background);
+    }
+
+    [Fact]
+    public void An_old_clr_registration_without_a_registered_callback_refuses_before_execution()
+    {
+        using var provider = new ServiceCollection().BuildServiceProvider();
+        var declaration = new RuntimeActivityRegistration(typeof(LegacyBackgroundWithoutCallback));
+        var registry = new Declared.ActivityRegistry(new LegacyActivitySource([declaration], provider).Activities());
+        var registration = Assert.Single(registry.All);
+        var definition = InstalledActivityTests.Installed("worker", alias: registration.Descriptor.Type);
+
+        Assert.Contains("register", registration.Unavailable, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(registration.Descriptor.Background);
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(definition),
+            KernelHostCapabilities.All, definition: null, activityRegistry: registry));
+        Assert.Contains("registered background callback", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -614,16 +636,26 @@ public sealed class InstalledCredentialAndBackgroundTests
         }
     }
 
-    [Activity("Tests.Installed.TimeoutByProperty")]
-    [Version("1.0.0")]
     [Declared.Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = 1_000)]
-    public sealed class TimeoutByProperty : Activity
+    public abstract class TimeoutDeclaration : Declared.Activity<string>
     {
-        [ActivityInput(Key = "timeout")]
+        [Declared.ActivityInput(Key = "timeout")]
         public string? Timeout { get; set; }
+    }
 
+    [Declared.Activity("Tests.TimeoutByProperty"), Declared.Version("1.0.0")]
+    public sealed class TimeoutByProperty : TimeoutDeclaration
+    {
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete("finished"));
+    }
+
+    [Activity("Tests.LegacyBackgroundWithoutCallback"), Version("1.0.0")]
+    [Declared.Background]
+    public sealed class LegacyBackgroundWithoutCallback : Activity
+    {
         protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
-            ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+            throw new InvalidOperationException("The unsupported callback must never run.");
     }
 
     public sealed class NumericKey : Activity
@@ -649,7 +681,6 @@ public sealed class InstalledCredentialAndBackgroundTests
 
     [Activity(Alias)]
     [Version("1.0.0")]
-    [Declared.Background(TimeoutInput = "timeout", DefaultTimeoutMilliseconds = 5_000, TimeoutOutcome = "TimedOut")]
     public sealed class CallPartner(SecretLog log) : Activity
     {
         [ActivityInput(Key = "apiKey", IsCredential = true)]

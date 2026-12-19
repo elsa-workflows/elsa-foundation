@@ -29,7 +29,9 @@ internal static partial class Compiled
 
     internal static Native.Workflow MapRegisteredHttp(WorkflowExecutable executable)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var collection = new ServiceCollection();
+        new KernelActivitiesHttpFeature().ConfigureServices(collection);
+        using var services = collection.BuildServiceProvider();
         return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
             activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, [HttpSource(services)]));
     }

@@ -153,7 +153,7 @@ declared traits, with the meaning they have today:
 | Side effects: replay-safe or external | `[ActivitySideEffectProfile]` (exists; replaces `Kernel.Native.[External]`) | Commit an external attempt before it runs in Durable mode |
 | Effect-free | `[EffectFree]` (moves from `Kernel.Native`) | Allow a first burst before the run is recorded |
 | Waits on a timer only | `[WaitsOnTimerOnly]` (today `[TimerWait]`) | Allow the same first burst when it ends on that timer |
-| Background placement | `[Background(TimeoutInput, DefaultTimeout, TimeoutOutcome)]` (moves from `Kernel.Native`; replaces `[BackgroundExecutionSafe]`) | Run the leaf as background work with a deadline, and complete on the timeout outcome |
+| Background placement | Registered `Elsa.Activities` leaf with `[Background(TimeoutInput, DefaultTimeoutMilliseconds, TimeoutOutcome)]` | Run the leaf as background work after its requesting turn commits, and complete on the timeout outcome if configured |
 
 **Background timeouts.** The model and modules use `BoundedTimeout` from `Elsa.Primitives` for their shared JSON
 interpretation and one-day bound. The model fixes the durable deadline when it schedules the job, including queue time.

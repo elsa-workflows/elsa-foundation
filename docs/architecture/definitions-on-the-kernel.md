@@ -164,9 +164,12 @@ with the scope's `IRuntimeSecretMask` and sets it on the input. A rotated secret
 faults before the activity runs with `hosted.secret-unavailable` (the shell composes no secret store or mask),
 `hosted.secret-not-admitted` (a run of another tenant) or `hosted.secret-unresolved` (the store's failure code, never its
 text). A secret bound to any other input stays refused.
-An installed activity runs in the background (spec 1263) when its class declares ADR 0101's `[Background]` trait,
-read into its registration, or the author placed the node in the background, which publication checks against the
-activity. It runs as the background job a built-in background activity runs as: the job runs the same hosted node
+To write a custom background activity (spec 1263), implement an `Elsa.Activities` leaf, mark the class with
+`Elsa.Activities.BackgroundAttribute`, and register it with `services.AddActivity<T>()`. For a preview extension
+using the Native marker or a legacy CLR callback, move the callback to the public activity contract and rebuild
+against the host's packages. `TimeoutInput` accepts the registered input key or the property name that declares it.
+An author can also choose background placement for an eligible registered node, which publication checks against
+the activity. It runs as the background job a built-in background activity runs as: the job runs the same hosted node
 through the host's runner, with the job's tenant, so connections, secrets and masking work as inline. A declared
 timeout input or default sets the job's deadline, and a passed deadline completes the step on the declared timeout
 outcome, or faults it without one. A node placed in the background whose class declares nothing has no deadline.

@@ -90,7 +90,6 @@ public sealed class SendNotification : Activity
 }
 
 /// <summary>Slow external work. Background: it runs as the kernel's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
-[Background]
 public sealed class CallService : Activity<string>
 {
     [Input] public string Service { get; set; } = "";
@@ -106,5 +105,12 @@ public sealed class CallService : Activity<string>
 public static partial class TestWf
 {
     public static Node Notify(string id, Binding message) => Wf.Node<SendNotification>(id, ("Message", message));
-    public static Node Call(string id, Binding service, long milliseconds = 0) => Wf.Node<CallService>(id, ("Service", service), ("Milliseconds", milliseconds));
+    public static Node Call(string id, Binding service, long milliseconds = 0) =>
+        AsBackground(Wf.Node<CallService>(id, ("Service", service), ("Milliseconds", milliseconds)));
+
+    public static Node AsBackground(Node node, string? timeoutInput = null, long defaultTimeoutMilliseconds = 0, string? timeoutOutcome = null)
+    {
+        node.BackgroundPlacement = new(timeoutInput, defaultTimeoutMilliseconds, timeoutOutcome);
+        return node;
+    }
 }

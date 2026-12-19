@@ -55,7 +55,7 @@ internal static class PostgresRootTimedJobIssuance
             var actor = receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference }
                 ? reference : throw new InvalidOperationException("The public Native workflow was not admitted.");
             await store.EnableRootJobsAsync(stop);
-            var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, new Node(BackgroundNode, typeof(MustNotExecute)) { JobTimeout = JobTimeout }));
+            var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.AsBackground(new Node(BackgroundNode, typeof(MustNotExecute)) { JobTimeout = JobTimeout })));
             var owner = await PostgresNativeRootOwner.PrepareAsync(store, FirstOwner, Tenant, actor.Id, registry, stop,
                 (_, _, now) => cut.Receipt = FormattableString.Invariant($"issued {Environment.ProcessId} {actor.Id} {now}"));
             await using var activation = await owner.TryActivateAsync(stop) ?? throw new InvalidOperationException("The first owner could not take the partition.");
@@ -213,7 +213,6 @@ internal static class PostgresRootTimedJobIssuance
         }
     }
 
-    [Background]
     public sealed class MustNotExecute : Activity<string>
     {
         protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>

@@ -34,7 +34,8 @@ public sealed class EffectFreeAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class TimerWaitAttribute : Attribute;
 
-/// <summary>Elsa 4's background placement: the leaf runs as a background job (the kernel's <c>StartJob</c>), not inside the turn.</summary>
+/// <summary>Retained as metadata so pre-GA extensions receive a migration error before execution.</summary>
+[Obsolete(RetiredBackgroundDeclaration.Migration, error: true)]
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute
 {
@@ -46,6 +47,16 @@ public sealed class BackgroundAttribute : Attribute
 
     /// <summary>The outcome the activity completes on when its job's deadline passes; without one, the deadline faults it.</summary>
     public string? TimeoutOutcome { get; init; }
+}
+
+internal static class RetiredBackgroundDeclaration
+{
+    internal const string Migration = "Use an Elsa.Activities activity with [Background] and register it with services.AddActivity<T>().";
+    private static readonly Type Marker = typeof(EffectFreeAttribute).Assembly.GetType("Kernel.Native.BackgroundAttribute", throwOnError: true)!;
+
+    internal static string? Refusal(Type type) => type.IsDefined(Marker, inherit: true)
+        ? $"Activity '{type.FullName}' uses the retired Native background declaration. {Migration}"
+        : null;
 }
 
 /// <summary>Elsa 4's side-effect profile External: an attempt is not safe to replay. In Durable mode it is committed before it runs.</summary>

@@ -48,7 +48,7 @@ internal static class PostgresRootJobPreview
             WorkflowActor.WorkflowActor.ActorType);
         var scope = EmbeddedTenant.Bind("jobs");
         var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Sequence("main",
-            Wf.Node<ReturnActor>(ActivityName), Wf.Node<ReturnActor>(Successor), Wf.Set("advance", "advanced", true)), ("advanced", false)))
+            TestWf.AsBackground(Wf.Node<ReturnActor>(ActivityName)), TestWf.AsBackground(Wf.Node<ReturnActor>(Successor)), Wf.Set("advance", "advanced", true)), ("advanced", false)))
             .Add(DirectApprovalWorkflow.Build());
         var approval = restart is null ? await Start("job-free", DirectApprovalWorkflow.Definition) : new Contract.ActorRef(restart.Approval);
         if (restart is null) await VerifyMissingInitialization(approval);
@@ -388,7 +388,6 @@ internal static class PostgresRootJobPreview
 
     private sealed record Waiting(CreationAddress Actor, InboxKey Ticket, string Wire, long Sequence, string State, string Payload);
 
-    [Background]
     public sealed class ReturnActor : Activity<string>
     {
         internal static readonly ConcurrentQueue<string> Entries = new();

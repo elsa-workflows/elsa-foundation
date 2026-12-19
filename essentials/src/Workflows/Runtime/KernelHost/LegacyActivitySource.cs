@@ -85,6 +85,12 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
         var valueOutcomes = type.GetCustomAttribute<ActivityValueOutcomesAttribute>();
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
+        var background = ReadBackground(type);
+        var backgroundRefusal = Kernel.Native.RetiredBackgroundDeclaration.Refusal(type);
+        // A module may retain an older authored descriptor while supplying its registered callback explicitly.
+        if (background is not null && backgroundRefusal is null &&
+            services.GetService<IServiceProviderIsKeyedService>()?.IsKeyedService(typeof(ObjectFactory<Contracts.IActivity>), type) != true)
+            backgroundRefusal = $"Activity '{key}' requires a registered background callback. {Kernel.Native.RetiredBackgroundDeclaration.Migration}";
         var secretRefusals = type.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .ToDictionary(refusal => refusal.InputKey, refusal => (Contracts.SecretBindingRefusalReason)refusal.Reason, StringComparer.Ordinal);
         var descriptor = new Contracts.ActivityDescriptor(key, version, kind,
@@ -97,7 +103,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 : Contracts.SideEffectProfile.External,
             type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false),
             type.IsDefined(typeof(Contracts.WaitsOnTimerOnlyAttribute), inherit: false),
-            ReadBackground(type), new(type.Name, Icon: activity.Icon)
+            backgroundRefusal is null ? background : null, new(type.Name, Icon: activity.Icon)
             {
                 IsDiscoverable = activity.IsDiscoverable,
                 Palette = palette is null ? null : new(palette.ContainerModes ?? [], palette.SlotIds ?? [],
@@ -114,7 +120,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         // The module can extend its pinned runtime registration without changing its legacy authoring descriptor.
         var execution = services.GetKeyedService<Contracts.ActivityRegistrationOptions>(type);
         var registration = new Contracts.ActivityRegistration(descriptor, Activate,
-            declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
+            backgroundRefusal ?? declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
             (!registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix)
         {
             BeforeExecution = execution?.BeforeExecution,
@@ -141,8 +147,6 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     {
         if (type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background)
             return new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome);
-        if (type.GetCustomAttribute<Kernel.Native.BackgroundAttribute>() is { } native)
-            return new(TimeoutInputKey(type, native.TimeoutInput), native.DefaultTimeoutMilliseconds, native.TimeoutOutcome);
         return null;
     }
 

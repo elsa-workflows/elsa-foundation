@@ -31,7 +31,7 @@ internal static class ActivityClassDescriptor
             type.IsDefined(typeof(TriggerActivityAttribute)),
             type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile ?? SideEffectProfile.External,
             type.IsDefined(typeof(EffectFreeAttribute)), type.IsDefined(typeof(WaitsOnTimerOnlyAttribute)),
-            background is null ? null : new(background.TimeoutInput, background.DefaultTimeoutMilliseconds, background.TimeoutOutcome),
+            background is null ? null : new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome),
             new ActivityPresentation(type.Name, Icon: declaration.Icon)
             {
                 IsDiscoverable = declaration.IsDiscoverable,
@@ -47,6 +47,11 @@ internal static class ActivityClassDescriptor
             AccessesWorkflowState = declaration.AccessesWorkflowState
         };
     }
+
+    private static string? TimeoutInputKey(Type type, string? name) =>
+        name is not null && type.GetProperty(name, InstanceProperties)?.GetCustomAttribute<ActivityInputAttribute>() is { } input
+            ? input.Key ?? name
+            : name;
 
     private static ActivityKind Kind(Type type)
     {

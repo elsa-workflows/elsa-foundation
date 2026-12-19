@@ -41,7 +41,6 @@ public sealed record HttpResponseResult(int StatusCode, JsonObject Headers, Json
 /// like any other, so a Connection's credentials never go to a host the partner names.</item>
 /// </list>
 /// </summary>
-[Background(TimeoutInput = nameof(Timeout), DefaultTimeoutMilliseconds = DefaultTimeoutMilliseconds, TimeoutOutcome = TimeoutOutcome)]
 public sealed class SendHttpRequest : Activity<HttpResponseResult?>
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
