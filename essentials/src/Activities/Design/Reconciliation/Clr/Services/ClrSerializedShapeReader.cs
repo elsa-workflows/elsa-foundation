@@ -24,6 +24,7 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
 {
     private const string JsonPrefix = "System.Text.Json.Serialization.";
     private const string ConversionAttribute = "Elsa.Serialization.Core.JsonConversionAttribute";
+    private const string ShapeIgnoreAttribute = "Elsa.Serialization.Core.JsonShapeIgnoreAttribute";
     private readonly Dictionary<string, string> _assets = new(StringComparer.Ordinal);
     private readonly HashSet<string> _visitedTypes = new(StringComparer.Ordinal);
     private int _remainingMembers = limits.MaximumMembers;
@@ -177,7 +178,9 @@ internal sealed class ClrSerializedShapeReader(string sourceRevision, ActivitySe
         {
             var ignore = Attribute(property, "JsonIgnoreAttribute");
             var condition = ignore is null ? 0 : Convert.ToInt32(ignore.NamedArguments.FirstOrDefault(x => x.MemberName == "Condition").TypedValue.Value ?? 1);
-            if (condition is 1 or 4) // Always or WhenWriting.
+            // Not written (Always or WhenWriting), or written and kept out of the shape by its declaration: not offered.
+            if (condition is 1 or 4 || ReflectionOnlyAttributes.EnumeratePropertyChain(property).Any(declaration =>
+                    declaration.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == ShapeIgnoreAttribute)))
             {
                 if (HasUnsupportedPropertyHierarchy(property, string.Empty, ignored: true))
                 {
