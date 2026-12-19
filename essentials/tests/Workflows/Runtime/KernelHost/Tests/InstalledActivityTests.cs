@@ -427,6 +427,8 @@ public sealed class InstalledActivityTests
         using var scope = provider.CreateScope();
         var installed = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities();
         var registry = new KernelActivityRegistry(installed, []);
+        var registration = Assert.Single(registry.All, candidate => candidate.Descriptor.Type == Types.Delay);
+        Assert.IsType<Elsa.Activities.Scheduling.Activities.Delay>(registration.Create(scope.ServiceProvider));
         var delay = Node("delay", Types.Delay, [Literal("Duration", "00:00:02", "TimeSpan")]);
         var workflow = NativeExecutableMapper.Map(Executable(delay), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         var invoker = new RegisteredLeafInvocation(null);

@@ -1,8 +1,11 @@
+extern alias ActivityContracts;
+
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -25,23 +28,33 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(Lines), SecretBindingRefusalReason.EchoedToOutput)]
 [Activity("Elsa.WriteLines", Icon = "Terminal")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class WriteLines : Activity<ActivityUnit>
+public sealed class WriteLines : Activity<ActivityUnit>, Registered.IActivity
 {
     /// <summary>The lines to write. Each element is written on its own line in order.</summary>
     [ActivityInput(Key = nameof(Lines))]
+    [Registered.ActivityInput(Key = nameof(Lines))]
     [JsonConverter(typeof(WriteLinesInputConverter))]
     public List<string>? Lines { get; set; }
 
     /// <summary>Writes each hydrated line in order, if any, and completes with a unit result.</summary>
     protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context)
     {
-        if (Lines is not null)
-        {
-            foreach (var line in Lines)
-                Console.WriteLine(line);
-        }
-
+        Write();
         return ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value));
+    }
+
+    ValueTask<Registered.ActivityTransition> Registered.IActivity.ExecuteAsync(Registered.ActivityExecutionContext context)
+    {
+        Write();
+        return ValueTask.FromResult(new Registered.ActivityTransition(Registered.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(ActivityUnit.Value)));
+    }
+
+    private void Write()
+    {
+        if (Lines is null) return;
+        foreach (var line in Lines)
+            Console.WriteLine(line);
     }
 }
 

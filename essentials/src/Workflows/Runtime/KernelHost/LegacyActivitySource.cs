@@ -151,7 +151,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var registration = new Contracts.ActivityRegistration(descriptor,
             scope => Activate(scope) switch
             {
-                Contracts.CompositeActivity composite => composite,
+                Contracts.IActivityImplementation registered => registered,
                 var legacy => new LegacyImplementation(legacy)
             },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
