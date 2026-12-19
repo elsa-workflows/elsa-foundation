@@ -32,7 +32,7 @@ public sealed class WriteLineBoundInputExecutionTests
             SetOutput("first-result", "first", Result("Value", "line", "$result")),
             SetOutput("second-result", "second", Result("Value", "lines", "$result")));
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        var invoker = new RegisteredLeafInvocation(null);
+        var invoker = new RegisteredLeafInvocation();
         var options = new NativeExecutionOptions
         {
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token),

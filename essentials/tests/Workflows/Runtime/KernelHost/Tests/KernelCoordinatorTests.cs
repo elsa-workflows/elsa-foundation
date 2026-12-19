@@ -584,17 +584,13 @@ public sealed class KernelCoordinatorTests
     }
 
     [Fact]
-    public async Task A_restart_serves_an_installed_activity_before_the_shell_registers_its_types()
+    public async Task A_restart_serves_the_installed_version_and_refuses_an_unregistered_pin()
     {
-        using var host = new Host(capabilities: KernelHostCapabilities.All with
-        {
-            HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
-        }, installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
+        using var host = new Host(installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
         var custom = ExecutableOf("custom@1", "custom", InstalledActivityTests.Installed("producer"));
         Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(custom, "custom-1")).Outcome);
 
-        // Publications are restored before the shell's startup tasks fill its type registry.
-        host.Restart(KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry()) });
+        host.Restart();
         var restored = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
         var refused = await host.ActivateAsync(ExecutableOf("other@1", "other", InstalledActivityTests.Installed("producer", version: "2.0.0")), "other-1");
 

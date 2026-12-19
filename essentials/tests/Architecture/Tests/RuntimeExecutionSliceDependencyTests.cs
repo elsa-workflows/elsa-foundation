@@ -134,6 +134,16 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
+    public void KernelLeafInvocationDoesNotResolveImplementationsFromClrAliases()
+    {
+        var kernel = typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly;
+        var invocation = kernel.GetType("Elsa.Workflows.Runtime.KernelHost.RegisteredLeafInvocation", throwOnError: true)!;
+        Assert.Empty(Assert.Single(invocation.GetConstructors()).GetParameters());
+        Assert.Null(typeof(Elsa.Workflows.Runtime.KernelHost.KernelHostCapabilities).GetProperty("HostedActivities",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+    }
+
+    [Fact]
     public void KernelMapperDoesNotNamePrototypeDispatchOrDecisionMetadata()
     {
         using var stream = File.OpenRead(typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly.Location);

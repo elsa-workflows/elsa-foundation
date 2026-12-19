@@ -122,7 +122,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
             PinnedVersion = registration.Descriptor.Version,
             Outcomes = ["Done", "Audit", "Approved", "7"]
         };
-        var invocation = new RegisteredLeafInvocation(null);
+        var invocation = new RegisteredLeafInvocation();
         var context = new Native.ActivityContext(new Contract.ActorRef("inline-script"), "frame", "run", 0,
             CancellationToken.None, "", "effect")
         {

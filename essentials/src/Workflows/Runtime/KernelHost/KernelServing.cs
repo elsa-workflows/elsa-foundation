@@ -267,7 +267,7 @@ public sealed class KernelServing
         if (!_recurrenceIndexes.Any(index => executable.Nodes.Any(node => index.ActivityTypes.Contains(node.ActivityType))))
             return;
 
-        var workflow = NativeExecutableMapper.Map(executable, Capabilities.Published, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, Capabilities, definition: null, activityRegistry: registry);
         foreach (var index in _recurrenceIndexes)
         {
             var triggers = KernelActivationCoordinator.DescribeTriggers(workflow, index.ActivityTypes, reach: TriggerReach.Recurrence);

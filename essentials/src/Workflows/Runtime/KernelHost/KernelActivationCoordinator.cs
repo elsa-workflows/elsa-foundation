@@ -600,7 +600,7 @@ public sealed class KernelActivationCoordinator(
         try
         {
             return new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activationId,
-                NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
+                NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
         }
         catch (NativeMappingRefusedException) { return null; }
     }
@@ -938,7 +938,7 @@ public sealed class KernelActivationCoordinator(
         if (executable is null)
             return await MissingAsync($"Artifact '{source.ArtifactId}' of activation '{activation}' is not in the executable store.");
         Workflow workflow;
-        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
+        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
         catch (NativeMappingRefusedException refused)
         {
             return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}",

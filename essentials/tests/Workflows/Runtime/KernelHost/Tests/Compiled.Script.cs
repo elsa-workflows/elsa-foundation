@@ -27,7 +27,7 @@ internal static partial class Compiled
 
     internal static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> ScriptFixtureRunner(IServiceProvider services)
     {
-        var invocation = new RegisteredLeafInvocation(null);
+        var invocation = new RegisteredLeafInvocation();
         return (call, token) => invocation.RunInScopeAsync(services.CreateAsyncScope(), call, token, appliesConnections: false);
     }
 

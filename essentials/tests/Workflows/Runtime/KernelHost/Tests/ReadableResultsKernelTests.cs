@@ -193,7 +193,7 @@ public sealed class ReadableResultsKernelTests
         using var handler = new Answers(true);
         using var services = HttpServices(handler);
 
-        var transition = await new RegisteredLeafInvocation(null).RunAsync(services, call, CancellationToken.None);
+        var transition = await new RegisteredLeafInvocation().RunAsync(services, call, CancellationToken.None);
 
         Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
         Assert.Equal("http.request.invalid", transition.Fault?.Code);

@@ -66,10 +66,11 @@ public sealed class InstalledCredentialAndBackgroundTests
             WriteLine("timeout", Literal("text", "timed out")))]);
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         using var output = new StringWriter();
+        var runner = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             ConsoleOutput = output,
-            RunRegisteredLeaf = new Hook(new RegisteredLeafInvocation(null), scope.ServiceProvider).ExecuteAsync
+            RunRegisteredLeaf = (call, token) => runner.RunAsync(scope.ServiceProvider, call, token, secretTenant: Tenant)
         });
 
         var first = await NativeTurn.StartAsync(model, workflow);
@@ -194,7 +195,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public void An_installed_activity_with_a_credential_input_is_no_longer_refused()
     {
-        var installed = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var installed = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         Assert.Null(installed.Refusal(Alias));
     }
@@ -261,7 +262,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton(log).AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
 
@@ -300,7 +301,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var resolver = new FakeResolver();
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log).BuildServiceProvider();
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner))));
 
         var transition = await runner.RunAsync(services, Call("ok"), CancellationToken.None, secretTenant: Tenant);
 
@@ -314,7 +315,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     public async Task A_secret_the_credential_input_cannot_hold_faults_without_quoting_it()
     {
         var (_, services, _, _) = Host();
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.NumericKey", typeof(NumericKey))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.NumericKey", typeof(NumericKey))));
 
         var transition = await runner.RunAsync(services, Call("ok") with { Activity = "Tests.Installed.NumericKey", Inputs = [] }, CancellationToken.None,
             secretTenant: Tenant);
@@ -328,7 +329,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     {
         var (_, services, resolver, _) = Host();
         resolver.Values["payments.api-secret"] = $"canary{Guid.NewGuid():N}";
-        var runner = new RegisteredLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
+        var runner = new FixtureClrLeafInvocation(new InstalledActivityTests.Registry(("Tests.Installed.TwoKeys", typeof(TwoKeys))));
         var call = new Native.NativeHostedCall("Tests.Installed.TwoKeys", [], "instance-1", "frame-1", "producer", 0, "effect-1")
         {
             Secrets = new Dictionary<string, Native.NativeSecretReference>
@@ -353,7 +354,7 @@ public sealed class InstalledCredentialAndBackgroundTests
         var workflow = MapPrototype(Executable(InstalledActivityTests.Installed("producer", SecretRead("apiKey"),
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential()], alias: Alias)));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token, secretTenant: Tenant) });
 
         var first = await NativeTurn.StartAsync(model, workflow);
 
@@ -378,7 +379,7 @@ public sealed class InstalledCredentialAndBackgroundTests
             placement: ActivityExecutionPlacement.Background, extraInputs: [Credential(), Mode()], alias: Alias)), KernelHostCapabilities.All);
         workflow.Nodes["producer"].Inputs["mode"] = Native.Binding.Literal("fault");
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow),
-            new FixtureNativeOptions { RunRegisteredLeaf = new Hook(runner, services).ExecuteAsync });
+            new FixtureNativeOptions { RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token, secretTenant: Tenant) });
 
         var done = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
@@ -555,13 +556,13 @@ public sealed class InstalledCredentialAndBackgroundTests
             Secrets = new Dictionary<string, Native.NativeSecretReference> { ["apiKey"] = Reference }
         };
 
-    private static (RegisteredLeafInvocation Runner, IServiceProvider Services, FakeResolver Resolver, SecretLog Log) Host()
+    private static (FixtureClrLeafInvocation Runner, IServiceProvider Services, FakeResolver Resolver, SecretLog Log) Host()
     {
         var resolver = new FakeResolver();
         var log = new SecretLog();
         var services = new ServiceCollection().AddSingleton<IRuntimeSecretResolver>(resolver).AddSingleton(log)
             .AddScoped<IRuntimeSecretMask, DefaultRuntimeSecretMask>().BuildServiceProvider();
-        return (new RegisteredLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner)))), services, resolver, log);
+        return (new FixtureClrLeafInvocation(new InstalledActivityTests.Registry((Alias, typeof(CallPartner)))), services, resolver, log);
     }
 
     private static ActivityInputContract Credential() =>
@@ -580,12 +581,6 @@ public sealed class InstalledCredentialAndBackgroundTests
             new Declared.ActivityDescriptor(Alias, "1.0.0", Declared.ActivityKind.Leaf, [], [], ["Done", "Found"], [], null, false,
                 Declared.SideEffectProfile.External, false, false, background, new(Alias)),
             _ => throw new InvalidOperationException("Not created while mapping.")), typeof(CallPartner))]);
-
-    private sealed class Hook(RegisteredLeafInvocation runner, IServiceProvider services)
-    {
-        public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
-            runner.RunAsync(services, call, cancellationToken, secretTenant: Tenant);
-    }
 
     public sealed class SecretLog
     {

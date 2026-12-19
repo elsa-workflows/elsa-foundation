@@ -77,14 +77,15 @@ public static partial class NativeExecutableMapper
         bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
         MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry);
 
-    // Only the standalone simulator supplies test activities. Installed and public mapping resolve through the host.
+    // Only the standalone simulator supplies test activities and validation.
     internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, IPrototypeExecutableShape?> prototypeShapes,
-        KernelHostCapabilities? capabilities = null) =>
-        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, null, prototypeActivities, prototypeShapes);
+        KernelHostCapabilities? capabilities = null, Func<string, string?>? prototypeRefusal = null) =>
+        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, null, prototypeActivities, prototypeShapes, prototypeRefusal);
 
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
         bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
-        Func<string, Type?>? prototypeActivities = null, Func<Type, IPrototypeExecutableShape?>? prototypeShapes = null)
+        Func<string, Type?>? prototypeActivities = null, Func<Type, IPrototypeExecutableShape?>? prototypeShapes = null,
+        Func<string, string?>? prototypeRefusal = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -117,7 +118,8 @@ public static partial class NativeExecutableMapper
                 var message = invalid.Message.Replace($" in '{executable.Identity.ArtifactId}'", "", StringComparison.Ordinal);
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
-            if (capabilities.Refusal(workflow, node => mapping.RefuseFixture(capabilities, workflow, node)) is { } refused)
+            if (capabilities.Refusal(workflow, node => node.Hosted is { PinnedVersion: null } hosted && prototypeRefusal?.Invoke(hosted.Activity) is { } reason
+                    ? reason : mapping.RefuseFixture(capabilities, workflow, node)) is { } refused)
                 throw NativeMappingRefusedException.Activity(refused.Node, refused.Reason);
             return workflow;
         }
@@ -460,9 +462,8 @@ public static partial class NativeExecutableMapper
                 $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
         }
 
-        // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no
-        // built-in's. The host runs it (Native.RegisteredLeaf); which aliases it runs is the host's to say where it maps
-        // (KernelHostCapabilities.HostedActivities).
+        // Older compiled CLR contracts retain their result and outcome shape. An alias describes that
+        // shape. Execution requires the factory from an installed registration.
         private static Native.HostedActivityRef? HostedRef(ExecutableNode node, Elsa.Activities.ActivityDescriptor? descriptor = null) =>
             ClrAlias(node) is { } alias
                 ? new(alias, External: node.ActivityContract!.SideEffectProfile != SideEffectProfile.ReplaySafe)

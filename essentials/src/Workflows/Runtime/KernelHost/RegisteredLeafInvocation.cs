@@ -26,21 +26,13 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// its member's name sets the input and the contract's result paths read the result. A shell that registers no types
 /// installs none.
 /// </summary>
-internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
+internal sealed class RegisteredLeafInvocation
 {
     private static readonly ConcurrentDictionary<PropertyInfo, JsonConversionContract> Conversions = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> InputProperties = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyDictionary<string, PropertyInfo>> RegisteredInputProperties = new();
     private static readonly ConcurrentDictionary<PropertyInfo, bool> AcceptsNull = new();
     private static readonly JsonElement ExplicitJsonNull = JsonSerializer.SerializeToElement<object?>(null);
-
-    /// <summary>Why this host does not run the installed activity registered under <paramref name="activity"/>, or null.</summary>
-    public string? Refusal(string activity)
-    {
-        if (types is null || !types.TryGetTypeOrDefault(activity, out var type) || !IsInstalled(type))
-            return $"{activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.";
-        return Refusal(type);
-    }
 
     internal static string? Refusal(Type type)
     {
@@ -65,8 +57,6 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         InstalledActivityGap.StructureInput => "takes child activities (a structure input)",
         _ => throw new ArgumentOutOfRangeException(nameof(gap), gap, "No description for this installed-activity gap."),
     };
-
-    private static bool IsInstalled(Type type) => typeof(IActivity).IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false };
 
     // A trigger waits for its stimulus; a stateful activity suspends. A structure input is read from the same attributes the
     // CLR scanner reads to build the activity's contract. A connection input runs (#6396): its value is a reference with no
@@ -213,21 +203,13 @@ internal sealed class RegisteredLeafInvocation(IWellKnownTypeRegistry? types)
         using var activation = state is not null || call.UsesScripts || call.UsesInvocationIdentity
             ? new RegisteredActivationServices(services, state, call)
             : null;
-        object activity;
-        if (call.CreateActivity is { } create)
-        {
-            var implementation = create(activation ?? services);
-            activity = implementation is LegacyActivitySource.LegacyImplementation legacy ? legacy.Activity : implementation;
-        }
-        else
-        {
-            if (call.PinnedVersion is { } pin)
-                return Fault("hosted.unavailable", $"Install a compatible registration for {call.Activity} at pinned version {pin}.");
+        if (call.CreateActivity is not { } create)
+            return Fault("hosted.unavailable", call.PinnedVersion is { } pin
+                ? $"Install a compatible registration for {call.Activity} at pinned version {pin}."
+                : $"{call.Activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
 
-            if (Refusal(call.Activity) is { } refused) return Fault("hosted.unavailable", refused);
-            types!.TryGetTypeOrDefault(call.Activity, out var installedType);
-            activity = (IActivity)ActivatorUtilities.CreateInstance(services, installedType);
-        }
+        var implementation = create(activation ?? services);
+        var activity = implementation is LegacyActivitySource.LegacyImplementation adapter ? (object)adapter.Activity : implementation;
         var type = activity.GetType();
         try
         {

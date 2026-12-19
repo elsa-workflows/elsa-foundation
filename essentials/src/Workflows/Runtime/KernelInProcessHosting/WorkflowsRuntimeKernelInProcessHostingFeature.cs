@@ -213,7 +213,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.TryAddSingleton<Elsa.Activities.IWorkflowWaits>(sp =>
             new KernelWorkflowWaits(sp.GetRequiredService<KernelShellRuntime>(), tenant));
         // The mapper binds the registered factory. The invoker admits it within this activation's service scope.
-        services.AddSingleton(new RegisteredLeafInvocation(types: null));
+        services.AddSingleton(new RegisteredLeafInvocation());
         // #6396: an installed activity with a connection input resolves the connection through a service that registers the
         // revealed credentials with the mask, under the activity's invocation; RegisteredLeafInvocation masks fault text with it.
         // Scoped, so it holds only the values of the run whose scope it belongs to.

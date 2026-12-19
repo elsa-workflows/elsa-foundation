@@ -198,7 +198,7 @@ public sealed class MissingMemberReadTests
             SetOutput("output", "received", Result("value", "wait", "Result"))), Variable("v-order", "current"));
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
         Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["wait"].Type);
-        var invoker = new RegisteredLeafInvocation(null);
+        var invoker = new RegisteredLeafInvocation();
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)

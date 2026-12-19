@@ -50,7 +50,7 @@ public sealed class ExplicitOutcomesKernelTests
             connections = ports.Select(port => new { source = new { nodeId = "choice", port }, target = new { nodeId = port } })
         }), slots: [Slot("Flowchart.Activities", [leaf, .. targets])]);
         var workflow = NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-        var invoker = new RegisteredLeafInvocation(null);
+        var invoker = new RegisteredLeafInvocation();
         var selections = new List<IReadOnlyList<string>>();
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {

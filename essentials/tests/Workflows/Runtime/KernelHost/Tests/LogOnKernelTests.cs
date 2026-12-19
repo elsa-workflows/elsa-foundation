@@ -49,7 +49,7 @@ public sealed class LogOnKernelTests
             .OfType<RuntimeActivityRegistration>(), services).Activities();
         var log = Assert.Single(installed, registration => registration.Descriptor.Type == LogKey);
         Assert.IsType<Log>(log.Create(services));
-        var transition = await new RegisteredLeafInvocation(null).RunAsync(services, call with { CreateActivity = log.Create },
+        var transition = await new RegisteredLeafInvocation().RunAsync(services, call with { CreateActivity = log.Create },
             CancellationToken.None);
 
         Assert.Equal((Native.TransitionKind.Complete, "Done"), (transition.Kind, transition.Outcome));
@@ -78,7 +78,7 @@ public sealed class LogOnKernelTests
         Assert.Equal((LogLevel.Information, Log.DefaultCategory, "Acme order shipped"), (entry.Level, entry.Category, entry.Text));
     }
 
-    private sealed class Hook(RegisteredLeafInvocation runner, IServiceProvider services)
+    private sealed class Hook(FixtureClrLeafInvocation runner, IServiceProvider services)
     {
         public ValueTask<Native.Transition> ExecuteAsync(Native.NativeHostedCall call, CancellationToken cancellationToken) =>
             runner.RunAsync(services, call, cancellationToken);

@@ -138,7 +138,7 @@ public sealed class MappingDecisionBindingsTests
             .AddSingleton<Activities.IActivityInvocationIdentity>(new SubstitutedIdentity())
             .AddKeyedSingleton<Activities.IActivityInvocationIdentity>("substitute", new SubstitutedIdentity())
             .BuildServiceProvider();
-        var invoker = new RegisteredLeafInvocation(null);
+        var invoker = new RegisteredLeafInvocation();
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, token) => invoker.RunInScopeAsync(services.CreateAsyncScope(), call, token,

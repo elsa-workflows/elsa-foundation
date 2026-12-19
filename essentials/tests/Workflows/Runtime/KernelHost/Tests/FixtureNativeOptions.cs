@@ -23,7 +23,7 @@ internal static partial class Compiled
 
 internal sealed class FixtureNativeOptions : Native.NativeExecutionOptions
 {
-    private static readonly RegisteredLeafInvocation PrimitiveRunner = new(null);
+    private static readonly RegisteredLeafInvocation PrimitiveRunner = new();
     private Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? _other;
 
     public FixtureNativeOptions() => base.RunRegisteredLeaf = InvokeAsync;
