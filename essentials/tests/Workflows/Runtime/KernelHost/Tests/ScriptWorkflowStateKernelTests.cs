@@ -406,33 +406,48 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(5, turn.Native.Variables["Count"]!.GetValue<int>());
     }
 
-    [Fact]
-    public async Task A_script_in_a_reusable_activitys_body_writes_its_own_variable()
+    [Theory]
+    [InlineData("setVariable('total', 8);")]
+    [InlineData("const key = 'to' + 'tal'; setVariable(key, 8);")]
+    public async Task A_placed_script_writes_its_own_variable_without_touching_a_shadowed_caller_variable(string write)
     {
-        // Spec 1241: the body sets total from its input (7); its script adds one; the body's output reads 8. The workflow's
-        // own variable is not visible in the body, so the script reads undefined for it.
-        var inner = Script("bump", "variables.total = variables.total + (variables.Outer === undefined ? 1 : 100);");
+        var inner = PlacedScript("bump", "if (variables.total !== 7 || variables.Outer !== undefined) throw Error('scope'); " +
+            write + " if (variables.total !== 8) throw Error('staged write');");
         var root = Sequence("root",
             MappingStructureTests.Graph("approve", out _, inner: inner),
             SetOutput("approved", "approved", VariableRead("value", "v-out")));
 
-        var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-outer", "Outer", 5, "Int32"));
+        var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-shadow", "total", 90, "Int32"),
+            Variable("v-outer", "Outer", 5, "Int32"));
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Equal(8, turn.Output!["approved"]!.GetValue<int>());
+        Assert.Equal(90, turn.Native.Variables["total"]!.GetValue<int>());
         Assert.Equal(5, turn.Native.Variables["Outer"]!.GetValue<int>());
     }
 
     [Fact]
-    public async Task A_script_in_a_reusable_activitys_body_cannot_write_its_callers_variable()
+    public async Task A_placed_script_cannot_write_its_callers_variable()
     {
-        var root = Sequence("root", MappingStructureTests.Graph("approve", out _, inner: Script("reach", "variables.Outer = 1;")));
+        var root = Sequence("root", MappingStructureTests.Graph("approve", out _, inner: PlacedScript("reach", "variables.Outer = 1;")));
 
         var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-outer", "Outer", 5, "Int32"));
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
         Assert.Equal(5, turn.Native.Variables["Outer"]!.GetValue<int>());
+    }
+
+    private static ExecutableNode PlacedScript(string id, string source)
+    {
+        // Placement describes occurrence-specific access using the closed body's fallback marker and no root write pin.
+        var plan = new ScriptBodyReadPlan("Script", "JavaScript", new Dictionary<string, VariableExpressionParameterBinding>(),
+            new VariableReadFallback([]));
+        return Node(id, Types.RunJavaScript, [Literal("Script", source, "String")], metadata: new Dictionary<string, string>
+        {
+            [RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
+            [RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize(),
+        });
     }
 
     [Fact]

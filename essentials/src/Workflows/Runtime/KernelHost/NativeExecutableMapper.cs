@@ -702,15 +702,22 @@ public static partial class NativeExecutableMapper
                         AddNullContract(node, NativeName(declaration.Name), declaration);
             return new Native.ScriptAccess(variables, readOnly, workflowState)
             {
-                WriteTargets = PublishedWriteTargets(source, scope)
+                WriteTargets = PublishedWriteTargets(source, scope, plan)
             };
         }
 
-        private IReadOnlySet<string>? PublishedWriteTargets(ExecutableNode source, Scope scope)
+        private IReadOnlySet<string>? PublishedWriteTargets(ExecutableNode source, Scope scope, ScriptBodyReadPlan? plan)
         {
             if (source.Metadata.GetValueOrDefault(RuntimeMetadataKeys.MayWriteEveryVisibleVariable) == "true") return null;
+            if (!source.Metadata.TryGetValue(RuntimeMetadataKeys.MayWriteVariables, out var material))
+            {
+                // A placed occurrence carries the closed body's fallback without a workflow-level write pin.
+                // Use the same lexical bindings as its reads. The mapper excludes the caller and keeps iteration variables read-only.
+                return scope.Graph is not null && plan is { Parameters.Count: 0, VariableReadFallback.Candidates.Count: 0 }
+                    ? null
+                    : new HashSet<string>(StringComparer.Ordinal);
+            }
             var targets = new HashSet<string>(StringComparer.Ordinal);
-            if (!source.Metadata.TryGetValue(RuntimeMetadataKeys.MayWriteVariables, out var material)) return targets;
             try
             {
                 using var document = JsonDocument.Parse(material);
