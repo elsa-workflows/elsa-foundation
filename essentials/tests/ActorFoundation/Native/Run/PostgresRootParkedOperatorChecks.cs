@@ -22,8 +22,8 @@ namespace Kernel.Native.Run;
 // recovery refuses Suspend. S5b-1: the parked root's view seals its Park selection (revision and time), which admission
 // requires for a Terminate, held or not, on a parked root. The owner ends the root in one commit when its kept rows fit
 // one page: Cancelled and unsuspended with its terminal mark, every kept row cleared and its Park mark gone, journalled
-// "terminated". A stale Park is refused as "selection" and a larger one as "page". Of the shipped formats only RootShipped
-// takes these paths, the S5b-3b Delete of a parked root among them; the qualification profiles carry none.
+// "terminated". A stale Park is refused as "selection" and a larger one as "page". Shipped protocols 40 and 41
+// take these paths, including S5b-3b Delete of a parked root. The qualification profiles carry none.
 internal static class PostgresRootParkedOperatorChecks
 {
     private const string PlantChild = """ "Children" = '[{"Id":"fixture","Creation":1}]' """;
@@ -1629,11 +1629,14 @@ internal static class PostgresRootParkedOperatorChecks
 
         void ShippedFormatsUnchanged()
         {
-            // The shipped root format takes the parked-operator paths.
-            Check(RootProfiles.Formats.Where(entry => entry.Key != StoreFormat.RootShipped)
+            using var shipped40 = KernelDb.ForPostgresRootShipped(options);
+            using var shipped41 = KernelDb.ForPostgresFailedDeliveryRecovery(options);
+            Check(RootProfiles.Formats.Where(entry =>
+                    entry.Key != StoreFormat.RootShipped && entry.Key != StoreFormat.RootFailedDeliveryRecovery)
                     .All(entry => (entry.Value & RootCapabilities.ParkOpening) == 0 || (entry.Value & RootCapabilities.Termination) == 0) &&
-                KernelDb.ForPostgresRootShipped(options).UsesRootParkedOperators,
-                "the shipped root format carries Park with termination, and the qualification formats retain their operator paths");
+                shipped40.UsesRootParkedOperators && shipped41.UsesRootParkedOperators &&
+                !shipped40.UsesFailedDeliveryRecovery && shipped41.UsesFailedDeliveryRecovery,
+                "shipped protocols 40 and 41 carry Park with termination, and the qualification formats retain their operator paths");
             foreach (var shipped in new Func<DbContextOptions<KernelDb>, KernelDb>[] { KernelDb.ForPostgresRootParkOpening,
                 KernelDb.ForPostgresRootParkInspection, KernelDb.ForPostgresRootParkArrivals, KernelDb.ForPostgresRootParkRecovery,
                 KernelDb.ForPostgresRootOperators, KernelDb.ForPostgresRootTerminations, KernelDb.ForPostgresRootOperatorReplies })
