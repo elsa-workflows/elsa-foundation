@@ -1077,6 +1077,83 @@ public sealed class KernelRunListTests
         Assert.Equal("Node 'Step AB' (a'b): the result of 'Step A' (a) is null.", IncidentStepNames.Show("Node 'a'b': the result of 'a' is null.", names));
     }
 
+    [Theory]
+    [InlineData("Node 'a'b': failed", "Node 'a'b': failed")]
+    [InlineData("Node 'a'b': the result of 'a' is null.", "Node 'a'b': the result of 'Step A' (a) is null.")]
+    [InlineData("Node 'a': the result of 'a'b' is null.", "Node 'Step A' (a): the result of 'a'b' is null.")]
+    [InlineData("'a'b' sets the correlation id to a value that is not a string.", "'a'b' sets the correlation id to a value that is not a string.")]
+    [InlineData("Complete node a'b computed 7.", "Complete node a'b computed 7.")]
+    [InlineData("Complete node a computed 7.", "Complete node 'Step A' (a) computed 7.")]
+    public void A_named_id_is_not_read_inside_a_longer_id_that_has_no_name(string stored, string shown)
+    {
+        // #6980: the whole id is read first, among every step's; only then is its name looked up.
+        var names = new Dictionary<string, string> { ["a"] = "Step A" };
+
+        Assert.Equal(shown, IncidentStepNames.Show(stored, names, ["a", "a'b", "root"]));
+    }
+
+    [Theory]
+    [InlineData("missing", "orders@1")]
+    [InlineData("whitespace", "orders@1")]
+    [InlineData("id", "orders@1")]
+    [InlineData("named", "orders@1")]
+    // The guards still hold: a child run a Test Run started carries its parent's reference.
+    [InlineData("named", "parent@1")]
+    public async Task A_step_read_reads_a_step_id_whole_before_it_names_it(string longer, string referenceArtifact)
+    {
+        // #6980: 'a' is named. 'a'b' is a step of the executable whose name is missing, blank or its own id, so a message
+        // that names 'a'b' reads as stored, while 'a' in the same message is still named.
+        static JournalEntry Record(string json) => new(1, json);
+        const string incident = "Node 'a'b': the result of 'a' is null.";
+        const string warning = "Variable 'total' was written on version 1, which another step ('a'b') replaced with version 2 before this write.";
+        var journal = new Dictionary<string, JournalEntry[]>
+        {
+            ["run-1"] =
+            [
+                Record("""{"NativeStructure":1,"Kind":0,"At":1000}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"root"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1010,"Frame":"f2"}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1015,"Frame":"f2","Node":"a'b","Parent":"f1"}"""),
+                Record($$"""{"NativeStructure":1,"Kind":7,"At":1018,"Frame":"f2","Node":"a'b","Parent":"f1","Code":"VF-VAR-001","Message":"{{warning}}","Severity":"Warning"}"""),
+                Record("""{"NativeStructure":1,"Kind":4,"At":1020,"Frame":"f2","Node":"a'b","Parent":"f1"}"""),
+                Record($$"""{"NativeStructure":1,"Kind":6,"At":1020,"Frame":"f2","Node":"a'b","Parent":"f1","Code":"VF-SEL-001","Message":"{{incident}}"}""")
+            ]
+        };
+        var published = new Kernel.WorkflowActor.WorkflowPublishedStart("reference-1", "definition", "orders", "1", "orders-v1", "1", "activation-1",
+            "slot-1", "default", 1, "digest", null);
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        var now = DateTimeOffset.UtcNow;
+        WorkflowExecutableActivityPresentationRecord[] presentation = longer switch
+        {
+            "missing" => [new("a", "Step A")],
+            "whitespace" => [new("a", "Step A"), new("a'b", " ")],
+            "id" => [new("a", "Step A"), new("a'b", "a'b")],
+            _ => [new("a", "Step A"), new("a'b", "Step AB")]
+        };
+        await references.SaveAsync(new WorkflowExecutableSourceReference("reference-1", referenceArtifact, "definition", "orders", "1", "orders", "orders-v1", "1",
+            now, now, WorkflowExecutableReferenceScope.Published, ActivationId: "activation-1", SlotId: "slot-1", TenantId: Tenant,
+            ActivityPresentation: presentation));
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100, published: published)) { Journal = journal };
+        using var shell = Shell(reads, HostTenant, references: references);
+        await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(Compiled.ExecutableOf("orders@1", "orders",
+            Compiled.Sequence("root", Compiled.WriteLine("a", Compiled.Literal("text", "hi")), Compiled.WriteLine("a'b", Compiled.Literal("text", "hi")))));
+        using var scope = shell.CreateScope();
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+
+        var step = (await point.GetAsync(new("run-1", "f2"), CancellationToken.None))!;
+
+        Assert.Equal("a'b", step.ExecutableNodeId);
+        var (shownIncident, shownWarning) = (longer, referenceArtifact) switch
+        {
+            (_, "parent@1") => (incident, warning),
+            ("named", _) => ("Node 'Step AB' (a'b): the result of 'Step A' (a) is null.",
+                "Variable 'total' was written on version 1, which another step ('Step AB' (a'b)) replaced with version 2 before this write."),
+            _ => ("Node 'a'b': the result of 'Step A' (a) is null.", warning)
+        };
+        Assert.Equal(shownIncident, Assert.Single(step.Incidents).Message);
+        Assert.Equal(shownWarning, Assert.Single(step.Warnings!).Message);
+    }
+
     [Fact]
     public async Task A_step_read_returns_its_warnings_and_a_step_refused_before_it_started_has_no_start()
     {

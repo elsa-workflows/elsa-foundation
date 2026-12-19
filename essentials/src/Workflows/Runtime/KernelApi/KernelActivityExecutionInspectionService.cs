@@ -38,10 +38,14 @@ internal sealed class KernelActivityExecutionInspectionService(KernelRunReader r
                 step.DisplayName != step.ExecutableNodeId)
             .GroupBy(step => step.ExecutableNodeId, StringComparer.Ordinal)
             .ToDictionary(step => step.Key, step => step.First().DisplayName!, StringComparer.Ordinal);
-        return names.Count == 0 ? activity : activity with
+        if (names.Count == 0) return activity;
+        // Every step's id, also one without a name, so an id is read whole before its name is looked up (#6980).
+        var steps = presentation.Select(step => step.ExecutableNodeId).Concat(run.Executable?.NodesById.Keys ?? []).Where(id => !string.IsNullOrEmpty(id))
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return activity with
         {
-            Incidents = [.. activity.Incidents.Select(incident => incident with { Message = IncidentStepNames.Show(incident.Message, names) })],
-            Warnings = activity.Warnings is { } warnings ? [.. warnings.Select(warning => warning with { Message = IncidentStepNames.Show(warning.Message, names) })] : null
+            Incidents = [.. activity.Incidents.Select(incident => incident with { Message = IncidentStepNames.Show(incident.Message, names, steps) })],
+            Warnings = activity.Warnings is { } warnings ? [.. warnings.Select(warning => warning with { Message = IncidentStepNames.Show(warning.Message, names, steps) })] : null
         };
     }
 }
