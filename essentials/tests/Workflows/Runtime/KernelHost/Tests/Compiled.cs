@@ -196,6 +196,11 @@ internal static partial class Compiled
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.VariableMember, Selection(segments),
             variable: new RuntimeVariableReference(variableKey, WorkflowScope));
 
+    /// <summary>A member read of a variable that the container <paramref name="scope"/> declares.</summary>
+    public static RuntimeInputBinding ScopedVariableMember(string input, string variableKey, string scope, params string[] segments) =>
+        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.VariableMember, Selection(segments),
+            variable: new RuntimeVariableReference(variableKey, scope));
+
     public static RuntimeInputBinding Request(string input, string member, ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequest, workflowRequest: new RuntimeWorkflowRequestReference(member),
             conversionPlan: plan);
