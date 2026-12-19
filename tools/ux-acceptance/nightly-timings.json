@@ -12,7 +12,8 @@
   "localSourceRuns": {
     "6f3fffd6e89f845bd321e7208a535b9d6197e4b6": {"journey": "collection variable defaults", "attempts": 6},
     "ec66f8787ceea1a22250d55bb74a2f2c2095a414": {"journey": "disable BPMN block commands without an available process version", "attempts": 6},
-    "f1f86dff45aa6f11b82fe817029bd84a571afbd0": {"journey": "choose declared and scoped activity data", "attempts": 6}
+    "f1f86dff45aa6f11b82fe817029bd84a571afbd0": {"journey": "choose declared and scoped activity data", "attempts": 6},
+    "0dd04a30163facceddcfc010792ac56626210ff8": {"journey": "start trigger placement and recovery", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -51,6 +52,7 @@
     "saved dashboard period comparison and membership": {"maxTraceSeconds": 3.221, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "set output assigns reusable activity output": {"maxTraceSeconds": 29.711, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "settings tabs and preserved edits": {"maxTraceSeconds": 120.58, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
+    "start trigger placement and recovery": {"maxTraceSeconds": 7.602, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "structured logs readability and recovery": {"maxTraceSeconds": 8.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "structured logs table accessibility": {"maxTraceSeconds": 5.978, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 12},
     "tabbed Secrets authoring and metadata": {"maxTraceSeconds": 120.925, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
