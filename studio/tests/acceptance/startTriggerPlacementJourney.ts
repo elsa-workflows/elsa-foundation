@@ -26,6 +26,7 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
   const event = descriptor("Elsa.Event");
   const literal = (referenceKey: string, value: unknown) => ({ referenceKey, value: { expressionType: "Literal", value } });
   const timerNode = (nodeId: string): Node => ({ nodeId, activityVersionId: timer.activityVersionId, inputs: [literal("Interval", "PT3H")], outputs: [] });
+  const cronNode = (nodeId: string): Node => ({ nodeId, activityVersionId: cron.activityVersionId, inputs: [literal("Expression", "0 0 * * *")], outputs: [] });
   const lineNode = (nodeId: string): Node => ({ nodeId, activityVersionId: line.activityVersionId, inputs: [literal("text", "Placement acceptance")], outputs: [] });
   const seq = (activities: Node[]): Node => ({ nodeId: "sequence", activityVersionId: sequence.activityVersionId, inputs: [], outputs: [],
     structure: { kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities } } });
@@ -37,6 +38,20 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
   const draftPath = `/design/workflows/drafts/${created.draftId}`;
   const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
   const validation = page.getByRole("region", { name: "Workflow validation", exact: true });
+  const findings = validation.locator('button[aria-controls="wf-validation-details"]');
+  const dismissError = page.getByRole("button", { name: "Dismiss error", exact: true });
+  const findingFor = (id: string) => validation.getByRole("listitem").filter({ has: page.locator(`.wf-validation-message[title="${id}"]`) });
+
+  async function reviewRefusal(triggerNodeId: string) {
+    const refusal = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/publishing/workflows/preflight");
+    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    const refused = await refusal;
+    expect(refused.status()).toBe(400);
+    expect(await refused.json()).toMatchObject({ errorCode: "workflow.trigger.placement", triggerNodeId, compositeNodeId: "sequence" });
+    await expect(validation).toBeFocused();
+    await expect(dismissError).toBeVisible();
+  }
+
   async function returnToCanvas() {
     const back = page.getByRole("button", { name: "Back to canvas", exact: true });
     if (await back.isVisible()) await back.click();
@@ -61,7 +76,7 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     const flowRoot: Node = { nodeId: "flow", activityVersionId: flow.activityVersionId, inputs: [], outputs: [], structure: {
       kind: "elsa.flowchart.structure", schemaVersion: "1.0.0", payload: {
         startNodeId: "first", activities: [lineNode("first"), timerNode("timer-misplaced"),
-          { nodeId: "cron-independent", activityVersionId: cron.activityVersionId, inputs: [literal("Expression", "0 0 * * *")], outputs: [] },
+          cronNode("cron-independent"),
           lineNode("after-cron"), { nodeId: "wait-disabled", activityVersionId: event.activityVersionId,
             inputs: [literal("EventName", `placement-${info.project.name}`), literal("CanStartWorkflow", false)], outputs: [] }],
         connections: [["first", "timer-misplaced"], ["first", "wait-disabled"], ["cron-independent", "after-cron"]].map(([source, target], index) => ({
@@ -70,7 +85,6 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
       }
     } };
     await apply(flowRoot);
-    const findings = validation.locator('button[aria-controls="wf-validation-details"]');
     await expect(findings).toBeVisible();
     if (await findings.getAttribute("aria-expanded") !== "true") await findings.click();
     await expect(findings).toHaveAttribute("aria-expanded", "true");
@@ -85,29 +99,39 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     await expect(page.locator('.react-flow__node[data-id="timer-misplaced"] .wf-node')).toHaveClass(/selected/);
     await capture(page, info, "trigger-flowchart-guidance");
 
+    await apply(seq([lineNode("before"), cronNode("cron-blocked")]));
+    await reviewRefusal("cron-blocked");
+    await page.keyboard.press("Tab");
+    await expect(findings).toBeFocused();
+    if (await findings.getAttribute("aria-expanded") !== "true") await page.keyboard.press("Enter");
+    const cronFinding = findingFor("cron-blocked");
+    await expect(cronFinding).toContainText("cannot start this workflow");
+    const goToCron = cronFinding.getByRole("button", { name: "Go to activity", exact: true });
+    await page.keyboard.press("Tab");
+    await expect(goToCron).toBeFocused();
+    await expect(dismissError).toBeVisible();
+    await capture(page, info, "trigger-cron-publication-refused");
+    await page.keyboard.press("Enter");
+    await expect(page.locator('.wf-sequence-step[data-id="cron-blocked"]')).toHaveAttribute("aria-pressed", "true");
+
     await apply(seq([lineNode("before"), timerNode("timer-blocked")]));
-    await expect(validation.locator('.wf-validation-message[title="timer-misplaced"]')).toHaveCount(0);
-    const refusal = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/publishing/workflows/preflight");
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
-    const refused = await refusal;
-    expect(refused.status()).toBe(400);
-    expect(await refused.json()).toMatchObject({ errorCode: "workflow.trigger.placement", triggerNodeId: "timer-blocked", compositeNodeId: "sequence" });
-    await expect(validation).toBeFocused();
+    await expect(validation.locator('.wf-validation-message[title="timer-misplaced"], .wf-validation-message[title="cron-blocked"]')).toHaveCount(0);
+    await reviewRefusal("timer-blocked");
     await expect(findings).toBeVisible();
     if (await findings.getAttribute("aria-expanded") !== "true") await findings.click();
     await expect(findings).toHaveAttribute("aria-expanded", "true");
-    const pinned = validation.locator("li").filter({ has: page.locator('.wf-validation-message[title="timer-blocked"]') });
+    const pinned = findingFor("timer-blocked");
     await expect(pinned).toBeVisible();
     await expect(pinned).toContainText("cannot start this workflow");
-    const dismissError = page.getByRole("button", { name: "Dismiss error", exact: true });
     await expect(dismissError).toBeVisible();
-    await dismissError.click();
-    await expect(dismissError).toHaveCount(0);
-    await expect(pinned).toBeVisible();
-    await pinned.getByRole("button", { name: "Go to activity", exact: true }).click();
+    await capture(page, info, "trigger-timer-before-navigation");
+    await pinned.getByRole("button", { name: "Go to activity", exact: true }).click({ timeout: 5000 });
     await expect(page.locator('.wf-sequence-step[data-id="timer-blocked"]')).toHaveAttribute("aria-pressed", "true");
     await capture(page, info, "trigger-publication-refused");
     await returnToCanvas();
+    await dismissError.click();
+    await expect(dismissError).toHaveCount(0);
+    await expect(pinned).toBeVisible();
     await page.getByRole("button", { name: "Move Timer up", exact: true }).click();
     await expect(validation.locator('.wf-validation-message[title="timer-blocked"]')).toHaveCount(0);
     await page.getByRole("button", { name: "Save", exact: true }).click();
