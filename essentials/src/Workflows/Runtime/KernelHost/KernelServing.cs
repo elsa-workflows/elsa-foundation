@@ -1,5 +1,6 @@
 using Elsa.Activities;
 using Elsa.Persistence.Core.Models;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Kernel.WorkflowActor;
@@ -15,6 +16,7 @@ public sealed record KernelServedSlot(string SlotId, string DefinitionId, string
     internal string RequestStartMode { get; init; } = Modes.Balanced;
     internal IReadOnlyDictionary<string, TriggerStart>? PublishStarts { get; init; }
     internal IReadOnlyDictionary<string, TriggerStart>? RequestStarts { get; init; }
+    internal IReadOnlyDictionary<string, TriggerStart>? RecurrenceStarts { get; init; }
 }
 
 /// <summary>
@@ -37,6 +39,7 @@ public sealed class KernelServing
 
     private readonly Func<string, string?>? _cronError;
     private readonly IReadOnlyList<ITriggerIndex> _requestIndexes;
+    private readonly IReadOnlyList<ITriggerIndex> _recurrenceIndexes;
     private readonly Lock _lock = new();
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile ServingState _state;
@@ -51,10 +54,12 @@ public sealed class KernelServing
         PersistenceScope? publicationScope = null) : this(cronError, capabilities, publicationScope, []) { }
 
     internal KernelServing(Func<string, string?>? cronError, KernelHostCapabilities? capabilities,
-        PersistenceScope? publicationScope, IReadOnlyList<ITriggerIndex> requestIndexes)
+        PersistenceScope? publicationScope, IReadOnlyList<ITriggerIndex> requestIndexes,
+        IReadOnlyList<ITriggerIndex>? recurrenceIndexes = null)
     {
         _cronError = cronError;
         _requestIndexes = requestIndexes;
+        _recurrenceIndexes = recurrenceIndexes ?? [];
         PublicationScope = publicationScope;
         Capabilities = capabilities ?? KernelHostCapabilities.All;
         _state = Build(new Dictionary<string, KernelServedSlot>(StringComparer.Ordinal));
@@ -156,7 +161,12 @@ public sealed class KernelServing
         var served = snapshot.Schedules.All.Where(schedule => schedule.Workflow == workflow.Id && schedule.Definition == workflow.Definition).ToArray();
         if (served.Length > 0 || snapshot.Slots.Values.Any(slot => slot.Workflow.Id == workflow.Id && slot.DefinitionId == workflow.Definition))
             return served;
-        try { return [.. NativeSchedules.ForPublications([workflow], _cronError).All]; }
+        try
+        {
+            return _recurrenceIndexes.Count == 0
+                ? [.. NativeSchedules.ForPublications([workflow], _cronError).All]
+                : [.. ToSchedules(workflow, CheckRecurrences(workflow, []))];
+        }
         catch (ArgumentException) { return []; }
     }
 
@@ -222,9 +232,65 @@ public sealed class KernelServing
                 slots[slot.SlotId] = slot with { RequestStarts = requests };
             }
         }
-        var schedules = NativeSchedules.ForPublications(ordered.Select(slot => slot.Workflow)
-            .DistinctBy(workflow => (workflow.Id, workflow.Definition)), _cronError);
-        return new(slots, schedules);
+        if (_recurrenceIndexes.Count == 0)
+            return new(slots, NativeSchedules.ForPublications(ordered.Select(slot => slot.Workflow)
+                .DistinctBy(workflow => (workflow.Id, workflow.Definition)), _cronError));
+
+        // First project each slot on its own. The module then sees the exact start metadata for its peer checks.
+        var projected = ordered.Select(slot => slots[slot.SlotId] with
+            { RecurrenceStarts = CheckRecurrences(slot.Workflow, []) }).ToArray();
+        foreach (var slot in projected)
+        {
+            var peers = projected.Where(other => other.SlotId != slot.SlotId).ToArray();
+            slots[slot.SlotId] = slot with { RecurrenceStarts = CheckRecurrences(slot.Workflow, peers) };
+        }
+
+        return new(slots, new NativeSchedules(slots.Values.SelectMany(slot => ToSchedules(slot.Workflow, slot.RecurrenceStarts!))));
+    }
+
+    internal bool OwnsRecurringTrigger(string activityType) =>
+        _recurrenceIndexes.Any(index => index.ActivityTypes.Contains(activityType));
+
+    internal void ValidateRecurringPlacement(WorkflowExecutable executable, IActivityRegistry? registry)
+    {
+        if (!_recurrenceIndexes.Any(index => executable.Nodes.Any(node => index.ActivityTypes.Contains(node.ActivityType))))
+            return;
+
+        var workflow = NativeExecutableMapper.Map(executable, Capabilities.Published, definition: null, activityRegistry: registry);
+        foreach (var index in _recurrenceIndexes)
+        {
+            var triggers = KernelActivationCoordinator.DescribeTriggers(workflow, index.ActivityTypes, reach: TriggerReach.Recurrence);
+            foreach (var trigger in triggers)
+            {
+                if (index.Check([trigger], []).Refusals.FirstOrDefault() is not { } refusal)
+                    continue;
+                if (!trigger.StartsRun && NativeStartTriggers.BlockingRecurrenceComposite(workflow, workflow.Nodes[trigger.ActivityId]) is { } composite)
+                    throw new WorkflowTriggerPreflightException(executable.Identity.ArtifactId, trigger.ActivityId, trigger.Type,
+                        [index.KeyPrefix], composite.Id, executable.NodesById[composite.Id].Structure?.Kind, refusal.Message);
+                throw new ArgumentException(refusal.Message, nameof(executable));
+            }
+        }
+    }
+
+    internal IReadOnlyDictionary<string, TriggerStart> CheckRecurrences(Workflow workflow, IReadOnlyList<KernelServedSlot> peers)
+    {
+        var (starts, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(_recurrenceIndexes, workflow, peers, TriggerReach.Recurrence);
+        if (refusal is not null) throw new ServedTriggerConflictException(refusal.Message);
+        return starts;
+    }
+
+    private static IEnumerable<NativeSchedule> ToSchedules(Workflow workflow, IReadOnlyDictionary<string, TriggerStart> starts)
+    {
+        foreach (var (node, start) in starts)
+        {
+            var schedule = start.Recurrence switch
+            {
+                Recurrence.Interval interval => new NativeSchedule(workflow.Id, node, NativeSchedule.Interval, System.Xml.XmlConvert.ToString(interval.Duration)),
+                Recurrence.Cron cron => new NativeSchedule(workflow.Id, node, NativeSchedule.Cron, cron.Expression),
+                _ => throw new ServedTriggerConflictException($"The recurring start '{node}' has no supported recurrence.")
+            };
+            yield return schedule with { Definition = workflow.Definition, IndexedStartKey = start.Key };
+        }
     }
 }
 

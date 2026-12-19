@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;
@@ -5,6 +7,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scheduling;
 
@@ -38,6 +41,7 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
             ReadsVersionZeroWaitState = true
         });
 
+        services.TryAddKeyedSingleton<Contracts.ITriggerIndex, SchedulingTriggerIndex>(Contracts.TriggerReach.Recurrence);
         services.TryAddSingleton<KernelWorkflowScheduleActivities>();
         services.TryAddSingleton<KernelTimerTestRunIntervalPolicy>();
         services.TryAddEnumerable(new[]

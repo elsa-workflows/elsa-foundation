@@ -99,6 +99,21 @@ public sealed class KernelScheduleAuthorityTests
         await Assert.ThrowsAsync<IOException>(() => acceptor.TryAcceptAsync(offer, attempt.Token).AsTask());
     }
 
+    [Theory]
+    [InlineData(null, Modes.Balanced)]
+    [InlineData(PersistenceMode.Durable, Modes.Durable)]
+    public async Task The_pinned_schedule_start_uses_the_publication_persistence_mode(PersistenceMode? requested, string expected)
+    {
+        var fixture = await Publication(null, persistenceMode: requested);
+        var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(calendar: new Calendar()));
+
+        var occurrence = Assert.IsType<RuntimeKernelScheduleOccurrence>(
+            KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.FoundationTenant));
+        var start = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
+        Assert.False(start.Ephemeral);
+        Assert.Equal(expected, JsonSerializer.Deserialize<NativeStart>(start.Input!)!.Mode);
+    }
+
     [Fact]
     public async Task A_foreign_control_missing_source_wrong_artifact_or_non_start_node_never_arms()
     {
@@ -265,12 +280,17 @@ public sealed class KernelScheduleAuthorityTests
     private static ScheduleOccurrence Offer(Fixture fixture, ScheduleHeader header) =>
         new(fixture.FoundationTenant.Tenant, Actor, 6, Timer, Now.ToUnixTimeMilliseconds(), Now.AddMinutes(1).ToUnixTimeMilliseconds(), header.Authority!);
 
-    private static async Task<Fixture> Publication(string? tenant, string definition = "scheduled-definition", ExecutableNode? trigger = null)
+    private static async Task<Fixture> Publication(string? tenant, string definition = "scheduled-definition", ExecutableNode? trigger = null,
+        PersistenceMode? persistenceMode = null)
     {
         const string activation = "pub-green";
         const string slotName = "Green";
         var executable = ExecutableOf("immutable-artifact", definition,
             trigger ?? Node("trigger", Types.Timer, [Literal("Interval", "PT3S", "String")]));
+        if (persistenceMode is { } mode)
+            executable = new(executable.Identity, executable.RootActivity, executable.ResumeTargets, executable.CreatedAt,
+                executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies, executable.RuntimeRequirements,
+                executable.StorageDriverRequirements, executable.IncidentStrategy, mode, executable.WorkflowVariables, executable.ValuePolicies);
         var references = new InMemoryWorkflowExecutableSourceReferenceStore();
         var executables = new InMemoryWorkflowExecutableStore();
         await executables.SaveAsync(executable);

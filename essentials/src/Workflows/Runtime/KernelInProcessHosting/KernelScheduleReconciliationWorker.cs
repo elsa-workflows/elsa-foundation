@@ -43,11 +43,13 @@ internal sealed class KernelScheduleReconciliationWorker
     private readonly Func<CancellationToken, ValueTask<long>> _readScheduleClock;
     private readonly TimeProvider _clock;
     private readonly ILogger<KernelScheduleReconciliationWorker> _logger;
+    private readonly Func<Kernel.Native.Workflow, Kernel.Native.NativeSchedule[]>? _selectSchedules;
     private int _running;
 
     internal KernelScheduleReconciliationWorker(IServiceScopeFactory scopes, TriggerScope scope, BoundScope actors,
         KernelHostCapabilities capabilities, ICronCalendar? calendar, KernelScheduleProvider provider,
-        Func<CancellationToken, ValueTask<long>> readScheduleClock, TimeProvider clock, ILogger<KernelScheduleReconciliationWorker> logger)
+        Func<CancellationToken, ValueTask<long>> readScheduleClock, TimeProvider clock, ILogger<KernelScheduleReconciliationWorker> logger,
+        Func<Kernel.Native.Workflow, Kernel.Native.NativeSchedule[]>? selectSchedules = null)
     {
         KernelScheduleAuthority.RequireBoundScope(scope, actors);
         _scopes = scopes;
@@ -62,6 +64,7 @@ internal sealed class KernelScheduleReconciliationWorker
         _readScheduleClock = readScheduleClock;
         _clock = clock;
         _logger = logger;
+        _selectSchedules = selectSchedules;
     }
 
     internal IScheduleOccurrenceAcceptor CreateAcceptor() =>
@@ -91,7 +94,7 @@ internal sealed class KernelScheduleReconciliationWorker
             var header = await KernelScheduleAuthority.BindAsync(control, _controlScope, _actors,
                 services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(), services.GetRequiredService<IWorkflowExecutableStore>(),
                 _capabilities, _calendar, services.GetRequiredService<IPersistenceAccessContextAccessor>(), _clock, token,
-                services.GetService<Elsa.Activities.IActivityRegistry>());
+                services.GetService<Elsa.Activities.IActivityRegistry>(), executable => KernelPersistenceMode.Resolve(services, executable), _selectSchedules);
             if (header?.Authority is not { } authority ||
                 KernelScheduleAuthority.ReadOffer(job with { Authority = authority }, _controlScope, _actors, out _, out var material) is not { } successor ||
                 material is null)
@@ -173,7 +176,7 @@ internal sealed class KernelScheduleReconciliationWorker
             header = await WithRuntimeAsync(services => KernelScheduleAuthority.BindAsync(control, _controlScope, _actors,
                 services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(), services.GetRequiredService<IWorkflowExecutableStore>(),
                 _capabilities, _calendar, services.GetRequiredService<IPersistenceAccessContextAccessor>(), _clock, token,
-                services.GetService<Elsa.Activities.IActivityRegistry>()));
+                services.GetService<Elsa.Activities.IActivityRegistry>(), executable => KernelPersistenceMode.Resolve(services, executable), _selectSchedules));
             if (header is null)
             {
                 _logger.LogDebug("Schedule {ScheduleKey} revision {Revision} no longer has its exact publication source.", control.ScheduleKey, control.Revision);

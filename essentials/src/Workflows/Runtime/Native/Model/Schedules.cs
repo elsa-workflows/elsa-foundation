@@ -21,7 +21,8 @@ public sealed record NativeSchedule(string Workflow, string Node, string Kind, s
     public string Key => $"schedule:{Definition}:{Node}";
 
     /// <summary>The start key each occurrence publishes to; the host registers <see cref="Start"/> on it.</summary>
-    public string StartKey => $"schedule-start:{Definition}:{Node}";
+    public string StartKey => IndexedStartKey ?? $"schedule-start:{Definition}:{Node}";
+    internal string? IndexedStartKey { get; init; }
 
     /// <summary>The run each occurrence starts: the workflow, begun at its trigger, under its definition.</summary>
     public Models.WorkflowStart Start(string mode = Modes.Balanced) =>
@@ -57,7 +58,7 @@ public sealed class NativeSchedules
     {
         foreach (var workflow in workflows.OrderBy(w => w.Id, StringComparer.Ordinal))
         {
-            var starts = StartPath(workflow.Root).ToHashSet();
+            var starts = NativeStartTriggers.RecurrenceStartsOf(workflow.Root).ToHashSet();
             foreach (var node in workflow.Nodes.Values.Where(n => n.Type == typeof(Timer) || n.Type == typeof(Cron)).OrderBy(n => n.Id, StringComparer.Ordinal))
             {
                 if (!starts.Contains(node))
@@ -81,6 +82,12 @@ public sealed class NativeSchedules
         Claim();
     }
 
+    internal NativeSchedules(IEnumerable<NativeSchedule> schedules)
+    {
+        _schedules.AddRange(schedules);
+        Claim();
+    }
+
     public IReadOnlyList<NativeSchedule> All => _schedules;
 
     private void Claim()
@@ -89,31 +96,6 @@ public sealed class NativeSchedules
         // fire one schedule twice.
         foreach (var clash in _schedules.GroupBy(s => s.Key, StringComparer.Ordinal).Where(g => g.Count() > 1))
             throw new NativeScheduleException($"Definition '{clash.First().Definition}' would schedule '{clash.First().Node}' from {clash.Count()} versions at once. A definition's schedule runs one version: publish the scheduled definition to one channel.");
-    }
-
-    // Where a run can begin, as the graph engine begins it: the node itself; through a Sequence, its first child; through a
-    // Flowchart, a direct child no connection leads to (the run begins at its trigger), and deeper only through the start
-    // node, since a Flowchart whose trigger is deeper begins there (the old core's start-path rule, SelectTriggerStartChild).
-    private static IEnumerable<Node> StartPath(Node node)
-    {
-        yield return node;
-        if (PrototypeCompositeShape.StartChildren(node) is { } standalone)
-        {
-            foreach (var child in standalone)
-                foreach (var start in StartPath(child)) yield return start;
-            yield break;
-        }
-        if (node.Type == typeof(HostedComposite))
-        {
-            foreach (var child in node.CompositeDirectStarts) yield return child;
-            foreach (var child in node.CompositeStartChildren.Concat(node.CompositeScheduledStartPaths))
-                foreach (var start in StartPath(child)) yield return start;
-            yield break;
-        }
-        if (PrototypeCompositeShape.GraphEntries(node) is not { } graph) yield break;
-        foreach (var child in graph.ScheduledEntries(node)) yield return child;
-        if (graph.ScheduledStartPath(node) is { } first)
-            foreach (var start in StartPath(first)) yield return start;
     }
 
     private static string Literal(Workflow workflow, Node node, string input) =>
