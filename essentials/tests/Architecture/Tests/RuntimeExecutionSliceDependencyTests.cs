@@ -176,11 +176,31 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void KernelPackagesDoNotNameRegisteredActivities()
     {
-        Type[] engine = [typeof(WorkflowExecutable), typeof(Kernel.Native.Transition), typeof(Kernel.Native.NativeExecutionModel),
-            typeof(Kernel.WorkflowActor.WorkflowActor), typeof(Kernel.Graph.FlowchartEngines),
-            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing),
-            typeof(WorkflowsRuntimeKernelInProcessHostingFeature), typeof(WorkflowsRuntimeKernelRetainedApiFeature),
-            typeof(WorkflowsRuntimeKernelHostingFeature)];
+        Assembly[] engine =
+        [
+            typeof(WorkflowExecutable).Assembly,
+            typeof(Kernel.Native.Transition).Assembly,
+            typeof(Kernel.Native.NativeExecutionModel).Assembly,
+            typeof(Kernel.WorkflowActor.WorkflowActor).Assembly,
+            typeof(Kernel.Graph.FlowchartEngines).Assembly,
+            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing).Assembly,
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature).Assembly,
+            typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
+            typeof(WorkflowsRuntimeKernelHostingFeature).Assembly,
+            typeof(Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature).Assembly,
+            typeof(Elsa.Workflows.Runtime.ActivationChannels.WorkflowsActivationChannelsFeature).Assembly,
+            typeof(Kernel.Durable.WorkerOptions).Assembly,
+            typeof(Kernel.EntityFramework.EfStore).Assembly,
+            typeof(Kernel.Runtime.PartitionRuntime).Assembly,
+            typeof(Kernel.Runtime.Hosting.RuntimeNode).Assembly,
+            typeof(Kernel.Foundation.Sqlite.SqliteEmbeddedFoundation).Assembly,
+            typeof(Kernel.Foundation.Postgres.PostgresPreviewFoundation).Assembly,
+            typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+            typeof(RuntimePreparedStandaloneEntityFrameworkCoreFeature).Assembly,
+            typeof(RuntimeDbContext).Assembly,
+            typeof(Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator).Assembly
+        ];
+        Assert.Equal(engine.Length, engine.Distinct().Count());
         IShellFeature[] modules =
         [
             new Elsa.Activities.Bpmn.ActivitiesBpmnFeature(),
@@ -217,7 +237,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             activityKeys.UnionWith(new[] { declaration.ActivityType.FullName, declaration.PersistedFrameType,
                 Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(declaration.ActivityType) }.OfType<string>());
 
-        var violations = engine.Select(type => type.Assembly).Distinct().SelectMany(assembly =>
+        var violations = engine.SelectMany(assembly =>
             ReadAssemblyStrings(assembly).Intersect(activityKeys, StringComparer.Ordinal)
                 .Select(key => $"{assembly.GetName().Name}: {key}"));
 
