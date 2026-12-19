@@ -98,9 +98,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         {
             // Fire once runs on the selected test root and creates no recurring schedule.
             var capabilities = serving.Capabilities with { Children = runtime.TakesAttachedTestRuns, Schedules = true };
-            workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
-                requireTestRunChildren: runtime.TakesAttachedTestRuns,
-                activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
+            workflow = NativeExecutableMapper.MapForRun(executable, capabilities, source.DefinitionId,
+                services.GetService<IActivityRegistry>(), requireTestRunChildren: runtime.TakesAttachedTestRuns);
         }
         catch (NativeMappingRefusedException error)
         {

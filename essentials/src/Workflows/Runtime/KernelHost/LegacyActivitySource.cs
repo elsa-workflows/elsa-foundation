@@ -18,15 +18,19 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
 
     internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType,
-        RuntimeActivityRegistration? declaration = null)
+        RuntimeActivityRegistration? declaration = null, Func<IRuntimeActivityCapabilities, string?>? runAvailability = null)
     {
-        Bridges.Add(registration, new(activityType, declaration));
+        Bridges.Add(registration, new(activityType, declaration, runAvailability));
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
-    internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration);
+    internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration,
+        Func<IRuntimeActivityCapabilities, string?>? RunAvailability);
+
+    internal static string? RefusalForRun(Contracts.ActivityRegistration registration, KernelHostCapabilities capabilities) =>
+        BridgeFor(registration)?.RunAvailability is { } availability ? availability(capabilities) : registration.Unavailable;
 
     // Only modules that own the historical publication format opt in to decoding declarations from their payload.
     internal static bool ReadsLegacyScopeDeclarations(Contracts.ActivityRegistration registration) =>
@@ -44,20 +48,6 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     }
 
     public IEnumerable<Contracts.ActivityRegistration> Activities() => _registrations.Value;
-
-    internal static Contracts.IActivityRegistry? ForCapabilities(IServiceProvider services, KernelHostCapabilities capabilities)
-    {
-        var registry = services.GetService<Contracts.IActivityRegistry>();
-        if (registry is null || Equals(services.GetService<IRuntimeActivityCapabilities>(), capabilities))
-            return registry;
-
-        var replacements = services.GetServices<Contracts.IActivitySource>().OfType<LegacyActivitySource>()
-            .SelectMany(source => source.Activities().Zip(source.Read(capabilities)))
-            .ToDictionary(pair => pair.First, pair => pair.Second);
-        return replacements.Count == 0 ? registry : new KernelActivityRegistry(
-            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)),
-            [], services);
-    }
 
     private IEnumerable<Contracts.ActivityRegistration> Read(IRuntimeActivityCapabilities capabilities) =>
         _declarations.Select(declaration => Registration(declaration, _services, capabilities));
@@ -116,18 +106,24 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var registeredCallbacks = typeof(Contracts.IActivityImplementation).IsAssignableFrom(type);
+        var fixedRefusal = backgroundRefusal ?? declaration.Unavailable?.Invoke(services);
+        var implementationRefusal = fixedRefusal is null && !typeof(Contracts.IActivityImplementation).IsAssignableFrom(type)
+            ? RegisteredLeafInvocation.Refusal(type)
+            : null;
+        Func<IRuntimeActivityCapabilities, string?>? runAvailability =
+            fixedRefusal is null && declaration.Availability is { } availability
+                ? selected => availability(selected) ?? implementationRefusal
+                : null;
         // The module can extend its pinned runtime registration without changing its legacy authoring descriptor.
         var execution = services.GetKeyedService<Contracts.ActivityRegistrationOptions>(type);
-        var registration = new Contracts.ActivityRegistration(descriptor, Activate,
-            backgroundRefusal ?? declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (!registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix)
+        var refusal = runAvailability is null ? fixedRefusal ?? implementationRefusal : runAvailability(capabilities);
+        var registration = new Contracts.ActivityRegistration(descriptor, Activate, refusal, declaration.KeyPrefix)
         {
             BeforeExecution = execution?.BeforeExecution,
             UsesInvocationIdentity = execution?.UsesInvocationIdentity == true,
             UsesInvocationVariables = execution?.UsesInvocationVariables == true
         };
-        return Register(registration, type, declaration);
+        return Register(registration, type, declaration, runAvailability);
 
         // Resolve the adapter factory by declaration type, then invoke it with the activity's service provider.
         // Keyed service activation itself would use the module scope and miss invocation-only services.

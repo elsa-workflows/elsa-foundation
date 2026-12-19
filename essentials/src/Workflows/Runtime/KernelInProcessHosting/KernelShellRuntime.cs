@@ -500,8 +500,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         // A stored actor already passed admission. The runtime only rebuilds its execution model here. Published
         // routes still use their strict mapping and separate serving authority.
         var reconstruction = KernelHostCapabilities.All;
-        return executable is null ? null : NativeExecutableMapper.Map(executable, reconstruction, definition: null,
-            activityRegistry: LegacyActivitySource.ForCapabilities(scope.ServiceProvider, reconstruction));
+        return executable is null ? null : NativeExecutableMapper.MapForRun(executable, reconstruction, definition: null,
+            scope.ServiceProvider.GetService<Elsa.Activities.IActivityRegistry>());
     }
 
     private bool ValidateGraphOutput(GraphOutputAssignment output, JsonNode value)

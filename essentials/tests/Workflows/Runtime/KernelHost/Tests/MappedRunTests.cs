@@ -218,8 +218,10 @@ public sealed class MappedRunTests
         Assert.Equal(activity, workflow.Root.Hosted!.Activity);
     }
 
-    [Fact]
-    public void A_registered_leaf_preserves_its_catalog_admission_refusal()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_registered_leaf_preserves_its_catalog_admission_refusal(bool forRun)
     {
         const string unavailable = "Compose invoice processing to use this activity.";
         var descriptor = new Activities.ActivityDescriptor("Acme.Invoice", "1.0.0", Activities.ActivityKind.Leaf,
@@ -230,11 +232,42 @@ public sealed class MappedRunTests
         var entry = Assert.Single(registry.All);
         Assert.Equal(unavailable, entry.Unavailable);
 
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(
-            Executable(Node("invoice", "Acme.Invoice", descriptorType: Activities.ActivityRegistry.CatalogConsumer)),
-            KernelHostCapabilities.All, null, activityRegistry: registry));
+        var executable = Executable(Node("invoice", "Acme.Invoice", descriptorType: Activities.ActivityRegistry.CatalogConsumer));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => forRun
+            ? NativeExecutableMapper.MapForRun(executable, KernelHostCapabilities.All, null, registry)
+            : NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
 
         Assert.Equal(entry.Unavailable, refusal.Reason);
+    }
+
+    [Fact]
+    public void Run_mapping_uses_the_installed_timer_factory_and_only_rechecks_its_capability()
+    {
+        var services = new ServiceCollection();
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        var shell = KernelHostCapabilities.All with { Schedules = false };
+        services.AddSingleton<IRuntimeActivityCapabilities>(shell);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var installed = Assert.Single(registry.All, entry => entry.Descriptor.Type == Types.Timer);
+        var executable = Executable(Node("timer", Types.Timer, [Literal("Interval", "PT1M")]));
+
+        var publication = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(executable, shell, null, activityRegistry: registry));
+        Assert.Equal(installed.Unavailable, publication.Reason);
+        Assert.Contains("Timer triggers are unavailable", publication.Reason);
+        var unavailableRun = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapForRun(executable, shell, null, registry));
+        Assert.Equal(publication.Reason, unavailableRun.Reason);
+
+        var fireOnce = NativeExecutableMapper.MapForRun(executable, shell with { Schedules = true }, null, registry);
+        Assert.Same(installed, fireOnce.Root.Hosted!.CreateActivity!.Target);
+        Assert.Equal(installed.Unavailable, publication.Reason);
+        var missing = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapForRun(executable, shell with { Schedules = true }, null, new Activities.ActivityRegistry([])));
+        Assert.True(missing.IsRegistrationRefusal);
     }
 
     [Fact]

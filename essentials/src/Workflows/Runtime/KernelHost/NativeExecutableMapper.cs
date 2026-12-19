@@ -92,6 +92,11 @@ public static partial class NativeExecutableMapper
         bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
         MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry);
 
+    // Test Runs and actor reconstruction keep the installed registrations and apply only the run's capability selection.
+    internal static Native.Workflow MapForRun(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
+        Elsa.Activities.IActivityRegistry? activityRegistry, bool requireTestRunChildren = false) =>
+        MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry, registrationCapabilities: capabilities);
+
     // Only the standalone simulator supplies test activities and validation.
     internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, IPrototypeExecutableShape?> prototypeShapes,
         KernelHostCapabilities? capabilities = null, Func<string, string?>? prototypeRefusal = null) =>
@@ -100,13 +105,13 @@ public static partial class NativeExecutableMapper
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
         bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
         Func<string, Type?>? prototypeActivities = null, Func<Type, IPrototypeExecutableShape?>? prototypeShapes = null,
-        Func<string, string?>? prototypeRefusal = null)
+        Func<string, string?>? prototypeRefusal = null, KernelHostCapabilities? registrationCapabilities = null)
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
         try
         {
-            var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry);
+            var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
             var mapping = new Mapping(executable, requireTestRunChildren, registrations,
                 activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
@@ -149,7 +154,8 @@ public static partial class NativeExecutableMapper
         }
     }
 
-    private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable, Elsa.Activities.IActivityRegistry activityRegistry)
+    private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable,
+        Elsa.Activities.IActivityRegistry activityRegistry, KernelHostCapabilities? capabilities)
     {
         var registry = new Elsa.Activities.ActivityRegistry(activityRegistry.All);
         var selections = new Dictionary<string, Registration>(StringComparer.Ordinal);
@@ -162,7 +168,8 @@ public static partial class NativeExecutableMapper
             if (registration is null)
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
                     $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
-            if (registration.Unavailable is { } reason)
+            var refusal = capabilities is null ? registration.Unavailable : LegacyActivitySource.RefusalForRun(registration, capabilities);
+            if (refusal is { } reason)
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId, reason);
             if (Elsa.Primitives.Versioning.SemVer.TryParse(node.ActivityTypeVersion, out var pinned) &&
                 Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) && installed > pinned)
