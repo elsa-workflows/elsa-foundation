@@ -1,9 +1,10 @@
-using System.Reflection;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Models;
+extern alias ActivityContracts;
+
 using Elsa.Activities.Flowchart.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Registered = ActivityContracts::Elsa.Activities;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 
 namespace Elsa.Activities.Flowchart.Internal;
@@ -13,14 +14,15 @@ namespace Elsa.Activities.Flowchart.Internal;
 /// it is an entry of this Flowchart (a direct child with no inbound connection, or the start node), and at the start
 /// node when the trigger is deeper. See <see cref="FlowchartGraph.SelectTriggerStartChild"/>.
 /// </summary>
-public sealed class FlowchartStartEntryProvider(IEnumerable<RuntimeActivityRegistration> declarations) : IStructuralStartEntryProvider
+public sealed class FlowchartStartEntryProvider(
+    [FromKeyedServices(Registered.TriggerReach.Request)] IEnumerable<Registered.ITriggerIndex> requestStarts,
+    [FromKeyedServices(Registered.TriggerReach.Recurrence)] IEnumerable<Registered.ITriggerIndex> recurringStarts) : IStructuralStartEntryProvider
 {
-    private readonly HashSet<string> _independentEntries = declarations.Where(activity => activity.IsIndependentGraphEntry)
-        .Select(activity => activity.ActivityType.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type)
-        .OfType<string>()
-        .ToHashSet(StringComparer.Ordinal);
+    // These indexes own the independent starts. Static loop analysis takes only their declared type inventory.
+    private readonly HashSet<string> _independentEntries = requestStarts.Concat(recurringStarts)
+        .SelectMany(index => index.ActivityTypes).ToHashSet(StringComparer.Ordinal);
 
-    public FlowchartStartEntryProvider() : this([]) { }
+    public FlowchartStartEntryProvider() : this([], []) { }
 
     public string StructureKind => FlowchartActivity.StructureKind;
 

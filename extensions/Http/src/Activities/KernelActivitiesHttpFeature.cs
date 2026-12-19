@@ -75,7 +75,6 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
                 : null)
         {
             KeyPrefix = HttpWorkflowKeys.Namespace,
-            IsIndependentGraphEntry = true,
             PersistedFrameType = "Kernel.Native.HttpEndpoint",
             ReadsVersionZeroWaitState = true,
             LowercaseResultMapKeys = ["request.headers", "request.routeData", "routeData"]

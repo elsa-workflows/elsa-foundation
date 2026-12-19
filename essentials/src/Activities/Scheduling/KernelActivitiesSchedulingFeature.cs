@@ -27,11 +27,11 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Timer),
             Availability: capabilities => capabilities is { Schedules: false }
                 ? "Timer triggers are unavailable on this host. Choose another workflow start."
-                : null) { IsIndependentGraphEntry = true, PersistedFrameType = "Kernel.Native.Timer" });
+                : null) { PersistedFrameType = "Kernel.Native.Timer" });
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Cron),
             Availability: capabilities => capabilities is { Schedules: false }
                 ? "Cron triggers are unavailable on this host. Choose another workflow start."
-                : null) { IsIndependentGraphEntry = true, PersistedFrameType = "Kernel.Native.Cron" });
+                : null) { PersistedFrameType = "Kernel.Native.Cron" });
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Delay),
             Availability: capabilities => capabilities is { Timers: false }
                 ? "Delay is unavailable on this host. Wait for an event or an HTTP request instead."
