@@ -34,8 +34,11 @@ date handling and the scoped override surface.
 
 `JsonShapeIgnoreAttribute` on a property keeps a serialized member out of the shape an author selects from. The member
 is still read and written; it is not offered in Studio. A read of it is a validation error on the draft, and a draft
-with that error cannot become a version, so it is never published. Use it for a member below an activity's result that
-travels on the wire and never holds a value an author could read.
+with that error cannot become a version, so it is never published. The attribute works where the shape of the type
+that declares the property is read. A type whose shape is not read (one with a converter, a conversion contract, number
+handling or polymorphism, on itself or a base type) offers no members, and a read below it is admitted as not known,
+with or without the attribute. Use it for a member below an activity's result that travels on the wire and never holds
+a value an author could read.
 
 Data-carrying API, store and message members use `JsonElement` or `JsonNode`. Typed owner metadata stays typed.
 Do not deserialize raw data into `object`, a dictionary or a convenient POCO merely to retain or forward it.
