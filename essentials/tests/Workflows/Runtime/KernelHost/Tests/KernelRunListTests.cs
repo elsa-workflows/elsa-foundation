@@ -1103,6 +1103,10 @@ public sealed class KernelRunListTests
         Assert.Equal(stored, IncidentStepNames.Show(stored, new Dictionary<string, string> { ["a"] = "Step A" }, steps));
         Assert.Equal("Node 'R' (the result of 'a): failed.",
             IncidentStepNames.Show(stored, new Dictionary<string, string> { ["a"] = "Step A", ["the result of 'a"] = "R" }, steps));
+        // The closing quote of an id that was read opens no step either.
+        Assert.Equal("Script 'X' (my GraphActivity ) names 'b', which GraphActivity 'Step C' (c) does not declare as an output to assign.",
+            IncidentStepNames.Show("Script 'my GraphActivity ' names 'b', which GraphActivity 'c' does not declare as an output to assign.",
+                new Dictionary<string, string> { ["my GraphActivity "] = "X", [" names "] = "N", ["c"] = "Step C" }, ["b"]));
     }
 
     [Theory]

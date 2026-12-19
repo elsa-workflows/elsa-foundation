@@ -43,12 +43,12 @@ internal static class IncidentStepNames
             ids.FirstOrDefault(id => message.AsSpan(UnquotedComplete.Length).StartsWith(id + Computed, StringComparison.Ordinal)) is { } unquoted)
             read[UnquotedComplete.Length] = (unquoted, false);
 
-        // An id read whole is one step: the words of a step reference inside it are part of it, not another step.
+        // An id read whole is one step: the words of a step reference inside it, its closing quote too, are part of it.
         var shown = new List<(int Start, string Id, bool Quoted)>();
         var end = 0;
         foreach (var (at, (id, quoted)) in read)
         {
-            if (at < end) continue;
+            if (at <= end) continue;
             end = at + id.Length + (quoted ? 1 : 0);
             if (names.ContainsKey(id)) shown.Add((at, id, quoted));
         }
