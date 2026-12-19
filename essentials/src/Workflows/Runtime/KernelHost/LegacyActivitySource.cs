@@ -1,5 +1,3 @@
-extern alias PublicationValues;
-
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -11,11 +9,10 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
-using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Runtime.Services.Values.RuntimeVariableDeclarationProjector;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
-/// <summary>Projects declarations from modules whose callbacks are still executed by the transitional runtime.</summary>
+/// <summary>Projects modules' older CLR declarations into the activity registry.</summary>
 internal sealed class LegacyActivitySource : Contracts.IActivitySource
 {
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
@@ -32,40 +29,9 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration,
         IPrototypeExecutableShape? PrototypeShape);
 
-    private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
-
-    internal static IReadOnlyDictionary<string, RuntimeVariableDeclaration>? ScopeDeclarations(
-        Contracts.ActivityRegistration registration, ExecutableNode source)
-    {
-        if (registration.Descriptor.Structure?.SupportsScopedVariables != true) return null;
-        try
-        {
-            if (source.Structure?.ScopeDeclarations is { } declared) return DeclarationProjector.ProjectDeclarations(declared);
-            // Only modules that own the historical publication format opt in to payload decoding.
-            return BridgeFor(registration)?.ActivityType is { } type && Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(type)
-                ? DeclarationProjector.ProjectDeclarations(source)
-                : null;
-        }
-        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
-        {
-            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
-                "The composite's compiled variable declarations cannot be read. Republish the workflow.");
-        }
-    }
-
-
-    internal static IReadOnlyList<string> IterationValues(ExecutableNode source)
-    {
-        try
-        {
-            return DeclarationProjector.ProjectIterationValues(source);
-        }
-        catch (Exception error) when (error is JsonException or InvalidOperationException)
-        {
-            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
-                "The composite's published iteration declarations cannot be read. Republish the workflow.");
-        }
-    }
+    // Only modules that own the historical publication format opt in to decoding declarations from their payload.
+    internal static bool ReadsLegacyScopeDeclarations(Contracts.ActivityRegistration registration) =>
+        BridgeFor(registration)?.ActivityType is { } type && Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(type);
 
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;

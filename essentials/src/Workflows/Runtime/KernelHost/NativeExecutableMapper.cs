@@ -1,3 +1,5 @@
+extern alias PublicationValues;
+
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
@@ -9,6 +11,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
 using Native = Kernel.Native;
 using Registration = Elsa.Activities.ActivityRegistration;
+using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Runtime.Services.Values.RuntimeVariableDeclarationProjector;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -859,10 +862,27 @@ public static partial class NativeExecutableMapper
         }
 
         private static readonly IReadOnlySet<string> NoConsumedInputs = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
+
+        private static IReadOnlyDictionary<string, RuntimeVariableDeclaration>? ScopeDeclarations(ExecutableNode source, Registration registration)
+        {
+            if (registration.Descriptor.Structure?.SupportsScopedVariables != true) return null;
+            try
+            {
+                if (source.Structure?.ScopeDeclarations is { } declared)
+                    return DeclarationProjector.ProjectDeclarations(declared);
+                return LegacyActivitySource.ReadsLegacyScopeDeclarations(registration) ? DeclarationProjector.ProjectDeclarations(source) : null;
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
+            {
+                throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
+                    "The composite's compiled variable declarations cannot be read. Republish the workflow.");
+            }
+        }
 
         private Scope WithCompositeVariables(ExecutableNode source, Native.Node node, Scope scope)
         {
-            if (LegacyActivitySource.ScopeDeclarations(registrations![node.Id], source) is not { Count: > 0 } declarations)
+            if (ScopeDeclarations(source, registrations![node.Id]) is not { Count: > 0 } declarations)
                 return scope;
 
             var variables = new Dictionary<string, Native.NativeCompositeVariable>(StringComparer.Ordinal);
@@ -1354,7 +1374,15 @@ public static partial class NativeExecutableMapper
         {
             if (type != typeof(Native.HostedComposite)) return Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Select(value => value.Name).ToArray() ?? [];
             if (_registeredIterations.TryGetValue(node, out var values)) return values;
-            values = LegacyActivitySource.IterationValues(executable.NodesById[node]);
+            try
+            {
+                values = DeclarationProjector.ProjectIterationValues(executable.NodesById[node]);
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException)
+            {
+                throw NativeMappingRefusedException.Activity(node,
+                    "The composite's published iteration declarations cannot be read. Republish the workflow.");
+            }
             _registeredIterations.Add(node, values);
             return values;
         }
