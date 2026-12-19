@@ -446,21 +446,16 @@ public static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Registration(id,
                     $"This host does not run the implementation registered for {node.ActivityType} {registration.Descriptor.Version} yet.");
             }
-            try
-            {
-                return prototypeActivities?.Invoke(node.ActivityType) ?? Native.NativeActivityCatalog.Resolve(node.ActivityType, id);
-            }
-            catch (Native.NativeActivityUnsupportedException)
-            {
-                if (node.Structure is not null || node.ChildSlots.Count != 0)
-                    throw NativeMappingRefusedException.Registration(id,
-                        $"Install a compatible registration for composite {node.ActivityType} {node.ActivityTypeVersion} in this host's activity registry.");
-                if (HostedRef(node) is not null)
-                    return typeof(Native.RegisteredLeaf);
+            if (prototypeActivities?.Invoke(node.ActivityType) is { } prototype)
+                return prototype;
+            if (node.Structure is not null || node.ChildSlots.Count != 0)
+                throw NativeMappingRefusedException.Registration(id,
+                    $"Install a compatible registration for composite {node.ActivityType} {node.ActivityTypeVersion} in this host's activity registry.");
+            if (HostedRef(node) is not null)
+                return typeof(Native.RegisteredLeaf);
 
-                throw NativeMappingRefusedException.Activity(id,
-                    $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
-            }
+            throw NativeMappingRefusedException.Activity(id,
+                $"{node.ActivityType} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
         }
 
         // A .NET activity a host or module installs: a CLR node whose pinned contract names its type by an alias that is no

@@ -25,7 +25,7 @@ internal static partial class Compiled
     {
         var extra = (additional ?? []).ToArray();
         var installed = extra.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
-        var registrations = Kernel.Native.NativeActivityCatalog.Supported.Concat(Kernel.Native.PrototypeCompositeCatalog.Supported)
+        var registrations = Kernel.Native.PrototypeCompositeCatalog.Supported
             .Concat(PrototypeExecutableMapper.WaitingActivities)
             .Concat(TestSupport.PrototypeHttpMapping.Supported)
             .Where(pair => !installed.Contains(pair.Key))

@@ -97,6 +97,14 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
+    public void NativeKernelHasNoActivityTypeCatalog()
+    {
+        var native = typeof(Kernel.Native.NativeExecutionModel).Assembly;
+        Assert.DoesNotContain(native.GetTypes(), type => type.FullName is
+            "Kernel.Native.NativeActivityCatalog" or "Kernel.Native.NativeActivityUnsupportedException");
+    }
+
+    [Fact]
     public void NativeKernelShipsOnlyTheFourWaitsAndFiveEffects()
     {
         var assemblies = new[] { typeof(Kernel.Native.Trigger).Assembly, typeof(Kernel.Native.NativeExecutionModel).Assembly }.Distinct();

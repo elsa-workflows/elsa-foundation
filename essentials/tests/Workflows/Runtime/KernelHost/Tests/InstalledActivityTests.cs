@@ -1391,16 +1391,20 @@ public sealed class InstalledActivityTests
     }
 
     [Theory]
-    [InlineData("Elsa.WriteLine", false)]
-    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine", false)]
-    [InlineData("Elsa.HttpEndpoint", false)]
-    [InlineData("Elsa.WriteHttpResponse", false)]
-    [InlineData("Elsa.SendHttpRequest", false)]
-    [InlineData("Elsa.SetVariable", true)]
-    [InlineData("Elsa.CompensationScope", false)]
-    [InlineData(Alias, false)]
-    public void Only_the_remaining_native_keys_resolve_in_the_native_catalog(string key, bool builtIn) =>
-        Assert.Equal(builtIn, Native.NativeActivityCatalog.IsBuiltIn(key));
+    [InlineData("Elsa.WriteLine")]
+    [InlineData("Elsa.Activities.Primitives.Activities.WriteLine")]
+    [InlineData("Elsa.HttpEndpoint")]
+    [InlineData("Elsa.WriteHttpResponse")]
+    [InlineData("Elsa.SendHttpRequest")]
+    [InlineData("Elsa.SetVariable")]
+    [InlineData("Elsa.CompensationScope")]
+    [InlineData(Alias)]
+    public void A_declared_activity_key_by_itself_does_not_select_an_implementation(string key)
+    {
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(Node("activity", key, descriptor: new { }))));
+        Assert.Equal("activity", refused.Node);
+    }
 
     [Fact]
     public void Installed_activities_the_legacy_runner_does_not_run_are_refused_with_the_need_named()

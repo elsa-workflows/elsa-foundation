@@ -122,7 +122,6 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
         var secretRefusals = type.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .ToDictionary(refusal => refusal.InputKey, refusal => (Contracts.SecretBindingRefusalReason)refusal.Reason, StringComparer.Ordinal);
-        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
         var descriptor = new Contracts.ActivityDescriptor(key, version, kind,
             type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => ReadInput(property, secretRefusals)).OfType<Contracts.ActivityInputDescriptor>().ToArray(),
             result?.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(ReadOutput).OfType<Contracts.ActivityOutputDescriptor>().ToArray() ?? [],
@@ -131,10 +130,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             trigger, type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe
                 ? Contracts.SideEffectProfile.ReplaySafe
                 : Contracts.SideEffectProfile.External,
-            type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false) ||
-            twin?.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) == true,
-            type.IsDefined(typeof(Contracts.WaitsOnTimerOnlyAttribute), inherit: false) ||
-            twin?.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false) == true,
+            type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false),
+            type.IsDefined(typeof(Contracts.WaitsOnTimerOnlyAttribute), inherit: false),
             ReadBackground(type), new(type.Name, Icon: activity.Icon)
             {
                 IsDiscoverable = activity.IsDiscoverable,
@@ -156,8 +153,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 var legacy => new LegacyImplementation(legacy)
             },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null && !registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix);
-        return Register(registration, type, twin, declaration);
+            (!registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix);
+        return Register(registration, type, null, declaration);
 
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
         // Keyed adapter factories resolve in the module DI scope. Invocation-only state, script and decision services

@@ -4,7 +4,7 @@ namespace Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>Contributes a module-owned declaration while the activity still uses the legacy runtime contract.</summary>
 public sealed record RuntimeActivityRegistration(Type ActivityType, Func<IServiceProvider, string?>? Unavailable = null,
-    Func<IRuntimeActivityCapabilities, string?>? Availability = null, bool UseNativeTwin = false)
+    Func<IRuntimeActivityCapabilities, string?>? Availability = null)
 {
     public string? KeyPrefix { get; init; }
     public bool PublishStart { get; init; }

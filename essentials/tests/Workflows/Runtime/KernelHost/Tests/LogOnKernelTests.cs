@@ -13,19 +13,19 @@ using Native = Kernel.Native;
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 /// <summary>
-/// Log (spec 1254) on a kernel host. The kernel catalog does not refuse it, and the host runs the one .NET Log activity
-/// as an installed activity, which writes to the host's logging.
+/// Log (spec 1254) on a kernel host. The installed .NET Log activity writes to the host's logging.
 /// </summary>
 public sealed class LogOnKernelTests
 {
     private const string LogKey = LogEntries.LogKey;
 
     [Fact]
-    public void The_kernel_catalog_leaves_Log_to_the_host()
+    public void Log_requires_its_installed_registration()
     {
         Assert.Equal(LogKey, Elsa.Activities.Runtime.Core.Attributes.ActivityTypeMetadata.GetDeclaredActivityType(typeof(Log)));
-        Assert.DoesNotContain(LogKey, Native.NativeActivityCatalog.Supported.Keys);
-        Assert.False(Native.NativeActivityCatalog.IsBuiltIn(LogKey));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(Node("log", LogKey))));
+        Assert.Equal("log", refused.Node);
     }
 
     [Fact]

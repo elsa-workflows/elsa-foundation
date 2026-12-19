@@ -121,9 +121,9 @@ sequenceDiagram
 
 ## Mapping rules
 
-**Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
-compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
-its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
+**Activity types** resolve through the host's installed registry using the compiled key and pinned version.
+A compiled intrinsic node carries `elsa.intrinsic.{kind}`. The mapper reads its `IntrinsicKind`
+(Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and variable target directly.
 A Finish names its outcome or computes it (spec 1248 FR-006, #6798): a literal must be a non-blank name, checked by
 the mapper; an expression's value is read where the Finish runs, and a value that is not one outcome name (a
 non-empty name, a list of one such name, or null for Done) faults the Finish with `finish.outcome.invalid`.
@@ -132,8 +132,7 @@ variables, Correlate (SetCorrelationId), Set Name (SetInstanceName) and the Set 
 1244). The kernel host tells publication it can run these: it registers the `intrinsic` consumer for schema `1` (Set,
 Correlate, Set Name) and schema `2` (Set Output of a declared output). Correlate and Set Name in a body label the
 instance that called the activity, and a run read shows the two labels as the run's correlation ID and instance name.
-One of the hidden activities
-(`NativeActivityCatalog.Unsupported`) is refused with the node named. Any other CLR node whose descriptor, pinned
+An unavailable registration is refused with the node named. A CLR node whose descriptor, pinned
 contract and activation agree on a type alias that no built-in uses is
 an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). The mapper binds its
 registration's factory to a leaf whose inputs pass by their contract keys and whose result projections read at their

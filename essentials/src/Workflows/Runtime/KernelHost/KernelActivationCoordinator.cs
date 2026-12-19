@@ -1091,9 +1091,6 @@ public sealed class KernelActivationCoordinator(
         }
     }
 
-    private static readonly IReadOnlyDictionary<Type, string> NativeTriggerTypeKeys =
-        NativeActivityCatalog.Supported.ToDictionary(pair => pair.Value, pair => pair.Key);
-
     private (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
         CheckTriggerIndexes(Workflow workflow, string slotId) =>
         CheckTriggerIndexes(TriggerIndexes, workflow, serving.Slots
@@ -1148,7 +1145,7 @@ public sealed class KernelActivationCoordinator(
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
-            var activityType = node.DeclaredActivityType ?? node.Hosted?.Activity ?? NativeTriggerTypeKeys.GetValueOrDefault(node.Type);
+            var activityType = node.DeclaredActivityType ?? node.Hosted?.Activity;
             if (activityType is null || !activityTypes.Contains(activityType)) continue;
             var literals = node.Inputs.Where(input => input.Value is LiteralBinding)
                 .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),

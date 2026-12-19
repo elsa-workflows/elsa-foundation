@@ -131,7 +131,7 @@ public sealed class RegisteredParallelTests
             Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.ObserveOutcomesActivity>(services);
             services.AddSingleton<Activities.IActivityRegistry>(provider =>
             {
-                var declarations = provider.GetServices<RuntimeActivityRegistration>().Where(item => !item.UseNativeTwin).ToArray();
+                var declarations = provider.GetServices<RuntimeActivityRegistration>().ToArray();
                 var registered = new LegacyActivitySource(declarations, provider).Activities().ToArray();
                 var keys = registered.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
                 var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));

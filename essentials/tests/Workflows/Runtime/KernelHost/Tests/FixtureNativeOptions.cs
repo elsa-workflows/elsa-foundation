@@ -16,7 +16,7 @@ internal static partial class Compiled
         var declarations = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(declarations);
         var primitives = new LegacyActivitySource(declarations.Select(item => item.ImplementationInstance).OfType<RuntimeActivityRegistration>()
-            .Where(item => !item.UseNativeTwin && item.ActivityType.Name is "WriteLine" or "WriteLines" or "Fault" or "Inline" or "Break"), PrimitiveServices);
+            .Where(item => item.ActivityType.Name is "WriteLine" or "WriteLines" or "Fault" or "Inline" or "Break"), PrimitiveServices);
         return primitives.Activities().ToDictionary(item => item.Descriptor.Type, StringComparer.Ordinal);
     }
 }
