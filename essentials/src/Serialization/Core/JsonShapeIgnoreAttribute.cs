@@ -11,7 +11,8 @@ namespace Elsa.Serialization.Core;
 /// <para>
 /// It has an effect only where the shape of the declaring type is read. A type with a converter, a conversion
 /// contract, number handling or polymorphism has no shape to select from: no member below it is offered, and a read
-/// there is admitted as not known, with or without this attribute.
+/// there follows the rules for a member of unknown shape, with or without this attribute. Such a read is admitted,
+/// unless the input asks for an explicit conversion, which needs a typed member.
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property, Inherited = true)]
