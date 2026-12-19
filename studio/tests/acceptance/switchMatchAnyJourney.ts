@@ -39,7 +39,16 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   editorUrl.pathname = "/workflows/definitions";
   editorUrl.searchParams.set("definition", submitted.definition.id);
   const cases = () => page.getByRole("region", { name: "Cases", exact: true });
+  async function canvas() {
+    // At phone width an open inspector is a sheet over the canvas (#4779): it hides the steps and the editor view tabs.
+    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
+    if (!await back.isVisible()) return;
+    await back.click();
+    // Back to canvas moves focus to the canvas selection in the next animation frame; a key pressed before it lands there.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+  }
   async function selectOwner() {
+    await canvas();
     await page.locator('.wf-sequence-step[data-id="switch"]').press("Enter");
     const inspector = page.getByRole("complementary", { name: "Inspector panel", exact: true });
     const expand = inspector.getByRole("button", { name: "Expand inspector panel", exact: true });
@@ -52,6 +61,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeVisible();
   }
   async function returnToOwner() {
+    await canvas();
     const designer = page.getByRole("tab", { name: "Designer", exact: true });
     if (await designer.getAttribute("aria-selected") !== "true") await designer.press("Enter");
     // A primitive is selected in the current canvas; a container creates a navigable scope crumb.
