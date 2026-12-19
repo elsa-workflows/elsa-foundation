@@ -32,6 +32,9 @@ public sealed class KernelSchedulePlacementTests
         Assert.Equal("recurring-trigger", refused.ExecutableNodeId);
         Assert.Equal("inner", refused.CompositeNodeId);
         Assert.Equal(type, refused.ActivityType);
+        Assert.Contains("cannot start this workflow", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("workflow's start path", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Use Delay", refused.Message, StringComparison.Ordinal);
         using var scope = services.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<IActivityRegistry>();
         Assert.Empty(serving.SchedulesOf(NativeExecutableMapper.Map(invalid, KernelHostCapabilities.All, definition: null, activityRegistry: registry)));

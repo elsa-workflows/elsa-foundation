@@ -27,7 +27,7 @@ internal sealed class SchedulingTriggerIndex(IRecurringScheduleCalculator calend
             if (!trigger.StartsRun)
             {
                 refusals.Add(new("schedule.start.placement",
-                    $"Recurring trigger '{trigger.ActivityId}' must be on the workflow's start path. Use Delay for a wait in the middle of a workflow."));
+                    $"Recurring trigger '{trigger.ActivityId}' cannot start this workflow. A recurring trigger must be on the workflow's start path. Use Delay for a wait in the middle of a workflow."));
                 continue;
             }
 
