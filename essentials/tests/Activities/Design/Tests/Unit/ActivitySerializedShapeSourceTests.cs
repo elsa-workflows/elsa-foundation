@@ -74,6 +74,59 @@ public sealed class ActivitySerializedShapeSourceTests
     public sealed class ScopedMemberResultActivity : MetadataResultActivity<ScopedMemberPayload>;
 
     [Fact]
+    public async Task A_member_kept_out_of_the_shape_is_serialized_and_not_offered()
+    {
+        var wire = JsonSerializer.SerializeToElement(new ShapeIgnoredPayload(), ActivityValueJsonProfile.CreateOptions());
+        Assert.Equal("on the wire", wire.GetProperty("carried").GetString());
+        Assert.Equal("on the wire", wire.GetProperty("inherited").GetString());
+        using var host = ResultHost(typeof(ShapeIgnoredResultActivity));
+        var version = host.Version<ShapeIgnoredResultActivity>();
+
+        var root = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+        var carried = (await host.Source.DescribeResultAsync(version, "$result", ["carried"], new()))!;
+        var inherited = (await host.Source.DescribeResultAsync(version, "$result", ["inherited"], new()))!;
+
+        Assert.Equal(ActivitySerializedShapeState.Known, root.State);
+        Assert.Equal(["offered"], root.Members.Select(member => member.SerializedName));
+        Assert.Equal("activity.shape.member-not-declared", carried.ReasonCode);     // a read of it is refused at publication
+        Assert.Equal("activity.shape.member-not-declared", inherited.ReasonCode);   // an override keeps its base's marker
+    }
+
+    [Fact]
+    public async Task The_HTTP_endpoints_request_offers_its_form_and_not_its_files()
+    {
+        // #6954: the endpoint gives uploaded files as its Files result and leaves them off its Request.
+        using var host = new Host();
+        host.CopyMetadataAssembly(typeof(Elsa.Activities.Http.Activities.HttpEndpoint).Assembly);
+        var version = host.Version<Elsa.Activities.Http.Activities.HttpEndpoint>();
+
+        // As an author picks: below the endpoint's Request output.
+        var request = (await host.Source.DescribeResultAsync(version, "Request", [], new()))!;
+        var files = (await host.Source.DescribeResultAsync(version, "Request", ["files"], new()))!;
+        var result = (await host.Source.DescribeResultAsync(version, "$result", [], new()))!;
+
+        Assert.True(request.State == ActivitySerializedShapeState.Known, request.ReasonCode);
+        Assert.Contains(request.Members, member => member.SerializedName == "form");
+        Assert.DoesNotContain(request.Members, member => member.SerializedName == "files");
+        Assert.Equal("activity.shape.member-not-declared", files.ReasonCode);
+        Assert.Contains(result.Members, member => member.SerializedName == "files");     // the endpoint's own Files result
+    }
+
+    public abstract class ShapeIgnoredBasePayload
+    {
+        [JsonShapeIgnore]
+        public virtual string Inherited { get; set; } = "on the wire";
+    }
+    public sealed class ShapeIgnoredPayload : ShapeIgnoredBasePayload
+    {
+        public string Offered { get; set; } = "offered";
+        [JsonShapeIgnore]
+        public string Carried { get; set; } = "on the wire";
+        public override string Inherited { get; set; } = "on the wire";
+    }
+    public sealed class ShapeIgnoredResultActivity : MetadataResultActivity<ShapeIgnoredPayload>;
+
+    [Fact]
     public async Task Scoped_member_conversion_inherits_across_an_ancestor_without_a_declaration()
     {
         var wire = JsonConversionContract.SerializeToElement(new ScopedDerivedPayload());
