@@ -9,6 +9,7 @@ type Member = { referenceKey: string; name: string; type: { alias: string }; isR
 type OutputMember = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean };
 type Draft = { draftId: string; definitionId: string; revision: number; contract: { inputs: Member[]; outputs: OutputMember[] } };
 type Node = Record<string, unknown> & { nodeId: string };
+type Execution = { authoredActivityId: string; activityExecutionId: string };
 
 /** Real composed authoring, admission and execution. Only the explicitly recorded legacy seed writes an old owned draft. */
 export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: Capture, registerWorkflow: (id: string) => void) {
@@ -34,10 +35,16 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   async function completed(id: string) {
     const path = `/runtime/workflows/instances/${id}`;
     await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), id), { timeout: 30_000 }).toBe("Completed");
-    const detail = await api<{ instance: { blockingIncidentCount?: number }; activities: unknown[] }>(path);
+    const detail = await api<{ instance: { blockingIncidentCount?: number }; activitiesDeferred?: boolean; activities: Execution[] }>(path);
     expect(detail.instance.blockingIncidentCount ?? 0).toBe(0);
-    expect(detail.activities.length).toBeGreaterThan(0);
-    return detail;
+    const executed = await activities(path, detail);
+    expect(executed.length).toBeGreaterThan(0);
+    return { ...detail, activities: executed };
+  }
+  /** A run that defers its activities carries an empty list in its details and serves them through the browse operation. */
+  async function activities(path: string, detail: { activitiesDeferred?: boolean; activities: Execution[] }) {
+    if (!detail.activitiesDeferred) return detail.activities;
+    return (await api<{ items: { execution: Execution }[] }>(`${path}/activity-executions`)).items.map(item => item.execution);
   }
   async function runWorkflowTest(expectedInputs: Record<string, unknown>) {
     const response = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/test-runs"));
@@ -460,7 +467,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${diagPublication.artifactId}/execute`, "POST", { sourceReferenceId: diagPublication.sourceReferenceId });
     const runtimePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
-    const detail = await api<{ activities: { authoredActivityId: string; activityExecutionId: string }[] }>(runtimePath);
+    const detail = { activities: await activities(runtimePath, await api<{ activitiesDeferred?: boolean; activities: Execution[] }>(runtimePath)) };
     async function warnings(node: string) {
       const execution = detail.activities.find(item => item.authoredActivityId === node)!;
       expect(execution).toBeTruthy();

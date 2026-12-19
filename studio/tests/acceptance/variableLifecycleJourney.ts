@@ -96,8 +96,14 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    const executions = async () => (await api<{ items: { execution: Execution; status?: string }[] }>(`${instance}/activity-executions`))
-      .items.map(item => ({ ...item.execution, status: item.status ?? item.execution.status }));
+    // The executions read 404 until the run's first turn commits, and expect.poll stops at a callback that throws.
+    const executions = async () => {
+      const response = await page.request.fetch(`${base}${instance}/activity-executions`);
+      if (response.status() === 404) return [];
+      expect(response.ok(), `GET ${instance}/activity-executions: ${response.status()} ${await response.text()}`).toBe(true);
+      return (await response.json() as { items: { execution: Execution; status?: string }[] })
+        .items.map(item => ({ ...item.execution, status: item.status ?? item.execution.status }));
+    };
     // The wait step has suspended on its bookmark and the other branch has committed count = 7.
     let step = "";
     let bookmark: { stimulusType: string; stimulusHash: string } | undefined;
