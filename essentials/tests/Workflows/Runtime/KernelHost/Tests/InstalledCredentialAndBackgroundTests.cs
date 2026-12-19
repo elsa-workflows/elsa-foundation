@@ -389,15 +389,27 @@ public sealed class InstalledCredentialAndBackgroundTests
     }
 
     [Theory]
-    [InlineData(null, NativeTurn.DefaultNow + 5_000)]
-    [InlineData(2_000, NativeTurn.DefaultNow + 2_000)]
-    public async Task A_declared_placement_sets_the_jobs_deadline_from_its_timeout_input_or_default(int? timeout, long deadline)
+    [InlineData(null, 5_000)]
+    [InlineData("null", 5_000)]
+    [InlineData("2000", 2_000)]
+    [InlineData("\"2000\"", 2_000)]
+    [InlineData("\"00:00:02\"", 2_000)]
+    [InlineData("\"PT2S\"", 2_000)]
+    [InlineData("1", 1)]
+    [InlineData("86400000", 86_400_000)]
+    [InlineData("\"P1D\"", 86_400_000)]
+    [InlineData("86400001", 5_000)]
+    [InlineData("0", 5_000)]
+    [InlineData("true", 5_000)]
+    public async Task A_declared_placement_sets_the_jobs_deadline_from_its_timeout_input_or_default(string? timeoutJson, long milliseconds)
     {
-        var node = HostedBackground(timeout);
+        var node = HostedBackground(timeout: null);
+        if (timeoutJson is not null)
+            node.Inputs["timeout"] = Native.Binding.Literal(JsonNode.Parse(timeoutJson));
 
         var turn = await NativeTurn.StartAsync(Native.Wf.Workflow("background", node), new FixtureNativeOptions());
 
-        Assert.Equal(deadline, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
+        Assert.Equal(NativeTurn.DefaultNow + milliseconds, Assert.Single(turn.Native.Waits).Value.Job!.Deadline);
     }
 
     [Fact]
