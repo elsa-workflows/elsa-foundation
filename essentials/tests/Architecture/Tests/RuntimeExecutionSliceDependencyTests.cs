@@ -105,6 +105,18 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
+    public void PrototypeActivityShapesAreNotRegisteredInTheShippingMapper()
+    {
+        var kernel = typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly;
+        var shape = kernel.GetType("Elsa.Workflows.Runtime.KernelHost.NativeActivityShape");
+        var fields = shape?.GetFields(System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) ?? [];
+
+        Assert.DoesNotContain(fields, field =>
+            typeof(System.Collections.IDictionary).IsAssignableFrom(field.FieldType));
+    }
+
+    [Fact]
     public void NativeKernelShipsOnlyTheFourWaitsAndFiveEffects()
     {
         var assemblies = new[] { typeof(Kernel.Native.Trigger).Assembly, typeof(Kernel.Native.NativeExecutionModel).Assembly }.Distinct();

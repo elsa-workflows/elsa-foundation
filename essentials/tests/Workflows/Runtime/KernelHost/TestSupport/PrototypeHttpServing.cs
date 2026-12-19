@@ -10,6 +10,13 @@ public static class PrototypeHttpServing
     {
         serving.PrototypeRequestStarts = slots =>
         {
+            foreach (var slot in slots.Where(slot => slot.Revision == 0))
+            {
+                var workflow = slot.Workflow;
+                foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
+                    if (TestSupport.PrototypeHttpMapping.FindShape(node.Type)?.PrototypeRefusal?.Invoke(serving.Capabilities, workflow, node) is { } reason)
+                        throw new InvalidOperationException($"Host workflow '{workflow.Id}', node '{node.Id}': {reason}");
+            }
             HttpRoutes routes;
             try { routes = Routes(slots); }
             catch (HttpRouteConflictException error) { throw new ServedTriggerConflictException(error.Message); }

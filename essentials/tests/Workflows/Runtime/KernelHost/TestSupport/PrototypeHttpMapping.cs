@@ -17,13 +17,16 @@ public static class PrototypeHttpMapping
         ["Elsa.WriteHttpResponse"] = typeof(Native.WriteHttpResponse)
     };
 
-    static PrototypeHttpMapping()
+    private static readonly IReadOnlyDictionary<Type, NativeActivityShape> Shapes = Build();
+
+    private static IReadOnlyDictionary<Type, NativeActivityShape> Build()
     {
         const string DesignerResult = "DesignerResult";
+        var shapes = new Dictionary<Type, NativeActivityShape>();
         NativeActivityShape Add(Type type)
         {
             var shape = new NativeActivityShape(type);
-            NativeActivityShape.AddPrototype(type, shape);
+            shapes.Add(type, shape);
             return shape;
         }
 
@@ -83,7 +86,10 @@ public static class PrototypeHttpMapping
                 return "An HTTP Endpoint that waits needs an HTTP method the host can publish. Select one literal method.";
             return null;
         };
+        return shapes;
     }
+
+    internal static NativeActivityShape? FindShape(Type type) => Shapes.GetValueOrDefault(type);
 
     public static IReadOnlyDictionary<string, Type> Supported => Activities;
 

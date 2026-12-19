@@ -117,7 +117,7 @@ public static partial class NativeExecutableMapper
                 var message = invalid.Message.Replace($" in '{executable.Identity.ArtifactId}'", "", StringComparison.Ordinal);
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
-            if (capabilities.Refusal(workflow) is { } refused)
+            if (capabilities.Refusal(workflow, node => mapping.RefuseFixture(capabilities, workflow, node)) is { } refused)
                 throw NativeMappingRefusedException.Activity(refused.Node, refused.Reason);
             return workflow;
         }
@@ -288,6 +288,9 @@ public static partial class NativeExecutableMapper
             registrations?.GetValueOrDefault(node) is { } registration
                 ? LegacyActivitySource.BridgeFor(registration)?.PrototypeShape
                 : prototypeShapes?.Invoke(type);
+
+        public string? RefuseFixture(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node) =>
+            PrototypeShape(node.Type, node.Id)?.PrototypeRefusal?.Invoke(capabilities, workflow, node);
 
         // Names Native uses itself: the run's input, the workflow's outputs (Set Output), and the loops' iteration
         // variables, which a loop body's scope declares.

@@ -41,7 +41,10 @@ internal sealed record ResultProjection(string? Path, IReadOnlyDictionary<string
 /// <summary>Describes the engine graph boundary's results and the shapes registered by simulator fixtures.</summary>
 internal sealed class NativeActivityShape
 {
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, NativeActivityShape> Shapes = new(Build());
+    private static readonly NativeActivityShape GraphBoundary = new(typeof(Native.GraphActivity))
+    {
+        Results = { ["$result"] = new("") }
+    };
 
     private readonly Dictionary<string, string> _nativeInputs;
 
@@ -77,31 +80,11 @@ internal sealed class NativeActivityShape
 
     internal Func<KernelHostCapabilities, Native.Workflow, Native.Node, string?>? PrototypeRefusal { get; set; }
 
-    internal static void AddPrototype(Type type, NativeActivityShape shape) => Shapes.TryAdd(type, shape);
-
-    internal static string? RefusePrototype(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node) =>
-        Shapes.TryGetValue(node.Type, out var shape) ? shape.PrototypeRefusal?.Invoke(capabilities, workflow, node) : null;
-
     public static NativeActivityShape For(Type type) =>
-        Shapes.TryGetValue(type, out var shape) ? shape : typeof(Native.IPrototypeCompositeDefinition).IsAssignableFrom(type)
+        type == typeof(Native.GraphActivity) ? GraphBoundary : typeof(Native.IPrototypeCompositeDefinition).IsAssignableFrom(type)
             ? new NativeActivityShape(type) : throw new InvalidOperationException($"No activity shape for {type.Name}.");
 
     /// <summary>The rule for a compiled input, or null when the Native activity has no such input.</summary>
     public InputRule? RuleFor(string input) =>
         Rules.TryGetValue(input, out var rule) ? rule : _nativeInputs.TryGetValue(input, out var native) ? new InputRule.Pass(native) : null;
-
-    private static Dictionary<Type, NativeActivityShape> Build()
-    {
-        var shapes = new Dictionary<Type, NativeActivityShape>();
-        NativeActivityShape Add(Type type)
-        {
-            var shape = new NativeActivityShape(type);
-            shapes.Add(type, shape);
-            return shape;
-        }
-
-        // A GraphActivity's inputs and results are its boundary's own (NativeExecutableMapper.MapGraph).
-        Add(typeof(Native.GraphActivity)).Results["$result"] = new("");
-        return shapes;
-    }
 }

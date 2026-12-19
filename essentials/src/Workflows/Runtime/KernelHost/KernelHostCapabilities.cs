@@ -55,13 +55,12 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
         "Dispatch Workflow doesn't run on this host yet. Remove it, or start the other workflow from an HTTP endpoint or an event.";
 
     /// <summary>The first node of <paramref name="workflow"/>, by id, that needs what this host lacks, with why; or null.</summary>
-    internal (string Node, string Reason)? Refusal(Kernel.Native.Workflow workflow)
+    internal (string Node, string Reason)? Refusal(Kernel.Native.Workflow workflow, Func<Kernel.Native.Node, string?>? checkFixture = null)
     {
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
             if (node.Hosted is { PinnedVersion: null } hosted && HostedActivities?.Refusal(hosted.Activity) is { } refused) return (node.Id, refused);
-            if (NativeActivityShape.RefusePrototype(this, workflow, node) is { } prototypeRefusal)
-                return (node.Id, prototypeRefusal);
+            if (checkFixture?.Invoke(node) is { } fixtureRefusal) return (node.Id, fixtureRefusal);
         }
         return null;
     }

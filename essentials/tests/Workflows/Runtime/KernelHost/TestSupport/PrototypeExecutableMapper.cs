@@ -9,10 +9,13 @@ public static class PrototypeExecutableMapper
 {
     public static Workflow Map(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
         NativeExecutableMapper.MapPrototype(executable, key => PrototypeHttpMapping.Find(key) ?? PrototypeWaitingActivityShapes.Types.GetValueOrDefault(key) ??
-            PrototypeCompositeCatalog.Find(key), PrototypeWaitingActivityShapes.Find, capabilities);
+            PrototypeCompositeCatalog.Find(key), FindShape, capabilities);
 
     public static IReadOnlyDictionary<string, Type> WaitingActivities => PrototypeWaitingActivityShapes.Types;
 
     public static Activities.ActivityRegistration Register(Activities.ActivityRegistration registration, Type activity) =>
-        LegacyActivitySource.Register(registration, activity, activity, prototypeShape: PrototypeWaitingActivityShapes.Find(activity));
+        LegacyActivitySource.Register(registration, activity, activity, prototypeShape: FindShape(activity));
+
+    private static NativeActivityShape? FindShape(Type activity) =>
+        PrototypeWaitingActivityShapes.Find(activity) ?? PrototypeHttpMapping.FindShape(activity);
 }
