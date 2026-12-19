@@ -7,6 +7,7 @@ using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows.Actor;
 using Elsa.Serialization.Core;
+using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
 
 namespace Elsa.Decisions.Workflows.Runtime.Activities;
@@ -25,6 +26,7 @@ public sealed class EvaluateDecision(
     ActorDecisionRunner? evaluator = null, Contracts.IActivityInvocationIdentity? identity = null) : Activity<DecisionEvaluation>
 {
     public const string ActivityType = "Elsa.EvaluateDecision";
+    private const string CancelledReason = "Decision evaluation was cancelled.";
 
     private Dictionary<string, DecisionValue> _inputs = new(StringComparer.Ordinal);
 
@@ -44,22 +46,53 @@ public sealed class EvaluateDecision(
     [ActivityInput(DefaultValue = "1000000", DefaultSyntax = "Literal")]
     public int OperationBudget { get; set; } = 1_000_000;
 
+    internal static Contracts.IActivity CreateRegistered(IServiceProvider services) =>
+        new RegisteredInvocation(ActivatorUtilities.CreateInstance<EvaluateDecision>(services));
+
     protected override async ValueTask<ActivityTransition<DecisionEvaluation>> ExecuteAsync(ActivityExecutionContext context)
     {
+        var result = await RunAsync(context.CancellationToken);
+        if (result.Fault is { } fault)
+            return ActivityTransition.Fault<DecisionEvaluation>(new(fault.Code, fault.Message, category: fault.Category, faultType: fault.FaultType));
+        return result.Outcome == "Cancelled"
+            ? ActivityTransition.Cancel<DecisionEvaluation>(CancelledReason)
+            : new DecisionCompletion(JsonSerializer.SerializeToElement(result.Value), OutcomeSelection.Named(result.Outcome));
+    }
+
+    private async ValueTask<DecisionRunResult> RunAsync(CancellationToken cancellationToken)
+    {
         if (evaluator is null || identity is null)
-            return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.authority-unavailable",
+            return new("Refused", null, new("decisions.authority-unavailable",
                 "This decision requires an authenticated workflow start and an exact executable."));
 
         // The workflow binder sets the input without reading the CLR view. The runner decodes typed values after authorization.
         var input = _inputs is BoundInputs bound ? bound.Json : JsonSerializer.SerializeToNode(_inputs, JsonBaseline.Options);
         if (input is not (null or JsonObject))
-            return ActivityTransition.Fault<DecisionEvaluation>(new("decisions.inputs-invalid", "Decision inputs must be an object."));
-        var result = await evaluator.EvaluateAsync(identity, Decision, (JsonObject?)input, OperationBudget, context.CancellationToken);
-        if (result.Fault is { } fault)
-            return ActivityTransition.Fault<DecisionEvaluation>(new(fault.Code, fault.Message, category: fault.Category, faultType: fault.FaultType));
-        return result.Outcome == "Cancelled"
-            ? ActivityTransition.Cancel<DecisionEvaluation>("Decision evaluation was cancelled.")
-            : new DecisionCompletion(JsonSerializer.SerializeToElement(result.Value), OutcomeSelection.Named(result.Outcome));
+            return new("Refused", null, new("decisions.inputs-invalid", "Decision inputs must be an object."));
+        return await evaluator.EvaluateAsync(identity, Decision, (JsonObject?)input, OperationBudget, cancellationToken);
+    }
+
+    // Keep the installed callback independent of the authored CLR descriptor and its pinned projection.
+    private sealed class RegisteredInvocation(EvaluateDecision activity) : Contracts.IActivity
+    {
+        [Contracts.ActivityInput]
+        public string Decision { get => activity.Decision; set => activity.Decision = value; }
+
+        [Contracts.ActivityInput, JsonConverter(typeof(InputsJsonConverter))]
+        public Dictionary<string, DecisionValue> Inputs { get => activity.Inputs; set => activity.Inputs = value; }
+
+        [Contracts.ActivityInput]
+        public int OperationBudget { get => activity.OperationBudget; set => activity.OperationBudget = value; }
+
+        public async ValueTask<Contracts.ActivityTransition> ExecuteAsync(Contracts.ActivityExecutionContext context)
+        {
+            var result = await activity.RunAsync(context.CancellationToken);
+            if (result.Fault is { } fault)
+                return new(Contracts.ActivityTransitionKind.Fault, Fault: fault);
+            if (result.Outcome == "Cancelled")
+                return new(Contracts.ActivityTransitionKind.Cancel, Outcome: "Cancelled", Fault: new("cancelled", CancelledReason));
+            return new(Contracts.ActivityTransitionKind.Complete, JsonSerializer.SerializeToElement(result.Value), result.Outcome);
+        }
     }
 
     // The evaluator supplies an already serialized result. Preserve its exact JSON, including an explicit null,

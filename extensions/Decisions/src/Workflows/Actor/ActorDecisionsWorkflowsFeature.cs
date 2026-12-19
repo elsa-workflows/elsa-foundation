@@ -11,6 +11,7 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using EvaluateDecision = Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision;
 
 namespace Elsa.Decisions.Workflows.Actor;
 
@@ -26,8 +27,10 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        var activity = typeof(Elsa.Decisions.Workflows.Runtime.Activities.EvaluateDecision);
+        var activity = typeof(EvaluateDecision);
         services.AddSingleton(new RuntimeActivityRegistration(activity));
+        services.AddKeyedSingleton<ObjectFactory<Elsa.Activities.IActivity>>(activity,
+            static (invocation, _) => EvaluateDecision.CreateRegistered(invocation));
         services.AddKeyedSingleton<Elsa.Activities.ActivityRegistrationOptions>(activity, new Elsa.Activities.ActivityRegistrationOptions
         {
             BeforeExecution = DecisionPreExecution.Registration,

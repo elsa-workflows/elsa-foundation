@@ -1392,9 +1392,9 @@ public sealed class KernelInstalledEventStartsTests
                 RegisterFixtureActivities(services);
                 if (permission is not null)
                 {
+                    new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
                     services.AddSingleton(permission);
                     services.ReplaceCurrentSubjectPermissionAuthorizer<DecisionPermission>();
-                    services.AddScoped<ActorDecisionRunner>();
                     services.AddScoped<IDecisionEvaluator, UnreachableDecisionEvaluator>();
                 }
                 if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || verifyFreshKey && !moduleKey)
@@ -1414,7 +1414,8 @@ public sealed class KernelInstalledEventStartsTests
                                 .Where(registration => registration.Descriptor.Type is not (Types.Event or Types.PublishEvent or Types.Flowchart))
                                 .Concat(installed)
                                 .Concat(decisionRefusal is null ? [] : [MappingDecisionBindingsTests.RegisteredDecision(permission is null
-                                    ? null : scope => new LegacyActivitySource.LegacyImplementation(ActivatorUtilities.CreateInstance<EvaluateDecision>(scope)))]), [], sp);
+                                    ? null : invocation => invocation.GetRequiredKeyedService<ObjectFactory<Elsa.Activities.IActivity>>(
+                                        typeof(EvaluateDecision))(invocation, null))]), [], sp);
                     }));
                 }
                 if (moduleKey)

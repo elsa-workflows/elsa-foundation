@@ -157,14 +157,13 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
         return Register(registration, type, declaration);
 
-        // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
-        // Keyed adapter factories resolve in the module DI scope. Invocation-only state, script and identity services
-        // are available through normal activation, whose factory receives the invocation provider.
+        // Resolve the adapter factory by declaration type, then invoke it with the activity's service provider.
+        // Keyed service activation itself would use the module scope and miss invocation-only services.
         Contracts.IActivityImplementation Activate(IServiceProvider scope)
         {
             var keyed = scope as IKeyedServiceProvider;
-            if (keyed?.GetKeyedService(typeof(Contracts.IActivity), type) is Contracts.IActivity registered)
-                return registered;
+            if (keyed?.GetKeyedService(typeof(ObjectFactory<Contracts.IActivity>), type) is ObjectFactory<Contracts.IActivity> factory)
+                return factory(scope, null);
 
             var activity = (IActivity)(keyed?.GetKeyedService(typeof(IActivity), type) ?? create.Value(scope, null));
             return activity as Contracts.IActivityImplementation ?? new LegacyImplementation(activity);
