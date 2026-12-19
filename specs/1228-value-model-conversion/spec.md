@@ -382,6 +382,30 @@ sensitive and redacted where the variable is.
 - **FR-021**: Publication MUST treat `Any`, `JsonElement`, `JsonElement?`, `JsonNode` and their full .NET names as
   the same kind when it checks an expression's declared type against an input's. `JsonObject` and `JsonArray`
   accept `Any` and check the shape at run time. They stay JSON (structured) representations; only the shape differs.
+  For JSON bindings, publication MUST refuse a root-shape mismatch only when the declarations prove it. It MUST
+  NOT inspect an example, a literal payload or a script result to decide the declared shape. Short and fully
+  qualified .NET names for each JSON type have the same meaning. The following table describes only the shape check;
+  it neither registers a conversion nor overrides existing binding, null, presence, element or range rules.
+
+  | Declared JSON source | Dynamic JSON target | Object root required | Array root required | FR-025 scalar target |
+  | --- | --- | --- | --- | --- |
+  | `JsonObject` | Allow | Allow | Refuse | Refuse |
+  | `JsonArray` | Allow | Refuse | Allow | Refuse |
+  | `JsonValue` (primitive subtype unknown) | Allow | Refuse | Refuse | Defer |
+  | Root unspecified (`Any`, `JsonElement`, `JsonNode`, or an equivalent JSON result) | Allow | Defer | Defer | Defer |
+
+  “Allow” means the declarations fit, not that any returned payload is valid. “Refuse” means publication reports a
+  named incompatibility that identifies the declared source and required target shapes. “Defer” means the binding
+  is not refused on shape grounds: execution MUST validate the actual JSON kind against the target. An object
+  or array target rejects a mismatched root even if the producer declared the expected shape, with a diagnostic
+  of the form `expected a JSON {kind} but got '{actual}'`. A collection conversion requiring an array root follows
+  the array column; matching the root alone does not establish element compatibility.
+
+  A `JsonValue` declaration does not establish whether the value is a boolean, number or string. Binding it to a
+  scalar MUST remain possible when the actual kind could satisfy FR-025. At execution, JSON `true` can fill
+  `Boolean`; JSON `"true"` cannot. An in-range number can fill a compatible numeric target; an out-of-range value
+  cannot. A JSON string can fill a string target; it is not parsed as a boolean or number. This rule does not
+  broaden the Elsa 3 import rules in FR-023 and FR-024.
 - **FR-022**: A type MUST be able to describe nested collections, such as a dictionary of string arrays, and
   diagnostics MUST show the whole type (Q3).
 
