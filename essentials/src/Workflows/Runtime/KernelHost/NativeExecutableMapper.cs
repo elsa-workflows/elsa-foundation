@@ -747,7 +747,7 @@ public static partial class NativeExecutableMapper
             return targets;
         }
 
-        private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration, bool defaultOnNull)
+        private Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration, bool defaultOnNull)
         {
             RequireHostedShape(source);
             var bridge = registration is null ? null : LegacyActivitySource.BridgeFor(registration);
@@ -774,7 +774,7 @@ public static partial class NativeExecutableMapper
             {
                 PersistedFrameType = bridge?.Declaration?.PersistedFrameType,
                 ReadsVersionZeroWaitState = bridge?.Declaration?.ReadsVersionZeroWaitState == true,
-                PublishStart = bridge?.Declaration?.PublishStart == true,
+                PublishStart = registration is not null && kernelRegistry?.OwnsPublishStart(registration) == true,
                 PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,

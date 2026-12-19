@@ -914,7 +914,7 @@ public sealed class KernelActivationCoordinator(
         if (mode == PersistenceMode.Ephemeral) return [];
         try
         {
-            var claims = KernelEventClaims.Create(restore.Serving, restore.Identity, served.ActivationId, restore.Source.CreatedAt, mode);
+            var claims = KernelEventClaims.AdoptHistorical(restore.Serving, restore.Identity, served.ActivationId, restore.Source.CreatedAt, mode);
             EventPublications!.Validate(restore.Serving, restore.Identity, restore.Source, slot.Revision, claims);
             return claims;
         }

@@ -1397,7 +1397,7 @@ public sealed class KernelInstalledEventStartsTests
                     services.ReplaceCurrentSubjectPermissionAuthorizer<DecisionPermission>();
                     services.AddScoped<IDecisionEvaluator, UnreachableDecisionEvaluator>();
                 }
-                if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || verifyFreshKey && !moduleKey)
+                if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || verifyFreshKey && !moduleKey || adoptStock && !priorCapabilities)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);

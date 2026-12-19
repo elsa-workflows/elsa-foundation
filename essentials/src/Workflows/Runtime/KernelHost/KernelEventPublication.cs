@@ -22,13 +22,19 @@ internal static class KernelEventClaims
     internal static string PublishedKey(RuntimeKernelEventEntry entry) => entry.Key ?? "event:" + entry.Name;
 
     internal static WorkflowTriggerBinding[] Create(KernelServingPlan plan, WorkflowExecutableIdentity identity, string activationId,
-        DateTimeOffset createdAt, PersistenceMode? mode, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? starts = null)
-    {
-        if (plan.Served is not { Workflow: { } workflow }) return [];
-        var entries = starts is null
-            ? NativeStartTriggers.StartEvents(workflow).Select(node => new RuntimeKernelEventEntry(node.Id, Name(node)))
-            : starts.Select(pair => new RuntimeKernelEventEntry(pair.Key, pair.Value.Key) { Key = pair.Value.Key });
-        return entries.Select(entry =>
+        DateTimeOffset createdAt, PersistenceMode? mode, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> starts) => plan.Served is not null
+        ? CreateClaims(plan, identity, activationId, createdAt, mode,
+            starts.Select(pair => new RuntimeKernelEventEntry(pair.Key, pair.Value.Key) { Key = pair.Value.Key }))
+        : [];
+
+    internal static WorkflowTriggerBinding[] AdoptHistorical(KernelServingPlan plan, WorkflowExecutableIdentity identity, string activationId,
+        DateTimeOffset createdAt, PersistenceMode? mode) => plan.Served is { Workflow: { } workflow }
+        ? CreateClaims(plan, identity, activationId, createdAt, mode,
+            NativeStartTriggers.StartEvents(workflow).Select(node => new RuntimeKernelEventEntry(node.Id, Name(node))))
+        : [];
+
+    private static WorkflowTriggerBinding[] CreateClaims(KernelServingPlan plan, WorkflowExecutableIdentity identity, string activationId,
+        DateTimeOffset createdAt, PersistenceMode? mode, IEnumerable<RuntimeKernelEventEntry> entries) => entries.Select(entry =>
         {
             var key = RuntimeKernelEventPublication.ReservationKey(plan.SlotId, entry.Node);
             var metadata = new Dictionary<string, string> { [RuntimeKernelEventPublication.EventNameMetadata] = entry.Name };
@@ -40,7 +46,6 @@ internal static class KernelEventClaims
                 metadata,
                 createdAt, activationId, plan.SlotId, TriggerCardinality.ReservationOnly, IsActive: false);
         }).ToArray();
-    }
 
     internal static string Name(Node node)
     {

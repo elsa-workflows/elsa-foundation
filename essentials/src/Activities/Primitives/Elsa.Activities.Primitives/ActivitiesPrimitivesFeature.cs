@@ -38,7 +38,6 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Event))
         {
             KeyPrefix = EventTriggerIndex.Namespace,
-            PublishStart = true,
             PersistedFrameType = "Kernel.Native.Event",
             ReadsVersionZeroWaitState = true
         });
@@ -70,6 +69,8 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         services.AddSingleton(new ActivityContracts::Elsa.Activities.ActivityKeyNamespace(EventTriggerIndex.CorrelationNamespace,
             AllowsTestDelivery: false, TracksResumption: false) { OwnerPrefix = EventTriggerIndex.Namespace });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ActivityContracts::Elsa.Activities.ITriggerIndex, EventTriggerIndex>());
+        services.TryAddEnumerable(ServiceDescriptor.KeyedSingleton<ActivityContracts::Elsa.Activities.ITriggerIndex, EventTriggerIndex>(
+            ActivityContracts::Elsa.Activities.TriggerReach.Publish));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunTriggerDriver, EventTestRunDriver>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunWaitDriver, EventTestRunWaitDriver>());
 
