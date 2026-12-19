@@ -44,7 +44,8 @@ describe("workflow publication operations", () => {
     fixture.postJson.mockRejectedValueOnce(placementRefusal());
     await fixture.current().preparePublication();
     await flushUpdates();
-    expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledWith(fixture.currentDraft(), [expect.objectContaining({ path: "timer", severity: "Error" })]);
+    expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledWith(fixture.currentDraft(), [expect.objectContaining({ path: "timer", severity: "Error", message: "Move the trigger to the beginning of the sequence." })]);
+    expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in Workflow validation. No version was promoted or published.");
     expect(fixture.setActiveRightPanelId).not.toHaveBeenCalled();
     expect(fixture.saveDraft).not.toHaveBeenCalled();
     expect(fixture.mutationOrder).toEqual([]);
@@ -78,6 +79,7 @@ describe("workflow publication operations", () => {
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledTimes(1);
     expect(fixture.current().publicationReview).toBeNull();
+    expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in Workflow validation. No version was promoted or published.");
   });
 
   it("pins a direct publication refusal and preserves truthful information about the retained version", async () => {
@@ -88,6 +90,7 @@ describe("workflow publication operations", () => {
     expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledWith(fixture.currentDraft(), [expect.objectContaining({ code: "workflow.trigger.placement", path: "timer" })]);
     expect(fixture.current().publicationReview).toBeNull();
     expect(fixture.setError.mock.calls.at(-1)?.[0]).toContain("was retained");
+    expect(fixture.setError.mock.calls.at(-1)?.[0]).not.toContain("Start trigger placement refused.");
   });
 
   it("obtains authoritative snapshot preflight before rendering a mutation-free review", async () => {

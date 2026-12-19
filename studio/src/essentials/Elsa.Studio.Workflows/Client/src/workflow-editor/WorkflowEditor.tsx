@@ -462,6 +462,7 @@ export function WorkflowEditor({
   }, [publicationPlacementErrors]);
   const onPublicationPlacementRefused = useCallback((snapshot: WorkflowDraft, errors: ValidationError[]) => {
     setPublicationPlacement({ draftId: snapshot.id, signature: getDraftSignature(snapshot), errors });
+    setValidationPanelOpen(true);
     setCanvasView("designer");
   }, []);
 

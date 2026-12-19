@@ -49,6 +49,8 @@ import {
   type PublicationVersionSelection
 } from "./publicationReview";
 
+const triggerPlacementReviewFailure = "Review the trigger placement in Workflow validation. No version was promoted or published.";
+
 interface WorkflowOperationsParams {
   context: StudioEndpointContext;
   notificationScope?: object;
@@ -238,7 +240,7 @@ export function useWorkflowOperations({
         setPublicationReview(null);
         setAutosavePaused(false);
         setStatus("");
-        if (placement === "current") setError(`Publication review refused this trigger placement. No version was promoted or published. ${error instanceof Error ? error.message : String(error)}`);
+        if (placement === "current") setError(triggerPlacementReviewFailure);
         return;
       }
       const reason = decorateConversionDiagnostic(error instanceof Error ? error.message : String(error));
@@ -391,9 +393,9 @@ export function useWorkflowOperations({
         setPublicationReview(null);
         setAutosavePaused(false);
         setStatus("");
-        if (placement === "current") setError(`Publication refused this trigger placement. ${promotedVersionId
+        if (placement === "current") setError(`Review the trigger placement in Workflow validation. ${promotedVersionId
           ? `Promoted version '${promotedVersionId}' was retained; no publication was activated.`
-          : savedDraft ? "The draft was saved; no version was promoted or published." : "No version was promoted or published."} ${e instanceof Error ? e.message : String(e)}`);
+          : savedDraft ? "The draft was saved; no version was promoted or published." : "No version was promoted or published."}`);
         return;
       }
       setStatus("");
@@ -546,7 +548,8 @@ export function useWorkflowOperations({
         setStatus(mode === "publish" ? "Publication needs review." : "");
       }
     } catch (error) {
-      if (reportPlacementRefusal(error, draftSnapshot) === "stale") {
+      const placement = reportPlacementRefusal(error, draftSnapshot);
+      if (placement === "stale") {
         setPublicationReview(null);
         setAutosavePaused(false);
         setStatus("");
@@ -555,7 +558,9 @@ export function useWorkflowOperations({
       setPublicationReview(null);
       setAutosavePaused(false);
       setStatus("");
-      setError(`Could not prepare a trustworthy publication review. No version was promoted or published. ${error instanceof Error ? error.message : String(error)}`);
+      setError(placement === "current"
+        ? triggerPlacementReviewFailure
+        : `Could not prepare a trustworthy publication review. No version was promoted or published. ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       publicationPreparationInFlight.current = false;
       setQuickPublishing(false);
