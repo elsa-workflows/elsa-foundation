@@ -18,7 +18,7 @@ public sealed class NativeEventFlowchartEntryTests
         var eventOwner = Model(StockWorkflow(), events: true);
 
         Assert.Equal("aa-event", Assert.Single(NativeStartTriggers.StartEvents(workflow)).Id);
-        Assert.Equal("zz-http", Assert.Single(NativeStartTriggers.StartEndpoints(workflow)).Id);
+        Assert.Equal("zz-http", Assert.Single(PrototypeHttp.StartEndpoints(workflow)).Id);
         Assert.True(Flowchart.GraphOf(workflow.Root).IsBackwardEdge("b", "a"));
         Assert.False(Flowchart.GraphOf(workflow.Root).IsBackwardEdge("a", "b"));
 
@@ -41,9 +41,9 @@ public sealed class NativeEventFlowchartEntryTests
     [Fact]
     public async Task A_selected_Event_with_no_payload_enters_a_supported_loop_after_rehydration()
     {
-        var workflow = Wf.Workflow("workflow", Wf.Flowchart("root",
-            [Wf.SetOutput("start", "result", "default"), Wf.Event("event", "orders"),
-                Wf.Flowchart("loop", [Wf.SetOutput("a", "result", "a"), Wf.SetOutput("b", "result", "b")],
+        var workflow = Wf.Workflow("workflow", TestWf.Flowchart("root",
+            [Wf.SetOutput("start", "result", "default"), TestWf.Event("event", "orders"),
+                TestWf.Flowchart("loop", [Wf.SetOutput("a", "result", "a"), Wf.SetOutput("b", "result", "b")],
                     [new("a", "b"), new("b", "a")])],
             [new("event", "loop")]));
         var host = Model(workflow, events: true);
@@ -72,8 +72,8 @@ public sealed class NativeEventFlowchartEntryTests
     private static NativeExecutionModel Model(Workflow workflow, bool events) =>
         new(new WorkflowRegistry().Add(workflow), new() { AuthoredEventStarts = events });
 
-    private static Workflow StockWorkflow() => Wf.Workflow("workflow", Wf.Flowchart("root",
-        [Wf.SetOutput("start", "result", "default"), Wf.Event("aa-event", "orders"), Wf.HttpEndpoint("zz-http", "/orders"),
+    private static Workflow StockWorkflow() => Wf.Workflow("workflow", TestWf.Flowchart("root",
+        [Wf.SetOutput("start", "result", "default"), TestWf.Event("aa-event", "orders"), PrototypeHttp.HttpEndpoint("zz-http", "/orders"),
             Wf.SetOutput("http-output", "result", "http"),
             Wf.SetOutput("a", "result", "a"), Wf.SetOutput("b", "result", "b")],
         [new("aa-event", "b"), new("zz-http", "http-output"), new("a", "b"), new("b", "a")]));

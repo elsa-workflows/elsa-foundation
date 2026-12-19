@@ -5,6 +5,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj" />
     <ProjectReference Include="../../../../../ActorFoundation/Store/InMemory/Elsa.ActorFoundation.Store.InMemory.csproj" />
     <ProjectReference Include="../../../../../ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj" />
     <ProjectReference Include="../../../../../ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj" />

@@ -38,6 +38,16 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         return new(databasePath, node, actorType, qualificationFormat: null, protectRootStart, publisherScope);
     }
 
+    /// <summary>Binds a fresh SQLite store with exact failed-delivery recovery.</summary>
+    public static SqliteEmbeddedFoundation WithFailedDeliveryRecovery(string databasePath, string node, string actorType,
+        ProtectRootStartAsync protectRootStart, Contract.BoundScope? publisherScope)
+    {
+        ArgumentNullException.ThrowIfNull(protectRootStart);
+        if (publisherScope is { IsHostIsolated: true })
+            throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
+        return new(databasePath, node, actorType, StoreFormat.RootFailedDeliveryRecovery, protectRootStart, publisherScope);
+    }
+
     /// <summary>Composes the dedicated preview format for qualifying retained terminal output.</summary>
     public static SqliteEmbeddedFoundation ForTerminalOutputQualification(string databasePath, string node, string actorType,
         bool withTimers = false) =>
@@ -68,6 +78,8 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     internal static SqliteEmbeddedFoundation ForEventStartsQualification(string databasePath, string node, string actorType) =>
         new(databasePath, node, actorType, StoreFormat.RootEventStartsQualification);
 
+    private bool UsesShippedProfile => qualificationFormat is null || qualificationFormat == StoreFormat.RootFailedDeliveryRecovery;
+
     internal SqliteEmbeddedHosting.SqliteDirectRequests EventStarts =>
         qualificationFormat == StoreFormat.RootEventStartsQualification || qualificationFormat == StoreFormat.RootEventStartReceiptsQualification ||
         qualificationFormat == StoreFormat.RootEventStartScanQualification || qualificationFormat == StoreFormat.RootSharedActivationQualification ||
@@ -76,7 +88,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         qualificationFormat is { SupportsAuthoredStandaloneEventQualification: true } ||
         qualificationFormat == StoreFormat.RootPreparedWaitQualification ||
         qualificationFormat == StoreFormat.RootKeyedStartsQualification || qualificationFormat is { SupportsIsolatedInlineQualification: true } ||
-        qualificationFormat is null && SqliteEmbeddedHosting.TakesEventStarts
+        UsesShippedProfile && SqliteEmbeddedHosting.TakesEventStarts
             ? requests.Value :
             throw new InvalidOperationException("The selected SQLite profile does not support Event starts.");
 
@@ -140,11 +152,11 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Binds the private SQLite format for qualifying held Ephemeral HTTP Test Runs.</summary>
-    public static SqliteEmbeddedFoundation ForHeldEphemeralHttpQualification(string databasePath, string node, string actorType,
+    public static SqliteEmbeddedFoundation ForHeldEphemeralRequestQualification(string databasePath, string node, string actorType,
         ProtectRootStartAsync protectRootStart)
     {
         ArgumentNullException.ThrowIfNull(protectRootStart);
-        return new(databasePath, node, actorType, StoreFormat.RootHeldEphemeralHttpQualification, protectRootStart);
+        return new(databasePath, node, actorType, StoreFormat.RootHeldEphemeralRequestQualification, protectRootStart);
     }
 
     /// <summary>Binds a SQLite owner that can retain the first response of a qualified prepared root.</summary>
@@ -199,7 +211,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Contract.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (qualificationFormat is { SupportsAuthoredStandaloneEventQualification: false })
+        if (!UsesShippedProfile && qualificationFormat is { SupportsAuthoredStandaloneEventQualification: false })
             throw new NotSupportedException("This SQLite profile cannot transfer authored standalone Events.");
         return requests.Value.BindAuthoredStandaloneEvents(scope);
     }
@@ -211,7 +223,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         this.node = node;
         this.actorType = actorType;
         this.qualificationFormat = qualificationFormat;
-        if (qualificationFormat is null || qualificationFormat == StoreFormat.RootShippedBeforeUserTasks ||
+        if (UsesShippedProfile || qualificationFormat == StoreFormat.RootShippedBeforeUserTasks ||
             qualificationFormat == StoreFormat.RootPublicEventHostQualification ||
             qualificationFormat == StoreFormat.RootRetainedResponseQualification ||
             qualificationFormat == StoreFormat.RootPreparedWaitQualification ||
@@ -235,7 +247,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         qualificationFormat is { SupportsAuthoredStandaloneEventQualification: true } ||
         qualificationFormat == StoreFormat.RootPreparedWaitQualification ||
         qualificationFormat == StoreFormat.RootKeyedStartsQualification ||
-        qualificationFormat is null && RootProfiles.Shipped.HasFlag(RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage);
+        UsesShippedProfile && RootProfiles.Shipped.HasFlag(RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage);
 
     /// <summary>Installs or verifies the file and binds future operations to its resolved path.</summary>
     public async Task InstallShippedAsync(CancellationToken cancellationToken = default)

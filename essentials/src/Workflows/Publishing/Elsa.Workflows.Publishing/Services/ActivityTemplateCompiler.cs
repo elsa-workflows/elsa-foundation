@@ -487,7 +487,7 @@ public sealed class ActivityTemplateCompiler(
                         : new ExecutableActivityStructure(
                             occurrence.Structure.Kind,
                             occurrence.Structure.SchemaVersion,
-                            occurrence.Structure.Payload);
+                            occurrence.Structure.Payload) { ScopeDeclarations = occurrence.ScopeDeclarations };
                     var memberReads = MemberReadSelectionPinner.CaptureOccurrence(x.OccurrenceId,
                         RuntimeInputBindingCompiler.ReadOccurrenceInputStates(occurrence.InputBindings), sourceAnalysis?.MemberReads ?? []);
                     overlay = new(

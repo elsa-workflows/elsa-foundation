@@ -69,7 +69,8 @@ public sealed class RuntimeCoreEngineShapeGuardTests
         var matches = EngineShapedTypes(engineAssembly).Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
         Assert.Contains("KernelPublishedRunDispatcher", matches);
         Assert.Contains("KernelDirectTestRunDispatcher", matches);
-        Assert.Contains(typeof(KernelHttpRequestHandler), EngineShapedTypes(typeof(KernelHttpRequestHandler).Assembly));
+        Assert.Contains(EngineShapedTypes(typeof(Elsa.Activities.Http.KernelActivitiesHttpFeature).Assembly),
+            type => type.Name == "HttpWorkflowRequestHandler");
     }
 
     private static IEnumerable<Type> EngineShapedTypes(Assembly assembly) =>

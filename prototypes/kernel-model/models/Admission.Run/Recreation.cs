@@ -19,8 +19,8 @@ internal static class InvocationRecreation
         var world = new World(new Config(1, 1, Flaw.None, Native: true)) { Auto = true };
         var actor = world.Of(0, 0);
         var target = InstanceRef.In(0, "reused-invocation");
-        var receiver = Wf.Node<RecreationReceiver>("receiver").With(Wf.Event("finish", "finish"));
-        var root = nested ? Wf.Sequence("parent", receiver, Wf.Set("after", "returned", true)) : receiver;
+        var receiver = Wf.Node<RecreationReceiver>("receiver").With(TestWf.Event("finish", "finish"));
+        var root = nested ? TestWf.Sequence("parent", receiver, Wf.Set("after", "returned", true)) : receiver;
         NativeWorkflows.Registry.Add(Wf.Workflow("recreation-probe", root));
         var serial = 0;
         void Require(bool ok, string message)

@@ -44,6 +44,7 @@ Elsa.Serialization.SystemText
 Elsa.Studio.Preferences.Api
 Elsa.Studio.Preferences.Persistence.EntityFrameworkCore
 Elsa.Tasks
+Elsa.UserTasks
 Elsa.Workflows.Dashboard.Retained
 Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore
 Elsa.Workflows.Design.Api
@@ -53,6 +54,7 @@ Elsa.Workflows.Design.Validations
 Elsa.Workflows.Publishing
 Elsa.Workflows.Publishing.Api
 Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore
+Elsa.Workflows.Runtime.Api.Http
 Elsa.Workflows.Runtime.Api.StandaloneTriggers
 Elsa.Workflows.Runtime.Attention
 Elsa.Workflows.Runtime.Http

@@ -53,10 +53,10 @@ internal static class EventIdentityChecks
         var exact = JsonValue.Create(escaped);
         var wire = exact.ToJsonString();
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("exact", Wf.Publish("publish", "Order-7", Binding.Literal(exact))))
-            .Add(Wf.Workflow("excess", Wf.Publish("publish", "Order-7", Binding.Literal(JsonValue.Create(escaped + "x")))))
-            .Add(Wf.Workflow("absent", Wf.Publish("publish", "Order-7")))
-            .Add(Wf.Workflow("empty", Wf.Publish("publish", "Order-7", "")));
+            .Add(Wf.Workflow("exact", TestWf.Publish("publish", "Order-7", Binding.Literal(exact))))
+            .Add(Wf.Workflow("excess", TestWf.Publish("publish", "Order-7", Binding.Literal(JsonValue.Create(escaped + "x")))))
+            .Add(Wf.Workflow("absent", TestWf.Publish("publish", "Order-7")))
+            .Add(Wf.Workflow("empty", TestWf.Publish("publish", "Order-7", "")));
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("native-publication");
         var probe = new Probe([("event:Order-7", "wait")], wire);

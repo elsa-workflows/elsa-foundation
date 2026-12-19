@@ -259,7 +259,7 @@ public sealed class ConversionTests
             WriteLine("same", VariableRead("text", "v-n", plan: ValueConversionPlan.Identity(new ValueTypeDescriptor("String"), ValueRepresentation.TextValue))),
             WriteLine("nullable", VariableRead("text", "v-n", plan: Plan("Int32", "Int32?", ValueConversionOperation.NullableCompatibility))));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-n", "n")));
+        var workflow = MapPrototype(Executable(root, Variable("v-n", "n")));
 
         Assert.All(new[] { "same", "nullable" }, node => Assert.Equal(new Native.VariableBinding("n"), workflow.Nodes[node].Inputs["text"]));
     }
@@ -269,7 +269,7 @@ public sealed class ConversionTests
     {
         var limits = new ValueConversionLimits(8, 20, 512);
         Native.Conversion Mapped(ValueConversionPlan plan) =>
-            Assert.IsType<Native.ConvertedBinding>(NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: plan)), Variable("v-n", "n"))).Nodes["reader"].Inputs["text"]).Conversion;
+            Assert.IsType<Native.ConvertedBinding>(MapPrototype(Executable(Reading(VariableRead("text", "v-n", plan: plan)), Variable("v-n", "n"))).Nodes["reader"].Inputs["text"]).Conversion;
 
         Assert.Equal(new Native.Conversion(Native.ConversionKind.NumberToText), Mapped(NumericToString()));
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Number), Mapped(NumericWidening()));
@@ -293,9 +293,9 @@ public sealed class ConversionTests
     [Fact]
     public void A_plan_that_pins_a_depth_this_host_does_not_walk_is_refused()
     {
-        var deepest = NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: Plan("Double", "String", ValueConversionOperation.NumericToString, limits: new(256, 20, 512)))), Variable("v-n", "n")));
+        var deepest = MapPrototype(Executable(Reading(VariableRead("text", "v-n", plan: Plan("Double", "String", ValueConversionOperation.NumericToString, limits: new(256, 20, 512)))), Variable("v-n", "n")));
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(Reading(VariableRead("text", "v-n", plan: Plan("Double", "String", ValueConversionOperation.NumericToString, limits: new(257, 20, 512)))), Variable("v-n", "n"))));
+            MapPrototype(Executable(Reading(VariableRead("text", "v-n", plan: Plan("Double", "String", ValueConversionOperation.NumericToString, limits: new(257, 20, 512)))), Variable("v-n", "n"))));
 
         Assert.Equal(256, Assert.IsType<Native.ConvertedBinding>(deepest.Nodes["reader"].Inputs["text"]).Conversion.MaxDepth);
         Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "reader", "text"), (refused.Code, refused.Node, refused.Input));
@@ -306,8 +306,8 @@ public sealed class ConversionTests
     [Fact]
     public void A_literal_is_converted_where_it_is_mapped_and_one_that_does_not_convert_is_refused()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Reading(Literal("text", 10.50, "String", NumericToString()))));
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Reading(Literal("text", "ten", "String", NumericToString())))));
+        var workflow = MapPrototype(Executable(Reading(Literal("text", 10.50, "String", NumericToString()))));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Reading(Literal("text", "ten", "String", NumericToString())))));
 
         Assert.Equal("10.5", MappingStructureTests.LiteralOf(workflow.Nodes["reader"], "text")!.GetValue<string>());
         Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "reader", "text"), (refused.Code, refused.Node, refused.Input));
@@ -317,7 +317,7 @@ public sealed class ConversionTests
     [Fact]
     public void A_conversion_is_part_of_a_nodes_recovery_material()
     {
-        Native.Workflow Mapped(ValueConversionPlan? plan) => NativeExecutableMapper.Map(Executable(Sequence("root",
+        Native.Workflow Mapped(ValueConversionPlan? plan) => MapPrototype(Executable(Sequence("root",
             WriteLine("reader", VariableRead("text", "v-n", plan: plan)), MappingStructureTests.Graph("approve", out _, capturePlan: plan)), Variable("v-n", "n"), Variable("v-out", "out")));
 
         var plain = Native.NativeRecoveryMaterial.Describe(Mapped(null)).ToJsonString();
@@ -339,7 +339,7 @@ public sealed class ConversionTests
         var root = Sequence("root", Set("seed", "v-n", Literal("value", 10.50, "Double")),
             SetOutput("write", "text", VariableRead("value", "v-n", plan: NumericToString())));
 
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root, Variable("v-n", "n", alias: "Double"))));
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root, Variable("v-n", "n", alias: "Double"))));
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("{\"text\":\"10.5\"}", Native.Conversions.Text(turn.Output));
@@ -350,7 +350,7 @@ public sealed class ConversionTests
     {
         var root = Sequence("root", SetOutput("write", "order", Request("value", "order", Plan("AcmeOrder", "Any", ValueConversionOperation.CanonicalAny))));
 
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root)),
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root)),
             input: new JsonObject { ["order"] = JsonNode.Parse("{\"z\":1,\"address\":{\"postal\":\"1000\",\"city\":\"Brussels\"},\"name\":\"Ada\"}") });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -362,7 +362,7 @@ public sealed class ConversionTests
     [InlineData("false", "no")]
     public async Task A_json_boolean_bound_to_a_boolean_input_drives_the_branch(string flag, string branch)
     {
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(Deciding(Request("Condition", "flag", JsonPlan("Boolean"))))),
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(Deciding(Request("Condition", "flag", JsonPlan("Boolean"))))),
             input: new JsonObject { ["flag"] = JsonNode.Parse(flag) });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -372,7 +372,7 @@ public sealed class ConversionTests
     [Fact]
     public async Task An_input_whose_value_does_not_convert_faults_its_node_and_nothing_follows()
     {
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(Deciding(Request("Condition", "flag", JsonPlan("Boolean"))))),
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(Deciding(Request("Condition", "flag", JsonPlan("Boolean"))))),
             input: new JsonObject { ["flag"] = "true" });
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
@@ -388,7 +388,7 @@ public sealed class ConversionTests
         // The reusable activity's result is the number 7; the capture's plan writes it as text.
         var root = Sequence("root", MappingStructureTests.Graph("approve", out _, capturePlan: NumericToString()), SetOutput("write", "captured", VariableRead("value", "v-out")));
 
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out"))), MappedRunTests.GraphOutputOptions());
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root, Variable("v-out", "out"))), MappedRunTests.GraphOutputOptions());
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal("{\"captured\":\"7\"}", Native.Conversions.Text(turn.Output));
@@ -399,7 +399,7 @@ public sealed class ConversionTests
     {
         var root = Sequence("root", MappingStructureTests.Graph("approve", out _, capturePlan: JsonPlan("Boolean", "Int32")), SetOutput("write", "captured", VariableRead("value", "v-out")));
 
-        var turn = await NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out", "before"))), MappedRunTests.GraphOutputOptions());
+        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root, Variable("v-out", "out", "before"))), MappedRunTests.GraphOutputOptions());
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal("capture.conversion.failed", turn.SubStatus);
@@ -418,7 +418,7 @@ public sealed class ConversionTests
         // as the dynamic value it declares, and its plan reads a JSON boolean into the Boolean condition. Text is refused.
         var condition = Expression("Condition", "JavaScript", script, "Boolean",
             new Dictionary<string, ExpressionParameterBinding> { ["order"] = new WorkflowRequestExpressionParameterBinding("order") }, plan: JsonPlan("Boolean"));
-        var workflow = NativeExecutableMapper.Map(Executable(Deciding(condition)));
+        var workflow = MapPrototype(Executable(Deciding(condition)));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);
         new JavaScriptFeature().ConfigureServices(services);
@@ -446,7 +446,7 @@ public sealed class ConversionTests
     {
         // A value read as an Int32 can be text, such as a run input; the designer's run time faulted the widened read.
         var root = Sequence("root", SetOutput("write", "wide", Request("value", "n", NumericWidening())));
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         var number = await NativeTurn.StartAsync(workflow, input: new JsonObject { ["n"] = 12 });
         var text = await NativeTurn.StartAsync(workflow, input: new JsonObject { ["n"] = "abc" });
@@ -464,7 +464,7 @@ public sealed class ConversionTests
         // The designer's run time evaluates the expression as the plan's source type, then applies the plan. Under an
         // Int32 to Int64 plan a script that gives 2^40 therefore fails, though the target would hold it. This host's
         // evaluator checks no result against its type, so the widening checks the number against the source type.
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+        var workflow = MapPrototype(Executable(Sequence("root",
             SetOutput("write", "wide", Expression("value", "JavaScript", script, "Int64", plan: NumericWidening())),
             SetOutput("maybe", "maybe", Expression("value", "JavaScript", "1", "Int32?", plan: Plan("Int32", "Int32?", ValueConversionOperation.NullableCompatibility))))));
         var services = new ServiceCollection();
@@ -497,7 +497,7 @@ public sealed class ConversionTests
         // The designer's run time evaluated an expression as its plan's source type, also under a plan that only makes
         // the type nullable (RuntimeActivityInputMaterializer: ConversionPlan?.SourceType ?? TargetType). Liquid reads
         // its text by that type, so text that is no number faults the node under Int32 to Int32?, as it did there.
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+        var workflow = MapPrototype(Executable(Sequence("root",
             SetOutput("maybe", "maybe", Expression("value", "Liquid", template, "Int32?", plan: Plan("Int32", "Int32?", ValueConversionOperation.NullableCompatibility))))));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);
@@ -523,7 +523,7 @@ public sealed class ConversionTests
         var text = Expression("value", "JavaScript", "typeof args.amount + ':' + args.amount", "String",
             new Dictionary<string, ExpressionParameterBinding> { ["amount"] = new WorkflowRequestExpressionParameterBinding("amount") },
             new Dictionary<string, ValueConversionPlan> { ["amount"] = NumericToString() });
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", SetOutput("write", "seen", text))));
+        var workflow = MapPrototype(Executable(Sequence("root", SetOutput("write", "seen", text))));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);
         new JavaScriptFeature().ConfigureServices(services);

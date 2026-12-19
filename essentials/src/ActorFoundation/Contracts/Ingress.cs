@@ -42,6 +42,12 @@ public abstract class Target
     public sealed class Event(string correlationKey) : Target
     {
         public string CorrelationKey { get; } = correlationKey ?? throw new ArgumentNullException(nameof(correlationKey));
+
+        /// <summary>A held request must select one live wait and does not reach publication starts.</summary>
+        public bool SingleWait { get; init; }
+
+        /// <summary>A held request reaches the live wait set without reaching publication starts.</summary>
+        public bool WaitsOnly { get; init; }
     }
 
     public sealed class Start(StartSpec spec) : Target

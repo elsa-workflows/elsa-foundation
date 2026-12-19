@@ -137,12 +137,15 @@ public sealed class WorkflowExecutionCommandDispatchOptions
 
     public IServiceProvider? AmbientServices { get; }
     public IReadOnlyDictionary<string, string> Metadata { get; }
-    public WorkflowTestRunHttpBudget? TestRunHttpBudget { get; init; }
+    public WorkflowTestRunReplyBudget? TestRunReplyBudget { get; init; }
+
 }
 
-/// <summary>The selected scoped HTTP target's elapsed-time budget, including request preparation and response delivery.</summary>
-public sealed record WorkflowTestRunHttpBudget(long StartedAtTimestamp, TimeSpan Timeout)
+/// <summary>Elapsed-time budget for the selected test request, including preparation and reply delivery.</summary>
+public sealed class WorkflowTestRunReplyBudget(long startedAtTimestamp, TimeSpan timeout)
 {
+    public long StartedAtTimestamp { get; } = startedAtTimestamp;
+    public TimeSpan Timeout { get; } = timeout;
     public TimeSpan Remaining => Timeout - Stopwatch.GetElapsedTime(StartedAtTimestamp);
 }
 

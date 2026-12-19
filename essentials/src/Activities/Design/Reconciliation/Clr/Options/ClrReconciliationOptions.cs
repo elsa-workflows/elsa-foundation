@@ -16,6 +16,12 @@ public sealed class ClrReconciliationOptions
     /// </summary>
     public string? SourceId { get; set; }
 
+    /// <summary>
+    /// Exact registry type/version pairs that continue this shell's CLR catalog authority after
+    /// moving from a legacy CLR implementation to the registered execution contract.
+    /// </summary>
+    public Dictionary<string, string> RegisteredClrVersions { get; set; } = new(StringComparer.Ordinal);
+
     /// <summary>The effective folder path. Empty configuration means the running app base directory.</summary>
     public string ResolvedFolderPath => string.IsNullOrWhiteSpace(FolderPath)
         ? AppContext.BaseDirectory

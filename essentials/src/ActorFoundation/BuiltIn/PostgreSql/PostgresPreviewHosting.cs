@@ -33,11 +33,20 @@ public static partial class PostgresPreviewHosting
     public static KernelDb CreateShippedContext(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
         Contract.BoundScope? publisherScope)
     {
+        return KernelDb.ForPostgresRootShipped(options, CreateEventHost(actorType, protectsStarts, publisherScope));
+    }
+
+    /// <summary>Selects a fresh PostgreSQL store with exact failed-delivery recovery.</summary>
+    public static KernelDb CreateFailedDeliveryRecoveryContext(DbContextOptions<KernelDb> options, string actorType,
+        bool protectsStarts, Contract.BoundScope? publisherScope) =>
+        KernelDb.ForPostgresFailedDeliveryRecovery(options, CreateEventHost(actorType, protectsStarts, publisherScope));
+
+    private static RootPublicEventHost CreateEventHost(string actorType, bool protectsStarts, Contract.BoundScope? publisherScope)
+    {
         if (publisherScope is { IsHostIsolated: true })
             throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
         RootPublicEventHost.RequireConfiguredActorType(actorType);
-        return KernelDb.ForPostgresRootShipped(options,
-            new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant });
+        return new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant };
     }
 
     /// <summary>Advances a stopped PostgreSQL store to the current shipped format.</summary>
@@ -179,6 +188,15 @@ public static partial class PostgresPreviewHosting
             sharedDatabase);
     }
 
+    /// <summary>Installs or verifies the PostgreSQL format for exact failed-delivery recovery.</summary>
+    public static Task InstallFailedDeliveryRecoveryAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
+        Contract.BoundScope? publisherScope, bool sharedDatabase, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return InstallPreviewFormatAsync(() => CreateFailedDeliveryRecoveryContext(options, actorType, protectsStarts, publisherScope),
+            cancellationToken, sharedDatabase);
+    }
+
     private static async Task InstallPreviewFormatAsync(Func<KernelDb> open, CancellationToken cancellationToken, bool sharedDatabase = false)
     {
         await using var guard = open();
@@ -227,7 +245,7 @@ public static partial class PostgresPreviewHosting
                     // Shipped history installs last and publishes its format marker with its triggers. A normal
                     // replica startup must only validate an established store. Reapplying idempotent DDL still
                     // locks live tables and can deadlock with a status read.
-                    if (db.RequiredFormat == StoreFormat.RootShipped &&
+                    if ((db.RequiredFormat == StoreFormat.RootShipped || db.UsesFailedDeliveryRecovery) &&
                         await EfStore.VerifyInstalledShippedRootAsync(db, cancellationToken))
                         return;
                 }
@@ -315,11 +333,11 @@ public static partial class PostgresPreviewHosting
     }
 
     /// <summary>Whether the selected profile takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralHttpTestRuns(Func<KernelDb> create)
+    public static bool TakesHeldEphemeralRequestTestRuns(Func<KernelDb> create)
     {
         ArgumentNullException.ThrowIfNull(create);
         using var db = create();
-        return db.UsesRootHeldEphemeralHttpTestRuns;
+        return db.UsesRootHeldEphemeralRequestTestRuns;
     }
 
     /// <summary>Whether the selected format takes durable actor-owned timers, as used by the Native Delay activity.</summary>
@@ -347,7 +365,7 @@ public static partial class PostgresPreviewHosting
     }
 
     /// <summary>Whether the selected profile can register and deliver live HTTP waits.</summary>
-    public static bool TakesHttpWaits(Func<KernelDb> create)
+    public static bool TakesRequestWaits(Func<KernelDb> create)
     {
         ArgumentNullException.ThrowIfNull(create);
         using var db = create();

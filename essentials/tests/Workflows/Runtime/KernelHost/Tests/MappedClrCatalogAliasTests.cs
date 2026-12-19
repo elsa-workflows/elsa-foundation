@@ -15,7 +15,7 @@ public sealed class MappedClrCatalogAliasTests
     public void A_mounted_catalog_alias_cannot_select_a_different_builtin_key()
     {
         var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(ClrNode(CatalogKey, Types.WriteLine, Types.WriteLine))));
+            MapPrototype(Executable(ClrNode(CatalogKey, Types.WriteLine, Types.WriteLine))));
         Assert.Equal("mounted-activity", refusal.Node);
         Assert.Contains(CatalogKey, refusal.Reason, StringComparison.Ordinal);
     }
@@ -31,7 +31,7 @@ public sealed class MappedClrCatalogAliasTests
         string schema, string? contractAlias = null, string contractVersion = "1.0.0")
     {
         var fault = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(ClrNode(catalogKey, alias, activation, schema, contractAlias, contractVersion))));
+            MapPrototype(Executable(ClrNode(catalogKey, alias, activation, schema, contractAlias, contractVersion))));
 
         Assert.Contains("mounted-activity", fault.Message, StringComparison.Ordinal);
     }

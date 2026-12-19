@@ -447,7 +447,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
         Assert.False(turn.Labels.ContainsKey(Native.NativeLabels.CorrelationId));
-        Assert.False(NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out"))).Nodes["reach"].Script!.WorkflowState);
+        Assert.False(MapPrototype(Executable(root, Variable("v-out", "out"))).Nodes["reach"].Script!.WorkflowState);
     }
 
     [Fact]
@@ -462,7 +462,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         var root = Node("loop", Types.ForEach, [Literal("Collection", new[] { 1 })], Structure("elsa.foreach.structure", new { body = "read" }),
             [Slot("ForEach.Body", script)]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-total", "Total", 1, "Int32")));
+        var workflow = MapPrototype(Executable(root, Variable("v-total", "Total", 1, "Int32")));
 
         var access = workflow.Nodes["read"].Script!;
         Assert.Equal(new Native.HostVariableRead("Total", "Total"), access.Variables[0]);
@@ -470,7 +470,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Contains("currentItem", access.ReadOnly);
         Assert.False(access.WorkflowState);
         // A node whose script uses no workflow state gets none.
-        Assert.Null(NativeExecutableMapper.Map(Executable(Sequence("plain", Node("js", Types.RunJavaScript, [Literal("Script", "return 1;", "String")]))))
+        Assert.Null(MapPrototype(Executable(Sequence("plain", Node("js", Types.RunJavaScript, [Literal("Script", "return 1;", "String")]))))
             .Nodes["js"].Script);
     }
 

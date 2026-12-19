@@ -955,6 +955,7 @@
     <Project Path="essentials/tests/Workflows/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Runtime/KernelHost/">
+    <Project Path="essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj" />
     <Project Path="essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Runtime/Native/">
@@ -1066,5 +1067,8 @@
   </Folder>
   <Folder Name="/extensions/Dashboard/tests/Workflows/">
     <Project Path="extensions/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/UserTasks/src/">
+    <Project Path="extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
   </Folder>
 </Solution>

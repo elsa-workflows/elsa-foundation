@@ -86,6 +86,7 @@ public sealed partial class EfStore
             DELETE FROM "Journal" WHERE "Instance" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" > 0;
             """, token);
 
+        await ClearSkippedParkEventsAsync(db, root.Reference, token);
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "Journal" ("Instance", "Partition", "Position", "Revision", "Entries")
             SELECT {root.Actor}, {root.Partition}, {retire.Position}, -1, '["delete"]'

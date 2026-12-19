@@ -4037,15 +4037,29 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it.each([true, false])("only reads and offers Park recovery for a caller who can manage the run (%s)", async canManage => {
+  it.each([
+    { canManage: false, canRetry: true, mode: "denied" },
+    { canManage: true, canRetry: true, mode: "Retry" },
+    { canManage: true, canRetry: true, mode: "Resume" },
+    { canManage: true, canRetry: false, mode: "Resume" },
+    { canManage: true, canRetry: undefined, mode: "Resume" }
+  ])("Park recovery requires management and preserves operator intent ($mode, allowed $canRetry)", async ({ canManage, canRetry, mode }) => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       unobserve() {}
       disconnect() {}
     });
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const commands: unknown[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith("/wfexec-1/recovery")) return response({ status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture" });
+      if (url.endsWith("/wfexec-1/recovery")) {
+        if (init?.method === "POST") {
+          commands.push(JSON.parse(String(init.body)));
+          return response(null, 202);
+        }
+        return response(commands.length > 0 ? { status: "NotParked" }
+          : { status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture", canRetry });
+      }
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
         return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Faulted", canManage }), permissions: { canManage, canInspectValues: false } }));
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
@@ -4060,12 +4074,27 @@ describe("workflows module", () => {
     });
     const { container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false, capabilities);
     await waitForRunWorkbench(container);
-    const recovery = () => [...container.querySelectorAll("button")].find(button => button.textContent === "Recover");
+    const button = (label: string) => [...container.querySelectorAll("button")].find(item => item.textContent === label);
     if (canManage) {
-      await vi.waitFor(() => expect(recovery()).toBeDefined());
+      await vi.waitFor(() => expect(button("Resume without retry")).toBeDefined());
+      const advanced = button("Resume without retry")!.closest("details")!;
+      expect(advanced.open).toBe(false);
+      expect(advanced.textContent).toContain("waiting indefinitely");
+      expect(!!button("Retry failed delivery")).toBe(canRetry === true);
+      if (canRetry) expect(button("Retry failed delivery")?.dataset.variant).toBe("primary");
+      if (mode === "Resume") advanced.open = true;
+      const selected = button(mode === "Resume" ? "Resume without retry" : "Retry failed delivery")!;
+      selected.focus();
+      selected.click();
+      selected.click();
+      await vi.waitFor(() => expect(container.textContent).toContain("This run is no longer parked."));
+      expect(commands).toEqual([mode === "Retry" ? { mode, retryToken: "fixture" } : { mode, token: "fixture" }]);
+      expect(button("Retry failed delivery")).toBeUndefined();
+      expect(button("Resume without retry")).toBeUndefined();
     } else {
       await flushPromises();
-      expect(recovery()).toBeUndefined();
+      expect(button("Retry failed delivery")).toBeUndefined();
+      expect(button("Resume without retry")).toBeUndefined();
       expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/wfexec-1/recovery"))).toBe(false);
     }
     await unmount();

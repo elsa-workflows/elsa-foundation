@@ -16,7 +16,7 @@ internal static class MachineInboxSettingsWitness
             var def = new StructuralDefinition([new("root", NodeKind.Root, Initial: "A"), new("A", NodeKind.Atomic, "root", Entry: "phase"), new("B", NodeKind.Final, "root")],
                 [new("go", 0, "A", "B", VisitMode.Reenter, "go")]);
             var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(def)), ("InputInbox", Binding.Var("settings")))
-                .With(Wf.Sequence("phase", Wf.Set("change", "settings", "incompatible-after-entry"), Wf.Node<ChartDependency>("dependency", ("Local", Binding.Literal(17)))));
+                .With(TestWf.Sequence("phase", Wf.Set("change", "settings", "incompatible-after-entry"), Wf.Node<ChartDependency>("dependency", ("Local", Binding.Literal(17)))));
             var wf = new Workflow("machine-inbox", machine, new Dictionary<string, System.Text.Json.Nodes.JsonNode?> { ["settings"] = Values.From(new { Capacity = 2, ReceiptCapacity = 8, RetentionMilliseconds = 120000L }) }); wf.InterventionRequested = true;
             Kernel.Sim.Native.NativeWorkflows.Registry.Add(wf); h.Start(mode);
             var row = h.World.Store.Instances[h.Target.Id];

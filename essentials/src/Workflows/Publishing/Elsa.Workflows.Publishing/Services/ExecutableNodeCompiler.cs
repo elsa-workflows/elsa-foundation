@@ -1,7 +1,10 @@
+extern alias ActivityContracts;
+
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -22,6 +25,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -134,20 +138,13 @@ public sealed class ExecutableNodeCompiler(
             ? catalogActivityType
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
         // Registry-backed CLR implementations pin the catalog SemVer. Other source templates retain their consumer contract version.
-        var pinnedVersion = clrActivityType?.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type is not null
+        var pinnedVersion = descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer ||
+            clrActivityType?.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type is not null
             ? activityVersion.Version
             : activityVersion.ConsumerSchemaVersion;
         var activity = new ActivityNode("root", activityVersion.Id, [], []);
-        var activityContract = clrActivityType is null
-            ? null
-            : BuildActivityContract(
-                activity,
-                activityVersion,
-                inputDefinitions,
-                clrActivityType,
-                activityType,
-                structure: null,
-                contractVersion: pinnedVersion);
+        var activityContract = BuildActivityContract(activity, activityVersion, inputDefinitions,
+            clrActivityType, activityType, structure: null, contractVersion: pinnedVersion);
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
@@ -222,11 +219,9 @@ public sealed class ExecutableNodeCompiler(
             childSlots.Count > 0 || activity.ExecutionPlacement == ActivityExecutionPlacement.Background ||
             descriptor.Payload.TryGetProperty("background", out var background) && background.ValueKind == JsonValueKind.Object))
             throw new ArgumentException($"VF-STATE-002: Node '{activity.NodeId}' must be an inline leaf to access workflow state.");
-        var activityContract = clrActivityType is null
-            ? null
-            : BuildActivityContract(activity with { Inputs = projectedInputs.States }, activityVersion, projectedInputs.Definitions,
-                clrActivityType, activityType, structure, inputBindings: inputBindings, outcomeProjection: outcomeProjection,
-                structureInputKeys: projectedInputs.StructureKeys);
+        var activityContract = BuildActivityContract(activity with { Inputs = projectedInputs.States }, activityVersion, projectedInputs.Definitions,
+            clrActivityType, activityType, structure, inputBindings: inputBindings, outcomeProjection: outcomeProjection,
+            structureInputKeys: projectedInputs.StructureKeys);
 
         if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background)
             EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
@@ -765,11 +760,55 @@ public sealed class ExecutableNodeCompiler(
         _ => []
     };
 
+    // Catalog reconciliation writes registered descriptors through the composed payload serializer,
+    // whose built-in enum converter uses member names.
+    private static readonly JsonSerializerOptions RegistryDescriptorOptions = new(DescriptorPayloadSerializer.Options)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private static Contracts.ActivityDescriptor? ReadRegistryDescriptor(ActivityDefinitionVersion version, string typeKey)
+    {
+        if (version.ConsumerKey != Contracts.ActivityRegistry.CatalogConsumer)
+            return null;
+
+        var message = $"Activity version '{version.Id}' has an invalid registered descriptor.";
+        if (version.ConsumerSchemaVersion != RuntimeActivityDescriptor.InitialSchemaVersion)
+            throw new ArgumentException(message);
+
+        Contracts.ActivityDescriptor? descriptor;
+        try
+        {
+            descriptor = version.DescriptorPayload.Deserialize<Contracts.ActivityDescriptor>(RegistryDescriptorOptions);
+        }
+        catch (JsonException error)
+        {
+            throw new ArgumentException(message, error);
+        }
+
+        if (descriptor is null || descriptor.Type != typeKey || descriptor.Version != version.Version ||
+            descriptor.Inputs is null || descriptor.Outputs is null || descriptor.Outcomes is null ||
+            descriptor.Result is null && descriptor.Outputs.Count > 0)
+            throw new ArgumentException(message);
+        return descriptor;
+    }
+
+    private static TypeReference RegistryType(string alias, string? shape)
+    {
+        if (string.IsNullOrWhiteSpace(alias))
+            throw new ArgumentException("A registered result requires a type alias.");
+        if (shape is null)
+            return new(alias);
+        if (!Enum.TryParse<CollectionKind>(shape, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
+            throw new ArgumentException($"Registered result collection shape '{shape}' is invalid.");
+        return new(alias, kind);
+    }
+
     private static Elsa.Activities.Runtime.Core.Models.ActivityContract? BuildActivityContract(
         ActivityNode activity,
         ActivityDefinitionVersion activityVersion,
         IReadOnlyCollection<InputDefinition> inputDefinitions,
-        Type activityType,
+        Type? activityType,
         string activityTypeKey,
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings = null,
@@ -777,8 +816,12 @@ public sealed class ExecutableNodeCompiler(
         IReadOnlySet<string>? structureInputKeys = null,
         string? contractVersion = null)
     {
-        var resultType = FindTypedActivityResult(activityType);
-        if (resultType is null)
+        var registered = ReadRegistryDescriptor(activityVersion, activityTypeKey);
+        var resultType = activityType is null || registered is not null ? null : FindTypedActivityResult(activityType);
+        var resultReference = registered?.Result is { } result
+            ? RegistryType(result.Type, result.CollectionKind)
+            : resultType is null ? null : TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
+        if (resultReference is null)
             return null;
 
         var inputStates = activity.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
@@ -820,28 +863,32 @@ public sealed class ExecutableNodeCompiler(
         });
         var outputDefinitions = activityVersion.Outputs.ToDictionary(output => output.ReferenceKey, StringComparer.Ordinal);
         var outputStates = activity.Outputs.ToDictionary(output => output.ReferenceKey, StringComparer.Ordinal);
-        var projections = resultType
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Select(property => (Property: property, Attribute: property.GetCustomAttribute<OutputAttribute>(inherit: true)))
-            .Where(candidate => candidate.Attribute is not null)
-            .Select(candidate =>
-            {
-                var attribute = candidate.Attribute!;
-                var type = TypeReferenceFactory.FromClrType(candidate.Property.PropertyType, TypeAliasConvention.CanonicalAlias);
-                var key = attribute.Key ?? candidate.Property.Name;
-                outputDefinitions.TryGetValue(key, out var outputDefinition);
-                outputStates.TryGetValue(key, out var outputState);
-                return new ActivityResultProjectionContract(
-                    key,
-                    attribute.Path ?? JsonNamingPolicy.CamelCase.ConvertName(candidate.Property.Name),
-                    ValueTypeDescriptor.FromTypeReference(type),
-                    attribute.IsRequired,
-                    CompileActivityPolicy(outputDefinition?.StorageDriverType, outputState, $"Result projection '{key}' on activity node '{activity.NodeId}'"),
-                    ResolveSourceRepresentation(attribute, outputDefinition, ValueTypeDescriptor.FromTypeReference(type)));
-            })
-            .ToArray();
-        var resultReference = TypeReferenceFactory.FromClrType(resultType, TypeAliasConvention.CanonicalAlias);
-        var outcomes = ResolveOutcomes(activityType, structure, inputBindings).ToHashSet(StringComparer.Ordinal);
+        ActivityResultProjectionContract Projection(string key, string path, TypeReference reference, bool isRequired,
+            ValueRepresentation? representation)
+        {
+            outputDefinitions.TryGetValue(key, out var outputDefinition);
+            outputStates.TryGetValue(key, out var outputState);
+            var type = ValueTypeDescriptor.FromTypeReference(reference);
+            return new(key, path, type, isRequired,
+                CompileActivityPolicy(outputDefinition?.StorageDriverType, outputState, $"Result projection '{key}' on activity node '{activity.NodeId}'"),
+                outputDefinition?.SourceRepresentation ?? representation ?? ValueRepresentationDefaults.Infer(type));
+        }
+
+        var projections = registered is not null
+            ? registered.Outputs.Select(output => Projection(output.Key, output.Path ?? "$",
+                RegistryType(output.Type, output.CollectionKind), output.IsRequired, output.SourceRepresentation)).ToArray()
+            : resultType!.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Select(property => (Property: property, Attribute: property.GetCustomAttribute<OutputAttribute>(inherit: true)))
+                .Where(candidate => candidate.Attribute is not null)
+                .Select(candidate =>
+                {
+                    var attribute = candidate.Attribute!;
+                    return Projection(attribute.Key ?? candidate.Property.Name,
+                        attribute.Path ?? JsonNamingPolicy.CamelCase.ConvertName(candidate.Property.Name),
+                        TypeReferenceFactory.FromClrType(candidate.Property.PropertyType, TypeAliasConvention.CanonicalAlias),
+                        attribute.IsRequired, attribute.HasSourceRepresentation ? attribute.SourceRepresentation : null);
+                }).ToArray();
+        var outcomes = ResolveOutcomes(activityType, registered, structure, inputBindings).ToHashSet(StringComparer.Ordinal);
         if (outcomeProjection is not null && StringComparer.Ordinal.Equals(outcomeProjection.ActivityTypeKey, activityTypeKey))
         {
             outcomes.UnionWith(outcomeProjection.OutcomeNames);
@@ -858,10 +905,11 @@ public sealed class ExecutableNodeCompiler(
                 projection.Policy,
                 $"Atomic result on activity node '{activity.NodeId}'"));
 
+        var descriptorKind = registered is null ? typeof(ClrActivityDescriptor).FullName! : Contracts.ActivityRegistry.CatalogConsumer;
         return new Elsa.Activities.Runtime.Core.Models.ActivityContract(
             activityTypeKey,
             contractVersion ?? activityVersion.Version,
-            typeof(ClrActivityDescriptor).FullName!,
+            descriptorKind,
             activityVersion.DescriptorPayload,
             inputs,
             new ActivityResultContract(
@@ -871,12 +919,15 @@ public sealed class ExecutableNodeCompiler(
                 projections,
                 ValueRepresentationDefaults.Infer(ValueTypeDescriptor.FromTypeReference(resultReference))),
             outcomes,
-            new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!,
-                activityType.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? TypeAliasConvention.CanonicalAlias(activityType)),
-            ResolveSideEffectProfile(activityType),
-            supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true),
-            accessesUndeclaredVariables: VariableReferenceTypes.AccessesUndeclaredVariables(activityType),
-            accessesWorkflowState: AccessesWorkflowStateAttribute.IsAccessedBy(activityType));
+            new ActivityActivationRequirement(descriptorKind, registered?.Type ??
+                activityType!.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type ?? TypeAliasConvention.CanonicalAlias(activityType!)),
+            registered is null ? ResolveSideEffectProfile(activityType!) :
+                registered.SideEffects == Contracts.SideEffectProfile.ReplaySafe ? SideEffectProfile.ReplaySafe : SideEffectProfile.External,
+            supportsBackgroundExecution: registered is null
+                ? activityType!.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true)
+                : registered.Background is not null,
+            accessesUndeclaredVariables: registered is null && VariableReferenceTypes.AccessesUndeclaredVariables(activityType!),
+            accessesWorkflowState: registered?.AccessesWorkflowState ?? AccessesWorkflowStateAttribute.IsAccessedBy(activityType!));
     }
 
     /// <summary>
@@ -938,13 +989,6 @@ public sealed class ExecutableNodeCompiler(
     // The rule is shared with the design-time ActivitySideEffectProfileReader (spec 261 FR-513).
     private static SideEffectProfile ResolveSideEffectProfile(Type activityType) => ActivitySideEffectProfiles.Of(activityType);
 
-    private static ValueRepresentation ResolveSourceRepresentation(
-        OutputAttribute attribute,
-        OutputDefinition? outputDefinition,
-        ValueTypeDescriptor sourceType) =>
-        outputDefinition?.SourceRepresentation ??
-        (attribute.HasSourceRepresentation ? attribute.SourceRepresentation : ValueRepresentationDefaults.Infer(sourceType));
-
     private static ActivityValuePolicy CompileActivityPolicy(
         string? ownerStorageProfile,
         ArgumentState? authored,
@@ -963,19 +1007,22 @@ public sealed class ExecutableNodeCompiler(
     /// (ADR 0045 §6; spec 1208 FR-010, FR-011). The same rules drive Studio's ports.
     /// </summary>
     private static IReadOnlyCollection<string> ResolveOutcomes(
-        Type activityType,
+        Type? activityType,
+        Contracts.ActivityDescriptor? registered,
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings)
     {
-        var outcomes = activityType.GetCustomAttributes<ActivityOutcomeAttribute>(inherit: true)
-            .Select(attribute => attribute.Key)
-            .ToHashSet(StringComparer.Ordinal);
-        var declaration = activityType.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true);
+        var outcomes = (registered?.Outcomes ?? activityType?.GetCustomAttributes<ActivityOutcomeAttribute>(inherit: true)
+            .Select(attribute => attribute.Key) ?? []).ToHashSet(StringComparer.Ordinal);
+        var declaration = activityType?.GetCustomAttribute<ActivityValueOutcomesAttribute>(inherit: true);
 
         outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(structure));
         if (declaration is not null)
             ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, inputBindings, declaration.InputKey, declaration.UnmatchedOutcome,
                 declaration.SelectsOnEveryCompletion);
+        else if (registered?.ValueOutcomes is { } values)
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, inputBindings, values.InputKey, values.UnmatchedOutcome,
+                values.SelectsOnEveryCompletion);
 
         if (outcomes.Count == 0)
             outcomes.Add(ActivityOutcomes.Done);
@@ -1064,29 +1111,15 @@ public sealed class ExecutableNodeCompiler(
 
         if (structure.Payload.ValueKind != JsonValueKind.Object)
             throw new ArgumentException($"Activity node '{nodeId}' has a non-object executable structure payload.");
-        var hasVariables = structure.Payload.TryGetProperty("variables", out var variables) && variables.ValueKind != JsonValueKind.Null;
+        var authored = activityStructureService.ProjectScopedVariables(activity);
+        var declarations = inputBindingCompiler.CompileVariableDeclarations(nodeId, authored);
         var iterationValues = activityStructureService.ProjectIterationVariables(activity).Select(value => value.ReferenceKey).ToArray();
-        if (!hasVariables && iterationValues.Length == 0 && !structure.Payload.TryGetProperty(CompiledStructureFields.IterationValues, out _))
-            return new ExecutableActivityStructure(structure.Kind, structure.SchemaVersion, structure.Payload);
-        var payload = structure.Payload.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
-        // Publishing owns this field: only the loop's projected iteration values may appear in it, never an owner's own.
-        payload.Remove(CompiledStructureFields.IterationValues);
-        if (hasVariables)
-        {
-            var authored = variables.Deserialize<IReadOnlyCollection<VariableDefinition>>(DescriptorPayloadSerializer.Options)
-                ?? throw new ArgumentException($"Activity node '{nodeId}' has malformed variable declarations.");
-            var compiled = authored.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray();
-            payload["variables"] = JsonSerializer.SerializeToElement(compiled, options: DescriptorPayloadSerializer.Options);
-        }
-        // A loop's iteration values travel with its compiled structure, so read admission can accept a body read
-        // pinned to the loop even where the authored document is gone, as in a placed reusable body (#5849).
-        if (iterationValues.Length != 0)
-            payload[CompiledStructureFields.IterationValues] = JsonSerializer.SerializeToElement(iterationValues, options: DescriptorPayloadSerializer.Options);
-
-        return new ExecutableActivityStructure(
-            structure.Kind,
-            structure.SchemaVersion,
-            JsonSerializer.SerializeToElement(payload, options: DescriptorPayloadSerializer.Options));
+        // Preserve the frozen compiled representation of the historical scope-owning structures.
+        var legacyDeclarations = CompiledStructureFields.UsesLegacyScopeEncoding(structure) &&
+            (declarations.Length != 0 || structure.Payload.TryGetProperty("variables", out var previous) && previous.ValueKind != JsonValueKind.Null)
+            ? JsonSerializer.SerializeToElement(declarations, DescriptorPayloadSerializer.Options)
+            : (JsonElement?)null;
+        return CompiledStructureFields.Compile(structure, declarations, iterationValues, DescriptorPayloadSerializer.Options, legacyDeclarations);
     }
 
     /// <summary>

@@ -25,15 +25,15 @@ internal static class NativeOutcomeWitness
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(Definition())),
             ("InputInbox", Binding.Literal(new MachineInboxSettings(4, 8, 120000))),
             ("InternalExecution", Binding.Literal(new InternalExecutionSettings(8, "internal"))))
-            .With(Control(), Wf.Event("gate", "initial-entry"), Mark("action"),
-                Wf.Sequence("final-work", Mark("final-mark"), retry
-                    ? Wf.Node<ChartDependency>("dependency", ("Local", Binding.Literal(17))) : Wf.Event("final-wait", "final-entry")));
+            .With(Control(), TestWf.Event("gate", "initial-entry"), Mark("action"),
+                TestWf.Sequence("final-work", Mark("final-mark"), retry
+                    ? Wf.Node<ChartDependency>("dependency", ("Local", Binding.Literal(17))) : TestWf.Event("final-wait", "final-entry")));
         if (mapped) machine.Inputs["FinalOutcomes"] = Binding.Literal(Mapping());
         return machine;
     }
     private static Node Mark(string id) => Wf.Node<ChartMark>(id, ("Name", Binding.Literal(id)), ("Local", Binding.Literal(17)));
     internal static Node Root(Node machine, bool nested) => nested
-        ? Wf.Flowchart("flow", [machine, Wf.Set("kept", "branch", "KeepResource"), Wf.Set("released", "branch", "ReleaseResource"), Wf.Set("legacy", "branch", "Done")],
+        ? TestWf.Flowchart("flow", [machine, Wf.Set("kept", "branch", "KeepResource"), Wf.Set("released", "branch", "ReleaseResource"), Wf.Set("legacy", "branch", "Done")],
             [new("machine", "kept", "KeepResource"), new("machine", "released", "ReleaseResource"), new("machine", "legacy", "Done")]) : machine;
     internal static void Run()
     {

@@ -83,7 +83,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootEphemeralTestRunQualification => new(3, 134, 1);
     internal static StoreFormat RootPublicEventHostQualification => new(3, 135, 1);
     internal static StoreFormat RootAttachedTestRunQualification => new(3, 136, 1);
-    internal static StoreFormat RootHeldEphemeralHttpQualification => new(3, 138, 1);
+    internal static StoreFormat RootHeldEphemeralRequestQualification => new(3, 138, 1);
     internal static StoreFormat RootRetainedResponseQualification => new(3, 139, 1);
     internal static StoreFormat RootAuthoredStandaloneEventQualification => new(3, 140, 1);
     internal static StoreFormat RootPreparedWaitQualification => new(3, 141, 1);
@@ -94,7 +94,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal bool SupportsIsolatedInlineQualification =>
         this == RootEphemeralTestRunQualification || SupportsAttachedTestRunQualification;
     internal bool SupportsAttachedTestRunQualification =>
-        this == RootAttachedTestRunQualification || this == RootHeldEphemeralHttpQualification;
+        this == RootAttachedTestRunQualification || this == RootHeldEphemeralRequestQualification;
     internal static StoreFormat SqliteParkRecoveryQualification => Current with { MessageProtocol = 84 };
     internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
@@ -104,6 +104,8 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // qualification profiles, kept for their checks until K14. A widening takes the next shared protocol number.
     // A change to an engine's definitions advances its own StoreDefinitionsRevision.
     public static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
+
+    internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 41 };
 
     internal static StoreFormat RootShippedBeforeAssignmentCapture => Current with { MessageProtocol = 39 };
 
@@ -165,12 +167,13 @@ internal enum RootCapabilities : long
     KeyedStarts = 1L << 43,
     PublicEventHost = 1L << 44,
     PagedPublicEvents = 1L << 45,
-    HeldEphemeralHttpTestRuns = 1L << 46,
+    HeldEphemeralRequestTestRuns = 1L << 46,
     RetainedRootResponse = 1L << 47,
     AuthoredStandaloneEvents = 1L << 48,
     PreparedWaitDelivery = 1L << 49,
     UserTaskWaits = 1L << 50,
-    AssignmentCapture = 1L << 51
+    AssignmentCapture = 1L << 51,
+    FailedDeliveryRecovery = 1L << 52
 }
 
 internal static class RootProfiles
@@ -206,7 +209,7 @@ internal static class RootProfiles
     private const RootCapabilities Shipped33 = Shipped31 | RootCapabilities.LiveEventWaits | RootCapabilities.RetentionPolicy;
     private const RootCapabilities Shipped34 = Shipped33 | RootCapabilities.Playback | RootCapabilities.PlaybackDescendants;
     private const RootCapabilities Shipped37 = KeyedStartsQualification | PublicEventHostQualification | PagedPublicEventsQualification |
-        RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns;
+        RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns;
     internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
     internal const RootCapabilities ShippedBeforeAssignmentCapture = ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits;
     internal const RootCapabilities RetainedResponseQualification = Shipped37 | RootCapabilities.RetainedRootResponse;
@@ -273,7 +276,8 @@ internal static class RootProfiles
         [StoreFormat.RootParkArrivals] = ParkInspection | RootCapabilities.ParkArrivals,
         // Recover composes with the Park capabilities and admits only its own operator occurrence.
         [StoreFormat.RootParkRecovery] = ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol,
-        [StoreFormat.RootShipped] = Shipped
+        [StoreFormat.RootShipped] = Shipped,
+        [StoreFormat.RootFailedDeliveryRecovery] = Shipped | RootCapabilities.FailedDeliveryRecovery
     };
 
     internal static RootCapabilities CapabilitiesOf(StoreFormat format) =>
@@ -283,6 +287,7 @@ internal static class RootProfiles
     // (profile-capabilities checks it), and an unshipped composition must be closed too.
     internal static IReadOnlyDictionary<RootCapabilities, RootCapabilities> Prerequisites { get; } = new Dictionary<RootCapabilities, RootCapabilities>
     {
+        [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
         [RootCapabilities.Timers] = RootCapabilities.SelfProtocol,
         [RootCapabilities.Termination] = RootCapabilities.OperatorProtocol,
         [RootCapabilities.StableBody] = RootCapabilities.Termination,
@@ -317,7 +322,7 @@ internal static class RootProfiles
         [RootCapabilities.RetainedRootResponse] = RootCapabilities.PreparedStarts | RootCapabilities.StableBody,
         [RootCapabilities.AuthoredStandaloneEvents] = RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
         [RootCapabilities.DirectTestRuns] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
-        [RootCapabilities.HeldEphemeralHttpTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
+        [RootCapabilities.HeldEphemeralRequestTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
             RootCapabilities.ReplyProtocol | RootCapabilities.Children,
         [RootCapabilities.KeyedStarts] = RootCapabilities.PreparedStarts | RootCapabilities.Retirement | RootCapabilities.Children,
         [RootCapabilities.Playback] = RootCapabilities.SequencedJournal,
@@ -699,6 +704,7 @@ internal static class StoreDefinitionsRevision
                     sqlite ? SqliteRetainedResponseRevision : PostgreSqlRetainedResponseRevision,
                 _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
                     sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
+                _ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,
                 _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
                 _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ||
                     db.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks ||

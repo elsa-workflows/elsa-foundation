@@ -68,6 +68,9 @@ internal static partial class Compiled
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies);
 
+    public static Kernel.Native.Workflow MapPrototype(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
+        TestSupport.PrototypeExecutableMapper.Map(executable, capabilities);
+
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,
             new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),

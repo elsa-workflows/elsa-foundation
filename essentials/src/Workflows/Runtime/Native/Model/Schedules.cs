@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Kernel.Graph;
 using Models = Kernel.Model.Contracts;
 
 namespace Kernel.Native;
@@ -33,7 +32,7 @@ public sealed record NativeSchedule(string Workflow, string Node, string Kind, s
 public sealed class NativeScheduleException(string message) : ArgumentException(message);
 
 /// <summary>
-/// The recurring start triggers of the registered definitions, as <see cref="HttpRoutes"/> holds their routes. A Timer or
+/// The recurring start triggers of the registered definitions. A Timer or
 /// Cron must be where a run begins: the root, or, following the start path through containers, the first child of a
 /// Sequence, a direct child of a Flowchart that no connection leads to, or deeper through a Flowchart's start node. One elsewhere is refused, as the old core refuses to
 /// publish it ("use Delay instead"). The interval or expression is a literal, fixed when the definition is registered; one
@@ -98,18 +97,22 @@ public sealed class NativeSchedules
     private static IEnumerable<Node> StartPath(Node node)
     {
         yield return node;
-        if (node.Type == typeof(Sequence))
+        if (PrototypeCompositeShape.StartChildren(node) is { } standalone)
         {
-            foreach (var child in node.Children.Take(1))
+            foreach (var child in standalone)
                 foreach (var start in StartPath(child)) yield return start;
             yield break;
         }
-        if (node.Type != typeof(Flowchart)) yield break;
-        foreach (var child in node.Children.Where(child => !node.Connections.Any(c => c.Target == child.Id))) yield return child;
-        FlowchartNode? entry;
-        try { entry = Flowchart.GraphOf(node).SelectStartNode(); }
-        catch (Exception refused) when (refused is Kernel.Graph.Exceptions.FlowchartExecutionException or ArgumentException) { yield break; }
-        if (entry is not null && node.Children.FirstOrDefault(c => c.Id == entry.NodeId) is { } first)
+        if (node.Type == typeof(HostedComposite))
+        {
+            foreach (var child in node.CompositeDirectStarts) yield return child;
+            foreach (var child in node.CompositeStartChildren.Concat(node.CompositeScheduledStartPaths))
+                foreach (var start in StartPath(child)) yield return start;
+            yield break;
+        }
+        if (PrototypeCompositeShape.GraphEntries(node) is not { } graph) yield break;
+        foreach (var child in graph.ScheduledEntries(node)) yield return child;
+        if (graph.ScheduledStartPath(node) is { } first)
             foreach (var start in StartPath(first)) yield return start;
     }
 

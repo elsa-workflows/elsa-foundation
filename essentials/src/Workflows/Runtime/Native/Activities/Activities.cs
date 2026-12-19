@@ -4,74 +4,6 @@ namespace Kernel.Native;
 
 // ---- primitives ------------------------------------------------------------------------------------------------------
 
-/// <summary>
-/// The old core's graph Complete: ends the nearest enclosing GraphActivity with the boundary outcomes it names, from any
-/// depth in its body. It is unrelated to Break. It names them in one of three ways, exclusively:
-/// <list type="bullet">
-/// <item><see cref="Outcome"/>: one reference key the boundary declares;</item>
-/// <item><see cref="Outcomes"/>: several literal reference keys, which the boundary all passes on (spec 1208 FR-032);</item>
-/// <item><see cref="ComputedOutcome"/>, when <see cref="Computed"/>: an expression's value (spec 1248): null for done, an outcome's
-/// reference key or name, or a non-empty list of them. Any other value faults this node
-/// (<see cref="ComputedOutcomeInvalidFaultCode"/>); a name the boundary does not declare faults the boundary.</item>
-/// </list>
-/// </summary>
-public sealed class Complete : Activity
-{
-    public const string OutcomeRequiredFaultCode = "activity.graph.complete.outcome-required";
-    public const string OutcomeConflictFaultCode = "activity.graph.complete.outcome-conflict";
-    public const string ComputedOutcomeInvalidFaultCode = "activity.graph.complete.computed-outcome-invalid";
-
-    /// <summary>The natural outcome's reference key, which a null computed outcome completes with.</summary>
-    public const string DoneReferenceKey = "done";
-
-    [Input] public string? Outcome { get; set; }
-
-    /// <summary>Several reference keys, a list of strings.</summary>
-    [Input] public JsonNode? Outcomes { get; set; }
-
-    /// <summary>The computed outcome's value; read only when <see cref="Computed"/>.</summary>
-    [Input] public JsonNode? ComputedOutcome { get; set; }
-
-    /// <summary>Whether <see cref="ComputedOutcome"/> is bound: the host sets it where it maps a bound computed outcome.</summary>
-    [Input] public bool Computed { get; set; }
-
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context)
-    {
-        if (Outcomes is not (null or JsonArray))
-            return new(Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' reads {Outcomes.ToJsonString()} for 'outcomes', which is not a list of boundary outcomes."));
-        var listed = Outcomes as JsonArray;
-        var hasListed = listed is { Count: > 0 };
-        if (Computed)
-        {
-            if (!string.IsNullOrWhiteSpace(Outcome) || hasListed)
-                return new(Fault(OutcomeConflictFaultCode, $"Complete node '{context.NodeId}' sets both 'computedOutcome' and a literal outcome."));
-            var names = ComputedOutcome switch
-            {
-                null => [DoneReferenceKey],
-                JsonValue value when value.GetValueKind() == System.Text.Json.JsonValueKind.String && value.GetValue<string>() is { Length: > 0 } name => [name],
-                JsonArray { Count: > 0 } list when list.All(item => item is JsonValue entry && entry.GetValueKind() == System.Text.Json.JsonValueKind.String && entry.GetValue<string>().Length > 0) =>
-                    list.Select(item => item!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToArray(),
-                _ => (string[]?)null
-            };
-            if (names is null)
-                return new(Fault(ComputedOutcomeInvalidFaultCode,
-                    $"Complete node '{context.NodeId}' computed {ComputedOutcome!.ToJsonString()}, which is not an outcome: it must be an outcome name, a non-empty list of outcome names, or null for done."));
-            return new(Complete().With(new ExitEffect(names, new ComputedExit(ComputedOutcome?.ToJsonString() ?? "null", $"'{context.NodeId}'"))));
-        }
-        if (!string.IsNullOrWhiteSpace(Outcome) && hasListed)
-            return new(Fault(OutcomeConflictFaultCode, $"Complete node '{context.NodeId}' sets both 'outcome' and 'outcomes'."));
-        if (hasListed)
-        {
-            if (listed!.Any(item => item is not JsonValue entry || entry.GetValueKind() != System.Text.Json.JsonValueKind.String || string.IsNullOrWhiteSpace(entry.GetValue<string>())))
-                return new(Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' lists a blank boundary outcome in 'outcomes'; every entry must name one."));
-            return new(Complete().With(new ExitEffect([.. listed.Select(item => item!.GetValue<string>()).Distinct(StringComparer.Ordinal)])));
-        }
-        return new(string.IsNullOrWhiteSpace(Outcome)
-            ? Fault(OutcomeRequiredFaultCode, $"Complete node '{context.NodeId}' has no boundary outcome.")
-            : Complete().With(new ExitEffect([Outcome])));
-    }
-}
-
 /// <summary>A variable write is an engine intrinsic: the interpreter applies it, as Elsa 4's Set intrinsic.</summary>
 public sealed class SetVariable : ActivityBase, IIntrinsic
 {
@@ -85,26 +17,6 @@ public sealed class SendNotification : Activity
 {
     [Input] public string? Message { get; set; }
     protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete());
-}
-
-/// <summary>
-/// An outbound email (round 5 C). Not replay-safe, so External; the host sends it. The effect key is the local part of the
-/// message's <c>Message-ID</c>, so a mail server or client that deduplicates by it keeps one copy of a repeat. The
-/// domain is the prototype's constant; in a product it is the sending host's.
-/// </summary>
-[External]
-public sealed class SendEmail : Activity
-{
-    public const string MessageIdDomain = "workflows.elsa.invalid";
-
-    [Input] public string To { get; set; } = "";
-    [Input] public string Subject { get; set; } = "";
-    [Input] public string Body { get; set; } = "";
-
-    public static string MessageId(string effectKey) => $"<{effectKey}@{MessageIdDomain}>";
-
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) =>
-        new(Complete().With(new EmailSendEffect(new OutboundEmail(To, Subject, Body, MessageId(context.EffectKey)))));
 }
 
 /// <summary>Slow external work. Background: it runs as the kernel's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
@@ -184,77 +96,14 @@ public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
     private Transition Completed() => DesignerResult ? DesignerResults.Complete(DesignerResults.Cron(Expression)) : Complete(new CronResult(Expression));
 }
 
-public sealed record DelayState(long Milliseconds);
-
-/// <summary>Elsa 4 wrote a durable timer through a scheduler. Here the trigger becomes a message to self with a due time.</summary>
-[TimerWait]
-public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
-{
-    [Input] public long Milliseconds { get; set; }
-
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
-        new(Suspend(new DelayState(Milliseconds), new TimerTrigger(Milliseconds)));
-
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<DelayState, JsonNode?> context) => new(Complete(default));
-}
-
-public sealed record EventResult(string EventName, JsonNode? Payload);
-
-public sealed record EventWaitState(string EventName);
-
-public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>
-{
-    [Input] public string EventName { get; set; } = "";
-    /// <summary>Whether a published event starts a run where one begins; false, it only waits (NativeStartTriggers).</summary>
-    [Input] public bool CanStartWorkflow { get; set; } = true;
-    /// <summary>When set, the wait resumes only on a publish with this correlation id, or on one with none. Blank is none.</summary>
-    [Input] public string? CorrelationId { get; set; }
-    /// <summary>
-    /// A date and time: an event that arrives at or after it does not resume the wait. Expiry does not wake or end it.
-    /// Read here, so that a value that is not a date and time faults the activity.
-    /// </summary>
-    [Input] public JsonNode? ExpiresAt { get; set; }
-
-    public const string InvalidDeadlineFaultCode = "event.deadline-invalid";
-
-    protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context)
-    {
-        if (CanStartWorkflow && context.TryGetTrigger(out var payload)) return new(Complete(new EventResult(EventName, payload)));
-        if (!EventCorrelation.TryReadDeadline(ExpiresAt, out var deadline))
-            return new(Fault(InvalidDeadlineFaultCode, $"The match deadline '{ExpiresAt?.ToJsonString()}' is not a date and time."));
-        return new(Suspend(new EventWaitState(EventName), new EventTrigger(EventName)
-        {
-            CorrelationId = EventCorrelation.Normalize(CorrelationId),
-            ExpiresAt = deadline
-        }));
-    }
-
-    protected override ValueTask<Transition> ResumeAsync(ResumeContext<EventWaitState, JsonNode?> context) =>
-        new(Complete(new EventResult(context.State.EventName, context.Trigger)));
-}
-
-/// <summary>Elsa 4 staged the publish through a stager. Here it is an effect: the kernel's publish, ticketed in the commit.</summary>
-public sealed class PublishEvent : Activity
-{
-    [Input] public string EventName { get; set; } = "";
-    [Input] public JsonNode? Payload { get; set; }
-    /// <summary>When set, only waits with this correlation id resume, and no run starts. Blank is none: every wait of the name hears it.</summary>
-    [Input] public string? CorrelationId { get; set; }
-    /// <summary>When true, only the waits of this instance hear the event, and no run starts.</summary>
-    [Input] public bool IsLocalEvent { get; set; }
-
-    protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Complete().With(new PublishEffect(EventName, Payload)
-    {
-        CorrelationId = EventCorrelation.Normalize(CorrelationId),
-        Local = IsLocalEvent
-    }));
-}
-
 /// <summary>How an event's correlation id becomes a kernel key (spec 1259).</summary>
 internal static class EventCorrelation
 {
     /// <summary>The key every Event wait, Event start and uncorrelated publish of <paramref name="name"/> uses.</summary>
     public static string Key(string name) => "event:" + name;
+
+    internal static string? LegacyTestWaitLabel(string key) =>
+        key.StartsWith("event:", StringComparison.Ordinal) ? key["event:".Length..] : null;
 
     /// <summary>
     /// The key of a correlated publish and of the waits that hold its correlation id. Name and id are hashed together,
@@ -264,24 +113,4 @@ internal static class EventCorrelation
     public static string Key(string name, string correlationId) =>
         "event-correlation:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{name.Length}:{name}{correlationId}"))));
-
-    /// <summary>
-    /// A deadline in Unix ms, rounded up: the turn clock counts whole ms, so an event at a time before the exact deadline
-    /// still matches, as on the old core.
-    /// </summary>
-    /// <returns>False for a value that is not a date and time; true, with null, for no value.</returns>
-    public static bool TryReadDeadline(JsonNode? value, out long? deadline)
-    {
-        deadline = null;
-        if (value is null) return true;
-        DateTimeOffset expiresAt;
-        try { expiresAt = Values.To<DateTimeOffset>(value); }
-        catch (System.Text.Json.JsonException) { return false; }
-        var milliseconds = expiresAt.ToUnixTimeMilliseconds();
-        deadline = expiresAt.UtcTicks % TimeSpan.TicksPerMillisecond == 0 ? milliseconds : milliseconds + 1;
-        return true;
-    }
-
-    /// <summary>A trimmed correlation id; null for a null or blank one.</summary>
-    public static string? Normalize(string? correlationId) => string.IsNullOrWhiteSpace(correlationId) ? null : correlationId.Trim();
 }

@@ -10,7 +10,8 @@ internal sealed class EventTestRunWaitDriver : ITestRunWaitDriver
     public string DriverId => "Elsa.Event";
 
     public bool Supports(TestRunWaitContext context) =>
-        context.Node.ActivityType == Event.ActivityType && context.Wait.StimulusType == EventStimulus.StimulusType &&
+        context.Node.ActivityType == Event.ActivityType &&
+        (context.Wait.StimulusType == EventStimulus.StimulusType || context.Wait.StimulusType == EventTriggerIndex.Namespace) &&
         context.Wait.ResumeTargetId == WorkflowExecutableResumeTarget.ComposeScopedId(context.Node.ExecutableNodeId, Event.ResumeTargetId);
 
     public IReadOnlyCollection<TestRunTriggerMode> Describe(TestRunWaitContext context) =>

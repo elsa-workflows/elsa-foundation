@@ -16,8 +16,8 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
         var source = request.Candidate.StandaloneIngress!;
         if (PreparedStandaloneOnly)
         {
-            if (!PreparedStandaloneHttp.HasEmptyWaitObservation(source, candidate))
-                throw new NotSupportedException("The selected HTTP source requires an empty ordinary wait cohort.");
+            if (preparedTarget?.SelectsDetachedWaits(source) != true || !PreparedStandaloneWaitCohort.HasEmptyWaitObservation(candidate))
+                throw new NotSupportedException("The selected standalone request requires an empty ordinary wait cohort.");
             return new(RuntimeIngressWaitDelivery.CurrentVersion, source.OutboxItemId, source.Fingerprint, source.Scope,
                 time.GetUtcNow(), candidate, [], []);
         }
@@ -31,10 +31,10 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
         {
             // Refuse any matching physical row. This is the same indexed range as the legacy bookmark reader,
             // sampled in the source's serializable resource/recipient commit before any actor can start.
-            if (!PreparedStandaloneHttp.HasVerifiedEmptyWaits(request.Candidate) ||
+            if (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(request.Candidate) ||
                 await EfBookmarkStimulusEvidence.HasMatchingRowAsync(context, request.Scope.Persistence.Value,
                     expected.Candidate.StimulusType, expected.Candidate.StimulusHash, token))
-                throw new TriggerOperationException("unavailable", "The standalone HTTP route has an ordinary wait registration that this owner cannot resume.");
+                throw new TriggerOperationException("unavailable", "The standalone request has an ordinary wait registration that this owner cannot resume.");
             return;
         }
         await RequireLegacy().FenceWaitsAsync(request, expected, token);

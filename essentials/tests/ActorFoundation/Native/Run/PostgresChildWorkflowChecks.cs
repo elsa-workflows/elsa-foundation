@@ -40,23 +40,23 @@ internal static class PostgresChildWorkflowChecks
         }
 
         var aliases = new WorkflowRegistry()
-            .Add(Wf.Workflow("child", Wf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),
+            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),
                 Wf.SetOutput("return", "child-value", "from-child"))))
-            .Add(Wf.Workflow("parent", Wf.Flowchart("chart",
-                [Wf.Dispatch("dispatch", "child", wait: true),
+            .Add(Wf.Workflow("parent", TestWf.Flowchart("chart",
+                [TestWf.Dispatch("dispatch", "child", wait: true),
                  Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
             .Add(Wf.Workflow("cancel-parent",
-                Wf.Parallel("race", 1, Wf.Dispatch("dispatch", "child", wait: true), Wf.Node<ReleaseChild>("win"))))
-            .Add(Wf.Workflow("cascade-parent", Wf.Parallel("cascade", null,
-                Wf.Dispatch("left", "child", wait: true), Wf.Dispatch("right", "child", wait: true))))
-            .Add(Wf.Workflow("nested-parent", Wf.Dispatch("dispatch", "parent", wait: true)))
-            .Add(Wf.Workflow("creator-fault-parent", Wf.Dispatch("dispatch", creatorFaultChild, wait: true)))
+                TestWf.Parallel("race", 1, TestWf.Dispatch("dispatch", "child", wait: true), Wf.Node<ReleaseChild>("win"))))
+            .Add(Wf.Workflow("cascade-parent", TestWf.Parallel("cascade", null,
+                TestWf.Dispatch("left", "child", wait: true), TestWf.Dispatch("right", "child", wait: true))))
+            .Add(Wf.Workflow("nested-parent", TestWf.Dispatch("dispatch", "parent", wait: true)))
+            .Add(Wf.Workflow("creator-fault-parent", TestWf.Dispatch("dispatch", creatorFaultChild, wait: true)))
             .Add(Wf.Workflow(creatorFaultChild, Wf.SetOutput("finish", "child-value", "unused")))
-            .Add(Wf.Workflow("job-parent", Wf.Dispatch("dispatch", "job-child", wait: true)))
+            .Add(Wf.Workflow("job-parent", TestWf.Dispatch("dispatch", "job-child", wait: true)))
             .Add(Wf.Workflow("job-child", TestWf.Http("fetch", "https://partner.example/stuck", timeout: TimeSpan.FromMinutes(2))))
             .Add(Wf.Workflow("bulk-parent", Wf.Node<ReleaseChild>("wait")))
-            .Add(Wf.Workflow("detached-parent", Wf.Dispatch("dispatch", "detached-child", wait: false)))
+            .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
             .Add(Wf.Workflow("detached-child", Wf.Node<ReleaseChild>("wait")));
         if (shipped)
         {
@@ -66,7 +66,7 @@ internal static class PostgresChildWorkflowChecks
         var partner = new BlockingPartner();
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
+            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = http }))]), creatorFaultChild);
         var scope = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, scope) : null;
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type,
@@ -99,6 +99,14 @@ internal static class PostgresChildWorkflowChecks
             parentReference == reference && (await foundation.ListAsync(scope, new(), cancellationToken: token)).Items
                 .Any(item => item.Header.Ref == childReference && item.Header.Parent == reference),
             "point and list reads expose the tenant-bound exact parent reference");
+        var parentPlans = new ParentReferenceReadChecks.Observation(postgres: true);
+        var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
+            Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
+        var parentProbe = new EfStore(() => shipped
+            ? PostgresPreviewHosting.CreateShippedContext(plannedOptions, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
+            : KernelDb.ForPostgresRootChildrenQualification(plannedOptions), postgres: true);
+        await ParentReferenceReadChecks.VerifyAsync(postgres: true, db, parentProbe, parentPlans, scope.Tenant, childReference.Id,
+            reference.Id, Check, token);
         Check(await foundation.GetAsync(ContractScopes.Bind("other-tenant"), childReference, token) is null,
             "another tenant cannot see the exact child reference");
         var birth = await ChildBirthProofChecks.ReadBirthAsync(Open, scope, reference, childReference, 1, token);
@@ -254,6 +262,7 @@ internal static class PostgresChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
+            await ParentReferenceReadChecks.VerifyEquivalenceAsync(postgres: true, db, Check, token);
             await CheckRegistryGuardAsync();
             Check(service.LastError is null && successor.LastError is null, "both owners stopped and ran without fault");
         }

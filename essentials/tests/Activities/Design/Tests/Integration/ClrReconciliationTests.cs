@@ -120,6 +120,24 @@ public sealed class ClrReconciliationTests
         await AssertRetainsHistoricalVersion(source, historical, current, "1.3.0");
     }
 
+    [Fact]
+    public async Task Bulk_dispatch_retry_policy_appends_a_version_beside_the_old_catalog_row()
+    {
+        using var folder = TempAssemblyFolder.WithCopyOf(typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows).Assembly);
+        var source = FolderSource(folder.Path);
+        var current = Assert.Single(await source.Read(CancellationToken.None), model => model.ActivityTypeKey == "Elsa.BulkDispatchWorkflows");
+        var retry = Assert.Single(current.Inputs, input => input.ReferenceKey == "RetryFailedItems");
+        Assert.False(retry.DefaultValue!.Value.GetBoolean());
+
+        var historical = current with
+        {
+            Version = "1.0.0",
+            Inputs = current.Inputs.Where(input => input != retry).ToArray()
+        };
+
+        await AssertRetainsHistoricalVersion(source, historical, current, "1.1.0");
+    }
+
     private static async Task AssertRetainsHistoricalVersion(
         IActivityReconciliationSource source,
         ActivityVersionReconciliationModel historical,
@@ -191,6 +209,34 @@ public sealed class ClrReconciliationTests
         Assert.Equal("amount", Assert.Single(version.Inputs).ReferenceKey);
         Assert.Equal("invoiceId", Assert.Single(version.Outputs).ReferenceKey);
         Assert.Equal("Receipt", ActivityIconName.ReadFromFacets(version.DesignFacets));
+    }
+
+    [Fact]
+    public async Task Configured_clr_authority_applies_only_to_the_exact_registration()
+    {
+        var moved = new ActivityDescriptor("Acme.Invoice", "2.0.0", ActivityKind.Leaf, [], [],
+            ["Done"], [], null, false, SideEffectProfile.ReplaySafe, false, false, null, new("Invoice"));
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var registry = new ActivityRegistry([], [
+            new TestActivitySource(moved),
+            new TestActivitySource(moved with { Version = "2.1.0" }),
+            new TestActivitySource(moved with { Type = "Acme.Other" })
+        ]);
+        var options = Options.Create(new ClrReconciliationOptions
+        {
+            SourceId = "existing-clr-catalog",
+            RegisteredClrVersions = new() { [moved.Type] = moved.Version }
+        });
+        var source = new ClrActivityReconciliationSource(scanner, options, activityRegistry: registry);
+
+        var versions = (await source.Read(CancellationToken.None)).ToArray();
+        Assert.Equal("existing-clr-catalog", source.SourceId);
+        Assert.Equal(ClrAssemblyScanner.ProviderKey,
+            Assert.Single(versions, model => model.ActivityTypeKey == moved.Type && model.Version == moved.Version).ProviderKey);
+        Assert.All(versions, model => Assert.Equal(ActivityRegistry.CatalogConsumer, model.ConsumerKey));
+        Assert.All(versions.Where(model => model.ActivityTypeKey != moved.Type || model.Version != moved.Version),
+            model => Assert.Equal(ActivityRegistry.CatalogConsumer, model.ProviderKey));
     }
 
     private sealed class TestActivitySource(ActivityDescriptor descriptor) : IActivitySource

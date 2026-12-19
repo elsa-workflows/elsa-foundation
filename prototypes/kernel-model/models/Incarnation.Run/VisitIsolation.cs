@@ -8,8 +8,8 @@ sealed partial class CreationWitness
 {
     internal void VisitIsolation()
     {
-        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", Wf.ForEach("each", Binding.Expr("[1,2]"),
-            Wf.Node<VisitReceiver>("receiver").With(Wf.Event("step", "step")))));
+        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", TestWf.ForEach("each", Binding.Expr("[1,2]"),
+            Wf.Node<VisitReceiver>("receiver").With(TestWf.Event("step", "step")))));
         var other = InstanceRef.In(0, "other-creation-probe");
         Apply(new("take", Actor.Id));
         Send(Kinds.Start, 1, start: Spec(1)); Drain();

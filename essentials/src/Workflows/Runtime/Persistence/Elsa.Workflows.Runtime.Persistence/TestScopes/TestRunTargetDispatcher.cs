@@ -16,7 +16,8 @@ internal sealed class TestRunTargetDispatcher(
     TestRunHeldDispatches heldDispatches,
     IPersistenceAccessContextAccessor? accessContextAccessor = null,
     IWorkflowExecutionPartitionAccessor? partitionAccessor = null,
-    IWorkflowDirectTestRunDispatcher? kernel = null) : ITestRunTargetDispatcher
+    IWorkflowDirectTestRunDispatcher? kernel = null,
+    IEnumerable<ITestRunTriggerDriver>? triggerDrivers = null) : ITestRunTargetDispatcher
 {
     public ValueTask<TestRunTargetDispatchResult> DispatchAsync(
         string testRunId,
@@ -44,8 +45,9 @@ internal sealed class TestRunTargetDispatcher(
         var digest = Digest(stimulusInput);
         var admission = await targets.BeginDispatchAsync(testRunId, digest, cancellationToken);
         if (admission is not { Disposition: TestRunTargetDisposition.Ready, Target: { } selected } ||
-            selected.SourceReferenceId != selected.Scope.ScopeId || selected.DriverId != "Elsa.HttpEndpoint" ||
-            selected.Binding.Metadata.GetValueOrDefault("http:responseMode") != "Sync")
+            selected.SourceReferenceId != selected.Scope.ScopeId ||
+            (triggerDrivers ?? []).OfType<ITestRunRequestDriver>().SingleOrDefault(driver => driver.DriverId == selected.DriverId)
+                ?.HoldsReply(selected.Binding.Metadata) != true)
             return await DispatchTargetAsync(admission, testRunId, stimulusInput, dispatchOptions, held: false, cancellationToken);
 
         return await heldDispatches.RunAsync(testRunId, async () =>
@@ -124,18 +126,18 @@ internal sealed class TestRunTargetDispatcher(
             cancellationToken: cancellationToken);
         var result = new TestRunTargetDispatchResult(dispatched,
             AlreadyDispatched: held && (dispatched.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Duplicate ||
-                dispatched.TestRunCompletedWithoutRecord && dispatched.TestRunHttpReply is null));
+                dispatched.TestRunCompletedWithoutRecord && dispatched.TestRunHeldReply is null));
         if (held)
         {
             // Retain only an answered admission. If this caller disconnects after receiving it from the actor,
             // complete the cache write before releasing the flight so the next authorized request can replay it.
-            if (dispatched.TestRunHttpReply is { } reply &&
+            if (dispatched.TestRunHeldReply is { } reply &&
                 (dispatched.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted || reply.OwnerAccepted))
                 await targets.CompleteDispatchAsync(testRunId, result, CancellationToken.None);
         }
         else if (target.SourceReferenceId != target.Scope.ScopeId ||
             !dispatched.CommandDispatch.IsShed && dispatched is not { CommandDispatch.Status: WorkflowExecutionCommandDispatchStatus.Rejected,
-                TestRunHttpReply.StatusCode: 408 })
+                TestRunHeldReply.TimedOut: true })
             await targets.CompleteDispatchAsync(testRunId, result, cancellationToken);
         return result;
     }

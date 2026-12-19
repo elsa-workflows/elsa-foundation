@@ -100,9 +100,12 @@ internal static class PostgresRootStateFamilyChecks
         var family = db.RootStateFamily;
         Check(family == new RootStateFamily(FamilyPrefix, true, true),
             $"the {set} writes one family that names timed jobs, stable body and replies: {family.Prefix}");
-        // S7: the shipped format writes this family; no qualification profile's prefix matches it in either direction.
-        Check(RootStateFamily.Of(RootProfiles.Shipped) == family, $"the shipped format writes the {set} family");
-        var qualification = RootProfiles.Formats.Where(entry => entry.Key != StoreFormat.RootShipped)
+        // Protocol 41 adds failed-delivery recovery without changing the shipped checkpoint family.
+        Check(RootStateFamily.Of(RootProfiles.CapabilitiesOf(StoreFormat.RootShipped)) == family &&
+              RootStateFamily.Of(RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery)) == family,
+            $"shipped protocols 40 and 41 write the {set} family");
+        var qualification = RootProfiles.Formats.Where(entry =>
+                entry.Key != StoreFormat.RootShipped && entry.Key != StoreFormat.RootFailedDeliveryRecovery)
             .Select(entry => RootStateFamily.Of(entry.Value).Prefix).Distinct().ToArray();
         Check(qualification.Length == 6 && qualification.All(prefix => !family.Prefix.StartsWith(prefix, StringComparison.Ordinal) &&
                 !prefix.StartsWith(family.Prefix, StringComparison.Ordinal)),
@@ -113,7 +116,8 @@ internal static class PostgresRootStateFamilyChecks
         await admission.InstallAsync(ct);
         await admission.InstallAsync(ct);
         foreach (var other in new[] { KernelDb.ForPostgresRootTimedJobPreview(options), KernelDb.ForPostgresRootOperatorReplies(options),
-                     KernelDb.ForPostgresRootReplies(options), KernelDb.ForPostgresRootShipped(options) })
+                     KernelDb.ForPostgresRootReplies(options), KernelDb.ForPostgresRootShipped(options),
+                     KernelDb.ForPostgresFailedDeliveryRecovery(options) })
             await using (other)
             {
                 try
@@ -224,7 +228,7 @@ internal static class PostgresRootStateFamilyChecks
         var scope = EmbeddedTenant.Bind(Tenant);
         var api = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(ct), 16),
             WorkflowActor.WorkflowActor.ActorType);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow(WriterDefinition, Wf.Sequence("flow",
+        var registry = new WorkflowRegistry().Add(Wf.Workflow(WriterDefinition, TestWf.Sequence("flow",
             Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"))));
         var started = await new WorkflowRuntime(api, api).StartAsync(scope, "writer", NativeExecutionModel.Start(WriterDefinition), cancellationToken: ct);
         Check(started.Outcome == Contract.AdmissionOutcome.Accepted, "the Park-less set admits a public workflow start");
@@ -298,8 +302,8 @@ internal static class PostgresRootStateFamilyChecks
         var runtime = new WorkflowRuntime(api, api);
         Node Work() => new("work", typeof(DirectApprovalWorkflow.WaitForCancellation)) { JobTimeout = TimeSpan.FromMinutes(10) };
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow(FirstJob, Wf.Sequence("flow", Wf.Set("fill", "pad", ""), Work()), ("pad", "")))
-            .Add(Wf.Workflow(TurnJob, Wf.Sequence("flow", Wf.Set("fill", "pad", ""),
+            .Add(Wf.Workflow(FirstJob, TestWf.Sequence("flow", Wf.Set("fill", "pad", ""), Work()), ("pad", "")))
+            .Add(Wf.Workflow(TurnJob, TestWf.Sequence("flow", Wf.Set("fill", "pad", ""),
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"), Work()), ("pad", "")));
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();

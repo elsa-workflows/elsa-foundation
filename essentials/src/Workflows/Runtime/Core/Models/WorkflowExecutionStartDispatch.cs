@@ -842,19 +842,11 @@ public sealed class WorkflowExecutionStartDispatchResult
     public WorkflowExecutionActorDescriptor Agent { get; }
     public WorkflowExecutableSourceProvenance? PinnedSource { get; }
 
-    /// <summary>The response from a synchronous HTTP Test Run, available only to its authenticated request.</summary>
+    /// <summary>An in-process reply for the authenticated request that owns this Test Run.</summary>
     [JsonIgnore]
-    public WorkflowTestRunHttpReply? TestRunHttpReply { get; init; }
+    public WorkflowTestRunHeldReply? TestRunHeldReply { get; init; }
 
     /// <summary>The scoped Test Run finished before a workflow execution record was created.</summary>
     [JsonIgnore]
     public bool TestRunCompletedWithoutRecord { get; init; }
-}
-
-public sealed record WorkflowTestRunHttpReply(int StatusCode, string ContentType, string? Body,
-    IReadOnlyDictionary<string, string> Headers)
-{
-    /// <summary>The owner supplied a live reply for the held Test Run. The workflow may still be running.</summary>
-    [JsonIgnore]
-    public bool OwnerAccepted { get; init; }
 }

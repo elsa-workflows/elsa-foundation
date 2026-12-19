@@ -268,6 +268,8 @@ builder.AddFoundationShellHosting(shells =>
             typeof(SerializationFeature).Assembly,
             typeof(NewtonsoftSerializationFeature).Assembly,
             typeof(TasksFeature).Assembly,
+            typeof(Elsa.UserTasks.UserTasksRuntimeFeature).Assembly,
+            typeof(Elsa.Workflows.Runtime.Api.WorkflowsRuntimeUserTasksApiFeature).Assembly,
             typeof(MemoryCacheFeature).Assembly,
             typeof(MediatorFeature).Assembly,
             typeof(EventsFeature).Assembly,

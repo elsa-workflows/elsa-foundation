@@ -29,11 +29,11 @@ internal static partial class NativeHttpEdgeChecks
         var requests = new Requests(receiver);
         var ingress = new InMemoryIngress(store, requests, receiver);
         var reads = new ActorList(store, 16);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("tenant-approval", Wf.Sequence("main",
-            Wf.HttpEndpoint("start", "begin"),
-            Wf.Respond("started", "created", 201),
-            Wf.HttpEndpoint("resume", "approve"),
-            Wf.Respond("approved", Binding.Result("resume", "Body.name")))));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("tenant-approval", TestWf.Sequence("main",
+            PrototypeHttp.HttpEndpoint("start", "begin"),
+            PrototypeHttp.Respond("started", "created", 201),
+            PrototypeHttp.HttpEndpoint("resume", "approve"),
+            PrototypeHttp.Respond("approved", Binding.Result("resume", "Body.name")))));
         var routes = new HttpRoutes(registry);
         var firstTerminal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

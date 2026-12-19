@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -45,7 +44,7 @@ internal sealed class MemoryTestRunTargetStore(TimeProvider timeProvider) : ITes
             if (_targets.Count >= MaximumTargets)
                 throw new InvalidOperationException("The bounded workflow test target store is full.");
 
-            if (target.DispatchResult is { Dispatch.TestRunHttpReply: not null } result)
+            if (target.DispatchResult is { Dispatch.TestRunHeldReply: not null } result)
                 target = target.WithDispatchResult(RetainReply(target, result, timeProvider.GetUtcNow()));
             _targets.Add(target.TestRunId, target);
             return ValueTask.FromResult(target);
@@ -156,9 +155,8 @@ internal sealed class MemoryTestRunTargetStore(TimeProvider timeProvider) : ITes
 
     private TestRunTargetDispatchResult RetainReply(TestRunTarget target, TestRunTargetDispatchResult result, DateTimeOffset now)
     {
-        if (target.SourceReferenceId != target.Scope.ScopeId || result.Dispatch.TestRunHttpReply is not { } reply) return result;
-        var snapshot = reply with { Headers = reply.Headers.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase) };
-        var size = SizeOf(snapshot);
+        if (target.SourceReferenceId != target.Scope.ScopeId || result.Dispatch.TestRunHeldReply is not { } reply) return result;
+        var size = SizeOf(reply);
         if (target.ExpiresAt <= now || size > _replyLimit) return WithReply(result, null);
         if (_replyBytes + size > _replyLimit)
         {
@@ -167,7 +165,7 @@ internal sealed class MemoryTestRunTargetStore(TimeProvider timeProvider) : ITes
             if (_replyBytes + size > _replyLimit) return WithReply(result, null);
         }
         _replyBytes += size;
-        return WithReply(result, snapshot);
+        return WithReply(result, reply);
     }
 
     private TestRunTarget ReleaseReply(TestRunTarget target)
@@ -179,18 +177,17 @@ internal sealed class MemoryTestRunTargetStore(TimeProvider timeProvider) : ITes
         return metadataOnly;
     }
 
-    private static WorkflowTestRunHttpReply? HeldReply(TestRunTarget target) =>
-        target.SourceReferenceId == target.Scope.ScopeId ? target.DispatchResult?.Dispatch.TestRunHttpReply : null;
+    private static WorkflowTestRunHeldReply? HeldReply(TestRunTarget target) =>
+        target.SourceReferenceId == target.Scope.ScopeId ? target.DispatchResult?.Dispatch.TestRunHeldReply : null;
 
-    private static long SizeOf(WorkflowTestRunHttpReply reply) => sizeof(char) *
-        ((long)(reply.Body?.Length ?? 0) + reply.ContentType.Length + reply.Headers.Sum(header => (long)header.Key.Length + header.Value.Length));
+    private static long SizeOf(WorkflowTestRunHeldReply reply) => reply.RetainedBytes;
 
-    private static TestRunTargetDispatchResult WithReply(TestRunTargetDispatchResult result, WorkflowTestRunHttpReply? reply)
+    private static TestRunTargetDispatchResult WithReply(TestRunTargetDispatchResult result, WorkflowTestRunHeldReply? reply)
     {
         var dispatch = result.Dispatch;
         var projection = new WorkflowExecutionStartDispatchResult(dispatch.WorkflowExecutionId, dispatch.PinnedExecutable,
             dispatch.CommandDispatch, dispatch.Agent, dispatch.PinnedSource)
-            { TestRunHttpReply = reply, TestRunCompletedWithoutRecord = dispatch.TestRunCompletedWithoutRecord };
+            { TestRunHeldReply = reply, TestRunCompletedWithoutRecord = dispatch.TestRunCompletedWithoutRecord };
         return result with { Dispatch = projection };
     }
 }

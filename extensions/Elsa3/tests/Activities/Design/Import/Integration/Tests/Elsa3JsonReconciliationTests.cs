@@ -2,7 +2,6 @@
 using System.Text;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.KernelHost;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Elsa3.Activities.Design.Import.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -229,7 +228,7 @@ public sealed class Elsa3JsonReconciliationTests(FolderImportFixture fixture) : 
         using (response)
         {
             var body = await response.Content.ReadAsStringAsync();
-            var run = response.Headers.TryGetValues(KernelHttpEdge.WorkflowInstanceIdHeader, out var actors)
+            var run = response.Headers.TryGetValues("x-elsa-workflow-instance-id", out var actors)
                 ? await Host.WaitForSettledAsync(Assert.Single(actors))
                 : null;
             throw new Xunit.Sdk.XunitException($"{(int)response.StatusCode}: {body}\n{run?.Describe()}");

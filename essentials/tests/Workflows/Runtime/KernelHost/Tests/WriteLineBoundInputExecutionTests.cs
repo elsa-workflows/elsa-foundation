@@ -2,6 +2,8 @@ using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Xunit;
 
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 // The installed activity writes to the process console. Restore it before another test can use it.
@@ -12,7 +14,7 @@ public sealed class WriteLineBoundInputExecutionTests
     public async Task WriteLine_hydrates_plain_text_without_an_argument_or_memory_wrapper()
     {
         var line = Compiled.WriteLine("line", Compiled.Literal("text", "Hello World!", "String"));
-        var workflow = NativeExecutableMapper.Map(Compiled.Executable(line));
+        var workflow = MapPrototype(Compiled.Executable(line));
         using var writer = new StringWriter();
 
         var originalOutput = Console.Out;

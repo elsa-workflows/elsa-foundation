@@ -128,16 +128,19 @@ def shipped_markers(provider):
             name = value
         raise ValueError(f'Cannot derive shipped markers from EfStore.Versions.cs at {name}')
 
-    protocol = number(r'\bStoreFormat RootShipped\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
-    # Protocol 40 selects provider revisions by capability. Its predecessor still
-    # has a separate format arm, which must never supply the current markers.
+    # Fresh Runtime hosts use the recovery profile. The older RootShipped
+    # declaration remains for explicitly requested preview-store upgrades.
+    profile = 'RootFailedDeliveryRecovery' if 'RootFailedDeliveryRecovery' in source else 'RootShipped'
+    protocol = number(r'\bStoreFormat ' + profile + r'\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
     selector = (r'db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'
                 r'(?:\s*\|\|\s*db\.RequiredFormat\s*==\s*StoreFormat\.\w+)*')
-    if re.search(r'\bconst RootCapabilities Shipped\s*=[^;]*\bRootCapabilities\.AssignmentCapture\b', source):
+    if profile == 'RootFailedDeliveryRecovery':
+        selector = r'db\.UsesFailedDeliveryRecovery'
+    elif re.search(r'\bconst RootCapabilities Shipped\s*=[^;]*\bRootCapabilities\.AssignmentCapture\b', source):
         selector = r'db\.UsesRootAssignmentCapture'
     shipped = re.findall(r'when\s+' + selector + r'\s*=>\s*sqlite\s*\?\s*(\w+)\s*:\s*(\w+)\s*,', source)
     if len(shipped) != 1:
-        raise ValueError('Cannot derive shipped markers from the RootShipped provider definition')
+        raise ValueError(f'Cannot derive shipped markers from the {profile} provider definition')
     sqlite_revision, postgres_revision = shipped[0]
     provider_constant, revision = {'sqlite': ('Sqlite', sqlite_revision),
                                    'postgres': ('PostgreSql', postgres_revision)}[provider]

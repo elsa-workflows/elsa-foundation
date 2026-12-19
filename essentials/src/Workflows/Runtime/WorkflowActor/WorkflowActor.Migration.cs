@@ -37,6 +37,7 @@ public sealed partial class WorkflowActor
         if (turn.Header.Labels.GetValueOrDefault(AnsweredPlanLabel) == plan) return;
 
         object? state = null;
+        object? preparedState = null;
         MigrationPlanResult result;
         var next = workflow;
         if (request is not { From.Length: > 0, To.Length: > 0 })
@@ -54,11 +55,12 @@ public sealed partial class WorkflowActor
         else
         {
             state = ReadState(model, workflow, turn.State, turn.Inbox);
-            if (migration.ValidateMigration(Instance(turn.Header, workflow), state, request.To, out var selection) is { } finding)
+            if (migration.PrepareMigration(Instance(turn.Header, workflow), state, request.To, out var selection,
+                    out preparedState) is { } finding)
                 result = new(MigrationPlanOutcome.Refused, finding);
             else
             {
-                next = next with { Workflow = request.To, Version = model.CheckpointVersion(state), ExecutableSelection = selection };
+                next = next with { Workflow = request.To, Version = model.CheckpointVersion(preparedState ?? state), ExecutableSelection = selection };
                 result = new(MigrationPlanOutcome.Migrated);
             }
         }
@@ -79,8 +81,8 @@ public sealed partial class WorkflowActor
 
         if (result.Outcome == MigrationPlanOutcome.Migrated)
         {
-            if (workflow.Version != model!.StateVersion)
-                turn.State = JsonSerializer.Serialize(state, model.StateType);
+            if (preparedState is not null || workflow.Version != model!.StateVersion)
+                turn.State = JsonSerializer.Serialize(preparedState ?? state, model!.StateType);
             turn.Record(ActorLifecycle.Migrated);
         }
         WriteHeader(turn, workflow, next, plan);

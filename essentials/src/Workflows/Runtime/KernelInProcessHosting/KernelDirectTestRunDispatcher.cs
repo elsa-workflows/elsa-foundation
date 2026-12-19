@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Activities;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
@@ -19,13 +20,24 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 
 /// <summary>Admits the exact material and Runtime scope of an ordinary direct authoring Test Run.</summary>
 internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes, KernelServing serving, PersistenceScope persistence,
-    KernelShellRuntime runtime, KernelTestRuns testRuns, KernelOperatorIngress operators, TimeProvider time) : IWorkflowDirectTestRunDispatcher
+    KernelShellRuntime runtime, KernelTestRuns testRuns, KernelOperatorIngress operators, TimeProvider time,
+    IReadOnlyList<Elsa.Activities.ITriggerIndex> triggerIndexes) : IWorkflowDirectTestRunDispatcher
 {
     private static readonly TimeSpan StopBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan InlineReservationBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(100);
 
-    public bool SupportsTrigger(string driverId) => driverId is "Elsa.Event" or "Elsa.HttpEndpoint" or "Elsa.Timer" or "Elsa.Cron";
+    public bool SupportsTrigger(string driverId) =>
+        triggerIndexes.Any(index => index.ActivityTypes.Contains(driverId)) ||
+        driverId is "Elsa.Timer" or "Elsa.Cron";
+
+    private bool IsModuleStart(WorkflowExecutable executable, string node, IServiceProvider services)
+    {
+        if (!executable.NodesById.TryGetValue(node, out var selected) ||
+            !triggerIndexes.Any(index => index.ActivityTypes.Contains(selected.ActivityType))) return false;
+        var extractor = services.GetRequiredKeyedService<IWorkflowTriggerBindingExtractor>(IWorkflowDirectTestRunDispatcher.TriggerBindingKey);
+        return extractor.Extract(executable).Any(binding => binding.ExecutableNodeId == node);
+    }
 
     public async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request,
         WorkflowExecutableReferenceScope requiredScope = WorkflowExecutableReferenceScope.TestRun,
@@ -70,8 +82,13 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             ? PersistenceMode.Balanced
             : KernelPersistenceMode.Resolve(services, executable);
         var inline = mode == PersistenceMode.Ephemeral;
-        var syncHttp = triggered && request.TriggerMetadata.GetValueOrDefault("http:responseMode") == "Sync";
-        var inlineHeld = inline && syncHttp && runtime.TakesHeldEphemeralHttp;
+        var requestDriver = request.TriggerNodeId is { } triggerNode &&
+            executable.NodesById.GetValueOrDefault(triggerNode) is { } selectedTriggerNode
+            ? services.GetServices<ITestRunTriggerDriver>().OfType<ITestRunRequestDriver<EventReply>>()
+                .SingleOrDefault(driver => driver.DriverId == selectedTriggerNode.ActivityType)
+            : null;
+        var holdReply = requestDriver?.HoldsReply(request.TriggerMetadata) == true;
+        var inlineHeld = inline && holdReply && runtime.TakesHeldEphemeralReply;
         if (inline && (!runtime.TakesEphemeralTestRuns || triggered && !inlineHeld))
             return Refused("EphemeralTestRunUnavailable");
         if (inline && !inlineHeld && !await ReserveInlineAsync()) return UnknownInlineResult();
@@ -82,11 +99,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             // Fire once runs on the selected test root and creates no recurring schedule.
             var capabilities = serving.Capabilities with { Children = runtime.TakesAttachedTestRuns, Schedules = true };
             workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
-                scopedHttpTransport: true, requireTestRunChildren: runtime.TakesAttachedTestRuns,
+                requireTestRunChildren: runtime.TakesAttachedTestRuns,
                 activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
-            // Attached child execution is a Test Run transport capability, even on a host that normally runs Dispatch.
-            if (!runtime.TakesAttachedTestRuns && workflow.Nodes.Values.FirstOrDefault(node => node.Type == typeof(DispatchWorkflow)) is { } dispatch)
-                throw NativeMappingRefusedException.Activity(dispatch.Id, KernelHostCapabilities.DispatchUnavailable);
         }
         catch (NativeMappingRefusedException error)
         {
@@ -99,15 +113,14 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var input = new JsonObject();
         foreach (var (name, value) in inputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
         JsonNode? stimulus = request.StimulusInput is { } payload ? JsonNode.Parse(payload.GetRawText()) : null;
-        var http = triggered && NativeStartTriggers.StartEndpoints(workflow).Any(node => node.Id == request.TriggerNodeId);
-        if (http)
+        if (requestDriver is not null && request.TriggerNodeId is { } selected && IsModuleStart(executable, selected, services))
         {
-            if (request.StimulusInput?.Deserialize<HttpTestRequest>(Elsa.Serialization.Core.JsonBaseline.Options) is not { Method: not null, Headers: not null, Query: not null } wire)
-                return Refused("The selected HTTP Test Run is missing its request.");
-            try { stimulus = Values.From(wire.ToNative()); }
-            catch (HttpFieldsException error) { return Refused(error.Message); }
+            try { stimulus = JsonNode.Parse(requestDriver.EncodeStimulus(request.StimulusInput).GetRawText()); }
+            catch (ArgumentException error) { return Refused(error.Message); }
+            catch (JsonException) { return Refused("The selected request is not a valid Test Run stimulus."); }
         }
-        else if (triggered && !NativeStartTriggers.StartEvents(workflow).Any(node => node.Id == request.TriggerNodeId))
+        else if (request.TriggerNodeId is { } selectedTrigger && !IsModuleStart(executable, selectedTrigger, services) &&
+                 !NativeStartTriggers.DeliversLegacyEmptyStart(workflow, selectedTrigger))
         {
             try
             {
@@ -128,8 +141,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         var spec = WorkflowActor.Start(native, null, selection);
         if (inlineHeld)
         {
-            if (!http || dispatchOptions?.TestRunHttpBudget is not { } budget)
-                return Refused("The selected Ephemeral HTTP Test Run is missing its synchronous request timeout.");
+            if (requestDriver is null || dispatchOptions?.TestRunReplyBudget is not { } budget)
+                return Refused("The selected Ephemeral Test Run is missing its held request timeout.");
             var attempt = Guid.NewGuid();
             if (!await ReserveInlineAsync(attempt))
             {
@@ -143,14 +156,14 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             var held = await runtime.StartInlineHeldTestAsync(test, attempt, spec, workflow, budget, cancellationToken);
             if (held.Reply is not { } reply) return InlineResult(held.Start);
             if (reply.Error is not null)
-                return InlineResult(new(InlineStartDisposition.Unknown), PresentHttpReply(reply));
-            return InlineResult(held.Start, PresentHttpReply(reply with { Actor = held.Start.Actor }) with { OwnerAccepted = true });
+                return InlineResult(new(InlineStartDisposition.Unknown), requestDriver.CaptureReply(KernelWorkflowEvents.DescribeReply(reply), ownerAccepted: false));
+            return InlineResult(held.Start, requestDriver.CaptureReply(KernelWorkflowEvents.DescribeReply(reply with { Actor = held.Start.Actor }), ownerAccepted: true));
         }
         if (inline) return InlineResult(await runtime.StartInlineTestAsync(test, spec, workflow, cancellationToken));
-        if (http && syncHttp)
+        if (requestDriver is not null && holdReply)
         {
-            if (dispatchOptions?.TestRunHttpBudget is not { } budget)
-                return Refused("The selected HTTP Test Run is missing its request timeout.");
+            if (dispatchOptions?.TestRunReplyBudget is not { } budget)
+                return Refused("The selected Test Run is missing its held request timeout.");
             if (await CommittedDuplicateAsync(stored) is { } previous) return previous;
             var reply = await runtime.StartHeldTestAsync(test.ScopeId, spec, budget, cancellationToken);
             if (reply.Error == "duplicate" || reply.RefusalReason == RefusalReason.TargetMismatch)
@@ -162,7 +175,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
                 ? new Admission(AdmissionOutcome.Accepted, actor)
                 : new Admission(AdmissionOutcome.Refused, Reason: reply.RefusalReason, RetryAfter: reply.RetryAfter);
             return KernelPublishedRunDispatcher.Result(test.ScopeId, executable.Identity, provenance, heldAdmission, clock.GetUtcNow(),
-                reply.Error, PresentHttpReply(reply));
+                reply.Error, requestDriver.CaptureReply(KernelWorkflowEvents.DescribeReply(reply), ownerAccepted: false));
         }
         var admission = await runtime.StartDirectTestAsync(test.ScopeId, spec, cancellationToken);
         return KernelPublishedRunDispatcher.Result(test.ScopeId, executable.Identity, provenance, admission, clock.GetUtcNow());
@@ -170,8 +183,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         WorkflowExecutionStartDispatchResult Refused(string reason) => KernelPublishedRunDispatcher.Result(
             test.ScopeId, executable.Identity, provenance, new(AdmissionOutcome.Refused), clock.GetUtcNow(), reason);
 
-        WorkflowExecutionStartDispatchResult InlineResult(InlineStartOutcome outcome, WorkflowTestRunHttpReply? reply = null) =>
-            KernelPublishedRunDispatcher.InlineResult(test.ScopeId, executable.Identity, provenance, outcome, clock.GetUtcNow(), testRun: true, httpReply: reply);
+        WorkflowExecutionStartDispatchResult InlineResult(InlineStartOutcome outcome, WorkflowTestRunHeldReply? reply = null) =>
+            KernelPublishedRunDispatcher.InlineResult(test.ScopeId, executable.Identity, provenance, outcome, clock.GetUtcNow(), testRun: true, heldReply: reply);
 
         WorkflowExecutionStartDispatchResult UnknownInlineResult() => InlineResult(new(InlineStartDisposition.Unknown));
 
@@ -209,12 +222,6 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
             return KernelPublishedRunDispatcher.Result(test.ScopeId, executable.Identity, provenance,
                 new(AdmissionOutcome.Duplicate, new(binding.ActorReference)), clock.GetUtcNow());
         }
-    }
-
-    private static WorkflowTestRunHttpReply PresentHttpReply(Reply reply)
-    {
-        var response = KernelHttpEdge.Answer(reply);
-        return new(reply.Error == "timeout" ? 408 : response.StatusCode, response.ContentType, response.Body, response.Headers);
     }
 
     public async ValueTask<WorkflowDirectTestRunObservation?> ObserveAsync(WorkflowTestScopeRecord scope,
@@ -331,35 +338,4 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
     private async ValueTask<bool> IsRetiredAsync(ActorRef actor, WorkflowTestRunActorBinding? binding, CancellationToken token) =>
         binding is { } bound && bound.ActorReference == actor.Id &&
         (await runtime.ConfirmPreparedTestAsync(actor, bound.Issuance, token)) is RootStartProof.BirthRetired or RootStartProof.PreparationDisarmed;
-
-    private sealed record HttpTestRequest(string Path, string Method, Dictionary<string, string[]> Headers,
-        Dictionary<string, string[]> Query, string? Body, Dictionary<string, string> RouteData)
-    {
-        internal HttpRequest ToNative() => new(Method, Path, ParsedBody())
-        {
-            Headers = HttpFields.RequestHeaders(Pairs(Headers)),
-            Query = HttpFields.Query(Pairs(Query)),
-            RouteValues = RouteData
-        };
-
-        private JsonNode? ParsedBody()
-        {
-            if (string.IsNullOrEmpty(Body)) return null;
-            var contentType = Headers.FirstOrDefault(field => field.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
-                .Value?.FirstOrDefault();
-            var mediaType = contentType?.Split(';', 2)[0].Trim();
-            if (mediaType is null) return null;
-            if (mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) ||
-                mediaType.Equals("text/json", StringComparison.OrdinalIgnoreCase) ||
-                mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase))
-            {
-                try { return JsonNode.Parse(Body); }
-                catch (JsonException) { return null; }
-            }
-            return mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) ? JsonValue.Create(Body) : null;
-        }
-
-        private static IEnumerable<KeyValuePair<string, string>> Pairs(Dictionary<string, string[]> fields) =>
-            fields.SelectMany(field => field.Value.Select(value => KeyValuePair.Create(field.Key, value)));
-    }
 }

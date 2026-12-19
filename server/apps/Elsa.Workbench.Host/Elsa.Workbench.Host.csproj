@@ -197,6 +197,7 @@
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
+		<ProjectReference Include="../../../extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
 		<ProjectReference Include="../../../essentials/src/Workflows/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />

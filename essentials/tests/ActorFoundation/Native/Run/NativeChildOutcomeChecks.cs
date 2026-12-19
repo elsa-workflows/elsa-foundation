@@ -26,7 +26,7 @@ internal static class NativeChildOutcomeChecks
             Wf.Node<Event>("wait", ("EventName", "cancelled-child"), ("CanStartWorkflow", false)), new JsonObject(), Terminate: true),
         // #6739: a child whose step cancels ends Cancelled itself, and its parent's Dispatch routes it like a terminated child.
         new("step-cancellation", Contract.ActorStatus.Cancelled, "Cancelled",
-            Wf.Sequence("cancelling", Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran")),
+            TestWf.Sequence("cancelling", Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran")),
             new JsonObject())
     ];
 
@@ -39,9 +39,9 @@ internal static class NativeChildOutcomeChecks
         foreach (var scenario in Scenarios())
         {
             registry.Add(Wf.Workflow(scenario.Definition, scenario.Child));
-            registry.Add(Wf.Workflow(scenario.Parent, Wf.Sequence("parent",
-                Wf.Flowchart("route-child",
-                    [Wf.Dispatch("dispatch", scenario.Definition, wait: true),
+            registry.Add(Wf.Workflow(scenario.Parent, TestWf.Sequence("parent",
+                TestWf.Flowchart("route-child",
+                    [TestWf.Dispatch("dispatch", scenario.Definition, wait: true),
                      Wf.SetOutput("complete", "route", "Completed"),
                      Wf.SetOutput("fault", "route", "Faulted"),
                      Wf.SetOutput("cancel", "route", "Cancelled")],
