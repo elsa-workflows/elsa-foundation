@@ -129,12 +129,14 @@ public sealed class KernelRunListTests
     }
 
     private static ActorView Run(string id, ActorStatus status, string workflow, string definition, long? startedAt, long? endedAt = null,
-        bool suspended = false, string? subStatus = null, Kernel.Foundation.Contracts.History history = Kernel.Foundation.Contracts.History.Full)
+        bool suspended = false, string? subStatus = null, Kernel.Foundation.Contracts.History history = Kernel.Foundation.Contracts.History.Full,
+        Kernel.WorkflowActor.WorkflowPublishedStart? published = null)
     {
         var typeData = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["Model"] = "native", ["Workflow"] = workflow, ["Version"] = 14, ["Suspended"] = suspended, ["SubStatus"] = subStatus,
-            ["Ephemeral"] = false, ["History"] = history, ["Definition"] = definition == workflow ? null : definition, ["StartedAt"] = startedAt
+            ["Ephemeral"] = false, ["History"] = history, ["Definition"] = definition == workflow ? null : definition, ["StartedAt"] = startedAt,
+            ["PublishedStart"] = published
         });
         return new ActorView(new ActorHeader(new ActorRef(id), Kernel.WorkflowActor.WorkflowActor.ActorType, Tenant, status, null, null, endedAt,
             typeData, new Dictionary<string, string> { ["definition"] = definition }), null, null, 1_000);
@@ -176,10 +178,11 @@ public sealed class KernelRunListTests
 
     /// <summary>A shell with retained Actor workflow reads and the request's persistence scope.</summary>
     private static ServiceProvider Shell(Reads reads, PersistenceAccessContext access, IActivityInspectionContextAsync? authorization = null,
-        IWorkflowRuntimeOperatorAccess? operatorAccess = null)
+        IWorkflowRuntimeOperatorAccess? operatorAccess = null, IWorkflowExecutableSourceReferenceStore? references = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
+        if (references is not null) services.AddSingleton(references);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(access));
         services.AddSingleton<IActivityInspectionContextAsync>(authorization ?? new AllowAllActivityExecutionInspectionAuthorizationContext());
         if (operatorAccess is not null) services.AddSingleton(operatorAccess);
@@ -964,6 +967,208 @@ public sealed class KernelRunListTests
         var minimal = (await browse.FindWorkflowAsync("minimal", CancellationToken.None))!;
         Assert.Empty((await minimal.BrowseAsync(new("minimal", 10), null, CancellationToken.None))!.Page.Items);
         Assert.All(reads.Tails, tail => Assert.Equal((Scope, new ActorRef("run-1")), tail));
+    }
+
+    [Theory]
+    [InlineData("orders@1", true, "Node 'Greet the customer' (greet), input 'text': VF-SEL-001: The field 'name' of the result of 'Look up the customer' (lookup) cannot be read.")]
+    [InlineData("orders@1", false, "Node 'greet', input 'text': VF-SEL-001: The field 'name' of the result of 'lookup' cannot be read.")]
+    // A run a Test Run started as a child carries its parent's reference: those names are not this run's steps.
+    [InlineData("parent@1", true, "Node 'greet', input 'text': VF-SEL-001: The field 'name' of the result of 'lookup' cannot be read.")]
+    public async Task A_step_read_names_the_steps_in_its_messages_as_their_author_did(string referenceArtifact, bool named, string expected)
+    {
+        // #6959: the kernel names a step by its node id, and the journal keeps that. The names are frozen on the run's
+        // source reference, so the read adds them. A run without names reads as stored.
+        static JournalEntry Record(string json) => new(1, json);
+        const string stored = "Node 'greet', input 'text': VF-SEL-001: The field 'name' of the result of 'lookup' cannot be read.";
+        var journal = new Dictionary<string, JournalEntry[]>
+        {
+            ["run-1"] =
+            [
+                Record("""{"NativeStructure":1,"Kind":0,"At":1000}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"root"}"""),
+                Record("""{"NativeStructure":1,"Kind":7,"At":1005,"Frame":"f1","Node":"root","Code":"VF-VAR-001","Message":"Variable 'total' was written on version 1, which another step ('lookup') replaced with version 2 before this write.","Severity":"Warning"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1010,"Frame":"f2"}"""),
+                Record("""{"NativeStructure":1,"Kind":4,"At":1020,"Frame":"f2","Node":"greet","Parent":"f1"}"""),
+                Record($$"""{"NativeStructure":1,"Kind":6,"At":1020,"Frame":"f2","Node":"greet","Parent":"f1","Code":"VF-SEL-001","Message":"{{stored}}"}"""),
+                // A container faults with its child's fault and records it as its own incident.
+                Record("""{"NativeStructure":1,"Kind":4,"At":1030,"Frame":"f1","Node":"root"}"""),
+                Record($$"""{"NativeStructure":1,"Kind":6,"At":1030,"Frame":"f1","Node":"root","Code":"VF-SEL-001","Message":"{{stored}}"}""")
+            ]
+        };
+        var published = new Kernel.WorkflowActor.WorkflowPublishedStart("reference-1", "definition", "orders", "1", "orders-v1", "1", "activation-1",
+            "slot-1", "default", 1, "digest", null);
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        var now = DateTimeOffset.UtcNow;
+        await references.SaveAsync(new WorkflowExecutableSourceReference("reference-1", referenceArtifact, "definition", "orders", "1", "orders", "orders-v1", "1",
+            now, now, WorkflowExecutableReferenceScope.Published, ActivationId: "activation-1", SlotId: "slot-1", TenantId: Tenant,
+            ActivityPresentation: named
+                ? [new("greet", "Greet the customer"), new("lookup", "Look up the customer"), new("root", "  "), new(null!, "No step")]
+                : []));
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100, published: published)) { Journal = journal };
+        using var shell = Shell(reads, HostTenant, references: references);
+        using var scope = shell.CreateScope();
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+
+        var step = (await point.GetAsync(new("run-1", "f2"), CancellationToken.None))!;
+        var container = (await point.GetAsync(new("run-1", "f1"), CancellationToken.None))!;
+
+        Assert.Equal("greet", step.ExecutableNodeId);
+        Assert.Equal(expected, Assert.Single(step.Incidents).Message);
+        // The container shows its child's fault as the child does.
+        Assert.Equal("root", container.ExecutableNodeId);
+        Assert.Equal(expected, Assert.Single(container.Incidents).Message);
+        Assert.Contains(expected.Contains("Look up", StringComparison.Ordinal) ? "another step ('Look up the customer' (lookup))" : "another step ('lookup')",
+            Assert.Single(container.Warnings!).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // A step the message opens with, whichever step is read.
+    [InlineData("Node 'a': the expression threw.", "Node 'Step A' (a): the expression threw.")]
+    [InlineData("Node 'b', input 'x': no value.", "Node 'Step B' (b), input 'x': no value.")]
+    [InlineData("Finish node 'a' computed 7, which is not one outcome name.", "Finish node 'Step A' (a) computed 7, which is not one outcome name.")]
+    [InlineData("Complete node 'a' has no enclosing GraphActivity.", "Complete node 'Step A' (a) has no enclosing GraphActivity.")]
+    [InlineData("Complete node a computed 7, which names 'x', an outcome graph activity 'b' does not declare. It declares 'a'.",
+        "Complete node 'Step A' (a) computed 7, which names 'x', an outcome graph activity 'Step B' (b) does not declare. It declares 'a'.")]
+    [InlineData("Set Output 'a' names 'total', which GraphActivity 'b' does not declare as an output to assign.",
+        "Set Output 'Step A' (a) names 'total', which GraphActivity 'Step B' (b) does not declare as an output to assign.")]
+    [InlineData("Script 'a' names 'b', which GraphActivity 'c' does not declare as an output to assign.",
+        "Script 'Step A' (a) names 'b', which GraphActivity 'c' does not declare as an output to assign.")]
+    [InlineData("'a' sets the correlation id to a value that is not a string.", "'Step A' (a) sets the correlation id to a value that is not a string.")]
+    [InlineData("The body of GraphActivity 'a' ended on 'b', which no outcome mapping covers.", "The body of GraphActivity 'Step A' (a) ended on 'b', which no outcome mapping covers.")]
+    // A step named further on.
+    [InlineData("Required input 'a' of GraphActivity 'a' has no value.", "Required input 'a' of GraphActivity 'Step A' (a) has no value.")]
+    [InlineData("A Complete names outcome 'a', which GraphActivity 'b' does not declare.", "A Complete names outcome 'a', which GraphActivity 'Step B' (b) does not declare.")]
+    [InlineData("Node 'a', input 'x': the result of 'b' has no field 'a'.", "Node 'Step A' (a), input 'x': the result of 'Step B' (b) has no field 'a'.")]
+    [InlineData("Node 'c', input 'x': 'p.q' in the result of 'b' is null.", "Node 'c', input 'x': 'p.q' in the result of 'Step B' (b) is null.")]
+    [InlineData("Variable 'a' was written on version 1, which another step ('b') replaced with version 2 before this write.",
+        "Variable 'a' was written on version 1, which another step ('Step B' (b)) replaced with version 2 before this write.")]
+    // Anything else in quotes is no step: an input, a field, a variable, an outcome or a record that shares a step's id.
+    [InlineData("Node 'c', input 'a': the variable 'b' is not set.", "Node 'c', input 'a': the variable 'b' is not set.")]
+    [InlineData("Activity output 'a' does not accept null.", "Activity output 'a' does not accept null.")]
+    [InlineData("Input 'a' does not hold a value of type String.", "Input 'a' does not hold a value of type String.")]
+    [InlineData("Definition 'a' is published in several channels.", "Definition 'a' is published in several channels.")]
+    [InlineData("Order 'a' was not found.", "Order 'a' was not found.")]
+    [InlineData("'a' is not a number, and 'b' sets nothing.", "'a' is not a number, and 'b' sets nothing.")]
+    [InlineData("Complete node ab computed 7.", "Complete node ab computed 7.")]
+    [InlineData("the result of 'b", "the result of 'b")]
+    [InlineData("Node '", "Node '")]
+    [InlineData("", "")]
+    public void A_message_shows_a_named_step_by_name_and_id(string stored, string shown)
+    {
+        var names = new Dictionary<string, string> { ["a"] = "Step A", ["b"] = "Step B" };
+
+        Assert.Equal(shown, IncidentStepNames.Show(stored, names));
+    }
+
+    [Fact]
+    public void A_name_that_reads_like_a_step_reference_is_not_read_again()
+    {
+        var names = new Dictionary<string, string> { ["a"] = "the result of 'b'", ["b"] = "Node 'a'" };
+
+        Assert.Equal("Node 'the result of 'b'' (a): the result of 'Node 'a'' (b) is null.",
+            IncidentStepNames.Show("Node 'a': the result of 'b' is null.", names));
+    }
+
+    [Fact]
+    public void An_id_that_holds_a_quote_is_read_whole()
+    {
+        var names = new Dictionary<string, string> { ["a"] = "Step A", ["a'b"] = "Step AB" };
+
+        Assert.Equal("Node 'Step AB' (a'b): the result of 'Step A' (a) is null.", IncidentStepNames.Show("Node 'a'b': the result of 'a' is null.", names));
+    }
+
+    [Theory]
+    [InlineData("Node 'a'b': failed", "Node 'a'b': failed")]
+    [InlineData("Node 'a'b': the result of 'a' is null.", "Node 'a'b': the result of 'Step A' (a) is null.")]
+    [InlineData("Node 'a': the result of 'a'b' is null.", "Node 'Step A' (a): the result of 'a'b' is null.")]
+    [InlineData("'a'b' sets the correlation id to a value that is not a string.", "'a'b' sets the correlation id to a value that is not a string.")]
+    [InlineData("Complete node a'b computed 7.", "Complete node a'b computed 7.")]
+    [InlineData("Complete node a computed 7.", "Complete node 'Step A' (a) computed 7.")]
+    public void A_named_id_is_not_read_inside_a_longer_id_that_has_no_name(string stored, string shown)
+    {
+        // #6980: the whole id is read first, among every step's; only then is its name looked up.
+        var names = new Dictionary<string, string> { ["a"] = "Step A" };
+
+        Assert.Equal(shown, IncidentStepNames.Show(stored, names, ["a", "a'b", "root"]));
+    }
+
+    [Fact]
+    public void Kernel_wording_inside_an_id_that_was_read_is_not_read_again()
+    {
+        // #6980: the id "the result of 'a" holds the words before another step's id. Once read whole, nothing inside it
+        // is read as a step, whether it has a name or not.
+        const string stored = "Node 'the result of 'a': failed.";
+        string[] steps = ["a", "the result of 'a"];
+
+        Assert.Equal(stored, IncidentStepNames.Show(stored, new Dictionary<string, string> { ["a"] = "Step A" }, steps));
+        Assert.Equal("Node 'R' (the result of 'a): failed.",
+            IncidentStepNames.Show(stored, new Dictionary<string, string> { ["a"] = "Step A", ["the result of 'a"] = "R" }, steps));
+        // The closing quote of an id that was read opens no step either.
+        Assert.Equal("Script 'X' (my GraphActivity ) names 'b', which GraphActivity 'Step C' (c) does not declare as an output to assign.",
+            IncidentStepNames.Show("Script 'my GraphActivity ' names 'b', which GraphActivity 'c' does not declare as an output to assign.",
+                new Dictionary<string, string> { ["my GraphActivity "] = "X", [" names "] = "N", ["c"] = "Step C" }, ["b"]));
+    }
+
+    [Theory]
+    [InlineData("missing", "orders@1")]
+    [InlineData("whitespace", "orders@1")]
+    [InlineData("id", "orders@1")]
+    [InlineData("named", "orders@1")]
+    // The guards still hold: a child run a Test Run started carries its parent's reference.
+    [InlineData("named", "parent@1")]
+    public async Task A_step_read_reads_a_step_id_whole_before_it_names_it(string longer, string referenceArtifact)
+    {
+        // #6980: 'a' is named. 'a'b' is a step of the executable whose name is missing, blank or its own id, so a message
+        // that names 'a'b' reads as stored, while 'a' in the same message is still named.
+        static JournalEntry Record(string json) => new(1, json);
+        const string incident = "Node 'a'b': the result of 'a' is null.";
+        const string warning = "Variable 'total' was written on version 1, which another step ('a'b') replaced with version 2 before this write.";
+        var journal = new Dictionary<string, JournalEntry[]>
+        {
+            ["run-1"] =
+            [
+                Record("""{"NativeStructure":1,"Kind":0,"At":1000}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"root"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1010,"Frame":"f2"}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1015,"Frame":"f2","Node":"a'b","Parent":"f1"}"""),
+                Record($$"""{"NativeStructure":1,"Kind":7,"At":1018,"Frame":"f2","Node":"a'b","Parent":"f1","Code":"VF-VAR-001","Message":"{{warning}}","Severity":"Warning"}"""),
+                Record("""{"NativeStructure":1,"Kind":4,"At":1020,"Frame":"f2","Node":"a'b","Parent":"f1"}"""),
+                Record($$"""{"NativeStructure":1,"Kind":6,"At":1020,"Frame":"f2","Node":"a'b","Parent":"f1","Code":"VF-SEL-001","Message":"{{incident}}"}""")
+            ]
+        };
+        var published = new Kernel.WorkflowActor.WorkflowPublishedStart("reference-1", "definition", "orders", "1", "orders-v1", "1", "activation-1",
+            "slot-1", "default", 1, "digest", null);
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        var now = DateTimeOffset.UtcNow;
+        WorkflowExecutableActivityPresentationRecord[] presentation = longer switch
+        {
+            "missing" => [new("a", "Step A")],
+            "whitespace" => [new("a", "Step A"), new("a'b", " ")],
+            "id" => [new("a", "Step A"), new("a'b", "a'b")],
+            _ => [new("a", "Step A"), new("a'b", "Step AB")]
+        };
+        await references.SaveAsync(new WorkflowExecutableSourceReference("reference-1", referenceArtifact, "definition", "orders", "1", "orders", "orders-v1", "1",
+            now, now, WorkflowExecutableReferenceScope.Published, ActivationId: "activation-1", SlotId: "slot-1", TenantId: Tenant,
+            ActivityPresentation: presentation));
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100, published: published)) { Journal = journal };
+        using var shell = Shell(reads, HostTenant, references: references);
+        await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(Compiled.ExecutableOf("orders@1", "orders",
+            Compiled.Sequence("root", Compiled.WriteLine("a", Compiled.Literal("text", "hi")), Compiled.WriteLine("a'b", Compiled.Literal("text", "hi")))));
+        using var scope = shell.CreateScope();
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+
+        var step = (await point.GetAsync(new("run-1", "f2"), CancellationToken.None))!;
+
+        Assert.Equal("a'b", step.ExecutableNodeId);
+        var (shownIncident, shownWarning) = (longer, referenceArtifact) switch
+        {
+            (_, "parent@1") => (incident, warning),
+            ("named", _) => ("Node 'Step AB' (a'b): the result of 'Step A' (a) is null.",
+                "Variable 'total' was written on version 1, which another step ('Step AB' (a'b)) replaced with version 2 before this write."),
+            _ => ("Node 'a'b': the result of 'Step A' (a) is null.", warning)
+        };
+        Assert.Equal(shownIncident, Assert.Single(step.Incidents).Message);
+        Assert.Equal(shownWarning, Assert.Single(step.Warnings!).Message);
     }
 
     [Fact]
