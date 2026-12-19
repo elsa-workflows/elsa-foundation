@@ -13,16 +13,22 @@ internal static partial class Compiled
             var serving = provider.GetService<KernelServing>();
             if (projectPrototypeRequests) serving?.WithPrototypeHttp();
             var capabilities = serving?.Capabilities ?? KernelHostCapabilities.All;
-            var scripts = ScriptSource(scope.ServiceProvider).Activities().ToArray();
-            return FixtureActivityRegistry(capabilities, additional: scripts);
+            var installedSchedules = scope.ServiceProvider.GetServices<Activities.IActivitySource>().OfType<LegacyActivitySource>()
+                .SelectMany(source => source.Activities())
+                .Where(registration => serving?.OwnsRecurringTrigger(registration.Descriptor.Type) == true);
+            var installed = ScriptSource(scope.ServiceProvider).Activities().Concat(installedSchedules).ToArray();
+            return FixtureActivityRegistry(capabilities, additional: installed);
         });
 
     public static Activities.IActivityRegistry FixtureActivityRegistry(KernelHostCapabilities capabilities,
         IEnumerable<Activities.IActivitySource>? sources = null, IEnumerable<Activities.ActivityRegistration>? additional = null)
     {
+        var extra = (additional ?? []).ToArray();
+        var installed = extra.Select(registration => registration.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
         var registrations = Kernel.Native.NativeActivityCatalog.Supported.Concat(Kernel.Native.PrototypeCompositeCatalog.Supported)
             .Concat(PrototypeExecutableMapper.WaitingActivities)
             .Concat(TestSupport.PrototypeHttpMapping.Supported)
+            .Where(pair => !installed.Contains(pair.Key))
             .Select(pair => PrototypeExecutableMapper.Register(new Activities.ActivityRegistration(
             new Activities.ActivityDescriptor(pair.Key, "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
                 Activities.SideEffectProfile.External,
@@ -36,6 +42,6 @@ internal static partial class Compiled
                 "Elsa.HttpEndpoint" when !capabilities.RequestEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value));
-        return new Activities.ActivityRegistry(registrations.Concat(PrimitiveRegistrations.Values).Concat(additional ?? []), sources);
+        return new Activities.ActivityRegistry(registrations.Concat(PrimitiveRegistrations.Values).Concat(extra), sources);
     }
 }

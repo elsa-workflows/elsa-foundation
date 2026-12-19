@@ -16,7 +16,7 @@ public sealed class KernelHttpServedRequestTests
     {
         using var services = ModuleServices();
         var index = services.GetRequiredService<ITriggerIndex>();
-        var serving = new KernelServing(null, null, null, [index]);
+        var serving = new KernelServing(null, null, [index]);
         var old = Workflow("host-flow", "orders", 1_000);
         var replacement = Workflow("host-flow", "orders", 2_000);
         Assert.Null(old.ExecutableSelection);
@@ -50,7 +50,7 @@ public sealed class KernelHttpServedRequestTests
     {
         using var services = ModuleServices();
         var index = services.GetRequiredService<ITriggerIndex>();
-        var serving = new KernelServing(null, null, null, [index]);
+        var serving = new KernelServing(null, null, [index]);
         var old = Workflow("version-1", "orders", 1_000);
         var replacement = Workflow("version-2", "orders", 2_000);
         serving.Apply(serving.Plan("selected", new("selected", "orders", "default", "activation-1", old, 7)));
@@ -73,7 +73,7 @@ public sealed class KernelHttpServedRequestTests
     {
         using var services = ModuleServices();
         var index = services.GetRequiredService<ITriggerIndex>();
-        var serving = new KernelServing(null, null, null, [index]);
+        var serving = new KernelServing(null, null, [index]);
         var old = Workflow("host-flow", "orders", 1_000);
         await serving.ServeHostWorkflowAsync(old);
         var (token, key) = Binding(serving, index, "host:host-flow");

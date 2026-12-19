@@ -29,7 +29,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
 
     public bool SupportsTrigger(string driverId) =>
         triggerIndexes.Any(index => index.ActivityTypes.Contains(driverId)) ||
-        driverId is "Elsa.Timer" or "Elsa.Cron";
+        serving.OwnsRecurringTrigger(driverId);
 
     private bool IsModuleStart(WorkflowExecutable executable, string node, IServiceProvider services)
     {
@@ -124,7 +124,7 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         {
             try
             {
-                var schedule = NativeSchedules.ForPublications([workflow], CronosCalendar.Error).All
+                var schedule = serving.SchedulesOf(workflow)
                     .SingleOrDefault(item => item.Node == request.TriggerNodeId);
                 if (schedule is null) return Refused("The selected node is not a start trigger in this executable.");
                 stimulus = JsonValue.Create(schedule.Key);

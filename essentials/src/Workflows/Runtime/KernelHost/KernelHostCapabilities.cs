@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 /// (<see cref="NativeExecutableMapper.Map(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable, KernelHostCapabilities)"/>),
 /// so publishing reports it as <c>definition_unsupported</c>, naming the node and what to change.
 /// </summary>
-/// <param name="Schedules">Schedule actors, which run Timer and Cron triggers.</param>
+/// <param name="Schedules">Managed recurrence for publication triggers.</param>
 /// <param name="Timers">Timers, self-sends with a due time, which a Delay waits on.</param>
 /// <param name="Children">Child workflows, which a Dispatch Workflow starts, waited or not.</param>
 /// <param name="RequestWaits">The store supports resuming a workflow through a held request.</param>
@@ -42,9 +42,9 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// </summary>
     internal KernelHostCapabilities Published => HostedActivities is null ? this : this with { HostedActivities = null };
 
-    /// <summary>Why a Timer or Cron is refused on a host without schedule actors.</summary>
+    /// <summary>Why a recurrence is refused on a host without schedule actors.</summary>
     public const string SchedulesUnavailable =
-        "Timer and Cron triggers don't run on this host yet. Remove the Timer or Cron, or start the workflow from an HTTP endpoint, an event or a Dispatch.";
+        "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start.";
 
     /// <summary>Why a Delay is refused on a host without timers.</summary>
     public const string DelayUnavailable =

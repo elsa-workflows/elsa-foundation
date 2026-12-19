@@ -30,6 +30,7 @@ internal static class HttpWorkflowRequestReader
         JsonNode? body = null;
         IReadOnlyList<WorkflowFile>? files = null;
         string? bodyText = null;
+        var formBody = false;
         if (request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         {
             if (request.ContentLength > bound) return TooLarge(bound);
@@ -39,7 +40,7 @@ internal static class HttpWorkflowRequestReader
             {
                 if (await HttpRequestFields.ReadMultipartAsync(read, request.ContentType, token) is not { } form)
                     return Refused(400, "the request body is not a valid multipart form");
-                (body, files) = (form.Fields, form.Files.Count > 0 ? form.Files : null);
+                (body, files, formBody) = (form.Fields, form.Files.Count > 0 ? form.Files : null, true);
                 if (options.UploadLimits.Check(form.Files) is { } refusal)
                     return new(null, new(refusal.StatusCode, refusal.Message, Upload: true));
             }
@@ -71,7 +72,8 @@ internal static class HttpWorkflowRequestReader
             RouteValues = match.Values,
             EndpointPath = endpointPath,
             BodyText = bodyText,
-            Files = files
+            Files = files,
+            FormBody = formBody
         });
     }
 

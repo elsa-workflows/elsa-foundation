@@ -37,6 +37,45 @@ public static class NativeStartTriggers
         return PrototypeCompositeShape.GraphEntries(root)?.DirectStarts(root, events) ?? [root];
     }
 
+    internal static IEnumerable<Node> RecurrenceStartsOf(Node root)
+    {
+        yield return root;
+        foreach (var (child, descends) in RecurrenceChildren(root))
+        {
+            if (!descends) yield return child;
+            else foreach (var entry in RecurrenceStartsOf(child)) yield return entry;
+        }
+    }
+
+    internal static Node? BlockingRecurrenceComposite(Workflow workflow, Node trigger)
+    {
+        var path = new Stack<Node>();
+        for (var node = trigger; workflow.Parents.TryGetValue(node.Id, out var parent); node = parent)
+            path.Push(node);
+
+        var composite = workflow.Root;
+        while (path.TryPop(out var child))
+        {
+            if (!RecurrenceChildren(composite).Any(entry => entry.Child == child && (entry.Descends || path.Count == 0)))
+                return composite;
+            composite = child;
+        }
+        return null;
+    }
+
+    // Some composite entries admit a direct trigger without opening a start path through that child.
+    private static IEnumerable<(Node Child, bool Descends)> RecurrenceChildren(Node node)
+    {
+        if (PrototypeCompositeShape.StartChildren(node) is { } standalone)
+            return standalone.Select(child => (child, true));
+        if (node.Type == typeof(HostedComposite))
+            return node.CompositeDirectStarts.Select(child => (child, false))
+                .Concat(node.CompositeStartChildren.Concat(node.CompositeScheduledStartPaths).Select(child => (child, true)));
+        if (PrototypeCompositeShape.GraphEntries(node) is not { } graph) return [];
+        var entries = graph.ScheduledEntries(node).Select(child => (child, false));
+        return graph.ScheduledStartPath(node) is { } first ? entries.Append((first, true)) : entries;
+    }
+
     internal static bool DeliversLegacyEmptyStart(Workflow workflow, string selected) =>
         StartEvents(workflow).Any(node => IsPrototypePublishStart(node) && node.Id == selected);
 
