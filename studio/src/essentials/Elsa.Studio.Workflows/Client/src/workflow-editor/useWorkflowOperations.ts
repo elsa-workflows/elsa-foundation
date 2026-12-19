@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type SetStateAction } from "react";
 import { getNotifications, notifySuccess, useNotificationGuard } from "./notifications";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft, WorkflowExecutionInputs, WorkflowTestRunStart, WorkflowTestRunView } from "../workflowTypes";
+import { isCurrentPublicationSnapshot, readTriggerPlacementErrors } from "./triggerPlacementValidation";
 import {
   getWorkflowDefinitionVersion,
   getWorkflowPromotionVersionCapabilities,
@@ -48,6 +49,8 @@ import {
   type PublicationVersionSelection
 } from "./publicationReview";
 
+const triggerPlacementReviewFailure = "Review the trigger placement in Workflow validation. No version was promoted or published.";
+
 interface WorkflowOperationsParams {
   context: StudioEndpointContext;
   notificationScope?: object;
@@ -74,6 +77,7 @@ interface WorkflowOperationsParams {
   setActiveRightPanelId(id: string): void;
   setInspectorCollapsed(collapsed: boolean): void;
   setAutosavePaused(paused: boolean): void;
+  onPublicationPlacementRefused?(snapshot: WorkflowDraft, errors: ValidationError[]): void;
   collectLocalValidation?(draft: WorkflowDraft): Promise<ValidationError[]>;
 }
 
@@ -100,6 +104,7 @@ export function useWorkflowOperations({
   setActiveRightPanelId,
   setInspectorCollapsed,
   setAutosavePaused,
+  onPublicationPlacementRefused,
   collectLocalValidation
 }: WorkflowOperationsParams) {
   const captureOperationFeedback = useNotificationGuard(notificationScope);
@@ -112,6 +117,13 @@ export function useWorkflowOperations({
   const publicationMutationInFlight = useRef(false);
   const publicationPreparationInFlight = useRef(false);
   const [quickPublishing, setQuickPublishing] = useState(false);
+  const reportPlacementRefusal = useCallback((error: unknown, snapshot: WorkflowDraft | null) => {
+    const errors = readTriggerPlacementErrors(error);
+    if (!errors.length || !snapshot) return null;
+    if (!isCurrentPublicationSnapshot(latestDraftRef.current, snapshot)) return "stale";
+    onPublicationPlacementRefused?.(snapshot, errors);
+    return "current";
+  }, [onPublicationPlacementRefused]);
   const [expressionValidationWarning, setExpressionValidationWarning] = useState<{
     draft: WorkflowDraft;
     inputs: WorkflowExecutionInputs;
@@ -223,6 +235,14 @@ export function useWorkflowOperations({
       } : current);
     } catch (error) {
       if (request !== publicationReviewRequest.current) return;
+      const placement = reportPlacementRefusal(error, review.draftSnapshot);
+      if (placement) {
+        setPublicationReview(null);
+        setAutosavePaused(false);
+        setStatus("");
+        if (placement === "current") setError(triggerPlacementReviewFailure);
+        return;
+      }
       const reason = decorateConversionDiagnostic(error instanceof Error ? error.message : String(error));
       setPublicationReview(current => current ? {
         ...current,
@@ -237,7 +257,7 @@ export function useWorkflowOperations({
       } : current);
       setError(`Could not prepare an authoritative publication review. No changes were saved, promoted, or published. ${reason}`);
     }
-  }, [context, setError]);
+  }, [context, reportPlacementRefusal, setAutosavePaused, setError, setStatus]);
 
   const executePublication = useCallback(async (
     publicationReview: PublicationReviewState,
@@ -368,6 +388,16 @@ export function useWorkflowOperations({
       }
       setAutosavePaused(false);
     } catch (e) {
+      const placement = reportPlacementRefusal(e, publicationReview.draftSnapshot);
+      if (placement) {
+        setPublicationReview(null);
+        setAutosavePaused(false);
+        setStatus("");
+        if (placement === "current") setError(`Review the trigger placement in Workflow validation. ${promotedVersionId
+          ? `Promoted version '${promotedVersionId}' was retained; no publication was activated.`
+          : savedDraft ? "The draft was saved; no version was promoted or published." : "No version was promoted or published."}`);
+        return;
+      }
       setStatus("");
       const failure = describeWorkflowError(e, "Publication failed.");
       const failureMessage = decorateConversionDiagnostic(failure.detail || failure.message);
@@ -427,7 +457,7 @@ export function useWorkflowOperations({
       publicationMutationInFlight.current = false;
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, reload, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, setPublishedArtifact, setStatus]);
+  }, [captureOperationFeedback, context, reload, reportPlacementRefusal, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, setPublishedArtifact, setStatus]);
 
   const confirmPublication = useCallback(async (
     intent: PublicationIntent,
@@ -448,9 +478,10 @@ export function useWorkflowOperations({
     // The snapshot is this render's draft; its history line is captured now with it, before any await, since the author
     // may Undo or Redo while the save settles or the review is open.
     const draftLineage = lineage ? [...lineage()] : undefined;
+    let draftSnapshot: WorkflowDraft | null = null;
     try {
       await flushPendingSave();
-      const draftSnapshot = structuredClone(draft);
+      draftSnapshot = structuredClone(draft);
       setStatus(mode === "publish" ? "Preparing publication..." : "Preparing publication review...");
       // Policy and preflight reads never promote a version. Both actions use the same snapshot
       // and authoritative evidence; only direct Publish proceeds without an author review dialog.
@@ -517,16 +548,25 @@ export function useWorkflowOperations({
         setStatus(mode === "publish" ? "Publication needs review." : "");
       }
     } catch (error) {
+      const placement = reportPlacementRefusal(error, draftSnapshot);
+      if (placement === "stale") {
+        setPublicationReview(null);
+        setAutosavePaused(false);
+        setStatus("");
+        return;
+      }
       setPublicationReview(null);
       setAutosavePaused(false);
       setStatus("");
-      setError(`Could not prepare a trustworthy publication review. No version was promoted or published. ${error instanceof Error ? error.message : String(error)}`);
+      setError(placement === "current"
+        ? triggerPlacementReviewFailure
+        : `Could not prepare a trustworthy publication review. No version was promoted or published. ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       publicationPreparationInFlight.current = false;
       setQuickPublishing(false);
       setOperation("idle");
     }
-  }, [collectLocalValidation, draft, details, catalog, busy, context, executePublication, flushPendingSave, lineage, setAutosavePaused, setError, setOperation, setStatus]);
+  }, [collectLocalValidation, draft, details, catalog, busy, context, executePublication, flushPendingSave, lineage, reportPlacementRefusal, setAutosavePaused, setError, setOperation, setStatus]);
 
   const dismissPublicationReview = useCallback(() => {
     publicationReviewRequest.current += 1;
