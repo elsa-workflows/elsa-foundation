@@ -131,7 +131,12 @@ public sealed class DefaultShellWarmup(
                             };
                         });
                 });
-            readinessState.MarkReady(generation);
+            if (!TryPublishReady(generation, cancellationToken))
+            {
+                MarkCancelled();
+                return;
+            }
+
             logger.LogInformation(
                 "Default shell {ShellName} generation {Generation} is ready after {DurationMs:F3} ms",
                 value.DefaultShellName,
@@ -140,8 +145,7 @@ public sealed class DefaultShellWarmup(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            readinessState.MarkCancelled(options.Value.DefaultShellName);
-            logger.LogInformation("Default shell preparation was cancelled");
+            MarkCancelled();
         }
         catch (Exception exception)
         {
@@ -153,6 +157,25 @@ public sealed class DefaultShellWarmup(
             if (run is not null)
                 await run.StopAsync(CancellationToken.None);
         }
+    }
+
+    private bool TryPublishReady(int generation, CancellationToken cancellationToken)
+    {
+        lock (_syncRoot)
+        {
+            if (_stopTask is not null || cancellationToken.IsCancellationRequested ||
+                applicationLifetime.ApplicationStopping.IsCancellationRequested)
+                return false;
+
+            readinessState.MarkReady(generation);
+            return true;
+        }
+    }
+
+    private void MarkCancelled()
+    {
+        readinessState.MarkCancelled(options.Value.DefaultShellName);
+        logger.LogInformation("Default shell preparation was cancelled");
     }
 
     private static int ThrowActivationFailure(ShellActivationAttempt attempt)
