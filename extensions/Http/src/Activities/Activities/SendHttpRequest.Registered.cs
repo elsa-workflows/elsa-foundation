@@ -1,15 +1,17 @@
+extern alias ActivityContracts;
+
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Http.Constants;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Registered = ActivityContracts::Elsa.Activities;
 using Native = Kernel.Native;
 
 namespace Elsa.Activities.Http.Activities;
@@ -47,29 +49,28 @@ public sealed partial class SendHttpRequest
         _ => null
     };
 
-    internal static IActivity CreateGuardedInvocation(IServiceProvider services) => new GuardedInvocation(
+    internal static Registered.IActivity CreateGuardedInvocation(IServiceProvider services) => new GuardedInvocation(
         ActivatorUtilities.CreateInstance<SendHttpRequest>(services), services.GetService<WorkflowConnectionAdmission>(),
         services.GetService<IWorkflowExecutionPartitionAccessor>());
 
     // Use standard invocation input hydration while retaining the committed JSON shape for the transport guard.
     // The extra bindings are only for previously queued Core jobs. The catalog still describes SendHttpRequest.
-    [Activity(IsDiscoverable = false)]
     private sealed class GuardedInvocation(SendHttpRequest activity, WorkflowConnectionAdmission? admission,
-        IWorkflowExecutionPartitionAccessor? partition) : Activity<SendHttpRequestResult>
+        IWorkflowExecutionPartitionAccessor? partition) : Registered.IActivity
     {
-        [ActivityInput] public JsonElement? Url { get; set; }
-        [ActivityInput] public JsonElement? Method { get; set; }
-        [ActivityInput] public JsonElement? Content { get; set; }
-        [ActivityInput] public JsonElement? ContentType { get; set; }
-        [ActivityInput] public JsonElement? RequestHeaders { get; set; }
-        [ActivityInput, ActivityConnection(ConnectionType = "http")] public JsonElement? Connection { get; set; }
-        [ActivityInput] public JsonElement? ExpectedStatusCodes { get; set; }
-        [ActivityInput] public JsonElement? Timeout { get; set; }
-        [ActivityInput] public JsonElement? Body { get; set; }
-        [ActivityInput] public JsonElement? Headers { get; set; }
-        [ActivityInput] public JsonElement? DesignerResult { get; set; }
+        [Registered.ActivityInput] public JsonElement? Url { get; set; }
+        [Registered.ActivityInput] public JsonElement? Method { get; set; }
+        [Registered.ActivityInput] public JsonElement? Content { get; set; }
+        [Registered.ActivityInput] public JsonElement? ContentType { get; set; }
+        [Registered.ActivityInput] public JsonElement? RequestHeaders { get; set; }
+        [Registered.ActivityInput, Registered.ActivityConnection(ConnectionType = "http")] public JsonElement? Connection { get; set; }
+        [Registered.ActivityInput] public JsonElement? ExpectedStatusCodes { get; set; }
+        [Registered.ActivityInput] public JsonElement? Timeout { get; set; }
+        [Registered.ActivityInput] public JsonElement? Body { get; set; }
+        [Registered.ActivityInput] public JsonElement? Headers { get; set; }
+        [Registered.ActivityInput] public JsonElement? DesignerResult { get; set; }
 
-        protected override ValueTask<ActivityTransition<SendHttpRequestResult>> ExecuteAsync(ActivityExecutionContext context)
+        public ValueTask<Registered.ActivityTransition> ExecuteAsync(Registered.ActivityExecutionContext context)
         {
             var inputs = new JsonObject();
             Add(nameof(Url), Url);
@@ -84,7 +85,7 @@ public sealed partial class SendHttpRequest
             Add(nameof(Headers), Headers);
             var tenant = admission is { Applies: true } && Connection is { ValueKind: JsonValueKind.String }
                 ? partition?.Current.Value : null;
-            return activity.ExecuteGuardedAsync(inputs, tenant, context.OperationKey, context.CancellationToken);
+            return activity.ExecuteGuardedAsync(inputs, tenant, context.EffectKey, context.CancellationToken);
 
             void Add(string name, JsonElement? value)
             {
@@ -93,7 +94,7 @@ public sealed partial class SendHttpRequest
         }
     }
 
-    private async ValueTask<ActivityTransition<SendHttpRequestResult>> ExecuteGuardedAsync(JsonObject inputs,
+    private async ValueTask<Registered.ActivityTransition> ExecuteGuardedAsync(JsonObject inputs,
         string? admittedConnectionTenant, string effectKey, CancellationToken cancellationToken)
     {
         if (inputs.ContainsKey(nameof(Url)) && inputs[nameof(Url)] is null)
@@ -168,18 +169,22 @@ public sealed partial class SendHttpRequest
 
     private static string? Text(JsonNode? value) => value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text : null;
 
-    private static ActivityTransition<SendHttpRequestResult> InvalidRequest(string input, string message) =>
-        Fault("http.request.invalid", $"The HTTP input '{input}' is invalid. {message}");
+    private static Registered.ActivityTransition InvalidRequest(string input, string message) =>
+        Fault("http.request.invalid", InvalidRequestMessage(input, message));
 
-    private static ActivityTransition<SendHttpRequestResult> Fault(string code, string message) =>
-        ActivityTransition.Fault<SendHttpRequestResult>(new ActivityFault(code, message));
+    private static string InvalidRequestMessage(string input, string message) => $"The HTTP input '{input}' is invalid. {message}";
 
-    private static ActivityTransition<SendHttpRequestResult> RefuseNull(string input) =>
+    private static Registered.ActivityTransition Fault(string code, string message) =>
+        new(Registered.ActivityTransitionKind.Fault, Fault: new Registered.ActivityFault(code, message));
+
+    private static Registered.ActivityTransition RefuseNull(string input) =>
         Fault(NullInputRefusedCode, $"{NullInputRefusedCode}: SendHttpRequest's input '{input}' does not accept null.");
 
-    private static ActivityTransition<SendHttpRequestResult> Completed(string outcome, int? status = null, string? body = null,
+    private static Registered.ActivityTransition Completed(string outcome, int? status = null, string? body = null,
         IDictionary<string, string[]>? headers = null) =>
-        ActivityTransition.Complete(new SendHttpRequestResult(status, body, headers), outcome);
+        new(Registered.ActivityTransitionKind.Complete,
+            JsonConversionContract.For(typeof(SendHttpRequestResult))
+                .Write(new SendHttpRequestResult(status, body, headers), typeof(SendHttpRequestResult)), outcome);
 
     private static async ValueTask<bool> ApplyGuardedConnectionAsync(HttpRequestMessage request, string connection, string tenant,
         IWorkflowHttpConnectionApplier applier, IRuntimeSecretMask mask, string executionId, CancellationToken cancellationToken)

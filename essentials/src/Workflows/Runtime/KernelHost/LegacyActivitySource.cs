@@ -148,12 +148,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var registeredCallbacks = typeof(Contracts.IActivityImplementation).IsAssignableFrom(type);
         // The module can extend its pinned runtime registration without changing its legacy authoring descriptor.
         var execution = services.GetKeyedService<Contracts.ActivityRegistrationOptions>(type);
-        var registration = new Contracts.ActivityRegistration(descriptor,
-            scope => Activate(scope) switch
-            {
-                Contracts.IActivityImplementation registered => registered,
-                var legacy => new LegacyImplementation(legacy)
-            },
+        var registration = new Contracts.ActivityRegistration(descriptor, Activate,
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
             (!registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix)
         {
@@ -165,9 +160,15 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
         // Keyed adapter factories resolve in the module DI scope. Invocation-only state, script and identity services
         // are available through normal activation, whose factory receives the invocation provider.
-        IActivity Activate(IServiceProvider scope) =>
-            scope is IKeyedServiceProvider keyed && keyed.GetKeyedService(typeof(IActivity), type) is IActivity activity
-                ? activity : (IActivity)create.Value(scope, null);
+        Contracts.IActivityImplementation Activate(IServiceProvider scope)
+        {
+            var keyed = scope as IKeyedServiceProvider;
+            if (keyed?.GetKeyedService(typeof(Contracts.IActivity), type) is Contracts.IActivity registered)
+                return registered;
+
+            var activity = (IActivity)(keyed?.GetKeyedService(typeof(IActivity), type) ?? create.Value(scope, null));
+            return activity as Contracts.IActivityImplementation ?? new LegacyImplementation(activity);
+        }
     }
 
     // Spec 1263: ADR 0101's background trait, which an installed activity declares on its class; null when it does not.

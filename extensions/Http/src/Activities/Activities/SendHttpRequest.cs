@@ -130,9 +130,11 @@ public sealed partial class SendHttpRequest(
         if (requestBody is not null)
         {
             if (!MediaTypeHeaderValue.TryParse(string.IsNullOrWhiteSpace(ContentType) ? "text/plain" : ContentType.Trim(), out mediaType))
-                return InvalidRequest(nameof(ContentType), "Use a valid media type.");
+                return ActivityTransition.Fault<SendHttpRequestResult>(new("http.request.invalid",
+                    InvalidRequestMessage(nameof(ContentType), "Use a valid media type.")));
             if (!TryResolveCharset(mediaType, out encoding))
-                return InvalidRequest(nameof(ContentType), "Use a charset this host encodes.");
+                return ActivityTransition.Fault<SendHttpRequestResult>(new("http.request.invalid",
+                    InvalidRequestMessage(nameof(ContentType), "Use a charset this host encodes.")));
         }
 
         var client = httpClientFactory.CreateClient(HttpActivityConstants.HttpClientName);

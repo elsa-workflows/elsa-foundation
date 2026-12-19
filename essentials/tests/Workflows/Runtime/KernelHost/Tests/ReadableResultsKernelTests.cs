@@ -139,6 +139,31 @@ public sealed class ReadableResultsKernelTests
         }
     }
 
+    [Theory]
+    [InlineData(null, 60_000)]
+    [InlineData("PT2S", 2_000)]
+    public async Task Send_http_request_starts_the_registered_worker_with_the_declared_deadline(string? timeout, int milliseconds)
+    {
+        using var handler = new Answers(true);
+        using var services = HttpServices(handler);
+        var registration = Assert.Single(HttpSource(services).Activities());
+        Assert.Equal(new Elsa.Activities.BackgroundPlacement("Timeout", 60_000, "Timeout"), registration.Descriptor.Background);
+        Assert.IsAssignableFrom<Elsa.Activities.IActivity>(registration.Create(services));
+
+        var inputs = new List<RuntimeInputBinding> { Literal("Url", "https://partner.example/items/7", "Uri") };
+        if (timeout is not null)
+            inputs.Add(Literal("Timeout", timeout, "TimeSpan"));
+        var workflow = MapRegisteredHttp(Executable(SendHttp("send", [.. inputs])));
+        var model = HttpModel(workflow, services);
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Single(waiting.Jobs);
+        Assert.Equal(NativeTurn.DefaultNow + milliseconds, Assert.Single(waiting.Native.Waits).Value.Job!.Deadline);
+
+        var completed = await waiting.FinishJobsAsync(model);
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+    }
+
     [Fact]
     public async Task Send_http_request_that_times_out_reads_the_designers_no_response()
     {

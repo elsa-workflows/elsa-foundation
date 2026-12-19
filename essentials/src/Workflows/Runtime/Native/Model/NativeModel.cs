@@ -837,7 +837,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             var finished = Values.To<Contract.JobFinished>(work.Payload)!;
             // A job whose deadline passed completes an activity that names a timeout outcome.
-            if (finished.Error == "timeout" && BackgroundPlacement(node) is { TimeoutOutcome: { } timedOut })
+            if (finished.Error == "timeout" && node.BackgroundPlacement is { TimeoutOutcome: { } timedOut })
                 await ApplyAsync(frame, new Transition(TransitionKind.Complete, null, timedOut));
             else if (finished.Error is { } error) Fail(frame, new ActivityFault("job", error));
             else if (System.Text.Json.JsonSerializer.Deserialize<BackgroundResult>(finished.Result!)! is var r)
@@ -1417,16 +1417,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         turn.Record(entry);
     }
 
-    // A background node's placement: its class's BackgroundAttribute, or an installed activity's own (spec 1263); null inline.
-    private static NativeBackgroundPlacement? BackgroundPlacement(Node node) =>
-        node.Hosted?.Background ?? (node.Type.GetCustomAttributes(typeof(BackgroundAttribute), false) is [BackgroundAttribute declared]
-            ? new NativeBackgroundPlacement(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome)
-            : null);
-
-    // The job timeout a background activity takes from one of its inputs (BackgroundAttribute.TimeoutInput), else its default.
+    // The job timeout a background activity takes from one of its inputs, else its declared default.
     private static TimeSpan? TimeoutInput(Node node, JsonObject inputs)
     {
-        if (BackgroundPlacement(node) is not { } background) return null;
+        if (node.BackgroundPlacement is not { } background) return null;
         // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
         // input at all, takes the default (the activity faults on a refused one when its job runs).
         return background.TimeoutInput is { } input && ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given

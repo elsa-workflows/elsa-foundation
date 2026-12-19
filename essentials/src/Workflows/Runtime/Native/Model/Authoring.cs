@@ -227,7 +227,9 @@ public sealed class Node(string id, Type type)
         (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
             type.IsDefined(typeof(EffectFreeAttribute), inherit: false) ||
             type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
-    internal bool External, Background;
+    internal NativeBackgroundPlacement? BackgroundPlacement { get; set; }
+    internal bool Background => BackgroundPlacement is not null;
+    internal bool External;
 }
 
 /// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
@@ -263,8 +265,7 @@ public sealed class Workflow
             if (node.Structure is not null && node.Type != typeof(HostedComposite))
                 throw new InvalidOperationException($"Node '{node.Id}' in '{id}' carries a compiled structure and is no installed composite.");
             node.External = node.Type.IsDefined(typeof(ExternalAttribute)) || node.Hosted is { External: true } && node.Type == typeof(RegisteredLeaf);
-            // An installed activity runs in the background by its own placement (spec 1263); any other by its class.
-            node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(RegisteredLeaf) && node.Hosted?.Background is not null;
+            node.BackgroundPlacement = node.Type == typeof(RegisteredLeaf) ? node.Hosted?.Background : ReadDirectBackground(node.Type);
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
             if (PrototypeCompositeShape.Definition(node.Type) is { } prototype) prototype.Validate(node, id);
@@ -285,6 +286,14 @@ public sealed class Workflow
             if (node.Type == typeof(Finish) && node.Inputs.GetValueOrDefault("Outcome") is var finish &&
                 (finish is null || finish is LiteralBinding literal && !(literal.Value is JsonValue outcome && outcome.TryGetValue<string>(out var named) && !string.IsNullOrWhiteSpace(named))))
                 throw new InvalidOperationException($"Finish '{node.Id}' in '{id}' needs an outcome: a non-blank name, or an expression.");
+        }
+
+        static NativeBackgroundPlacement? ReadDirectBackground(Type type)
+        {
+            if (type.GetCustomAttributes(typeof(BackgroundAttribute), inherit: false) is [BackgroundAttribute declared])
+                return new(declared.TimeoutInput, declared.DefaultTimeoutMilliseconds, declared.TimeoutOutcome);
+            // Direct Native callers can inherit the placement marker. Only a declaration on the class supplies a timeout rule.
+            return type.IsDefined(typeof(BackgroundAttribute)) ? new NativeBackgroundPlacement() : null;
         }
         Index(root, null);
 
