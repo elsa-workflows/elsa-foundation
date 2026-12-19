@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Text.Json;
 using System.Reflection;
@@ -5,6 +7,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
+using RegisteredActivityInputAttribute = ActivityContracts::Elsa.Activities.ActivityInputAttribute;
 
 namespace Elsa.Workflows.Design.Core.Authoring;
 
@@ -445,9 +448,14 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
                     return this;
                 if (argument.Kind == ActivityArgumentKind.Source)
                     sequence.EnsureVisible(argument.Source!.Scope);
-                var member = typeof(TActivity).GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
-                    property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } attribute &&
-                    (attribute.Key ?? property.Name) == inputKey);
+                var properties = typeof(TActivity).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+                var member = properties.FirstOrDefault(property =>
+                    property.SetMethod is { IsPublic: true } &&
+                    property.GetCustomAttribute<RegisteredActivityInputAttribute>(inherit: true) is { } registered &&
+                    (registered.Key ?? property.Name) == inputKey)
+                    ?? properties.FirstOrDefault(property =>
+                        property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } legacy &&
+                        (legacy.Key ?? property.Name) == inputKey);
                 _inputs[inputKey] = new ArgumentState(inputKey, argument.Lower(inputKey, member), null, null, null, null, argument.Conversion);
                 return this;
             }

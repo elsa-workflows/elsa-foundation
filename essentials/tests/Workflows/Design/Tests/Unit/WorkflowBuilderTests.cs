@@ -3,9 +3,12 @@ using Elsa.Activities.If.Authoring;
 using Elsa.Activities.If.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Authoring;
 using Elsa.Workflows.Design.Core.Models;
 using Xunit;
+using LegacyInput = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
+using RegisteredInput = Elsa.Activities.ActivityInputAttribute;
 
 namespace Elsa.Workflows.Design.Tests.Unit;
 
@@ -37,6 +40,32 @@ public sealed class WorkflowBuilderTests
         Assert.Null(inputs["null"].Value.Value);
         Assert.Equal("Default", inputs["default"].Value.ExpressionType);
         Assert.DoesNotContain("omitted", inputs.Keys);
+    }
+
+    [Theory]
+    [InlineData(typeof(PublicInput), "payload-custom", "member_name")]
+    [InlineData(typeof(ImplicitInput), "Payload", "member_name")]
+    [InlineData(typeof(InheritedInput), "payload-custom", "member_name")]
+    [InlineData(typeof(LegacyOnlyInput), "legacy-payload", "member_name")]
+    [InlineData(typeof(PublicInput), "legacy-payload", "member_name")]
+    [InlineData(typeof(PlainInput), "payload-custom", "name")]
+    public void Literal_arguments_use_the_declared_input_member(Type activityType, string inputKey, string wireName)
+    {
+        var workflow = (WorkflowDefinition<object, string>)Activator.CreateInstance(
+            typeof(MemberLiteralWorkflow<>).MakeGenericType(activityType), inputKey)!;
+
+        var nodes = Children(workflow.Compile()).ToArray();
+
+        Assert.Equal(["direct", "from"], nodes.Select(node => node.NodeId));
+        foreach (var node in nodes)
+        {
+            var input = Assert.Single(node.Inputs);
+            Assert.Equal(inputKey, input.ReferenceKey);
+            Assert.Equal("Literal", input.Value.ExpressionType);
+            var member = Assert.Single(input.Value.Value!.Value.EnumerateObject());
+            Assert.Equal(wireName, member.Name);
+            Assert.Equal("sample", member.Value.GetString());
+        }
     }
 
     [Fact]
@@ -293,6 +322,50 @@ public sealed class WorkflowBuilderTests
                 nodeId: "decision");
             After = workflow.Sequence.Add<Probe, string>("test/probe@1", nodeId: "after");
         }
+    }
+
+    private sealed class MemberLiteralWorkflow<TActivity>(string inputKey) : WorkflowDefinition<object, string>
+    {
+        protected override void Build(IWorkflowBuilder<object, string> workflow)
+        {
+            var value = new Payload("sample");
+            workflow.Add<TActivity, string>("probe@1", inputs => inputs.Value(inputKey, value), "direct");
+            workflow.Add<TActivity, string>("probe@1", inputs => inputs.From(inputKey, workflow.Value(value)), "from");
+        }
+    }
+
+    private sealed record Payload(string Name);
+
+    private class PublicInput
+    {
+        [RegisteredInput(Key = "payload-custom"), LegacyInput(Key = "legacy-payload")]
+        [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
+        public virtual Payload Payload { get; set; } = new("");
+    }
+
+    private sealed class ImplicitInput
+    {
+        [RegisteredInput]
+        [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
+        public Payload Payload { get; set; } = new("");
+    }
+
+    private sealed class InheritedInput : PublicInput
+    {
+        public override Payload Payload { get; set; } = new("");
+    }
+
+    private sealed class LegacyOnlyInput
+    {
+        [LegacyInput(Key = "legacy-payload")]
+        [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
+        public Payload Payload { get; set; } = new("");
+    }
+
+    private sealed class PlainInput
+    {
+        [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
+        public Payload Payload { get; set; } = new("");
     }
 
     private sealed class InvalidLexicalWorkflow(bool resultSource) : WorkflowDefinition<StructuredRequest, string>
