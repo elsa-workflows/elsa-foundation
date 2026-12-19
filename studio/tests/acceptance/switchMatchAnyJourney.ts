@@ -121,7 +121,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     expect(executions.items.every(item => item.execution.status === "Completed")).toBe(true);
     const owner = executions.items.find(item => item.execution.authoredActivityId === "switch")!.execution;
     const successor = executions.items.find(item => item.execution.authoredActivityId === "after")!.execution;
-    expect.soft(owner.outcomeNames).toEqual(selected);
+    expect(owner.outcomeNames).toEqual(selected);
     expect(Date.parse(successor.startedAt)).toBeGreaterThanOrEqual(Date.parse(owner.completedAt));
     for (const id of expected) expect(Date.parse(owner.completedAt)).toBeGreaterThanOrEqual(Date.parse(executions.items.find(item => item.execution.authoredActivityId === id)!.execution.completedAt));
     // Publication reloads the source editor and clears its inspector selection. Reopen the actual persisted
