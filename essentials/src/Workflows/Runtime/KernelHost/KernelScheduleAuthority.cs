@@ -26,9 +26,9 @@ internal static class KernelScheduleAuthority
     /// <returns>Null when the control has been released or its exact source or artifact no longer matches.</returns>
     internal static async ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl control, TriggerScope scope, BoundScope actors,
         IWorkflowExecutableSourceReferenceStore references, IWorkflowExecutableStore executables, KernelHostCapabilities capabilities,
-        ICronCalendar? calendar, IPersistenceAccessContextAccessor access, TimeProvider timeProvider, CancellationToken cancellationToken = default,
-        Elsa.Activities.IActivityRegistry? activityRegistry = null, Func<WorkflowExecutable, PersistenceMode>? selectPersistenceMode = null,
-        Func<Workflow, NativeSchedule[]>? selectSchedules = null)
+        Func<Workflow, NativeSchedule[]> selectSchedules, IPersistenceAccessContextAccessor access, TimeProvider timeProvider,
+        CancellationToken cancellationToken = default, Elsa.Activities.IActivityRegistry? activityRegistry = null,
+        Func<WorkflowExecutable, PersistenceMode>? selectPersistenceMode = null)
     {
         RequireBoundScope(scope, actors);
         if (access.Current.RequireScope() != scope.Persistence)
@@ -49,9 +49,7 @@ internal static class KernelScheduleAuthority
             executable.Identity.ArtifactHash != owner.Executable.ArtifactHash) return null;
         var workflow = NativeExecutableMapper.Map(executable, capabilities.Published, control.DefinitionId,
             activityRegistry: activityRegistry);
-        var schedules = selectSchedules?.Invoke(workflow) ??
-            NativeSchedules.ForPublications([workflow], calendar is null ? null : expression => CronError(calendar, expression)).All;
-        var schedule = schedules.SingleOrDefault(item => item.Workflow == owner.Executable.ArtifactId &&
+        var schedule = selectSchedules(workflow).SingleOrDefault(item => item.Workflow == owner.Executable.ArtifactId &&
             item.Definition == control.DefinitionId && item.Node == control.TriggerNode && item.Key == control.ScheduleKey);
         if (schedule is null || owner.Continuity is { } continuity &&
             continuity.Stimulus != KernelScheduleClaim.Stimulus(schedule)) return null;
@@ -160,13 +158,6 @@ internal static class KernelScheduleAuthority
             (native.Mode == Modes.Balanced || allowDurable && native.Mode == Modes.Durable) &&
             native.TriggerNode == triggerNode && key.TryGetValue<string>(out var value) && value == scheduleKey;
         return matches ? start : null;
-    }
-
-    private static string? CronError(ICronCalendar calendar, string expression)
-    {
-        if (string.IsNullOrWhiteSpace(expression)) return "the expression is empty";
-        try { _ = calendar.Next(expression.Trim(), 0); return null; }
-        catch (Exception invalid) when (invalid is FormatException or ArgumentException) { return invalid.Message; }
     }
 
     private static bool FitsTypeData(string json) => json.Length <= MaxTypeDataBytes && Encoding.UTF8.GetByteCount(json) <= MaxTypeDataBytes;

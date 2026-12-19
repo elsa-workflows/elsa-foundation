@@ -1126,7 +1126,7 @@ public sealed class KernelActivationCoordinator(
 
     private async ValueTask ApplyTriggerIndexesAsync(CancellationToken cancellationToken)
     {
-        if (TriggerIndexes.Count == 0 || _appliedTriggerGeneration == serving.Generation) return;
+        if (_appliedTriggerGeneration == serving.Generation) return;
         var generation = serving.Generation;
         var slots = serving.Slots.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
         foreach (var index in TriggerIndexes)
@@ -1134,6 +1134,7 @@ public sealed class KernelActivationCoordinator(
             var triggers = slots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray();
             await index.ApplyAsync(triggers, generation, cancellationToken);
         }
+        await serving.ApplyRecurrenceIndexesAsync(slots, generation, cancellationToken);
         _appliedTriggerGeneration = generation;
     }
 

@@ -107,7 +107,8 @@ public sealed record TriggerCheck(IReadOnlyDictionary<string, TriggerStart> Star
 
 /// <summary>Checks and projects a module's triggers from an ordered snapshot of served publications.</summary>
 /// <remarks>Register request route indexes as keyed services under <see cref="TriggerReach.Request"/> as well as
-/// ordinary services so the host can validate request routes when it reopens retained publications.</remarks>
+/// ordinary services so the host can validate request routes when it reopens retained publications.
+/// Register recurrence indexes under <see cref="TriggerReach.Recurrence"/> to project managed scheduled starts.</remarks>
 public interface ITriggerIndex
 {
     string KeyPrefix { get; }

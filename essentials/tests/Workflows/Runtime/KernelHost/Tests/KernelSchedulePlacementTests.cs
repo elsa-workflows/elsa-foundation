@@ -1,0 +1,40 @@
+using Elsa.Activities;
+using Elsa.Activities.Scheduling;
+using Elsa.Workflows.Runtime.Core.Exceptions;
+using Elsa.Workflows.Runtime.Scheduling;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+public sealed class KernelSchedulePlacementTests
+{
+    [Theory]
+    [InlineData(Types.Timer, "Interval", "PT10S")]
+    [InlineData("Elsa.Cron", "Expression", "*/30 * * * * *")]
+    public void Recurrence_preflight_identifies_the_exact_blocking_composite(string type, string input, string expression)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+        {
+            new WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(collection);
+            new KernelActivitiesSchedulingFeature().ConfigureServices(collection);
+        });
+        var indexes = services.GetKeyedServices<ITriggerIndex>(TriggerReach.Recurrence).ToArray();
+        var serving = new KernelServing(null, null, [], indexes);
+        var extractor = new KernelTriggerBindingExtractor(serving, services.GetRequiredService<IServiceScopeFactory>());
+        var trigger = Node("recurring-trigger", type, [Literal(input, expression, "String")]);
+        var preparation = WriteLine("first", Literal("text", "preparation", "String"));
+        var invalid = ExecutableOf("invalid", "definition", Sequence("outer", Sequence("inner", preparation, trigger)));
+
+        var refused = Assert.Throws<WorkflowTriggerPreflightException>(() => extractor.Extract(invalid));
+        Assert.Equal(WorkflowTriggerPreflightException.PlacementFacet, refused.Facet);
+        Assert.Equal("recurring-trigger", refused.ExecutableNodeId);
+        Assert.Equal("inner", refused.CompositeNodeId);
+        Assert.Equal(type, refused.ActivityType);
+
+        var valid = ExecutableOf("valid", "definition", Sequence("outer", Sequence("inner", trigger, preparation)));
+        Assert.Empty(extractor.Extract(valid));
+        Assert.Empty(serving.Slots);
+    }
+}

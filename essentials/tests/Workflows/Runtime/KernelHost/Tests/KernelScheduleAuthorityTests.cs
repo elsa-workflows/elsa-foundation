@@ -251,9 +251,14 @@ public sealed class KernelScheduleAuthorityTests
                 Node("trigger", Types.Timer, [Literal("Interval", "PT3S", "String")]))]);
         var fixture = await Publication(null, trigger: authored);
         using var services = RegisteredParallelTests.Host.BuildServices(serviceCollection =>
-            new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection));
+        {
+            new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection);
+            new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(serviceCollection);
+            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(serviceCollection);
+        });
+        var serving = new KernelServing(null, null, [], services.GetKeyedServices<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Recurrence).ToArray());
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(
-            registry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>()));
+            registry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>(), schedules: serving.SchedulesOf));
         var occurrence = Assert.IsType<RuntimeKernelScheduleOccurrence>(
             KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.FoundationTenant));
         var pinned = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
@@ -310,9 +315,20 @@ public sealed class KernelScheduleAuthorityTests
         InMemoryWorkflowExecutableSourceReferenceStore References, InMemoryWorkflowExecutableStore Executables)
     {
         internal ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl? control = null, ICronCalendar? calendar = null,
-            Accessor? access = null, Elsa.Activities.IActivityRegistry? registry = null) =>
-            KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, FoundationTenant, References, Executables,
-                KernelHostCapabilities.All, calendar, access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
+            Accessor? access = null, Elsa.Activities.IActivityRegistry? registry = null,
+            Func<Workflow, NativeSchedule[]>? schedules = null)
+        {
+            registry ??= FixtureActivityRegistry(KernelHostCapabilities.All);
+            return KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, FoundationTenant, References, Executables,
+                KernelHostCapabilities.All, schedules ?? SelectSchedules, access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
+
+            NativeSchedule[] SelectSchedules(Workflow workflow) => [.. PrototypeSchedules.ForPublications([workflow], calendar is null
+                ? null : expression =>
+                {
+                    try { _ = calendar.Next(expression, 0); return null; }
+                    catch (FormatException error) { return error.Message; }
+                }).All];
+        }
     }
 
     private sealed class Accessor(PersistenceScope scope) : IPersistenceAccessContextAccessor

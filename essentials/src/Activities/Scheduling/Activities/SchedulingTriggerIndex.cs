@@ -69,7 +69,7 @@ internal sealed class SchedulingTriggerIndex(IRecurringScheduleCalculator calend
             if (!occupied.Add(key))
             {
                 refusals.Add(new("schedule.start.conflict",
-                    $"Definition '{trigger.Definition}' already schedules trigger '{trigger.ActivityId}' from another slot."));
+                    $"Definition '{trigger.Definition}' already schedules trigger '{trigger.ActivityId}' from another slot. A definition's schedule runs one version: publish the scheduled definition to one channel."));
                 continue;
             }
             starts.Add(trigger.ActivityId, new(key, TriggerReach.Recurrence, recurrence));

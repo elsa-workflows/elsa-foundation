@@ -441,8 +441,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var scope = RuntimeKernelScheduleControl.CanonicalScope(new(persistenceScope, tenant.Tenant));
         var provider = await storage.OpenSchedulesAsync(tenant, token);
         var calendar = new CronosCalendar();
-        return (new(scopes, scope, tenant, serving.Capabilities, calendar, provider, storage.ReadClockAsync,
-            clock, logs.CreateLogger<KernelScheduleReconciliationWorker>(), serving.SchedulesOf), calendar);
+        return (new(scopes, scope, tenant, serving.Capabilities, serving.SchedulesOf, provider, storage.ReadClockAsync,
+            clock, logs.CreateLogger<KernelScheduleReconciliationWorker>()), calendar);
     }
 
     private async Task ServePublicationsAsync(CancellationToken token)

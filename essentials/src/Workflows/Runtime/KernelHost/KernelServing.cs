@@ -37,27 +37,24 @@ public sealed class KernelServing
     /// <summary>The slot a publication serves unless it names another: the one a Dispatch reaches first.</summary>
     public const string DefaultSlotName = "default";
 
-    private readonly Func<string, string?>? _cronError;
     private readonly IReadOnlyList<ITriggerIndex> _requestIndexes;
     private readonly IReadOnlyList<ITriggerIndex> _recurrenceIndexes;
     private readonly Lock _lock = new();
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile ServingState _state;
 
-    /// <param name="cronError">The host's check of a cron expression (<see cref="NativeSchedules"/>): null when it reads.</param>
     /// <param name="capabilities">
     /// What the host's foundation runs (<see cref="KernelHostCapabilities"/>); a workflow that needs what it lacks is refused
     /// where it is mapped. All of it by default.
     /// </param>
     /// <param name="publicationScope">The ordinary persistence scope this registry serves when bound to a single tenant.</param>
-    public KernelServing(Func<string, string?>? cronError = null, KernelHostCapabilities? capabilities = null,
-        PersistenceScope? publicationScope = null) : this(cronError, capabilities, publicationScope, []) { }
+    public KernelServing(KernelHostCapabilities? capabilities = null, PersistenceScope? publicationScope = null)
+        : this(capabilities, publicationScope, []) { }
 
-    internal KernelServing(Func<string, string?>? cronError, KernelHostCapabilities? capabilities,
+    internal KernelServing(KernelHostCapabilities? capabilities,
         PersistenceScope? publicationScope, IReadOnlyList<ITriggerIndex> requestIndexes,
         IReadOnlyList<ITriggerIndex>? recurrenceIndexes = null)
     {
-        _cronError = cronError;
         _requestIndexes = requestIndexes;
         _recurrenceIndexes = recurrenceIndexes ?? [];
         PublicationScope = publicationScope;
@@ -73,6 +70,8 @@ public sealed class KernelServing
 
     internal Func<IReadOnlyList<KernelServedSlot>, IReadOnlyDictionary<string, IReadOnlyDictionary<string, TriggerStart>>>?
         PrototypeRequestStarts { get; set; }
+
+    internal Func<Workflow, NativeSchedule[]>? PrototypeScheduleStarts { get; set; }
 
     public NativeSchedules Schedules => _state.Schedules;
 
@@ -164,7 +163,7 @@ public sealed class KernelServing
         try
         {
             return _recurrenceIndexes.Count == 0
-                ? [.. NativeSchedules.ForPublications([workflow], _cronError).All]
+                ? PrototypeScheduleStarts?.Invoke(workflow) ?? []
                 : [.. ToSchedules(workflow, CheckRecurrences(workflow, []))];
         }
         catch (ArgumentException) { return []; }
@@ -233,8 +232,9 @@ public sealed class KernelServing
             }
         }
         if (_recurrenceIndexes.Count == 0)
-            return new(slots, NativeSchedules.ForPublications(ordered.Select(slot => slot.Workflow)
-                .DistinctBy(workflow => (workflow.Id, workflow.Definition)), _cronError));
+            return new(slots, new NativeSchedules(ordered.Select(slot => slot.Workflow)
+                .DistinctBy(workflow => (workflow.Id, workflow.Definition))
+                .SelectMany(workflow => PrototypeScheduleStarts?.Invoke(workflow) ?? [])));
 
         // First project each slot on its own. The module then sees the exact start metadata for its peer checks.
         var projected = ordered.Select(slot => slots[slot.SlotId] with
@@ -246,6 +246,17 @@ public sealed class KernelServing
         }
 
         return new(slots, new NativeSchedules(slots.Values.SelectMany(slot => ToSchedules(slot.Workflow, slot.RecurrenceStarts!))));
+    }
+
+    internal async ValueTask ApplyRecurrenceIndexesAsync(IReadOnlyList<KernelServedSlot> slots, long generation,
+        CancellationToken cancellationToken)
+    {
+        foreach (var index in _recurrenceIndexes)
+        {
+            var triggers = slots.SelectMany(slot => KernelActivationCoordinator.DescribeTriggers(
+                slot.Workflow, index.ActivityTypes, slot: slot, reach: TriggerReach.Recurrence)).ToArray();
+            await index.ApplyAsync(triggers, generation, cancellationToken);
+        }
     }
 
     internal bool OwnsRecurringTrigger(string activityType) =>

@@ -226,9 +226,9 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         if (schedules) services.AddSingleton(new WorkflowScheduleCutoverClock(persistenceScope, storage.ReadClockAsync));
         services.AddSingleton(sp =>
         {
-            var servesSchedules = schedules && sp.GetService<KernelWorkflowScheduleActivities>() is not null;
-            return new KernelServing(cronError: servesSchedules ? CronosCalendar.Error : null,
-                capabilities: new KernelHostCapabilities(Schedules: servesSchedules, Timers: storage.TakesTimers,
+            var recurrenceIndexes = sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Recurrence).ToArray();
+            var servesSchedules = schedules && (recurrenceIndexes.Length != 0 || sp.GetService<KernelWorkflowScheduleActivities>() is not null);
+            return new KernelServing(capabilities: new KernelHostCapabilities(Schedules: servesSchedules, Timers: storage.TakesTimers,
                     Children: storage.TakesChildren, SelfSends: storage.TakesSelfSends, RequestWaits: storage.TakesRequestWaits)
                 {
                     RequestEndpoints = ServesRequestEndpoints(sp),
@@ -236,7 +236,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
                     Elsa.Activities.TriggerReach.Request).ToArray(),
-                recurrenceIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Recurrence).ToArray())
+                recurrenceIndexes: recurrenceIndexes)
             {
                 ProtectsRequestStarts = storage.TakesPreparedStarts
             };
