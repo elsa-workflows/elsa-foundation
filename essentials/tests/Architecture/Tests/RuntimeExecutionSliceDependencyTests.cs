@@ -1,3 +1,6 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
@@ -114,6 +117,21 @@ public sealed class RuntimeExecutionSliceDependencyTests
 
         Assert.DoesNotContain(fields, field =>
             typeof(System.Collections.IDictionary).IsAssignableFrom(field.FieldType));
+    }
+
+    [Fact]
+    public void KernelMapperDoesNotNamePrototypeDispatchMetadata()
+    {
+        using var stream = File.OpenRead(typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly.Location);
+        using var image = new PEReader(stream);
+        var metadata = image.GetMetadataReader();
+        var values = new List<string>();
+        if (metadata.GetHeapSize(HeapIndex.UserString) > 1)
+            for (var handle = MetadataTokens.UserStringHandle(1); !handle.IsNil; handle = metadata.GetNextHandle(handle))
+                values.Add(metadata.GetUserString(handle));
+
+        Assert.DoesNotContain("Elsa.DispatchWorkflow.PinnedTarget", values);
+        Assert.DoesNotContain("CancelChildOnParentCancellation", values);
     }
 
     [Fact]

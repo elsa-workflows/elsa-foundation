@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.Core.Models;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
@@ -21,7 +22,8 @@ internal abstract record InputRule
     /// An input the Native activity does not model. The binding is accepted, and dropped, when it is absent or a literal that
     /// Native behaves as: <see cref="Accepts"/> says so; anything else is refused with the reason and the action.
     /// </summary>
-    public sealed record Unmodelled(Func<JsonNode?, bool> Accepts, string Reason, string Action) : InputRule;
+    public sealed record Unmodelled(Func<JsonNode?, bool> Accepts, string Reason, string Action,
+        Func<ExecutableNode, RuntimeInputBinding, bool>? AcceptsBinding = null) : InputRule;
 }
 
 /// <summary>A Native input bound to a literal when the compiled node leaves it out, because the old core's default differs.</summary>
@@ -74,7 +76,7 @@ internal sealed class NativeActivityShape
     /// </summary>
     public Dictionary<string, string> BoundMarkers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    internal bool UsesPrototypeTestChild { get; set; }
+    internal Func<ExecutableNode, IEnumerable<WorkflowExecutableDependency>, bool, Native.TestRunChildSelection?>? BindTestChild { get; set; }
 
     public Dictionary<string, ResultProjection> Results { get; } = new(StringComparer.Ordinal);
 

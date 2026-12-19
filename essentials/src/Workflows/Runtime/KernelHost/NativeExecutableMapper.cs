@@ -282,7 +282,6 @@ public static partial class NativeExecutableMapper
         private const string WholeResult = "$result";
         private const string InputVariable = "input";
         private const string OutputVariable = "output";
-        private const string PinnedChildMetadata = "Elsa.DispatchWorkflow.PinnedTarget";
 
         private NativeActivityShape? PrototypeShape(Type type, string node) =>
             registrations?.GetValueOrDefault(node) is { } registration
@@ -531,13 +530,7 @@ public static partial class NativeExecutableMapper
             var type = _types[id];
             var decision = source.ActivityType == DecisionActivity;
             if (decision) RequireDecisionBindings(source, scope);
-            var usesPrototypeChild = PrototypeShape(type, id)?.UsesPrototypeTestChild == true;
-            var child = usesPrototypeChild ? ReadTestRunChild(source) : null;
-            if (usesPrototypeChild && requireTestRunChildren &&
-                (child is null || source.InputBindings.GetValueOrDefault("WaitForCompletion") is not
-                    { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.True }))
-                throw NativeMappingRefusedException.Activity(id,
-                    "A Test Run can dispatch only an exactly pinned child with Wait for completion enabled.");
+            var child = PrototypeShape(type, id)?.BindTestChild?.Invoke(source, _testRunChildren[id], requireTestRunChildren);
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
             if (registration is not null) kernelRegistry?.ValidateInputs(source);
@@ -842,30 +835,6 @@ public static partial class NativeExecutableMapper
                 ExecutableDecisionPinMetadata.HasVerifiedWorkflowInputs(source.Metadata, selector.GetString()!);
             return source.InputBindings.Where(pair =>
                 !RequiresProtectedValue(pair.Value) && (verified || !IsWorkflowRequest(pair.Value)));
-        }
-
-        private Native.TestRunChildSelection? ReadTestRunChild(ExecutableNode source)
-        {
-            if (_testRunChildren[source.ExecutableNodeId].Take(2).ToArray() is not [var dependency] ||
-                !source.Metadata.TryGetValue(PinnedChildMetadata, out var metadata) ||
-                source.InputBindings.GetValueOrDefault("WorkflowDefinitionId") is not
-                    { Source: RuntimeInputBindingSource.Literal, LiteralValue: { ValueKind: JsonValueKind.String } definition })
-                return null;
-            try
-            {
-                using var document = JsonDocument.Parse(metadata);
-                if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("executable", out var pin) ||
-                    pin.Deserialize<WorkflowExecutableIdentity>(PayloadOptions) is not { } identity ||
-                    !document.RootElement.TryGetProperty("source", out var sourcePin) ||
-                    sourcePin.Deserialize<WorkflowExecutableSourceProvenance>(PayloadOptions) is not { } provenance ||
-                    provenance.DefinitionId != definition.GetString()?.Trim() ||
-                    identity.ArtifactId != dependency.ArtifactId || identity.ArtifactHash != dependency.ArtifactHash)
-                    return null;
-                var selection = JsonSerializer.Serialize(identity);
-                return ReadMaterialSelection(selection, dependency.ArtifactId) is null ? null :
-                    new(dependency.ArtifactId, provenance.DefinitionId, selection);
-            }
-            catch (JsonException) { return null; }
         }
 
         private IReadOnlyDictionary<string, Native.TestRunChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
@@ -1186,16 +1155,7 @@ public static partial class NativeExecutableMapper
                         node.Inputs[literal.Native] = new Native.LiteralBinding(converted);
                         break;
                     case InputRule.Unmodelled unmodelled:
-                        if (mapped is null) break;
-                        // Spec 1245 FR-028: the removed cancel policy set to false changes nothing on a dispatch that does
-                        // not wait, because such a child is never cancelled with its parent. The converter used to write it.
-                        // Not waiting is: no binding, an input the document left unset (an absent literal), null or false. A literal kept
-                        // elsewhere (external or withheld) carries no value here, so it is not taken as not waiting.
-                        if (shape.UsesPrototypeTestChild && key == "CancelChildOnParentCancellation" &&
-                            binding is { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False } &&
-                            source.InputBindings.GetValueOrDefault("WaitForCompletion") is null or
-                                { Source: RuntimeInputBindingSource.Literal, Literal.Presence: ValuePresence.Absent or ValuePresence.ExplicitNull } or
-                                { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.False or JsonValueKind.Null }) break;
+                        if (mapped is null || unmodelled.AcceptsBinding?.Invoke(source, binding) == true) break;
                         if (mapped is not Native.LiteralBinding fixedValue || !unmodelled.Accepts(fixedValue.Value))
                             throw NativeMappingRefusedException.Binding(id, key, $"This value does not run on this host: {unmodelled.Reason}. {unmodelled.Action}");
                         break;
