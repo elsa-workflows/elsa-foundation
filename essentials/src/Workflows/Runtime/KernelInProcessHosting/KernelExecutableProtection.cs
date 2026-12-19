@@ -56,7 +56,10 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         var attached = new List<(RuntimeKernelExecutablePin Pin, WorkflowTestStart Test, PendingChildParent Parent, KernelExecutableSelection Selection)>();
         foreach (var birth in births)
         {
-            if (scope.Value != actors.Tenant || KernelExecutableSelection.Read(birth.Type, birth.TypeData) is not { } selected)
+            if (scope.Value != actors.Tenant) return ChildBirthProtectionOutcome.Refused;
+            if (birth.Tenant == actors.Tenant && birth.Parent is null && KernelExecutableSelection.IsDetachedWork(birth.Type, birth.TypeData))
+                continue;
+            if (KernelExecutableSelection.Read(birth.Type, birth.TypeData) is not { } selected)
                 return ChildBirthProtectionOutcome.Refused;
             if (selected.TestStart is { } test)
             {
@@ -168,8 +171,9 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             ? ProtectPublicationsAsync(starts, write, canCommit, token)
             : ProtectAndCommitAsync(starts, write, canCommit, token, token);
 
-    // The starts of several publications in one transaction, under the open protection row of each. One attempt within
-    // the budget: false (a publication that no longer matches, a row that is not open, a refused write) commits nothing.
+    // The starts of several publications in one transaction, under the open protection row of each. A write conflict is
+    // retried in a new transaction within the budget, and each attempt calls the write again. False (a publication that no longer matches, a
+    // row that is not open, a refused write) commits nothing.
     // A group then commits its steps on their own, and a refused step of several publications tries again with one step
     // per publication (EfStore.RootWorker.cs), where each takes the single-publication path above with its own retries.
     private async ValueTask<bool> ProtectPublicationsAsync(IReadOnlyList<PendingRootStart> starts,

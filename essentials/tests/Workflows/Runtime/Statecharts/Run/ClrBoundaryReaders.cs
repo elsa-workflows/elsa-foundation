@@ -48,12 +48,13 @@ internal sealed class ClrBoundaryLeaf : Kernel.Native.Activity
     {
         "cancel" => throw new OperationCanceledException(c.CancellationToken),
         "diagnostic" => throw new InvalidOperationException(new string('x', 4096)),
-        _ => new(Complete().With(new EmitEffect("owner", null)))
+        _ => new(Complete().With(PrototypeEffects.Emit("owner", null)))
     };
 }
 // DispatchProxy requires an inheritable accessible proxy type; this is test-only and nonpackable.
 public class ClrBoundaryTurn : DispatchProxy
 {
+    private static readonly ICommitClock s_clock = new UnavailableClock();
     internal NativeState Native = new();
     protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
     {
@@ -62,12 +63,22 @@ public class ClrBoundaryTurn : DispatchProxy
         "get_Instance" => new InstanceInfo(InstanceRef.In(0, "boundary"), "native", "boundary", null, 1),
         "get_Inbox" => new Message[] { new("start", InstanceRef.In(0, "boundary"), Kinds.Start, Start: NativeModel.Spec("boundary", Native.Mode)) },
         "get_Ambient" => null,
+        "get_Clock" => s_clock,
         "get_Now" => 0L,
         "Record" => null,
         "Emit" => throw new InvalidOperationException("owner boundary sentinel"),
         _ => throw new InvalidOperationException("Unexpected boundary fixture call: " + method.Name)
     };
     private object? Set(NativeState state) { Native = state; return null; }
+
+    private sealed class UnavailableClock : ICommitClock
+    {
+        public bool Available => false;
+        public void Require() => throw new NotSupportedException("This boundary fixture has no commit clock.");
+        public string Capture() => throw new NotSupportedException("This boundary fixture has no commit clock.");
+        public long? Resolve(string reference) => null;
+        public void Release(string reference) => throw new NotSupportedException("This boundary fixture has no commit clock.");
+    }
 }
 
 internal sealed class ClrPreviousModel : IExecutionModel

@@ -38,6 +38,9 @@ public sealed partial class NativeState
 }
 public sealed partial class Frame
 {
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool SelectiveRetry { get; set; }
+
     /// <summary>
     /// The activity type the frame started as (<see cref="Burst.TypeKey"/>), so a turn can tell when the workflow now
     /// runs another type under the same node id. Frames saved before it carry none and are not checked for type.
@@ -117,17 +120,53 @@ internal sealed partial class Burst
         _s.InterventionPolicy = 5;
     }
 
-    private bool InterventionParent(Frame frame) => frame.Parent is { } id && _s.Frames.TryGetValue(id, out var parent) &&
-        parent.Intervention is null && typeof(IInterventionParent).IsAssignableFrom(_wf.Nodes[parent.Node].Type) &&
-        _wf.Nodes[parent.Node].Type.GetCustomAttribute<InterventionParentAttribute>() is { Version: >= 1 } policy && policy.Version <= NativeInterventions.Policy(_s);
-    private bool InterventionBoundary(Frame frame) => frame.Parent is null
-        ? NativeInterventions.RootShape(_s, frame) && frame.Node == _wf.Root.Id : InterventionParent(frame);
+    private void EnableSelectiveRetry()
+    {
+        if (!turn.HasExactIdentity || _s.Mode is not (Modes.Balanced or Modes.Durable))
+            throw new InvalidOperationException("Selective item retry requires a persisted Balanced or Durable workflow.");
+        _s.InterventionEnabled = true;
+        _s.InterventionPolicy = 5;
+    }
+
+    private bool InterventionParent(Frame frame, bool retryAlreadyPrepared = false)
+    {
+        if (frame.Parent is not { } id || !_s.Frames.TryGetValue(id, out var parent) || parent.Intervention is not null)
+            return false;
+
+        var node = _wf.Nodes[parent.Node];
+        if (node.Type == typeof(HostedComposite))
+        {
+            // The successor already owns the state prepared for its source. Asking the callback again here
+            // would require a second preparation against the successor rather than checking the committed receipt.
+            return retryAlreadyPrepared
+                ? NativeInterventions.Policy(_s) >= 5 && node.Hosted is not null && options.HostedComposites is not null
+                : TryPrepareHostedRetry(node, parent, frame, out _);
+        }
+
+        return typeof(IInterventionParent).IsAssignableFrom(node.Type) &&
+            node.Type.GetCustomAttribute<InterventionParentAttribute>() is { Version: >= 1 } policy &&
+            policy.Version <= NativeInterventions.Policy(_s);
+    }
+
+    private bool TryPrepareHostedRetry(Node node, Frame parent, Frame child, out JsonNode? prepared)
+    {
+        prepared = null;
+        if (NativeInterventions.Policy(_s) < 5 || node.Hosted is not { } registration ||
+            options.HostedComposites is not { } composites) return false;
+
+        var composite = new NativeHostedComposite(registration.Activity, registration.PinnedVersion, registration.Outcomes);
+        var activation = new NativeChildActivation(child.Id, child.Node, child.Tag, child.Scope);
+        return composites.TryPrepareRetry(composite, parent.State, activation, out prepared);
+    }
+    private bool InterventionBoundary(Frame frame, bool retryAlreadyPrepared = false) => frame.Parent is null
+        ? NativeInterventions.RootShape(_s, frame) && frame.Node == _wf.Root.Id : InterventionParent(frame, retryAlreadyPrepared);
 
     private JsonObject? PinRecoveryInputs(Frame frame, Node node, IScope scope)
     {
         // Existing Snapshot/Create owns binding materialization. The bounded profile requires every input bound;
         // Unbound CLR defaults do not supply recovery material; policy5 handles activation only after this snapshot.
-        if (!_s.InterventionEnabled || !RecoverableKind(node) || node.Background || !InterventionBoundary(frame) ||
+        if (!_s.InterventionEnabled || !(_wf.InterventionRequested || frame.SelectiveRetry) ||
+            !RecoverableKind(node) || node.Background && !frame.SelectiveRetry || !InterventionBoundary(frame) ||
             Hydrator.Of(node.Type).Any(p => !node.Inputs.ContainsKey(p.Name))) return null;
         var snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
         frame.RecoveryStateful = typeof(IStateful).IsAssignableFrom(node.Type);
@@ -144,6 +183,7 @@ internal sealed partial class Burst
         frame.Intervention = new(NewId("i"), fault);
         _s.Frames.Add(frame.Id, frame);
         turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
+        if (frame.SelectiveRetry) turn.RecordIncident(frame, fault, open: true);
         turn.Record($"intervention:{frame.Id}:{frame.Intervention.Id}");
         return true;
     }

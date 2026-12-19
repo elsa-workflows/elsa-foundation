@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = Record<string, unknown> & { nodeId: string };
@@ -32,9 +33,9 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
     expect(entry, key).toBeTruthy(); return entry!.definition.headVersionId;
   }
   const [flowchart, writeLine, event] = await Promise.all([
-    version("Elsa.Activities.Flowchart.Activities.Flowchart"),
-    version("Elsa.Activities.Primitives.Activities.WriteLine"),
-    version("Elsa.Activities.Primitives.Activities.Event")
+    version("Elsa.Flowchart"),
+    version("Elsa.WriteLine"),
+    version("Elsa.Event")
   ]);
 
   const definitions: string[] = [];
@@ -99,8 +100,14 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
       `/runtime/workflows/executables/${published.artifactId}/execute`,
       { sourceReferenceId: published.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    const executions = async () => (await api<{ items: { execution: Execution; status?: string }[] }>(`${instance}/activity-executions`))
-      .items.map(item => ({ ...item.execution, status: item.status ?? item.execution.status }));
+    // The executions read 404 until the run's first turn commits, and expect.poll stops at a callback that throws.
+    const executions = async () => {
+      const response = await page.request.fetch(`${base}${instance}/activity-executions`);
+      if (response.status() === 404) return [];
+      expect(response.ok(), `GET ${instance}/activity-executions: ${response.status()} ${await response.text()}`).toBe(true);
+      return (await response.json() as { items: { execution: Execution; status?: string }[] })
+        .items.map(item => ({ ...item.execution, status: item.status ?? item.execution.status }));
+    };
     // The wait step has suspended on its bookmark and the other branch has committed count = 7.
     let step = "";
     let bookmark: { stimulusType: string; stimulusHash: string } | undefined;
@@ -115,7 +122,7 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
     const resumed = await api<{ resumedCount: number }>("/runtime/workflows/stimuli", "POST", { stimulusType: bookmark!.stimulusType, stimulusHash: bookmark!.stimulusHash, input: 42 });
     expect(resumed.resumedCount).toBe(1);
     const expected = mode === "Fault" ? "Faulted" : "Completed";
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 30_000 }).toBe(expected);
+    await expect.poll(() => runStatus(path => page.request.fetch(`${base}${path}`), run.workflowExecutionId), { timeout: 30_000 }).toBe(expected);
     return { definitionId: submitted.definition.id, draftId: submitted.draftId, runId: run.workflowExecutionId, step };
   }
 

@@ -34,6 +34,10 @@ public interface IActivityTemplateInputBindingCompiler
         string nodeId,
         IEnumerable<VariableDefinition> variables);
 
+    /// <summary>Compiles typed declarations separately from the module's executable structure.</summary>
+    IReadOnlyList<RuntimeVariableDeclaration> CompileGraphVariableDeclarations(string nodeId, IEnumerable<VariableDefinition> variables) =>
+        CompileGraphVariables(nodeId, variables).Deserialize<RuntimeVariableDeclaration[]>(Elsa.Serialization.Core.JsonBaseline.Options) ?? [];
+
     /// <summary>Pins the normal assignment conversion using the actual declared source type.</summary>
     RuntimeInputBinding PinAssignmentSourceConversion(string nodeId, RuntimeInputBinding binding, TypeReference? sourceType);
 }

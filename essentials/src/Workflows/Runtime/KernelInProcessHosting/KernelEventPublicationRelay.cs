@@ -59,25 +59,30 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         var value = new RuntimeKernelEventPublication(new(scope.Persistence, reference.TenantId), plan.SlotId, served.SlotName,
             identity.DefinitionId, revision, source,
             claims.Select(claim => new RuntimeKernelEventEntry(claim.ExecutableNodeId,
-                claim.Metadata[RuntimeKernelEventPublication.EventNameMetadata])).ToArray());
+                claim.Metadata[RuntimeKernelEventPublication.EventNameMetadata])
+            {
+                Key = claim.Metadata.GetValueOrDefault(RuntimeKernelEventPublication.PublishKeyMetadata)
+            }).ToArray());
         KernelScheduleAuthority.RequireBoundScope(value.Scope, actors);
-        EventStartRegistration.ValidatePublication(value.SlotId, Compose(value, source, workflow));
+        using var validation = scopes.CreateScope();
+        EventStartRegistration.ValidatePublication(value.SlotId, Compose(value, source, workflow, validation.ServiceProvider));
     }
 
-    public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken)
+    public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken)
     {
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
         return await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
-            .FindAsync(scope, slot.SlotId, slot.Revision, cancellationToken);
+            .FindAsync(scope, slotId, revision, cancellationToken);
     }
 
     public ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken cancellationToken) =>
-        ApplyAsync(publication, restore: false, cancellationToken);
+        ApplyAsync(scopes, publication, restore: false, cancellationToken);
 
-    private async ValueTask ApplyAsync(RuntimeKernelEventPublication publication, bool restore, CancellationToken cancellationToken)
+    private async ValueTask ApplyAsync(IServiceScopeFactory runtimeScopes, RuntimeKernelEventPublication publication,
+        bool restore, CancellationToken cancellationToken)
     {
         using var budget = Limit(cancellationToken);
-        await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
+        await using var runtime = await runtimeScopes.CreateAsyncScopeAsync(scope.Persistence);
         var services = runtime.ServiceProvider;
         var store = services.GetRequiredService<IRuntimeKernelEventPublicationStore>();
         while (true)
@@ -130,41 +135,44 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         while (true)
         {
             IReadOnlyList<RuntimeKernelEventPublication> legacy;
-            using (var read = Limit(token)) legacy = await ReadLegacyPageAsync(false, legacyAfter, read.Token);
+            using (var read = Limit(token)) legacy = await ReadLegacyPageAsync(scopes, false, legacyAfter, read.Token);
             if (legacy.Count == 0) break;
-            foreach (var publication in legacy) await ApplyAsync(publication, restore: true, token);
+            foreach (var publication in legacy) await ApplyAsync(scopes, publication, restore: true, token);
             legacyAfter = (legacy[^1].SlotId, legacy[^1].Revision);
         }
 
         long through;
-        using (var read = Limit(token)) through = await ReadRuntimeTailAsync(read.Token);
+        using (var read = Limit(token)) through = await ReadRuntimeTailAsync(scopes, read.Token);
         long after = 0;
         while (after < through)
         {
             IReadOnlyList<RuntimeKernelEventPublicationScanItem> page;
-            using (var read = Limit(token)) page = await ReadRuntimePageAsync(false, after, through, read.Token);
+            using (var read = Limit(token)) page = await ReadRuntimePageAsync(scopes, false, after, through, read.Token);
             if (page.Count == 0) return;
-            foreach (var item in page) await ApplyAsync(item.Publication, restore: true, token);
+            foreach (var item in page) await ApplyAsync(scopes, item.Publication, restore: true, token);
             after = page[^1].Ordinal;
         }
     }
 
     internal async Task RunAsync(KernelExecutableProtection protection, CancellationToken token)
     {
+        var runtimeScopes = new MaintenanceScopeFactory(scopes, token);
         try
         {
             using var timer = new PeriodicTimer(Cadence, clock);
             do
             {
-                await VisitLegacyPageAsync(_legacyApply, false, (item, ct) => ApplyAsync(item, ct).AsTask(), token);
-                await VisitOrderedPageAsync(_apply, ReadRuntimeTailAsync,
-                    (after, through, ct) => ReadRuntimePageAsync(false, after, through, ct),
-                    item => item.Ordinal, (item, ct) => ApplyAsync(item.Publication, ct).AsTask(), token);
+                await VisitLegacyPageAsync(runtimeScopes, _legacyApply, false,
+                    (item, ct) => ApplyAsync(runtimeScopes, item, restore: false, ct).AsTask(), token);
+                await VisitOrderedPageAsync(_apply, ct => ReadRuntimeTailAsync(runtimeScopes, ct),
+                    (after, through, ct) => ReadRuntimePageAsync(runtimeScopes, false, after, through, ct),
+                    item => item.Ordinal, (item, ct) => ApplyAsync(runtimeScopes, item.Publication, restore: false, ct).AsTask(), token);
                 await RelayPageAsync(token);
-                await VisitLegacyPageAsync(_legacyDrain, true, ReleaseDrainedAsync, token);
-                await VisitOrderedPageAsync(_drain, ReadRuntimeTailAsync,
-                    (after, through, ct) => ReadRuntimePageAsync(true, after, through, ct),
-                    item => item.Ordinal, (item, ct) => ReleaseDrainedAsync(item.Publication, ct), token);
+                await VisitLegacyPageAsync(runtimeScopes, _legacyDrain, true,
+                    (publication, ct) => ReleaseDrainedAsync(runtimeScopes, publication, ct), token);
+                await VisitOrderedPageAsync(_drain, ct => ReadRuntimeTailAsync(runtimeScopes, ct),
+                    (after, through, ct) => ReadRuntimePageAsync(runtimeScopes, true, after, through, ct),
+                    item => item.Ordinal, (item, ct) => ReleaseDrainedAsync(runtimeScopes, item.Publication, ct), token);
                 if (retainsReceipts) await MaintainAsync(async ct => { await bind().PruneSettledAsync(ct); }, token);
             } while (await timer.WaitForNextTickAsync(token));
         }
@@ -184,7 +192,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
                 var scan = (IOrderedEventStartAdmissions)provider;
                 await VisitOrderedPageAsync(_targets, scan.ReadPendingTailAsync,
                     (after, through, ct) => scan.ReadPendingPageAsync(after, through, RuntimePageSize, ct),
-                    item => item.Ordinal, (item, ct) => AdmitAsync(provider, item.Target, protection, ct), stopping);
+                    item => item.Ordinal, (item, ct) => AdmitAsync(runtimeScopes, provider, item.Target, protection, ct), stopping);
                 return;
             }
 
@@ -192,38 +200,38 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             await MaintainAsync(async ct => targets = await provider.ListAsync(_targetAfter, ct), stopping);
             if (targets is null) return;
             if (targets.Count == 0) _targetAfter = null;
-            await VisitPageAsync(targets, (target, ct) => AdmitAsync(provider, target, protection, ct),
+            await VisitPageAsync(targets, (target, ct) => AdmitAsync(runtimeScopes, provider, target, protection, ct),
                 target => _targetAfter = target.Id, stopping);
         }
     }
 
-    private async Task<long> ReadRuntimeTailAsync(CancellationToken token)
+    private async Task<long> ReadRuntimeTailAsync(IServiceScopeFactory runtimeScopes, CancellationToken token)
     {
-        await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
+        await using var runtime = await runtimeScopes.CreateAsyncScopeAsync(scope.Persistence);
         return await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
             .ReadScanTailAsync(scope, token);
     }
 
-    private async Task<IReadOnlyList<RuntimeKernelEventPublicationScanItem>> ReadRuntimePageAsync(bool obsolete,
+    private async Task<IReadOnlyList<RuntimeKernelEventPublicationScanItem>> ReadRuntimePageAsync(IServiceScopeFactory runtimeScopes, bool obsolete,
         long after, long through, CancellationToken token)
     {
-        await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
+        await using var runtime = await runtimeScopes.CreateAsyncScopeAsync(scope.Persistence);
         return await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
             .ListScanAsync(scope, obsolete, after, through, RuntimePageSize, token);
     }
 
-    private async Task<IReadOnlyList<RuntimeKernelEventPublication>> ReadLegacyPageAsync(bool obsolete,
+    private async Task<IReadOnlyList<RuntimeKernelEventPublication>> ReadLegacyPageAsync(IServiceScopeFactory runtimeScopes, bool obsolete,
         (string Slot, long Revision)? after, CancellationToken token)
     {
-        await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
+        await using var runtime = await runtimeScopes.CreateAsyncScopeAsync(scope.Persistence);
         return await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
             .ListLegacyScanAsync(scope, obsolete, after?.Slot, after?.Revision ?? 0, RuntimePageSize, token);
     }
 
-    private async Task ReleaseDrainedAsync(RuntimeKernelEventPublication publication, CancellationToken token)
+    private async Task ReleaseDrainedAsync(IServiceScopeFactory runtimeScopes, RuntimeKernelEventPublication publication, CancellationToken token)
     {
         if (!await bind().ConfirmDrainedAsync(publication.SlotId, publication.Revision, token)) return;
-        await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
+        await using var runtime = await runtimeScopes.CreateAsyncScopeAsync(scope.Persistence);
         await runtime.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>().ReleaseDrainedAsync(publication, token);
     }
 
@@ -249,11 +257,11 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         if (page.Count == 0 || scan.After == scan.Through) scan.Reset();
     }
 
-    private async Task VisitLegacyPageAsync(LegacyScan scan, bool obsolete,
+    private async Task VisitLegacyPageAsync(IServiceScopeFactory runtimeScopes, LegacyScan scan, bool obsolete,
         Func<RuntimeKernelEventPublication, CancellationToken, Task> visit, CancellationToken token)
     {
         IReadOnlyList<RuntimeKernelEventPublication>? page = null;
-        await MaintainAsync(async ct => page = await ReadLegacyPageAsync(obsolete, scan.After, ct), token);
+        await MaintainAsync(async ct => page = await ReadLegacyPageAsync(runtimeScopes, obsolete, scan.After, ct), token);
         if (page is null) return;
         if (page.Count == 0) scan.After = null;
         await VisitPageAsync(page, visit, item => scan.After = (item.SlotId, item.Revision), token);
@@ -273,12 +281,12 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         }
     }
 
-    private async Task AdmitAsync(IEventStartAdmissions provider, EventStartTarget target,
+    private async Task AdmitAsync(IServiceScopeFactory runtimeScopes, IEventStartAdmissions provider, EventStartTarget target,
         KernelExecutableProtection protection, CancellationToken token)
     {
         if (target.Tenant != actors.Tenant)
             throw new InvalidDataException("The accepted Event target is outside the bound tenant.");
-        await using var runtime = await scopes.CreateAsyncScopeAsync(scope.Persistence);
+        await using var runtime = await runtimeScopes.CreateAsyncScopeAsync(scope.Persistence);
         var services = runtime.ServiceProvider;
         var publication = await services.GetRequiredService<IRuntimeKernelEventPublicationStore>()
             .FindAsync(scope, target.Slot, target.Revision, token);
@@ -314,26 +322,44 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
             throw new InvalidDataException("The immutable Event executable is unavailable.");
         var workflow = NativeExecutableMapper.Map(material, capabilities.Published, value.DefinitionId,
             activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
-        return Compose(value, source, workflow);
+        return Compose(value, source, workflow, services);
     }
 
-    private static EventStartRegistration[] Compose(RuntimeKernelEventPublication value, RuntimeKernelEventSource source, Workflow workflow)
+    private static EventStartRegistration[] Compose(RuntimeKernelEventPublication value, RuntimeKernelEventSource source, Workflow workflow, IServiceProvider services)
     {
         if (workflow.ExecutableSelection is not { } selection)
             throw new InvalidDataException("The immutable Event executable selection is unavailable.");
-        var nodes = NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal);
-        if (nodes.Count != value.Entries.Count)
+        var legacyOnly = value.Entries.All(entry => entry.Key is null);
+        var legacyNodes = legacyOnly || value.Entries.Any(entry => entry.Key is null)
+            ? NativeStartTriggers.StartEvents(workflow).ToDictionary(node => node.Id, StringComparer.Ordinal)
+            : null;
+        if (legacyOnly && legacyNodes!.Count != value.Entries.Count)
             throw new InvalidDataException("The immutable Event executable does not match the registered start nodes.");
 
         var published = new WorkflowPublishedStart(source.ReferenceId, source.Kind, source.SourceId, source.SourceVersion,
             source.Executable.DefinitionVersionId, source.Executable.ArtifactVersion, source.ActivationId, value.SlotId,
             value.SlotName, value.Revision, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(source))), null);
         var template = WorkflowActor.Start(NativeExecutionModel.Start(workflow), published) with { Input = null };
+        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? moduleStarts = null;
         return value.Entries.Select(entry =>
         {
-            if (!nodes.TryGetValue(entry.Node, out var node) || KernelEventClaims.Name(node) != entry.Name)
+            var key = KernelEventClaims.PublishedKey(entry);
+            if (entry.Key is not null)
+            {
+                if (moduleStarts is null)
+                {
+                    var (starts, refusal) = KernelActivationCoordinator.CheckTriggerIndexes(
+                        services.GetServices<Elsa.Activities.ITriggerIndex>(), workflow, []);
+                    if (refusal is not null)
+                        throw new InvalidDataException("The installed trigger index refused the retained publish starts.");
+                    moduleStarts = starts;
+                }
+                if (!moduleStarts.TryGetValue(entry.Node, out var start) || start.Key != key)
+                    throw new InvalidDataException("The immutable Event executable does not match the registered Event key.");
+            }
+            else if (legacyNodes is null || !legacyNodes.TryGetValue(entry.Node, out var node) || KernelEventClaims.Name(node) != entry.Name)
                 throw new InvalidDataException("The immutable Event executable does not match the registered Event name.");
-            return new EventStartRegistration(entry.Node, "event:" + entry.Name, source.ActivationId, source.ReferenceId,
+            return new EventStartRegistration(entry.Node, key, source.ActivationId, source.ReferenceId,
                 workflow.Id, selection, template)
             {
                 Mode = source.Mode switch
@@ -360,6 +386,7 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
 
     private async Task MaintainAsync(Func<CancellationToken, Task> action, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         try
         {
             using var budget = Limit(token);
@@ -376,5 +403,23 @@ internal sealed class KernelEventPublicationRelay(IServiceScopeFactory scopes, T
         var result = CancellationTokenSource.CreateLinkedTokenSource(token);
         result.CancelAfter(ReadBudget);
         return result;
+    }
+
+    private sealed class MaintenanceScopeFactory(IServiceScopeFactory inner, CancellationToken stopping) : IServiceScopeFactory
+    {
+        public IServiceScope CreateScope()
+        {
+            stopping.ThrowIfCancellationRequested();
+            try
+            {
+                return inner.CreateScope();
+            }
+            catch (ObjectDisposedException error) when (stopping.IsCancellationRequested)
+            {
+                // Root disposal can win this acquisition race after a bounded shell stop. Failures using an acquired scope
+                // still propagate, and an operation budget expiring does not count as shell shutdown.
+                throw new OperationCanceledException("The Event relay stopped while opening a Runtime scope.", error, stopping);
+            }
+        }
     }
 }

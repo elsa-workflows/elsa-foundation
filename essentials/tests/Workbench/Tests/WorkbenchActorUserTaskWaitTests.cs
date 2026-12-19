@@ -64,6 +64,7 @@ public sealed class WorkbenchActorUserTaskWaitTests
             new { name = "Actor purchase approval", state = PurchaseWorkflow(taskVersion, flowchartVersion, reviewer, title, formId) });
         var definitionId = (string)definition["definition"]!["id"]!;
         var versionId = (string)definition["version"]!["id"]!;
+        await AssertTestRunDoesNotOpenTaskAsync(client, versionId);
         var publication = await PostAsync(client, $"/publishing/workflows/{versionId}/publish", new { });
         var artifactId = (string)publication["artifactId"]!;
         var sourceReferenceId = (string)publication["sourceReferenceId"]!;
@@ -156,6 +157,24 @@ public sealed class WorkbenchActorUserTaskWaitTests
         Assert.Single(settled["history"]!.AsArray(), entry => (string?)entry?["operation"] == "accepted");
         var completion = Assert.Single(settled["history"]!.AsArray(), entry => (string?)entry?["operation"] == "completed");
         Assert.Equal(reviewer, (string?)completion!["actorId"]);
+    }
+
+    private static async Task AssertTestRunDoesNotOpenTaskAsync(HttpClient client, string versionId)
+    {
+        var started = await PostAsync(client, $"/publishing/workflows/{versionId}/test-runs",
+            new { acknowledgeUnavailableExpressionValidation = true });
+        var testRunId = (string)started["workflowExecutionId"]!;
+        Assert.False(string.IsNullOrWhiteSpace(testRunId));
+        await EventuallyAsync(async () =>
+        {
+            using var response = await client.GetAsync($"/runtime/workflows/instances/{testRunId}");
+            if (response.StatusCode == HttpStatusCode.NotFound) return null;
+            var run = await ReadResponseAsync(response);
+            Assert.Equal("TestRun", (string?)run["instance"]?["runKind"]);
+            return (string?)run["instance"]?["status"] is "Faulted" ? run : null;
+        }, $"isolated user task test run {testRunId}");
+        var inbox = await ReadAsync(client, "/runtime/user-tasks?view=mine");
+        Assert.DoesNotContain(inbox["items"]!.AsArray(), item => (string?)item?["workflowExecutionId"] == testRunId);
     }
 
     private static object PurchaseWorkflow(string taskVersion, string flowchartVersion, string reviewer, string title, string formId)

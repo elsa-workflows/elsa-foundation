@@ -20,7 +20,7 @@ namespace Elsa.Connections.Workflows.Features;
     name: "ActorHttpConnections",
     DisplayName = "Actor HTTP Connections",
     Description = "Applies tenant-owned HTTP Connections with non-refreshable authentication to protected Actor workflow jobs, and tenant-owned HTTP Connections to installed connector activities in runs of the host's tenant.",
-    DependsOn = new object[] { "Connections", "WorkflowsRuntimeKernelHosting" })]
+    DependsOn = new object[] { "Connections", "WorkflowsRuntimeKernelHosting", "KernelActivitiesHttp" })]
 public sealed class ActorHttpConnectionsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)

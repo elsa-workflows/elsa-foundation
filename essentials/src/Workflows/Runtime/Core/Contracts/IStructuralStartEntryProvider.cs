@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.Contracts;
@@ -25,4 +26,22 @@ public interface IStructuralStartEntryProvider
     /// <param name="composite">A structural node whose structure kind is <see cref="StructureKind"/>.</param>
     /// <param name="triggerNodeId">The start trigger's executable node id. It may be the composite's direct child or a deeper descendant.</param>
     ExecutableNode? SelectStartChild(ExecutableNode composite, string triggerNodeId);
+
+    /// <summary>Prepares the module's runtime data and entry paths from the immutable compiled node.</summary>
+    StructuralPreparation? Prepare(ExecutableNode composite) => null;
+}
+
+/// <summary>Transient graph data and trigger entry paths. Its structure remains opaque to the engine.</summary>
+public sealed class StructuralPreparation(JsonElement structure, IReadOnlyList<string> directStartChildren,
+    IReadOnlyList<string> scheduledStartPaths)
+{
+    public JsonElement Structure { get; } = structure;
+    public IReadOnlyList<string> DirectStartChildren { get; } = directStartChildren;
+    public IReadOnlyList<string> ScheduledStartPaths { get; } = scheduledStartPaths;
+}
+
+/// <summary>Reports a module's refusal to prepare an invalid compiled occurrence.</summary>
+public sealed class StructuralPreparationException(string node, string message) : InvalidOperationException(message)
+{
+    public string Node { get; } = node;
 }

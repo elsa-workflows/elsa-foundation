@@ -35,7 +35,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             Check(marker.Format == StoreFormat.RootShipped, "the installed store has the shipped root format");
             var cold = new EfStore(open, postgres);
             var runtime = new WorkflowRuntime(ingress, reads);
-            var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, Wf.Parallel("root", null,
+            var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
                 Wf.Node<OpenInbox>("receive"), Wf.Node<Padding>("padding"))));
             var native = new NativeExecutionModel(registry, new() { SelfSends = false });
             // The earlier runner uses the canonical Native shape without features requiring v14.

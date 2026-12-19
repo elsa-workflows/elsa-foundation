@@ -18,7 +18,6 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Kernel.Foundation.Contracts;
-using Kernel.Foundation.Sqlite;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +39,6 @@ public sealed class KernelInProcessHostingTests
         {
             var actorPath = Path.Join(directory.FullName, "actor.db");
             var connection = $"Data Source={Path.Join(directory.FullName, "runtime.db")}";
-            await SqliteEmbeddedHosting.InstallShippedAsync(actorPath, Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, token);
             await PrepareRuntimeStoreAsync(connection, token);
 
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = directory.FullName });

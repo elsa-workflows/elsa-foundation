@@ -43,17 +43,17 @@ internal sealed class PhaseWitness(string mode, bool nested, string phase, strin
         string Parent(string id, string region, string when)
         {
             if (phase != when || region != first) return Mark(id);
-            children.Add(Wf.Sequence(id, Wf.Event(id + "-wait", "parent-" + region), Wf.Set(id + "-set", id, "yes")));
+            children.Add(TestWf.Sequence(id, TestWf.Event(id + "-wait", "parent-" + region), Wf.Set(id + "-set", id, "yes")));
             return id;
         }
         foreach (var region in new[] { "E", "L" })
         {
             var work = new List<Node>();
-            if (both || region == first) work.Add(Wf.Event(region + "-wait", "release-" + region));
+            if (both || region == first) work.Add(TestWf.Event(region + "-wait", "release-" + region));
             work.Add(Wf.Set(region + "-write", "shared", region));
             work.Add(Wf.Set(region + "-read", region + "-read", Binding.Var("shared")));
             work.Add(Wf.Set(region + "-done", region + "-done", "yes"));
-            children.Add(Wf.Sequence("work-" + region, work.ToArray()));
+            children.Add(TestWf.Sequence("work-" + region, work.ToArray()));
         }
         var review = new State("Review",
             [new("Editorial", [new("Editorial", [new("EditLeaf", [new("EditLeaf",
@@ -74,7 +74,7 @@ internal sealed class PhaseWitness(string mode, bool nested, string phase, strin
              new("Editorial", "advance", "EditorDone", "work-E"), new("Legal", "advance", "LegalDone", "work-L"),
              new("Review", "finish", "Done"), new("After", "finish", "Done")]);
         var machine = Wf.Node<StateMachine>("machine", ("ChartDefinition", Binding.Literal(definition))).With(children.ToArray());
-        var root = nested ? Wf.Flowchart("outer", [machine, Wf.Set("returned", "returned", "yes")], [new("machine", "returned")]) : machine;
+        var root = nested ? TestWf.Flowchart("outer", [machine, Wf.Set("returned", "returned", "yes")], [new("machine", "returned")]) : machine;
         NativeWorkflows.Registry.Add(Wf.Workflow("phase-proof", root, ("shared", "initial")));
         Apply(new("take", Actor.Id));
         Add(new("start", _target, Kinds.Start, Start: NativeModel.Spec("phase-proof", mode) with { Creation = new(1, 0, "phase") }));

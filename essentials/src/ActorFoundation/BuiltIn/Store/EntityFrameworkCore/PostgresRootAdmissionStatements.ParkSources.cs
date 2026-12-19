@@ -81,11 +81,15 @@ internal sealed partial class PostgresRootAdmissionStatements
         // Every Park set that admits operator commands, Recover or a composed one, pins their receipts too.
         var receipts = db.UsesRootOperatorProtocol;
         var childLedger = db.UsesRootChildren;
+        var failedDeliveryRecovery = db.UsesFailedDeliveryRecovery;
         var lockTables = receipts ? ParkRecoverySources : ParkSources;
         if (pinInlinePreparation)
             lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationPreparedRootStarts\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
         if (childLedger)
             lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", \"FoundationRootChildCascades\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
+
+        if (failedDeliveryRecovery)
+            lockTables = lockTables.Replace("IN ACCESS SHARE MODE", ", ONLY \"FoundationParkSkippedEvents\" IN ACCESS SHARE MODE", StringComparison.Ordinal);
 
         var pin = new NpgsqlBatchCommand($"""
             SELECT pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident(ns.nspname) || ',pg_temp', true),
@@ -105,16 +109,18 @@ internal sealed partial class PostgresRootAdmissionStatements
                 FROM (VALUES ('"KernelStoreVersions"'), ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'),
                     ('"Instances"'), ('"Messages"'), ('"Partitions"'), ('"Nodes"'), ('"Journal"'), ('"Subscriptions"'),
                     ('"FoundationDirectReceipts"'), ('"FoundationActorList"'), ('"FoundationRootReceipts"'), ('"Events"'),
-                    ('"FoundationOperatorReceipts"'), ('"FoundationRootChildCascades"')) required(name)
+                    ('"FoundationOperatorReceipts"'), ('"FoundationRootChildCascades"'), ('"FoundationParkSkippedEvents"')) required(name)
                 JOIN pg_catalog.pg_class c ON c.oid = pg_catalog.to_regclass(required.name) AND c.relkind = 'r'
                     AND c.relnamespace = marker.relnamespace
                 WHERE ($2 OR required.name <> '"FoundationOperatorReceipts"')
-                    AND ($3 OR required.name <> '"FoundationRootChildCascades"')){{lineageReady}}{{journalReady}}
+                    AND ($3 OR required.name <> '"FoundationRootChildCascades"')
+                    AND ($4 OR required.name <> '"FoundationParkSkippedEvents"')){{lineageReady}}{{journalReady}}
             FROM pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')
             """);
-        validate.Parameters.Add(new NpgsqlParameter<int> { TypedValue = (receipts ? 14 : 13) + (childLedger ? 1 : 0) });
+        validate.Parameters.Add(new NpgsqlParameter<int> { TypedValue = (receipts ? 14 : 13) + (childLedger ? 1 : 0) + (failedDeliveryRecovery ? 1 : 0) });
         validate.Parameters.Add(new NpgsqlParameter<bool> { TypedValue = receipts });
         validate.Parameters.Add(new NpgsqlParameter<bool> { TypedValue = childLedger });
+        validate.Parameters.Add(new NpgsqlParameter<bool> { TypedValue = failedDeliveryRecovery });
 
         // Resolve lock targets after setting the local search path. The batch contains only reads and locks.
         // Before sending any business SQL, confirm the locked relations belong to the same physical marker.

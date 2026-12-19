@@ -137,6 +137,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the next command ends the actor and settles the retained job");
             await successor.StopAsync(token);
             Require(successor.LastError is null, "the successor stops cleanly");
+            await RequireLineageRefusalOutsideRuntimeAsync(temp, file, scope.Tenant, compound.Id, before.Actor.Id, token);
             return 0;
 
             SqliteEmbeddedHostedService OpenHost(TimeSpan? cachedWindow = null) =>
@@ -173,6 +174,43 @@ internal static partial class SqliteHostLifetimeChecks
             }
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    // #6928: only the shipped root runtime proves the SQLite lineage's commit source. The shipped context opens the same
+    // store with the lineage capability its callers check, without that runtime, so both lineage writers refuse it before
+    // their first command. Each writer is a separate entry; the private lineage read is the first step of both.
+    private static async Task RequireLineageRefusalOutsideRuntimeAsync(DirectoryInfo temp, string file, string tenant,
+        string reference, string actor, CancellationToken token)
+    {
+        var commands = new Counting();
+        await using var shipped = OpenFoundationDb(file, interceptor: commands);
+        Require(shipped.UsesRootScheduleLineage && !shipped.UsesSqliteRootRuntime,
+            "the shipped SQLite context carries schedule lineage without the root runtime");
+        var stored = Snapshot();
+        await RefusedAsync(() => RootScheduleLineage.BindChildrenAsync(shipped, tenant, reference, ["lineage-witness"], token),
+            "child binding refuses a SQLite store outside the shipped root runtime");
+        await RefusedAsync(() => RootScheduleLineage.MarkRetiredAsync(shipped, tenant, reference, actor, 0, 0, token),
+            "retirement refuses a SQLite store outside the shipped root runtime");
+        var after = Snapshot();
+        Require(commands.Commands == 0 && after.Count == stored.Count &&
+            stored.All(entry => after.TryGetValue(entry.Key, out var bytes) && bytes.AsSpan().SequenceEqual(entry.Value)),
+            "both refusals run no command and leave every store file byte-identical");
+
+        // The store and any WAL or shared-memory file beside it; the host lock file is not the store's.
+        Dictionary<string, byte[]> Snapshot() => temp.EnumerateFiles(Path.GetFileName(file) + "*")
+            .Where(item => item.Name != Path.GetFileName(file) + ".host-lock")
+            .ToDictionary(item => item.Name, item => File.ReadAllBytes(item.FullName));
+
+        static async Task RefusedAsync(Func<Task> action, string witness)
+        {
+            try { await action(); }
+            catch (StoreFormatException error) when (error.Message == "The SQLite lineage owner has no shipped root runtime.")
+            {
+                Require(true, witness);
+                return;
+            }
+            throw new InvalidOperationException(witness);
+        }
     }
 
     private sealed class RetirementActor : Contract.IActorType

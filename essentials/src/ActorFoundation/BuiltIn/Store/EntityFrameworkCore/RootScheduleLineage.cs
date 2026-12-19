@@ -91,6 +91,12 @@ internal static class RootScheduleLineage
                             = ARRAY['text_ops', 'text_ops', 'bool_ops']))
         """;
 
+    // Only the shipped root runtime owns schedule lineage on SQLite; outside it the store has no commit source to prove.
+    private static RootScheduleStatements Statements(KernelDb db) =>
+        db.Database.IsSqlite() && !db.UsesSqliteRootRuntime
+            ? throw new StoreFormatException("The SQLite lineage owner has no shipped root runtime.")
+            : RootScheduleStatements.For(db);
+
     internal static async Task<bool> BindChildrenAsync(KernelDb db, string tenant, string parentReference,
         string[] childReferences, CancellationToken token)
     {
@@ -100,7 +106,7 @@ internal static class RootScheduleLineage
         if (parent is null) return true;
         if (parent.Retired != false) return false;
 
-        return await RootScheduleStatements.For(db).InsertLineageChildrenAsync(db, tenant, parent.RootReference!, childReferences, token) ==
+        return await Statements(db).InsertLineageChildrenAsync(db, tenant, parent.RootReference!, childReferences, token) ==
             childReferences.Length;
     }
 
@@ -111,13 +117,13 @@ internal static class RootScheduleLineage
         if (member is null) return true;
         if (member.Retired != false) return false;
 
-        return await RootScheduleStatements.For(db).RetireLineageMemberAsync(db, tenant, reference, actor, partition, position, token) == 1;
+        return await Statements(db).RetireLineageMemberAsync(db, tenant, reference, actor, partition, position, token) == 1;
     }
 
     private static async Task<RootScheduleStatements.LineageMember?> ReadMemberAsync(KernelDb db, string tenant, string reference,
         CancellationToken token)
     {
-        var member = await RootScheduleStatements.For(db).ReadLineageMemberAsync(db, reference, token);
+        var member = await Statements(db).ReadLineageMemberAsync(db, reference, token);
         if (!member.SourceReady || member.RootReference is not null && member.Tenant != tenant)
             throw new StoreFormatException("The owned schedule lineage source does not match its actor.");
         return member.RootReference is null ? null : member;

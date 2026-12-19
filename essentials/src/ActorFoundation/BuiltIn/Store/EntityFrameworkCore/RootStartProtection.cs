@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text;
+using System.Text.Json.Serialization;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
@@ -119,6 +120,12 @@ public sealed record PreparedRootResponse(long CapturedAt, bool Present, byte[]?
 /// <param name="RequiredWaitSuffix">The attestation required on every matched wait. A probe without one must match nothing.</param>
 public sealed record PreparedWaitDelivery(string Key, string? Payload, string? RequiredWaitSuffix = null)
 {
+    /// <summary>A second exact attestation for the same authority during a producer transition.</summary>
+    /// <remarks>Only the trusted delivery adapter supplies this during selection. The primary attestation
+    /// remains the canonical receipt identity across versions of that adapter.</remarks>
+    [JsonIgnore]
+    public string? AlternateWaitSuffix { get; init; }
+
     /// <summary>The bound on the exact delivered key and checked aliases per request.</summary>
     public const int MaxKeys = 17;
 
@@ -128,7 +135,9 @@ public sealed record PreparedWaitDelivery(string Key, string? Payload, string? R
         deliveries.All(delivery => delivery is { Key: not null } && FoundationMetadataLimits.FitsLiveWaitName(delivery.Key) &&
             (delivery.Payload is not { } payload || RootAdmissionWire.FitsRetainedEventPayload(payload)) &&
             (delivery.RequiredWaitSuffix is null || delivery.RequiredWaitSuffix.Length > 0 &&
-                FoundationMetadataLimits.FitsLiveWaitName(delivery.RequiredWaitSuffix))) &&
+                FoundationMetadataLimits.FitsLiveWaitName(delivery.RequiredWaitSuffix)) &&
+            (delivery.AlternateWaitSuffix is null || delivery.RequiredWaitSuffix is not null &&
+                delivery.AlternateWaitSuffix.Length > 0 && FoundationMetadataLimits.FitsLiveWaitName(delivery.AlternateWaitSuffix))) &&
         deliveries.Select(delivery => delivery.Key).Distinct(StringComparer.Ordinal).Count() == deliveries.Count &&
         deliveries.Where(delivery => delivery.Payload is not null).Sum(delivery => (long)Encoding.UTF8.GetByteCount(delivery.Payload!)) <=
             FoundationMetadataLimits.EventContentBytes;

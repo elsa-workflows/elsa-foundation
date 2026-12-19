@@ -1,14 +1,16 @@
+extern alias ActivityContracts;
+
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Services;
-using Elsa.Activities.Runtime.Core.Abstractions;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 
@@ -27,15 +29,13 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 /// resume, cancellation, audit and recovery apply unchanged (FR-004).
 /// </para>
 /// <para>
-/// The activity implements no child-fault handler, as <c>ForEach</c> and <c>If</c> do not: the workflow's incident
-/// strategy decides every fault of the <c>Dispatch</c> node or a slot (FR-008). Under ContinueWithIncidents the incident
-/// stays open and the faulted pass keeps its place in the window. The activity keeps waiting for that child without
-/// consuming its fault, as <c>Sequence</c> does, so an operator's <c>RescheduleActivity</c> of the faulted child reaches
-/// it and the successor's completion ends the pass (<see cref="IRuntimeAcceptsRescheduledFaultedChild"/>).
+/// The workflow's incident strategy handles a fault of the Dispatch node or a slot by default. In the kernel, the author
+/// can enable <see cref="RetryFailedItems"/> to hold individual faults for operator retry while other passes continue.
 /// </para>
 /// </remarks>
 [RefusesSecretBinding(nameof(Items), SecretBindingRefusalReason.PersistedByActivity)]
 [Activity(BulkDispatchWorkflowsConstants.ActivityType, Icon = "Send")]
+[Version("1.1.0")]
 [ActivityStructure(BulkDispatchWorkflowsConstants.StructureKind, BulkDispatchWorkflowsConstants.StructureSchemaVersion)]
 [ActivityChildSlot(BulkDispatchWorkflowsConstants.DispatchSlotName, BulkDispatchWorkflowsConstants.DispatchSlotProperty,
     BulkDispatchWorkflowsConstants.DispatchSlotDisplayName, ActivityChildSlotCardinalities.Single)]
@@ -44,7 +44,8 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
 [ActivityChildSlot(BulkDispatchWorkflowsConstants.ChildFaultedSlotName, BulkDispatchWorkflowsConstants.ChildFaultedSlotProperty,
     BulkDispatchWorkflowsConstants.ChildFaultedSlotDisplayName, ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler,
+public sealed partial class BulkDispatchWorkflows : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>,
+    IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler,
     IRuntimeAcceptsRescheduledFaultedChild
 {
     public const string ActivityType = BulkDispatchWorkflowsConstants.ActivityType;
@@ -52,6 +53,13 @@ public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructur
     /// <summary>The items; one child workflow is dispatched per item. Evaluated once, then re-read per pass.</summary>
     [ActivityInput(Key = nameof(Items))]
     public object? Items { get; set; }
+
+    [ActivityInput(Key = nameof(RetryFailedItems), DisplayName = "Retry failed items", DefaultValue = "false",
+        Description = "Keep faulted item steps pending for an operator to retry while other items continue.")]
+    public bool RetryFailedItems { get; set; }
+
+    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
+        throw new InvalidOperationException("BulkDispatchWorkflows must be invoked through its structural callbacks.");
 
     public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
     {
@@ -62,8 +70,7 @@ public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructur
         if (items.Count > BulkDispatchWorkflowsConstants.ItemCap)
             return ValueTask.FromResult(RuntimeStructuralContinuation.Faulted(new ActivityFault(
                 BulkDispatchWorkflowsConstants.CapExceededFaultCode,
-                $"BulkDispatchWorkflows received {items.Count.ToString(CultureInfo.InvariantCulture)} items, more than the cap of " +
-                $"{BulkDispatchWorkflowsConstants.ItemCap.ToString(CultureInfo.InvariantCulture)}. Split the items into batches and run one bulk dispatch per batch, for example from a sequential ForEach.")));
+                TooManyItems(items.Count))));
 
         if (items.Count == 0)
             return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
@@ -116,16 +123,25 @@ public sealed class BulkDispatchWorkflows : StructuralActivity, IRuntimeStructur
 
     // FR-006: Completed runs ChildCompleted; Faulted, Cancelled and DispatchFailed run ChildFaulted; Dispatched (the node
     // did not wait) runs nothing. A missing slot ends the pass.
-    internal static ExecutableNode? SelectSlot(BulkDispatchWorkflowsNavigator navigator, IReadOnlyCollection<string> outcomes)
-    {
-        if (outcomes.Contains(DispatchWorkflowOutcomes.Completed, StringComparer.Ordinal))
-            return navigator.ChildCompleted;
-        if (outcomes.Contains(DispatchWorkflowOutcomes.Faulted, StringComparer.Ordinal) ||
+    internal static ExecutableNode? SelectSlot(BulkDispatchWorkflowsNavigator navigator, IReadOnlyCollection<string> outcomes) =>
+        SelectDestination(outcomes) switch
+        {
+            Slot.Completed => navigator.ChildCompleted,
+            Slot.Faulted => navigator.ChildFaulted,
+            _ => null
+        };
+
+    private static Slot SelectDestination(IReadOnlyCollection<string> outcomes) =>
+        outcomes.Contains(DispatchWorkflowOutcomes.Completed, StringComparer.Ordinal) ? Slot.Completed :
+        outcomes.Contains(DispatchWorkflowOutcomes.Faulted, StringComparer.Ordinal) ||
             outcomes.Contains(DispatchWorkflowOutcomes.Cancelled, StringComparer.Ordinal) ||
-            outcomes.Contains(DispatchWorkflowOutcomes.DispatchFailed, StringComparer.Ordinal))
-            return navigator.ChildFaulted;
-        return null;
-    }
+            outcomes.Contains(DispatchWorkflowOutcomes.DispatchFailed, StringComparer.Ordinal) ? Slot.Faulted : Slot.None;
+
+    private enum Slot { None, Completed, Faulted }
+
+    private static string TooManyItems(int count) =>
+        $"BulkDispatchWorkflows received {count.ToString(CultureInfo.InvariantCulture)} items, more than the cap of " +
+        $"{BulkDispatchWorkflowsConstants.ItemCap.ToString(CultureInfo.InvariantCulture)}. Split the items into batches and run one bulk dispatch per batch, for example from a sequential ForEach.";
 
     private RuntimeStructuralContinuation EndPass(
         IRuntimeActivityExecutionContext runtimeContext,

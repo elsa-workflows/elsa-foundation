@@ -13,9 +13,9 @@ public sealed class CatalogDefaultsMappingTests
     [Fact]
     public void An_http_endpoint_with_the_catalogs_defaults_maps_as_one_without_them()
     {
-        var withDefaults = NativeExecutableMapper.Map(Executable(Node("in", Types.HttpEndpoint,
+        var withDefaults = MapPrototype(Executable(Node("in", Types.HttpEndpoint,
             [Literal("Path", "orders", "String"), Literal("SupportedMethods", new[] { "GET" }), Literal("CanStartWorkflow", false, "Boolean")])));
-        var without = NativeExecutableMapper.Map(Executable(Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String")])));
+        var without = MapPrototype(Executable(Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String")])));
 
         Assert.Equal(Inputs(without.Root), Inputs(withDefaults.Root));
         Assert.Equal("GET", Assert.IsType<Native.LiteralBinding>(withDefaults.Root.Inputs["Method"]).Value!.GetValue<string>());

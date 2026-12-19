@@ -152,6 +152,7 @@ internal sealed class PostgresRootRetirementStatements : RootRetirementStatement
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM "FoundationWorkflowHistory" WHERE "Tenant" = {retirement.Root.Tenant} AND "Reference" = {retirement.Root.Reference}
                 """, token);
+        await ClearSkippedParkEventsAsync(db, retirement.Root.Reference, token);
         FormattableString marker = $"""
             INSERT INTO "Journal" ("Instance", "Partition", "Position", "Revision", "Entries")
             SELECT {retirement.Root.Actor}, {retirement.Root.Partition}, {retirement.Position}, -1, '["delete"]'

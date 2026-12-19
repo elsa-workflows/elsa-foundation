@@ -91,7 +91,7 @@ internal sealed partial class PostgresRootAdmission
         {
             throw new StoreFormatException("The qualified schedule inventory is unreadable.", error);
         }
-        await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
+        await statements.CheckScheduleInventoryAsync(db, token);
         return pin;
     }
 

@@ -42,8 +42,9 @@ internal sealed partial class EfRuntimeIngressDeliveryStore : IRuntimePreparedSt
         var recipient = committed.Recipient;
         var item = committed.Item;
         if (item.StandaloneIngress is not { } source ||
-            (item.SubscriptionDelivery?.WaitDelivery is not null || PreparedStandaloneHttp.IsHttp(source)) &&
-                !PreparedStandaloneHttp.HasVerifiedEmptyWaits(item) ||
+            preparedTarget?.Selects(source, recipient) != true ||
+            (item.SubscriptionDelivery?.WaitDelivery is not null || preparedTarget.SelectsDetachedWaits(source)) &&
+                (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(item) || !preparedTarget.SelectsDetachedWaits(source)) ||
             recipient.ModelKey != "native" || recipient.ModelProtocol is not null ||
             recipient.Partition.Value != recipient.StartIdentity.Scope.Value)
             throw new NotSupportedException("Prepared start qualification requires standalone Native dispatch without an ordinary wait cohort.");

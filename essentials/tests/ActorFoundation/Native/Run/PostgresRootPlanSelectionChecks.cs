@@ -42,8 +42,8 @@ internal static class PostgresRootPlanSelectionChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var fixture = new MigrationSelectionFixture(Source, Target, NativeExecutionModel.ModelKey, OtherModel.ModelKey);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow(Source, Wf.If("finish-or-wait", Binding.Expr("input.complete"),
-                Wf.Sequence("finished"), Wf.Node<PostgresRootTerminateChecks.InvocationWait>("wait"))))
+            .Add(Wf.Workflow(Source, TestWf.If("finish-or-wait", Binding.Expr("input.complete"),
+                TestWf.Sequence("finished"), Wf.Node<PostgresRootTerminateChecks.InvocationWait>("wait"))))
             .Add(Wf.Workflow(Target, Wf.Node<PostgresRootTerminateChecks.InvocationWait>("wait")));
         var actorType = new PublicActor([new NativeExecutionModel(registry), new OtherModel(), fixture.PlanModel]);
 

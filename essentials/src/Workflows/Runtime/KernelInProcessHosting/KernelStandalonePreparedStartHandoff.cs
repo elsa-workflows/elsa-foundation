@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -17,29 +18,67 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// <summary>Qualifies a private source-owned start without registering a live standalone target.</summary>
 internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory scopes, PersistenceScope persistence,
     BoundScope actors, KernelHostCapabilities capabilities, Func<IPreparedRootStartHandoff> foundation,
-    KernelServing? standaloneHttpRoutes = null, bool httpFanOut = false, bool httpResponses = false, KernelStandaloneHttpWaits? actorHttpWaits = null) : IRuntimePreparedStandaloneRecipient
+    IRuntimePreparedRequestAdapter? requests = null, bool requestFanOut = false, bool retainedResponses = false,
+    bool actorRequestWaits = false) : IRuntimePreparedStandaloneRecipient
 {
     public bool Selects(RuntimeStandaloneIngressSource source, RuntimeSubscriptionRecipient recipient) =>
         source.Scope == persistence && (source.TenantId ?? PersistenceScope.DefaultValue) == actors.Tenant &&
         recipient.ModelKey == "native" && recipient.ModelProtocol is null &&
-        (SelectsHttp(source) ||
+        (SupportsRequest(source) ||
             source.CanonicalPayload.TryGetProperty("trigger", out var trigger) && trigger.ValueKind == JsonValueKind.Object &&
             trigger.TryGetProperty("typeKey", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() is "event" or "timer" or "cron");
 
     public bool CanAdmit(RuntimeStandaloneIngressSource source, RuntimeSubscriptionRecipient recipient) =>
-        Selects(source, recipient) && (actorHttpWaits is null || !PreparedStandaloneHttp.IsHttp(source) || actorHttpWaits.CanAccept(source));
+        Selects(source, recipient) && (!actorRequestWaits || RequestKind(source) == RuntimePreparedRequestKind.Unrecognized || WaitPlan(source, requireCurrentRoute: true) is not null);
 
-    private bool SelectsHttp(RuntimeStandaloneIngressSource source) =>
-        httpFanOut && PreparedStandaloneHttp.IsAsyncFanOut(source) || httpResponses && PreparedStandaloneHttp.IsWorkflowResponse(source);
+    public bool SelectsDetachedWaits(RuntimeStandaloneIngressSource source) => SupportsRequest(source);
+
+    private RuntimePreparedRequestKind RequestKind(RuntimeStandaloneIngressSource source) =>
+        requests?.Classify(source) ?? RuntimePreparedRequestKind.Unrecognized;
+
+    private bool SupportsRequest(RuntimeStandaloneIngressSource source) => RequestKind(source) switch
+    {
+        RuntimePreparedRequestKind.FanOut => requestFanOut,
+        RuntimePreparedRequestKind.RetainedResponse => retainedResponses,
+        _ => false
+    };
 
     public async ValueTask PrepareSourceAsync(RuntimeDeliverySourceContext source, CancellationToken cancellationToken)
     {
-        if (actorHttpWaits is null || source.Claim.Item.StandaloneIngress is not { } claimed || !PreparedStandaloneHttp.IsHttp(claimed)) return;
+        if (!actorRequestWaits || source.Claim.Item.StandaloneIngress is not { } claimed ||
+            RequestKind(claimed) == RuntimePreparedRequestKind.Unrecognized) return;
         RequireScope(source);
-        if (!SelectsHttp(claimed)) throw new NotSupportedException("The selected host has disabled the accepted standalone HTTP source.");
+        if (!SupportsRequest(claimed)) throw new NotSupportedException("The host has disabled the accepted standalone request source.");
         await using var runtime = await scopes.CreateAsyncScopeAsync(persistence);
         var accepted = await runtime.ServiceProvider.GetRequiredService<IRuntimeIngressDeliveryStore>().ReadSourceAsync(source, cancellationToken);
-        await actorHttpWaits.DeliverAsync(foundation(), accepted, cancellationToken);
+        await DeliverWaitsAsync(accepted, cancellationToken);
+    }
+
+    private PreparedWaitDelivery[]? WaitPlan(RuntimeStandaloneIngressSource source, bool requireCurrentRoute)
+    {
+        if (requests?.ReadWaits(source, requireCurrentRoute) is not { } waits) return null;
+        var deliveries = waits.Select(wait => new PreparedWaitDelivery(wait.Key, wait.Payload, wait.RequiredSuffix)
+        {
+            AlternateWaitSuffix = wait.AlternateSuffix
+        }).ToArray();
+        return PreparedWaitDelivery.FitsEnvelope(deliveries) ? deliveries : null;
+    }
+
+    private async ValueTask DeliverWaitsAsync(RuntimePostCommitOutboxItem item, CancellationToken token)
+    {
+        if (item.SubscriptionDelivery is not { Recipients.Count: > 0 } || !PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(item) ||
+            item.StandaloneIngress is not { } source || WaitPlan(source, requireCurrentRoute: false) is not { } deliveries)
+            throw new NotSupportedException("The accepted standalone request has no qualified detached wait plan.");
+        var operation = RuntimeDeliveryFingerprint.Compute(requests!.WaitDeliveryOperationDomain, source.OutboxItemId);
+        try
+        {
+            _ = await foundation().DeliverWaitsAsync(operation, source.Fingerprint, deliveries, allowNew: true, token);
+        }
+        catch (PreparedWaitAuthorityConflictException error)
+        {
+            throw new RuntimePostCommitDeliveryException(PostCommitFailureKind.Permanent, requests!.WaitAuthorityConflictCode,
+                "The accepted request is blocked by an incompatible Actor workflow wait.", error);
+        }
     }
 
     private void RequireScope(RuntimeDeliverySourceContext source)
@@ -56,15 +95,15 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         var services = runtime.ServiceProvider;
         var handoff = RequireHandoff(services);
         var deliveryStore = services.GetRequiredService<IRuntimeIngressDeliveryStore>();
-        if (source.Claim.Item.StandaloneIngress is { } standalone && PreparedStandaloneHttp.IsHttp(standalone))
+        if (source.Claim.Item.StandaloneIngress is { } standalone && RequestKind(standalone) != RuntimePreparedRequestKind.Unrecognized)
         {
             var accepted = await deliveryStore.ReadSourceAsync(source, token);
-            if (!SelectsHttp(standalone) || standaloneHttpRoutes is null || PreparedStandaloneHttp.AcceptedRoute(accepted) is not { } route)
-                throw new NotSupportedException("The standalone HTTP source does not have a qualified route.");
-            if (actorHttpWaits is not null)
-                await actorHttpWaits.DeliverAsync(foundation(), accepted, token);
-            else if (Progress(accepted).Seal is null && standaloneHttpRoutes.MatchHttp(route.Method, "/" + route.Path.TrimStart('/')) is not null)
-                throw new NotSupportedException("The standalone HTTP source does not have a qualified independent route.");
+            if (!SupportsRequest(standalone) || !PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(accepted) ||
+                accepted.SubscriptionDelivery?.WaitDelivery?.Candidate is not { } candidate ||
+                !requests!.QualifiesAcceptedRoute(candidate, requireIndependentTarget: !actorRequestWaits && Progress(accepted).Seal is null))
+                throw new NotSupportedException("The standalone request source does not have a qualified route.");
+            if (actorRequestWaits)
+                await DeliverWaitsAsync(accepted, token);
         }
         var committed = await handoff.CommitPreparedStartAsync(source, recipientId, token);
         if (committed is null)
@@ -108,10 +147,10 @@ internal sealed class KernelStandalonePreparedStartHandoff(IServiceScopeFactory 
         // An accepted recipient starts a published workflow: its installed activities were checked when it was published.
         var workflow = NativeExecutableMapper.Map(material, capabilities.Published, recipient.LogicalDefinitionId,
             activityRegistry: services.GetService<Elsa.Activities.IActivityRegistry>());
-        var retainsHttpResponse = item.StandaloneIngress is { } selectedSource && PreparedStandaloneHttp.IsWorkflowResponse(selectedSource);
+        var retainsResponse = item.StandaloneIngress is { } selectedSource && RequestKind(selectedSource) == RuntimePreparedRequestKind.RetainedResponse;
         var native = NativeExecutionModel.Start(workflow, mode.ToString(), input);
         // A published root: its birth records the definition and executable labels (#6350).
-        var start = WorkflowActor.Start(native, null, retainedResponseKey: retainsHttpResponse ? seal.Fingerprint : null)
+        var start = WorkflowActor.Start(native, null, retainedResponseKey: retainsResponse ? seal.Fingerprint : null)
             with { Labels = WorkflowActor.PublishedLabels(native) };
         var previous = attempt?.Generation ?? 0L;
         var operation = RuntimeDeliveryFingerprint.Compute("elsa.kernel.standalone-prepared-attempt.v1",

@@ -34,7 +34,7 @@ public sealed class KernelRuns
         if (view is null)
             return (true, null);
         if (view.Header.Ref != actor || view.Header.Tenant != Tenant.Tenant ||
-            Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is not { } run)
+            Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is not { Model: not Kernel.Native.DetachedRegisteredWork.ModelKey } run)
             return (false, null);
         return (false, (view, run));
     }
@@ -160,7 +160,7 @@ public sealed class KernelRuns
         {
             var page = await reads.ListAsync(Tenant, query, from, cancellationToken);
             foreach (var view in page.Items)
-                yield return view.Header.Tenant == Tenant.Tenant && Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is { } run &&
+                yield return view.Header.Tenant == Tenant.Tenant && Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header) is { Model: not Kernel.Native.DetachedRegisteredWork.ModelKey } run &&
                     (run.TestStart is not null) == isolated ? (view, run) : null;
             from = page.Next;
         } while (from is not null);

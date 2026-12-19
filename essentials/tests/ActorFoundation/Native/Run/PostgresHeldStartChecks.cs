@@ -38,16 +38,16 @@ internal static class PostgresHeldStartChecks
         else await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
 
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("orders", Wf.Sequence("main",
-                Wf.HttpEndpoint("start", "orders"),
-                Wf.Respond("created", Binding.Result("start", "Body.name"), 201))))
-            .Add(Wf.Workflow("slow", Wf.Sequence("main",
-                Wf.HttpEndpoint("start", "slow"),
+            .Add(Wf.Workflow("orders", TestWf.Sequence("main",
+                PrototypeHttp.HttpEndpoint("start", "orders"),
+                PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))))
+            .Add(Wf.Workflow("slow", TestWf.Sequence("main",
+                PrototypeHttp.HttpEndpoint("start", "slow"),
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.Respond("approved", "approved"))))
-            .Add(Wf.Workflow("early", Wf.Sequence("main",
-                Wf.HttpEndpoint("start", "early", respondBeforeCommit: true),
-                Wf.Respond("early-response", "early", 202))));
+                PrototypeHttp.Respond("approved", "approved"))))
+            .Add(Wf.Workflow("early", TestWf.Sequence("main",
+                PrototypeHttp.HttpEndpoint("start", "early", respondBeforeCommit: true),
+                PrototypeHttp.Respond("early-response", "early", 202))));
         var routes = new HttpRoutes(registry);
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
 
@@ -411,8 +411,8 @@ internal static class PostgresHeldStartChecks
         Require(overtaken == 0 && failures >= 20,
             $"after {failures} failed time reads, each response is still delivered before the end sent after the failure");
 
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("orders", Wf.Sequence("main",
-            Wf.HttpEndpoint("start", "orders"), Wf.Respond("created", Binding.Result("start", "Body.name"), 201))));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("orders", TestWf.Sequence("main",
+            PrototypeHttp.HttpEndpoint("start", "orders"), PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))));
         var routes = new HttpRoutes(registry);
         await using var service = new PostgresPreviewHostedService(Open, Node, new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]),
             message => throw new InvalidOperationException(message), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: requests);

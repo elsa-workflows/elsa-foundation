@@ -13,6 +13,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 /// </summary>
 public abstract class RuntimeDbContext(DbContextOptions options) : DbContext(options)
 {
+    internal DbSet<RegisteredWaitAcknowledgmentEntity> RegisteredWaitAcknowledgments => Set<RegisteredWaitAcknowledgmentEntity>();
     internal DbSet<UserTaskEntity> UserTasks => Set<UserTaskEntity>();
     internal DbSet<UserTaskFormEntity> UserTaskForms => Set<UserTaskFormEntity>();
     internal DbSet<StandaloneTriggerEntity> StandaloneTriggers => Set<StandaloneTriggerEntity>();
@@ -66,6 +67,7 @@ public abstract class RuntimeDbContext(DbContextOptions options) : DbContext(opt
     {
         // The host's optional schema; nothing changes when none is configured.
         modelBuilder.HasElsaDefaultSchema(this);
+        modelBuilder.ApplyConfiguration(new RegisteredWaitAcknowledgmentConfiguration());
         modelBuilder.ApplyConfiguration(new UserTaskConfiguration());
         modelBuilder.ApplyConfiguration(new UserTaskFormConfiguration());
         modelBuilder.ApplyConfiguration(new StandaloneTriggerConfiguration());

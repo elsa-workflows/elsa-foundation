@@ -1,3 +1,4 @@
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Flowchart.Internal;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -86,6 +87,22 @@ public sealed class FlowchartStartEntryProviderTests
         Assert.Equal("node-b", _provider.SelectStartChild(flowchart, "node-b")?.ExecutableNodeId);
         Assert.Null(_provider.SelectStartChild(flowchart, "node-a"));
     }
+
+    [Fact]
+    public void Kernel_loop_analysis_marks_only_an_installed_independent_root()
+    {
+        var flowchart = FlowchartExecutableNodes.Create("loop", ["root", "inbound"], [Connection("root", "inbound")]);
+        var module = new RuntimeActivityRegistration(typeof(IndependentEntry)) { IsIndependentGraphEntry = true };
+        var registered = new FlowchartStartEntryProvider([module]).Prepare(flowchart);
+        var absent = new FlowchartStartEntryProvider().Prepare(flowchart);
+
+        Assert.Equal("root", Assert.Single(registered.Structure.GetProperty("children").EnumerateArray()
+            .Where(node => node.TryGetProperty("isTrigger", out var trigger) && trigger.GetBoolean())).GetProperty("nodeId").GetString());
+        Assert.DoesNotContain(absent.Structure.GetProperty("children").EnumerateArray(), node => node.TryGetProperty("isTrigger", out _));
+    }
+
+    [Elsa.Activities.Runtime.Core.Attributes.Activity("leaf")]
+    private sealed class IndependentEntry;
 
     private static FlowchartConnection Connection(string source, string target) => new(new(source), new(target));
 }

@@ -102,11 +102,11 @@ public sealed class SavedStateMismatchKernelTests
     {
         // Durable: the first turn starts the root and leaves its first step scheduled; the workflow then renames that step,
         // or moves it into a stage, so the root would hear of a child it no longer has.
-        var saved = NativeExecutableMapper.Map(Executable(Sequence("root", WriteLine("first", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
+        var saved = MapPrototype(Executable(Sequence("root", WriteLine("first", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
         var started = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(saved), new FixtureNativeOptions()), saved, mode: Modes.Durable);
         Assert.Contains(started.Native.Agenda, work => work.Node == "first");
 
-        var changed = NativeExecutableMapper.Map(Executable(moved
+        var changed = MapPrototype(Executable(moved
             ? Sequence("root", Sequence("stage", WriteLine("first", Literal("text", "One."))), WriteLine("second", Literal("text", "Two.")))
             : Sequence("root", WriteLine("renamed", Literal("text", "One.")), WriteLine("second", Literal("text", "Two.")))));
         var turn = await started.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new FixtureNativeOptions()),
@@ -142,7 +142,7 @@ public sealed class SavedStateMismatchKernelTests
     {
         // The same workflow on the next delivery: the stage's parent and the wait's parent and type all match, so the wait
         // resumes and the run finishes.
-        var workflow = NativeExecutableMapper.Map(Executable(
+        var workflow = MapPrototype(Executable(
             Sequence("root", Sequence("stage", Warehouse(), WriteLine("noted", Literal("text", "Noted."))), WriteLine("after", Literal("text", "Imported.")))));
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
         var waiting = await NativeTurn.StartAsync(model, workflow);
@@ -181,12 +181,12 @@ public sealed class SavedStateMismatchKernelTests
         var executable = Executable(before);
         var original = executable.Nodes.Any(node => node.ActivityType == Types.SendHttpRequest)
             ? MapRegisteredHttp(executable)
-            : NativeExecutableMapper.Map(executable);
+            : MapPrototype(executable);
         var waiting = await NativeTurn.StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(original), new FixtureNativeOptions()), original);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         saved?.Invoke(waiting.Native);
 
-        var changed = NativeExecutableMapper.Map(Executable(after));
+        var changed = MapPrototype(Executable(after));
         Assert.Equal(original.Id, changed.Id);
         return await waiting.DeliverAsync(new NativeExecutionModel(new WorkflowRegistry().Add(changed), new FixtureNativeOptions()),
             [new Contract.Message("resume-warehouse", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("acme.warehouse.ready", null))), .. also]);

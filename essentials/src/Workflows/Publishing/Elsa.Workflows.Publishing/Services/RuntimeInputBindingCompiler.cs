@@ -208,16 +208,18 @@ public sealed class RuntimeInputBindingCompiler(
         string.Equals(value.ExpressionType, VariableExpressionType, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(value.ExpressionType, WorkflowRequestExpressionType, StringComparison.OrdinalIgnoreCase);
 
-    JsonElement IActivityTemplateInputBindingCompiler.CompileGraphVariables(
-        string nodeId, IEnumerable<VariableDefinition> variables)
+    JsonElement IActivityTemplateInputBindingCompiler.CompileGraphVariables(string nodeId, IEnumerable<VariableDefinition> variables) =>
+        JsonSerializer.SerializeToElement(CompileVariableDeclarations(nodeId, variables), options: DescriptorPayloadSerializer.Options);
+
+    IReadOnlyList<RuntimeVariableDeclaration> IActivityTemplateInputBindingCompiler.CompileGraphVariableDeclarations(
+        string nodeId, IEnumerable<VariableDefinition> variables) => CompileVariableDeclarations(nodeId, variables);
+
+    internal RuntimeVariableDeclaration[] CompileVariableDeclarations(string nodeId, IEnumerable<VariableDefinition> variables)
     {
         var declarations = variables.ToArray();
         if (declarations.GroupBy(variable => variable.ReferenceKey, StringComparer.Ordinal).Any(group => group.Count() > 1))
             throw new ArgumentException($"Activity node '{nodeId}' declares a variable more than once.");
-        // The same wire form ExecutableNodeCompiler.CompileStructure writes and placement reads back.
-        return JsonSerializer.SerializeToElement(
-            declarations.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray(),
-            options: DescriptorPayloadSerializer.Options);
+        return declarations.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray();
     }
 
     internal RuntimeVariableDeclaration CompileVariableDeclaration(string nodeId, VariableDefinition variable)

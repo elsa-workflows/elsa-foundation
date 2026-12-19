@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton } from "@elsa-workflows/studio-ui";
-import { readWorkflowParkRecovery, requestWorkflowParkRecovery, resolveWorkflowParkRecovery, type WorkflowParkRecovery } from "../api/parkRecovery";
+import { readWorkflowParkRecovery, requestWorkflowParkRecovery, resolveWorkflowParkRecovery, type ParkRecoveryMode, type WorkflowParkRecovery } from "../api/parkRecovery";
 
 interface RecoveryState {
   context: StudioEndpointContext;
@@ -30,7 +30,7 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const action = useRef<AbortController | null>(null);
-  const recoverButton = useRef<HTMLButtonElement | null>(null);
+  const controls = useRef<HTMLDivElement | null>(null);
   const recoveryStatus = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
@@ -69,30 +69,30 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
   if (!parked && !feedback && !pending) return null;
 
   function focusStatusBeforeRemovingAction() {
-    if (document.activeElement === recoverButton.current) recoveryStatus.current?.focus();
+    if (controls.current?.contains(document.activeElement)) recoveryStatus.current?.focus();
   }
 
-  async function recover(path: string, selection: Extract<WorkflowParkRecovery, { status: "Available" }>) {
+  async function recover(path: string, selection: Extract<WorkflowParkRecovery, { status: "Available" }>, mode: ParkRecoveryMode) {
     if (action.current) return;
     const attempt = new AbortController();
     action.current = attempt;
-    const confirmation = AbortSignal.timeout(confirmationBudget);
-    const signal = AbortSignal.any([attempt.signal, confirmation]);
+    const signal = attempt.signal;
+    const deadline = setTimeout(() => attempt.abort(), confirmationBudget);
     setPending(true);
     setFeedback(null);
     try {
       try {
-        await requestWorkflowParkRecovery(context, path, selection.token, signal);
+        await requestWorkflowParkRecovery(context, path, selection.token, mode, signal);
       } catch (error) {
-        if (attempt.signal.aborted) return;
+        if (action.current !== attempt) return;
         if (error instanceof StudioHttpError && [401, 403, 404, 409].includes(error.status)) {
           const stale = error.status === 409;
           setFeedback({ tone: "error", text: stale
             ? "This run changed. Check its current state before recovering it."
             : "Recovery is unavailable for this run." });
           const park = stale ? await readWorkflowParkRecovery(context, path, signal).catch(() => null) : null;
-          if (attempt.signal.aborted) return;
-          if (park?.status !== "Available") focusStatusBeforeRemovingAction();
+          if (action.current !== attempt) return;
+          if (park?.status !== "Available" || (mode === "Retry" && !park.canRetry)) focusStatusBeforeRemovingAction();
           setState({ context, path, park });
         } else if (error instanceof StudioHttpError && error.retryAfterSeconds) {
           const retry = error.retryAfterSeconds;
@@ -105,12 +105,13 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
         return;
       }
 
-      if (attempt.signal.aborted) return;
+      if (action.current !== attempt) return;
+      focusStatusBeforeRemovingAction();
       setState({ context, path, park: { status: "Unavailable", parkedAt: selection.parkedAt } });
       setFeedback({ tone: "info", text: "Recovery requested. Waiting for the run to resume." });
       while (!signal.aborted) {
         const park = await readWorkflowParkRecovery(context, path, signal).catch(() => undefined);
-        if (attempt.signal.aborted) return;
+        if (action.current !== attempt) return;
         if (park === null) {
           focusStatusBeforeRemovingAction();
           setState(null);
@@ -133,11 +134,12 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
         }
         await new Promise<void>(resolve => setTimeout(resolve, pollInterval));
       }
-      if (!attempt.signal.aborted) {
+      if (action.current === attempt) {
         focusStatusBeforeRemovingAction();
         setFeedback({ tone: "error", text: "Recovery could not be confirmed. Refresh the run to check its status." });
       }
     } finally {
+      clearTimeout(deadline);
       if (action.current === attempt) {
         action.current = null;
         setPending(false);
@@ -145,11 +147,21 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
     }
   }
 
-  return <div className="wf-operator-status" data-tone={feedback?.tone ?? "info"}>
+  return <div className="wf-operator-status wf-park-recovery" data-tone={feedback?.tone ?? "info"}>
     <span ref={recoveryStatus} role="status" tabIndex={-1}>{feedback?.text ?? (selected
-      ? "This run is parked. Recover it to accept new work."
+      ? selected.canRetry === true
+        ? "This run is parked. Retry the failed delivery after fixing the cause."
+        : "This run is parked. Retry is unavailable for this delivery."
       : "This run is parked and recovery is unavailable.")}</span>
-    {inspect && (selected || pending) ? <StudioButton ref={recoverButton} type="button" size="sm" aria-disabled={pending}
-      onClick={() => { if (current && selected && !pending) void recover(current.path, selected); }}>Recover</StudioButton> : null}
+    {current && selected ? <div ref={controls} className="wf-park-recovery-actions">
+      {selected.canRetry === true ? <StudioButton type="button" size="sm" variant="primary" aria-disabled={pending}
+        onClick={() => { if (!pending) void recover(current.path, selected, "Retry"); }}>Retry failed delivery</StudioButton> : null}
+      <details>
+        <summary>Advanced</summary>
+        <p>Skipping the failed delivery can leave this run waiting indefinitely.</p>
+        <StudioButton type="button" size="sm" aria-disabled={pending}
+          onClick={() => { if (!pending) void recover(current.path, selected, "Resume"); }}>Resume without retry</StudioButton>
+      </details>
+    </div> : null}
   </div>;
 }

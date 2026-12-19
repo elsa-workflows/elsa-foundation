@@ -73,7 +73,10 @@ internal sealed class LegacyTurn : INativeTurn
     public void Unsubscribe(string key, string wait) => _turn.Unsubscribe(key, wait);
     public void Recall(string id) => _turn.Recall(id);
     public void Publish(string key, string? payload, TimeSpan keep) => _turn.Publish(key, payload, keep);
-    public void Emit(string channel, object? item) => _turn.Emit(channel, item);
+    public void Emit(string channel, object? item)
+    {
+        if (channel != "response" || !PrototypeEffects.TryApply(item, _turn.Emit, SendOutbound)) _turn.Emit(channel, item);
+    }
     public void Record(string entry) => _turn.Record(entry);
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) =>
@@ -86,8 +89,9 @@ internal sealed class LegacyTurn : INativeTurn
     public void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun) =>
         _options.OnExternal?.Invoke(_turn.Instance.Ref, frame, node, attempt, mayHaveRun);
 
-    public void SendOutbound(string frame, string node, string iteration, int attempt, string key, OutboundEffect effect) =>
-        _options.OnOutbound?.Invoke(new OutboundSending(_turn.Instance, frame, node, iteration, attempt, key, effect));
+    private void SendOutbound(NativeOutbound send) =>
+        _options.OnOutbound?.Invoke(new OutboundSending(_turn.Instance, send.Frame, send.Node, send.IterationPath,
+            send.Attempt, send.EffectKey, send.Effect));
 
     public Contract.ChildFinished ChildFinished(Contract.Message message)
     {

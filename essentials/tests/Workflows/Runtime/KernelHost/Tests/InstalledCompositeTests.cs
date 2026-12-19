@@ -20,6 +20,8 @@ public sealed class InstalledCompositeTests
 {
     private const string InOrder = "Tests.RunInOrder";
     private const string TryFirst = "Tests.TryInOrder";
+    private const string RetryOnce = "Tests.RetryOnce";
+    private const string MigrateTail = "Tests.MigrateTail";
     private const string Repeat = "Tests.Repeat";
     private const string Pick = "Tests.Pick";
     private const string FirstWins = "Tests.FirstWins";
@@ -36,6 +38,8 @@ public sealed class InstalledCompositeTests
     private const string Connected = "Tests.Connected";
     private const string Reader = "Tests.Reader";
     private const string Finisher = "Tests.Finisher";
+    private const string SelectOutcomes = "Tests.SelectOutcomes";
+    private const string ObserveOutcomes = "Tests.ObserveOutcomes";
 
     // ---- runs ------------------------------------------------------------------------------------------------------
 
@@ -77,6 +81,77 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public async Task A_private_variables_member_is_not_a_published_scope_declaration()
+    {
+        var root = Composite("container", InOrder, slots: [Slot("Steps",
+                Node("wait", Types.Event, [Literal("EventName", "continue", "String")]))],
+            // Even a payload indistinguishable from the historical declaration shape belongs to this registration.
+            structure: Structure("tests.in-order.structure", new { variables = new[] { Variable("private", "Private", "module-value") } }));
+        var (model, workflow, _) = Model(Executable(root));
+
+        var suspended = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Running, suspended.Status);
+        Assert.Single(suspended.Native.Waits);
+        Assert.Null(suspended.Native.LexicalScopes);
+
+        var resumed = await suspended.DeliverAsync(model, Resume("continue"));
+        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
+    }
+
+    [Fact]
+    public async Task An_external_composite_reopens_typed_scope_declarations_without_interpreting_private_structure()
+    {
+        var structure = Structure("tests.in-order.structure", new { variables = new { privateData = "kept" } }) with
+        {
+            ScopeDeclarations = [Variable("local", "Local", "before-wait")]
+        };
+        var reopenedStructure = JsonSerializer.Deserialize<ExecutableActivityStructure>(JsonSerializer.SerializeToElement(structure))!;
+        Assert.Equal("kept", reopenedStructure.Payload.GetProperty("variables").GetProperty("privateData").GetString());
+        var root = Composite("external-scope", InOrder, slots: [Slot("Steps",
+                WriteLine("before", VariableRead("text", "local", "external-scope")),
+                Intrinsic("write", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("local", "external-scope"),
+                    Literal(WorkflowIntrinsicInputKeys.Value, "after-wait", "String")),
+                Node("wait", Types.Event, [Literal("EventName", "continue", "String")]),
+                WriteLine("after", VariableRead("text", "local", "external-scope")))], structure: reopenedStructure);
+        var definition = Executable(root);
+        var (model, workflow, output) = Model(definition);
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(waiting.Native.Waits);
+        Assert.Single(waiting.Native.LexicalScopes!);
+        Assert.Equal(["before-wait"], Lines(output));
+
+        var (reopened, _, after) = Model(definition);
+        var resumed = await waiting.DeliverAsync(reopened, Resume("continue"));
+        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
+        Assert.Equal(waiting.Instance.Ref, resumed.Instance.Ref);
+        Assert.Equal(["after-wait"], Lines(after));
+        Assert.Null(resumed.Native.LexicalScopes);
+    }
+
+    [Theory]
+    [InlineData("multiple", "Notify|Approved", false)]
+    [InlineData("empty", "", false)]
+    [InlineData("named-faulted", "Faulted", false)]
+    [InlineData("fault", "", true)]
+    public async Task A_registered_composite_preserves_ordered_child_selection_and_distinguishes_an_incident(
+        string mode, string selection, bool faulted)
+    {
+        var root = Composite("observer", ObserveOutcomes, slots: [Slot("Steps",
+            Composite("select", SelectOutcomes, [Literal("Mode", mode, "String")]))]);
+        var executable = WithIncidentStrategy(Executable(root), IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var (model, workflow, _) = Model(executable);
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(selection, turn.Native.Results["observer"]!["selection"]!.GetValue<string>());
+        Assert.Equal(faulted, turn.Native.Results["observer"]!["faulted"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task It_reads_its_compiled_structure_and_the_children_of_a_slot()
     {
         var root = Composite("picker", Pick, slots: [Slot("Options",
@@ -88,6 +163,72 @@ public sealed class InstalledCompositeTests
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Equal(["b"], Lines(output));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_live_composite_migration_preserves_the_original_wait_and_checks_the_contract(bool supportsMigration)
+    {
+        ExecutableNode Root(string tail) => Composite("parent", supportsMigration ? MigrateTail : InOrder,
+            slots: [Slot("Steps", WriteLine("first", Literal("text", "first")),
+                Node("wait", Types.Event, [Literal("EventName", "continue", "String")]),
+                WriteLine(tail, Literal("text", tail)))],
+            structure: supportsMigration ? Structure("tests.migrate-tail.structure", new { steps = new[] { "first", "wait", tail } }) : null);
+
+        var source = ExecutableOf("artifact-before", "definition", Root("old-tail"));
+        var target = Map(ExecutableOf("artifact-after", "definition", Root("new-tail")));
+        var (model, workflow, output) = Model(source, additionalWorkflow: target);
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Equal(["first"], Lines(output));
+        Assert.Single(waiting.Native.Waits);
+        var sourceBytes = JsonSerializer.Serialize(waiting.Native);
+
+        var refusal = model.PrepareMigration(waiting.Instance, waiting.Native, target.Id, out var selection, out var prepared);
+        Assert.Equal(sourceBytes, JsonSerializer.Serialize(waiting.Native));
+
+        if (!supportsMigration)
+        {
+            Assert.Equal(nameof(Native.StructuredMigrationFinding.UnsupportedCheckpoint), refusal);
+            Assert.Null(selection);
+            Assert.Null(prepared);
+            var original = await waiting.DeliverAsync(model, Resume("continue"));
+            Assert.Equal(workflow.ExecutableSelection, original.Instance.ExecutableSelection);
+            Assert.Equal(["first", "old-tail"], Lines(output));
+            return;
+        }
+
+        Assert.Null(refusal);
+        Assert.Equal(target.ExecutableSelection, selection);
+        var checkpoint = Assert.IsType<Native.NativeState>(prepared);
+        Assert.Equal(waiting.Native.Waits, checkpoint.Waits);
+        var parent = Assert.Single(checkpoint.Frames.Values, frame => frame.Node == "parent");
+        Assert.True(parent.State!["state"]!["migrated"]!.GetValue<bool>());
+
+        var completed = await waiting.DeliverMigratedAsync(model, target, checkpoint, Resume("continue"));
+
+        Assert.Equal(waiting.Instance.Ref, completed.Instance.Ref);
+        Assert.Equal(target.ExecutableSelection, completed.Instance.ExecutableSelection);
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal(["first", "new-tail"], Lines(output));
+    }
+
+    [Fact]
+    public async Task A_registered_composite_exposes_its_declared_start_path()
+    {
+        var root = Composite("picker", Pick, slots: [Slot("Options",
+                Node("ordinary", Types.Event, [Literal("EventName", "ordinary", "String")]),
+                Node("entry", Types.Event, [Literal("EventName", "entry", "String")]))],
+            structure: Structure("tests.pick.structure", new { choose = "entry" }));
+        var (model, workflow, _) = Model(Executable(root));
+
+        Assert.Equal("entry", Assert.Single(Native.NativeStartTriggers.StartEvents(workflow)).Id);
+
+        var turn = await NativeTurn.StartAsync(model, workflow, triggerNode: "entry", trigger: JsonValue.Create("delivered"));
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal("delivered", turn.Native.Results["entry"]!["Payload"]!.GetValue<string>());
+        Assert.DoesNotContain("ordinary", turn.Native.Results.Keys);
     }
 
     [Fact]
@@ -102,6 +243,22 @@ public sealed class InstalledCompositeTests
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Equal(["repeat=0", "repeat=1", "repeat=2"], calls.Select(call => call.IterationPath));
         Assert.Equal(3, calls.Select(call => call.EffectKey).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task External_composite_iteration_values_keep_their_declaring_scope()
+    {
+        var root = Sequence("root", Composite("repeat", Repeat, [Literal("Times", 2, "Int32")], [Slot("Body",
+            Sequence("body", SetOutput("local", "iteration", VariableRead("value", "pass", "repeat")),
+                SetOutput("external", "outer", VariableRead("value", "pass", WorkflowScope))))],
+            Structure("tests.repeat.structure", new { iterationValues = new[] { "pass" } })));
+        var (model, workflow, _) = Model(Executable(root, Variable("pass", "pass", 19, "Int32")));
+
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(1, turn.Output!["iteration"]!.GetValue<int>());
+        Assert.Equal(19, turn.Output!["outer"]!.GetValue<int>());
     }
 
     [Fact]
@@ -161,6 +318,48 @@ public sealed class InstalledCompositeTests
     }
 
     [Fact]
+    public async Task A_registered_composite_prepares_retry_from_its_committed_state()
+    {
+        var invocations = new List<Native.NativeHostedCall>();
+        var root = Composite("parent", RetryOnce, slots: [Slot("Child", Composite("child", Leaf))]);
+        var (model, workflow, _) = Model(Executable(root), (call, _) =>
+        {
+            invocations.Add(call);
+            return ValueTask.FromResult(invocations.Count == 1
+                ? new Native.Transition(Native.TransitionKind.Fault,
+                    Fault: new Native.ActivityFault("tests.retry", "Retry this child."))
+                : new Native.Transition(Native.TransitionKind.Complete, null, "Done"));
+        });
+        workflow.InterventionRequested = true;
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(invocations);
+        var child = Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "child");
+        var incident = Assert.IsType<Native.NativeIntervention>(child.Intervention);
+        var request = new Native.NativeRetry("retry-1", child.Id, incident.Id, "Verified retry");
+        var payload = JsonSerializer.Serialize(request);
+        var stale = JsonSerializer.Serialize(request with { Id = "stale-source" });
+        var accepted = await waiting.DeliverAsync(model,
+            new Contract.Message("accept-retry", Native.NativeRetry.Kind, payload),
+            new Contract.Message("repeat-retry", Native.NativeRetry.Kind, payload),
+            new Contract.Message("retired-source", Native.NativeRetry.Kind, stale));
+        Assert.Single(invocations);
+        var retry = Assert.Single(accepted.Native.Retries!).Value;
+        Assert.Equal(child.Id, retry.Source.Id);
+        Assert.DoesNotContain(child.Id, accepted.Native.Frames.Keys);
+        Assert.Equal(retry.Successor, Assert.Single(accepted.Native.Agenda).Frame);
+
+        var resumed = await accepted.ResumeAsync(model);
+
+        Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
+        Assert.Equal(2, invocations.Count);
+        Assert.NotEqual(invocations[0].Frame, invocations[1].Frame);
+        Assert.True(resumed.Native.Results["parent"]!["prepared"]!.GetValue<bool>());
+        Assert.Contains("retry-1", resumed.Native.Retries!.Keys);
+    }
+
+    [Fact]
     public async Task A_callback_that_throws_faults_the_composite_and_nothing_it_scheduled_runs()
     {
         var root = Composite("thrower", Throw, slots: [Slot("Steps", WriteLine("scheduled", Literal("text", "scheduled")))]);
@@ -187,6 +386,21 @@ public sealed class InstalledCompositeTests
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal(code, turn.SubStatus);
+    }
+
+    [Fact]
+    public async Task A_composite_records_a_text_entry_with_its_activation_identity()
+    {
+        var root = Composite("composite", Recorder, [Literal("WriteText", true, "Boolean")],
+            slots: [Slot("Steps", WriteLine("child", Literal("text", "child")))]);
+
+        var (turn, _) = await RunAsync(root);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Contains(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
+            entry.GetString() == "activity:f1:composite:j:f1:pretend");
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.String &&
+            entry.GetString()!.StartsWith("j:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -360,7 +574,8 @@ public sealed class InstalledCompositeTests
     [Fact]
     public void Recovery_material_tells_composites_apart_by_their_compiled_structure()
     {
-        Native.Workflow Of(string choose) => Map(Executable(Composite("picker", Pick, slots: [Slot("Options", WriteLine("a", Literal("text", "a")))],
+        Native.Workflow Of(string choose) => Map(Executable(Composite("picker", Pick,
+            slots: [Slot("Options", WriteLine("a", Literal("text", "a")), WriteLine("b", Literal("text", "b")))],
             structure: Structure("tests.pick.structure", new { choose }))));
 
         var material = Native.NativeRecoveryMaterial.Describe(Of("a"));
@@ -463,6 +678,8 @@ public sealed class InstalledCompositeTests
         IServiceCollection services = new ServiceCollection();
         Activities.ActivityServiceCollectionExtensions.AddActivity<RunInOrderActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<TryInOrderActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<RetryOnceActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<MigrateTailActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<RepeatActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<PickActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<FirstWinsActivity>(services);
@@ -479,13 +696,16 @@ public sealed class InstalledCompositeTests
         Activities.ActivityServiceCollectionExtensions.AddActivity<ConnectedActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<ReaderActivity>(services);
         Activities.ActivityServiceCollectionExtensions.AddActivity<FinisherActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<SelectOutcomesActivity>(services);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<ObserveOutcomesActivity>(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         return [.. scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()];
     }
 
     private static Activities.IActivityRegistry Registry() =>
-        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf.Value], []);
+        new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, .. Registrations(), InstalledLeaf.Value], [],
+            PrimitiveServices);
 
     // An installed leaf on the old contract, which runs through the installed-activity bridge.
     private static readonly Lazy<Activities.ActivityRegistration> InstalledLeaf = new(() => LegacyActivitySource.Register(new Activities.ActivityRegistration(
@@ -497,12 +717,15 @@ public sealed class InstalledCompositeTests
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: Registry());
 
     private static (Native.NativeExecutionModel Model, Native.Workflow Workflow, StringWriter Output) Model(WorkflowExecutable executable,
-        Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? hosted = null, Activities.IActivityRegistry? runner = null)
+        Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? hosted = null,
+        Activities.IActivityRegistry? runner = null, Native.Workflow? additionalWorkflow = null)
     {
         var workflow = Map(executable);
         var services = new ServiceCollection().AddSingleton(runner ?? Registry()).BuildServiceProvider();
         var output = new StringWriter();
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        var workflows = new Native.WorkflowRegistry().Add(workflow);
+        if (additionalWorkflow is not null) workflows.Add(additionalWorkflow);
+        var model = new Native.NativeExecutionModel(workflows, new FixtureNativeOptions
         {
             ConsoleOutput = output,
             RunRegisteredLeaf = hosted,
@@ -534,6 +757,7 @@ public sealed class InstalledCompositeTests
     private sealed record Progress(int Index);
 
     [Activities.Activity(InOrder), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
+    [Activities.ActivityStructure("tests.in-order.structure", "1.0.0", SupportsScopedVariables = true)]
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
     public sealed class RunInOrderActivity : Activities.CompositeActivity
     {
@@ -555,6 +779,41 @@ public sealed class InstalledCompositeTests
             context.SetState(new Progress(index + 1));
             context.Schedule(steps[index]);
         }
+    }
+
+    [Activities.Activity(SelectOutcomes), Activities.Version("1.0.0")]
+    [Activities.ActivityOutcome("Notify"), Activities.ActivityOutcome("Approved"), Activities.ActivityOutcome("Faulted")]
+    public sealed class SelectOutcomesActivity : Activities.CompositeActivity
+    {
+        [Activities.ActivityInput] public string Mode { get; set; } = "";
+
+        public override void Execute(Activities.CompositeContext context)
+        {
+            switch (Mode)
+            {
+                case "multiple": context.CompleteWithOutcomes(["Notify", "Approved"]); break;
+                case "empty": context.CompleteWithOutcomes([]); break;
+                case "named-faulted": context.Complete("Faulted"); break;
+                default: context.Fault(new("tests.selection-faulted", "Selection failed.")); break;
+            }
+        }
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            throw new InvalidOperationException("This activity has no children.");
+    }
+
+    [Activities.Activity(ObserveOutcomes), Activities.Version("1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Single)]
+    public sealed class ObserveOutcomesActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => context.Schedule(context.Children("Steps").Single());
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            context.Complete("Done", JsonSerializer.SerializeToElement(new
+            {
+                selection = string.Join("|", child.Outcomes ?? [child.Outcome]),
+                faulted = child.Faulted
+            }));
     }
 
     [Activities.Activity(TryFirst), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done"), Activities.ActivityOutcome("Exhausted")]
@@ -582,7 +841,67 @@ public sealed class InstalledCompositeTests
         }
     }
 
+    private sealed record RetryProgress(bool Prepared);
+
+    [Activities.Activity(RetryOnce), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
+    [Activities.ActivityChildSlot("Child", "child", "Child", Activities.ActivityChildSlotCardinalities.Single)]
+    public sealed class RetryOnceActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context)
+        {
+            context.SetState(new RetryProgress(false));
+            context.Schedule(context.Children("Child").Single(), "retained-child");
+        }
+
+        public override JsonElement? PrepareRetry(JsonElement? state, Activities.ChildActivation child) =>
+            state is { } stored && !stored.GetProperty("prepared").GetBoolean() &&
+            child is { Child: "child", Tag: "retained-child" }
+                ? JsonSerializer.SerializeToElement(new { prepared = true })
+                : null;
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            context.Complete("Done", JsonSerializer.SerializeToElement(new { prepared = context.GetState<RetryProgress>()!.Prepared }));
+    }
+
+    private sealed record MigrationProgress(int Index, bool Migrated);
+
+    [Activities.Activity(MigrateTail), Activities.Version("1.0.0")]
+    [Activities.ActivityStructure("tests.migrate-tail.structure", "1.0.0")]
+    [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
+    public sealed class MigrateTailActivity : Activities.CompositeActivity
+    {
+        public override void Execute(Activities.CompositeContext context) => Next(context, new MigrationProgress(0, false));
+
+        public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) =>
+            Next(context, context.GetState<MigrationProgress>()!);
+
+        public override Activities.StructureMigration MigrateStructure(Activities.StructureMove move)
+        {
+            var index = move.State!.Value.GetProperty("index").GetInt32();
+            var before = move.From<MigrationStructure>()!.Steps;
+            var after = move.To<MigrationStructure>()!.Steps;
+            if (after.Count < index || !before.Take(index).SequenceEqual(after.Take(index)))
+                return new(null, new Activities.ActivityFault("tests.changed-prefix", "The active prefix changed."));
+            return new(JsonSerializer.SerializeToElement(new { index, migrated = true }));
+        }
+
+        private sealed record MigrationStructure(IReadOnlyList<string> Steps);
+
+        private static void Next(Activities.CompositeContext context, MigrationProgress progress)
+        {
+            var steps = context.Children("Steps");
+            if (progress.Index == steps.Count)
+            {
+                context.Complete();
+                return;
+            }
+            context.SetState(progress with { Index = progress.Index + 1 });
+            context.Schedule(steps[progress.Index]);
+        }
+    }
+
     [Activities.Activity(Repeat), Activities.Version("1.0.0")]
+    [Activities.ActivityStructure("tests.repeat.structure", "1.0.0")]
     [Activities.ActivityChildSlot("Body", "body", "Body", Activities.ActivityChildSlotCardinalities.Single)]
     public sealed class RepeatActivity : Activities.CompositeActivity
     {
@@ -614,6 +933,9 @@ public sealed class InstalledCompositeTests
     [Activities.ActivityChildSlot("Options", "options", "Options", Activities.ActivityChildSlotCardinalities.Many)]
     public sealed class PickActivity : Activities.CompositeActivity
     {
+        public override IReadOnlyList<string> StartChildren(JsonElement? structure) =>
+            structure is { } value ? [value.GetProperty("choose").GetString()!] : [];
+
         public override void Execute(Activities.CompositeContext context) =>
             context.Schedule(context.Children("Options").Single(child => child == context.Structure<PickStructure>()!.Choose));
 
@@ -720,7 +1042,20 @@ public sealed class InstalledCompositeTests
     [Activities.ActivityChildSlot("Steps", "steps", "Steps", Activities.ActivityChildSlotCardinalities.Many)]
     public sealed class RecorderActivity : Activities.CompositeActivity
     {
-        public override void Execute(Activities.CompositeContext context) => context.Record(JsonSerializer.SerializeToElement(new { line = 1 }));
+        [Activities.ActivityInput] public bool WriteText { get; set; }
+
+        public override void Execute(Activities.CompositeContext context)
+        {
+            if (!WriteText)
+            {
+                context.Record(JsonSerializer.SerializeToElement(new { line = 1 }));
+                return;
+            }
+
+            context.Record(JsonSerializer.SerializeToElement($"j:{context.ActivationId}:pretend"));
+            context.Complete();
+        }
+
         public override void OnChildCompleted(Activities.CompositeContext context, Activities.ChildCompleted child) => context.Complete();
     }
 

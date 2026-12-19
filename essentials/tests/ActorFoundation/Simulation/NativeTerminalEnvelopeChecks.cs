@@ -41,9 +41,9 @@ internal static class NativeTerminalEnvelopeChecks
         var runtime = new PublicRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("detached", Wf.Set("done", "done", true)))
-            .Add(Wf.Workflow("grandchild", Wf.Delay("wait", 100_000)))
-            .Add(Wf.Workflow("candidate", Wf.Parallel("branches", null, Branches(mode))))
-            .Add(Wf.Workflow("parent", Wf.Dispatch("child", "candidate", wait: true, mode: mode)));
+            .Add(Wf.Workflow("grandchild", TestWf.Delay("wait", 100_000)))
+            .Add(Wf.Workflow("candidate", TestWf.Parallel("branches", null, Branches(mode))))
+            .Add(Wf.Workflow("parent", TestWf.Dispatch("child", "candidate", wait: true, mode: mode)));
         var model = new NativeExecutionModel(registry, new() { MaxActivitiesPerTurn = 10_000 });
         var actor = new PublicWorkflow([model]);
         var start = await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("parent", mode));
@@ -237,9 +237,9 @@ internal static class NativeTerminalEnvelopeChecks
         .Select(index => Wf.Node<OpenInbox>($"inbox-{index}", (nameof(OpenInbox.Protected), index == 0)))
         .Concat([
             Wf.Node<Padding>("padding"),
-            Wf.Dispatch("attached", "grandchild", wait: true, mode: mode),
-            Wf.Sequence("old-creators", Spawn(1, mode), Wf.Event("await-two", "batch-two"), Spawn(2, mode),
-                Wf.Event("await-three", "batch-three"), Spawn(3, mode)),
+            TestWf.Dispatch("attached", "grandchild", wait: true, mode: mode),
+            TestWf.Sequence("old-creators", Spawn(1, mode), TestWf.Event("await-two", "batch-two"), Spawn(2, mode),
+                TestWf.Event("await-three", "batch-three"), Spawn(3, mode)),
         ]).ToArray();
 
     private static Node Spawn(int batch, string mode) => Wf.Node<DetachBatch>($"spawns-{batch}", (nameof(DetachBatch.Mode), mode));

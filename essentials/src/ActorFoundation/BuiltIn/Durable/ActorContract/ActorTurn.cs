@@ -33,6 +33,7 @@ internal sealed partial class ActorAdapter
         private Durable.FoundationHeaderChange? _header;
         private Contract.ActorStatus _status;
         private object? _output;
+        private string? _childNoticeMetadata;
         private RetainedRootResponse? _retainedResponse;
         private bool _emitted;
         private bool _migrated;
@@ -268,10 +269,20 @@ internal sealed partial class ActorAdapter
             (_status, _output) = (status, output);
         }
 
+        public void EndWithChildNotice(Contract.ActorStatus status, object? output, string noticeMetadata)
+        {
+            Durable.FoundationMetadataLimits.RequireContent(noticeMetadata, nameof(noticeMetadata), limit: 4096);
+            End(status, output);
+            _childNoticeMetadata = noticeMetadata;
+        }
+
         internal void EnsureTerminated()
         {
             if (_row.Status == Durable.InstanceStatus.Running && _status != Contract.ActorStatus.Cancelled)
+            {
                 (_status, _output) = (Contract.ActorStatus.Cancelled, null);
+                _childNoticeMetadata = null;
+            }
         }
 
         public void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels)
@@ -321,7 +332,9 @@ internal sealed partial class ActorAdapter
                 Children = cascades ? null : Durable.ChildRegistry.Write(_children) };
             if (ended)
             {
-                if (row.Parent is not null) _turn.AddTerminalNotice(Notice(row, _output is null ? null : Durable.Json.Write(_output), final: true));
+                if (row.Parent is not null)
+                    _turn.AddTerminalNotice(Durable.FoundationChildNotice.Create(row,
+                        _output is null ? null : Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
                 outcome.Unsubscribe = true;
                 if (_terminalOutputLimit > 0 && _status == Contract.ActorStatus.Finished && _output is JsonObject outputs)
                     outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit);
@@ -407,7 +420,10 @@ internal sealed partial class ActorAdapter
             if (message.Kind == Contract.Kinds.ChildFinished)
             {
                 var result = message.Read<Durable.FoundationChildNotice>();
-                var payload = Durable.Json.Write(new Contract.ChildFinished(sender!.Value, (Contract.ActorStatus)result.Status, result.Output, result.Final));
+                var payload = Durable.Json.Write(new Contract.ChildFinished(sender!.Value, (Contract.ActorStatus)result.Status, result.Output, result.Final)
+                {
+                    NoticeMetadata = result.NoticeMetadata
+                });
                 return new(id, message.Kind, payload, sender);
             }
             return new(id, message.Start is null ? message.Kind : Contract.Kinds.Start, message.Start?.Input ?? message.Payload, sender);

@@ -34,10 +34,10 @@ internal static class ClrFaultWitness
             var children = new List<Node> { dependency, Mark("final") }; children.AddRange(new[] { "entry", "exit", "action" }.Where(n => n != phase).Select(Mark));
             var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(def)),
                 ("InputInbox", Binding.Literal(new { Capacity = 2, ReceiptCapacity = 8, RetentionMilliseconds = 120000L }))).With(children.ToArray());
-            root = place.StartsWith("nested-", StringComparison.Ordinal) ? Wf.Flowchart("flow", [machine, Wf.Set("after", "returned", true)], [new("machine", "after")]) : machine;
+            root = place.StartsWith("nested-", StringComparison.Ordinal) ? TestWf.Flowchart("flow", [machine, Wf.Set("after", "returned", true)], [new("machine", "after")]) : machine;
         }
-        else root = place switch { "sequence" => Wf.Sequence("sequence", Mark("before"), dependency, Mark("after")),
-            "parallel" => Wf.Parallel("parallel", null, dependency, Wf.Sequence("sibling", Mark("sibling-mark"), Wf.Event("sibling-wait", "sibling"))), _ => dependency };
+        else root = place switch { "sequence" => TestWf.Sequence("sequence", Mark("before"), dependency, Mark("after")),
+            "parallel" => TestWf.Parallel("parallel", null, dependency, TestWf.Sequence("sibling", Mark("sibling-mark"), TestWf.Event("sibling-wait", "sibling"))), _ => dependency };
         var wf = Wf.Workflow("machine-inbox", root); wf.InterventionRequested = true; Kernel.Sim.Native.NativeWorkflows.Registry.Add(wf); h.Start(mode);
         Check(new WorkflowInstance([new ClrPreviousModel()]).Withholds(h.World.Store.Instances[h.Target.Id], new GateServices()), "X23: version10 host would execute new CLR-policy state");
         var frame = chart ? h.State.Frames.Values.Single(f => f.Node == "machine").Id : "";

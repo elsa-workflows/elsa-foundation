@@ -69,10 +69,46 @@ public sealed class RuntimeExecutionSliceDependencyTests
         var web = typeof(WorkflowsRuntimeKernelHostingFeature).Assembly;
         Assert.Equal("Elsa.Workflows.Runtime.KernelHosting", web.GetName().Name);
         Assert.Contains(web.GetReferencedAssemblies(), reference => reference.Name == hosting.GetName().Name);
-        Assert.Equal(web, typeof(WorkflowsRuntimeKernelOptionalHttpHostingFeature).Assembly);
-        Assert.Equal(web, typeof(KernelHttpRequestHandler).Assembly);
+        AssertNoReferences(web, "Elsa.Activities.Http", "Elsa.Http", "Elsa.Workflows.Runtime.Http");
+        var http = typeof(Elsa.Activities.Http.KernelActivitiesHttpFeature).Assembly;
+        Assert.Contains(http.GetTypes(), type => type.Name == "HttpWorkflowRequestHandler");
+        AssertNoReferences(http, "Elsa.Workflows.Runtime.KernelHosting", "Elsa.Workflows.Runtime.KernelInProcessHosting");
         AssertNoReferences(typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
             "Elsa.Workflows.Runtime.KernelInProcessHosting", "Elsa.ActorFoundation.BuiltIn");
+    }
+
+    [Fact]
+    public void ActorKernelDoesNotShipHttpActivitiesRoutingOrOutboundTransportTypes()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Kernel.Native.Transition),
+            typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing), typeof(WorkflowsRuntimeKernelHostingFeature),
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
+        var legacy = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "HttpEndpoint", "WriteHttpResponse", "HttpRequest", "HttpResponse", "HttpTrigger", "HttpFields", "HttpRouteTemplate",
+            "HttpRouteMatcher", "HttpRoutes", "KernelHttpEdge", "KernelHttpRequestHandler", "KernelHttpRequestFields",
+            "NativeHttpOptions", "INativeHttpConnectionMask", "HttpSendEffect", "OutboundHttpRequest", "HttpConnectionMask"
+        };
+        var assemblies = engine.Select(type => type.Assembly).Distinct();
+        Assert.DoesNotContain(assemblies.SelectMany(assembly => assembly.GetTypes()),
+            type => legacy.Contains(type.Name) || type.Name.Contains("Http", StringComparison.OrdinalIgnoreCase));
+        foreach (var assembly in assemblies)
+            AssertNoReferences(assembly, "Elsa.Activities.Http", "Elsa.Http", "Elsa.Workflows.Runtime.Http");
+    }
+
+    [Fact]
+    public void NativeKernelShipsOnlyTheFourWaitsAndFiveEffects()
+    {
+        var assemblies = new[] { typeof(Kernel.Native.Trigger).Assembly, typeof(Kernel.Native.NativeExecutionModel).Assembly }.Distinct();
+        var types = assemblies.SelectMany(assembly => assembly.GetTypes()).ToArray();
+
+        Assert.Equal(new[] { "ChildTrigger", "KeyTrigger", "RegisteredWorkTrigger", "TimerTrigger" },
+            types.Where(type => type.IsSubclassOf(typeof(Kernel.Native.Trigger)))
+                .Select(type => type.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "DetachedRegisteredWorkEffect", "DispatchEffect", "ExitEffect", "PublishKeyEffect", "RegisteredResponseEffect" },
+            types.Where(type => type.IsSubclassOf(typeof(Kernel.Native.Effect)))
+                .Select(type => type.Name).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(types, type => type.FullName is "Kernel.Native.SendEmail" or "Kernel.Native.NativeOutbound");
     }
 
     [Fact]

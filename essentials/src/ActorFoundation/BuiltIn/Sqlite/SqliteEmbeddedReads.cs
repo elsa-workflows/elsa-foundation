@@ -47,8 +47,12 @@ public static partial class SqliteEmbeddedHosting
         bool supportsSequencedJournal, bool supportsPlayback, bool supportsDescendantPlayback, bool supportsAssignmentCapture)
         : Contract.IActorReads, Contract.IActorTerminalOutputReads, Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           Contract.IActorRetentionReads, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
-          Contract.IActorCommittedStateReads
+          Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
     {
+        ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Contract.BoundScope scope,
+            Contract.ActorRef actor, CancellationToken cancellationToken) =>
+            ReadAsync(reads => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
+
         ValueTask<Contract.CommittedActorCheckpoint?> Contract.IActorCommittedStateReads.ReadCommittedStateAsync(Contract.BoundScope scope,
             Contract.ActorRef actor, CancellationToken cancellationToken) =>
             ReadAsync(reads => reads.ReadInspectedStateAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
@@ -56,6 +60,11 @@ public static partial class SqliteEmbeddedHosting
         public bool SupportsAssignmentCapture => supportsAssignmentCapture;
 
         public bool SupportsParkInbox => supportsParkInbox;
+
+        public ValueTask<bool> CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor, string selection,
+            CancellationToken cancellationToken = default) =>
+            ReadAsync(reads => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken),
+                cancellationToken, normalizeLockTimeout: true);
 
         public ValueTask<Contract.Page<Contract.ParkInboxEntry>?> ReadParkInboxAsync(Contract.BoundScope scope,
             Contract.ActorRef actor, string selection, Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>

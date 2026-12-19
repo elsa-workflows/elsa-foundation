@@ -366,7 +366,7 @@ internal static class PostgresHttpOwnerLoss
 
     private static async Task<KernelServing> CreateEventServingAsync(CancellationToken stop)
     {
-        var serving = new KernelServing(capabilities: new(Schedules: false));
+        var serving = new KernelServing(capabilities: new(Schedules: false)).WithPrototypeHttp();
         var chart = ExecutableOf("event-approval", "event-approval", Node("flow", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
@@ -376,7 +376,7 @@ internal static class PostgresHttpOwnerLoss
                 Node("open", Types.HttpEndpoint, EndpointInputs("approval/start", true)),
                 Node("approve", Types.HttpEndpoint, EndpointInputs("approval/wait", false)),
                 Node("answer", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "approved")]))]));
-        await serving.ServeHostWorkflowAsync(NativeExecutableMapper.Map(chart, serving.Capabilities), stop);
+        await serving.ServeHostWorkflowAsync(MapPrototype(chart, serving.Capabilities), stop);
         return serving;
 
         static object Edge(string from, string to) => new { source = new { nodeId = from, port = "Done" }, target = new { nodeId = to } };

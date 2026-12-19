@@ -37,7 +37,7 @@ internal static class PostgresRootRetirementChecks
             (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("finish", Wf.Sequence("instant")))
+            .Add(Wf.Workflow("finish", TestWf.Sequence("instant")))
             .Add(Wf.Workflow("protect", Wf.Node<PostgresRootTerminateChecks.InvocationWait>("receive")));
         var model = new ProtectedReceiptModel(new NativeExecutionModel(registry));
         var actorType = new PublicActor([model]);

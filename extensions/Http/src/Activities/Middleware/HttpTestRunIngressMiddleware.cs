@@ -1,3 +1,4 @@
+using Elsa.Activities.Http.Kernel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -144,7 +145,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         using var timeoutSource = requestTimeout is not null
             ? CancellationTokenSource.CreateLinkedTokenSource(clientAborted)
             : null;
-        var heldBudget = sync && requestTimeout is { } timeout ? new WorkflowTestRunHttpBudget(Stopwatch.GetTimestamp(), timeout) : null;
+        var heldBudget = sync && requestTimeout is { } timeout ? new WorkflowTestRunReplyBudget(Stopwatch.GetTimestamp(), timeout) : null;
         if (heldBudget is not null && timeoutSource is not null)
         {
             timeoutSource.CancelAfter(heldBudget.Timeout);
@@ -176,7 +177,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         TestRunTarget target,
         HttpEndpointStimulusOptions authoredOptions,
         CancellationTokenSource? timeoutSource,
-        WorkflowTestRunHttpBudget? heldBudget)
+        WorkflowTestRunReplyBudget? heldBudget)
     {
         if (authoredOptions.Authorize && !await AuthorizeEndpointAsync(context, authoredOptions.Policy))
             return;
@@ -235,7 +236,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             dispatchResult = await dispatcher.DispatchAsync(
                 testRunId,
                 stimulusInput,
-                new WorkflowExecutionCommandDispatchOptions(context.RequestServices) { TestRunHttpBudget = heldBudget },
+                new WorkflowExecutionCommandDispatchOptions(context.RequestServices) { TestRunReplyBudget = heldBudget },
                 cancellationToken);
         }
         catch (KeyNotFoundException)
@@ -254,7 +255,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             return;
         }
 
-        if (dispatchResult.Dispatch.TestRunHttpReply is { } held)
+        if (HttpWorkflowResponse.ReadTestRunReply(dispatchResult.Dispatch.TestRunHeldReply) is { } held)
         {
             context.Response.StatusCode = held.StatusCode;
             context.Response.ContentType = held.ContentType;

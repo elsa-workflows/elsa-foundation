@@ -89,10 +89,10 @@ public sealed class FeatureCompositionTests
         // A sweep that finds nothing passes vacuously; this floor sits well below today's count.
         Assert.True(features.Count >= 100, $"Only {features.Count} features were discovered; discovery has stopped finding them.");
 
-        var (compositions, optionalHttp, inProcess) = Compositions(features);
+        var (compositions, withoutHttp, inProcess) = Compositions(features);
         await using var host = await CompositionHost.StartAsync(compositions);
         // Each Actor host owns its default shell and requires a host restart to change that selection.
-        await using var optionalHttpHost = await CompositionHost.StartAsync([optionalHttp]);
+        await using var withoutHttpHost = await CompositionHost.StartAsync([withoutHttp]);
         await using var inProcessHost = await CompositionHost.StartAsync([inProcess]);
         var failures = new List<string>();
 
@@ -108,24 +108,24 @@ public sealed class FeatureCompositionTests
 
         foreach (var shell in host.Shells)
             failures.AddRange(await host.ResolveAsync(shell, names));
-        failures.AddRange((await optionalHttpHost.ResolveAsync(optionalHttp.Shell, names))
-            .Select(failure => $"[optional HTTP host] {failure}"));
+        failures.AddRange((await withoutHttpHost.ResolveAsync(withoutHttp.Shell, names))
+            .Select(failure => $"[host without HTTP] {failure}"));
 
         failures.AddRange((await inProcessHost.ResolveAsync(inProcess.Shell, names))
             .Select(failure => $"[in-process host] {failure}"));
 
         // A shell that refused to activate stopped composing at the failing feature, so the features after it were never
         // composed: the refusal is the cause, and listing them would bury it.
-        var composed = host.Recordings.Concat(optionalHttpHost.Recordings).Concat(inProcessHost.Recordings)
+        var composed = host.Recordings.Concat(withoutHttpHost.Recordings).Concat(inProcessHost.Recordings)
             .SelectMany(recording => recording.Spans).Select(span => span.Feature).ToHashSet();
-        if (!host.AnyRefused && !optionalHttpHost.AnyRefused && !inProcessHost.AnyRefused)
+        if (!host.AnyRefused && !withoutHttpHost.AnyRefused && !inProcessHost.AnyRefused)
             failures.AddRange(features
                 .Where(feature => !composed.Contains(feature))
                 .Select(feature => $"{Describe(feature)}: composed by no shell" +
                                    (feature.IsVisible ? "." : "; CShells discovers exported feature types only.")));
 
         failures.AddRange(host.Log.Failures());
-        failures.AddRange(optionalHttpHost.Log.Failures().Select(failure => $"[optional HTTP host] {failure}"));
+        failures.AddRange(withoutHttpHost.Log.Failures().Select(failure => $"[host without HTTP] {failure}"));
 
         failures.AddRange(inProcessHost.Log.Failures().Select(failure => $"[in-process host] {failure}"));
 
@@ -162,7 +162,7 @@ public sealed class FeatureCompositionTests
     private sealed record Composition(string Shell, IReadOnlyList<Type> Features);
 
     /// <summary>Compose the Actor hosts with alternate owners for conflicting feature pairs.</summary>
-    private static (IReadOnlyList<Composition> Main, Composition OptionalHttp, Composition InProcess) Compositions(IReadOnlyList<Type> features)
+    private static (IReadOnlyList<Composition> Main, Composition WithoutHttp, Composition InProcess) Compositions(IReadOnlyList<Type> features)
     {
         var catalog = FeatureDiscovery.DiscoverFeatures(features.Select(feature => feature.Assembly).Distinct())
             .ToDictionary(descriptor => descriptor.Id, StringComparer.OrdinalIgnoreCase);
@@ -182,12 +182,12 @@ public sealed class FeatureCompositionTests
         }
 
         var main = Alternatives.SelectMany(alternative => alternative.Second)
-            .Concat([WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName, WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName]);
-        var optionalHttp = Alternatives.SelectMany(alternative => alternative.First)
-            .Concat([WorkflowsRuntimeKernelHostingFeature.FeatureName, WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName]);
+            .Append(WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName);
+        var withoutHttp = Alternatives.SelectMany(alternative => alternative.First)
+            .Concat(["KernelActivitiesHttp", WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName]);
         var inProcess = Alternatives.SelectMany(alternative => alternative.First)
-            .Concat([WorkflowsRuntimeKernelHostingFeature.FeatureName, WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName]);
-        return ([new("default", Without(main))], new("default", Without(optionalHttp)), new("default", Without(inProcess)));
+            .Append(WorkflowsRuntimeKernelHostingFeature.FeatureName);
+        return ([new("default", Without(main))], new("default", Without(withoutHttp)), new("default", Without(inProcess)));
     }
 
     /// <summary>A service type with its key, as one <see cref="ServiceDescriptor"/> registers it.</summary>
@@ -458,7 +458,6 @@ public sealed class FeatureCompositionTests
                 ["Elsa3JsonReconciliation"] = new() { ["Options:SourceId"] = "composition", ["Options:FolderPath"] = Directory.CreateDirectory(Path.Join(directory, "elsa3")).FullName },
                 ["FileSystemDistributedLocking"] = new() { ["LocksFolderPath"] = Path.Join(directory, "locks") },
                 [WorkflowsRuntimeKernelHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "kernel.db") },
-                [WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "kernel.db") },
                 [WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName] = new() { ["SqlitePath"] = Path.Join(directory, "kernel.db") },
                 ["EtlRuntime"] = new() { ["SnapshotRoot"] = Path.Join(directory, "etl-snapshots") },
                 // Medallion's providers connect when a lock is taken, not when they are constructed, and nothing takes one here.

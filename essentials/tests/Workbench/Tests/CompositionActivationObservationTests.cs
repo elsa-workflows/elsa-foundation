@@ -137,10 +137,10 @@ public sealed class CompositionActivationObservationTests
     [Fact]
     public async Task Failed_candidate_reports_the_retained_ready_generation_without_error_details()
     {
-        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Reloadable);
+        await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Reloadable, WorkbenchConfigurationFile.PrepareReloadObservation);
         var before = await ReadObservationAsync(host);
-        WorkbenchConfigurationFile.WriteOpenIddictSigningKey(Path.Join(host.ContentRoot, "shells.json"), Canary);
-        await WorkbenchConfigurationFile.WaitForBlueprintValueAsync(host, "FoundationIdentityOpenIddict:SigningKey", Canary);
+        await WorkbenchConfigurationFile.WriteOpenIddictSigningKeyAsync(host, Path.Join(host.ContentRoot, "shells.json"), Canary);
+        await WorkbenchConfigurationFile.AssertBlueprintValueAsync(host, "FoundationIdentityOpenIddict:SigningKey", Canary);
 
         using var response = await host.ManagementClient.PostAsync(ReloadPath, null);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

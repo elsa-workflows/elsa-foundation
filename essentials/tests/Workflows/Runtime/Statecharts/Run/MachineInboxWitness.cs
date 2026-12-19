@@ -31,7 +31,7 @@ internal static class MachineInboxWitness
         children.AddRange(new[] { "entry", "exit", "action" }.Where(n => n != phase).Select(Mark));
         var machine = Wf.Node<StateMachine>("machine", ("StructuralDefinition", Binding.Literal(def)),
             ("InputInbox", Binding.Literal(new { Capacity = 4, ReceiptCapacity = 12, RetentionMilliseconds = 120000L }))).With(children.ToArray());
-        var wf = Wf.Workflow("machine-inbox", nested ? Wf.Flowchart("flow", [machine, Wf.Set("after", "returned", true)], [new("machine", "after")]) : machine);
+        var wf = Wf.Workflow("machine-inbox", nested ? TestWf.Flowchart("flow", [machine, Wf.Set("after", "returned", true)], [new("machine", "after")]) : machine);
         wf.InterventionRequested = true; Kernel.Sim.Native.NativeWorkflows.Registry.Add(wf); h.Start(mode);
         var frame = h.State.Frames.Values.Single(f => f.Node == "machine").Id;
         Check(h.State.Inboxes?.ContainsKey(frame) == true, "Q1: actual machine did not register its bounded inbox");

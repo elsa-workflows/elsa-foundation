@@ -22,7 +22,7 @@ if (args.Length != 0 && args is not ["--minimal"]) throw new ArgumentException("
 // profile request; the named assertion exposes the missing continuing-parent boundary.
 var world = new World(new Config(2, 1, Flaw.None, Native: true)) { Auto = true };
 var target = InstanceRef.In(0, "native-recovery"); var actor = world.Of(0, 0);
-var workflow = Wf.Workflow("native-recovery", Wf.Node<AbsorbRecoveryFault>("outer").With(Wf.Sequence("sequence",
+var workflow = Wf.Workflow("native-recovery", Wf.Node<AbsorbRecoveryFault>("outer").With(TestWf.Sequence("sequence",
     Wf.Set("before", "before", 1), Wf.Node<RecoveryLeaf>("leaf", ("Value", Binding.Literal(17))),
     Wf.Set("after", "after", 1))));
 workflow.InterventionRequested = true; NativeWorkflows.Registry.Add(workflow);

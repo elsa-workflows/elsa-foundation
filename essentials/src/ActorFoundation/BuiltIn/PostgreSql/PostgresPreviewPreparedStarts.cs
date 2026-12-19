@@ -94,12 +94,12 @@ public static partial class PostgresPreviewHosting
         InstallPreviewFormatAsync(() => CreateAttachedTestRunQualificationContext(options), cancellationToken);
 
     /// <summary>Creates the PostgreSQL context for held Ephemeral HTTP Test Run qualification.</summary>
-    public static KernelDb CreateHeldEphemeralHttpQualificationContext(DbContextOptions<KernelDb> options) =>
-        KernelDb.ForPostgresRootHeldEphemeralHttpQualification(options);
+    public static KernelDb CreateHeldEphemeralRequestQualificationContext(DbContextOptions<KernelDb> options) =>
+        KernelDb.ForPostgresRootHeldEphemeralRequestQualification(options);
 
     /// <summary>Installs the held Ephemeral HTTP Test Run qualification format in an empty PostgreSQL fixture.</summary>
-    public static Task InstallHeldEphemeralHttpQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken) =>
-        InstallPreviewFormatAsync(() => CreateHeldEphemeralHttpQualificationContext(options), cancellationToken);
+    public static Task InstallHeldEphemeralRequestQualificationAsync(DbContextOptions<KernelDb> options, CancellationToken cancellationToken) =>
+        InstallPreviewFormatAsync(() => CreateHeldEphemeralRequestQualificationContext(options), cancellationToken);
 
     /// <summary>Creates the PostgreSQL context for private inline start qualification.</summary>
     public static KernelDb CreateInlineStartsQualificationContext(DbContextOptions<KernelDb> options) =>

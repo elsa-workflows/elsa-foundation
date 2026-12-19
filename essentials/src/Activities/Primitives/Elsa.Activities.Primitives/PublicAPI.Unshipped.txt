@@ -39,6 +39,8 @@ Elsa.Activities.Primitives.Activities.Event.CorrelationId.set -> void
 Elsa.Activities.Primitives.Activities.Event.Event() -> void
 Elsa.Activities.Primitives.Activities.Event.EventName.get -> string!
 Elsa.Activities.Primitives.Activities.Event.EventName.set -> void
+Elsa.Activities.Primitives.Activities.Event.RegisteredMatchDeadline.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Primitives.Activities.Event.RegisteredMatchDeadline.set -> void
 Elsa.Activities.Primitives.Activities.EventReceived
 Elsa.Activities.Primitives.Activities.EventReceived.<Clone>$() -> Elsa.Activities.Primitives.Activities.EventReceived!
 Elsa.Activities.Primitives.Activities.EventReceived.Deconstruct(out System.Text.Json.JsonElement? Payload) -> void

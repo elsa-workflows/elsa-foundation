@@ -49,28 +49,43 @@ portable-parameter failures are not collapsed by a blanket path/type deduplicati
   recurse through activity-owned structure (required-input, variable-expression
   resolver) stop descending past this depth. Iterative DFS internally, so the .NET call stack
   is never the actual risk — the bound guards against cyclic / malformed Draft data.
-- `MemberReads` — default `false`. Whether a binding may read one member of an activity result
+- `MemberReads` — default `true`. Whether a binding may read one member of an activity result
   (`ActivityResultMember`), a variable (`VariableMember`), a workflow request member (`WorkflowRequestMember`)
   or a declared input (`InputMember`, which publication lowers to the request member read of that input). While
   it is off the shared analyzer neither offers nor admits any of them (`ActivityData/UnsupportedMemberBinding`,
   also for a focused query with a member path, which then returns no source rather than the whole read), and
   every analysis reports the setting as `MemberReadsEnabled` so a client offers member selection only when it is
   on. So no publication, test run, template compilation, BPMN publication or import can produce an executable that
-  carries one. With it on, a read inside a reusable activity's body is published untyped and its member is
-  checked when the run reads it. A variable member read names its variable's declaring scope explicitly. Variable,
-  request and input member reads are always published untyped (any writer or caller can supply the value), so an
+  carries one. With it on, a read inside a reusable activity's body is published untyped. A variable
+  member read names its variable's declaring scope explicitly. Variable, request and input member reads are always published untyped (any writer or caller can supply the value), so an
   explicit conversion on them, or on any member read publication cannot type, is reported as
   `ActivityData/SelectedMemberContractUnknown` before publishing and refused at publication.
 
+  **A missing member fails the run.** Publication checks the member of a typed activity result. It cannot check an
+  untyped read, so the kernel checks it when the step reads its input. When the value has no such member, the step
+  fails with `VF-SEL-001`, which names the member, and never starts. An input that is optional and accepts null reads
+  null instead. A name looked up in a list, text, number or Boolean always fails, with `VF-SEL-003`. A null source, a
+  null on the way and a null member all read as null, and the input's own null rule applies.
+
+  A step that waits, such as an Event, reads its inputs again when it resumes. It read the member when it started, so
+  a member that is gone by then reads as null. The step carries on if the input accepts null, and otherwise fails with
+  `VF-ACT-004` (#6955). A While reads its condition before each pass, so a member missing by then fails the run.
+
+  Some values leave a member out instead of storing null: a query parameter or header the caller did not send, or a
+  .NET property that is not written when null. Picking one of these fails in the same way. To accept its absence,
+  bind an optional input that accepts null, or read it in an expression. The HTTP Endpoint's `Request` never holds
+  `files` or `form` on the kernel; read its `Files` result for uploads.
+
   **Member names are matched exactly.** Each member segment matches the stored member name exactly, case
-  included. A variable or a request member seeded from a CLR value when a run starts is stored with its CLR
-  property names, so `CustomerId` reads that member and `customerId` reads it as absent (`VF-SEL-001` when the
-  input needs a value).
+  included. A .NET value supplied when a run starts is stored with the same names as an activity result:
+  camelCase, or the name its type declares. So `customerId` reads a `CustomerId` property from either source, and
+  `CustomerId` finds no member. A `DisplayName` property declared with `[JsonPropertyName("display_name")]` is read as
+  `display_name`. JSON keeps the names it was sent with.
 
   **Upgrade rule.** An executable with a member read cannot be read by a runtime built before member reads
   existed: it reports the payload as corrupt, and without distributed placement the work item is poisoned and
-  the run blocked. Where several runtimes share one store, upgrade every one of them, then turn `MemberReads`
-  on. With distributed placement an older member does not claim such an execution; it waits for one that can
+  the run blocked. Where even one such runtime shares the store, set `MemberReads` to `false` until every one of them
+  is upgraded. With distributed placement an older member does not claim such an execution; it waits for one that can
   run it.
 
 ## Contributor interfaces registered

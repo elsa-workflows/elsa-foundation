@@ -4,6 +4,8 @@ using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Native;
 using Xunit;
 
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class KernelPublishedSourceCacheTests
@@ -11,7 +13,7 @@ public sealed class KernelPublishedSourceCacheTests
     [Fact]
     public async Task A_remembered_source_answers_only_for_its_key_and_the_served_snapshot_it_was_resolved_against()
     {
-        var serving = new KernelServing { ProtectsHttpStarts = true };
+        var serving = new KernelServing { ProtectsRequestStarts = true };
         var cache = new KernelPublishedSourceCache();
         var now = DateTimeOffset.UtcNow;
         var source = new WorkflowExecutableSourceReference("candidate", "artifact", "definition", "definition", "1",
@@ -31,7 +33,7 @@ public sealed class KernelPublishedSourceCacheTests
 
         // Serving another workflow replaces the served slots, and every entry resolved before it starts again.
         var before = serving.Generation;
-        await serving.ServeHostWorkflowAsync(NativeExecutableMapper.Map(
+        await serving.ServeHostWorkflowAsync(MapPrototype(
             Compiled.ExecutableOf("local@1", "local", Compiled.Sequence("root",
                 Compiled.WriteLine("line", Compiled.Literal("text", "local"))))));
         Assert.NotEqual(before, serving.Generation);

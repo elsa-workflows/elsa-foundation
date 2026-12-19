@@ -79,7 +79,8 @@ static class EngineRun
             Console.Error.WriteLine("Watchdog resets its database. Run it on a disposable database server and pass disposable=1.");
             return 2;
         }
-        var target = new Target(args[1], args[2], options, referenceEndpoint);
+        var target = new Target(args[1], args[2], options, referenceEndpoint,
+            observeConnectionFailures: args[0] == "stress" && args[1] == "mysql");
         return args[0] switch
         {
             "stress" => await Stress(target),
@@ -194,10 +195,23 @@ static class EngineRun
         var chaos = Task.Run(async () =>
         {
             var random = new Random(7);
+            var reportLoopEntry = target.Engine == "mysql";
             while (!calm)
             {
+                if (reportLoopEntry)
+                {
+                    Console.WriteLine("mysql stress event=disconnect-loop-entered");
+                    reportLoopEntry = false;
+                }
                 await Task.Delay(random.Next(20, 60));
-                try { if (target.Get("kill", "1") == "1") kills += await target.KillAsync(admin); }
+                try
+                {
+                    if (target.Get("kill", "1") != "1") continue;
+                    var firstDisconnect = kills == 0;
+                    kills += await target.KillAsync(admin);
+                    if (target.Engine == "mysql" && firstDisconnect && kills > 0)
+                        Console.WriteLine("mysql stress event=first-worker-disconnect");
+                }
                 catch (Exception) { }
             }
         });
@@ -801,8 +815,12 @@ static class EngineRun
 }
 
 /// <summary>One engine in one configuration: connections, session settings, how to kill a session, what its errors are called.</summary>
-sealed class Target(string engine, string connection, Dictionary<string, string> options, (string Host, int Port)? referenceEndpoint = null)
+sealed class Target(string engine, string connection, Dictionary<string, string> options,
+    (string Host, int Port)? referenceEndpoint = null, bool observeConnectionFailures = false)
 {
+    private readonly IInterceptor[] workerDiagnostics = observeConnectionFailures ? [new StressConnectionFailure("worker")] : [];
+    private readonly IInterceptor[] adminDiagnostics = observeConnectionFailures ? [new StressConnectionFailure("admin")] : [];
+
     public string Engine => engine;
     public string Get(string key, string fallback) => options.GetValueOrDefault(key, fallback);
     public int Int(string key, int fallback) => int.Parse(Get(key, fallback.ToString()));
@@ -858,10 +876,10 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
         _ => [],
     };
 
-    public Func<KernelDb> Workers(params IInterceptor[] interceptors) => Factory(Worker, interceptors);
-    public Func<KernelDb> Admins() => Factory(Admin);
+    public Func<KernelDb> Workers(params IInterceptor[] interceptors) => Factory(Worker, workerDiagnostics, interceptors);
+    public Func<KernelDb> Admins() => Factory(Admin, adminDiagnostics);
 
-    private Func<KernelDb> Factory(string to, params IInterceptor[] interceptors)
+    private Func<KernelDb> Factory(string to, IInterceptor[] diagnostics, params IInterceptor[] interceptors)
     {
         var builder = new DbContextOptionsBuilder<KernelDb>();
         _ = engine switch
@@ -874,7 +892,7 @@ sealed class Target(string engine, string connection, Dictionary<string, string>
             "sqlite" => builder.UseSqlite(to),
             _ => throw new ArgumentException(engine),
         };
-        var built = builder.AddInterceptors([.. interceptors, .. Session]).Options;
+        var built = builder.AddInterceptors([.. interceptors, .. Session, .. diagnostics]).Options;
         return () => new KernelDb(built);
     }
 
@@ -1080,6 +1098,24 @@ sealed class Saves : DbTransactionInterceptor
     public override Task CreatedSavepointAsync(DbTransaction transaction, TransactionEventData eventData, CancellationToken cancellationToken = default) { Set++; return Task.CompletedTask; }
     public override void ReleasedSavepoint(DbTransaction transaction, TransactionEventData eventData) => Released++;
     public override Task ReleasedSavepointAsync(DbTransaction transaction, TransactionEventData eventData, CancellationToken cancellationToken = default) { Released++; return Task.CompletedTask; }
+}
+
+/// <summary>Reports the first failed open for a stress connection role using fixed text.</summary>
+sealed class StressConnectionFailure(string role) : DbConnectionInterceptor
+{
+    private int reported;
+
+    public override void ConnectionFailed(DbConnection connection, ConnectionErrorEventData eventData)
+    {
+        if (Interlocked.Exchange(ref reported, 1) == 0)
+            Console.WriteLine($"mysql stress event=connection-open-failed role={role}");
+    }
+
+    public override Task ConnectionFailedAsync(DbConnection connection, ConnectionErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        ConnectionFailed(connection, eventData);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Runs one statement on every connection as it opens: a session setting.</summary>
