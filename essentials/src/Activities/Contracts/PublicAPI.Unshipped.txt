@@ -1260,3 +1260,9 @@ Elsa.Activities.IActivityVariables.IsReadOnly(string! name) -> bool
 Elsa.Activities.IActivityVariables.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Activities.IActivityVariables.Read(string! name) -> Elsa.Activities.ActivityVariableRead
 Elsa.Activities.IActivityVariables.Write(string! name, System.Text.Json.JsonElement value) -> void
+Elsa.Activities.ActivityVariableRead.Equals(Elsa.Activities.ActivityVariableRead other) -> bool
+override Elsa.Activities.ActivityVariableRead.GetHashCode() -> int
+static Elsa.Activities.ActivityVariableRead.operator !=(Elsa.Activities.ActivityVariableRead left, Elsa.Activities.ActivityVariableRead right) -> bool
+static Elsa.Activities.ActivityVariableRead.operator ==(Elsa.Activities.ActivityVariableRead left, Elsa.Activities.ActivityVariableRead right) -> bool
+~override Elsa.Activities.ActivityVariableRead.Equals(object obj) -> bool
+~override Elsa.Activities.ActivityVariableRead.ToString() -> string
