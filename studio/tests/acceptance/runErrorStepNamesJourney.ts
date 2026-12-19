@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { attachActivityDataJson } from "./activityDataJourneySupport";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
@@ -25,7 +26,7 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   const proof: { sourceSha?: string; project: string; published?: Observed; testRun?: Observed } = { sourceSha: process.env.UX_SOURCE_SHA, project: info.project.name };
   // Registered before setup: a failed proof still attaches what the server answered and deletes the owned definition.
   registerCleanup(async () => {
-    await info.attach("run-error-step-names.json", { body: JSON.stringify(proof, null, 2), contentType: "application/json" });
+    await attachActivityDataJson(info, "run-error-step-names.json", proof);
     for (const id of definitions) await api(`/design/workflows/definitions/${id}`, "DELETE");
   });
   await api("/_elsa/identity/login", "POST", { username: "admin", password: "Password123!" });
@@ -74,7 +75,7 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
     named(observed.apiMessage, step!.executableNodeId);
     return step!;
   }
-  // The whole message is on screen: wrapped within its own width, with nothing cut off.
+  // The whole message is on screen: wrapped within its own width, with nothing cut off and nothing over it.
   async function shownInFull(scope: Locator, observed: Observed) {
     const incident = scope.getByRole("region", { name: "Activity incidents", exact: true }).getByRole("listitem").locator("p");
     await expect(incident).toHaveCount(1);
@@ -84,6 +85,13 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
     await incident.scrollIntoViewIfNeeded();
     await expect(incident).toBeInViewport({ ratio: 1 });
     expect(await incident.evaluate(element => element.scrollWidth <= element.clientWidth + 1), "The incident message wraps without being cut off").toBe(true);
+    await expect.poll(() => incident.evaluate(element => {
+      const range = document.createRange(); range.selectNodeContents(element);
+      return [...range.getClientRects()].filter(line => line.width > 0).every(line => {
+        const top = document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2);
+        return top !== null && element.contains(top);
+      });
+    }), { message: "Nothing covers a line of the incident message" }).toBe(true);
   }
   const phone = page.viewportSize()!.width < 600;
   const step = (scope: Page | Locator) => scope.locator(`.wf-sequence-step[data-id="${nodeId}"], .react-flow__node[data-id="${nodeId}"]`).first();
@@ -157,6 +165,11 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
     await expect(runData).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
   if (await runData.getAttribute("aria-selected") !== "true") await runData.click();
+  // On a phone the start notice lies over the Inspector until it leaves.
+  const notice = page.locator(".studio-toast").filter({ hasText: "Test run started" });
+  if (await notice.isVisible()) await notice.getByRole("button", { name: "Dismiss notification", exact: true }).click({ timeout: 5_000 })
+    .catch(async error => { if (await notice.isVisible()) throw error; });
+  await expect(notice).toBeHidden();
   await shownInFull(page.locator(".wf-attached-run-inspection:visible"), proof.testRun);
   await capture(page, info, "test-run-incident");
 }
