@@ -10599,21 +10599,21 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.CanInspectValues
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.CanInspectValues.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.CanResolveValues.get -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.CanResolveValues.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance! Instance, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityPage! Activities, out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionSelection? Selection, out bool CanInspectValues, out bool CanResolveValues, out string! PersistenceMode, out string! InspectionGranularity, out System.DateTimeOffset ReadAt) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance! Instance, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityPage! Activities, out Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionSelection? Selection, out bool CanInspectValues, out bool CanResolveValues, out string? PersistenceMode, out string? InspectionGranularity, out System.DateTimeOffset ReadAt) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Incidents.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Incidents.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.InspectionGranularity.get -> string!
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.InspectionGranularity.get -> string?
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.InspectionGranularity.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Instance.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance!
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Instance.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.PersistenceMode.get -> string!
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.PersistenceMode.get -> string?
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.PersistenceMode.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.ReadAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.ReadAt.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Selection.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionSelection?
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.Selection.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.WorkflowRunInspectionDetails(Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance! Instance, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityPage! Activities, Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionSelection? Selection, bool CanInspectValues, bool CanResolveValues, string! PersistenceMode, string! InspectionGranularity, System.DateTimeOffset ReadAt) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionDetails.WorkflowRunInspectionDetails(Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance! Instance, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!>! Incidents, Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionActivityPage! Activities, Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionSelection? Selection, bool CanInspectValues, bool CanResolveValues, string? PersistenceMode, string? InspectionGranularity, System.DateTimeOffset ReadAt) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident!
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionIncident.ActivityExecutionId.get -> string?

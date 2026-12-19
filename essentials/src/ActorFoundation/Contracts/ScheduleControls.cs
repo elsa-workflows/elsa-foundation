@@ -15,4 +15,9 @@ public interface IScheduleRootControls
     /// <summary>Applies one desired revision. A Set carries its exact managed header and a Stop has no header.</summary>
     ValueTask<ScheduleControlResult> ApplyScheduleControlAsync(BoundScope scope, string definition, string scheduleKey,
         long revision, ScheduleControlKind kind, string? setHeader = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Applies a recurring event control in the same bound tenant, independently of any publication schedule.</summary>
+    ValueTask<ScheduleControlResult> ApplyRecurringEventControlAsync(BoundScope scope, string eventKey,
+        long revision, ScheduleControlKind kind, string? setHeader = null, CancellationToken cancellationToken = default) =>
+        ValueTask.FromException<ScheduleControlResult>(new NotSupportedException("This provider does not support recurring event controls."));
 }

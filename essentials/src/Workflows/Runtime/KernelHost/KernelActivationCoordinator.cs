@@ -1106,9 +1106,9 @@ public sealed class KernelActivationCoordinator(
         var starts = new Dictionary<string, Elsa.Activities.TriggerStart>(StringComparer.Ordinal);
         foreach (var index in indexes)
         {
-            var candidates = DescribeTriggers(workflow, index.ActivityTypes);
+            var candidates = DescribeTriggers(workflow, index.ActivityTypes, reach: reach);
             if (candidates.Count == 0) continue;
-            var served = servedSlots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray();
+            var served = servedSlots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot, reach)).ToArray();
             var check = index.Check(candidates, served);
             if (check.Refusals.FirstOrDefault() is { } refusal)
                 return (starts, refusal);
@@ -1126,7 +1126,7 @@ public sealed class KernelActivationCoordinator(
 
     private async ValueTask ApplyTriggerIndexesAsync(CancellationToken cancellationToken)
     {
-        if (TriggerIndexes.Count == 0 || _appliedTriggerGeneration == serving.Generation) return;
+        if (_appliedTriggerGeneration == serving.Generation) return;
         var generation = serving.Generation;
         var slots = serving.Slots.OrderBy(slot => slot.SlotId, StringComparer.Ordinal).ToArray();
         foreach (var index in TriggerIndexes)
@@ -1134,13 +1134,17 @@ public sealed class KernelActivationCoordinator(
             var triggers = slots.SelectMany(slot => DescribeTriggers(slot.Workflow, index.ActivityTypes, slot.PublishStarts, slot)).ToArray();
             await index.ApplyAsync(triggers, generation, cancellationToken);
         }
+        await serving.ApplyRecurrenceIndexesAsync(slots, generation, cancellationToken);
         _appliedTriggerGeneration = generation;
     }
 
     internal static IReadOnlyList<Elsa.Activities.ServedTrigger> DescribeTriggers(Workflow workflow, IReadOnlySet<string> activityTypes,
-        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? publishStarts = null, KernelServedSlot? slot = null)
+        IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? publishStarts = null, KernelServedSlot? slot = null,
+        Elsa.Activities.TriggerReach reach = Elsa.Activities.TriggerReach.Publish)
     {
-        var starts = NativeStartTriggers.StartsOf(workflow.Root, events: true).ToHashSet();
+        var starts = (reach == Elsa.Activities.TriggerReach.Recurrence
+            ? NativeStartTriggers.RecurrenceStartsOf(workflow.Root)
+            : NativeStartTriggers.StartsOf(workflow.Root, events: true)).ToHashSet();
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
@@ -1152,7 +1156,9 @@ public sealed class KernelActivationCoordinator(
             var requestStart = slot?.RequestStarts?.GetValueOrDefault(node.Id);
             triggers.Add(new(workflow.Definition, workflow.Id, node.Id, activityType, literals,
                 node.Inputs.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), starts.Contains(node),
-                requestStart ?? publishStarts?.GetValueOrDefault(node.Id),
+                reach == Elsa.Activities.TriggerReach.Recurrence
+                    ? slot?.RecurrenceStarts?.GetValueOrDefault(node.Id)
+                    : requestStart ?? publishStarts?.GetValueOrDefault(node.Id),
                 slot is not null && requestStart is not null ? ServedRequestStart.Token(slot, node.Id, requestStart) : null));
         }
         return triggers;

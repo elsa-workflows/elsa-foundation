@@ -224,7 +224,11 @@ internal abstract class KernelShellStorage
                 var start = KernelScheduleAuthority.ReadPinnedStart(occurrence.PinnedStart, scope.Tenant, occurrence.Executable,
                     occurrence.TriggerNode, occurrence.ScheduleKey) ?? throw new InvalidDataException("The accepted workflow start is invalid.");
                 return occurrences.ConfirmRetiredAsync(Select(occurrence), start, actor, token);
-            });
+            })
+        {
+            ApplyRecurringEventAsync = (key, revision, kind, header, token) =>
+                controls.ApplyRecurringEventControlAsync(scope, key, revision, kind, header, token)
+        };
 
         async ValueTask<Admission> ApplyAsync(RuntimeKernelScheduleControl control, ScheduleHeader? header, CancellationToken token)
         {
