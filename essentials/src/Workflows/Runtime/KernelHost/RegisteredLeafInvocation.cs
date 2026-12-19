@@ -177,38 +177,41 @@ internal sealed class RegisteredLeafInvocation
     private async ValueTask<Native.Transition> RunUnmaskedAsync(IServiceProvider services, Native.NativeHostedCall call, string invocation,
         bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask, CancellationToken cancellationToken)
     {
-        if (call.ActivationWorkflowState is not { } invocationState)
-            return await RunActivityAsync(services, null, call, invocation, appliesConnections, secretTenant, mask, cancellationToken);
-        if (call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0)
+        using var variables = call.InvocationVariables is { } variableState ? new VariableActivation(variableState) : null;
+        using var state = call.ActivationWorkflowState is { } invocationState ? new WorkflowStateActivation(invocationState) : null;
+        if (state is not null && (call.ProtectedInputs.Count > 0 || call.Secrets.Count > 0))
             return Fault(WorkflowStateActivation.RefusedCode, "This invocation cannot use workflow state with protected inputs.");
-        using var state = new WorkflowStateActivation(invocationState);
         try
         {
-            var transition = await RunActivityAsync(services, state, call, invocation, appliesConnections, secretTenant, mask, cancellationToken);
-            if (state.Refusal is { } refusal) return Fault(WorkflowStateActivation.RefusedCode, refusal);
-            if (mask?.HasRegistrations(invocation) == true)
+            var transition = await RunActivityAsync(services, state, variables, call, invocation, appliesConnections, secretTenant, mask, cancellationToken);
+            if (InvocationRefusal(state, variables) is { } refusal) return refusal;
+            if (state is not null && mask?.HasRegistrations(invocation) == true)
                 return Fault(WorkflowStateActivation.RefusedCode, "This invocation cannot commit workflow state after reading a protected value.");
             return transition;
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested && state.Refusal is not null)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested && InvocationRefusal(state, variables) is { } refusal)
         {
-            return Fault(WorkflowStateActivation.RefusedCode, state.Refusal!);
+            return refusal;
         }
     }
 
-    private async ValueTask<Native.Transition> RunActivityAsync(IServiceProvider services, WorkflowStateActivation? state,
-        Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant, IRuntimeSecretMask? mask,
-        CancellationToken cancellationToken)
+    private static Native.Transition? InvocationRefusal(WorkflowStateActivation? state, VariableActivation? variables)
     {
-        using var activation = state is not null || call.UsesScripts || call.UsesInvocationIdentity
-            ? new RegisteredActivationServices(services, state, call)
-            : null;
+        if (variables?.Refusal is { } variableRefusal) return Fault(Native.INativeStepState.RefusedCode, variableRefusal);
+        return state?.Refusal is { } stateRefusal ? Fault(WorkflowStateActivation.RefusedCode, stateRefusal) : null;
+    }
+
+    private async ValueTask<Native.Transition> RunActivityAsync(IServiceProvider services, WorkflowStateActivation? state,
+        VariableActivation? variables, Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant,
+        IRuntimeSecretMask? mask, CancellationToken cancellationToken)
+    {
+        using var activation = new RegisteredActivationServices(services, state, variables, call);
         if (call.CreateActivity is not { } create)
             return Fault("hosted.unavailable", call.PinnedVersion is { } pin
                 ? $"Install a compatible registration for {call.Activity} at pinned version {pin}."
                 : $"{call.Activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
 
-        var implementation = create(activation ?? services);
+        var implementation = create(activation);
         var activity = implementation is LegacyActivitySource.LegacyImplementation adapter ? (object)adapter.Activity : implementation;
         var type = activity.GetType();
         try
@@ -260,7 +263,7 @@ internal sealed class RegisteredLeafInvocation
         }
         finally
         {
-            activation?.Dispose();
+            activation.Dispose();
             switch (activity)
             {
                 case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;

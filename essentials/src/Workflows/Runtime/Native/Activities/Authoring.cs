@@ -238,6 +238,8 @@ public class ActivityContext
     /// <see cref="Scripts"/> from the context. Slice 3 decides where this goes when Run JavaScript becomes its module class.
     /// </remarks>
     public INativeStepState? StepState { get; internal init; }
+    internal bool HasPublishedVariableAccess { get; init; }
+    internal bool HasPublishedWorkflowStateAccess { get; init; }
 
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
@@ -272,12 +274,10 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal RegisteredWaitCallback? WaitCallback { get; init; }
     internal ExactWorkflowStart? ExactStart { get; init; }
-    // Private to the existing script integration. The model creates state from the node's pinned script plan.
-    internal INativeStepState? ScriptState { get; init; }
+    internal INativeStepState? InvocationVariables { get; init; }
     internal INativeStepState? ActivationWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
     internal bool UsesInvocationIdentity { get; init; }
-    internal INativeScripts? ScriptEvaluator { get; init; }
 
 
     /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
@@ -350,6 +350,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
     internal bool AccessesWorkflowState { get; init; }
+    internal bool UsesInvocationVariables { get; init; }
     internal bool UsesScripts { get; init; }
     internal bool UsesInvocationIdentity { get; init; }
 
@@ -391,7 +392,8 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&
         PublishStart == other.PublishStart && KeyPrefix == other.KeyPrefix &&
         WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
-        AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesInvocationIdentity == other.UsesInvocationIdentity &&
+        AccessesWorkflowState == other.AccessesWorkflowState && UsesInvocationVariables == other.UsesInvocationVariables &&
+        UsesScripts == other.UsesScripts && UsesInvocationIdentity == other.UsesInvocationIdentity &&
         SameSecrets(Secrets, other.Secrets);
 
     private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
@@ -427,11 +429,11 @@ internal static class RegisteredLeaf
                 WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
                 WaitCallback = waitCallback,
                 ExactStart = context.ExactStart,
-                ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
-                ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
+                InvocationVariables = leaf.UsesInvocationVariables && context.HasPublishedVariableAccess ? context.StepState : null,
+                ActivationWorkflowState = (leaf.AccessesWorkflowState || leaf.UsesInvocationVariables) && context.HasPublishedWorkflowStateAccess
+                    ? context.StepState : null,
                 UsesScripts = leaf.UsesScripts,
                 UsesInvocationIdentity = leaf.UsesInvocationIdentity,
-                ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = leaf.ProtectedInputs ?? [],

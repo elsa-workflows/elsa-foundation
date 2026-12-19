@@ -6,7 +6,9 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
-    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true) =>
+    public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true)
+    {
+        AddFixtureScripting(services);
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
         {
             using var scope = provider.CreateScope();
@@ -19,6 +21,7 @@ internal static partial class Compiled
             var installed = ScriptSource(scope.ServiceProvider).Activities().Concat(installedSchedules).ToArray();
             return FixtureActivityRegistry(capabilities, additional: installed);
         });
+    }
 
     public static Activities.IActivityRegistry FixtureActivityRegistry(KernelHostCapabilities capabilities,
         IEnumerable<Activities.IActivitySource>? sources = null, IEnumerable<Activities.ActivityRegistration>? additional = null)

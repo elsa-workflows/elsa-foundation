@@ -118,7 +118,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             (!registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix)
         {
             BeforeExecution = execution?.BeforeExecution,
-            UsesInvocationIdentity = execution?.UsesInvocationIdentity == true
+            UsesInvocationIdentity = execution?.UsesInvocationIdentity == true,
+            UsesInvocationVariables = execution?.UsesInvocationVariables == true
         };
         return Register(registration, type, declaration);
 

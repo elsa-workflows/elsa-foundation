@@ -270,6 +270,7 @@ public sealed partial class KernelPublishedExecuteTests
         var usesHttp = heldEphemeralTests || verifiesRecovery;
         if (recordEphemeralTestCompletion.HasValue && !heldEphemeralTests && !attachedTests && !shippedTestRuns)
         {
+            AddFixtureScripting(builder.Services);
             // This Test Run profile cannot start attached children. Re-evaluate the installed Dispatch
             // declaration against that profile rather than carrying the simulator's shell-wide availability.
             new DispatchWorkflowDesignFeature().ConfigureServices(builder.Services);

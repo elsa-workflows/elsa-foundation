@@ -1239,3 +1239,24 @@ static Elsa.Activities.ActivityPreExecutionCheck.operator !=(Elsa.Activities.Act
 static Elsa.Activities.ActivityPreExecutionCheck.operator ==(Elsa.Activities.ActivityPreExecutionCheck? left, Elsa.Activities.ActivityPreExecutionCheck? right) -> bool
 static Elsa.Activities.ActivityPreExecutionContext.operator !=(Elsa.Activities.ActivityPreExecutionContext? left, Elsa.Activities.ActivityPreExecutionContext? right) -> bool
 static Elsa.Activities.ActivityPreExecutionContext.operator ==(Elsa.Activities.ActivityPreExecutionContext? left, Elsa.Activities.ActivityPreExecutionContext? right) -> bool
+Elsa.Activities.ActivityRegistration.UsesInvocationVariables.get -> bool
+Elsa.Activities.ActivityRegistration.UsesInvocationVariables.init -> void
+Elsa.Activities.ActivityRegistrationOptions.UsesInvocationVariables.get -> bool
+Elsa.Activities.ActivityRegistrationOptions.UsesInvocationVariables.set -> void
+Elsa.Activities.ActivityVariableRead
+Elsa.Activities.ActivityVariableRead.ActivityVariableRead() -> void
+Elsa.Activities.ActivityVariableRead.ActivityVariableRead(bool Found, System.Text.Json.JsonElement Value, string? Refusal = null) -> void
+Elsa.Activities.ActivityVariableRead.Deconstruct(out bool Found, out System.Text.Json.JsonElement Value, out string? Refusal) -> void
+Elsa.Activities.ActivityVariableRead.Found.get -> bool
+Elsa.Activities.ActivityVariableRead.Found.init -> void
+Elsa.Activities.ActivityVariableRead.Refusal.get -> string?
+Elsa.Activities.ActivityVariableRead.Refusal.init -> void
+Elsa.Activities.ActivityVariableRead.Value.get -> System.Text.Json.JsonElement
+Elsa.Activities.ActivityVariableRead.Value.init -> void
+Elsa.Activities.IActivityExecutionSettings
+Elsa.Activities.IActivityExecutionSettings.UndefinedAsNull.get -> bool
+Elsa.Activities.IActivityVariables
+Elsa.Activities.IActivityVariables.IsReadOnly(string! name) -> bool
+Elsa.Activities.IActivityVariables.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.IActivityVariables.Read(string! name) -> Elsa.Activities.ActivityVariableRead
+Elsa.Activities.IActivityVariables.Write(string! name, System.Text.Json.JsonElement value) -> void

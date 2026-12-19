@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,19 +7,20 @@ using Native = Kernel.Native;
 namespace Elsa.Workflows.Runtime.KernelHost;
 
 /// <summary>Supplies the engine services selected for one activity invocation through its constructor.</summary>
-internal sealed class RegisteredActivationServices(IServiceProvider services, WorkflowStateActivation? state, Native.NativeHostedCall call)
-    : IKeyedServiceProvider, IServiceProviderIsKeyedService, IDisposable
+internal sealed class RegisteredActivationServices(IServiceProvider services, WorkflowStateActivation? state, VariableActivation? variables,
+    Native.NativeHostedCall call)
+    : IKeyedServiceProvider, IServiceProviderIsKeyedService, Contracts.IActivityExecutionSettings, IDisposable
 {
-    private readonly InvocationScripts? _scripts = call.UsesScripts ? new(call) : null;
     private readonly InvocationIdentity? _identity = call.UsesInvocationIdentity
         ? new(ReadIdentity(services, call), services.GetService<IPersistenceAccessContextAccessor>()) : null;
-    private WorkflowStateActivation? _state = state;
+    private int _disposed;
+
+    bool Contracts.IActivityExecutionSettings.UndefinedAsNull => Volatile.Read(ref _disposed) == 0
+        ? call.UndefinedAsNull : throw new InvalidOperationException("The activity invocation has ended.");
 
     object? IServiceProvider.GetService(Type serviceType)
     {
-        if (serviceType == typeof(Contracts.IActivityWorkflowState)) return Volatile.Read(ref _state);
-        if (serviceType == typeof(Native.INativeScripts) && _scripts is not null) return _scripts;
-        if (serviceType == typeof(Contracts.IActivityInvocationIdentity)) return _identity;
+        if (Owns(serviceType)) return InvocationService(serviceType);
         return services.GetService(serviceType) switch
         {
             IServiceProviderIsKeyedService when serviceType == typeof(IServiceProviderIsKeyedService) => this,
@@ -29,35 +29,42 @@ internal sealed class RegisteredActivationServices(IServiceProvider services, Wo
         };
     }
 
-    object? IKeyedServiceProvider.GetKeyedService(Type serviceType, object? serviceKey) =>
-        serviceType == typeof(Contracts.IActivityInvocationIdentity)
-            ? serviceKey is null ? _identity : null
-            : services.GetKeyedService(serviceType, serviceKey);
+    object? IKeyedServiceProvider.GetKeyedService(Type serviceType, object? serviceKey) => Owns(serviceType)
+        ? serviceKey is null ? InvocationService(serviceType) : null
+        : services.GetKeyedService(serviceType, serviceKey);
 
-    object IKeyedServiceProvider.GetRequiredKeyedService(Type serviceType, object? serviceKey) =>
-        serviceType == typeof(Contracts.IActivityInvocationIdentity)
-            ? ((IKeyedServiceProvider)this).GetKeyedService(serviceType, serviceKey) ??
-              throw new InvalidOperationException("The selected registration does not expose an invocation identity under this key.")
-            : services.GetRequiredKeyedService(serviceType, serviceKey);
+    object IKeyedServiceProvider.GetRequiredKeyedService(Type serviceType, object? serviceKey) => Owns(serviceType)
+        ? ((IKeyedServiceProvider)this).GetKeyedService(serviceType, serviceKey) ??
+          throw new InvalidOperationException("The selected registration does not expose this invocation service under the requested key.")
+        : services.GetRequiredKeyedService(serviceType, serviceKey);
 
-    bool IServiceProviderIsService.IsService(Type serviceType)
-    {
-        if (serviceType == typeof(Contracts.IActivityWorkflowState)) return Volatile.Read(ref _state) is not null;
-        if (serviceType == typeof(Contracts.IActivityInvocationIdentity)) return _identity is not null;
-        return serviceType == typeof(Native.INativeScripts) && _scripts is not null ||
-            services.GetRequiredService<IServiceProviderIsService>().IsService(serviceType);
-    }
+    bool IServiceProviderIsService.IsService(Type serviceType) => Owns(serviceType)
+        ? InvocationService(serviceType) is not null
+        : services.GetRequiredService<IServiceProviderIsService>().IsService(serviceType);
 
-    bool IServiceProviderIsKeyedService.IsKeyedService(Type serviceType, object? serviceKey) =>
-        serviceType == typeof(Contracts.IActivityInvocationIdentity)
-            ? serviceKey is null && _identity is not null
-            : services.GetRequiredService<IServiceProviderIsKeyedService>().IsKeyedService(serviceType, serviceKey);
+    bool IServiceProviderIsKeyedService.IsKeyedService(Type serviceType, object? serviceKey) => Owns(serviceType)
+        ? serviceKey is null && InvocationService(serviceType) is not null
+        : services.GetRequiredService<IServiceProviderIsKeyedService>().IsKeyedService(serviceType, serviceKey);
 
     public void Dispose()
     {
-        Interlocked.Exchange(ref _state, null)?.Dispose();
-        _scripts?.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        state?.Dispose();
+        variables?.Dispose();
         _identity?.Dispose();
+    }
+
+    private static bool Owns(Type serviceType) => serviceType == typeof(Contracts.IActivityWorkflowState) ||
+        serviceType == typeof(Contracts.IActivityVariables) || serviceType == typeof(Contracts.IActivityExecutionSettings) ||
+        serviceType == typeof(Contracts.IActivityInvocationIdentity);
+
+    private object? InvocationService(Type serviceType)
+    {
+        if (Volatile.Read(ref _disposed) != 0) return null;
+        if (serviceType == typeof(Contracts.IActivityWorkflowState)) return state;
+        if (serviceType == typeof(Contracts.IActivityVariables)) return variables;
+        if (serviceType == typeof(Contracts.IActivityExecutionSettings)) return this;
+        return _identity;
     }
 
     private static Contracts.ActivityInvocationIdentity? ReadIdentity(IServiceProvider services, Native.NativeHostedCall call)
@@ -80,21 +87,5 @@ internal sealed class RegisteredActivationServices(IServiceProvider services, Wo
             access?.Current is { AccessPolicy: PersistenceAccessPolicy.Ordinary, AcrossScopes: false, Scope.Value: var tenant } &&
             tenant == current.TenantId ? current : null;
         public void Dispose() => Interlocked.Exchange(ref _identity, null);
-    }
-
-    private sealed class InvocationScripts(Native.NativeHostedCall call) : Native.INativeScripts, IDisposable
-    {
-        private Native.NativeHostedCall? _call = call;
-
-        public ValueTask<Native.NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
-            CancellationToken cancellationToken)
-        {
-            var active = Volatile.Read(ref _call) ?? throw new InvalidOperationException("The script invocation has ended.");
-            var evaluator = active.ScriptEvaluator ?? throw new Native.NativeScriptCompletionException("javascript.unavailable",
-                $"The host composes no script engine for '{active.Activity}'.");
-            return evaluator.EvaluateAsync(script, arguments, active.UndefinedAsNull, active.ScriptState, cancellationToken);
-        }
-
-        public void Dispose() => Interlocked.Exchange(ref _call, null);
     }
 }

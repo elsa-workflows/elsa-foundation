@@ -700,7 +700,33 @@ public static partial class NativeExecutableMapper
                 foreach (var declaration in _variables.Values)
                     if (variables.Any(read => read.Variable == NativeName(declaration.Name) && !readOnly.Contains(read.Name, StringComparer.Ordinal)))
                         AddNullContract(node, NativeName(declaration.Name), declaration);
-            return new Native.ScriptAccess(variables, readOnly, workflowState);
+            return new Native.ScriptAccess(variables, readOnly, workflowState)
+            {
+                WriteTargets = PublishedWriteTargets(source, scope)
+            };
+        }
+
+        private IReadOnlySet<string>? PublishedWriteTargets(ExecutableNode source, Scope scope)
+        {
+            if (source.Metadata.GetValueOrDefault(RuntimeMetadataKeys.MayWriteEveryVisibleVariable) == "true") return null;
+            var targets = new HashSet<string>(StringComparer.Ordinal);
+            if (!source.Metadata.TryGetValue(RuntimeMetadataKeys.MayWriteVariables, out var material)) return targets;
+            try
+            {
+                using var document = JsonDocument.Parse(material);
+                foreach (var target in document.RootElement.EnumerateArray())
+                {
+                    var key = target.GetProperty("variableKey").GetString();
+                    var declaringScope = target.GetProperty("scopeId").GetString();
+                    if (key is null || declaringScope is null) throw new JsonException();
+                    if (ResolveVariable(key, declaringScope, scope, out _) is { } variable) targets.Add(variable);
+                }
+            }
+            catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException)
+            {
+                throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, "The published variable write plan cannot be read. Republish the workflow.");
+            }
+            return targets;
         }
 
         private static Native.HostedActivityRef LeafRef(ExecutableNode source, Registration? registration, bool defaultOnNull)
@@ -742,7 +768,8 @@ public static partial class NativeExecutableMapper
                     registration is not null && LegacyActivitySource.BridgeFor(registration)?.ActivityType.IsDefined(
                         typeof(Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute), inherit: true) == true,
                 Secrets = CredentialSecrets(source, descriptor),
-                Background = BackgroundPlacement(source, registration)
+                Background = BackgroundPlacement(source, registration),
+                UsesInvocationVariables = registration is { UsesInvocationVariables: true, Descriptor.Kind: Elsa.Activities.ActivityKind.Leaf }
             };
         }
 

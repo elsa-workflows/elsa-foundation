@@ -126,7 +126,6 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         var context = new Native.ActivityContext(new Contract.ActorRef("inline-script"), "frame", "run", 0,
             CancellationToken.None, "", "effect")
         {
-            Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, token) => invocation.RunInScopeAsync(_provider.CreateAsyncScope(), call, token, appliesConnections: false)
         };
 
@@ -499,8 +498,6 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         options = new FixtureNativeOptions
         {
             ValidateGraphOutput = options.ValidateGraphOutput,
-            // The engine the kernel shell composes, so the step state is seen to reach the evaluator through it.
-            Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = ScriptFixtureRunner(_provider),
         };
         return await NativeTurn.StartAsync(workflow, options, supportsLabelPair: supportsLabelPair);

@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -334,10 +335,9 @@ public sealed class ReadableResultsKernelTests
         var root = Sequence("root", [Node("script", Types.RunJavaScript, Inputs(Types.RunJavaScript)), .. Reads("script", "$result", "result")]);
         var result = value is null ? null : JsonNode.Parse(value);
 
-        using var services = ScriptFixtureServices();
+        using var services = ScriptFixtureServices(new Returns(result, returned: value is not null));
         var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services), new FixtureNativeOptions
         {
-            Scripts = new Returns(result, returned: value is not null),
             RunRegisteredLeaf = ScriptFixtureRunner(services)
         });
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -461,10 +461,10 @@ public sealed class ReadableResultsKernelTests
     private static void AssertJson(JsonNode? expected, JsonNode? actual) =>
         Assert.True(JsonNode.DeepEquals(expected, actual), $"expected {expected?.ToJsonString() ?? "null"}, read {actual?.ToJsonString() ?? "null"}");
 
-    private sealed class Returns(JsonNode? value, bool returned) : Native.INativeScripts
+    private sealed class Returns(JsonNode? value, bool returned) : IJavaScriptScriptEvaluator
     {
-        public ValueTask<Native.NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new Native.NativeScriptResult(value?.DeepClone()) { Returned = returned });
+        public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
+            ValueTask.FromResult(new JavaScriptScriptEvaluationResult(returned ? JsonSerializer.SerializeToElement(value) : null));
     }
 
     private static JsonNode? Find(JsonNode? node, Func<JsonNode, bool> match) => node switch

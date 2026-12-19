@@ -155,6 +155,16 @@ declared traits, with the meaning they have today:
 | Waits on a timer only | `[WaitsOnTimerOnly]` (today `[TimerWait]`) | Allow the same first burst when it ends on that timer |
 | Background placement | `[Background(TimeoutInput, DefaultTimeout, TimeoutOutcome)]` (moves from `Kernel.Native`; replaces `[BackgroundExecutionSafe]`) | Run the leaf as background work with a deadline, and complete on the timeout outcome |
 
+**Invocation variables and execution settings.** A leaf requests `IActivityVariables` with
+`UsesInvocationVariables`. The engine supplies it only to an inline invocation with the existing published access plan.
+A read returns a JSON copy, a missing name or a value-free refusal, uses the nearest authorized lexical binding and
+records the actual read. The engine stages admitted writes, returns pending values to that invocation and commits
+successful writes before explicit captures. Refusal, cancellation or fault discards staged writes. The service expires
+when the invocation ends. `IActivityWorkflowState` remains a separate capability for outputs and labels. It is absent
+from reusable bodies that only have local variables. `IActivityExecutionSettings` exposes the workflow's pinned
+`UndefinedAsNull` policy read-only. The Scripting module uses these services to run JavaScript and translate its typed
+result and outcome selection. The kernel applies the same value and commit rules without selecting a JavaScript evaluator.
+
 **Built-ins register the same way.** `ActivitiesControlFlowFeature` registers If, Switch, For, ForEach, While, Do
 and Parallel; `ActivitiesSequenceFeature` registers Sequence; `ActivitiesFlowchartFeature` registers Flowchart,
 which runs on the graph engine (`Elsa.Workflows.Runtime.Graph`) from its own package; the HTTP module registers

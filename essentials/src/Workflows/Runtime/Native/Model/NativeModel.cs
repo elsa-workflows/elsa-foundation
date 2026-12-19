@@ -906,14 +906,18 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private ActivityContext Context(Frame frame, string? iterationPath = null)
     {
         var path = iterationPath ?? IterationPath(frame);
+        var node = _wf.Nodes[frame.Node];
+        var state = StepStateFor(frame);
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
         {
             Scripts = options.Scripts,
-            StepState = StepStateFor(frame),
+            StepState = state,
+            HasPublishedVariableAccess = state is not null && node.Script is not null,
+            HasPublishedWorkflowStateAccess = state?.HasWorkflowStateAccess == true,
             UndefinedAsNull = _wf.UndefinedAsNull,
             DefaultOnNull = _wf.DefaultOnNull,
             OnWarning = warning => Warn(frame, warning),
-            ExactStart = _wf.Nodes[frame.Node].Hosted is not null ? turn.ExactStart : null,
+            ExactStart = node.Hosted is not null ? turn.ExactStart : null,
             ConsoleOutput = options.ConsoleOutput,
             RunRegisteredLeaf = options.RunRegisteredLeaf,
             Tenant = turn.Tenant

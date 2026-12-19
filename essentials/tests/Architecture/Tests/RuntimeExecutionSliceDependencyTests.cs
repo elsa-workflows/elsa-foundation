@@ -114,6 +114,19 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
+    public void The_kernel_composes_no_JavaScript_evaluator_for_registered_activities()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing),
+            typeof(WorkflowsRuntimeKernelHostingFeature), typeof(WorkflowsRuntimeKernelInProcessHostingFeature)];
+        foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
+        {
+            AssertNoReferences(assembly, "Elsa.Expressions.JavaScript");
+            Assert.DoesNotContain(assembly.GetTypes(), type => type.Name is "JintNativeScripts" or "ScopedScripts" or "InvocationScripts");
+        }
+        AssertNoReferences(typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly, "Kernel.Native");
+    }
+
+    [Fact]
     public void NativeKernelHasNoActivityTypeCatalog()
     {
         var native = typeof(Kernel.Native.NativeExecutionModel).Assembly;

@@ -7,8 +7,6 @@ using Elsa.Activities.Scripting.Services;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Exceptions;
-using Microsoft.Extensions.DependencyInjection;
-using Native = Kernel.Native;
 
 namespace Elsa.Activities.Scripting.Activities;
 
@@ -62,16 +60,8 @@ namespace Elsa.Activities.Scripting.Activities;
 public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer
 {
     private readonly IJavaScriptScriptEvaluator _evaluator;
-    private readonly Native.INativeScripts? _invocationEvaluator;
 
-    public RunJavaScript(IJavaScriptScriptEvaluator evaluator) : this(evaluator, null) { }
-
-    [ActivatorUtilitiesConstructor]
-    public RunJavaScript(IJavaScriptScriptEvaluator evaluator, Native.INativeScripts? invocationEvaluator = null)
-    {
-        _evaluator = evaluator;
-        _invocationEvaluator = invocationEvaluator;
-    }
+    public RunJavaScript(IJavaScriptScriptEvaluator evaluator) => _evaluator = evaluator;
 
     /// <summary>
     /// The contract key of <see cref="PossibleOutcomes"/>. <c>ActivityValueOutcomes</c> resolves its source by
@@ -103,9 +93,6 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariable
 
     protected override async ValueTask<ActivityTransition<RunJavaScriptResult>> ExecuteAsync(ActivityExecutionContext context)
     {
-        if (_invocationEvaluator is not null)
-            return await RegisteredScriptInvocation.RunAsync(Script, Arguments, PossibleOutcomes, _invocationEvaluator,
-                context.UndefinedAsNull, context.CancellationToken);
         if (string.IsNullOrWhiteSpace(Script))
             return ActivityTransition.Complete(new RunJavaScriptResult(null));
 

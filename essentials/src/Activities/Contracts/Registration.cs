@@ -117,6 +117,9 @@ public sealed class ActivityRegistration(
     public ActivityPreExecutionCheck? BeforeExecution { get; init; }
     public bool UsesInvocationIdentity { get; init; }
 
+    /// <summary>Requests variable access when the published inline invocation declares a compatible access plan.</summary>
+    public bool UsesInvocationVariables { get; init; }
+
     public IActivityImplementation Create(IServiceProvider services) => create(services);
 }
 

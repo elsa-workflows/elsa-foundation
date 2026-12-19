@@ -3,7 +3,6 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CShells.Lifecycle;
-using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
@@ -101,7 +100,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         }, new LoggedExecutionWarnings(logs.CreateLogger<PortableNativeExpressions>()));
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
-            Scripts = new ScopedScripts(scopes),
             RunRegisteredLeaf = RunRegisteredLeafAsync,
             LegacyTestWaitLabel = ReadLegacyTestWaitKey,
             RunRegisteredWork = RunRegisteredWorkAsync,
@@ -653,23 +651,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
 
     /// <summary>The tenant whose connections a run admitted under <paramref name="admitted"/> gets on this shell, or null.</summary>
     internal string? ConnectionTenantFor(string? admitted) => ConnectionTenant(admitted, tenant.Tenant, testTenant?.Tenant);
-
-    /// <summary>The shell's script engine: one service scope per evaluation, with the step's workflow state (spec 1264).</summary>
-    internal sealed class ScopedScripts(IServiceScopeFactory scopes) : INativeScripts
-    {
-        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
-            CancellationToken cancellationToken) =>
-            EvaluateAsync(script, arguments, undefinedAsNull, null, cancellationToken);
-
-        // The step's workflow state goes through to the evaluator (spec 1264); without it a script has no variables.
-        public async ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull,
-            INativeStepState? state, CancellationToken cancellationToken)
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            var evaluator = scope.ServiceProvider.GetRequiredService<IJavaScriptScriptEvaluator>();
-            return await new JintNativeScripts(evaluator).EvaluateAsync(script, arguments, undefinedAsNull, state, cancellationToken);
-        }
-    }
 }
 
 internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, ILogger<PrepareKernelShell> logger) : IShellInitializer

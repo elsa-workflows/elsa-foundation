@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -154,9 +155,9 @@ public sealed class ExplicitOutcomesKernelTests
     {
         var root = Node("decide", Types.RunJavaScript, [Literal("Script", "return complete(null, []);", "String")]);
 
-        using var services = ScriptFixtureServices();
+        using var services = ScriptFixtureServices(new SelectsNothing());
         var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services),
-            new FixtureNativeOptions { Scripts = new SelectsNothing(), RunRegisteredLeaf = ScriptFixtureRunner(services) });
+            new FixtureNativeOptions { RunRegisteredLeaf = ScriptFixtureRunner(services) });
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
     }
@@ -178,10 +179,10 @@ public sealed class ExplicitOutcomesKernelTests
         Assert.Equal("Done", crossed.Outcome);
     }
 
-    private sealed class SelectsNothing : INativeScripts
+    private sealed class SelectsNothing : IJavaScriptScriptEvaluator
     {
-        public ValueTask<NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new NativeScriptResult(null, NativeScriptSelection.Empty));
+        public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
+            ValueTask.FromResult(new JavaScriptScriptEvaluationResult(null, JavaScriptOutcomeSelectionState.Empty));
     }
 
     private sealed class Answers(HttpStatusCode status) : HttpMessageHandler

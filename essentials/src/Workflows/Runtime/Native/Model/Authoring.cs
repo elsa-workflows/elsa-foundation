@@ -82,6 +82,9 @@ public sealed record HostVariableRead(string Name, string? Variable, string? Ref
 /// <remarks>Interim piece of ADR 0101 slice 3 (#6779): the mapper fills it from the node's pinned plans, naming no activity type.</remarks>
 public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IReadOnlyList<string> ReadOnly, bool WorkflowState)
 {
+    // Runtime projection of the published may-write metadata. Null permits each writable visible binding.
+    internal IReadOnlySet<string>? WriteTargets { get; init; }
+
     /// <summary>Whether two accesses give a script the same state, for the recovery comparison.</summary>
     public bool SameAs(ScriptAccess? other) => other is not null && WorkflowState == other.WorkflowState &&
         Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);

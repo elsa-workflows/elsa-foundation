@@ -17,11 +17,13 @@ public static class ActivityServiceCollectionExtensions
         var prefix = options.KeyPrefix;
         var beforeExecution = options.BeforeExecution;
         var usesInvocationIdentity = options.UsesInvocationIdentity;
+        var usesInvocationVariables = options.UsesInvocationVariables;
         services.AddScoped(provider => new ActivityRegistration(descriptor,
             scope => create(scope, null), availability?.Invoke(provider), prefix)
         {
             BeforeExecution = beforeExecution,
-            UsesInvocationIdentity = usesInvocationIdentity
+            UsesInvocationIdentity = usesInvocationIdentity,
+            UsesInvocationVariables = usesInvocationVariables
         });
         return services.AddActivityRegistry();
     }
@@ -56,6 +58,9 @@ public sealed class ActivityRegistrationOptions
     public string? KeyPrefix { get; set; }
     public ActivityPreExecutionCheck? BeforeExecution { get; set; }
     public bool UsesInvocationIdentity { get; set; }
+
+    /// <summary>Requests variable access when the published inline invocation declares a compatible access plan.</summary>
+    public bool UsesInvocationVariables { get; set; }
 
     /// <summary>Names the event-key prefix the activity uses.</summary>
     public void UsesKeys(string prefix)
