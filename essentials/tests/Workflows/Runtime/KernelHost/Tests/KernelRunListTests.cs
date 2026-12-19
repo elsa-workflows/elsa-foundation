@@ -129,12 +129,14 @@ public sealed class KernelRunListTests
     }
 
     private static ActorView Run(string id, ActorStatus status, string workflow, string definition, long? startedAt, long? endedAt = null,
-        bool suspended = false, string? subStatus = null, Kernel.Foundation.Contracts.History history = Kernel.Foundation.Contracts.History.Full)
+        bool suspended = false, string? subStatus = null, Kernel.Foundation.Contracts.History history = Kernel.Foundation.Contracts.History.Full,
+        Kernel.WorkflowActor.WorkflowPublishedStart? published = null)
     {
         var typeData = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["Model"] = "native", ["Workflow"] = workflow, ["Version"] = 14, ["Suspended"] = suspended, ["SubStatus"] = subStatus,
-            ["Ephemeral"] = false, ["History"] = history, ["Definition"] = definition == workflow ? null : definition, ["StartedAt"] = startedAt
+            ["Ephemeral"] = false, ["History"] = history, ["Definition"] = definition == workflow ? null : definition, ["StartedAt"] = startedAt,
+            ["PublishedStart"] = published
         });
         return new ActorView(new ActorHeader(new ActorRef(id), Kernel.WorkflowActor.WorkflowActor.ActorType, Tenant, status, null, null, endedAt,
             typeData, new Dictionary<string, string> { ["definition"] = definition }), null, null, 1_000);
@@ -176,10 +178,11 @@ public sealed class KernelRunListTests
 
     /// <summary>A shell with retained Actor workflow reads and the request's persistence scope.</summary>
     private static ServiceProvider Shell(Reads reads, PersistenceAccessContext access, IActivityInspectionContextAsync? authorization = null,
-        IWorkflowRuntimeOperatorAccess? operatorAccess = null)
+        IWorkflowRuntimeOperatorAccess? operatorAccess = null, IWorkflowExecutableSourceReferenceStore? references = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
+        if (references is not null) services.AddSingleton(references);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(access));
         services.AddSingleton<IActivityInspectionContextAsync>(authorization ?? new AllowAllActivityExecutionInspectionAuthorizationContext());
         if (operatorAccess is not null) services.AddSingleton(operatorAccess);
@@ -963,6 +966,76 @@ public sealed class KernelRunListTests
         var minimal = (await browse.FindWorkflowAsync("minimal", CancellationToken.None))!;
         Assert.Empty((await minimal.BrowseAsync(new("minimal", 10), null, CancellationToken.None))!.Page.Items);
         Assert.All(reads.Tails, tail => Assert.Equal((Scope, new ActorRef("run-1")), tail));
+    }
+
+    [Theory]
+    [InlineData(true, "Node 'Greet the customer' (greet), input 'text': VF-SEL-001: The field 'name' in the result of 'Look up the customer' (lookup) cannot be read.")]
+    [InlineData(false, "Node 'greet', input 'text': VF-SEL-001: The field 'name' in the result of 'lookup' cannot be read.")]
+    public async Task A_step_read_names_the_steps_in_its_incident_as_their_author_did(bool named, string expected)
+    {
+        // #6959: the kernel names a step by its node id, and the journal keeps that. The names are frozen on the run's
+        // source reference, so the read adds them. A run without names reads as stored.
+        static JournalEntry Record(string json) => new(1, json);
+        var journal = new Dictionary<string, JournalEntry[]>
+        {
+            ["run-1"] =
+            [
+                Record("""{"NativeStructure":1,"Kind":0,"At":1000}"""),
+                Record("""{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"root"}"""),
+                Record("""{"NativeStructure":1,"Kind":1,"At":1010,"Frame":"f2"}"""),
+                Record("""{"NativeStructure":1,"Kind":4,"At":1020,"Frame":"f2","Node":"greet","Parent":"f1"}"""),
+                Record("""{"NativeStructure":1,"Kind":6,"At":1020,"Frame":"f2","Node":"greet","Parent":"f1","Code":"VF-SEL-001","Message":"Node 'greet', input 'text': VF-SEL-001: The field 'name' in the result of 'lookup' cannot be read."}"""),
+                Record("""{"NativeStructure":1,"Kind":4,"At":1030,"Frame":"f1","Node":"root"}""")
+            ]
+        };
+        var published = new Kernel.WorkflowActor.WorkflowPublishedStart("reference-1", "definition", "orders", "1", "orders-v1", "1", "activation-1",
+            "slot-1", "default", 1, "digest", null);
+        var references = new InMemoryWorkflowExecutableSourceReferenceStore();
+        var now = DateTimeOffset.UtcNow;
+        await references.SaveAsync(new WorkflowExecutableSourceReference("reference-1", "orders@1", "definition", "orders", "1", "orders", "orders-v1", "1",
+            now, now, WorkflowExecutableReferenceScope.Published, ActivationId: "activation-1", SlotId: "slot-1", TenantId: Tenant,
+            ActivityPresentation: named
+                ? [new("greet", "Greet the customer"), new("lookup", "Look up the customer"), new("root", "  ")]
+                : []));
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100, published: published)) { Journal = journal };
+        using var shell = Shell(reads, HostTenant, references: references);
+        using var scope = shell.CreateScope();
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+
+        var step = (await point.GetAsync(new("run-1", "f2"), CancellationToken.None))!;
+
+        Assert.Equal("greet", step.ExecutableNodeId);
+        Assert.Equal(expected, Assert.Single(step.Incidents).Message);
+    }
+
+    [Theory]
+    // The step that raised the incident, where the message opens with it.
+    [InlineData("Node 'a': the expression threw.", "Node 'Step A' (a): the expression threw.")]
+    [InlineData("Finish node 'a' computed 7, which is not one outcome name.", "Finish node 'Step A' (a) computed 7, which is not one outcome name.")]
+    [InlineData("Set Output 'a' names 'total', which GraphActivity 'b' does not declare.", "Set Output 'Step A' (a) names 'total', which GraphActivity 'b' does not declare.")]
+    [InlineData("'a' sets the correlation id to a value that is not a string.", "'Step A' (a) sets the correlation id to a value that is not a string.")]
+    // A step whose result the message names.
+    [InlineData("Node 'a', input 'x': the result of 'b' has no field 'a'.", "Node 'Step A' (a), input 'x': the result of 'Step B' (b) has no field 'a'.")]
+    [InlineData("Node 'c', input 'x': 'p.q' in the result of 'b' is null.", "Node 'c', input 'x': 'p.q' in the result of 'Step B' (b) is null.")]
+    // Anything else in quotes is no step: an input, a field, a variable that shares a step's id.
+    [InlineData("Node 'c', input 'a': the variable 'b' is not set.", "Node 'c', input 'a': the variable 'b' is not set.")]
+    [InlineData("Customer 42: order 'a' was not found.", "Customer 42: order 'a' was not found.")]
+    [InlineData("the result of 'b", "the result of 'b")]
+    [InlineData("", "")]
+    public void An_incident_message_shows_a_named_step_by_name_and_id(string stored, string shown)
+    {
+        var names = new Dictionary<string, string> { ["a"] = "Step A", ["b"] = "Step B" };
+
+        Assert.Equal(shown, IncidentStepNames.Show(stored, "a", names));
+    }
+
+    [Fact]
+    public void A_name_that_reads_like_a_step_reference_is_not_read_again()
+    {
+        var names = new Dictionary<string, string> { ["a"] = "the result of 'b'", ["b"] = "Node 'a'" };
+
+        Assert.Equal("Node 'the result of 'b'' (a): the result of 'Node 'a'' (b) is null.",
+            IncidentStepNames.Show("Node 'a': the result of 'b' is null.", "a", names));
     }
 
     [Fact]
