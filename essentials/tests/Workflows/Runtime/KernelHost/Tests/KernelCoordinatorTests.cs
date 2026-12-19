@@ -305,7 +305,8 @@ public sealed class KernelCoordinatorTests
 
         public void Restart()
         {
-            Serving = new KernelServing(expression => expression == "0 * * * * *" ? null : "not a cron expression this host reads", _capabilities).WithPrototypeHttp();
+            Serving = new KernelServing(_capabilities).WithPrototypeHttp().WithPrototypeSchedules(
+                expression => expression == "0 * * * * *" ? null : "not a cron expression this host reads");
             Schedules = new RecordingSchedules();
             Observer = new RecordingObserver();
             Coordinator = NewCoordinator(Switch);
@@ -881,7 +882,7 @@ public sealed class KernelCoordinatorTests
         using var services = KernelHttpServedRequestTests.ModuleServices();
         var index = services.GetRequiredKeyedService<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Request);
         Assert.Same(services.GetRequiredService<Elsa.Activities.ITriggerIndex>(), index);
-        var serving = new KernelServing(null, null, null, [index]);
+        var serving = new KernelServing(null, null, [index]);
         using var host = new Host();
         var coordinator = host.NewCoordinator(host.Switch, serving: serving, triggerIndexes: [index]);
         var old = await host.ActivateAsync(Orders("orders@1"), "orders-1", coordinator: coordinator);

@@ -99,6 +99,21 @@ public sealed class KernelScheduleAuthorityTests
         await Assert.ThrowsAsync<IOException>(() => acceptor.TryAcceptAsync(offer, attempt.Token).AsTask());
     }
 
+    [Theory]
+    [InlineData(null, Modes.Balanced)]
+    [InlineData(PersistenceMode.Durable, Modes.Durable)]
+    public async Task The_pinned_schedule_start_uses_the_publication_persistence_mode(PersistenceMode? requested, string expected)
+    {
+        var fixture = await Publication(null, persistenceMode: requested);
+        var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(calendar: new Calendar()));
+
+        var occurrence = Assert.IsType<RuntimeKernelScheduleOccurrence>(
+            KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.FoundationTenant));
+        var start = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
+        Assert.False(start.Ephemeral);
+        Assert.Equal(expected, JsonSerializer.Deserialize<NativeStart>(start.Input!)!.Mode);
+    }
+
     [Fact]
     public async Task A_foreign_control_missing_source_wrong_artifact_or_non_start_node_never_arms()
     {
@@ -236,9 +251,14 @@ public sealed class KernelScheduleAuthorityTests
                 Node("trigger", Types.Timer, [Literal("Interval", "PT3S", "String")]))]);
         var fixture = await Publication(null, trigger: authored);
         using var services = RegisteredParallelTests.Host.BuildServices(serviceCollection =>
-            new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection));
+        {
+            new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection);
+            new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(serviceCollection);
+            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(serviceCollection);
+        });
+        var serving = new KernelServing(null, null, [], services.GetKeyedServices<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Recurrence).ToArray());
         var header = Assert.IsType<ScheduleHeader>(await fixture.BindAsync(
-            registry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>()));
+            registry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>(), schedules: serving.SchedulesOf));
         var occurrence = Assert.IsType<RuntimeKernelScheduleOccurrence>(
             KernelScheduleAuthority.ReadOffer(Offer(fixture, header), fixture.Control.Scope, fixture.FoundationTenant));
         var pinned = JsonSerializer.Deserialize<StartSpec>(occurrence.PinnedStart)!;
@@ -265,12 +285,17 @@ public sealed class KernelScheduleAuthorityTests
     private static ScheduleOccurrence Offer(Fixture fixture, ScheduleHeader header) =>
         new(fixture.FoundationTenant.Tenant, Actor, 6, Timer, Now.ToUnixTimeMilliseconds(), Now.AddMinutes(1).ToUnixTimeMilliseconds(), header.Authority!);
 
-    private static async Task<Fixture> Publication(string? tenant, string definition = "scheduled-definition", ExecutableNode? trigger = null)
+    private static async Task<Fixture> Publication(string? tenant, string definition = "scheduled-definition", ExecutableNode? trigger = null,
+        PersistenceMode? persistenceMode = null)
     {
         const string activation = "pub-green";
         const string slotName = "Green";
         var executable = ExecutableOf("immutable-artifact", definition,
             trigger ?? Node("trigger", Types.Timer, [Literal("Interval", "PT3S", "String")]));
+        if (persistenceMode is { } mode)
+            executable = new(executable.Identity, executable.RootActivity, executable.ResumeTargets, executable.CreatedAt,
+                executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies, executable.RuntimeRequirements,
+                executable.StorageDriverRequirements, executable.IncidentStrategy, mode, executable.WorkflowVariables, executable.ValuePolicies);
         var references = new InMemoryWorkflowExecutableSourceReferenceStore();
         var executables = new InMemoryWorkflowExecutableStore();
         await executables.SaveAsync(executable);
@@ -290,9 +315,20 @@ public sealed class KernelScheduleAuthorityTests
         InMemoryWorkflowExecutableSourceReferenceStore References, InMemoryWorkflowExecutableStore Executables)
     {
         internal ValueTask<ScheduleHeader?> BindAsync(RuntimeKernelScheduleControl? control = null, ICronCalendar? calendar = null,
-            Accessor? access = null, Elsa.Activities.IActivityRegistry? registry = null) =>
-            KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, FoundationTenant, References, Executables,
-                KernelHostCapabilities.All, calendar, access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
+            Accessor? access = null, Elsa.Activities.IActivityRegistry? registry = null,
+            Func<Workflow, NativeSchedule[]>? schedules = null)
+        {
+            registry ??= FixtureActivityRegistry(KernelHostCapabilities.All);
+            return KernelScheduleAuthority.BindAsync(control ?? Control, Control.Scope, FoundationTenant, References, Executables,
+                KernelHostCapabilities.All, schedules ?? SelectSchedules, access ?? new(Control.Scope.Persistence), new FakeTimeProvider(Now), activityRegistry: registry);
+
+            NativeSchedule[] SelectSchedules(Workflow workflow) => [.. PrototypeSchedules.ForPublications([workflow], calendar is null
+                ? null : expression =>
+                {
+                    try { _ = calendar.Next(expression, 0); return null; }
+                    catch (FormatException error) { return error.Message; }
+                }).All];
+        }
     }
 
     private sealed class Accessor(PersistenceScope scope) : IPersistenceAccessContextAccessor

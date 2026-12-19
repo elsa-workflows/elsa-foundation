@@ -198,6 +198,8 @@ public static partial class SqliteEmbeddedHosting
             var workers = new WorkerOptions
             {
                 Partitions = partitions,
+                // A synchronous job callback must not occupy the shipped SQLite node scheduler.
+                JobScheduler = shipped ? TaskScheduler.Default : null,
                 OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error),
                 Transport = requests,
                 Backlog = pressure?.Backlog
