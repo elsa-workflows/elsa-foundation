@@ -56,9 +56,10 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   definitions.push(created.definition.id);
 
   // The form a refusal at publication uses: 'Name' (id). The kernel's stored message has the id alone.
+  const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const named = (message: string | undefined, executableNodeId: string) => {
     expect(message, "The incident message names the step as authored, beside its node id").toMatch(
-      new RegExp(`^Node '${stepName}' \\(${executableNodeId}\\), input 'text': VF-SEL-001: `));
+      new RegExp(`^Node '${escaped(stepName)}' \\(${escaped(executableNodeId)}\\), input 'text': VF-SEL-001: `));
     expect(message).toContain("'customer.name'");
   };
   async function readFailedStep(workflowExecutionId: string, observed: Observed) {

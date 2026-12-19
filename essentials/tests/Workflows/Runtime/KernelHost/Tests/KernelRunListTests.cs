@@ -1092,6 +1092,19 @@ public sealed class KernelRunListTests
         Assert.Equal(shown, IncidentStepNames.Show(stored, names, ["a", "a'b", "root"]));
     }
 
+    [Fact]
+    public void Kernel_wording_inside_an_id_that_was_read_is_not_read_again()
+    {
+        // #6980: the id "the result of 'a" holds the words before another step's id. Once read whole, nothing inside it
+        // is read as a step, whether it has a name or not.
+        const string stored = "Node 'the result of 'a': failed.";
+        string[] steps = ["a", "the result of 'a"];
+
+        Assert.Equal(stored, IncidentStepNames.Show(stored, new Dictionary<string, string> { ["a"] = "Step A" }, steps));
+        Assert.Equal("Node 'R' (the result of 'a): failed.",
+            IncidentStepNames.Show(stored, new Dictionary<string, string> { ["a"] = "Step A", ["the result of 'a"] = "R" }, steps));
+    }
+
     [Theory]
     [InlineData("missing", "orders@1")]
     [InlineData("whitespace", "orders@1")]

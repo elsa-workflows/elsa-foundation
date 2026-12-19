@@ -60,7 +60,8 @@ and can stop when that frame reaches a terminal status. Both confirm the exact r
 Point inspection of a frame that has an incident or a warning also reads the run's source reference, which holds the
 names the author gave the steps. A step the message names is shown as `'Name' (id)`; the journal keeps the id alone.
 A run without a source reference, a reference of another executable (a Test Run's child carries its parent's), and a
-step without a name read as stored.
+step without a name read as stored. An id is read whole, among every step of the run's executable, before its name is
+looked up: a named id inside a longer one that has no name is not named.
 
 The kernel run summary defers activities and leaves incidents empty. Workbench retains named JSON results at the terminal
 workflow history checkpoint, up to the checkpoint byte and JSON depth limits. Final results are available even when

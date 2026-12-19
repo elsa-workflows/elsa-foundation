@@ -40,7 +40,7 @@ internal sealed class KernelActivityExecutionInspectionService(KernelRunReader r
             .ToDictionary(step => step.Key, step => step.First().DisplayName!, StringComparer.Ordinal);
         if (names.Count == 0) return activity;
         // Every step's id, also one without a name, so an id is read whole before its name is looked up (#6980).
-        var steps = presentation.Select(step => step.ExecutableNodeId).Concat(run.Executable?.NodesById.Keys ?? []).Where(id => !string.IsNullOrEmpty(id))
+        var steps = presentation.Select(step => step?.ExecutableNodeId).Concat(run.Executable?.NodesById.Keys ?? []).Where(id => !string.IsNullOrEmpty(id))
             .Distinct(StringComparer.Ordinal).ToArray();
         return activity with
         {
