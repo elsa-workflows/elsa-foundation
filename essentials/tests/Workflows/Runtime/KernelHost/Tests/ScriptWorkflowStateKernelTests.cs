@@ -409,6 +409,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
     [Theory]
     [InlineData("setVariable('total', 8);")]
     [InlineData("const key = 'to' + 'tal'; setVariable(key, 8);")]
+    [InlineData("variables.total = variables.total + 1;")]
     public async Task A_placed_script_writes_its_own_variable_without_touching_a_shadowed_caller_variable(string write)
     {
         var inner = PlacedScript("bump", "if (variables.total !== 7 || variables.Outer !== undefined) throw Error('scope'); " +
