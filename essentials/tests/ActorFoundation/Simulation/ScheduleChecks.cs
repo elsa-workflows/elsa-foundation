@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -87,7 +88,8 @@ internal static class ScheduleChecks
             foreach (var s in table.All)
             {
                 await ScheduleActor.RegisterRunAsync(driver.Ingress, scope, s.StartKey, s.Start());
-                outcomes.Add((await ScheduleActor.SetAsync(driver.Ingress, scope, s.Key, 1, new RecurringSchedule(s.Kind, s.Value), s.StartKey)).Outcome);
+                outcomes.Add((await SetScheduleAsync(driver.Ingress, scope, s.Key,
+                    new ScheduleHeader(new(s.Kind, s.Value), s.StartKey, 1))).Outcome);
             }
             return [.. outcomes];
         }
@@ -152,12 +154,12 @@ internal static class ScheduleChecks
 
         // Each occurrence starts one run when a turn's commit is lost before or after it landed.
         await Jump(61_000);
-        await driver.LoseTurnCommit(landed: false);
+        await driver.LoseTurnCommit(landed: false, stopAfterLoss: false, allScopes: true);
         await driver.PassAll(4);
         check((await Runs("tick")).Finished == 3 && (await Runs("flow-tick")).Finished == 3 && await CronOnce(),
             $"with a turn's commit lost, each due occurrence starts one run when its turn runs again ({(await Runs("tick")).Finished}, {(await Runs("flow-tick")).Finished})");
         await Jump(61_000);
-        await driver.LoseTurnCommit(landed: true);
+        await driver.LoseTurnCommit(landed: true, stopAfterLoss: false, allScopes: true);
         await driver.PassAll(4);
         check((await Runs("tick")).Finished == 4 && (await Runs("flow-tick")).Finished == 4 && await CronOnce(),
             $"with a turn's commit landed unseen, no occurrence starts a second run ({(await Runs("tick")).Finished}, {(await Runs("flow-tick")).Finished})");
@@ -174,7 +176,8 @@ internal static class ScheduleChecks
         // A newer revision replaces the schedule, an older one changes nothing, and an unchanged one keeps its timer.
         var tick = table.All.Single(s => s.Workflow == "tick");
         ValueTask<Contract.Admission> SetTick(long revision, string interval) =>
-            ScheduleActor.SetAsync(driver.Ingress, scope, tick.Key, revision, new RecurringSchedule(RecurringSchedule.Interval, interval), tick.StartKey);
+            SetScheduleAsync(driver.Ingress, scope, tick.Key,
+                new ScheduleHeader(new(RecurringSchedule.Interval, interval), tick.StartKey, revision));
         var changed = await SetTick(10, "PT2M");
         await driver.PassAll(4);
         await Step(61_000);
@@ -231,6 +234,19 @@ internal static class ScheduleChecks
         await RepublishManagedSchedule(check);
     }
 
+    private static async ValueTask<Contract.Admission> SetScheduleAsync(Contract.IIngress ingress, Contract.BoundScope scope,
+        string key, ScheduleHeader header)
+    {
+        var payload = JsonSerializer.Serialize(header);
+        var operation = $"{key}#{header.Revision.ToString(CultureInfo.InvariantCulture)}";
+        var birth = await ingress.SendAsync(scope,
+            new Contract.Target.Key(key, new(ScheduleActor.ActorType, payload, History: Contract.History.Minimal)),
+            operation, Contract.Kinds.Start);
+        return birth is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Repeat or Contract.RefusalReason.Conflict }
+            ? await ingress.SendAsync(scope, new Contract.Target.Key(key), operation, ScheduleActor.SetKind, payload)
+            : birth;
+    }
+
     private static async Task ManagedOccurrences(Action<bool, string> check)
     {
         var acceptor = new ManagedAcceptor();
@@ -244,7 +260,7 @@ internal static class ScheduleChecks
         await ScheduleActor.RegisterRunAsync(driver.Ingress, scope, "legacy-start", new PrototypeSchedules(Registry(), CronError).All.Single(x => x.Workflow == "tick").Start());
         var first = new ScheduleHeader(new(RecurringSchedule.Interval, "PT1S"), "legacy-start", 10) { Authority = "blue" };
         var born = await driver.Ingress.SendAsync(scope, new Contract.Target.Key("managed", new(ScheduleActor.ActorType,
-            JsonSerializer.Serialize(first), History: Contract.History.Minimal)), "managed-start", ScheduleActor.SetKind);
+            JsonSerializer.Serialize(first), History: Contract.History.Minimal)), "managed-start", Contract.Kinds.Start);
         var reference = born.Actor ?? throw new InvalidOperationException("The managed schedule was not admitted.");
         var target = new Contract.Target.Ref(reference);
         await driver.PassAll(4);
@@ -373,7 +389,7 @@ internal static class ScheduleChecks
             Authority = "initial", Continuity = "compatible", Cutover = driver.Now
         };
         var born = await driver.Ingress.SendAsync(scope, new Contract.Target.Key("republished", new(actor.Type,
-            JsonSerializer.Serialize(initial))), "republished-birth", ScheduleActor.SetKind);
+            JsonSerializer.Serialize(initial))), "republished-birth", Contract.Kinds.Start);
         var target = new Contract.Target.Ref(born.Actor!.Value);
         await driver.PassAll(4);
         var pending = actor.Plans.Last().Timers.Single();
