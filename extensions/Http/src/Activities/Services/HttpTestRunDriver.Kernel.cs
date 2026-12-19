@@ -22,13 +22,15 @@ internal sealed partial class HttpTestRunDriver : ITestRunRequestDriver<EventRep
             throw new ArgumentException("The selected HTTP Test Run is missing its request.");
 
         var headers = HttpFields.RequestHeaders(Flatten(request.Headers));
-        var body = ParsedBody(request.Body, headers.GetValueOrDefault("content-type"));
+        // A form's fields are the request's body, as the live edge reads them.
+        var body = request.Form is { } form ? HttpWorkflowRequest.FormBodyOf(form) : ParsedBody(request.Body, headers.GetValueOrDefault("content-type"));
         return JsonSerializer.SerializeToElement(new HttpWorkflowRequest(request.Method, request.Path, body)
         {
             Headers = headers,
             Query = HttpFields.Query(Flatten(request.Query)),
             RouteValues = HttpFields.RouteValues(request.RouteData),
-            Files = request.Files
+            Files = request.Files,
+            FormBody = request.Form is not null
         }, HttpWorkflowRequest.WireOptions);
     }
 
