@@ -32,6 +32,10 @@ converter reads through it, and writing stays a number. The
 [conversion contract](../specs/1207-json-data-integrity-baseline/contracts/json-baseline.md) defines diagnostics,
 date handling and the scoped override surface.
 
+`JsonShapeIgnoreAttribute` on a property keeps a serialized member out of the shape an author selects from. The member
+is still read and written; it is not offered in Studio, and a read of it is refused at publication. Use it for a
+member below an activity's result that travels on the wire and never holds a value an author could read.
+
 Data-carrying API, store and message members use `JsonElement` or `JsonNode`. Typed owner metadata stays typed.
 Do not deserialize raw data into `object`, a dictionary or a convenient POCO merely to retain or forward it.
 An explicit conversion validates the requested type while the retained data keeps its original representation.
