@@ -349,7 +349,9 @@ public static partial class NativeExecutableMapper
             .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
 
         private readonly Dictionary<string, string> _mappedContainerLabels = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, IReadOnlyList<string>> _registeredIterations = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, PublishedIterationValues> _registeredIterations = new(StringComparer.Ordinal);
+
+        private sealed record PublishedIterationValues(IReadOnlyList<string> Names, IReadOnlySet<string> Hidden);
 
         /// <summary>Author-facing names for variables whose engine names encode their scope.</summary>
         public IReadOnlyDictionary<string, string> VariableLabels() => executable.WorkflowVariables
@@ -1425,27 +1427,33 @@ public static partial class NativeExecutableMapper
             if (type != typeof(Native.HostedComposite))
                 return Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Any(value => value.Name == name &&
                     (value.HideWhenFalse is not { } input || !HasFalseLiteral(loop, input))) == true;
-            if (!IterationNames(loop, type).Contains(name, StringComparer.Ordinal)) return false;
-            var activity = LegacyActivitySource.BridgeFor(registrations![loop])?.ActivityType;
-            var input = activity is null ? null : Elsa.Activities.CompositeStructureCompatibility.HiddenIterationInput(activity, name);
-            return input is null || !HasFalseLiteral(loop, input);
+            var published = ReadIterationValues(loop);
+            return published.Names.Contains(name, StringComparer.Ordinal) && !published.Hidden.Contains(name);
         }
 
-        private IReadOnlyList<string> IterationNames(string node, Type type)
+        private IReadOnlyList<string> IterationNames(string node, Type type) => type == typeof(Native.HostedComposite)
+            ? ReadIterationValues(node).Names
+            : Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Select(value => value.Name).ToArray() ?? [];
+
+        private PublishedIterationValues ReadIterationValues(string node)
         {
-            if (type != typeof(Native.HostedComposite)) return Native.PrototypeCompositeShape.Definition(type)?.IterationValues.Select(value => value.Name).ToArray() ?? [];
-            if (_registeredIterations.TryGetValue(node, out var values)) return values;
+            if (_registeredIterations.TryGetValue(node, out var published)) return published;
+            IReadOnlyList<string> names;
             try
             {
-                values = DeclarationProjector.ProjectIterationValues(executable.NodesById[node]);
+                names = DeclarationProjector.ProjectIterationValues(executable.NodesById[node]);
             }
             catch (Exception error) when (error is JsonException or InvalidOperationException)
             {
                 throw NativeMappingRefusedException.Activity(node,
                     "The composite's published iteration declarations cannot be read. Republish the workflow.");
             }
-            _registeredIterations.Add(node, values);
-            return values;
+            var hidden = LegacyActivitySource.IterationVisibilityRules(registrations![node], names)
+                .Where(rule => HasFalseLiteral(node, rule.Input))
+                .Select(rule => rule.Name).ToHashSet(StringComparer.Ordinal);
+            published = new(names, hidden);
+            _registeredIterations.Add(node, published);
+            return published;
         }
 
         private static string HiddenBodyVariable(string name, string graph, string loop) =>

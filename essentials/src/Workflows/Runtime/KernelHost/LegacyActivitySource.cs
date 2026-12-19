@@ -36,6 +36,16 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     internal static bool ReadsLegacyScopeDeclarations(Contracts.ActivityRegistration registration) =>
         BridgeFor(registration)?.ActivityType is { } type && Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(type);
 
+    // Older artifacts can list an iteration value whose module disabled it in the compiled input.
+    internal static IEnumerable<(string Name, string Input)> IterationVisibilityRules(
+        Contracts.ActivityRegistration registration, IReadOnlyList<string> names)
+    {
+        if (BridgeFor(registration)?.ActivityType is not { } type) yield break;
+        foreach (var name in names)
+            if (Contracts.CompositeStructureCompatibility.HiddenIterationInput(type, name) is { } input)
+                yield return (name, input);
+    }
+
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;
     private readonly Lazy<Contracts.ActivityRegistration[]> _registrations;

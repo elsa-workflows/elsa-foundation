@@ -1,6 +1,11 @@
 using System.Text.Json;
+using Elsa.Expressions;
+using Elsa.Expressions.Core.Models;
+using Elsa.Expressions.JavaScript;
+using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -183,6 +188,67 @@ public sealed class RegisteredControlFlowTests
         Assert.Equal(result, turn.Output!["last"]!.ToJsonString());
     }
 
+    [Theory]
+    [InlineData(null, false, 2)]
+    [InlineData("true", false, 2)]
+    [InlineData("false", false, 1)]
+    [InlineData("false", true, 1)]
+    [InlineData(" FALSE ", true, 1)]
+    public async Task An_installed_loop_exposes_its_index_or_reaches_the_enclosing_index(
+        string? exposeIndex, bool historical, int expected)
+    {
+        var hidden = exposeIndex is not null && !bool.Parse(exposeIndex);
+        var index = hidden ? "outer" : "inner";
+        var body = Sequence("pass",
+            SetOutput("bound", "bound", VariableRead("value", "currentIndex", index)),
+            SetOutput("script", "script", Expression("value", "JavaScript", "variables['current' + 'Index']", "Int32",
+                fallback: new VariableReadFallback([]))));
+        var collected = Literal("Collection", new[] { "x", "y", "z" }, "Object");
+        RuntimeInputBinding[] inputs = exposeIndex switch
+        {
+            null => [collected],
+            _ when historical => [collected, Literal("ExposeIndex", exposeIndex, "String")],
+            _ => [collected, Literal("ExposeIndex", bool.Parse(exposeIndex), "Boolean")]
+        };
+        var innerValues = hidden && !historical ? new[] { "currentItem" } : ["currentItem", "currentIndex"];
+        var inner = Node("inner", Types.ForEach, inputs, Structure("elsa.foreach.structure", new { body = "pass", iterationValues = innerValues }),
+            [Slot("ForEach.Body", body)]);
+        var outer = Node("outer", Types.ForEach, [Literal("Collection", new[] { "a", "b" }, "Object")],
+            Structure("elsa.foreach.structure", new { body = "inner", iterationValues = new[] { "currentItem", "currentIndex" } }),
+            [Slot("ForEach.Body", inner)]);
+
+        using var services = RegisteredParallelTests.Host.BuildServices(expressions =>
+        {
+            new ExpressionsFeature().ConfigureServices(expressions);
+            new JavaScriptFeature().ConfigureServices(expressions);
+            new JintFeature().ConfigureServices(expressions);
+        });
+        var (model, workflow) = BuildModel(outer, services, expressions: new PortableNativeExpressions(
+            () => (services, new MappedRunTests.NoLifetime()), new MappedRunTests.Warnings()));
+        Assert.All(new[] { workflow.Root, workflow.Nodes["inner"] }, loop => Assert.Equal(typeof(Native.HostedComposite), loop.Type));
+        var turn = await NativeTurn.StartAsync(model, workflow);
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(6, Entries(turn, "c:", "pass"));
+        Assert.Equal(expected, turn.Output!["bound"]!.GetValue<int>());
+        Assert.Equal(expected, turn.Output["script"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void A_historical_bound_read_is_refused_when_the_installed_loop_hides_its_index()
+    {
+        var root = Node("loop", Types.ForEach,
+            [Literal("Collection", new[] { "item" }, "Object"), Literal("ExposeIndex", false, "Boolean")],
+            Structure("elsa.foreach.structure", new { body = "output", iterationValues = new[] { "currentItem", "currentIndex" } }),
+            [Slot("ForEach.Body", SetOutput("output", "index", VariableRead("value", "currentIndex", "loop")))]);
+        using var services = RegisteredParallelTests.Host.BuildServices();
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => BuildModel(root, services));
+
+        Assert.Equal("output", refusal.Node);
+        Assert.Contains("loop 'loop' is read, but that loop hides its index", refusal.Reason);
+    }
+
     [Fact]
     public async Task An_installed_loop_stops_after_a_nested_incident_without_adding_an_incident()
     {
@@ -214,7 +280,8 @@ public sealed class RegisteredControlFlowTests
         new($"event:{name}", Native.NativeKinds.Resume, JsonSerializer.Serialize(new Native.ResumeStimulus(name, null)));
 
     private static (Native.NativeExecutionModel Model, Native.Workflow Workflow) BuildModel(ExecutableNode root,
-        IServiceProvider services, TextWriter? output = null, bool continueWithIncidents = false, WorkflowExecutable? executable = null)
+        IServiceProvider services, TextWriter? output = null, bool continueWithIncidents = false, WorkflowExecutable? executable = null,
+        Native.INativeExpressions? expressions = null)
     {
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         var definition = executable ?? Executable(root);
@@ -224,6 +291,7 @@ public sealed class RegisteredControlFlowTests
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             ConsoleOutput = output,
+            Expressions = expressions,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
         return (model, workflow);
