@@ -855,7 +855,7 @@ public sealed class KernelActivationCoordinator(
             var servesHere = served is not null && served.ActivationId == activationId && served.Revision == slot.Revision &&
                 serving.Registry.Contains(served.Workflow.Id);
             var adoptEvents = publication is null && EventPublications is { AdoptsExistingPublications: true } &&
-                (!servesHere || NativeStartTriggers.StartEvents(served!.Workflow).Any());
+                (!servesHere || KernelEventClaims.HistoricalStartNodes(served!.Workflow).Any());
             if (restore is null && (!servesHere || adoptEvents))
             {
                 (restore, var refusal) = await PlanRestoreAsync(slot, cancellationToken, checkEventAdoption: adoptEvents);
@@ -909,12 +909,12 @@ public sealed class KernelActivationCoordinator(
     private WorkflowTriggerBinding[] PlanEventAdoption(RestorePlan restore, WorkflowActivationSlot slot)
     {
         var served = restore.Serving.Served!;
-        if (!NativeStartTriggers.StartEvents(served.Workflow).Any()) return [];
+        if (!KernelEventClaims.HistoricalStartNodes(served.Workflow).Any()) return [];
         var mode = SelectEventPersistenceMode!(restore.Executable);
         if (mode == PersistenceMode.Ephemeral) return [];
         try
         {
-            var claims = KernelEventClaims.AdoptHistorical(restore.Serving, restore.Identity, served.ActivationId, restore.Source.CreatedAt, mode);
+            var claims = KernelEventClaims.AdoptHistorical(restore.Serving, restore.Identity, served.ActivationId, restore.Source.CreatedAt, mode, TriggerIndexes);
             EventPublications!.Validate(restore.Serving, restore.Identity, restore.Source, slot.Revision, claims);
             return claims;
         }

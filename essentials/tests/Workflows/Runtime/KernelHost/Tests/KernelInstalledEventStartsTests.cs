@@ -123,6 +123,10 @@ public sealed class KernelInstalledEventStartsTests
         RunAsync(false, shipped: true, moduleKey: moduleKey, verifyFreshKey: true);
 
     [Fact]
+    public Task Sqlite_does_not_adopt_a_module_trigger_as_a_historical_stock_Event() =>
+        RunAsync(false, shipped: true, verifyHistoricalModuleKey: true);
+
+    [Fact]
     public Task Sqlite_registered_Event_retains_correlation_locality_and_passive_deadline() =>
         RunAsync(false, shipped: true, registeredEvents: true);
 
@@ -153,7 +157,7 @@ public sealed class KernelInstalledEventStartsTests
     private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
         (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
         bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false, bool recurringEvents = false,
-        string? decisionRefusal = null)
+        string? decisionRefusal = null, bool verifyHistoricalModuleKey = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
@@ -603,6 +607,11 @@ public sealed class KernelInstalledEventStartsTests
                 await AdoptStockAsync();
                 return;
             }
+            if (verifyHistoricalModuleKey)
+            {
+                await CheckHistoricalModuleKeyAsync();
+                return;
+            }
 
             await using (var firstApp = OpenShell())
             {
@@ -1028,6 +1037,45 @@ public sealed class KernelInstalledEventStartsTests
                 }
             }
 
+            async Task CheckHistoricalModuleKeyAsync()
+            {
+                WorkflowExecutable Subscriber(string artifact) => ExecutableOf(artifact, Definition,
+                    Node("start", ModuleKeySubscriber.Type, [Literal("EventName", "Changed", "String")]));
+
+                PublicationActivationResult historical;
+                await using (var originalHost = OpenShell(priorCapabilities: true))
+                {
+                    var services = originalHost.Services.GetRequiredService<IServiceScopeFactory>();
+                    await MigrateAsync(services);
+                    historical = await SeedHistoricalPublicationAsync(services, Subscriber("historical-module-subscriber"));
+                    Assert.True(historical.Succeeded, historical.Failure?.Message);
+                    Assert.Null(await ReadGenerationAsync(services, historical.Slot));
+                }
+
+                await using var reopened = OpenShell();
+                var owner = reopened.Services.GetRequiredService<KernelShellRuntime>();
+                await owner.StartAsync(token);
+                try
+                {
+                    var services = reopened.Services.GetRequiredService<IServiceScopeFactory>();
+                    var served = reopened.Services.GetRequiredService<KernelServing>().Find(historical.Slot.SlotId);
+                    Assert.NotNull(served);
+                    Assert.Equal(historical.Slot.ActiveActivationId, served.ActivationId);
+                    Assert.Equal(historical.Slot.Revision, served.Revision);
+                    Assert.Null(await ReadGenerationAsync(services, historical.Slot));
+                    var starts = reopened.Services.GetRequiredService<KernelShellStorage>().BindEventStarts(Tenant);
+                    Assert.Empty(await starts.ListAsync(null, token));
+
+                    var published = await PublishAsync(services, Subscriber("fresh-module-subscriber"), historical.Slot.Revision, null);
+                    Assert.True(published.Succeeded, published.Failure?.Message);
+                    var generation = Assert.IsType<RuntimeKernelEventPublication>(await ReadGenerationAsync(services, published.Slot));
+                    var entry = Assert.Single(generation.Entries);
+                    Assert.Equal("start", entry.Node);
+                    Assert.Equal(ModuleKeyProducer.Key, JsonSerializer.SerializeToElement(entry).GetProperty("Key").GetString());
+                }
+                finally { await owner.StopAsync(CancellationToken.None); }
+            }
+
             async Task AdoptStockAsync()
             {
                 PublicationActivationResult published;
@@ -1383,11 +1431,20 @@ public sealed class KernelInstalledEventStartsTests
                     services.Replace(ServiceDescriptor.Singleton<IKernelEventPublicationRegistration>(sp =>
                         new InterruptAdoptionRead(sp.GetRequiredService<KernelEventPublicationRelay>(), adoptionRace)));
                 new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(services);
-                if (moduleKey)
+                if (moduleKey || verifyHistoricalModuleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, "qa-module");
-                    services.RemoveAll<Elsa.Activities.ITriggerIndex>();
-                    services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
+                    if (verifyHistoricalModuleKey)
+                    {
+                        services.AddSingleton<Elsa.Activities.ITriggerIndex>(_ => new ModuleKeyIndex(ModuleKeySubscriber.Type, allowReplay: true));
+                        services.AddKeyedSingleton<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Publish,
+                            (sp, _) => sp.GetServices<Elsa.Activities.ITriggerIndex>().OfType<ModuleKeyIndex>().Single());
+                    }
+                    else
+                    {
+                        services.RemoveAll<Elsa.Activities.ITriggerIndex>();
+                        services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
+                    }
                 }
                 RegisterFixtureActivities(services);
                 if (permission is not null)
@@ -1418,15 +1475,19 @@ public sealed class KernelInstalledEventStartsTests
                                         typeof(EvaluateDecision))(invocation, null))]), [], sp);
                     }));
                 }
-                if (moduleKey)
+                if (moduleKey || verifyHistoricalModuleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<ModuleKeyProducer>(
                         services, options => options.UsesKeys("qa-module"));
+                    if (verifyHistoricalModuleKey)
+                        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<ModuleKeySubscriber>(
+                            services, options => options.UsesKeys("qa-module"));
                     services.Replace(ServiceDescriptor.Singleton<Elsa.Activities.IActivityRegistry>(sp =>
                     {
                         using var scope = sp.CreateScope();
-                        return FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities,
+                        var registrations = FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities,
                             additional: scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>());
+                        return verifyHistoricalModuleKey ? new KernelActivityRegistry(registrations.All, [], sp) : registrations;
                     }));
                 }
                 if (removedActivity is not null)
@@ -1572,13 +1633,28 @@ public sealed class KernelInstalledEventStartsTests
                 .With(Elsa.Activities.Effect.Publish(Key, JsonSerializer.SerializeToElement("module-key"))));
     }
 
+    [Elsa.Activities.Activity(ModuleKeySubscriber.Type), Elsa.Activities.Version("1.0.0"), Elsa.Activities.TriggerActivity,
+     Elsa.Activities.ActivityOutcome("Done")]
+    public sealed class ModuleKeySubscriber : Elsa.Activities.IActivity
+    {
+        public const string Type = "Qa.ModuleKeySubscriber";
+
+        [Elsa.Activities.ActivityInput]
+        public string EventName { get; set; } = "";
+
+        public ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(new Elsa.Activities.ActivityTransition(Elsa.Activities.ActivityTransitionKind.Complete));
+    }
+
     private sealed record IndexSnapshot(long Generation, IReadOnlyList<Elsa.Activities.ServedTrigger> Triggers);
 
-    private sealed class ModuleKeyIndex : Elsa.Activities.ITriggerIndex
+    private sealed class ModuleKeyIndex(string activityType, bool allowReplay) : Elsa.Activities.ITriggerIndex
     {
+        public ModuleKeyIndex() : this(Types.Event, allowReplay: false) { }
+
         internal volatile IndexSnapshot? Latest;
         public string KeyPrefix => "qa-module";
-        public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { Types.Event };
+        public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal) { activityType };
 
         public Elsa.Activities.TriggerCheck Check(IReadOnlyList<Elsa.Activities.ServedTrigger> candidates,
             IReadOnlyList<Elsa.Activities.ServedTrigger> served) =>
@@ -1588,7 +1664,16 @@ public sealed class KernelInstalledEventStartsTests
         public ValueTask ApplyAsync(IReadOnlyList<Elsa.Activities.ServedTrigger> triggers, long generation,
             CancellationToken cancellationToken = default)
         {
-            if (Latest is { } previous) Assert.True(generation > previous.Generation);
+            if (Latest is { } previous)
+            {
+                if (allowReplay && generation == previous.Generation)
+                {
+                    Assert.Equal(previous.Triggers.Select(trigger => (trigger.Workflow, trigger.ActivityId, trigger.Start?.Key)),
+                        triggers.Select(trigger => (trigger.Workflow, trigger.ActivityId, trigger.Start?.Key)));
+                    return ValueTask.CompletedTask;
+                }
+                Assert.True(generation > previous.Generation);
+            }
             Latest = new(generation, triggers);
             return ValueTask.CompletedTask;
         }

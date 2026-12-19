@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
@@ -161,7 +162,31 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void KernelMapperDoesNotNamePrototypeDispatchOrDecisionMetadata()
     {
-        using var stream = File.OpenRead(typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly.Location);
+        var values = ReadUserStrings(typeof(Elsa.Workflows.Runtime.KernelHost.NativeExecutableMapper).Assembly);
+        Assert.DoesNotContain("Elsa.DispatchWorkflow.PinnedTarget", values);
+        Assert.DoesNotContain("CancelChildOnParentCancellation", values);
+        Assert.DoesNotContain("Elsa.EvaluateDecision", values);
+        Assert.DoesNotContain("decisions.artifact.v1", values);
+        Assert.DoesNotContain("decisions.artifact.v2", values);
+    }
+
+    [Fact]
+    public void KernelPackagesDoNotNameTheHistoricalEventActivity()
+    {
+        Type[] engine = [typeof(Kernel.Native.NativeExecutionModel), typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing),
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature), typeof(WorkflowsRuntimeKernelRetainedApiFeature),
+            typeof(WorkflowsRuntimeKernelHostingFeature)];
+        foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
+        {
+            var values = ReadUserStrings(assembly);
+            Assert.DoesNotContain("Elsa.Event", values);
+            Assert.DoesNotContain("Kernel.Native.Event", values);
+        }
+    }
+
+    private static IReadOnlyList<string> ReadUserStrings(Assembly assembly)
+    {
+        using var stream = File.OpenRead(assembly.Location);
         using var image = new PEReader(stream);
         var metadata = image.GetMetadataReader();
         var values = new List<string>();
@@ -169,11 +194,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             for (var handle = MetadataTokens.UserStringHandle(1); !handle.IsNil; handle = metadata.GetNextHandle(handle))
                 values.Add(metadata.GetUserString(handle));
 
-        Assert.DoesNotContain("Elsa.DispatchWorkflow.PinnedTarget", values);
-        Assert.DoesNotContain("CancelChildOnParentCancellation", values);
-        Assert.DoesNotContain("Elsa.EvaluateDecision", values);
-        Assert.DoesNotContain("decisions.artifact.v1", values);
-        Assert.DoesNotContain("decisions.artifact.v2", values);
+        return values;
     }
 
     [Fact]
