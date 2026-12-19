@@ -1,39 +1,62 @@
 namespace Elsa.Workflows.Runtime.KernelApi;
 
 /// <summary>
-/// Shows a step by the name its author gave it, beside its id, in the message of an incident a reader is served
-/// (#6959). The kernel names a step by its node id, and the stored message keeps that: the names are frozen per source
-/// reference and are no part of the executable, so they are added where the message is read.
+/// Shows a step by the name its author gave it, beside its id, in the message of an incident or warning a reader is
+/// served (#6959). The kernel names a step by its node id, and the stored message keeps that: the names are frozen per
+/// source reference and are no part of the executable, so they are added where the message is read.
 /// </summary>
 internal static class IncidentStepNames
 {
-    private const string Producer = "the result of '";
+    // The words the kernel puts before a step's quoted id. Anything else in quotes (an input, a field, a variable, an
+    // outcome) is no step, also where it shares a step's id.
+    private static readonly string[] Opening = ["Node '", "Finish node '", "Complete node '", "Set Output '", "Script '"];
+    private static readonly string[] Anywhere = ["GraphActivity '", "graph activity '", "the result of '", "another step ('"];
+    private const string Sets = "' sets ";
+    private const string UnquotedComplete = "Complete node ";
+    private const string Computed = " computed ";
 
     /// <summary>
-    /// <paramref name="message"/> with <c>'id'</c> shown as <c>'Name' (id)</c>, as a refusal at publication names a step,
-    /// for the step that raised it where the message opens with it, and for a step whose result the message names.
+    /// <paramref name="message"/> with each step it names shown as <c>'Name' (id)</c>, as a refusal at publication names
+    /// a step. The step may be the one that raised the message or another: a container repeats its child's fault. A
+    /// step without a name in <paramref name="names"/> reads as stored.
     /// </summary>
-    internal static string Show(string message, string node, IReadOnlyDictionary<string, string> names)
+    internal static string Show(string message, IReadOnlyDictionary<string, string> names)
     {
         // Where each id stands in the stored message; replaced from the end, so a name is never read as part of it.
         var found = new SortedDictionary<int, string>();
-        var own = $"'{node}'";
-        if (message.IndexOf(own, StringComparison.Ordinal) is var subject and >= 0 && names.ContainsKey(node) &&
-            message.AsSpan(0, subject).IndexOfAnyExcept(Lead) < 0)
-            found[subject + 1] = node;
-        for (var at = message.IndexOf(Producer, StringComparison.Ordinal); at >= 0; at = message.IndexOf(Producer, at + Producer.Length, StringComparison.Ordinal))
-        {
-            var start = at + Producer.Length;
-            var end = message.IndexOf('\'', start);
-            if (end > start && names.ContainsKey(message[start..end]))
-                found[start] = message[start..end];
-        }
+        foreach (var words in Opening)
+            if (message.StartsWith(words, StringComparison.Ordinal))
+                Find(words.Length);
+        foreach (var words in Anywhere)
+            for (var at = message.IndexOf(words, StringComparison.Ordinal); at >= 0; at = message.IndexOf(words, at + words.Length, StringComparison.Ordinal))
+                Find(at + words.Length);
+        // "'id' sets <label> …" opens with the step itself.
+        if (message.StartsWith('\'') && Named(message, 1, names) is { } setter && message.AsSpan(1 + setter.Length).StartsWith(Sets, StringComparison.Ordinal))
+            found[1] = setter;
         foreach (var (start, id) in found.Reverse())
             message = $"{message[..start]}{names[id]}' ({id}){message[(start + id.Length + 1)..]}";
+        // "Complete node id computed …" names the step without quotes.
+        if (message.StartsWith(UnquotedComplete, StringComparison.Ordinal))
+            foreach (var (id, name) in names.OrderByDescending(step => step.Key.Length))
+                if (message.AsSpan(UnquotedComplete.Length).StartsWith(id + Computed, StringComparison.Ordinal))
+                    return $"{UnquotedComplete}'{name}' ({id}){message[(UnquotedComplete.Length + id.Length)..]}";
         return message;
+
+        void Find(int start)
+        {
+            if (Named(message, start, names) is { } id) found[start] = id;
+        }
     }
 
-    // What may stand before the step that raised the incident: the words that say what it is ("Node ", "Set Output ").
-    private static readonly System.Buffers.SearchValues<char> Lead =
-        System.Buffers.SearchValues.Create(" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+    // The named step whose id, closed by its quote, stands at this place; the longest, so an id that holds a quote is
+    // not read as a shorter one.
+    private static string? Named(string message, int start, IReadOnlyDictionary<string, string> names)
+    {
+        string? longest = null;
+        var rest = message.AsSpan(start);
+        foreach (var id in names.Keys)
+            if (id.Length > (longest?.Length ?? 0) && rest.Length > id.Length && rest[id.Length] == '\'' && rest.StartsWith(id, StringComparison.Ordinal))
+                longest = id;
+        return longest;
+    }
 }

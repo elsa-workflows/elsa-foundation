@@ -23,21 +23,25 @@ internal sealed class KernelActivityExecutionInspectionService(KernelRunReader r
             canInspectSensitiveValues: await authorization.CanInspectSensitiveValuesAsync(run.State, cancellationToken));
     }
 
-    // The steps an incident's message names, by the names their author gave them (#6959). Only a step with an incident
-    // reads the run's source reference, which holds the names.
+    // The steps an incident's or a warning's message names, by the names their author gave them (#6959). Only a step
+    // that has one reads the run's source reference, which holds the names.
     private async ValueTask<ActivityExecutionInspectionProjection> NamedAsync(ActivityExecutionInspectionProjection activity,
         KernelRunReader.Run run, CancellationToken cancellationToken)
     {
-        if (activity.Incidents.Count == 0 || references is null || run.State.PinnedSource?.SourceReferenceId is not { Length: > 0 } source ||
-            (await references.FindAsync(source, cancellationToken))?.ActivityPresentation is not { Count: > 0 } presentation)
+        if ((activity.Incidents.Count == 0 && activity.Warnings is not { Count: > 0 }) || references is null ||
+            run.State.PinnedSource?.SourceReferenceId is not { Length: > 0 } source ||
+            await references.FindAsync(source, cancellationToken) is not { ActivityPresentation: { Count: > 0 } presentation } reference ||
+            // A run a Test Run started as a child carries its parent's reference, whose names are the parent's steps.
+            reference.ArtifactId != run.Header.Workflow)
             return activity;
-        var names = presentation.Where(step => !string.IsNullOrWhiteSpace(step.DisplayName) && step.DisplayName != step.ExecutableNodeId)
+        var names = presentation.Where(step => step is { ExecutableNodeId.Length: > 0 } && !string.IsNullOrWhiteSpace(step.DisplayName) &&
+                step.DisplayName != step.ExecutableNodeId)
             .GroupBy(step => step.ExecutableNodeId, StringComparer.Ordinal)
             .ToDictionary(step => step.Key, step => step.First().DisplayName!, StringComparer.Ordinal);
         return names.Count == 0 ? activity : activity with
         {
-            Incidents = [.. activity.Incidents.Select(incident =>
-                incident with { Message = IncidentStepNames.Show(incident.Message, activity.ExecutableNodeId, names) })]
+            Incidents = [.. activity.Incidents.Select(incident => incident with { Message = IncidentStepNames.Show(incident.Message, names) })],
+            Warnings = activity.Warnings is { } warnings ? [.. warnings.Select(warning => warning with { Message = IncidentStepNames.Show(warning.Message, names) })] : null
         };
     }
 }
