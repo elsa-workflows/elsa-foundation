@@ -6,6 +6,12 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 internal static partial class Compiled
 {
+    internal const string FixtureDelayUnavailable =
+        "Delay doesn't run on this host yet. Remove it, or wait for an event or an HTTP request instead.";
+
+    internal const string FixtureDispatchUnavailable =
+        "Dispatch Workflow doesn't run on this host yet. Remove it, or start the other workflow from an HTTP endpoint or an event.";
+
     public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true)
     {
         AddFixtureScripting(services);
@@ -40,8 +46,8 @@ internal static partial class Compiled
             _ => throw new InvalidOperationException("The native bridge executes the fixture activity."), pair.Key switch
             {
                 "Elsa.Timer" or "Elsa.Cron" when !capabilities.Schedules => KernelHostCapabilities.SchedulesUnavailable,
-                "Elsa.Delay" when !capabilities.Timers => KernelHostCapabilities.DelayUnavailable,
-                "Elsa.DispatchWorkflow" when !capabilities.Children => KernelHostCapabilities.DispatchUnavailable,
+                "Elsa.Delay" when !capabilities.Timers => FixtureDelayUnavailable,
+                "Elsa.DispatchWorkflow" when !capabilities.Children => FixtureDispatchUnavailable,
                 "Elsa.HttpEndpoint" when !capabilities.RequestEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value));

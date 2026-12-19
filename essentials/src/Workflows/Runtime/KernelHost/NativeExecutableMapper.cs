@@ -133,9 +133,13 @@ public static partial class NativeExecutableMapper
                 var message = invalid.Message.Replace($" in '{executable.Identity.ArtifactId}'", "", StringComparison.Ordinal);
                 throw NativeMappingRefusedException.Activity(invalid.Node, $"{message} Change the node so that it follows this rule.");
             }
-            if (capabilities.Refusal(workflow, node => node.Hosted is { PinnedVersion: null } hosted && prototypeRefusal?.Invoke(hosted.Activity) is { } reason
-                    ? reason : mapping.RefuseFixture(capabilities, workflow, node)) is { } refused)
-                throw NativeMappingRefusedException.Activity(refused.Node, refused.Reason);
+            if (prototypeRefusal is not null || mapping.HasPrototypeShapes)
+                foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
+                {
+                    var reason = node.Hosted is { PinnedVersion: null } hosted ? prototypeRefusal?.Invoke(hosted.Activity) : null;
+                    if ((reason ?? mapping.RefuseFixture(capabilities, workflow, node)) is { } refusal)
+                        throw NativeMappingRefusedException.Activity(node.Id, refusal);
+                }
             return workflow;
         }
         catch (NativeMappingRefusedException refused) when (refused.DisplayName is null &&
@@ -302,6 +306,8 @@ public static partial class NativeExecutableMapper
 
         private IPrototypeExecutableShape? PrototypeShape(Type type, string node) =>
             registrations?.GetValueOrDefault(node) is { } registration ? FindPrototype(registration) : prototypeShapes?.Invoke(type);
+
+        public bool HasPrototypeShapes { get; private set; }
 
         public string? RefuseFixture(KernelHostCapabilities capabilities, Native.Workflow workflow, Native.Node node) =>
             PrototypeShape(node.Type, node.Id)?.Refuse(capabilities, workflow, node);
@@ -546,7 +552,9 @@ public static partial class NativeExecutableMapper
         {
             var id = source.ExecutableNodeId;
             var type = _types[id];
-            var child = PrototypeShape(type, id)?.SelectTestChild(source, _testRunChildren[id], requireTestRunChildren);
+            var prototype = PrototypeShape(type, id);
+            HasPrototypeShapes |= prototype is not null;
+            var child = prototype?.SelectTestChild(source, _testRunChildren[id], requireTestRunChildren);
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
             if (registration is not null) kernelRegistry?.ValidateInputs(source);
@@ -774,9 +782,7 @@ public static partial class NativeExecutableMapper
                 KeyPrefix = registration?.KeyPrefix,
                 WorkflowReferenceInputs = registration?.Descriptor.Inputs.Where(input => input.WorkflowReference)
                     .Select(input => input.Key).Order(StringComparer.Ordinal).ToArray() ?? [],
-                UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey) ||
-                    registration is not null && LegacyActivitySource.BridgeFor(registration)?.ActivityType.IsDefined(
-                        typeof(Elsa.Activities.Runtime.Core.Attributes.ActivityScriptOutcomesAttribute), inherit: true) == true,
+                UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey),
                 Secrets = CredentialSecrets(source, descriptor),
                 Background = BackgroundPlacement(source, registration),
                 UsesInvocationVariables = registration is { UsesInvocationVariables: true, Descriptor.Kind: Elsa.Activities.ActivityKind.Leaf }

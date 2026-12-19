@@ -126,8 +126,6 @@ public sealed class KernelServing
     public async ValueTask ServeHostWorkflowAsync(Workflow workflow, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workflow);
-        if (Capabilities.Refusal(workflow) is { } refused)
-            throw new InvalidOperationException($"Host workflow '{workflow.Id}', node '{refused.Node}': {refused.Reason}");
         var slotId = "host:" + workflow.Id;
         await RunAsync(async () =>
         {

@@ -1171,7 +1171,7 @@ public sealed class KernelCoordinatorTests
 
         // The refusal names the node by its display name, as every mapping refusal does.
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait a moment' (pause): {KernelHostCapabilities.DelayUnavailable}",
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait a moment' (pause): {FixtureDelayUnavailable}",
             refused.Diagnostic);
         Assert.Null(refused.Slot.ActiveActivationId);
         Assert.Null(await host.ReferenceAsync("pauses-1"));
@@ -1188,7 +1188,7 @@ public sealed class KernelCoordinatorTests
         var refused = await host.ActivateAsync(Dispatches("dispatches@1", wait), "dispatches-1");
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'call': {KernelHostCapabilities.DispatchUnavailable}", refused.Diagnostic);
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'call': {FixtureDispatchUnavailable}", refused.Diagnostic);
         Assert.Null(refused.Slot.ActiveActivationId);
     }
 
@@ -1212,7 +1212,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.False(served.Succeeded);
         Assert.Equal(WorkflowActivationStep.ActivityRegistration, served.FailedStep);
-        Assert.Contains(KernelHostCapabilities.DelayUnavailable, served.Diagnostic, StringComparison.Ordinal);
+        Assert.Contains(FixtureDelayUnavailable, served.Diagnostic, StringComparison.Ordinal);
         Assert.False(host.Serving.Registry.Contains("pauses@1"));
 
         var replacement = await host.ActivateAsync(ExecutableOf("pauses@2", "pauses", WriteLine("line", Literal("text", "Can run"))), "pauses-2");
