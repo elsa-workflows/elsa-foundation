@@ -31,7 +31,7 @@ internal sealed record HttpWorkflowRequest(string Method, string Path, JsonNode?
         var content = Body is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(Body);
         var request = new HttpRequestModel((EndpointPath ?? Path).Trim('/').ToLowerInvariant(), Method.ToUpperInvariant(),
             Fields(HttpFields.RequestHeaders(Headers)), Fields(HttpFields.Query(Query)), BodyText ?? ReadBodyText(Body), route,
-            form: FormBody && content is { ValueKind: JsonValueKind.Object } fields ? FormOf(fields) : null, files: null, queryKeys: StringComparer.Ordinal);
+            form: FormBody ? FormOf(content) : null, files: null, queryKeys: StringComparer.Ordinal);
         var files = Files ?? [];
         return new(request, route, content, files, files is [var first, ..] ? first : null);
     }
@@ -41,8 +41,9 @@ internal sealed record HttpWorkflowRequest(string Method, string Path, JsonNode?
 
     // The designer's request form: every field a list of its values, under its name as sent. Read from the written body,
     // which keeps names that differ only by case apart; a stored body that is no form of text fields is an invalid request.
-    private static Dictionary<string, IReadOnlyList<string>> FormOf(JsonElement fields)
+    private static Dictionary<string, IReadOnlyList<string>> FormOf(JsonElement? body)
     {
+        if (body is not { ValueKind: JsonValueKind.Object } fields) throw new JsonException("The request is marked as a form and its body holds no fields.");
         var form = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var field in fields.EnumerateObject())
         {
