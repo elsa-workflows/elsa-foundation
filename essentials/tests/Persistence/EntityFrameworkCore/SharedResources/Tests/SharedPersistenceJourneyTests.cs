@@ -90,8 +90,8 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
     private static async Task<WorkflowJourney> PublishAndExecuteAsync(HttpClient client)
     {
         await SignInAsync(client);
-        var writeLineId = await ActivityVersionIdAsync(client, "Elsa.Activities.Primitives.Activities.WriteLine");
-        var sequenceId = await ActivityVersionIdAsync(client, "Elsa.Activities.Sequence.Activities.Sequence");
+        var writeLineId = await ActivityVersionIdAsync(client, "Elsa.WriteLine");
+        var sequenceId = await ActivityVersionIdAsync(client, "Elsa.Sequence");
         var marker = $"shared-resource-{Guid.NewGuid():N}";
         var reusable = await PublishReusableActivityAsync(client, marker, sequenceId, writeLineId);
         var submitted = await PostAsync(client, "design/workflows/definitions/submit", new
@@ -185,8 +185,8 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         Assert.Equal(initialGeneration, await ReadinessGenerationAsync(host.Client));
 
         await SignInAsync(host.Client);
-        var sequenceId = await ActivityVersionIdAsync(host.Client, "Elsa.Activities.Sequence.Activities.Sequence");
-        var writeLineId = await ActivityVersionIdAsync(host.Client, "Elsa.Activities.Primitives.Activities.WriteLine");
+        var sequenceId = await ActivityVersionIdAsync(host.Client, "Elsa.Sequence");
+        var writeLineId = await ActivityVersionIdAsync(host.Client, "Elsa.WriteLine");
         var marker = $"reload-target-{Guid.NewGuid():N}";
         var published = await PublishReusableActivityAsync(host.Client, marker, sequenceId, writeLineId);
         Assert.True(await HasActivityAsync(firstConnection, marker));

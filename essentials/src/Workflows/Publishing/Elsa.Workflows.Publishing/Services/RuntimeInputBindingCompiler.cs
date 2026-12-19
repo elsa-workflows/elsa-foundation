@@ -208,20 +208,24 @@ public sealed class RuntimeInputBindingCompiler(
         string.Equals(value.ExpressionType, VariableExpressionType, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(value.ExpressionType, WorkflowRequestExpressionType, StringComparison.OrdinalIgnoreCase);
 
-    JsonElement IActivityTemplateInputBindingCompiler.CompileGraphVariables(
-        string nodeId, IEnumerable<VariableDefinition> variables)
+    JsonElement IActivityTemplateInputBindingCompiler.CompileGraphVariables(string nodeId, IEnumerable<VariableDefinition> variables) =>
+        JsonSerializer.SerializeToElement(CompileVariableDeclarations(nodeId, variables), options: DescriptorPayloadSerializer.Options);
+
+    IReadOnlyList<RuntimeVariableDeclaration> IActivityTemplateInputBindingCompiler.CompileGraphVariableDeclarations(
+        string nodeId, IEnumerable<VariableDefinition> variables) => CompileVariableDeclarations(nodeId, variables);
+
+    internal RuntimeVariableDeclaration[] CompileVariableDeclarations(string nodeId, IEnumerable<VariableDefinition> variables)
     {
         var declarations = variables.ToArray();
         if (declarations.GroupBy(variable => variable.ReferenceKey, StringComparer.Ordinal).Any(group => group.Count() > 1))
             throw new ArgumentException($"Activity node '{nodeId}' declares a variable more than once.");
-        // The same wire form ExecutableNodeCompiler.CompileStructure writes and placement reads back.
-        return JsonSerializer.SerializeToElement(
-            declarations.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray(),
-            options: DescriptorPayloadSerializer.Options);
+        return declarations.Select(variable => CompileVariableDeclaration(nodeId, variable)).ToArray();
     }
 
     internal RuntimeVariableDeclaration CompileVariableDeclaration(string nodeId, VariableDefinition variable)
     {
+        if (variable.CaptureAssignments && nodeId != VariableReference.WorkflowScopeId)
+            throw new ArgumentException("Assignment capture is supported only on a workflow-root variable.");
         var type = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
         // The built-in JSON driver encodes into the checkpoint itself; Studio advertises it for durable variable
         // declarations. Variable frames do not store values through any other driver yet (#5698).
@@ -258,7 +262,10 @@ public sealed class RuntimeInputBindingCompiler(
                 literal: ValueEnvelope.Inline(type, JsonSerializer.SerializeToElement(defaultValue, defaultValue!.GetType(), JsonBaseline.Options), policy));
         }
 
-        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding);
+        return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding)
+        {
+            CaptureAssignments = variable.CaptureAssignments
+        };
     }
 
     private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)

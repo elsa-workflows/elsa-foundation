@@ -4,6 +4,8 @@ import type { RuntimeHistoryBookmarkPage, RuntimeHistoryEvent, RuntimeHistoryPag
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 import { expectQualifiedTimelineCoverage } from "./expectQualifiedTimelineCoverage";
 import { waitCapturedPlaybackReady } from "./waitCapturedPlaybackReady";
+import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: ReturnType<typeof inputs>; outputs: never[]; structure?: unknown };
@@ -30,7 +32,7 @@ export async function nativeHistoryOwnersJourney(page: Page, info: TestInfo, cap
   };
   const [line, dispatchType, compensationType, faultType] = await Promise.all([
     version("Elsa.WriteLine"), version("Elsa.DispatchWorkflow"),
-    version("Elsa.Activities.Compensation.Activities.CompensationScope"), version("Elsa.Fault")
+    version("Elsa.CompensationScope"), version("Elsa.Fault")
   ]);
   const node = (id: string, type: string, values: Record<string, unknown> = {}): Node =>
     ({ nodeId: id, activityVersionId: type, inputs: inputs(values), outputs: [] });
@@ -50,12 +52,11 @@ export async function nativeHistoryOwnersJourney(page: Page, info: TestInfo, cap
     return { submitted, published };
   };
   const execute = async (publication: Awaited<ReturnType<typeof publish>>) => {
-    const run = await api<{ workflowExecutionId: string }>(
-      `/runtime/workflows/executables/${publication.published.artifactId}/execute`, "POST", {
+    const run = await executeWorkflow<{ workflowExecutionId: string }>(
+      (p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d, timeout: 15_000 }), `/runtime/workflows/executables/${publication.published.artifactId}/execute`, {
         sourceReferenceId: publication.published.sourceReferenceId
       });
-    await expect.poll(async () => (await api<WorkflowInstanceDetails>(
-      `/runtime/workflows/instances/${run.workflowExecutionId}`)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(path => page.request.fetch(`${backend}${path}`, { timeout: 15_000 }), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
     return run;
   };
   const history = async (runId: string) => {

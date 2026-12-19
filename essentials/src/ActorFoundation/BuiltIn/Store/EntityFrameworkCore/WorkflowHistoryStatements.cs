@@ -30,7 +30,10 @@ internal abstract class WorkflowHistoryStatements
     /// <summary>A derived table <paramref name="alias"/> over the JSON array of row arrays in parameter {0}, its columns named.</summary>
     internal abstract string JsonRows(string alias, (string Name, string Type)[] columns);
 
-    /// <summary>The sequenced journal ranges of the rows in <paramref name="rows"/> (<see cref="EfStore.SequencedJournalRanges"/>).</summary>
+    /// <summary>
+    /// The sequenced journal ranges of the rows in <paramref name="rows"/>, recorded at this engine's millisecond clock
+    /// (<see cref="EfStore.SequencedJournalRanges"/>).
+    /// </summary>
     internal abstract string JournalRanges(string rows);
 
     /// <summary>A journal row's Playback facts by this engine's JSON rules (<see cref="EfStore.ClassifyPlayback"/>).</summary>
@@ -51,6 +54,9 @@ internal abstract class WorkflowHistoryStatements
 
     /// <summary>The raw journal row's entry count in the audit's range check: a JSON array's length, at least one; one otherwise.</summary>
     internal abstract string AuditEntryCount { get; }
+
+    /// <summary>Whether <paramref name="error"/> says a relation or function the history page read names does not exist.</summary>
+    internal abstract bool IsMissingProjection(Exception error);
 }
 
 /// <summary>The PostgreSQL workflow history page: one statement with the store marker, history format and trigger check.</summary>
@@ -59,6 +65,9 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
     internal static readonly PostgresWorkflowHistoryStatements Instance = new();
 
     private PostgresWorkflowHistoryStatements() { }
+
+    internal override bool IsMissingProjection(Exception error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedFunction };
 
     internal override async Task<RootWorkflowHistoryPage> ReadPageAsync(KernelDb db, string tenant, string type, string? definition,
         int? status, long? from, long? to, long? afterTime, string? afterRef, int limit, CancellationToken token)
@@ -75,60 +84,52 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         var bound = projection.Qualified;
         var encodedType = EncodeListFilter(DurableKeyJson.Write(type));
         var encodedDefinition = definition is null ? null : EncodeListFilter(DurableKeyJson.Write(new KeyValuePair<string, string>("definition", definition)));
-        List<RootWorkflowHistoryRow> rows;
-        try
-        {
-            rows = await db.Database.SqlQuery<RootWorkflowHistoryRow>(StoreDefinitionsRevision.AddPostgresStamp($"""
-                WITH kernel AS (
-                    SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
-                ), format AS (
-                    SELECT "Version" FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton"
-                ), readiness AS (
-                    -- A renamed source can still serve its projection until a canonical source replaces it.
-                    SELECT EXISTS (
-                        SELECT 1 FROM pg_catalog.pg_trigger source
-                        JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                        JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                            AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                        WHERE relation.relnamespace = (SELECT relnamespace FROM pg_catalog.pg_class
-                                WHERE oid = to_regclass('"FoundationWorkflowHistory"'))
-                            AND (to_regclass('"Instances"') IS NULL OR source.tgrelid = to_regclass('"Instances"'))
-                            AND source.tgname::text = ANY({triggers}) AND source.tgenabled IN ('O', 'A')
-                            AND (NOT {bound} OR 3 = (
-                                SELECT count(*) FROM pg_catalog.pg_class dependency
-                                WHERE dependency.relnamespace = relation.relnamespace AND dependency.oid IN (
-                                    to_regclass('"FoundationActorList"'), to_regclass('"KernelStoreVersions"'),
-                                    to_regclass('"FoundationWorkflowHistoryFormat"'))))
-                        GROUP BY source.tgrelid HAVING count(*) = {triggers.Length}
-                    ) AS "TriggerEnabled"
-                ), page AS (
-                    SELECT l."Reference", l."Status", l."Header", h."UpdatedAt"
-                    FROM "FoundationWorkflowHistory" h JOIN "FoundationActorList" l USING ("Tenant", "Reference")
-                    WHERE h."Tenant" = {tenant} AND (SELECT "TriggerEnabled" FROM readiness)
-                        AND EXISTS (SELECT 1 FROM format WHERE "Version" = {projectionVersion})
-                        AND EXISTS (SELECT 1 FROM kernel WHERE "StoreSchema" = {expected.StoreSchema}
-                            AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
-                        AND l."Type" = {encodedType}::jsonb
-                        AND ({encodedDefinition}::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(l."Labels") label(entry)
-                            WHERE label.entry = {encodedDefinition}::jsonb))
-                        AND ({status}::integer IS NULL OR l."Status" = {status})
-                        AND ({from}::bigint IS NULL OR h."UpdatedAt" >= {from})
-                        AND ({to}::bigint IS NULL OR h."UpdatedAt" <= {to})
-                        AND ({afterTime}::bigint IS NULL OR h."UpdatedAt" < {afterTime} OR
-                            h."UpdatedAt" = {afterTime} AND h."Reference" > {afterRef})
-                    ORDER BY h."UpdatedAt" DESC, h."Reference" LIMIT {limit}
-                )
-                SELECT page.*, kernel.*, /*definitions-stamp*/ AS "DefinitionStamp", (SELECT "Version" FROM format) AS "Version",
-                    (SELECT "TriggerEnabled" FROM readiness) AS "TriggerEnabled",
-                    floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
-                FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN kernel ON true
-                ORDER BY page."UpdatedAt" DESC, page."Reference" COLLATE "C"
-                """)).ToListAsync(token);
-        }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedFunction)
-        {
-            throw new StoreFormatException("The qualified workflow history projection is missing.", error);
-        }
+        var rows = await db.Database.SqlQuery<RootWorkflowHistoryRow>(StoreDefinitionsRevision.AddPostgresStamp($"""
+            WITH kernel AS (
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
+            ), format AS (
+                SELECT "Version" FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton"
+            ), readiness AS (
+                -- A renamed source can still serve its projection until a canonical source replaces it.
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_catalog.pg_trigger source
+                    JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
+                    JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
+                        AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
+                    WHERE relation.relnamespace = (SELECT relnamespace FROM pg_catalog.pg_class
+                            WHERE oid = to_regclass('"FoundationWorkflowHistory"'))
+                        AND (to_regclass('"Instances"') IS NULL OR source.tgrelid = to_regclass('"Instances"'))
+                        AND source.tgname::text = ANY({triggers}) AND source.tgenabled IN ('O', 'A')
+                        AND (NOT {bound} OR 3 = (
+                            SELECT count(*) FROM pg_catalog.pg_class dependency
+                            WHERE dependency.relnamespace = relation.relnamespace AND dependency.oid IN (
+                                to_regclass('"FoundationActorList"'), to_regclass('"KernelStoreVersions"'),
+                                to_regclass('"FoundationWorkflowHistoryFormat"'))))
+                    GROUP BY source.tgrelid HAVING count(*) = {triggers.Length}
+                ) AS "TriggerEnabled"
+            ), page AS (
+                SELECT l."Reference", l."Status", l."Header", h."UpdatedAt"
+                FROM "FoundationWorkflowHistory" h JOIN "FoundationActorList" l USING ("Tenant", "Reference")
+                WHERE h."Tenant" = {tenant} AND (SELECT "TriggerEnabled" FROM readiness)
+                    AND EXISTS (SELECT 1 FROM format WHERE "Version" = {projectionVersion})
+                    AND EXISTS (SELECT 1 FROM kernel WHERE "StoreSchema" = {expected.StoreSchema}
+                        AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
+                    AND l."Type" = {encodedType}::jsonb
+                    AND ({encodedDefinition}::text IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements(l."Labels") label(entry)
+                        WHERE label.entry = {encodedDefinition}::jsonb))
+                    AND ({status}::integer IS NULL OR l."Status" = {status})
+                    AND ({from}::bigint IS NULL OR h."UpdatedAt" >= {from})
+                    AND ({to}::bigint IS NULL OR h."UpdatedAt" <= {to})
+                    AND ({afterTime}::bigint IS NULL OR h."UpdatedAt" < {afterTime} OR
+                        h."UpdatedAt" = {afterTime} AND h."Reference" > {afterRef})
+                ORDER BY h."UpdatedAt" DESC, h."Reference" LIMIT {limit}
+            )
+            SELECT page.*, kernel.*, /*definitions-stamp*/ AS "DefinitionStamp", (SELECT "Version" FROM format) AS "Version",
+                (SELECT "TriggerEnabled" FROM readiness) AS "TriggerEnabled",
+                floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
+            FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN kernel ON true
+            ORDER BY page."UpdatedAt" DESC, page."Reference" COLLATE "C"
+            """)).ToListAsync(token);
         var first = rows[0];
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
         RequireHistoryVersion(first.Version, projectionVersion);
@@ -144,7 +145,7 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
     internal override string JsonRows(string alias, (string Name, string Type)[] columns) =>
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"(j.value ->> {i})::{column.Type} AS \"{column.Name}\""))} FROM json_array_elements({{0}}::json) AS j(value)) {alias}";
 
-    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, sqlite: false);
+    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, PostgresJournalClock);
 
     internal override (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position,
         string entries) => EfStore.ClassifyPlayback(partition, position, entries, sqlite: false);
@@ -158,7 +159,22 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         await readOnly.ExecuteNonQueryAsync(token);
     }
 
-    internal override string AuditObservations => PostgresPlaybackObservations;
+    // Keep the JSON number lexemes on PostgreSQL. jsonb would normalize exponent notation before
+    // validating At, making records playable that Native's integral JSON decoder refuses.
+    internal override string AuditObservations { get; } = PlaybackObservations($"""
+        SELECT slot - 1 AS "Slot", cell
+        FROM "Journal" j CROSS JOIN LATERAL json_array_elements(
+            CASE WHEN json_typeof(j."Entries"::json) = 'array'
+                THEN j."Entries"::json ELSE json_build_array(j."Entries"::json) END
+        ) WITH ORDINALITY item(cell, slot)
+        WHERE {PlaybackRawRow}
+        """, key => $"json_typeof(cell->'{key}')", key => $"(cell->>'{key}') COLLATE \"C\"", "number", "string", $"""
+        (CASE WHEN json_typeof(cell->'At') = 'number' AND length(cell->>'At') <= 16
+            AND cell->>'At' ~ '^-?(0|[1-9][0-9]*)$' THEN (cell->>'At')::bigint {TimestampRange} ELSE false END)
+        """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
+        json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
+            'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
+        """);
 
     internal override string AuditScopeRows => PostgresPlaybackScopeRows;
 
@@ -172,6 +188,8 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
     internal static readonly SqliteWorkflowHistoryStatements Instance = new();
 
     private SqliteWorkflowHistoryStatements() { }
+
+    internal override bool IsMissingProjection(Exception error) => false;
 
     internal override Task<RootWorkflowHistoryPage> ReadPageAsync(KernelDb db, string tenant, string type, string? definition,
         int? status, long? from, long? to, long? afterTime, string? afterRef, int limit, CancellationToken token) =>
@@ -221,7 +239,7 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
     internal override string JsonRows(string alias, (string Name, string Type)[] columns) =>
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"json_extract(j.value, '$[{i}]') AS \"{column.Name}\""))} FROM json_each({{0}}) AS j) {alias}";
 
-    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, sqlite: true);
+    internal override string JournalRanges(string rows) => SequencedJournalRanges(rows, SqliteCommitDialect.MillisecondClock);
 
     internal override (List<PlaybackCandidate> Candidates, PlaybackInvalidSlot? Invalid) ClassifyPlayback(int partition, long position,
         string entries) => EfStore.ClassifyPlayback(partition, position, entries, sqlite: true);
@@ -232,7 +250,17 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
 
     internal override Task SetAuditReadOnlyAsync(KernelDb db, DbTransaction own, CancellationToken token) => Task.CompletedTask;
 
-    internal override string AuditObservations => SqlitePlaybackObservations;
+    internal override string AuditObservations { get; } = PlaybackObservations($"""
+        SELECT CAST(item.key AS INTEGER) AS "Slot", CASE WHEN item.type = 'object' THEN item.value ELSE json_object() END AS cell
+        FROM "Journal" j, json_each(CASE WHEN json_type(j."Entries") = 'array' THEN j."Entries"
+            ELSE json_array(json(j."Entries")) END) item
+        WHERE {PlaybackRawRow}
+        """, key => $"json_type(cell, '$.{key}')", key => $"CAST(json_extract(cell, '$.{key}') AS TEXT) COLLATE BINARY",
+        "integer", "text", $"(typeof(json_extract(cell, '$.At')) = 'integer' AND json_extract(cell, '$.At') {TimestampRange})",
+        "json_each(cell)", """
+        json_object('NativeStructure', 1, 'Kind', json_extract(cell, '$.Kind'), 'At', json_extract(cell, '$.At'),
+            'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
+        """);
 
     internal override string AuditScopeRows => SqlitePlaybackScopeRows;
 

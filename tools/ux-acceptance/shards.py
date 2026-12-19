@@ -84,6 +84,38 @@ def read_json(path):
     return None
 
 
+def failure_location(result):
+    if result.get("status") not in ("failed", "timedOut"):
+        return None
+
+    # Playwright's first error can have no location, especially for a timeout.
+    errors = result.get("errors")
+    locations = []
+    if isinstance(errors, list):
+        locations.extend(error.get("location") for error in errors if isinstance(error, dict))
+    locations.append(result.get("errorLocation"))
+    acceptance = run.ROOT / "studio/tests/acceptance"
+    for location in locations:
+        if not isinstance(location, dict):
+            continue
+        file, line = location.get("file"), location.get("line")
+        # Playwright line numbers are positive JavaScript integers.
+        if not isinstance(file, str) or type(line) is not int or not 0 < line < 2**53:
+            continue
+        path = Path(file)
+        if path.suffix != ".ts" or not path.is_relative_to(acceptance) or ".." in path.parts:
+            continue
+        relative = path.relative_to(run.ROOT).as_posix()
+        if len(relative) > 256 or not relative.isprintable():
+            continue
+        try:
+            if path.resolve(strict=True) == path and path.is_file():
+                return {"file": relative, "line": line}
+        except (OSError, RuntimeError):
+            continue
+    return None
+
+
 def collect(directory, shard, source, attempt, producer):
     report = read_json(directory / "report.json")
     playwright = read_json(directory / "playwright.json")
@@ -94,8 +126,12 @@ def collect(directory, shard, source, attempt, producer):
         for result in test.get("results", []):
             existing = {item.get("name") for item in result.get("attachments", [])
                         if run.is_artifact_file(item, directory)}
-            attempts.append({"status": result.get("status"), "retry": result.get("retry"),
-                             "duration": result.get("duration"), "missingArtifacts": sorted(attachments - existing)})
+            observation = {"status": result.get("status"), "retry": result.get("retry"),
+                           "duration": result.get("duration"), "missingArtifacts": sorted(attachments - existing)}
+            location = failure_location(result)
+            if location is not None:
+                observation["failureLocation"] = location
+            attempts.append(observation)
         cases.append({"project": project, "title": title, "status": test.get("status"),
                       "expectedStatus": test.get("expectedStatus"), "results": attempts})
     keys = ("status", "stage", "sourceSha", "headSha", "studioSourceSha", "dirty", "studioDirty", "shard",

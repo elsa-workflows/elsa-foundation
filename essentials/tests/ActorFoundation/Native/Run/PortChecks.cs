@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using static Kernel.Native.Binding;
 using static Kernel.Native.Wf;
+using static Kernel.Native.TestWf;
 
 namespace Kernel.Native.Run;
 
@@ -91,8 +92,8 @@ internal static class PortChecks
             ("up", 0), ("closed", 0), ("down", 0), ("away", 0), ("n", 3), ("downto", 0), ("broken", 0), ("output", null));
         yield return Workflow("port-for-zero", For("zero", 0, 5, Set("s", "a", 1), step: 0), ("a", null));
         // Each pass of a For is its own activation: an outbound effect in the body gets a key per index.
-        yield return Workflow("port-for-effects", For("each", 0, 3, Email("mail", "ops@example.com", Expr("'pass ' + index"), "body")));
-        yield return Workflow("port-do-effects", Do("each", Expr("count < 3"), Sequence("body", Set("inc", "count", Expr("count + 1")), Email("mail", "ops@example.com", "pass", "body"))), ("count", 0));
+        yield return Workflow("port-for-effects", For("each", 0, 3, TestWf.Email("mail", "ops@example.com", Expr("'pass ' + index"), "body")));
+        yield return Workflow("port-do-effects", Do("each", Expr("count < 3"), Sequence("body", Set("inc", "count", Expr("count + 1")), TestWf.Email("mail", "ops@example.com", "pass", "body"))), ("count", 0));
 
         // Bodies that wait, so that each loop and the Switch resume from committed state in later turns.
         yield return Workflow("port-suspend", Sequence("root",

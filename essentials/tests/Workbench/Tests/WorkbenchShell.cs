@@ -28,6 +28,7 @@ public sealed record WorkbenchShell(
             [$"{FeaturesPath}:ActorHttpConnections"] = "false",
             [$"{FeaturesPath}:KernelActivitiesHttp"] = "false",
             [$"{FeaturesPath}:KernelWorkflowDashboardQueries"] = "false",
+            [$"{FeaturesPath}:UserTasksRuntime"] = "false",
             [$"{FeaturesPath}:WorkflowsRuntimeKernelHosting"] = "false",
             [$"{FeaturesPath}:WorkflowsRuntimeKernelRetainedApi"] = "false",
             [$"{FeaturesPath}:WorkflowsRuntimeKernelUserTasksApi"] = "false"

@@ -26,12 +26,12 @@ internal static class KernelHttpWaitChecks
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = stop.Token;
-        var serving = new KernelServing(capabilities: new(Schedules: false, HttpWaits: true));
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("native-orders", Wf.Sequence("root",
-            Wf.HttpEndpoint("start", "native/orders/{ID}/ship"),
-            Wf.Respond("accepted", Binding.Result("start", "RouteValues.id"), status: 202),
-            Wf.HttpEndpoint("wait", "native/orders/{ID}/cancel", routeValues: Binding.Result("start", "RouteValues")),
-            Wf.Respond("cancelled", Binding.Result("wait", "RouteValues.id")))), token);
+        var serving = new KernelServing(capabilities: new(Schedules: false, RequestWaits: true)).WithPrototypeHttp();
+        await serving.ServeHostWorkflowAsync(Wf.Workflow("native-orders", TestWf.Sequence("root",
+            PrototypeHttp.HttpEndpoint("start", "native/orders/{ID}/ship"),
+            PrototypeHttp.Respond("accepted", Binding.Result("start", "RouteValues.id"), status: 202),
+            PrototypeHttp.HttpEndpoint("wait", "native/orders/{ID}/cancel", routeValues: Binding.Result("start", "RouteValues")),
+            PrototypeHttp.Respond("cancelled", Binding.Result("wait", "RouteValues.id")))), token);
         var chart = ExecutableOf("chart-orders@1", "chart-orders", Node("chart", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
@@ -42,7 +42,7 @@ internal static class KernelHttpWaitChecks
                 Node("accepted", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), ResultMember("Body", "start", "RouteData", "ID")]),
                 Node("wait", Types.HttpEndpoint, [.. EndpointInputs("chart/orders/{ID}/cancel", start: false), Result("RouteValues", "start", "RouteData")]),
                 Node("cancelled", Types.WriteHttpResponse, [ResultMember("Body", "wait", "RouteData", "ID")]))]));
-        await serving.ServeHostWorkflowAsync(NativeExecutableMapper.Map(chart, serving.Capabilities), token);
+        await serving.ServeHostWorkflowAsync(MapPrototype(chart, serving.Capabilities), token);
 
         var scope = ContractScopes.Bind("kernel-http-waits");
         var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry)]);

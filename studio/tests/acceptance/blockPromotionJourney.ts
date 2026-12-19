@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { blockCommand, blocksMenu, chooseBlockCommand } from "./blockCommands";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } | null };
@@ -47,7 +48,7 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
   async function runWorkflow(draftId: string, inputs?: Record<string, string>) {
     const promoted = await api<{ id: string }>(`/design/workflows/drafts/${draftId}/promote`, "POST", { operationKey: crypto.randomUUID() });
     const publication = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${promoted.id}/publish`, "POST", {});
-    const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${publication.artifactId}/execute`, "POST", { inputs, sourceReferenceId: publication.sourceReferenceId });
+    const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d }), `/runtime/workflows/executables/${publication.artifactId}/execute`, { inputs, sourceReferenceId: publication.sourceReferenceId });
     runIds.push(started.workflowExecutionId);
     let instance: { instance: { status: string }; incidents?: unknown[] } | undefined;
     // The last instance the polling read, kept so a later failed read cannot drop it from the proof.

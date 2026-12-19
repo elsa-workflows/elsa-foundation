@@ -42,7 +42,7 @@ CAPTURES = {
     'native BPMN workflow blocks retain authoring boundaries': ['reference'] + [f'workflow-bpmn-{state}' for state in ('inspector-toolbar', 'empty-preview', 'empty-nested', 'empty-reloaded', 'empty-ungrouped', 'refused', 'captured-input', 'readonly')],
     'native BPMN reusable blocks retain authoring boundaries': ['reference'] + [f'activity-bpmn-{state}' for state in ('inspector-toolbar', 'empty-preview', 'empty-nested', 'empty-reloaded', 'empty-ungrouped', 'refused', 'readonly')] + ['activity-bpmn-stale'],
     'disable BPMN block commands without an available process version': ['reference', 'workflow-bpmn-unavailable', 'activity-bpmn-unavailable'],
-    'activity validation explains and locates graph settings': ['reference', 'variable-blocker', 'variable-focused', 'output-blocker', 'output-focused', 'review-retained', 'review-summary', 'review-focus-return'],
+    'activity validation explains and locates graph settings': ['reference', 'variable-blocker', 'variable-focused', 'output-blocker', 'output-focused', 'output-diagnostic-return', 'review-retained', 'review-summary', 'review-focus-return', 'review-output-focused', 'blank-default-review', 'legacy-default-review'],
     "native block validation errors and retry": ["reference", "block-validation-invalid", "block-validation-outage-control", "block-validation-retried", "block-validation-persisted"],
     'set output assigns reusable activity output': ['reference', 'set-output-input-default', 'set-output-empty', 'set-output-declaration', 'set-output-expression', 'set-output-removed-target', 'set-output-readonly', 'set-output-reopened', 'set-output-connections', 'set-output-conflict-review', 'set-output-conflict-repaired', 'set-output-caller-result'],
     'named blocks preserve declared expression results': ['reference'] + [f'workflow-sequence-{state}' for state in ('selection', 'preview', 'nested', 'reopened', 'created-empty', 'empty-ungrouped', 'ungrouped', 'readonly')],
@@ -72,7 +72,7 @@ CAPTURES = {
     'Object variable default starts as structured data': ['reference', 'object-default-invalid', 'object-default-json', 'object-default-reopened', 'object-input-default', 'object-default-run'],
     'choose data for activity outputs': ['reference', 'choose-data-entry', 'chooser-open', 'output-reference', 'not-selectable', 'replace-chooser', 'chooser-320', 'capability-control', 'capability-reference'],
     'choose nested activity data': ['reference', 'customer-sources', 'customer-members', 'customer-reference', 'customer-code-reopened', 'customer-flowchart', 'customer-sequence-run-list', 'customer-sequence-run', 'customer-flowchart-run-list', 'customer-flowchart-run', 'customer-held', 'customer-loading', 'customer-retry', 'customer-320'],
-    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal-refused', 'variable-literal', 'variable-reference', 'variable-refused', 'outer-variable-reference', 'outer-variable-refused', 'declared-reference', 'declared-refused', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
+    'choose declared and scoped activity data': ['reference', 'source-groups', 'variable-literal-refused', 'variable-literal', 'variable-reference', 'variable-run-list', 'variable-run', 'outer-variable-reference', 'outer-variable-run-list', 'outer-variable-run', 'declared-reference', 'declared-run-list', 'declared-run', 'unsupported-request', 'request-repaired', 'no-request-proposal', 'source-320'],
     'repair scoped JavaScript references': ['reference', 'sum-binding-mode', 'sum-fix', 'sum-picker', 'write-line-fix', 'calculator-direct-repair', 'write-line-picker', 'write-line-result-warning', 'write-line-result-fixed', 'calculator-completed'],
     'insert JavaScript activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
     'insert Liquid activity data': ['reference', 'expression-sources', 'expression-cancelled', 'expression-history', 'expression-expanded', 'expression-escaped-member', 'expression-transformed', 'expression-reopened', 'expression-completed', 'expression-run-list', 'expression-run', 'expression-320'],
@@ -83,7 +83,7 @@ CAPTURES = {
     'agent authoring and navigation': ['reference', 'agents-list', 'agent-create', 'agent-designer', 'agent-model', 'advanced-settings', 'inputs', 'outputs', 'input-general', 'input-presentation', 'input-advanced', 'output-general', 'output-presentation', 'output-advanced', 'completed'],
     # Supplementary journeys (studio/tests/acceptance/supplements.spec.ts) run once per their own project.
     'coarse pointer grouped navigation': ['touch-groups-open', 'touch-group-collapsed', 'touch-local-views', 'touch-settings-section', 'touch-top-group-open', 'touch-top-search', 'touch-search-no-match', 'touch-search-outside-dismissed', 'touch-keyboard-recovery'],
-    'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-runtime-readonly', 'restricted-keyboard-recovery'],
+    'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-no-runtime-diagnostics', 'restricted-keyboard-recovery'],
     'activity availability load failures and recovery': ['availability-loading', 'availability-settled', 'availability-abort-error', 'availability-abort-recovered', 'availability-client-500-error', 'availability-client-500-recovered'],
     'runtime-only API composition and combined return': ['runtime-workflows-default', 'runtime-design-view-unavailable', 'runtime-design-settings-unavailable', 'runtime-integrations-absent', 'combined-integrations-return'],
     "run actions follow the caller's manage permission": ['manager-run-actions', 'manager-run-details', 'reader-run-list', 'reader-run-details'],
@@ -140,7 +140,7 @@ DATA_JOURNEYS = MEMBER_JOURNEYS | COPY_JOURNEYS | {'choose data for activity out
 PROOF_TYPE_JOURNEYS = {'complete typed collection items in JavaScript'}
 # Journeys that need the fixture's installed activities and nothing else: the host hides the one it does not run.
 INSTALLED_ACTIVITY_JOURNEYS = {'hide installed activities the kernel host cannot run'}
-COMPOSITIONS = {'normal', 'minimal', 'default-off'}
+COMPOSITIONS = {'normal', 'minimal', 'member-reads-off'}
 
 
 def journey_pattern(journeys):
@@ -157,26 +157,26 @@ def selected_journeys(journeys=None, composition='normal'):
     if selected & CLASSIC_JOURNEYS:
         raise ValueError('Run these journeys in the pinned classic Workbench checkout in docs/contributing/workbench-compatibility-tests.md')
     if composition != 'normal' and not selected <= DATA_JOURNEYS:
-        raise ValueError('Minimal/default-off composition requires explicit activity-data journeys')
+        raise ValueError('Minimal/member-reads-off composition requires explicit activity-data journeys')
     if composition == 'normal' and selected & MINIMAL_ONLY_JOURNEYS or composition == 'minimal' and selected & EXPRESSION_JOURNEYS:
         raise ValueError('Journey requires its actual installed-module composition')
-    if composition == 'default-off' and selected not in ({'choose data for activity outputs'}, {'choose data for activity outputs', 'insert JavaScript activity data'}):
-        raise ValueError('Default-off requires the whole-output control; member journeys cannot be skipped')
+    if composition == 'member-reads-off' and selected not in ({'choose data for activity outputs'}, {'choose data for activity outputs', 'insert JavaScript activity data'}):
+        raise ValueError('Member-reads-off requires the whole-output control; member journeys cannot be skipped')
     if composition == 'minimal' and selected & MINIMAL_ONLY_JOURNEYS and 'choose data for activity outputs' not in selected:
         raise ValueError('Minimal preservation requires the actual whole-output mapping control')
     return selected
 
 
 def configure_activity_data(backend_shells, studio_shells, composition, journeys):
-    """Configure private copies only; default-off observes the committed default without forcing a false flag."""
+    """Configure private copies only; normal observes the committed default, and member-reads-off sets member reads off."""
     if journeys & (DATA_JOURNEYS | PROOF_TYPE_JOURNEYS | INSTALLED_ACTIVITY_JOURNEYS):
         backend_shells['CShells']['Shells']['default']['Features'].setdefault('ActivityDataSelectionProofTypes', {})
     if not journeys & DATA_JOURNEYS:
         return
     backend = backend_shells['CShells']['Shells']['default']['Features']
     studio = studio_shells['CShells']['Shells']['Default']['Features']
-    if composition != 'default-off':
-        backend.setdefault('WorkflowDesignValidations', {})['MemberReads'] = True
+    if composition == 'member-reads-off':
+        backend.setdefault('WorkflowDesignValidations', {})['MemberReads'] = False
     if composition == 'minimal':
         for key in ('HttpJavaScript', 'JavaScriptActivities', 'JavaScriptEndpoints', 'JavaScriptExpressions',
                     'JavaScriptJintEngine', 'JavaScriptWorkflowsDesign', 'Liquid'):
@@ -215,7 +215,8 @@ ADDITIONAL_ARTIFACTS = {
 # Structured receipts each supplementary journey must retain beside its screenshots, accessibility snapshots and trace.
 EVIDENCE = {
     'coarse pointer grouped navigation': ['touch-device.json', 'touch-evidence.json'],
-    'restricted principal settings access': ['restricted-session.json', 'restricted-capabilities.json', 'identity-capabilities.json', 'runtime-settings.json', 'restricted-network.json'],
+    'restricted principal settings access': ['restricted-session.json', 'restricted-capabilities.json', 'identity-capabilities.json', 'restricted-network.json'],
+    "run actions follow the caller's manage permission": [],
     'activity availability load failures and recovery': ['availability-requests.json', 'client-500-receipt.json'],
     'runtime-only API composition and combined return': ['subset-capabilities.json', 'subset-observation.json', 'combined-capabilities.json'],
 }
@@ -604,7 +605,7 @@ def activity_data_verdict(title, attachments, composition):
         raise ValueError('Activity data proof composition mismatch')
     analyses = [item.get('response', {}).get('analysis', {}) for item in proof.get('contexts', [])
                 if item.get('response', {}).get('state') in {'supported', 'empty'}]
-    if not any(item.get('memberReadsEnabled') is (composition != 'default-off') for item in analyses):
+    if not any(item.get('memberReadsEnabled') is (composition != 'member-reads-off') for item in analyses):
         raise ValueError('Activity data capability was not observed')
     if composition == 'minimal' and any(re.search(r'expressioneditors?\.(javascript|liquid)|javascript.expression|liquid.expression', url, re.I)
                                         for url in proof.get('scripts', [])):
@@ -642,13 +643,9 @@ def activity_data_verdict(title, attachments, composition):
         expected += [{'expressionType': 'WorkflowRequestMember', 'value': {'memberKey': 'payload', 'memberPath': ['customer', 'id']}}] * 2
         if [item['binding'] for item in selections] != expected:
             raise ValueError('Scoped/declared canonical binding inventory incomplete')
-        # Owner decision (#6692 comment 7528305004, point 1): the kernel host refuses these at publish until #6684 is
-        # settled, so the journey records each refusal the author reads instead of a run.
-        refusals = proof.get('refusals', [])
-        if runs or [item.get('label') for item in refusals] != ['inner', 'outer', 'declared'] or \
-                any(not all(part in item.get('explanation', '') for part in ['was retained', "Node 'root'", 'declares its own variables', 'does not map yet'])
-                    for item in refusals):
-            raise ValueError('Scoped/declared publish refusal evidence incomplete')
+        # Each source holds its own value, so the committed values show that every binding read its own scope.
+        if [item.get('committed') for item in runs] != ['inner-id', 'outer-id', 'declared-id']:
+            raise ValueError('Scoped/declared committed runtime evidence incomplete')
     else:
         whole_runs = [json.loads(Path(path).read_text()) for name, path in files.items() if name and name.startswith('whole-output-runtime-')]
         if len(whole_runs) != 2 or any(item.get('committed') != '00:00:01' for item in whole_runs):
@@ -686,9 +683,9 @@ def expression_parameter(value):
 
 
 def expression_insertion_expectations(syntax, composition):
-    """Paths each insertion is admitted at, and the source after it. Default-off inserts whole values and the journey
+    """Paths each insertion is admitted at, and the source after it. Member-reads-off inserts whole values and the journey
     types the same member access by hand, so the final expression and its runtime result match normal."""
-    if composition == 'default-off':
+    if composition == 'member-reads-off':
         return [[], [], []], ['args.data', 'args.data["customerId"].toUpperCase() + "-" + args.data2',
                               'args.data["customerId"].toUpperCase() + "-" + args.data2 + "-" + args.escapedPayload']
     paths = [['customerId'], [], ['a.b', '']]
@@ -701,20 +698,20 @@ def expression_insertion_expectations(syntax, composition):
 
 def validate_expression_data(native, proof, title, composition):
     syntax = {'insert JavaScript activity data': 'JavaScript', 'insert Liquid activity data': 'Liquid'}[title]
-    if proof.get('syntax') != syntax or proof.get('composition') != composition or composition not in {'normal', 'default-off'} or \
-            composition == 'default-off' and syntax != 'JavaScript' or not re.fullmatch('[a-fA-F0-9]{40}', proof.get('sourceSha', '')) or proof.get('sourceSha') != native.get('sourceSha'):
+    if proof.get('syntax') != syntax or proof.get('composition') != composition or composition not in {'normal', 'member-reads-off'} or \
+            composition == 'member-reads-off' and syntax != 'JavaScript' or not re.fullmatch('[a-fA-F0-9]{40}', proof.get('sourceSha', '')) or proof.get('sourceSha') != native.get('sourceSha'):
         raise ValueError('Expression source/composition mismatch')
     expected_parameters = [{'kind': 'ActivityResult', 'producerNodeId': 'producer', 'projectionKey': 'Customer', 'isOptional': False},
                            {'kind': 'WorkflowRequest', 'memberKey': 'suffix', 'path': None},
                            {'kind': 'Variable', 'declaringScopeNodeId': 'workflow', 'variableKey': 'escaped-payload'}]
     paths, sources = expression_insertion_expectations(syntax, composition)
-    if composition == 'default-off':
+    if composition == 'member-reads-off':
         # Owner decision (17 Nov): with member reads off, expression insertion never asks for or is offered a member.
         for context in proof.get('contexts', []):
             query = context.get('request', {}).get('query') or {}
             offers = (context.get('response', {}).get('analysis') or {}).get('sources', [])
             if query.get('memberPath') or any(offer.get('parameterPath') for offer in offers):
-                raise ValueError('Default-off expression insertion navigated a member')
+                raise ValueError('Member-reads-off expression insertion navigated a member')
     insertions = proof.get('insertions', [])
     if len(insertions) != 3 or len({item.get('definitionId') for item in insertions}) != 1:
         raise ValueError('Expression insertion inventory incomplete')
@@ -748,7 +745,7 @@ def validate_expression_data(native, proof, title, composition):
                 query.get('source') is not None or query.get('expressionType') != syntax or query.get('memberPath', []) != paths[index] or \
                 expression_parameter(query.get('parameterSource')) != expected_parameters[index] or inputs != [before] or \
                 response.get('state') not in {'supported', 'empty'} or analysis.get('expressionParametersEnabled') is not True or analysis.get('expressionType') != syntax or \
-                analysis.get('memberReadsEnabled') is not (composition != 'default-off') or len(analysis.get('sources', [])) != 1:
+                analysis.get('memberReadsEnabled') is not (composition != 'member-reads-off') or len(analysis.get('sources', [])) != 1:
             raise ValueError('Expression insertion lacks exact fresh snapshot admission')
         offer = analysis['sources'][0]
         if expression_parameter(offer.get('parameterSource')) != expected_parameters[index] or offer.get('parameterPath') != paths[index]:
@@ -1144,6 +1141,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
                     backend_shells = json.loads((item['backend'] / 'shells.json').read_text(encoding='utf-8-sig'))
                     if step_state:
                         features = backend_shells['CShells']['Shells']['default']['Features']
+                        features['StepStateAcceptanceProbe'] = {}
                         for name in ['ActivitiesDesignEntityFrameworkCore', 'WorkflowsDesignEntityFrameworkCore', 'Elsa3ImportActivitiesEntityFrameworkCore']:
                             features[name] = {'ConnectionString': 'Data Source=step-state-design.db'}
                         for name in ['Elsa3Mapping', 'Elsa3ImportJsonActivities', 'Elsa3ImportActivitiesPublishing']:

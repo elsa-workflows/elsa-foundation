@@ -55,6 +55,7 @@ public sealed class ClrAssemblyScanner(
     private static readonly string ActivityOutcomeAttributeFullName = typeof(LegacyAttributes.ActivityOutcomeAttribute).FullName!;
     private static readonly string ActivityValueOutcomesAttributeFullName = typeof(LegacyAttributes.ActivityValueOutcomesAttribute).FullName!;
     private static readonly string ActivityScriptOutcomesAttributeFullName = typeof(LegacyAttributes.ActivityScriptOutcomesAttribute).FullName!;
+    private static readonly string ActivityCaseOutcomesAttributeFullName = typeof(LegacyAttributes.ActivityCaseOutcomesAttribute).FullName!;
     private static readonly string ActivityAttributeFullName = typeof(LegacyAttributes.ActivityAttribute).FullName!;
     private static readonly string RefusesSecretBindingAttributeFullName = typeof(LegacyAttributes.RefusesSecretBindingAttribute).FullName!;
     private static readonly string ReplacesActivityTypeAttributeFullName = typeof(ReplacesActivityTypeAttribute).FullName!;
@@ -406,6 +407,7 @@ public sealed class ClrAssemblyScanner(
         var outcomes = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         CustomAttributeData? valueOutcomes = null;
+        CustomAttributeData? caseOutcomes = null;
         string? scriptInput = null;
 
         for (var current = (Type?)type; current is not null; current = current.BaseType)
@@ -418,6 +420,12 @@ public sealed class ClrAssemblyScanner(
                     continue;
                 }
 
+
+                if (attribute.AttributeType.FullName == ActivityCaseOutcomesAttributeFullName)
+                {
+                    caseOutcomes ??= attribute;
+                    continue;
+                }
 
                 if (attribute.AttributeType.FullName == ActivityScriptOutcomesAttributeFullName)
                 {
@@ -433,7 +441,7 @@ public sealed class ClrAssemblyScanner(
             }
         }
 
-        var dynamicOutcomes = BuildDynamicOutcomesDescriptor(valueOutcomes);
+        var dynamicOutcomes = BuildDynamicOutcomesDescriptor(valueOutcomes) ?? BuildCaseOutcomesDescriptor(caseOutcomes);
         if (outcomes.Count == 0 && dynamicOutcomes is null && scriptInput is null)
             return null;
 
@@ -479,6 +487,32 @@ public sealed class ClrAssemblyScanner(
         return descriptor;
     }
 
+
+    /// <summary>
+    /// Projects an <see cref="LegacyAttributes.ActivityCaseOutcomesAttribute"/> declaration: one outcome per case of a child
+    /// slot, named after the case's label, and the mode in which every matching label is selected (spec 1256). It has
+    /// no <c>source</c>, so a reader that knows only outcomes taken from an input's values does not read the slot as one.
+    /// </summary>
+    private static object? BuildCaseOutcomesDescriptor(CustomAttributeData? attribute)
+    {
+        if (attribute is null ||
+            attribute.ConstructorArguments is not [{ Value: string slot }] ||
+            string.IsNullOrWhiteSpace(slot))
+            return null;
+
+        var descriptor = new Dictionary<string, object>
+        {
+            ["kind"] = "labelPerCase",
+            ["slot"] = slot
+        };
+        if (ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityCaseOutcomesAttribute.ModeProperty)) is { Length: > 0 } modeProperty &&
+            ReadNamedStringArgument(attribute, nameof(LegacyAttributes.ActivityCaseOutcomesAttribute.EveryMatchMode)) is { Length: > 0 } everyMatchMode)
+        {
+            descriptor["modeProperty"] = modeProperty;
+            descriptor["everyMatchMode"] = everyMatchMode;
+        }
+        return descriptor;
+    }
 
     private static ActivityChildSlotDesignDescriptor ToSlotDescriptor(CustomAttributeData attribute) =>
         new(
@@ -680,7 +714,7 @@ public sealed class ClrAssemblyScanner(
             string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
             string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
             string.IsNullOrWhiteSpace(category) ? null : category.Trim(),
-            string.IsNullOrWhiteSpace(defaultValue) ? null : ParseDefaultValue(defaultValue, valueType),
+            string.IsNullOrWhiteSpace(defaultValue) ? null : ParseDefaultValue(defaultValue, valueType, defaultSyntax),
             defaultSyntax,
             string.IsNullOrWhiteSpace(uiHint) ? null : uiHint.Trim(),
             uiSpecifications,
@@ -1000,7 +1034,7 @@ public sealed class ClrAssemblyScanner(
         };
     }
 
-    private static JsonElement ParseDefaultValue(string value, Type? valueType)
+    private static JsonElement ParseDefaultValue(string value, Type? valueType, string? defaultSyntax = null)
     {
         valueType = UnwrapNullable(valueType);
         var typeName = valueType?.FullName;
@@ -1031,6 +1065,12 @@ public sealed class ClrAssemblyScanner(
             return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(decimalValue);
         if (IsJsonType(valueType) && TryParseJson(value, out var jsonValue))
             return jsonValue;
+        // A collection input declares its default as a JSON array (`DefaultValue = "[\"GET\"]"`): read it as that array,
+        // as the runtime contract does, not as a string holding the text (spec 1256 FR-004). An Object-syntax default is
+        // JSON text by that syntax's convention, which the designer parses itself, so it stays text.
+        if (!string.Equals(defaultSyntax, "Object", StringComparison.Ordinal) &&
+            IsCollectionType(valueType) && TryParseJson(value, out var arrayValue) && arrayValue.ValueKind == JsonValueKind.Array)
+            return arrayValue;
 
         return Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(value);
     }
@@ -1049,6 +1089,12 @@ public sealed class ClrAssemblyScanner(
             or "System.Text.Json.Nodes.JsonObject"
             or "System.Text.Json.Nodes.JsonArray";
     }
+
+    // Reflection-only types: compare by name, as typeof(IEnumerable).IsAssignableFrom does not cross load contexts.
+    private static bool IsCollectionType(Type? valueType) =>
+        valueType is not null && valueType.FullName != typeof(string).FullName &&
+        (valueType.IsArray || valueType.FullName == "System.Collections.IEnumerable" ||
+         valueType.GetInterfaces().Any(contract => contract.FullName == "System.Collections.IEnumerable"));
 
     private static bool TryParseJson(string value, out JsonElement element)
     {

@@ -201,8 +201,8 @@ internal static class PostgresRuntimeCluster
         internal Member(Func<KernelDb> factory, int partitions, bool wake)
         {
             var store = new EfStore(factory, postgres: true);
-            var workflow = Wf.Workflow(Definition, Wf.Sequence("root", Wf.Event("hear1", "first"), Wf.Set("record1", "first", Binding.Result("hear1", "Payload")),
-                Wf.Event("hear2", "second"), Wf.Set("record2", "second", Binding.Result("hear2", "Payload"))));
+            var workflow = Wf.Workflow(Definition, TestWf.Sequence("root", TestWf.Event("hear1", "first"), Wf.Set("record1", "first", Binding.Result("hear1", "Payload")),
+                TestWf.Event("hear2", "second"), Wf.Set("record2", "second", Binding.Result("hear2", "Payload"))));
             var actors = new WorkflowInstance([new NativeModel(new WorkflowRegistry().Add(workflow))]);
             var id = NodeName(Environment.ProcessId);
             var host = DurableHost.ForNode(id, store, actors, partitions, new WorkerOptions

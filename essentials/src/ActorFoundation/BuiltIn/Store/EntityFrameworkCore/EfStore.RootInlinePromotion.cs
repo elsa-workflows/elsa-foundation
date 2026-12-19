@@ -51,7 +51,7 @@ public sealed partial class EfStore
                 throw new InvalidOperationException("Configure inline starts once before binding the worker.");
             _inlineStarts = new(scope, origin.Key, origin.Postgres, validate, protect, receiptWindow,
                 additionalScope, allowsAdditionalWriteFreeCompletion,
-                db.UsesRootHeldEphemeralHttpTestRuns && additionalScope is not null, atomicPrimary,
+                db.UsesRootHeldEphemeralRequestTestRuns && additionalScope is not null, atomicPrimary,
                 atomicPrimary is null ? null : commitGroup);
         }
     }
@@ -132,9 +132,18 @@ public sealed partial class EfStore
         if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
             return null;
         var parked = turn.FoundationInlinePark is not null;
-        var ended = !parked && row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted);
+        // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does, publications included, where
+        // this store's roots end Cancelled and the end has no cascade, send, wait or recall. Otherwise the start is refused,
+        // and nothing is recorded.
+        var cancelled = row.Status == InstanceStatus.Cancelled;
+        if (cancelled && (_ordinaryRoots?.EndsCancelled != true || parked || turn.FoundationCascade is not null ||
+                turn.Sent.Count != 0 || turn.FoundationRootChildSends is not null || turn.Subscribed.Count != 0 ||
+                turn.Unsubscribed.Count != 0 || turn.FoundationSelfRecalls is not null))
+            return null;
+        var ended = !parked && (cancelled || row.Status is (InstanceStatus.Finished or InstanceStatus.Faulted));
         bool tracksFirstRevision;
         await using (var profile = create()) tracksFirstRevision = profile.UsesRootInlinePromotion;
+        if (cancelled && !tracksFirstRevision) return null;
         // A waiting first turn sends its timer. Refuse it here, where durable admission still takes the start, when this
         // store would not encode that timer: it does not track the first revision, it issues no timers, or the timer was
         // not authored with a revision and an ordinal. Encoding such a send throws, and that fails the owner's batch.
@@ -163,7 +172,8 @@ public sealed partial class EfStore
             FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationRootPublications = turn.FoundationRootPublications,
-            FoundationTerminalOutput = row.Status == InstanceStatus.Finished ? turn.FoundationTerminalOutput : null
+            FoundationTerminalOutput = row.Status == InstanceStatus.Finished ? turn.FoundationTerminalOutput : null,
+            FoundationAssignmentCaptures = turn.FoundationAssignmentCaptures
         };
         var expected = new InstanceRow(binding.Actor, spec.Model, spec.Definition, row.Status,
             row.State, row.Revision, Parent: null, Fault: parked ? row.Fault : null, Jobs: RootJobsEnabled ? row.Jobs : null,
@@ -174,6 +184,9 @@ public sealed partial class EfStore
             FoundationNullState = row.FoundationNullState, FoundationDispatchHeader = row.FoundationDispatchHeader,
             NextJobGeneration = row.NextJobGeneration
         };
+        // Any other turn content a Cancelled end carries is beyond this commit (#6923): that start alone is refused.
+        if (cancelled && (turn != supported || turn.Consumed.Count + turn.Done.Count + (turn.Held?.Count ?? 0) != 0))
+            return null;
         if (turn != supported || row != expected || row.Status != InstanceStatus.Running && !ended && !parked ||
             children is { Notice: not null } || !ChildRegistry.Read(row.Children).SequenceEqual(attached) ||
             row.Status == InstanceStatus.Faulted && !parked && !RootTimedJobSettlementEnabled ||
@@ -259,6 +272,7 @@ public sealed partial class EfStore
             new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
                 physical, (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
                 turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
+                turn.FoundationAssignmentCaptures is { } assignments ? new RootAssignmentCheckpoint(root, row.Revision, assignments) : null,
                 park, capturedJob, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
@@ -311,6 +325,7 @@ public sealed partial class EfStore
     private static bool IsAtomicInline(TurnCommit turn) =>
         turn is { Row: { Revision: 1, Parent: null } row,
             FoundationInlinePark: null, FoundationInlineJob: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
+            FoundationAssignmentCaptures: null,
             FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
         (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
             : row is { Status: InstanceStatus.Running, Jobs: null } &&
@@ -370,7 +385,8 @@ public sealed partial class EfStore
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         (uint Marker, uint Namespace, long Table)? Postgres, long ReceiptWindow, long Position, string Journal, long Epoch,
-        Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, InlineParkOpening? Park, InlineJobWinner? Job,
+        Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RootAssignmentCheckpoint? Assignments,
+        InlineParkOpening? Park, InlineJobWinner? Job,
         IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
@@ -424,6 +440,7 @@ public sealed partial class EfStore
             // The bound root's list and history rows, before the terminal output and Park bindings that read them.
             await WriteRootListAsync(db, Stage.Actor, First.Header, token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
+                (Assignments is null || await Assignments.BindCheckpointAsync(db, token)) &&
                 (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
                 (Park is null || await BindParkAsync(db, origin, Park, now, token)) &&
                 (Job is null || await VerifyInlineJobAsync(db, Job, now, token)) &&

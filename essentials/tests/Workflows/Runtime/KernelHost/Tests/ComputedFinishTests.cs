@@ -55,10 +55,10 @@ public sealed class ComputedFinishTests
     [Fact]
     public void A_computed_outcome_maps_to_its_binding_and_a_literal_one_must_still_be_a_name()
     {
-        var computed = NativeExecutableMapper.Map(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick"))));
-        var literal = NativeExecutableMapper.Map(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, "Approved", "String"))));
-        var blank = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, " ", "String")))));
-        var missing = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, null, "String")))));
+        var computed = MapPrototype(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick"))));
+        var literal = MapPrototype(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, "Approved", "String"))));
+        var blank = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, " ", "String")))));
+        var missing = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Finishing(Literal(WorkflowIntrinsicInputKeys.Outcome, null, "String")))));
 
         Assert.Equal(new Native.VariableBinding("input", "Pick"), computed.Nodes["finish"].Inputs["Outcome"]);
         Assert.Equal("Approved", MappingStructureTests.LiteralOf(literal.Nodes["finish"], "Outcome")!.GetValue<string>());
@@ -70,7 +70,7 @@ public sealed class ComputedFinishTests
     }
 
     private static Task<NativeTurn> RunAsync(string? pick) =>
-        NativeTurn.StartAsync(NativeExecutableMapper.Map(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick")))),
+        NativeTurn.StartAsync(MapPrototype(Executable(Finishing(Request(WorkflowIntrinsicInputKeys.Outcome, "Pick")))),
             input: pick is null ? new JsonObject() : new JsonObject { ["Pick"] = JsonNode.Parse(pick) });
 
     private static ExecutableNode Finishing(RuntimeInputBinding outcome) => Sequence("root",

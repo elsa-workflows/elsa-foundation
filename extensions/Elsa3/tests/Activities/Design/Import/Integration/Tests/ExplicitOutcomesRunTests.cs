@@ -96,7 +96,7 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
     /// US5 scenario 3: a computed name outside the possible outcomes selects the converter's catch-all, which has no
     /// connection, so the path ends without a fault, as an unknown name did in Elsa 3.
     /// </summary>
-    [Fact(Skip = "#5888: publishing returns 409 definition_unsupported because the script reads workflow variables, which a Run JavaScript on the kernel host cannot ('Run JavaScript can't read or write workflow variables on this host yet').")]
+    [Fact]
     public async Task A_computed_outcome_outside_the_listed_set_ends_the_path_without_a_fault()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
@@ -165,6 +165,8 @@ public sealed class ExplicitOutcomesRunTests(ITestOutputHelper output)
 
         var run = await host.RunAsync(caller);
         output.WriteLine(run.Describe());
+        if (run.Workflow is { Status: WorkflowExecutionStatus.Faulted } faulted)
+            output.WriteLine(await host.ReadFaultAsync(faulted.WorkflowExecutionId) ?? "No committed fault detail.");
 
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Equal(ActivityExecutionStatus.Completed, Node(run, "call").Status);

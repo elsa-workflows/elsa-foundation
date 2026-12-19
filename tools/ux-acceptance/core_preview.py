@@ -95,6 +95,11 @@ def installed_packages(backend, provider, log):
     return hashes
 
 
+# The shipped SQLite and PostgreSQL definitions stamp includes executable columns (20),
+# playback rows (2) and writer-maintained list/history rows (2). Row 1 has its own journal codec.
+SHIPPED_DEFINITIONS_CODEC = 24
+
+
 def shipped_markers(provider):
     # Derive the expected release from the same source as the host. Refuse an unrecognized declaration.
     source = STORE_VERSIONS.read_text(encoding='utf-8')
@@ -106,6 +111,8 @@ def shipped_markers(provider):
         return int(match.group(1))
 
     def constant(name):
+        if re.fullmatch(r'[0-9]+', name):
+            return int(name)
         visited = set()
         while name not in visited:
             visited.add(name)
@@ -121,17 +128,24 @@ def shipped_markers(provider):
             name = value
         raise ValueError(f'Cannot derive shipped markers from EfStore.Versions.cs at {name}')
 
-    protocol = number(r'\bStoreFormat RootShipped\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
-    shipped = re.search(
-        r'when\s+db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'
-        r'(?:\s*\|\|\s*db\.RequiredFormat\s*==\s*StoreFormat\.\w+)*'
-        r'\s*=>\s*sqlite\s*\?\s*(\w+)\s*:\s*(\w+)\s*,', source)
-    if not shipped:
-        raise ValueError('Cannot derive shipped markers from the RootShipped provider definition')
-    provider_constant, revision = {'sqlite': ('Sqlite', shipped.group(1)),
-                                   'postgres': ('PostgreSql', shipped.group(2))}[provider]
+    # Fresh Runtime hosts use the recovery profile. The older RootShipped
+    # declaration remains for explicitly requested preview-store upgrades.
+    profile = 'RootFailedDeliveryRecovery' if 'RootFailedDeliveryRecovery' in source else 'RootShipped'
+    protocol = number(r'\bStoreFormat ' + profile + r'\s*=>\s*Current with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
+    selector = (r'db\.RequiredFormat\s*==\s*StoreFormat\.RootShipped'
+                r'(?:\s*\|\|\s*db\.RequiredFormat\s*==\s*StoreFormat\.\w+)*')
+    if profile == 'RootFailedDeliveryRecovery':
+        selector = r'db\.UsesFailedDeliveryRecovery'
+    elif re.search(r'\bconst RootCapabilities Shipped\s*=[^;]*\bRootCapabilities\.AssignmentCapture\b', source):
+        selector = r'db\.UsesRootAssignmentCapture'
+    shipped = re.findall(r'when\s+' + selector + r'\s*=>\s*sqlite\s*\?\s*(\w+)\s*:\s*(\w+)\s*,', source)
+    if len(shipped) != 1:
+        raise ValueError(f'Cannot derive shipped markers from the {profile} provider definition')
+    sqlite_revision, postgres_revision = shipped[0]
+    provider_constant, revision = {'sqlite': ('Sqlite', sqlite_revision),
+                                   'postgres': ('PostgreSql', postgres_revision)}[provider]
     return [(1, constant('StoreSchemaVersion'), protocol, constant('JournalCodecVersion')),
-            (2, constant(provider_constant), constant(revision), 0)]
+            (2, constant(provider_constant), constant(revision), SHIPPED_DEFINITIONS_CODEC)]
 
 
 def sqlite_markers(path):

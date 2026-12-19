@@ -14,16 +14,16 @@ Keep the activity input at `Hello World!` and run the focused test in locked mod
 dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --filter FullyQualifiedName~WriteLineBoundInputExecutionTests -p:RestoreLockedMode=true
 ```
 
-It should fail because the activity still writes `Hello World!`. Now, in `essentials/src/Workflows/Runtime/Native/Activities/Activities.cs`, change:
+It should fail because the activity still writes `Hello World!`. Now, in `essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activities/WriteLine.cs`, change:
 
 ```csharp
-(context.ConsoleOutput ?? Out)?.WriteLine(Text);
+Console.WriteLine(Text);
 ```
 
 to:
 
 ```csharp
-(context.ConsoleOutput ?? Out)?.WriteLine($"Onboarding: {Text}");
+Console.WriteLine($"Onboarding: {Text}");
 ```
 
 Run the same locked-mode focused test again. It should pass. Build the default Workbench:
@@ -38,7 +38,7 @@ Start the HTTP profile in one terminal and wait for readiness as shown in the qu
 dotnet run --no-build --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
 ```
 
-In a second terminal, check readiness and submit a one-child Sequence workflow. The script verifies the actual run result: one completed Sequence root, one completed WriteLine child, matching activity counts, and zero reported or returned incidents. The server terminal must separately show the exact line `Onboarding: Contributor exercise`.
+In a second terminal, check readiness and submit a one-child Sequence workflow. The script verifies one completed Sequence root, one completed WriteLine child, and an empty incident collection. Measured counts must agree with the completed activities and zero incidents. The kernel can report an aggregate as unavailable when its paginated activity records provide the complete execution. The server terminal must separately show the exact line `Onboarding: Contributor exercise`.
 
 Linux or macOS, using PowerShell 7:
 

@@ -1,6 +1,7 @@
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Native = Kernel.Native;
@@ -11,7 +12,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class MappingRefusalTests
 {
     private static NativeMappingRefusedException Refused(ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
-        Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(root, variables)));
+        Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(root, variables)));
 
     private static void AssertActivity(NativeMappingRefusedException refused, string node)
     {
@@ -41,7 +42,7 @@ public sealed class MappingRefusalTests
     public void A_dispatch_published_with_the_old_default_of_the_removed_cancel_policy_still_maps()
     {
         // Literal true is what this host does for every waited child, so a workflow published before FR-028 keeps running.
-        var mapped = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+        var mapped = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", true, "Boolean"),
                 Literal("CancelChildOnParentCancellation", true, "Boolean")])));
 
@@ -59,7 +60,7 @@ public sealed class MappingRefusalTests
             : [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait.Value, "Boolean"),
                 Literal("CancelChildOnParentCancellation", false, "Boolean")];
 
-        Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch, inputs))));
+        Assert.NotNull(MapPrototype(Executable(Node("dispatch", Types.Dispatch, inputs))));
     }
 
     [Theory]
@@ -72,7 +73,7 @@ public sealed class MappingRefusalTests
         var wait = new RuntimeInputBinding("WaitForCompletion", type, Durable, RuntimeInputBindingSource.Literal,
             literal: explicitNull ? ValueEnvelope.Null(type, Durable) : ValueEnvelope.Absent(type, Durable));
 
-        Assert.NotNull(NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+        Assert.NotNull(MapPrototype(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), wait, Literal("CancelChildOnParentCancellation", false, "Boolean")]))));
     }
 
@@ -147,42 +148,14 @@ public sealed class MappingRefusalTests
     public void A_secret_read_is_refused() => AssertBinding(Refused(Reading(Secret("text", "api-key"))), "reader", "text");
 
     [Fact]
-    public void A_user_task_requires_the_hosts_task_wait_capability()
+    public void An_uninstalled_user_task_cannot_fall_back_to_a_native_wait()
     {
-        var task = Executable(Node("review", Kernel.Native.CreateUserTask.ActivityType,
+        var task = Executable(Node("review", "Elsa.CreateUserTask",
             [Literal("Actions", new[] { "Approve", "Reject" }), Literal("Title", "Review purchase")]));
         var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(task, KernelHostCapabilities.All,
             definition: null, activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All)));
         AssertActivity(refused, "review");
-        Assert.Contains("Actor User Tasks", refused.Message, StringComparison.Ordinal);
-
-        var supported = KernelHostCapabilities.All with { UserTaskWaits = true };
-        Assert.Equal(typeof(Kernel.Native.CreateUserTask), NativeExecutableMapper.Map(task, supported,
-            definition: null, activityRegistry: FixtureActivityRegistry(supported)).Nodes["review"].Type);
-    }
-
-    [Fact]
-    public void A_user_task_refuses_dynamic_and_protected_task_values()
-    {
-        var supported = KernelHostCapabilities.All with { UserTaskWaits = true };
-        var actions = Literal("Actions", new[] { "Approve" });
-        var title = Literal("Title", "Review purchase");
-        var protectedTitle = new RuntimeInputBinding(title.InputKey, title.TargetType,
-            new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true), title.Source,
-            literal: title.Literal);
-
-        AssertExactRefusal("Actions", Request("Actions", "Actions"));
-        AssertExactRefusal("Title", actions, Secret("Title", "task-title"));
-        AssertExactRefusal("Title", actions, protectedTitle);
-        AssertExactRefusal("Title", actions, Request("Title", "Title"));
-        AssertExactRefusal("Prefill", actions, RequestMember("Prefill", "Order", "Details"));
-
-        void AssertExactRefusal(string input, params RuntimeInputBinding[] bindings)
-        {
-            var workflow = Executable(Node("review", Kernel.Native.CreateUserTask.ActivityType, bindings));
-            var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(workflow, supported));
-            AssertBinding(refused, "review", input);
-        }
+        Assert.Contains("Elsa.CreateUserTask", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -258,13 +231,22 @@ public sealed class MappingRefusalTests
     [Fact]
     public void An_input_the_kernel_does_not_model_is_refused_unless_native_behaves_as_it_says()
     {
-        AssertBinding(Refused(Sequence("root", Node("wait", Types.Event, [Literal("EventName", "paid", "String"), Literal("CorrelationId", "order-1", "String")]))),
-            "wait", "CorrelationId");
-        AssertBinding(Refused(Sequence("root", WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String")))), "w", "color");
+        AssertBinding(Refused(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", "admins", "String")]))),
+            "in", "Policy");
         AssertBinding(Refused(Sequence("root", Node("delay", Types.Delay, [VariableRead("Duration", "v-d")])), Variable("v-d", "d")), "delay", "Duration");
 
-        // A null correlation id is what Native does.
-        NativeExecutableMapper.Map(Executable(Sequence("root", Node("wait", Types.Event, [Literal("EventName", "paid", "String"), Literal("CorrelationId", null, "String")]))));
+        // A null policy is what Native does.
+        MapPrototype(Executable(Sequence("root", Node("in", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("Policy", null, "String")]))));
+    }
+
+    [Fact]
+    public async Task An_unknown_registered_primitive_input_faults_before_execution()
+    {
+        var node = WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String"));
+        var run = await NativeTurn.StartAsync(MapPrototype(Executable(node)));
+
+        Assert.Equal(Kernel.Foundation.Contracts.ActorStatus.Faulted, run.Status);
+        Assert.Equal("hosted.input-unknown", run.SubStatus);
     }
 
     [Fact]
@@ -298,37 +280,29 @@ public sealed class MappingRefusalTests
     }
 
     [Theory]
-    [InlineData("return variables.order;", true)]
-    [InlineData("variables.total = args.total; return 1;", true)]
-    [InlineData("setVariable('total', 1);", true)]
-    [InlineData("const name = args.name; return getVariable(name);", true)]
-    [InlineData("return complete(args.total, ['approve']);", false)]
-    [InlineData("const variables = 1;", true)]
-    [InlineData("let sum = 0; for (let i = 0; i < args.items.length; i++) sum += args.items[i]; return sum;", false)]
-    [InlineData("return args.map[args.key];", false)]
-    [InlineData("return this;", false)]
-    [InlineData("return globalThis.variables;", true)]
-    public void A_script_the_host_cannot_give_workflow_variables_is_refused_at_publish(string script, bool refused)
+    [InlineData("return variables.order;")]
+    [InlineData("variables.total = args.total; return 1;")]
+    [InlineData("setVariable('total', 1);")]
+    [InlineData("const name = args.name; return getVariable(name);")]
+    [InlineData("return complete(args.total, ['approve']);")]
+    [InlineData("const variables = 1;")]
+    [InlineData("return globalThis.variables;")]
+    public void A_script_that_uses_workflow_variables_maps_on_a_host_with_every_capability(string script)
     {
-        // #5888: a Native script runs with no variable session, so publishing refuses one that reads or writes variables;
-        // the shell's own predicate, on the JavaScript read analyzer, decides which.
-        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
-        var usesVariables = KernelHosting.WorkflowsRuntimeKernelInProcessHostingFeature.ScriptVariableUse(
-            Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services))!;
-        var capabilities = KernelHostCapabilities.All with { ScriptUsesVariables = usesVariables };
-        var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")])));
-
-        if (!refused)
+        // #6792, spec 1264: the host gives a script its workflow state, so publishing no longer refuses one that reads or
+        // writes variables (the #5888 refusal is gone): the node maps with the state its pinned plans give it.
+        var metadata = new Dictionary<string, string>
         {
-            Assert.Equal(typeof(Kernel.Native.RunJavaScript), NativeExecutableMapper.Map(executable, capabilities).Nodes["script"].Type);
-            return;
-        }
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable, capabilities));
-        AssertActivity(refusal, "script");
-        Assert.Contains(KernelHostCapabilities.ScriptVariablesUnavailable, refusal.Message, StringComparison.Ordinal);
-        // A slot already published is mapped again without the check, as it is without the installed-activity check.
-        Assert.NotNull(NativeExecutableMapper.Map(executable, capabilities.Published));
+            [Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
+            [Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
+        };
+        var executable = Executable(Sequence("root", Node("script", Types.RunJavaScript, [Literal("Script", script, "String")], metadata: metadata)),
+            Variable("v-total", "total"));
+
+        var node = MapPrototype(executable, KernelHostCapabilities.All).Nodes["script"];
+
+        Assert.Equal(typeof(Kernel.Native.RegisteredLeaf), node.Type);
+        Assert.Equal(new Kernel.Native.HostVariableRead("total", "total"), Assert.Single(node.Script!.Variables));
     }
 
     [Fact]
@@ -340,29 +314,18 @@ public sealed class MappingRefusalTests
         Assert.Contains("Two workflow variables are named 'index', and this host names variables. Rename one of them.", refused.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("Request", "headers")]
-    [InlineData("Request", "query")]
-    [InlineData("Request", "body")]
-    [InlineData("Request", "path")]
-    [InlineData("Request", null)]
-    public void An_http_endpoint_result_whose_shape_differs_is_refused(string projection, string? member)
-    {
-        var read = member is null ? Result("text", "http", projection) : ResultMember("text", "http", projection, member);
-        var refused = Refused(Sequence("root", Node("http", Types.HttpEndpoint, [Literal("Path", "orders", "String")]), WriteLine("reader", read)));
-
-        AssertBinding(refused, "reader", "text");
-    }
-
     [Fact]
     public void A_capture_with_a_conversion_the_host_does_not_apply_is_refused()
     {
         // #6694: a capture's conversion is applied when it is written. JSON into a registered type needs the host's type
         // registry, and formatted content is converted by a profile only, so both stay refused, by name.
-        var typed = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
-            captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"));
-        var formatted = Refused(Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
-            captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])), Variable("v-s", "status"));
+        var typed = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(Executable(
+            Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "order", JsonText("AcmeOrder"))])), Variable("v-o", "order"))));
+        var formatted = Assert.Throws<NativeMappingRefusedException>(() => MapRegisteredHttp(Executable(
+            Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
+                captures: [Capture("ResponseBody", "status", Plan("String", "Any", ValueConversionOperation.CanonicalAny, ValueRepresentation.FormattedContent))])),
+            Variable("v-s", "status"))));
 
         AssertBinding(typed, "send", "ResponseBody");
         Assert.Contains("This host applies no elsa.json@1 conversion from String to AcmeOrder: this host reads JSON into Any, JsonObject, Boolean, String or a number only.", typed.Message, StringComparison.Ordinal);
@@ -396,7 +359,7 @@ public sealed class MappingRefusalTests
         var published = System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonSerializer.Deserialize<TimeSpan>("\"5\""));
         Assert.Equal("\"5.00:00:00\"", published);
 
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+        var workflow = MapPrototype(Executable(Sequence("root",
             Node("delay", Types.Delay, [Literal("Duration", System.Text.Json.JsonSerializer.Deserialize<string>(published), "TimeSpan")]))));
         Assert.Equal((long)TimeSpan.FromDays(5).TotalMilliseconds,
             ((Kernel.Native.LiteralBinding)workflow.Nodes["delay"].Inputs["Milliseconds"]).Value!.GetValue<long>());
@@ -425,7 +388,10 @@ public sealed class MappingRefusalTests
             }),
             slots: [Slot("Parallel.Branch[left]", WriteLine("l", Literal("text", "l")))]);
 
-        var refused = Refused(root);
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(Executable(root), KernelHostCapabilities.All, null, activityRegistry: registry));
 
         AssertActivity(refused, "par");
         Assert.EndsWith("Remove the empty branch or the threshold.", refused.Message, StringComparison.Ordinal);
@@ -446,11 +412,11 @@ public sealed class MappingRefusalTests
     [Fact]
     public void A_complete_with_a_computed_outcome_maps_marked_as_computed()
     {
-        var computed = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Expression("computedOutcome", "JavaScript", "'done'", "Any"))))).Nodes["exit"];
+        var computed = MapPrototype(Executable(Sequence("root", PickGraph(Expression("computedOutcome", "JavaScript", "'done'", "Any"))))).Nodes["exit"];
         Assert.IsType<Native.HostExpressionBinding>(computed.Inputs["ComputedOutcome"]);
         Assert.True(Assert.IsType<Native.LiteralBinding>(computed.Inputs["Computed"]).Value!.GetValue<bool>());
 
-        var nulled = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Literal("computedOutcome", null, "Object"))))).Nodes["exit"];
+        var nulled = MapPrototype(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Literal("computedOutcome", null, "Object"))))).Nodes["exit"];
         Assert.False(nulled.Inputs.ContainsKey("Computed"));
 
         AssertBinding(Refused(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Literal("computed", true, "Boolean")))), "exit", "computed");
@@ -461,10 +427,10 @@ public sealed class MappingRefusalTests
     [Fact]
     public void A_complete_maps_its_outcome_list_and_leaves_unset_inputs_out()
     {
-        var single = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Unset("outcomes"), Unset("computedOutcome"))))).Nodes["exit"];
+        var single = MapPrototype(Executable(Sequence("root", PickGraph(Literal("outcome", "done", "String"), Unset("outcomes"), Unset("computedOutcome"))))).Nodes["exit"];
         Assert.False(single.Inputs.ContainsKey("Outcomes") || single.Inputs.ContainsKey("ComputedOutcome") || single.Inputs.ContainsKey("Computed"));
 
-        var listed = NativeExecutableMapper.Map(Executable(Sequence("root", PickGraph(Literal("outcomes", new[] { "done" }, "List<String>"))))).Nodes["exit"];
+        var listed = MapPrototype(Executable(Sequence("root", PickGraph(Literal("outcomes", new[] { "done" }, "List<String>"))))).Nodes["exit"];
         Assert.Equal("[\"done\"]", Assert.IsType<Native.LiteralBinding>(listed.Inputs["Outcomes"]).Value!.ToJsonString());
     }
 
@@ -510,8 +476,8 @@ public sealed class MappingRefusalTests
         }
 
         // The inner loop's own item maps.
-        var workflow = NativeExecutableMapper.Map(Executable(NestedForEach(VariableRead("text", "currentItem", scope: "inner"))));
-        Assert.Equal(new Kernel.Native.VariableBinding("currentItem"), workflow.Nodes["reader"].Inputs["Text"]);
+        var workflow = MapPrototype(Executable(NestedForEach(VariableRead("text", "currentItem", scope: "inner"))));
+        Assert.Equal(new Kernel.Native.VariableBinding("currentItem"), workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]

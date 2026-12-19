@@ -106,7 +106,8 @@ export async function kernelHttpJourney(page: Page, request: APIRequestContext, 
   const problem = await refusal.json() as { code?: string; errorCode?: string };
   expect(problem.code ?? problem.errorCode).toBe("definition_unsupported");
   const rejected = page.getByRole("dialog", { name: "Couldn’t publish", exact: true });
-  await expect(rejected).toContainText("ReadLine does not run on this host in release 1.");
+  await expect(rejected).toContainText("Version 1.0.0 was retained. Channel default was not activated.");
+  await expect(rejected).toContainText("This host has no interactive console for Read Line. Choose an input or a form instead.");
   await expect(rejected.getByRole("button", { name: "Retry publication", exact: true })).toHaveCount(0);
   await expect(rejected.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
   await capture(page, info, "kernel-http-refusal");

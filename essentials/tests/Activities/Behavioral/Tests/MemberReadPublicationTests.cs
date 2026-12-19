@@ -7,7 +7,6 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Flowchart;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Activities.Runtime.Core.Abstractions;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
 using Elsa.Activities.Testing;
@@ -33,6 +32,8 @@ using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 
 namespace Elsa.Activities.Behavioral;
+
+using Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>
 /// Pins the publication compiler's member selection in Sequence and Flowchart executables, including typed,

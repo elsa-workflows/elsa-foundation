@@ -31,7 +31,7 @@ const parameter = { kind: "ActivityResult" as const, producerNodeId: "fetch", pr
 let root: Root, container: HTMLDivElement, doc: WorkflowDocumentApi, history: ReturnType<typeof useDraftHistory>;
 let ownerContext = {}, readOnly = false, installed = true, changes = 0;
 let serverRefusal: ActivityDataContextResult | null = null;
-// The default-on composition; the default-off tests turn member reads off (owner decision, 17 Nov).
+// Member reads are on by default; the member-reads-off tests turn them off (owner decision, 17 Nov).
 let memberReads = true;
 const rangeRects = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
 const rangeBounds = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
@@ -216,7 +216,7 @@ it("with member reads off, offers no member navigation and inserts the whole val
   click(container.querySelector<HTMLButtonElement>(".studio-code-editor-preview")!);
   await vi.waitFor(() => expect(content()).not.toBeNull()); content().focus(); key(content(), "a", true);
   await open();
-  // Like the native default-off chooser, a source row does not lead into its members.
+  // Like the native chooser with member reads off, a source row does not lead into its members.
   expect.soft(sourceOption().querySelector("svg")).toBeNull(); expect(memberNavigation()).toBeNull();
   click(sourceOption()); expect.soft(memberNavigation()).toBeNull();
   await vi.waitFor(() => expect(typeof stored()).toBe("object"));

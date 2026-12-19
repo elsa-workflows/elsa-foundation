@@ -24,7 +24,15 @@ public sealed partial class EfStore
         if (Engine is not null || !db.UsesRootParkRecovery || (postgres ? !db.Database.IsNpgsql() : !db.UsesSqliteRootRuntime))
             throw new NotSupportedException("Park inbox inspection requires a composed root provider.");
 
-        return await ParkInboxStatements.For(db).ReadAsync(db, tenant, reference, mark, afterRevision, after, limit, Build, token);
+        var statements = ParkInboxStatements.For(db);
+        try
+        {
+            return await statements.ReadAsync(db, tenant, reference, mark, afterRevision, after, limit, Build, token);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The root Park inbox has an unreadable schema.", error);
+        }
 
         ParkInboxSnapshot? Build(List<ParkInboxProjection> rows, long at) => rows[0].ParkCheckpoint is { } revision
             ? new(rows.Where(row => row.Sequence.HasValue).Select(Project).ToArray(), revision, at) : null;

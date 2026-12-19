@@ -6,14 +6,14 @@
     Workbench process tree, fixed port, readiness, smoke and server-output checks.
 #>
 [CmdletBinding()]
-param()
+param([string] $BaseUrl)
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/_SourceEditTrxVerdict.ps1"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $testRelative = 'essentials/tests/Workflows/Runtime/KernelHost/Tests/WriteLineBoundInputExecutionTests.cs'
-$sourceRelative = 'essentials/src/Workflows/Runtime/Native/Activities/Activities.cs'
+$sourceRelative = 'essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activities/WriteLine.cs'
 $testPath = Join-Path $repoRoot ($testRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
 $sourcePath = Join-Path $repoRoot ($sourceRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
 $testProject = 'essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj'
@@ -149,6 +149,7 @@ function Invoke-SequenceSourceSmoke {
     $arguments = @('-NoProfile')
     if ($isWindowsRunner) { $arguments += @('-ExecutionPolicy', 'Bypass') }
     $arguments += @('-File', (Join-Path $PSScriptRoot 'Invoke-RunProfileSourceJourney.ps1'), '-SequenceSmoke', '-DiagnosticsOutputName', 'sequence_diagnostics_path')
+    if ($BaseUrl) { $arguments += @('-BaseUrl', $BaseUrl) }
     $rawLogPath = Join-Path ([IO.Path]::GetTempPath()) ("elsa-source-edit-sequence-{0}.log" -f [guid]::NewGuid().ToString('N'))
     $evidencePath = Join-Path $DiagnosticsDirectory 'evidence.txt'
     $savedErrorActionPreference = $ErrorActionPreference
@@ -166,13 +167,14 @@ function Invoke-SequenceSourceSmoke {
 
     try {
         $rawLines = if (Test-Path -LiteralPath $rawLogPath -PathType Leaf) { @(Get-Content -LiteralPath $rawLogPath) } else { @() }
+        $sequenceVerdictPattern = '^\[sequence verdict\] instance=Completed reportedActivities=(?:\d+|unavailable) returnedActivities=\d+ reportedIncidents=(?:0|unavailable) returnedIncidents=0 records=[A-Za-z0-9_=,:.-]+(?: activityIncidents=0 \(measured on each activity\))?$'
         $safePatterns = @(
             '^\[environment\] runner=.*; image=.*; SDK=10\.[^;]+; PowerShell=[^;]+; revision=[0-9a-f]{40}$',
-            '^\[readiness\] curl exit code 0; response status=ready; owned listener pid=\d+ on port 5095\.$',
+            '^\[readiness\] curl exit code 0; response status=ready; owned listener pid=\d+ on port \d+\.$',
             '^\[smoke\] exit code 0; the strict Sequence verdict requires .+$',
-            '^\[sequence verdict\] instance=Completed reportedActivities=\d+ returnedActivities=\d+ reportedIncidents=0 returnedIncidents=0 records=[A-Za-z0-9_=,:.-]+$',
+            $sequenceVerdictPattern,
             '^\[server stdout\] exact WriteLine line observed: Onboarding: Contributor exercise$',
-            '^\[cleanup\] stopped recorded process tree and released port 5095; removed only the owned diagnostics directory\.$'
+            '^\[cleanup\] stopped recorded process tree and released port \d+; removed only the owned diagnostics directory\.$'
         )
         $safeLines = @($rawLines | Where-Object {
             $line = $_
@@ -181,6 +183,9 @@ function Invoke-SequenceSourceSmoke {
         $utf8WithoutBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
         [IO.File]::WriteAllLines($evidencePath, [string[]]$safeLines, $utf8WithoutBom)
         foreach ($line in $safeLines) { Write-Host $line }
+        if ($exitCode -eq 0 -and @($safeLines | Where-Object { $_ -cmatch $sequenceVerdictPattern }).Count -ne 1) {
+            throw 'The successful Sequence smoke did not retain exactly one strict-verdict evidence line.'
+        }
     } finally {
         if (Test-Path -LiteralPath $rawLogPath -PathType Leaf) { Remove-Item -LiteralPath $rawLogPath -Force }
     }
@@ -223,7 +228,7 @@ try {
     Write-Host "[phase:expected-red-test] verdict=$expectedRedVerdict"
     $phaseResults += 'Expected-red focused test: PASSED (only the intended assertion failed)'
 
-    Set-ExactUtf8Replacement -Path $sourcePath -Before '        (context.ConsoleOutput ?? Out)?.WriteLine(Text);' -After '        (context.ConsoleOutput ?? Out)?.WriteLine($"Onboarding: {Text}");'
+    Set-ExactUtf8Replacement -Path $sourcePath -Before '        Console.WriteLine(Text);' -After '        Console.WriteLine($"Onboarding: {Text}");'
     $green = Invoke-SourceEditTest -Phase 'fixed-test'
     if ($green.ExitCode -ne 0) { throw "Fixed focused test failed with exit code $($green.ExitCode); see $($green.LogPath)." }
     Assert-SourceEditTestPassed -TrxPath $green.TrxPath

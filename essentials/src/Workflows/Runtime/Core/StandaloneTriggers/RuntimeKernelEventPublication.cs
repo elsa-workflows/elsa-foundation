@@ -3,8 +3,13 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
-/// <summary>The authored start node and its literal Event name.</summary>
-public sealed record RuntimeKernelEventEntry(string Node, string Name);
+/// <summary>The authored start node and its durable publication key.</summary>
+public sealed record RuntimeKernelEventEntry(string Node, string Name)
+{
+    // Older and unchanged stock entries store only the literal name. Keep their wire representation.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal string? Key { get; init; }
+}
 
 /// <summary>The immutable source and material of an Event registration.</summary>
 public sealed record RuntimeKernelEventSource(string ActivationId, string ReferenceId, string Kind, string SourceId,
@@ -22,6 +27,7 @@ public sealed record RuntimeKernelEventPublication(TriggerScope Scope, string Sl
     public const string ReservationType = "kernel-event-publication-v1";
     public const string EventNameMetadata = "event-name";
     public const string ModeMetadata = "event-mode";
+    internal const string PublishKeyMetadata = "publish-key";
 
     /// <summary>Gives each slot and node its own claim; a stimulus may fan out across these claims.</summary>
     public static string ReservationKey(string slotId, string node) => WorkflowTriggerBinding.BuildId(ReservationType, slotId, node);

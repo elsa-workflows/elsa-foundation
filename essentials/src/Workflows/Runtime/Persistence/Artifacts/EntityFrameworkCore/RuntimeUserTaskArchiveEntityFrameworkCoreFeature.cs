@@ -3,8 +3,10 @@ using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.UserTasks;
+using Elsa.Workflows.Runtime.UserTasks;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
@@ -24,6 +26,18 @@ public sealed class RuntimeUserTaskArchiveEntityFrameworkCoreFeature : IShellFea
     {
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IUserTaskStore) && !descriptor.IsKeyedService))
             throw new InvalidOperationException("The user task journal and forms require a single persistence owner.");
+        services.AddOptions<UserTaskOptions>();
+        services.TryAddSingleton<UserTaskCursorCodec>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IUserTaskFormProvider, BasicUserTaskForms>());
+        services.AddScoped<IUserTaskOperations>(provider => new UserTaskOperations(
+            provider.GetRequiredService<IUserTaskStore>(),
+            provider.GetRequiredService<IUserTaskAccess>(),
+            provider.GetServices<IUserTaskFormProvider>(),
+            provider.GetRequiredService<TimeProvider>(),
+            null,
+            provider.GetRequiredService<UserTaskCursorCodec>(),
+            provider.GetRequiredService<IPersistenceAccessContextAccessor>(),
+            actorRuntime: provider.GetService<IActorUserTaskRuntime>()));
         services.AddScoped<IUserTaskStore>(provider =>
         {
             var context = provider.GetRequiredService<RuntimeDbContext>();

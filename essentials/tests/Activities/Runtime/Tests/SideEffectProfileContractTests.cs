@@ -1,9 +1,10 @@
 using System.Text.Json;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Xunit;
 
 namespace Elsa.Activities.Runtime.Tests;
+
+using Elsa.Activities.Runtime.Core.Models;
 
 // The side-effect profile is part of the pinned, fingerprinted contract.
 public sealed class SideEffectProfileContractTests

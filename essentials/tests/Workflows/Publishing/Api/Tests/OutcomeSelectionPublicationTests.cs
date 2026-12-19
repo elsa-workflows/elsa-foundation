@@ -147,6 +147,8 @@ public sealed class OutcomeSelectionPublicationTests
         Assert.Contains(HttpActivityOutcomes.UnmatchedStatusCode, outcomes);
         Assert.Contains(HttpActivityOutcomes.Failed, outcomes);
         Assert.Contains(HttpActivityOutcomes.Timeout, outcomes);
+        // Spec 1256 FR-001: the kernel ends on ResponseTooLarge with expected status codes too.
+        Assert.Contains(HttpActivityOutcomes.ResponseTooLarge, outcomes);
     }
 
     [Fact]

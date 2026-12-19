@@ -156,7 +156,7 @@ internal sealed partial class PostgresRootCheckpointStatements
             // The appended rows' sequenced journal ranges, from the entry counts counted here.
             var ranges = new NpgsqlBatchCommand(EfStore.SequencedJournalRanges("""
                 (SELECT * FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS r("vPartition", "vPosition", "vCount")) r
-                """, sqlite: false));
+                """, EfStore.PostgresJournalClock));
             ranges.Parameters.AddRange((NpgsqlParameter[])[
                 Column(NpgsqlDbType.Integer, item => item.Stage.Partition),
                 Column(NpgsqlDbType.Bigint, item => item.Position),

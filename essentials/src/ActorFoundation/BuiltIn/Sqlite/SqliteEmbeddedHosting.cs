@@ -31,7 +31,7 @@ public static partial class SqliteEmbeddedHosting
     public static bool TakesSequencedJournal => RootProfiles.Shipped.HasFlag(RootCapabilities.SequencedJournal);
 
     /// <summary>Whether the shipped profile can register and deliver live HTTP waits.</summary>
-    public static bool TakesHttpWaits => RootProfiles.Shipped.HasFlag(RootCapabilities.LiveEventWaits);
+    public static bool TakesRequestWaits => RootProfiles.Shipped.HasFlag(RootCapabilities.LiveEventWaits);
 
     /// <summary>Whether the shipped Embedded profile supports protected held root preparation.</summary>
     public static bool TakesPreparedStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.PreparedStarts);
@@ -40,7 +40,7 @@ public static partial class SqliteEmbeddedHosting
     public static bool TakesInlineStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.InlinePromotion);
 
     /// <summary>Whether the shipped format takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralHttpTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralHttpTestRuns);
+    public static bool TakesHeldEphemeralRequestTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralRequestTestRuns);
 
     /// <summary>Whether the shipped Embedded profile supports Event-triggered starts.</summary>
     public static bool TakesEventStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStarts);
@@ -83,27 +83,19 @@ public static partial class SqliteEmbeddedHosting
         using var file = await AcquireRuntimeFileAsync(path, requests: null, token);
         var upgradeConnection = new SqliteConnectionStringBuilder(file.ConnectionString) { Pooling = false }.ToString();
         await using var upgrade = KernelDb.ForSqliteRootRuntime(HostingOptions(upgradeConnection), file.AdmissionDefinitions,
-            publicEventHost: publicEventHost);
+            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost);
         var changed = await EfStore.TryUpgradeReleasedSqliteShippedAsync(upgrade, token);
         KernelDb Previous() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
             StoreFormat.RootShippedBeforeUserTasks, publicEventHost);
         var store = new EfStore(Previous, postgres: false);
         if (!changed) changed = await store.UpgradeShippedRootFormatAsync(token);
+        var previous = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
+            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost), postgres: false);
+        changed |= await previous.UpgradeShippedAssignmentCaptureAsync(token);
         await using var current = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
             publicEventHost: publicEventHost);
         await EfStore.InstallSqliteShippedAsync(current, partitions: 1, token);
         return changed;
-    }
-
-    internal static async ValueTask<Contract.CommittedActorCheckpoint?> ReadUserTaskCheckpointAsync(string path, Contract.BoundScope scope,
-        Contract.ActorRef actor, RootPublicEventHost? publicEventHost, CancellationToken cancellationToken)
-    {
-        using var file = AcquireFile(path);
-        var store = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            publicEventHost: publicEventHost), postgres: false);
-        return await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken) is { } checkpoint
-            ? new(checkpoint.State, (Contract.ActorStatus)checkpoint.Status, checkpoint.ParkAt is not null)
-            : null;
     }
 
     // A fault or kill may leave work running. Its runtime lease remains held through process exit.

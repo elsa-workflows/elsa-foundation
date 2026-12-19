@@ -46,7 +46,7 @@ internal abstract class LiveEventStatements
     /// row and names no actor. The selection holds until the transaction ends.
     /// </summary>
     internal abstract Task<List<WaitTarget>> ReadWaitsAsync(KernelDb db, string tenant, string qualified,
-        Func<FormattableString, FormattableString> bindSource, CancellationToken token);
+        Func<FormattableString, FormattableString> bindSource, CancellationToken token, string? eventId = null);
 
     /// <summary>
     /// One page of the running, unparked roots of the tenant whose committed waits match the key, after

@@ -13,6 +13,7 @@ using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -27,6 +28,107 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// </summary>
 public sealed class KernelCoordinatorTests
 {
+    [Theory]
+    [InlineData("Sequence", "missing-first")]
+    [InlineData("Sequence", "missing-later")]
+    [InlineData("Sequence", "omitted")]
+    [InlineData("If", "untaken-unknown")]
+    [InlineData("If", "untaken-cross-slot")]
+    [InlineData("If", "untaken-missing-slot")]
+    [InlineData("If", "omitted")]
+    [InlineData("Switch", "untaken-unknown")]
+    [InlineData("Switch", "selected-missing")]
+    [InlineData("Switch", "default-orphan")]
+    [InlineData("Parallel", "missing")]
+    [InlineData("Parallel", "omitted")]
+    [InlineData("For", "missing")]
+    [InlineData("For", "omitted")]
+    [InlineData("ForEach", "missing")]
+    [InlineData("ForEach", "omitted")]
+    [InlineData("While", "missing")]
+    [InlineData("While", "omitted")]
+    [InlineData("Do", "missing")]
+    [InlineData("Do", "omitted")]
+    public async Task Malformed_composite_layout_preserves_the_previously_served_version(string activity, string scenario)
+    {
+        var root = activity switch
+        {
+            "Sequence" => Node("owner", Types.Sequence,
+                structure: Structure("elsa.sequence.structure", new
+                {
+                    activities = scenario switch
+                    {
+                        "missing-first" => new[] { "missing", "first" },
+                        "missing-later" => new[] { "first", "missing" },
+                        _ => new[] { "first" }
+                    }
+                }),
+                slots: [Slot("Sequence.Activities", Line("second"), Line("first"))]),
+            "If" => Node("owner", Types.If, [Literal("Condition", true, "Boolean")],
+                structure: Structure("elsa.if.structure", new
+                {
+                    then = "then",
+                    @else = scenario switch { "untaken-cross-slot" => "then", "omitted" => null, _ => "unknown" }
+                }),
+                slots: scenario == "untaken-missing-slot" ? [Slot("If.Then", Line("then"))]
+                    : [Slot("If.Then", Line("then")), Slot("If.Else", Line("else"))]),
+            "Switch" => Switch(),
+            "Parallel" => Node("owner", "Elsa.Parallel",
+                structure: Structure("elsa.parallel.structure", new
+                {
+                    branches = new[] { new { name = "one", activity = scenario == "missing" ? "unknown" : null } }
+                }),
+                slots: scenario == "omitted" ? [Slot("Parallel.Branch[one]", Line("body"))] : []),
+            _ => Node("owner", "Elsa." + activity,
+                structure: Structure("elsa." + activity.ToLowerInvariant() + ".structure", new { body = scenario == "missing" ? "unknown" : null }),
+                slots: [Slot(activity + ".Body", Line("body"))])
+        };
+        var executable = ExecutableOf("orders@2", "orders", root);
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        using var host = new Host();
+        var old = await host.ActivateAsync(Orders("orders@1"), "orders-1");
+        Assert.True(old.Succeeded);
+        var activation = await host.ActivateAsync(executable, "orders-2", coordinator: host.NewCoordinator(host.Switch, activityRegistry: registry));
+
+        Assert.False(activation.Succeeded);
+        Assert.Equal(old.Slot.ActiveActivationId, activation.Slot.ActiveActivationId);
+        Assert.Null(await host.ReferenceAsync("orders-2"));
+        Assert.NotNull(await host.ReferenceAsync("orders-1"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var served) && served == ("orders@1", "in"));
+        Assert.False(host.Serving.Registry.Contains("orders@2"));
+
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var direct = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+        var stored = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
+            await NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId));
+        Assert.Equal("owner", direct.Node);
+        Assert.Equal(direct.Reason, stored.Reason);
+        Assert.Contains("child slots", direct.Reason, StringComparison.Ordinal);
+
+        static ExecutableNode Line(string id) => WriteLine(id, Literal("text", id));
+
+        ExecutableNode Switch()
+        {
+            var selected = scenario == "selected-missing" ? "unknown" : "selected";
+            var slots = new List<ExecutableChildSlot>();
+            if (selected == "selected") slots.Add(Slot("Switch.Case[Selected]", Line("selected")));
+            if (scenario == "default-orphan") slots.Add(Slot("Switch.Default", Line("orphan")));
+            return Node("owner", "Elsa.Switch", [Literal("Value", "Selected", "String")],
+                Structure("elsa.switch.structure", new
+                {
+                    cases = new[]
+                    {
+                        new { match = "Selected", activity = selected },
+                        new { match = "Untaken", activity = scenario == "untaken-unknown" ? "unknown" : null }
+                    },
+                    @default = (string?)null
+                }, "2.0.0"), [.. slots], version: "4.2.0");
+        }
+    }
+
     private sealed class RecordingSchedules : IScheduleActors
     {
         public bool RequiresPublicationClaims { get; set; } = true;
@@ -203,7 +305,8 @@ public sealed class KernelCoordinatorTests
 
         public void Restart()
         {
-            Serving = new KernelServing(expression => expression == "0 * * * * *" ? null : "not a cron expression this host reads", _capabilities);
+            Serving = new KernelServing(_capabilities).WithPrototypeHttp().WithPrototypeSchedules(
+                expression => expression == "0 * * * * *" ? null : "not a cron expression this host reads");
             Schedules = new RecordingSchedules();
             Observer = new RecordingObserver();
             Coordinator = NewCoordinator(Switch);
@@ -211,12 +314,15 @@ public sealed class KernelCoordinatorTests
 
         /// <summary>Another coordinator over these stores and this host's serving state, as a second shell composes one.</summary>
         public KernelActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
-            KernelServing? serving = null) =>
+            KernelServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false,
+            IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
-                ActivityRegistry = FixtureActivityRegistry((serving ?? Serving).Capabilities, [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
+                TriggerIndexes = triggerIndexes ?? [],
+                ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
+                    [new LegacyActivitySource(_installed, _activation.ServiceProvider)])
             };
 
         public async Task<WorkflowActivationResult> ActivateAsync(WorkflowExecutable executable, string activationId, string slot = KernelServing.DefaultSlotName,
@@ -265,7 +371,7 @@ public sealed class KernelCoordinatorTests
         Assert.True(host.Serving.Registry.Contains("orders@1"));
         Assert.True(host.Serving.Registry.Contains("ticks@1"));
         Assert.Equal("orders", host.Serving.Registry.Get("orders@1").Definition);
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
         Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow);
         Assert.Equal(
             ["register schedule-start:ticks:tick ticks@1", $"set schedule:ticks:tick {timer.Slot.Revision} interval:PT1M"],
@@ -323,7 +429,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.Activated, orders.Outcome);
         Assert.Equal("orders-1", orders.ReplacedActivationId);
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var route) && route == ("orders@2", "in"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@2", "in"));
         // The registry keeps the version instances may still run.
         Assert.True(host.Serving.Registry.Contains("orders@1"));
         Assert.Equal(WorkflowActivationOutcome.Activated, ticks.Outcome);
@@ -350,6 +456,37 @@ public sealed class KernelCoordinatorTests
     }
 
     [Fact]
+    public async Task A_registered_start_callback_refusal_preserves_the_active_serving_slot()
+    {
+        using var host = new Host();
+        var active = await host.ActivateAsync(Orders("orders@1"), "orders-1");
+        Assert.Equal(WorkflowActivationOutcome.Activated, active.Outcome);
+
+        var services = new ServiceCollection();
+        Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<InstalledCompositeTests.PickActivity>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registrations = FixtureActivityRegistry(KernelHostCapabilities.All,
+            additional: scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>());
+        var registry = new KernelActivityRegistry(registrations.All, [], scope.ServiceProvider);
+        var coordinator = host.NewCoordinator(host.Switch, activityRegistry: registry);
+        var replacement = ExecutableOf("orders@2", "orders",
+            Node("picker", "Tests.Pick", descriptorType: Elsa.Activities.ActivityRegistry.CatalogConsumer,
+                structure: Structure("tests.pick.structure", new { unrelated = "private-value" })));
+
+        var refused = await host.ActivateAsync(replacement, "orders-2", coordinator: coordinator);
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, refused.FailedStep);
+        Assert.StartsWith("activity-unsupported: Node 'picker'", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Contains("could not describe its start children", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-value", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Equal(active.Slot, refused.Slot);
+        Assert.Null(await host.ReferenceAsync("orders-2"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
+    }
+
+    [Fact]
     public async Task A_route_another_definition_serves_refuses_the_publish()
     {
         using var host = new Host();
@@ -361,7 +498,7 @@ public sealed class KernelCoordinatorTests
         Assert.StartsWith("Definitions 'copy' and 'orders' both start on POST /orders", clash.Diagnostic, StringComparison.Ordinal);
         Assert.DoesNotContain("@1", clash.Diagnostic, StringComparison.Ordinal);
         Assert.Null(await host.ReferenceAsync("copy-1"));
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
     }
 
     [Fact]
@@ -416,7 +553,7 @@ public sealed class KernelCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.Deactivated, ticks.Outcome);
         Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}", "unregister schedule-start:ticks:tick"], host.Schedules.Calls);
         Assert.Equal(WorkflowActivationOutcome.Deactivated, orders.Outcome);
-        Assert.False(host.Serving.Routes.TryStart("POST", "orders", out _));
+        Assert.False(host.Serving.Routes().TryStart("POST", "orders", out _));
         Assert.Empty(host.Serving.Slots);
         Assert.Null(host.Serving.ServedWorkflow("orders").Workflow);
         Assert.True(host.Serving.Registry.Contains("ticks@1"));
@@ -451,13 +588,13 @@ public sealed class KernelCoordinatorTests
     {
         using var host = new Host(capabilities: KernelHostCapabilities.All with
         {
-            HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
+            HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry((InstalledActivityTests.Alias, typeof(InstalledActivityTests.GetCustomer))))
         }, installed: [new(typeof(InstalledActivityTests.GetCustomer))]);
         var custom = ExecutableOf("custom@1", "custom", InstalledActivityTests.Installed("producer"));
         Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(custom, "custom-1")).Outcome);
 
         // Publications are restored before the shell's startup tasks fill its type registry.
-        host.Restart(KernelHostCapabilities.All with { HostedActivities = new InstalledActivities(new InstalledActivityTests.Registry()) });
+        host.Restart(KernelHostCapabilities.All with { HostedActivities = new RegisteredLeafInvocation(new InstalledActivityTests.Registry()) });
         var restored = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
         var refused = await host.ActivateAsync(ExecutableOf("other@1", "other", InstalledActivityTests.Installed("producer", version: "2.0.0")), "other-1");
 
@@ -482,7 +619,7 @@ public sealed class KernelCoordinatorTests
         Assert.All(all, result => Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome));
         Assert.Equal(2, all.Count);
         Assert.True(host.Serving.Registry.Contains("orders@1"));
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
         Assert.Equal(
             ["register schedule-start:ticks:tick ticks@1", $"set schedule:ticks:tick {ticks.Slot.Revision} interval:PT1M"],
             host.Schedules.Calls);
@@ -496,9 +633,9 @@ public sealed class KernelCoordinatorTests
     public async Task Peer_refresh_replaces_the_committed_route_and_preserves_older_artifacts_and_local_routes()
     {
         using var host = new Host();
-        var serving = new KernelServing { ProtectsHttpStarts = true };
+        var serving = new KernelServing { ProtectsRequestStarts = true }.WithPrototypeHttp();
         var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
-        var local = NativeExecutableMapper.Map(ExecutableOf("local@1", "local", HttpWorkflow("local", "local")));
+        var local = MapPrototype(ExecutableOf("local@1", "local", HttpWorkflow("local", "local")));
         await serving.ServeHostWorkflowAsync(local);
 
         var first = await host.ActivateAsync(Orders("orders@1"), "orders-1");
@@ -506,7 +643,7 @@ public sealed class KernelCoordinatorTests
         Assert.True(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
         var initial = serving.MatchHttp("POST", "orders")!.Value.Slot!;
         Assert.Equal(first.Slot.Revision, initial.Revision);
-        Assert.NotNull(initial.HttpPublication);
+        Assert.NotNull(initial.RequestPublication);
         Assert.False(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
 
         var replacement = ExecutableOf("orders@2", "orders", HttpWorkflow("ordered", "second"));
@@ -530,7 +667,7 @@ public sealed class KernelCoordinatorTests
     public async Task A_peer_can_publish_a_route_freed_since_its_last_refresh()
     {
         using var host = new Host();
-        var serving = new KernelServing();
+        var serving = new KernelServing().WithPrototypeHttp();
         var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
         var original = Orders("orders@1");
         Assert.True((await host.ActivateAsync(original, "orders-1")).Succeeded);
@@ -548,7 +685,7 @@ public sealed class KernelCoordinatorTests
     public async Task A_peer_refreshes_an_occupied_slot_before_checking_its_replacement()
     {
         using var host = new Host();
-        var serving = new KernelServing();
+        var serving = new KernelServing().WithPrototypeHttp();
         var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
         var original = Orders("orders@1");
         var originalShipment = ExecutableOf("ship@1", "ship", HttpWorkflow("ship", "first"));
@@ -607,7 +744,7 @@ public sealed class KernelCoordinatorTests
         var again = await host.ActivateAsync(Orders("orders@1"), "orders-1b");
 
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, again.Outcome);
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out _));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out _));
     }
 
     [Fact]
@@ -620,7 +757,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal("orders@2", host.Serving.ServedWorkflow("orders").Workflow);
         Assert.Null(host.Serving.ServedWorkflow("unknown").Workflow);
-        var options = new Native.NativeExecutionOptions { ServedWorkflow = host.Serving.ServedWorkflow };
+        var options = new FixtureNativeOptions { ServedWorkflow = host.Serving.ServedWorkflow };
         Assert.Equal("orders@2", options.ServedWorkflow!("orders").Workflow);
     }
 
@@ -655,7 +792,7 @@ public sealed class KernelCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.Activated, (await ticks).Outcome);
         Assert.Equal(WorkflowActivationOutcome.Activated, (await orders).Outcome);
         Assert.Equal(["orders", "ticks"], host.Serving.Slots.Select(slot => slot.DefinitionId).Order());
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out _));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out _));
         Assert.Single(host.Serving.Schedules.All);
     }
 
@@ -689,7 +826,7 @@ public sealed class KernelCoordinatorTests
         Assert.Null(ticks.Slot.ActiveActivationId);
         Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}", "unregister schedule-start:ticks:tick"], host.Schedules.Calls);
         Assert.Equal(WorkflowActivationOutcome.Deactivated, orders.Outcome);
-        Assert.False(host.Serving.Routes.TryStart("POST", "orders", out _));
+        Assert.False(host.Serving.Routes().TryStart("POST", "orders", out _));
         Assert.Empty(host.Serving.Slots);
         Assert.Equal(["ticks ticks@1 True 0", "orders orders@1 True 0"], host.Observer.Refreshes);
     }
@@ -735,8 +872,37 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.TriggerObserverNotification), (failed.Outcome, failed.FailedStep));
         Assert.Equal("orders-1", failed.Slot.ActiveActivationId);
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
         Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow);
+    }
+
+    [Fact]
+    public async Task The_http_module_rechecks_and_projects_a_route_when_activation_reverts()
+    {
+        using var services = KernelHttpServedRequestTests.ModuleServices();
+        var index = services.GetRequiredKeyedService<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Request);
+        Assert.Same(services.GetRequiredService<Elsa.Activities.ITriggerIndex>(), index);
+        var serving = new KernelServing(null, null, [index]);
+        using var host = new Host();
+        var coordinator = host.NewCoordinator(host.Switch, serving: serving, triggerIndexes: [index]);
+        var old = await host.ActivateAsync(Orders("orders@1"), "orders-1", coordinator: coordinator);
+        Assert.True(old.Succeeded, old.Diagnostic);
+        var original = Assert.Single(KernelActivationCoordinator.DescribeTriggers(serving.Find(old.Slot.SlotId)!.Workflow,
+            index.ActivityTypes, slot: serving.Find(old.Slot.SlotId)));
+        host.Observer.Fail = true;
+
+        var failed = await host.ActivateAsync(Orders("orders@2"), "orders-2", coordinator: coordinator);
+
+        Assert.Equal(WorkflowActivationStep.TriggerObserverNotification, failed.FailedStep);
+        Assert.Equal(old.Slot.ActiveActivationId, failed.Slot.ActiveActivationId);
+        Assert.True(failed.Slot.Revision > old.Slot.Revision);
+        var restored = serving.Find(old.Slot.SlotId)!;
+        Assert.Equal("orders@1", restored.Workflow.Id);
+        var trigger = Assert.Single(KernelActivationCoordinator.DescribeTriggers(restored.Workflow, index.ActivityTypes, slot: restored));
+        Assert.Equal(original.Start!.Key, trigger.Start!.Key);
+        Assert.NotEqual(original.ServedStart, trigger.ServedStart);
+        Assert.Null(serving.ResolveRequestStart(original.ServedStart!, original.Start.Key));
+        Assert.Equal(restored, serving.ResolveRequestStart(trigger.ServedStart!, trigger.Start.Key)?.Slot);
     }
 
     [Fact]
@@ -877,10 +1043,41 @@ public sealed class KernelCoordinatorTests
         SetOutput("done", "Result", Literal("value", text, "String"))));
 
     /// <summary>The Native model of a host over its serving state, loading what its registry lacks from the host's executable store.</summary>
-    private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new Native.NativeExecutionOptions
+    private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new FixtureNativeOptions
     {
-        ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, workflow, token),
+        ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, host.Coordinator.ActivityRegistry!, workflow, token),
     });
+
+    [Fact]
+    public async Task The_public_coordinator_and_resolver_require_a_registration_for_a_module_composite()
+    {
+        using var host = new Host();
+        var standalone = host.NewCoordinator(host.Switch, useStandaloneMapper: true);
+        var rejected = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: standalone);
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, rejected.FailedStep);
+        Assert.Contains("Install a compatible registration for composite Elsa.Sequence", rejected.Diagnostic, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<NativeMappingRefusedException>(() => NativeExecutableMapper.MapStoredAsync(host.Executables, "waits@1").AsTask());
+
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var registered = host.NewCoordinator(host.Switch, activityRegistry: registry);
+        var activated = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: registered);
+        Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
+        var resolved = await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, "waits@1");
+        Assert.NotNull(resolved);
+        Assert.Equal(typeof(Native.HostedComposite), resolved.Root.Type);
+        Assert.Equal(["delay", "done"], resolved.Root.Children.Select(child => child.Id));
+        Assert.Null(await NativeExecutableMapper.MapStoredAsync(host.Executables, "absent"));
+
+        var provided = new Elsa.Activities.ActivityRegistry([]);
+        var exact = host.NewCoordinator(host.Switch, activityRegistry: provided);
+        var refused = await host.ActivateAsync(Waits("waits@2", "later"), "waits-2", coordinator: exact);
+        Assert.False(refused.Succeeded);
+        Assert.Equal(WorkflowActivationStep.Mapping, refused.FailedStep);
+        Assert.Contains("Install a compatible registration", refused.Diagnostic, StringComparison.Ordinal);
+        Assert.Equal(activated.Slot.ActiveActivationId, refused.Slot.ActiveActivationId);
+    }
 
     [Fact]
     public async Task Instances_in_flight_continue_after_a_restart_on_the_served_version_and_on_an_older_one()
@@ -1016,7 +1213,7 @@ public sealed class KernelCoordinatorTests
             displayName: "Wait for the decision"),
         Node("out", Types.WriteHttpResponse, [Literal("Body", "decided", "String")])));
 
-    private static readonly KernelHostCapabilities StartRoutesOnly = new(HttpWaits: false);
+    private static readonly KernelHostCapabilities StartRoutesOnly = new(RequestWaits: false);
 
     [Fact]
     public async Task A_host_whose_edge_serves_no_wait_routes_refuses_a_waiting_http_endpoint_where_it_maps_it()
@@ -1026,7 +1223,7 @@ public sealed class KernelCoordinatorTests
         var refused = await host.ActivateAsync(Decisions("decisions@1"), "decisions-1");
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait for the decision' (wait): {KernelHostCapabilities.HttpWaitUnavailable}",
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'Wait for the decision' (wait): {PrototypeHttpMapping.WaitUnavailable}",
             refused.Diagnostic);
         Assert.Null(refused.Slot.ActiveActivationId);
         Assert.True((await host.ActivateAsync(Approvals("approvals@1"), "approvals-1")).Succeeded);
@@ -1043,7 +1240,7 @@ public sealed class KernelCoordinatorTests
         var refused = await host.ActivateAsync(waitsFirst, "waits-first-1");
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.Mapping), (refused.Outcome, refused.FailedStep));
-        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'in': {KernelHostCapabilities.HttpWaitUnavailable}", refused.Diagnostic);
+        Assert.Equal($"{NativeMappingRefusedException.ActivityUnsupported}: Node 'in': {PrototypeHttpMapping.WaitUnavailable}", refused.Diagnostic);
     }
 
     [Fact]
@@ -1098,7 +1295,7 @@ public sealed class KernelCoordinatorTests
         var original = host.Serving.Registry.Get("orders@1");
         var match = Assert.IsType<Native.NativeHttpRouteMatch>(KernelHttpEdge.Route(host.Serving, "POST", "/orders"));
         var different = Orders("orders@1", "replacement");
-        var replacement = NativeExecutableMapper.Map(new WorkflowExecutable(
+        var replacement = MapPrototype(new WorkflowExecutable(
             published.Identity with { ArtifactHash = "sha256:replacement" }, different.RootActivity,
             different.ResumeTargets, different.CreatedAt, different.CompatibilityMetadata, different.IncidentStrategy));
         Assert.Equal(original.Id, replacement.Id);
@@ -1151,14 +1348,14 @@ public sealed class KernelCoordinatorTests
     public async Task A_host_workflow_that_waits_at_an_http_endpoint_is_refused_on_an_edge_without_wait_routes()
     {
         using var host = new Host(capabilities: StartRoutesOnly);
-        var waits = Native.Wf.Workflow("waits", Native.Wf.Sequence("main", Native.Wf.HttpEndpoint("start", "waits"),
-            Native.Wf.HttpEndpoint("decision", "waits/decision"), Native.Wf.Respond("out", "ok")));
+        var waits = Native.Wf.Workflow("waits", Native.TestWf.Sequence("main", Native.PrototypeHttp.HttpEndpoint("start", "waits"),
+            Native.PrototypeHttp.HttpEndpoint("decision", "waits/decision"), Native.PrototypeHttp.Respond("out", "ok")));
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => host.Serving.ServeHostWorkflowAsync(waits).AsTask());
 
-        Assert.Contains(KernelHostCapabilities.HttpWaitUnavailable, refused.Message, StringComparison.Ordinal);
+        Assert.Contains(PrototypeHttpMapping.WaitUnavailable, refused.Message, StringComparison.Ordinal);
         Assert.Contains("node 'decision'", refused.Message, StringComparison.Ordinal);
-        Assert.False(host.Serving.Routes.TryStart("POST", "waits", out _));
+        Assert.False(host.Serving.Routes().TryStart("POST", "waits", out _));
     }
 
     [Fact]
@@ -1217,13 +1414,13 @@ public sealed class KernelCoordinatorTests
     {
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
-        var probe = Native.Wf.Workflow("probe", Native.Wf.Sequence("main", Native.Wf.HttpEndpoint("start", "probe"), Native.Wf.Respond("out", "ok")));
-        var clash = Native.Wf.Workflow("clash", Native.Wf.Sequence("main", Native.Wf.HttpEndpoint("start", "orders"), Native.Wf.Respond("out", "no")));
+        var probe = Native.Wf.Workflow("probe", Native.TestWf.Sequence("main", Native.PrototypeHttp.HttpEndpoint("start", "probe"), Native.PrototypeHttp.Respond("out", "ok")));
+        var clash = Native.Wf.Workflow("clash", Native.TestWf.Sequence("main", Native.PrototypeHttp.HttpEndpoint("start", "orders"), Native.PrototypeHttp.Respond("out", "no")));
 
         await host.Serving.ServeHostWorkflowAsync(probe);
 
-        Assert.True(host.Serving.Routes.TryStart("POST", "probe", out var route) && route == ("probe", "start"));
-        Assert.True(host.Serving.Routes.TryStart("POST", "orders", out var orders) && orders == ("orders@1", "in"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "probe", out var route) && route == ("probe", "start"));
+        Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var orders) && orders == ("orders@1", "in"));
         await Assert.ThrowsAnyAsync<InvalidOperationException>(() => host.Serving.ServeHostWorkflowAsync(clash).AsTask());
     }
 }

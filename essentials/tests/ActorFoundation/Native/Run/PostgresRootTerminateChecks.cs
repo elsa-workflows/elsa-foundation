@@ -48,9 +48,9 @@ internal static class PostgresRootTerminateChecks
         var api = new PostgresPreviewFoundation(admission, reads, PublicActor.ActorType,
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Suspend);
         var runtime = new WorkflowRuntime(basic, basic);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, Wf.Parallel("root", null,
+        var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, TestWf.Parallel("root", null,
             Wf.Node<DirectApprovalWorkflow>("approval"), Wf.Node<InvocationWait>("receive"))))
-            .Add(Wf.Workflow(instantDefinition, Wf.Sequence("instant")));
+            .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
         var native = new NativeExecutionModel(registry);
         var writer = new ObservedNative(native, 13);
         var reader = new ObservedNative(native, native.StateVersion, fallback ? 400_000 : 0);

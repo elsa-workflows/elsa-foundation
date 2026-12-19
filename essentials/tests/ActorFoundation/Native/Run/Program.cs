@@ -55,6 +55,11 @@ if (args is ["workbench-terminal-output", var outputsProvider and ("sqlite" or "
         outputsProvider == "postgres", withTimers: outputMode is ["s6"] or ["shared"], shared: outputMode is ["shared"]);
     return 0;
 }
+if (args is ["workbench-assignment-capture", var captureProvider and ("sqlite" or "postgres"), var captureWorkbench])
+{
+    await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
+    return 0;
+}
 if (args is ["sqlite-workbench-core-preview", var workbench])
     return await Elsa.Workbench.Qualification.WorkbenchPostgresPreview.RunSqliteAsync(workbench);
 if (args is ["pg-workbench-core-preview", .. var workbenchPreview])
@@ -73,9 +78,6 @@ if (args is ["pg-workbench-preview-reads-seed", var originalRoot, var seedFile, 
 if (args is ["profile-capabilities"]) return ProfileCapabilityChecks.Run();
 if (args is ["user-task-wait-format", var userTaskProvider] && userTaskProvider is "sqlite" or "postgres")
     return await UserTaskWaitFormatChecks.RunAsync(userTaskProvider);
-if (args is ["user-task-wait-opens"]) return await NativeUserTaskWaitChecks.RunAsync();
-if (args is ["user-task-wait-park"]) return await NativeUserTaskWaitChecks.RunAsync(park: true);
-if (args is ["user-task-wait-portability"]) return await NativeUserTaskWaitChecks.RunAsync(portability: true);
 if (args is ["direct-test-run-profile", var testRunProfileProvider and ("postgres" or "sqlite")])
     return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(testRunProfileProvider == "postgres");
 if (args is ["ephemeral-test-run-profile", var ephemeralTestRunProvider and ("postgres" or "sqlite")])
@@ -83,7 +85,7 @@ if (args is ["ephemeral-test-run-profile", var ephemeralTestRunProvider and ("po
 if (args is ["attached-test-run-profile", var attachedTestRunProvider and ("postgres" or "sqlite")])
     return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(attachedTestRunProvider == "postgres", ProfileCapabilityChecks.TestRunProfile.Attached);
 if (args is ["held-ephemeral-http-profile", var heldEphemeralProvider and ("postgres" or "sqlite")])
-    return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(heldEphemeralProvider == "postgres", ProfileCapabilityChecks.TestRunProfile.HeldEphemeralHttp);
+    return await ProfileCapabilityChecks.RunDirectTestRunStoreAsync(heldEphemeralProvider == "postgres", ProfileCapabilityChecks.TestRunProfile.HeldEphemeralRequest);
 if (args is ["qualified-inline-root-core"]) return await QualifiedInlineRootCoreChecks.RunAsync();
 if (args is ["inline-root-promotion", var inlineProvider and ("postgres" or "sqlite"), var inlineFence and ("checked" or "in-batch")])
     return await InlineRootPromotionChecks.RunAsync(inlineProvider == "postgres", inlineFence == "in-batch");
@@ -181,6 +183,8 @@ if (args is ["pg-root-operators", var operatorWriter and ("owned" or "ef"), var 
         return await PostgresRootOperatorChecks.RunAsync([a, b, c], operatorWriter == "owned", operatorFence == "in-batch", operatorPhase == "resume");
 }
 if (args is ["sqlite-plan-projection", ..]) return await SqlitePlanFixtureCommand.RunAsync(args);
+if (args is ["kernel-public-event-failed-delivery", var eventRetryProvider and ("postgres" or "sqlite"), var eventRecovery and ("resume" or "retry")])
+    return await KernelAuthoredEventChecks.RunFailedPublicEventRecoveryAsync(eventRetryProvider, eventRecovery == "retry");
 if (args is ["kernel-public-event-recover", var recoverEventProvider and ("postgres" or "sqlite"), var recoverEventFence and ("checked" or "in-batch")])
     return await KernelAuthoredEventChecks.RunPublicEventRecoverAsync(recoverEventProvider, recoverEventFence == "in-batch");
 if (args is ["keyed-root", var keyedProvider and ("postgres" or "sqlite"), var keyedFence and ("checked" or "in-batch")])
@@ -206,6 +210,8 @@ if (args is ["root-self-timed-union", var unionProvider and ("postgres" or "sqli
     return await RootSelfTimedUnionChecks.RunAsync(unionProvider == "postgres", unionFence == "in-batch");
 if (args is ["root-self-timed-park", var parkUnionProvider and ("postgres" or "sqlite"), var parkUnionFence and ("checked" or "in-batch")])
     return await RootSelfTimedParkChecks.RunAsync(parkUnionProvider == "postgres", parkUnionFence == "in-batch");
+if (args is ["root-failed-delivery-retry", var retryProvider and ("postgres" or "sqlite"), var retryFence and ("checked" or "in-batch")])
+    return await RootSelfTimedParkChecks.RunAsync(retryProvider == "postgres", retryFence == "in-batch", retryFailed: true);
 if (args is ["root-timer-rearm", var rearmProvider and ("postgres" or "sqlite"), var rearmFence and ("checked" or "in-batch")])
     return await RootSelfTimedParkChecks.RunAsync(rearmProvider == "postgres", rearmFence == "in-batch", rearm: true);
 if (args is ["sqlite-root-timed-jobs", var sqliteJobFence and ("checked" or "in-batch")])
@@ -246,6 +252,8 @@ if (args is ["sqlite-root-parked-operators", var sqliteParkedOperatorFence and (
     return await SqliteHostLifetimeChecks.RunParkedOperatorsAsync(sqliteParkedOperatorFence == "in-batch");
 if (args is ["sqlite-root-actor-reads", var sqliteReadsFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunActorReadsAsync(sqliteReadsFence == "in-batch");
+if (args is ["sqlite-paired-labels", var pairsPhase and ("seed" or "resume"), var pairsDirectory])
+    return await SqlitePairedLabelChecks.RunAsync(pairsPhase, pairsDirectory);
 if (args is ["sqlite-root-workflow-history", var sqliteHistoryFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunWorkflowHistoryAsync(sqliteHistoryFence == "in-batch");
 if (args is ["pg-http-owner-loss", var ownerFence and ("checked" or "in-batch"), var loss and ("before" or "before-late" or "after")])

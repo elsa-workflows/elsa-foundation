@@ -90,14 +90,14 @@ internal sealed class PostgresParkInboxStatements : CommonParkInboxStatements
 
     private PostgresParkInboxStatements() { }
 
+    internal override bool IsUnreadableSchema(Exception error) =>
+        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn };
+
     internal override async Task<T> ReadAsync<T>(KernelDb db, string tenant, string reference, FoundationParkMark mark,
         long afterRevision, ParkPageCursor after, int limit, Func<List<ParkInboxProjection>, long, T> build, CancellationToken token)
     {
         var statement = Statement(db, tenant, reference, mark, afterRevision, after, limit);
-        List<ParkInboxProjection> rows;
-        try { rows = await SampleAsync(db, statement, token); }
-        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
-        { throw new StoreFormatException("The root Park inbox has an unreadable schema.", error); }
+        var rows = await SampleAsync(db, statement, token);
 
         var first = rows[0];
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
@@ -180,6 +180,8 @@ internal sealed class SqliteParkInboxStatements : CommonParkInboxStatements
     internal static readonly SqliteParkInboxStatements Instance = new();
 
     private SqliteParkInboxStatements() { }
+
+    internal override bool IsUnreadableSchema(Exception error) => false;
 
     internal override Task<T> ReadAsync<T>(KernelDb db, string tenant, string reference, FoundationParkMark mark,
         long afterRevision, ParkPageCursor after, int limit, Func<List<ParkInboxProjection>, long, T> build, CancellationToken token)

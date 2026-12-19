@@ -6,12 +6,15 @@ namespace Kernel.Native;
 
 internal readonly record struct ChildWorkflowTarget(string Id, Workflow? Selected = null, TestRunChildSelection? TestRunChild = null)
 {
+    internal TestRunChildSelection? PublishedPin { get; init; }
+    internal TestRunChildSelection? InputSelection => TestRunChild ?? PublishedPin ??
+        (Selected is { ExecutableSelection: { } selection } selected ? new(Id, selected.Definition, selection) : null);
     /// <summary>The correlation id the child starts with; null leaves it without one.</summary>
     internal string? CorrelationId { get; init; }
 
     internal Models.WorkflowStart Start(string mode, JsonObject? input)
     {
-        var start = TestRunChild is { } exact
+        var start = (TestRunChild ?? PublishedPin) is { } exact
             ? NativeExecutionModel.Start(exact.ArtifactId, mode, input, definition: exact.Definition) with { ExecutableSelection = exact.ExecutableSelection }
             : Selected is { } workflow
             ? NativeExecutionModel.Start(workflow, mode, input)
@@ -27,10 +30,14 @@ internal interface INativeTurn
     Contract.ActorRef Actor { get; }
     string Workflow { get; }
     bool HasExactIdentity { get; }
+    bool IsAttachedChild => false;
     bool SavesWaitRecipes { get; }
     string OperationOrigin { get; }
     string? TestScopeId => null;
-    NativeDecisionSource? ExactDecisionSource => null;
+    /// <summary>The tenant the foundation admitted this instance under, when the turn has one (#6396).</summary>
+    string? Tenant => null;
+    bool CapturesPublishedAssignments => false;
+    ExactWorkflowStart? ExactStart => null;
     long Now { get; }
     NativeState State { get; }
     object? Ambient { get; }
@@ -46,10 +53,12 @@ internal interface INativeTurn
     string SendToSelf(string kind, object? payload = null, long? dueAt = null);
     WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input);
     Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input);
+    void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
+        throw new NotSupportedException("The turn does not carry detached activity work.");
     void CancelChild(WaitEntry child);
     void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout);
-    void StartUserTaskJob(string key, object arguments, TimeSpan timeout) =>
-        throw new NotSupportedException("The turn does not carry Actor user task jobs.");
+    void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout) =>
+        throw new NotSupportedException("The turn does not carry registered activity work.");
     void CancelJob(string key);
     void Subscribe(string key, string wait);
     void Unsubscribe(string key, string wait);
@@ -57,6 +66,7 @@ internal interface INativeTurn
     void Publish(string key, string? payload, TimeSpan keep);
     void Emit(string channel, object? item);
     void Record(string entry);
+    void CaptureAssignment(Contract.ActorAssignmentCapture assignment) { }
     void RecordFrameScheduled(string frame, int attempt) => Record($"a:{frame}:{attempt}");
     void RecordFrameStart(Frame frame) { }
     void RecordFrameOutcome(NativeJournalKind kind, Frame frame) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
@@ -73,11 +83,17 @@ internal interface INativeTurn
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
     void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);
+    void SetChildNoticeMetadata(string metadata) { }
     /// <summary>One of the instance's own labels (Set Correlation Id, Set Instance Name); null removes it.</summary>
     void SetLabel(string name, string? value);
+    bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;
+    bool TryReadInstanceName(out string? value)
+    {
+        value = null;
+        return false;
+    }
     string EffectKey(string node, string iteration, int attempt);
     void ExternalAttempt(string frame, string node, int attempt, bool mayHaveRun);
-    void SendOutbound(string frame, string node, string iteration, int attempt, string key, OutboundEffect effect);
 }
 
 internal interface IReceiptClock

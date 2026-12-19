@@ -47,6 +47,13 @@ internal abstract class ParkCheckpointStatements
         bool clear, bool omitsPinnedJob, CancellationToken token);
 
     /// <summary>
+    /// The root's kept rows in Seq order with their digests and stored sizes, at most <paramref name="limit"/>, locked until the
+    /// transaction ends when <paramref name="lockRows"/>.
+    /// </summary>
+    internal abstract Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
+        int limit = int.MaxValue);
+
+    /// <summary>
     /// Binds a Recover, or its refusal, in the turn's transaction against the Park facts it was decided on. False rolls the turn
     /// back.
     /// </summary>
@@ -110,6 +117,11 @@ internal sealed class SqliteParkCheckpointStatements : ParkCheckpointStatements
             ? await ReadSqliteRecoveryRowsAsync(db, actor, partition, null, token)
             : await ReadSqliteKeptAsync(db, actor, partition, !clear, token, omitsPinnedJob))
             .Select(row => row.Facts).ToList());
+
+    // The SQLite root runtime reads its kept rows with ReadSqliteKeptAsync.
+    internal override Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
+        int limit = int.MaxValue) =>
+        throw new NotSupportedException("The kept row read requires PostgreSQL.");
 
     internal override Task<bool> BindRecoverAsync(KernelDb db, RootParkRecover turn, CancellationToken token) =>
         BindSqliteRootRecoverAsync(db, turn, token);

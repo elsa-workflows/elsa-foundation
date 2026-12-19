@@ -116,6 +116,78 @@ class StudioDockerPublishTests(unittest.TestCase):
         self.assertFalse(publish.source_sha_is_current("main", SHA))
         self.assertFalse(publish.source_sha_is_current(SHA, ""))
 
+    def test_stable_aliases_wait_for_verification_and_keep_newer_releases(self):
+        from studio_image_tags import derive_tags, stage_tags
+        tags = derive_tags(IMAGE, "refs/tags/v4.2.0", "4.2.0", SHA, True, "")
+        self.assertEqual(stage_tags(tags), [f"{IMAGE}:4.2.0", f"{IMAGE}:sha-{SHA[:7]}"])
+        self.assertEqual(publish.eligible_stable_aliases("4.2.0", {"4.2.0"}), ["4.2", "4"])
+        self.assertEqual(publish.eligible_stable_aliases("4.2.0", {"4.2.0", "4.3.0"}), ["4.2"])
+        self.assertEqual(publish.eligible_stable_aliases("4.2.0", {"4.2.0", "4.2.1"}), [])
+        with self.assertRaises(ValueError):
+            publish.eligible_stable_aliases("4.2.0", {"4.1.0"})
+
+    def test_qualified_essentials_rechecks_its_own_floor_and_only_retries_the_same_index(self):
+        from studio_image_tags import qualified_essentials_tags
+        digest = "sha256:" + "a" * 64
+        version = "4.0.0-preview.7"
+        with patch("studio_image_tags.read_repository_preview_floor", return_value=8) as floor:
+            with self.assertRaises(ValueError):
+                qualified_essentials_tags("main", version, SHA, version, digest)
+            floor.assert_called_once_with(IMAGE)
+        for actual, permitted in ((digest, True), ("sha256:" + "b" * 64, False)):
+            with self.subTest(actual=actual), patch("studio_image_tags.read_repository_preview_floor", return_value=7), patch(
+                "studio_image_tags.subprocess.check_output", return_value=json.dumps({"digest": actual}).encode()
+            ) as inspect:
+                if permitted:
+                    self.assertEqual(qualified_essentials_tags("main", version, SHA, version, digest),
+                                     [f"{IMAGE}:{version}", f"{IMAGE}:sha-{SHA[:7]}"])
+                else:
+                    with self.assertRaises(ValueError):
+                        qualified_essentials_tags("main", version, SHA, version, digest)
+                self.assertEqual(inspect.call_args.args[0][-1], f"{IMAGE}:{version}")
+
+    def test_only_the_qualified_essentials_index_reaches_the_studio_signer(self):
+        workflow = (REPO_ROOT / ".github/workflows/studio-docker.yml").read_text()
+        build, tail = workflow.split("\n  verify-inventories:\n")
+        verify, tail = tail.split("\n  attest-index:\n")
+        signer, promote = tail.split("\n  promote-aliases:\n")
+        self.assertIn("matrix.flavor == 'essentials' && steps.essentials.outputs.receipt || ''", build)
+        receipt = build.split("- name: Pass the qualified Essentials index to verification")[1].split("- name:")[0]
+        self.assertIn("matrix.flavor == 'essentials' && inputs.publish == true", receipt)
+        self.assertIn("steps.profile_qualification.outputs.digest", receipt)
+        self.assertIn("docker.io/elsaworkflows/elsa-studio@$DIGEST", verify)
+        self.assertIn("needs.verify-inventories.result == 'success'", signer)
+        self.assertIn("subject-name: docker.io/elsaworkflows/elsa-studio\n", signer)
+        self.assertIn("needs.attest-index.result == 'success'", promote)
+        self.assertIn("group: studio-docker-essentials-publisher", promote)
+        self.assertNotIn("DOCKER_PASSWORD", signer)
+        self.assertEqual(1, workflow.count("attestations: write"))
+        self.assertEqual(1, workflow.count("id-token: write"))
+
+    def test_publish_verification_requires_a_digest_even_if_the_matrix_receipt_is_empty(self):
+        workflow = (REPO_ROOT / ".github/workflows/studio-docker.yml").read_text()
+        verify = workflow.split("\n  verify-inventories:\n")[1].split("\n  attest-index:\n")[0]
+        self.assertIn("if: ${{ !cancelled() && inputs.publish == true && needs.build.result != 'skipped' }}", verify)
+        first_step = verify.split("    steps:\n")[1].split("      - uses: actions/checkout")[0]
+        self.assertIn("ESSENTIALS_RECEIPT: ${{ needs.build.outputs.essentials }}", first_step)
+        script = dedent(first_step.split("        run: |\n")[1])
+        digest = "sha256:" + "a" * 64
+        valid = json.dumps({"digest": digest})
+        for receipt in ("", "{}", "bad json", "null", '{"digest":null}', '{"digest":""}',
+                        json.dumps({"digest": digest + "\n"}), valid):
+            with self.subTest(receipt=receipt), tempfile.TemporaryDirectory() as tmp:
+                env_file = Path(tmp) / "env"
+                env_file.touch()
+                result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                        env={**os.environ, "ESSENTIALS_RECEIPT": receipt, "GITHUB_ENV": str(env_file)})
+                if receipt == valid:
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual(f"DIGEST={digest}\n", env_file.read_text())
+                else:
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn("requires a qualified sha256 digest", result.stdout)
+                    self.assertEqual("", env_file.read_text())
+
     def test_preview_floor_reads_all_pages_and_ignores_non_preview_tags(self) -> None:
         first = FakeResponse({
             "results": [

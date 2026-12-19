@@ -14,9 +14,9 @@ public sealed class WorkflowDesignValidatorOptions
     public int MaxRecursionDepth { get; set; } = 100;
 
     /// <summary>
-    /// Whether a binding may read one member of an activity result (<c>ActivityResultMember</c>). Off by default:
-    /// while it is off such a binding is neither offered nor admitted, so nothing published can carry one. Turn it on
-    /// only when every runtime that reads this host's stores can run member reads.
+    /// Whether a binding may read one member of an activity result (<c>ActivityResultMember</c>). On by default.
+    /// While it is off such a binding is neither offered nor admitted, so nothing published can carry one. Turn it off
+    /// while a runtime that cannot run member reads still shares this host's stores.
     /// </summary>
-    public bool MemberReads { get; set; }
+    public bool MemberReads { get; set; } = true;
 }

@@ -12,7 +12,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// </summary>
 public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
 {
-    [Fact(Skip = "#6664: the kernel host exposes no workflow variable values (RunState.Workflow.RootVariableFrame is null), so the variable 'last' cannot be read. The run completes with three passes.")]
+    [Fact]
     public async Task A_loop_value_read_through_a_script_conversion_publishes_and_runs()
     {
         await using var host = await Elsa3ImportHost.StartAsync();

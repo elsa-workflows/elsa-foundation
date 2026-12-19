@@ -972,7 +972,7 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
         return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
     }
 
-    /// <summary>A fake clock that counts the timers it is asked for, one per delay the retry loop sleeps.</summary>
+    /// <summary>A fake clock that counts retry timers once they are registered.</summary>
     private sealed class ObservableTimeProvider : FakeTimeProvider
     {
         private int _timers;
@@ -984,8 +984,9 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
             Interlocked.Increment(ref _timers);
-            return base.CreateTimer(callback, state, dueTime, period);
+            return timer;
         }
     }
 

@@ -78,6 +78,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(crossTenant is { Error: "missing" }, "a different tenant cannot request work on the root reference");
 
             const string contendedOperation = "contended";
+            Task stopping;
             await using (var writer = connection.BeginTransaction(deferred: false))
             {
                 var contended = RequestAsync(scope, exact, contendedOperation, "complete", 200);
@@ -85,10 +86,13 @@ internal static partial class SqliteHostLifetimeChecks
                     { Error: "timeout", Status: Contract.ActorStatus.Running },
                     "a short caller deadline expires while another transaction still holds the writer");
                 Require(!await db.Messages.AnyAsync(token), "the contended request has no durable input");
+                stopping = service.StopAsync(token);
+                await Task.Delay(300, token);
             }
 
-            await service.StopAsync(token);
+            await stopping;
             Require(service.LastError is null, "the SQLite reply owner stops cleanly");
+            Require(HostLockReleased(path), "a stopped owner waits for its abandoned reply write and closes the file");
             var earlier = await ingress.SendAsync(scope, exact, "earlier", "earlier", cancellationToken: token);
             Require(earlier.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary input is admitted before its held successor");
             var pendingEnd = RequestAsync(scope, exact, "complete", "complete", 20_000);
@@ -181,6 +185,16 @@ internal static partial class SqliteHostLifetimeChecks
             }
         }
         finally { folder.Delete(recursive: true); }
+    }
+
+    private static bool HostLockReleased(string path)
+    {
+        try
+        {
+            using var probe = new FileStream(path + ".host-lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
+        catch (IOException) { return false; }
     }
 
     private static async Task CheckHeldReplyPeerAsync(string path, bool fenceInBatch, CancellationToken token, Func<Task> whileOwned)

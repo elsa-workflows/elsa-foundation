@@ -42,28 +42,14 @@ internal sealed partial class PostgresRootAdmissionStatements
     {
         var pin = await PinRootNamespaceAsync(db, loadIssuer: writing || loadIssuer, token)
             ?? throw new StoreFormatException("PostgreSQL schedule inventory requires a pinned root store.");
-        try
-        {
-            await db.Database.ExecuteSqlRawAsync(writing
-                ? """LOCK TABLE "FoundationScheduleRoots" IN ROW EXCLUSIVE MODE"""
-                : """LOCK TABLE "FoundationScheduleRoots" IN ACCESS SHARE MODE""", token);
-        }
-        catch (Npgsql.PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The qualified schedule inventory is unreadable.", error);
-        }
-        await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
+        await db.Database.ExecuteSqlRawAsync(writing
+            ? """LOCK TABLE "FoundationScheduleRoots" IN ROW EXCLUSIVE MODE"""
+            : """LOCK TABLE "FoundationScheduleRoots" IN ACCESS SHARE MODE""", token);
         return pin;
     }
 
-    internal static async Task LockScheduleOwnerModeAsync(KernelDb db, CancellationToken token)
-    {
-        try { await db.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationScheduleOwnerMode" IN ACCESS SHARE MODE""", token); }
-        catch (Npgsql.PostgresException error) when (IsUnavailableSelectedSchema(error))
-        {
-            throw new StoreFormatException("The schedule owner mode is unreadable.", error);
-        }
-    }
+    internal static Task LockScheduleOwnerModeAsync(KernelDb db, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationScheduleOwnerMode" IN ACCESS SHARE MODE""", token);
 
     internal static FormattableString BindScheduleOwnerSource(FormattableString sql, PinnedRootSource pin) =>
         WithAdmissionSource(sql, pin, "/*schedule-source*/", 1, """('"FoundationScheduleOwnerMode"')""",
@@ -79,6 +65,9 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal override Task<(ScheduleWrite Write, string Reference)> WriteScheduleCreatorAsync(KernelDb db, string tenant,
         ScheduleRootKey key, string actorType, StartSpec specification, RootSource pin, Func<FormattableString, FormattableString> bind,
         CancellationToken token) => InsertScheduleCreatorAsync(db, tenant, key, actorType, specification, Pin(pin)!, bind, token);
+
+    internal override Task CheckScheduleInventoryAsync(KernelDb db, CancellationToken token) =>
+        RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
 
     internal override Task LockOwnerModeSourcesAsync(KernelDb db, CancellationToken token) => LockScheduleOwnerModeAsync(db, token);
 

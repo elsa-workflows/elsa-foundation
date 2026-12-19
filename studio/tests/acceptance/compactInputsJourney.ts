@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import type { ActivityExecutionInspection } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -72,7 +73,7 @@ export async function compactInputsJourney(page: Page, info: TestInfo, capture: 
   });
   registerCleanup(async () => { await api(`/design/workflows/definitions/${encodeURIComponent(submitted.definition.id)}`, "DELETE"); });
   const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
-  const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+  const run = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
   runId = run.workflowExecutionId;
   const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
   // The task exists once the occurrence has suspended on its bookmark; a fault ends the wait with evidence.

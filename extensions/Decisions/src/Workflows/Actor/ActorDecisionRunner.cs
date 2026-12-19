@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows.Runtime;
+using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;

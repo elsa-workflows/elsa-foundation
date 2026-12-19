@@ -53,6 +53,10 @@ public sealed record ActivityTemplateOccurrenceCompilation(
 {
     /// <summary>Optional Design-only declaration, lowered to runtime contracts by the publishing coordinator.</summary>
     public ActivityStructureInputProjection? StructureInputs { get; init; }
+
+    /// <summary>Canonical variable declarations for this occurrence, independent of the module structure.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RuntimeVariableDeclaration>? ScopeDeclarations { get; init; }
 }
 
 public sealed record ActivityTemplateDependencyDiscoveryRequest(

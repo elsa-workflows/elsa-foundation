@@ -7,5 +7,9 @@ public sealed record VariableDefinition(
     string Name,
     TypeReference Type,
     string? StorageDriverType,
-    ArgumentValue? Default
-);
+    ArgumentValue? Default)
+{
+    /// <summary>Requests history for assignments to this published workflow-root declaration.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CaptureAssignments { get; init; }
+}

@@ -57,9 +57,9 @@ public sealed class CompositionInitCliTests
         using var temp = new TempDirectory("elsa-composition-actor-init-");
         var outputPath = temp.File("composition.json");
         var help = DotnetElsa.Run("composition", "init", "--help");
-        Assert.Contains("actor-foundation@1", help.Output, StringComparison.Ordinal);
+        Assert.Contains("actor-foundation@2", help.Output, StringComparison.Ordinal);
 
-        var init = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@1", "--output", outputPath);
+        var init = DotnetElsa.Run("composition", "init", "--profile", "actor-foundation@2", "--output", outputPath);
         Assert.Equal(ToolExitCode.Success, init.ExitCode);
         var catalog = FoundationSelectionCatalog.Load();
         var profile = Assert.Single(catalog.Profiles);
@@ -72,7 +72,7 @@ public sealed class CompositionInitCliTests
         using var report = JsonDocument.Parse(plan.Output);
         var selected = Strings(report.RootElement.GetProperty("candidate").GetProperty("featureIds"));
         Assert.Equal(profile.Members.ToArray(), selected);
-        Assert.Contains("WorkflowsRuntimeKernelOptionalHttpHosting", selected);
+        Assert.Contains("WorkflowsRuntimeKernelHosting", selected);
         Assert.Contains("ActivitiesSequence", selected);
         Assert.Contains("ActivitiesFlowchart", selected);
         Assert.DoesNotContain("ActivitiesRuntime", selected);

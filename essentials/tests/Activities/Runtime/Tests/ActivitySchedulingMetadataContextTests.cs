@@ -1,8 +1,9 @@
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Xunit;
 
 namespace Elsa.Activities.Runtime.Tests;
+
+using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Models;
 
 public sealed class ActivitySchedulingMetadataContextTests
 {

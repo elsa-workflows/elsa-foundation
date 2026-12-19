@@ -77,6 +77,10 @@ public interface IActorParkInboxReads
 {
     bool SupportsParkInbox { get; }
 
+    /// <summary>Whether this committed Park selection has one supported and exact failed delivery to retry.</summary>
+    ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+
     /// <summary>Returns null if the selected mark changed or the Park advanced since the preceding page.</summary>
     ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,
         PageToken? from = null, CancellationToken cancellationToken = default);
@@ -91,6 +95,25 @@ public interface IActorTerminalOutputReads
     /// <summary>Reads the output from the supplied terminal time. A metadata-only read omits the value body.</summary>
     ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt, bool includeValues,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Optional read of an actor's committed state, under the host's bound scope, for the actor type that owns the state to
+/// project for inspection (spec 1266). It answers the state of the last commit, never an uncommitted one. An isolated
+/// scope reads only an isolated Test Run root; an ordinary scope reads only an ordinary root. Null denotes a missing,
+/// retired or unreadable actor.
+/// </summary>
+public interface IActorCommittedStateReads
+{
+    ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Optional positive proof that the exact actor incarnation was durably retired in the bound scope.</summary>
+public interface IActorCommittedRetirementReads
+{
+    /// <summary>Returns false when a matching committed retirement cannot be established.</summary>
+    ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Optional bounded access to the retained, actor-local sequence of committed journal entries.</summary>

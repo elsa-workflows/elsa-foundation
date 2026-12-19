@@ -28,6 +28,12 @@ PREDECESSOR_PIN = (
     "sha256:8dced57b7015fc7db892121297899370134e2d390d47b573cf5b93dc01dd3448",
     "sha256:becc5c79ab88ecd44723610f49e490a9510abac0aa088cd03e8a1d04745b324b",
 )
+SQLITE_CANDIDATE_SOURCE = "0b9f17566babe074e2ea7b3619d3cb7911b1f601"
+SQLITE_CANDIDATE_PIN = (
+    "elsaworkflows/elsa-essentials-host",
+    "sha256:087f23eba1c6e334ebe8fa33f6494d3a5a13e13ed658b93d49aac1f5bd534fea",
+    "sha256:30fe106a4f308eca7fc6ed5f29796f676c74769a5ba37fbdef2b32953d185460",
+)
 BROWSER_PROOF = native.BROWSER_PROOF.with_name("essentials-composed-tasks.mjs")
 UPGRADE_SETTING = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__UpgradeActorStoreFormat"
 SERVER_ALIAS = "essentials-server"
@@ -250,7 +256,7 @@ def qualify_sqlite(receipt):
     from essentials_store_evidence import prove_store_upgrade
 
     images = receipt["images"]
-    images["server"] = native.pull_verified_image("server", *native.IMAGE_PINS["server"])
+    images["server"] = native.pull_verified_image("server", *SQLITE_CANDIDATE_PIN)
     images["predecessor"] = native.pull_verified_image("predecessor", *PREDECESSOR_PIN)
     password = f"Essentials1!{secrets.token_hex(16)}"
     with tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
@@ -282,12 +288,13 @@ def main():
         "workflowSource": os.environ.get("GITHUB_WORKFLOW_SHA"),
         "runId": os.environ.get("GITHUB_RUN_ID"),
         "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
-        "imageSource": native.IMAGE_SOURCE,
+        "imageSource": SQLITE_CANDIDATE_SOURCE if args.leg == "sqlite" else native.IMAGE_SOURCE,
         "images": {},
         "completedTriggerReceipt": "https://github.com/elsa-workflows/elsa-foundation/actions/runs/47523827265",
     }
     if args.leg == "sqlite":
         report["sqlite"] = {}
+        report["candidateProducer"] = "https://github.com/elsa-workflows/elsa-foundation/actions/runs/47646175909"
         report["predecessorSource"] = PREDECESSOR_SOURCE
         report["predecessorProducer"] = "https://github.com/elsa-workflows/elsa-foundation/actions/runs/46115033552"
     try:

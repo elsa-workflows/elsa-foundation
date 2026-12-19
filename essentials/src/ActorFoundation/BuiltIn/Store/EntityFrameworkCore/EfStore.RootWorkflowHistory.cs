@@ -92,6 +92,7 @@ public sealed partial class EfStore
                     System.Text.RegularExpressions.RegexOptions.Singleline) : sql), token);
             if (db.UsesRootTerminalOutput)
                 await db.Database.ExecuteSqlRawAsync(PostgresRootTerminalOutputDefinition, token);
+            if (db.UsesRootAssignmentCapture) await InstallPostgresAssignmentsAsync(db, token);
             if (db.UsesRootSequencedJournal)
                 await db.Database.ExecuteSqlRawAsync(PostgresSequencedJournal, token);
             if (db.UsesRootPlayback)
@@ -127,7 +128,8 @@ public sealed partial class EfStore
     {
         RequireHistoryVersion(version, WorkflowHistoryVersion(db));
         await RequireRootWorkflowHistorySourceAsync(db, installed: true, token, verifyActorList);
-        if (db.UsesRootTerminalOutput) await RootCheckpointStatements.For(db).RequireTerminalOutputsAsync(db, token);
+        if (db.UsesRootTerminalOutput) await RequireTerminalOutputHistoryAsync(db, token);
+        if (db.UsesRootAssignmentCapture) await RequirePostgresAssignmentSchemaAsync(db, token);
         if (db.UsesRootSequencedJournal) await RequirePostgresSequencedJournalAsync(db, token);
         if (db.UsesRootPlayback) await RequirePostgresPlaybackAsync(db, token);
     }
@@ -165,8 +167,15 @@ public sealed partial class EfStore
             return await WorkflowHistoryStatements.For(db).ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime,
                 afterRef, limit, token);
         if (!postgres) throw new NotSupportedException("Qualified workflow history requires PostgreSQL or a shipped SQLite root store.");
-        return await WorkflowHistoryStatements.For(db).ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime, afterRef,
-            limit, token);
+        var statements = WorkflowHistoryStatements.For(db);
+        try
+        {
+            return await statements.ReadPageAsync(db, tenant, type, definition, status, from, to, afterTime, afterRef, limit, token);
+        }
+        catch (Exception error) when (statements.IsMissingProjection(error))
+        {
+            throw new StoreFormatException("The qualified workflow history projection is missing.", error);
+        }
     }
 
     internal static void RequireHistoryVersion(int? version, int expected)

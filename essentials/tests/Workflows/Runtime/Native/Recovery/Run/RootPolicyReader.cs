@@ -89,7 +89,7 @@ internal static class RootPolicyReader
         yield return ("old-policy-staged-root", () => { var state = RootStaged(); state.InterventionPolicy = 0; Refuse(() => NativeInterventions.Validate(state), "Invalid native root retry lineage."); });
         foreach (var kind in new[] { "valid", "index", "item", "missing-index", "missing-item", "tag", "node", "finished", "null-items" }) yield return ("iteration-" + kind, () =>
         {
-            var definition = Wf.ForEach("loop", Binding.Literal(new[] { 7, 9 }), Wf.Node<RootLeaf>("leaf"));
+            var definition = TestWf.ForEach("loop", Binding.Literal(new[] { 7, 9 }), Wf.Node<RootLeaf>("leaf"));
             var progress = new ForEachState { Items = new JsonArray(7, 9), Index = kind == "finished" ? 2 : 0 };
             if (kind == "null-items") progress.Items = null!;
             var scope = new Dictionary<string, JsonNode?> { ["currentIndex"] = Values.From(kind == "index" ? 1 : 0), ["currentItem"] = Values.From(kind == "item" ? 9 : 7) };

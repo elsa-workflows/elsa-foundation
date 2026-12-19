@@ -107,6 +107,13 @@ public sealed partial class EfStore
             (facts.KeepsInlineRetry, facts.InlineRetry) !=
                 await ReadInlineRetryAsync(db, root.Actor, root.Partition, keptFacts, turn.SelfIssuer, token)))
             return false;
+        var failed = turn.Recovered && facts.Mark is { } mark
+            ? await ReadFailedParkDeliveryAsync(db, root.Tenant, root.Reference, mark, token) : null;
+        if (turn.Recovered && failed != facts.FailedInput) return false;
+        var retry = facts.RestoresFailedDelivery(command.Operator);
+        if (turn.Recovered && retry && (failed is null || !FitsRetryPage(keptFacts, failed))) return false;
+        if (turn.Recovered && !retry && failed is not null)
+            await RememberSkippedParkEventAsync(db, root.Reference, failed, token);
         if (!await BindRootTimerRearmsAsync(db, root, turn.JournalRevision, turn.SelfIssuer, turn.Rearms, facts.RestorableTimers, token))
             return false;
         var envelope = command with { Operator = command.Operator with { RootParkFacts = null } };
@@ -147,8 +154,9 @@ public sealed partial class EfStore
                     AND "Id" IN (SELECT value FROM json_each({ids}))
                 """, token) != scope.Count()) return false;
         }
+        if (retry && !await ReleaseFailedParkDeliveryAsync(db, failed!, generation, until, token)) return false;
         if (!await ClearSqliteParkRowsAsync(db, root, kept.Where(row => row.Facts.KeptBy == (short)ParkKeepReason.Consumed &&
-                row.Scope != RootTimedJobScope).ToArray(), until, token))
+                row.Scope != RootTimedJobScope && (!retry || (row.Id, row.Scope) != (failed!.Id, failed.Scope))).ToArray(), until, token))
             return false;
         await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters(db, $"""
             UPDATE "Messages" SET "Seen" = 0 WHERE "Target" = {root.Actor} AND "Partition" = {root.Partition}
@@ -156,7 +164,9 @@ public sealed partial class EfStore
             """), token);
         var restored = await ReadSqliteRecoveryRowsAsync(db, root.Actor, root.Partition, generation, token);
         var registry = facts.KeepsRegisteredJob ? facts.RecoverableJobRegistry : null;
-        return restored.Select(row => row.Facts.Envelope).SequenceEqual(arrived.Select(row => row.Facts.Envelope)) &&
+        return (!retry || restored.Any(row => (row.Id, row.Scope) == (failed!.Id, failed.Scope))) &&
+            restored.Where(row => !retry || (row.Id, row.Scope) != (failed!.Id, failed.Scope))
+                .Select(row => row.Facts.Envelope).SequenceEqual(arrived.Select(row => row.Facts.Envelope)) &&
             await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition}
                     AND "Revision" = {revision} AND "Jobs" IS NOT DISTINCT FROM {registry}

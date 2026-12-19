@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import type { QuestionDefinition, QueryPredicate, QueryResult, QueryValue } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import type { Backend } from "./dashboardJourneySupport";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 export type TrendFact = { id: string; definitionId: string; status: string; runKind: string; startedAt: string };
 type Published = { artifactId: string; sourceReferenceId: string };
@@ -16,7 +17,7 @@ export async function seedWorkflowTrend(backend: Backend, suffix: string): Promi
   const seed: TrendSeed = { definitions: [], facts: [], currentFrom: week.toISOString(), baselineFrom: new Date(week.getTime() - 7 * 86_400_000).toISOString() };
   const activities = new Map<string, string>();
   for (const name of ["WriteLine", "Fault"]) {
-    const key = `Elsa.Activities.Primitives.Activities.${name}`;
+    const key = `Elsa.${name}`;
     const catalog = await backend.api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(`/design/activities/definitions?search=${encodeURIComponent(key)}`);
     const activity = catalog.items.find(item => item.definition.activityTypeKey === key); expect(activity).toBeTruthy();
     activities.set(name, activity!.definition.headVersionId);
@@ -60,7 +61,9 @@ export async function seedWorkflowTrend(backend: Backend, suffix: string): Promi
 export async function executeTrendRun(backend: Backend, definitionId: string, published: Published, version: string, startedAt: string, fault: boolean, test = false): Promise<TrendFact> {
   await backend.api("/__qualification/dashboard-live/start-clock", "POST", { instant: startedAt });
   try {
-    const run = await backend.api<{ workflowExecutionId: string }>(test ? `/publishing/workflows/${version}/test-runs` : `/runtime/workflows/executables/${published.artifactId}/execute`, "POST", test ? { acknowledgeUnavailableExpressionValidation: true } : { sourceReferenceId: published.sourceReferenceId });
+    const run = test
+      ? await backend.api<{ workflowExecutionId: string }>(`/publishing/workflows/${version}/test-runs`, "POST", { acknowledgeUnavailableExpressionValidation: true })
+      : await executeWorkflow<{ workflowExecutionId: string }>((p, d) => backend.response(p, "POST", d), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
     expect(run.workflowExecutionId).toBeTruthy();
     const read = async () => {
       const response = await backend.response(`/runtime/workflows/instances/${run.workflowExecutionId}`);

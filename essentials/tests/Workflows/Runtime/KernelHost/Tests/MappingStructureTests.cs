@@ -15,7 +15,7 @@ public sealed class MappingStructureTests
     [Fact]
     public void The_workflow_is_the_artifact_under_its_definition_with_its_variables()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", WriteLine("w", Literal("text", "hi"))),
+        var workflow = MapPrototype(Executable(Sequence("root", WriteLine("w", Literal("text", "hi"))),
             Variable("v-order", "order", new { id = 1 }), Variable("v-count", "count")));
 
         Assert.Equal(ArtifactId, workflow.Id);
@@ -35,12 +35,12 @@ public sealed class MappingStructureTests
         var root = Node("root", Types.Sequence, structure: Structure("elsa.sequence.structure", new { activities = new[] { "b", "c", "a" } }),
             slots: [Slot("Sequence.Activities", a, b, c)]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(typeof(Native.Sequence), workflow.Root.Type);
         Assert.Equal(["b", "c", "a"], workflow.Root.Children.Select(child => child.Id));
-        Assert.Equal(typeof(Native.WriteLine), workflow.Nodes["a"].Type);
-        Assert.Equal("a", Assert.IsType<Native.LiteralBinding>(workflow.Nodes["a"].Inputs["Text"]).Value!.GetValue<string>());
+        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["a"].Type);
+        Assert.Equal("a", Assert.IsType<Native.LiteralBinding>(workflow.Nodes["a"].Inputs["text"]).Value!.GetValue<string>());
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class MappingStructureTests
         var root = Node("if", Types.If, [Literal("Condition", true, "Boolean")], Structure("elsa.if.structure", new { then = "t", @else = "e" }),
             [Slot("If.Then", WriteLine("t", Literal("text", "yes"))), Slot("If.Else", WriteLine("e", Literal("text", "no")))]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(typeof(Native.If), workflow.Root.Type);
         Assert.Equal("Then", workflow.Nodes["t"].Slot);
@@ -73,7 +73,7 @@ public sealed class MappingStructureTests
             [Literal("Value", "small", "String"), VariableRead("case:big", "v-big")], structure,
             [Slot("Switch.Case[big]", WriteLine("big-branch", Literal("text", "big"))), Slot("Switch.Default", WriteLine("other", Literal("text", "other")))]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-big", "isBig", false, "Boolean")));
+        var workflow = MapPrototype(Executable(root, Variable("v-big", "isBig", false, "Boolean")));
 
         Assert.Equal(["big", "small"], workflow.Root.Cases.Select(c => c.Label));
         Assert.Equal(new Native.VariableBinding("isBig"), workflow.Root.Cases[0].Condition);
@@ -94,7 +94,7 @@ public sealed class MappingStructureTests
     [InlineData(null, null)]
     public void A_switch_maps_its_mode(string? mode, string? mapped)
     {
-        var workflow = NativeExecutableMapper.Map(SwitchWithMode(mode));
+        var workflow = MapPrototype(SwitchWithMode(mode));
 
         Assert.Equal(["a"], workflow.Root.Cases.Select(c => c.Label));
         Assert.Equal(mapped, workflow.Root.Inputs.ContainsKey(Native.Switch.ModeInput) ? LiteralOf(workflow.Root, Native.Switch.ModeInput)?.GetValue<string>() : null);
@@ -103,7 +103,7 @@ public sealed class MappingStructureTests
     [Fact]
     public void A_switch_mode_this_host_does_not_know_is_refused()
     {
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(SwitchWithMode("Sometimes")));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(SwitchWithMode("Sometimes")));
 
         Assert.Equal("switch", refusal.Node);
         Assert.Contains("Switch mode 'Sometimes' does not run on this host, which runs MatchFirst and MatchAny. Choose one of them.", refusal.Message, StringComparison.Ordinal);
@@ -125,7 +125,7 @@ public sealed class MappingStructureTests
     {
         var root = Node("loop", type, structure: Structure(kind, new { body = "body" }), slots: [Slot($"{name}.Body", WriteLine("body", Literal("text", "pass")))]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(native, workflow.Root.Type);
         Assert.Equal("body", Assert.Single(workflow.Root.Children).Id);
@@ -137,9 +137,10 @@ public sealed class MappingStructureTests
         var root = Node("loop", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", true, "Boolean")],
             Structure("elsa.foreach.structure", new { body = "body" }), [Slot("ForEach.Body", WriteLine("body", Literal("text", "x")))]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
-        Assert.Equal(["Items"], workflow.Root.Inputs.Keys);
+        // ExposeIndex passes by name: Native's ForEach hides its index when it is off (spec 1256).
+        Assert.Equal(["ExposeIndex", "Items"], workflow.Root.Inputs.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -152,7 +153,7 @@ public sealed class MappingStructureTests
             }),
             slots: [Slot("Parallel.Branch[left]", WriteLine("l", Literal("text", "l"))), Slot("Parallel.Branch[right]", WriteLine("r", Literal("text", "r")))]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(["l", "r"], workflow.Root.Children.Select(c => c.Id));
         Assert.Equal(1, Assert.IsType<Native.LiteralBinding>(workflow.Root.Inputs["Threshold"]).Value!.GetValue<int>());
@@ -183,7 +184,7 @@ public sealed class MappingStructureTests
                 WriteLine("start", Literal("text", "go"))),
         ]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal(["start", "check", "join"], workflow.Root.Children.Select(c => c.Id));
         Assert.Equal(
@@ -196,7 +197,7 @@ public sealed class MappingStructureTests
     [Fact]
     public void A_graph_activity_descriptor_becomes_a_graph_boundary_whose_body_sees_only_it()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root", Graph("approve", out _)), Variable("v-out", "out")));
+        var workflow = MapPrototype(Executable(Sequence("root", Graph("approve", out _)), Variable("v-out", "out")));
         var node = workflow.Nodes["approve"];
         var graph = node.Graph!;
 
@@ -227,7 +228,7 @@ public sealed class MappingStructureTests
     public void A_scoped_set_output_requires_a_pinned_unmapped_output_on_its_boundary(string? referenceKey)
     {
         var executable = Executable(Sequence("root", Graph("approve", out _, referenceKey)), Variable("v-out", "out"));
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable));
         Assert.Equal("body-output", refusal.Node);
     }
 
@@ -235,7 +236,7 @@ public sealed class MappingStructureTests
     public void A_scoped_set_output_requires_an_enclosing_reusable_activity()
     {
         var executable = Executable(ScopedSetOutput("result", Literal(WorkflowIntrinsicInputKeys.Value, 7, "Int32")));
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable));
         Assert.Equal("body-output", refusal.Node);
         Assert.Contains("enclosing reusable activity", refusal.Message, StringComparison.Ordinal);
     }
@@ -251,7 +252,7 @@ public sealed class MappingStructureTests
             isSensitive: sensitive, redactionMode: redaction, retentionPolicy: retention);
         var executable = Executable(Sequence("root", Graph("approve", out _, outputDriver: driver, outputPolicy: policy)), Variable("v-out", "out"));
 
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable));
 
         Assert.Equal("body-output", refusal.Node);
         Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
@@ -305,7 +306,7 @@ public sealed class MappingStructureTests
             Intrinsic("name", WorkflowIntrinsicKind.SetInstanceName, null, Literal(WorkflowIntrinsicInputKeys.Value, "Order 42", "String")),
             Intrinsic("finish", WorkflowIntrinsicKind.Finish, null, Literal(WorkflowIntrinsicInputKeys.Outcome, "Approved", "String")));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-x", "x")));
+        var workflow = MapPrototype(Executable(root, Variable("v-x", "x")));
 
         Assert.Equal(typeof(Native.SetVariable), workflow.Nodes["set"].Type);
         Assert.Equal("x", ((Native.LiteralBinding)workflow.Nodes["set"].Inputs["Name"]).Value!.GetValue<string>());
@@ -325,9 +326,9 @@ public sealed class MappingStructureTests
             Node("script", Types.RunJavaScript, [Literal("script", "return 1;", "String")], captures: [Capture("result", "answer")]),
             Node("wait", Types.Event, [Literal("EventName", "paid", "String")], captures: [Capture("Payload", "payment")]));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-a", "answer"), Variable("v-p", "payment")));
+        var workflow = MapPrototype(Executable(root, Variable("v-a", "answer"), Variable("v-p", "payment")));
 
-        Assert.Equal("Value", workflow.Nodes["script"].Captures["answer"]);
+        Assert.Equal("value", workflow.Nodes["script"].Captures["answer"]);
         Assert.Equal("Payload", workflow.Nodes["wait"].Captures["payment"]);
     }
 
@@ -340,12 +341,12 @@ public sealed class MappingStructureTests
                 captures: [Capture("Output", "credit"), Capture("Status", "status"), Capture("ChildWorkflowExecutionId", "child")]),
             WriteLine("reader", ResultMember("text", "dispatch", "Output", "Decision")));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-c", "credit"), Variable("v-s", "status"), Variable("v-i", "child")));
+        var workflow = MapPrototype(Executable(root, Variable("v-c", "credit"), Variable("v-s", "status"), Variable("v-i", "child")));
 
         Assert.Equal("Output", workflow.Nodes["dispatch"].Captures["credit"]);
         Assert.Equal("Status", workflow.Nodes["dispatch"].Captures["status"]);
         Assert.Equal("ChildWorkflowExecutionId", workflow.Nodes["dispatch"].Captures["child"]);
-        Assert.Equal(new Native.ResultBinding("dispatch", "Output.Decision"), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("dispatch", "Output") { Member = new("Decision") }, workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]
@@ -357,7 +358,7 @@ public sealed class MappingStructureTests
             Node("delay", Types.Delay, [Literal("Duration", "00:00:05", "TimeSpan")]),
             Node("respond", Types.WriteHttpResponse, [Literal("StatusCode", 201, "Int32"), Result("Body", "http", "ParsedContent")]));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.Equal("POST", ((Native.LiteralBinding)workflow.Nodes["http"].Inputs["Method"]).Value!.GetValue<string>());
         Assert.True(((Native.LiteralBinding)workflow.Nodes["http"].Inputs[Native.NativeStartTriggers.Input]).Value!.GetValue<bool>());
@@ -373,7 +374,7 @@ public sealed class MappingStructureTests
             Node("http", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("CanStartWorkflow", false, "Boolean")]),
             Node("wait", Types.Event, [Literal("EventName", "paid", "String"), Literal("CanStartWorkflow", false, "Boolean")]));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         Assert.False(Native.NativeStartTriggers.CanStart(workflow.Nodes["http"]));
         Assert.False(Native.NativeStartTriggers.CanStart(workflow.Nodes["wait"]));
@@ -390,7 +391,7 @@ public sealed class MappingStructureTests
             Node("wait", Types.Event, [Literal("EventName", "paid", "String")]),
             Node("nulled", Types.HttpEndpoint, [Literal("Path", "nulled", "String"), Literal("CanStartWorkflow", null, "Boolean")]));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
         // The old HttpEndpoint declares no default, so unbound it only waits; the old Event's default is true, Native's too.
         Assert.False(Native.NativeStartTriggers.CanStart(workflow.Nodes["http"]));
@@ -410,10 +411,10 @@ public sealed class MappingStructureTests
                     WriteLine("outer-index", VariableRead("text", "index", scope: "outer")),
                     WriteLine("inner-item", VariableRead("text", "currentItem", scope: "inner"))))]))]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
-        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["outer-index"].Inputs["Text"]);
-        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["inner-item"].Inputs["Text"]);
+        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["outer-index"].Inputs["text"]);
+        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["inner-item"].Inputs["text"]);
     }
 
     [Theory]
@@ -425,25 +426,25 @@ public sealed class MappingStructureTests
             [Slot("ForEach.Body", Node("middle", type, structure: Structure(kind, new { body = "read" }),
                 slots: [Slot($"{name}.Body", WriteLine("read", VariableRead("text", "currentItem", scope: "outer")))]))]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapPrototype(Executable(root));
 
-        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["read"].Inputs["Text"]);
+        Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["read"].Inputs["text"]);
     }
 
     [Fact]
-    public void Send_http_request_content_goes_as_text_by_default()
+    public void Registered_http_mapping_preserves_authored_media_type_and_normalizes_the_connection()
     {
         var root = Sequence("root",
-            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String"),
+            SendHttp("send", [Literal("Url", "https://partner.example/a", "Uri"), Literal("Content", "{\"raw\": 1}", "String"),
                 Literal("Connection", new { connection = "partner", type = "http" })]),
-            Node("typed", Types.SendHttpRequest, [Literal("Url", "https://partner.example/b", "Uri"), Literal("Content", "x", "String"), Literal("ContentType", "application/json", "String")]),
-            Node("empty", Types.SendHttpRequest, [Literal("Url", "https://partner.example/c", "Uri")]));
+            SendHttp("typed", [Literal("Url", "https://partner.example/b", "Uri"), Literal("Content", "x", "String"), Literal("ContentType", "application/json", "String")]),
+            SendHttp("empty", [Literal("Url", "https://partner.example/c", "Uri")]));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root));
+        var workflow = MapRegisteredHttp(Executable(root));
 
-        Assert.Equal("text/plain", LiteralOf(workflow.Nodes["send"], "ContentType")!.GetValue<string>());
+        Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("ContentType"));
         Assert.Equal("partner", LiteralOf(workflow.Nodes["send"], "Connection")!.GetValue<string>());
-        Assert.Equal("GET", LiteralOf(workflow.Nodes["send"], "Method")!.GetValue<string>());
+        Assert.False(workflow.Nodes["send"].Inputs.ContainsKey("Method"));
         Assert.Equal("application/json", LiteralOf(workflow.Nodes["typed"], "ContentType")!.GetValue<string>());
         Assert.False(workflow.Nodes["empty"].Inputs.ContainsKey("ContentType"));
     }
@@ -453,33 +454,33 @@ public sealed class MappingStructureTests
     {
         // Spec 1250: the body as text, parsed only by a capture that plans it, and each header's values as an array.
         var root = Sequence("root",
-            Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+            SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
                 captures: [Capture("ResponseBody", "order", JsonText()), Capture("ResponseHeaders", "headers")]),
-            Node("plain", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")], captures: [Capture("ResponseBody", "text")]),
+            SendHttp("plain", [Literal("Url", "https://partner.example", "Uri")], captures: [Capture("ResponseBody", "text")]),
             WriteLine("reader", ResultMember("text", "send", "ResponseHeaders", "Content-Type")));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-o", "order"), Variable("v-h", "headers"), Variable("v-t", "text")));
+        var workflow = MapRegisteredHttp(Executable(root, Variable("v-o", "order"), Variable("v-h", "headers"), Variable("v-t", "text")));
 
         var send = workflow.Nodes["send"];
-        Assert.True(LiteralOf(send, "DesignerResult")!.GetValue<bool>());
-        Assert.Equal("Body", send.Captures["order"]);
-        Assert.Equal("Headers", send.Captures["headers"]);
+        Assert.Equal(typeof(Native.RegisteredLeaf), send.Type);
+        Assert.Equal("responseBody", send.Captures["order"]);
+        Assert.Equal("responseHeaders", send.Captures["headers"]);
         Assert.Equal(new Native.Conversion(Native.ConversionKind.Json) { Formatted = true }, Assert.Single(send.CaptureConversions, capture => capture.Key == "order").Value);
-        Assert.Equal("Body", workflow.Nodes["plain"].Captures["text"]);
+        Assert.Equal("responseBody", workflow.Nodes["plain"].Captures["text"]);
         Assert.Empty(workflow.Nodes["plain"].CaptureConversions);
-        Assert.Equal(new Native.ResultBinding("send", "Headers.Content-Type"), workflow.Nodes["reader"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("send", "responseHeaders") { Member = new("Content-Type") }, workflow.Nodes["reader"].Inputs["text"]);
     }
 
     [Fact]
     public void A_variable_two_outputs_are_captured_into_takes_the_last_ones_value_as_it_is()
     {
         // Captures apply in output name order: StatusCode writes the variable last, and it is not JSON text to parse.
-        var root = Sequence("root", Node("send", Types.SendHttpRequest, [Literal("Url", "https://partner.example", "Uri")],
+        var root = Sequence("root", SendHttp("send", [Literal("Url", "https://partner.example", "Uri")],
             captures: [Capture("ResponseBody", "seen", JsonText()), Capture("StatusCode", "seen")]));
 
-        var send = NativeExecutableMapper.Map(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
+        var send = MapRegisteredHttp(Executable(root, Variable("v-s", "seen"))).Nodes["send"];
 
-        Assert.Equal("StatusCode", send.Captures["seen"]);
+        Assert.Equal("statusCode", send.Captures["seen"]);
         Assert.Empty(send.CaptureConversions);
     }
 
@@ -492,10 +493,10 @@ public sealed class MappingStructureTests
             Node("count", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "pass" }),
                 [Slot("For.Body", WriteLine("pass", VariableRead("text", "index", scope: "count")))]));
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-last", "last")));
+        var workflow = MapPrototype(Executable(root, Variable("v-last", "last")));
 
         Assert.Equal(new Native.VariableBinding("currentItem"), workflow.Nodes["item"].Inputs["Value"]);
-        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["pass"].Inputs["Text"]);
+        Assert.Equal(new Native.VariableBinding("index"), workflow.Nodes["pass"].Inputs["text"]);
     }
 
     internal static JsonNode? LiteralOf(Native.Node node, string input) => ((Native.LiteralBinding)node.Inputs[input]).Value;

@@ -63,6 +63,13 @@
     <PackageVersion Include="Microsoft.AspNetCore.Routing.Abstractions" Version="2.3.10" />
     <PackageVersion Include="Microsoft.AspNetCore.StaticFiles" Version="2.3.10" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.10" />
+    <!--
+      Transitive pin: no project references Microsoft.Bcl.Cryptography directly. Microsoft.Data.SqlClient and
+      Microsoft.IdentityModel.Tokens pull in 10.0.2, which carries CVE-2026-128145 (GHSA-jhxf-6qff-p2jg, a .NET
+      denial of service; affected 10.0.0 through 10.0.15). 10.0.16 is the first patched build. Deleting this pin
+      lets the graph resolve the vulnerable build again, including in the published host images.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.0.2" />

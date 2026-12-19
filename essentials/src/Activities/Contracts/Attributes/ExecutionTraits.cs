@@ -12,7 +12,10 @@ public sealed class WaitsOnTimerOnlyAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class BackgroundAttribute : Attribute
 {
-    /// <summary>The input that may override the background deadline.</summary>
+    /// <summary>
+    /// The input that may override the background deadline: its contract key, or the name of the property that declares it
+    /// (for example <c>nameof(Timeout)</c>), which is read as that input's key.
+    /// </summary>
     public string? TimeoutInput { get; init; }
 
     /// <summary>The deadline in milliseconds when the input is unbound or nonpositive, or zero for no deadline.</summary>

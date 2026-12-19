@@ -50,8 +50,8 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
     expect(entry, `Composed activity ${key}`).toBeTruthy();
     return entry!.definition.headVersionId;
   }
-  const sequenceVersion = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const taskVersion = await version("Elsa.Activities.Primitives.Activities.CreateUserTask");
+  const sequenceVersion = await version("Elsa.Sequence");
+  const taskVersion = await version("Elsa.CreateUserTask");
   const assignedPerson = { referenceKey: "assigned-person", name: "assignedPerson", type: { alias: "String", collectionKind: "Single" },
     storageDriverType: null, default: { expressionType: "Literal", value: who.userId } };
   const values = { Title: "Review grouped inputs", Description: "Verify the pinned response form and assignment.",
@@ -172,12 +172,22 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   await expect(formSummary).toBeFocused();
   await save();
 
-  const beforeReopen = await read();
   await open();
   await expect(assignment.getByRole("combobox", { name: "Expression returns", exact: true })).toHaveValue("AssigneeId");
   await expect(expressionRow.locator(".wf-syntax-picker-trigger")).toHaveAttribute("title", "JavaScript");
   await expect(expressionRow.locator(".wf-syntax-picker-trigger")).toHaveAttribute("aria-label", "Assignee ID expression syntax: JavaScript");
   await expect(expressionRow).toContainText(source);
+  const expressionValidation = await api<{ errors: unknown[] }>(`${draftPath}/validations`);
+  expect(expressionValidation.errors, "Actor validation refuses the saved JavaScript assignee").toMatchObject([{
+    code: "actor-user-task.literal-required", nodeId: "review", member: "inputs/AssigneeId", severity: "Error"
+  }]);
+
+  await assignment.getByRole("button", { name: "Use a fixed person or group", exact: true }).click();
+  await assignTo.selectOption(`person:${who.userId}`);
+  await save();
+  const beforeReopen = await read();
+  await open();
+  await expect(assignTo).toHaveValue(`person:${who.userId}`);
   await expect(formSummary).toHaveAttribute("aria-label", `Task form: ${formName} · Version 2`);
   const reopened = await read();
   expect(taskInputs(reopened)).toEqual(taskInputs(beforeReopen));
@@ -186,19 +196,13 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   const expectedValues = { ...values, FormVersion: "2" };
   for (const [key, value] of Object.entries(expectedValues)) {
     const persisted = taskInputs(reopened).find(input => input.referenceKey === key)?.value;
-    if (value !== null && typeof value === "object") {
-      expect(persisted, `Canonical structured carrier for ${key}`).toEqual({ expressionType: "Object", value: JSON.stringify(value) });
-      expect(JSON.parse(persisted!.value as string), `Exact persisted structure for ${key}`).toEqual(value);
-    } else {
-      expect(persisted, `Persisted ${key}`)
-        .toEqual(key === "AssigneeId" ? { expressionType: "JavaScript", value: source } : literal(value));
-    }
+    expect(persisted, `Persisted ${key}`).toEqual(literal(value));
   }
   const validation = await api<{ errors: unknown[] }>(`${draftPath}/validations`);
   expect(validation.errors, "The completed grouped-input draft has no validation findings").toEqual([]);
   await formSummary.scrollIntoViewIfNeeded();
   await capture(page, info, "reopened-grouped-inputs");
   const evidence = info.outputPath("grouped-input-persistence.json");
-  writeFileSync(evidence, JSON.stringify({ definitionId, draftId: submitted.draftId, formId, formVersion: "2", beforeReopen, reopened, validation }, null, 2));
+  writeFileSync(evidence, JSON.stringify({ definitionId, draftId: submitted.draftId, formId, formVersion: "2", beforeReopen, reopened, validation, expressionValidation }, null, 2));
   await info.attach("grouped-input-persistence.json", { path: evidence, contentType: "application/json" });
 }

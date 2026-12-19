@@ -26,7 +26,7 @@ public sealed partial class EfStore
                 SELECT 1 FROM (VALUES ('"Instances"'), ('"Messages"'), ('"Journal"'), ('"Partitions"'), ('"KernelStoreVersions"'),
                     ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'), ('"FoundationRootReceipts"'),
                     ('"FoundationActorList"'), ('"FoundationWorkflowHistory"'), ('"FoundationWorkflowHistoryFormat"'),
-                    ('"FoundationRetentionPolicies"')) expected(name)
+                    ('"FoundationRetentionPolicies"'), ('"FoundationParkSkippedEvents"')) expected(name)
                 JOIN pg_catalog.pg_class relation ON relation.oid = to_regclass(expected.name)
                 JOIN pg_catalog.pg_namespace ns ON ns.oid = relation.relnamespace
                 WHERE ns.nspname IS DISTINCT FROM pg_catalog.current_schema()
@@ -225,11 +225,21 @@ public sealed partial class EfStore
     internal static Task InstallRootActorListAsync(KernelDb db, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlRawAsync(ActorListProjection.Of(db).InstallSql, cancellationToken);
 
-    internal const string RootChildParentProjection = """
-        (SELECT p."Reference" FROM "Instances" child JOIN "FoundationRootBirths" p
-            ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
-            WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
+    // Reach the listed actor's Instances row through its own birth: both seeks use a primary key. FoundationReference has no
+    // index and retired rows stay in Instances, so matching on it would scan every retained run for each listed actor (#6906).
+    // On PostgreSQL the birth's actor is "C"-collated; compare it under the Instances key collation too, as LoadRootsAsync does.
+    internal static string RootChildParentProjection(bool postgres) => $$"""
+        (SELECT p."Reference" FROM "FoundationRootBirths" own
+            JOIN "Instances" child ON {{(postgres ? PostgresChildInstanceKey : SqliteChildInstanceKey)}}
+                AND child."FoundationReference" = own."Reference" AND child."FoundationTenant" = own."Tenant"
+            JOIN "FoundationRootBirths" p ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
+            WHERE own."Reference" = l."Reference" AND own."Tenant" = l."Tenant")
         """;
+
+    private const string PostgresChildInstanceKey =
+        "child.\"Id\" = own.\"Actor\" COLLATE pg_catalog.\"default\" AND child.\"Id\" COLLATE pg_catalog.\"C\" = own.\"Actor\"";
+
+    private const string SqliteChildInstanceKey = "child.\"Id\" = own.\"Actor\"";
 
     // Apply the same complete-escape transform as the projector. List parameters can then be
     // cast to jsonb directly, without resolving a function through the client's search path.
@@ -248,7 +258,21 @@ public sealed partial class EfStore
         if (!postgres && db.UsesSqliteRootRuntime)
             return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root actor reads require PostgreSQL or a shipped SQLite root store.");
-        return await RootActorStatements.For(db).ReadActorAsync(db, tenant, reference, cancellationToken);
+        var statements = RootActorStatements.For(db);
+        try
+        {
+            return await statements.ReadActorAsync(db, tenant, reference, cancellationToken);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The root actor projection has an unreadable schema.", error);
+        }
+        catch (Exception error) when (statements.IsRejectedSchema(error))
+        {
+            // PostgreSQL may reject a changed schema during query analysis, before evaluating the marker join.
+            await RequireStoreVersionsAsync(db, cancellationToken);
+            throw;
+        }
     }
 
     internal async Task<RootListPage> ReadRootActorListAsync(string tenant, string after, string? type, int? status,
@@ -260,8 +284,20 @@ public sealed partial class EfStore
             return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
                 cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root actor lists require PostgreSQL or a shipped SQLite root store.");
-        return await RootActorStatements.For(db).ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit,
-            cancellationToken);
+        var statements = RootActorStatements.For(db);
+        try
+        {
+            return await statements.ReadListAsync(db, tenant, after, type, status, labels, endedBefore, parked, limit, cancellationToken);
+        }
+        catch (Exception error) when (statements.IsUnreadableSchema(error))
+        {
+            throw new StoreFormatException("The root list has an unreadable schema.", error);
+        }
+        catch (Exception error) when (statements.IsRejectedSchema(error))
+        {
+            await RequireStoreVersionsAsync(db, cancellationToken);
+            throw;
+        }
     }
 
     internal static void RequireRootActorListSource(bool ready)

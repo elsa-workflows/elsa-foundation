@@ -72,7 +72,7 @@ internal static class NativeMigrationApplyChecks
             edge.SendAsync(scope, new Contract.Target.Ref(actor), destination, Contract.Kinds.Migrate,
                 Json.Write(new MigrationRequest("source", destination, plan)));
 
-        static Workflow DefinitionWithJob(string id, TimeSpan timeout) => Wf.Workflow(id, Wf.Sequence("sequence",
+        static Workflow DefinitionWithJob(string id, TimeSpan timeout) => Wf.Workflow(id, TestWf.Sequence("sequence",
             new Node("background", typeof(CallService)) { JobTimeout = timeout }));
     }
 
@@ -347,7 +347,7 @@ internal static class NativeMigrationApplyChecks
     }
 
     private static Workflow Definition(string id, string eventName, string tail, string? selection = null) => new(id,
-        Wf.Sequence("sequence", Wf.Event("wait", eventName), Wf.Set("tail", "output", tail)),
+        TestWf.Sequence("sequence", TestWf.Event("wait", eventName), Wf.Set("tail", "output", tail)),
         new Dictionary<string, System.Text.Json.Nodes.JsonNode?> { ["output"] = null }) { ExecutableSelection = selection };
 
     private static async Task PumpAsync(IScopeActivation owner, Func<bool>? until = null)

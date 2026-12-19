@@ -25,7 +25,7 @@ internal sealed partial class PostgresRootAdmission
     private static bool IsPublicEvent(string? value) => value?.StartsWith(PublicEventDirectPrefix, StringComparison.Ordinal) == true ||
         IsHeldPublicEvent(value);
     private static bool IsHeldKeyedDirect(string? value) => value?.StartsWith(HeldKeyedDirectPrefix, StringComparison.Ordinal) == true;
-    private static bool IsHeldDirect(string? value) => value?.StartsWith(HeldDirectPrefix, StringComparison.Ordinal) == true ||
+    internal static bool IsHeldDirect(string? value) => value?.StartsWith(HeldDirectPrefix, StringComparison.Ordinal) == true ||
         IsHeldPublicEvent(value) || IsHeldKeyedDirect(value);
 
     internal enum DirectResult { Accepted, Duplicate, Refused, MissingTarget, Expired }
@@ -84,6 +84,7 @@ internal sealed partial class PostgresRootAdmission
     {
         if (!db.UsesRootAuthoredEvents || marker is null)
             throw new StoreFormatException("Authored event publication requires a pinned PostgreSQL store.");
+        EfStore.RefuseSqliteShippedRuntime(db);
         var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token);
         if (pin is null || pin.Marker != marker)
             throw new StoreFormatException("The authored event source changed during the owned commit.");
@@ -262,7 +263,7 @@ internal sealed partial class PostgresRootAdmission
     }
 
     internal static bool MatchesDirectOccurrence(string reference, string operation, string occurrence, bool retentionDelete = false,
-        bool keyed = false)
+        bool keyed = false, string? admittedDigest = null)
     {
         if (!IsIssuedReferenceShape(reference) || operation is null) return false;
         if (retentionDelete
@@ -271,7 +272,7 @@ internal sealed partial class PostgresRootAdmission
             : keyed ? !operation.StartsWith("key/", StringComparison.Ordinal) || !IsIssuedReferenceShape(operation[4..])
                 : !FoundationMetadataLimits.IsOutsideMessageId(operation))
             return false;
-        var prefix = $"{reference}/{FoundationRootCreator.OperationDigest(operation)}/";
+        var prefix = $"{reference}/{admittedDigest ?? FoundationRootCreator.OperationDigest(operation)}/";
         if (occurrence.Length != prefix.Length + 32 || !occurrence.StartsWith(prefix, StringComparison.Ordinal)) return false;
         var suffix = occurrence.AsSpan(prefix.Length);
         // Admission emits a lowercase, unhyphenated version-4 GUID.
@@ -370,6 +371,15 @@ internal sealed partial class PostgresRootAdmission
         if (header.ScheduleControl is not null && !db.UsesRootScheduleControls)
             throw new StoreException(Failure.Definite, "Unsupported trusted schedule control envelope.");
         return (header.Operation, header.EscapedKind ?? kind, due != 0 || header.ExplicitZeroDue ? due : null);
+    }
+
+    internal static StoredDirect InspectReplayableDirectHeader(KernelDb db, string wire, string reference,
+        string occurrence, string kind, long due)
+    {
+        InspectDirectHeader(db, wire, reference, occurrence, kind, due, hasReply: false);
+        var authored = IsAuthoredEvent(wire);
+        var published = IsPublicEvent(wire);
+        return ReadDirectHeader(wire, reference, occurrence, authored, published, db.UsesRootKeyedStarts);
     }
 
     internal async Task<int> SweepDirectReceiptsAsync(CancellationToken cancellationToken = default)

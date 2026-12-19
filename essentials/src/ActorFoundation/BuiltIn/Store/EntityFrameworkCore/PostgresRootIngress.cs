@@ -87,7 +87,8 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
             return new(Contract.AdmissionOutcome.Refused);
 
         var command = RootAdmissionWire.ReadOperatorCommand(payload);
-        if (command is not { Mode: Contract.RecoverMode.Resume, Handles: null, Reason: null } ||
+        if (command is not { Handles: null, Reason: null } ||
+            command.Mode != Contract.RecoverMode.Resume && (kind != Contract.Kinds.Recover || command.Mode != Contract.RecoverMode.Retry) ||
             kind == Contract.Kinds.Recover && options?.DueAt is not null)
             return new(Contract.AdmissionOutcome.Refused);
         if (command.ExpectedTarget is { } selected && selected != actor)
@@ -101,7 +102,8 @@ internal sealed class PostgresRootIngress(PostgresRootAdmission admission, strin
         try
         {
             receipt = await admission.AdmitRootOperatorAsync(scope.Tenant, actor.Id, id, kind,
-                options?.DueAt, options?.KeepFor, token, selection, command.ThenDelete, reply: reply);
+                options?.DueAt, options?.KeepFor, token, selection, command.ThenDelete, reply: reply,
+                retryFailedDelivery: command.Mode == Contract.RecoverMode.Retry);
         }
         catch (PostgresRootAdmission.OperatorReplyCapacity)
         {

@@ -8,6 +8,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Contracts\Elsa.Activities.Contracts.csproj" Aliases="ActivityContracts" />
     <ProjectReference Include="..\..\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
     <ProjectReference Include="..\..\..\Primitives\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\Cluster\Core\Elsa.Cluster.Core.csproj" />

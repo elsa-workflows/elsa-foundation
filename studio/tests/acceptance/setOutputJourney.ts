@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { studioBackendLink } from "./studioBackendLink";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; intrinsic?: unknown; structure?: { kind: string; schemaVersion: string; payload: { activities: Node[]; variables: unknown[] } } };
@@ -190,7 +191,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   registerWorkflow(caller.definition.id);
   const promoted = await api<{ id: string }>(`/design/workflows/drafts/${caller.draft.id}/promote`, "POST", { operationKey: crypto.randomUUID() });
   const executable = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${promoted.id}/publish`, "POST", {});
-  const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${executable.artifactId}/execute`, "POST", { sourceReferenceId: executable.sourceReferenceId });
+  const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(backend + p, { method: "POST", data: d }), `/runtime/workflows/executables/${executable.artifactId}/execute`, { sourceReferenceId: executable.sourceReferenceId });
   const runtimeRoute = `/runtime/workflows/instances/${started.workflowExecutionId}`;
   type CallerRun = {
     instance: {

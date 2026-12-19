@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -61,7 +62,7 @@ export async function authoredActivityNamesJourney(page: Page, info: TestInfo, c
     await page.reload();
     for (const [index, name] of names.entries()) await expect(canvas.locator(`[data-id="named-${index}"] .wf-sequence-title`)).toHaveText(name);
     await capture(page, info, "authored-executable");
-    const started = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const started = await executeWorkflow<{ workflowExecutionId: string }>((p, d) => page.request.fetch(`${backend}${p}`, { method: "POST", data: d }), `/runtime/workflows/executables/${published.artifactId}/execute`, { sourceReferenceId: published.sourceReferenceId });
     runId = started.workflowExecutionId;
     let executionId: string | undefined;
     await expect.poll(async () => {

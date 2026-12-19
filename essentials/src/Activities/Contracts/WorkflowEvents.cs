@@ -5,7 +5,14 @@ namespace Elsa.Activities;
 public sealed record PublishOptions(string EventId, TimeSpan? KeepFor = null);
 
 public sealed record RequestOptions(
-    string EventId, DateTimeOffset Deadline, bool ReplyBeforeCommit = false, string? ServedStart = null);
+    string EventId, DateTimeOffset Deadline, bool ReplyBeforeCommit = false, string? ServedStart = null)
+{
+    /// <summary>Acknowledge admission of an exact served start without holding for its reply.</summary>
+    public bool StartWithoutReply { get; init; }
+
+    /// <summary>Deliver to the matching wait cohort and hold for its first reply.</summary>
+    public bool AllowMultipleWaiters { get; init; }
+}
 
 public enum EventReplyStatus
 {
@@ -14,7 +21,8 @@ public enum EventReplyStatus
     NoReceiver,
     TimedOut,
     HostLost,
-    Refused
+    Refused,
+    Accepted
 }
 
 public enum EventRunStatus
@@ -45,7 +53,11 @@ public enum WaitState
 {
     Live,
     Resumed,
-    Gone
+    Gone,
+    /// <summary>The committed work that opens a tracked event wait has yet to settle.</summary>
+    Opening,
+    /// <summary>The committed wait belongs to a parked workflow and cannot yet accept a delivery.</summary>
+    Parked
 }
 
 public sealed record WaitStatus(WaitState State, string? EventId = null);
@@ -64,10 +76,15 @@ public abstract record Recurrence
     public sealed record Cron(string Expression) : Recurrence;
 }
 
-/// <summary>Schedules recurring publications for keys outside workflow publication.</summary>
+/// <summary>Schedules ordinary publications of registered event keys within the current tenant.</summary>
+/// <remarks>Each occurrence can resume matching waits and start matching published workflows. The schedule's
+/// lifetime is independent of the workflows that consume its events.</remarks>
 public interface IRecurringEvents
 {
+    /// <summary>Creates or updates a schedule at a positive revision. Older revisions have no effect.</summary>
     ValueTask SetAsync(string key, Recurrence recurrence, long revision, CancellationToken cancellationToken = default);
+
+    /// <summary>Disarms a schedule at a positive revision, including when a Set has yet to arrive.</summary>
     ValueTask RemoveAsync(string key, long revision, CancellationToken cancellationToken = default);
 }
 
@@ -94,6 +111,9 @@ public sealed record ServedTrigger(
 public sealed record TriggerCheck(IReadOnlyDictionary<string, TriggerStart> Starts, IReadOnlyList<ActivityFault> Refusals);
 
 /// <summary>Checks and projects a module's triggers from an ordered snapshot of served publications.</summary>
+/// <remarks>Register request route indexes as keyed services under <see cref="TriggerReach.Request"/> as well as
+/// ordinary services so the host can validate request routes when it reopens retained publications.
+/// Register recurrence indexes under <see cref="TriggerReach.Recurrence"/> to project managed scheduled starts.</remarks>
 public interface ITriggerIndex
 {
     string KeyPrefix { get; }

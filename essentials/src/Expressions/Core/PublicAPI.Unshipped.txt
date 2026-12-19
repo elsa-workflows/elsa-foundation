@@ -875,3 +875,5 @@ Elsa.Expressions.Core.Models.ExpressionEvaluationRequest.UndefinedAsNull.get -> 
 Elsa.Expressions.Core.Models.ExpressionEvaluationRequest.UndefinedAsNull.init -> void
 Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis.NamesVariableRoot.get -> bool
 Elsa.Expressions.Core.Contracts.ScriptVariableReadAnalysis.NamesVariableRoot.init -> void
+Elsa.Expressions.Core.Models.VariableDefinition.CaptureAssignments.get -> bool
+Elsa.Expressions.Core.Models.VariableDefinition.CaptureAssignments.init -> void

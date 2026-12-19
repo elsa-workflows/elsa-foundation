@@ -22,7 +22,18 @@ public sealed class NativeHostAdapterTests
     [Fact]
     public async Task A_program_without_a_value_returns_null()
     {
-        Assert.Null((await Scripts.EvaluateAsync("const x = 1;", new JsonObject(), false, CancellationToken.None)).Value);
+        var result = await Scripts.EvaluateAsync("const x = 1;", new JsonObject(), false, CancellationToken.None);
+        Assert.Null(result.Value);
+        Assert.False(result.Returned);
+    }
+
+    [Fact]
+    public async Task A_program_that_returns_null_is_told_apart_from_one_without_a_value()
+    {
+        // Spec 1257: the designer's RunJavaScriptResult writes a returned null and leaves out undefined.
+        var result = await Scripts.EvaluateAsync("return null;", new JsonObject(), false, CancellationToken.None);
+        Assert.Null(result.Value);
+        Assert.True(result.Returned);
     }
 
     [Fact]

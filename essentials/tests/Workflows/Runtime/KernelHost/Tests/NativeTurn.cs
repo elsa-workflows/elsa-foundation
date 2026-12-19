@@ -15,6 +15,8 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 internal sealed class NativeTurn : Models.ITurn
 {
     private int _sent;
+    private IReadOnlyDictionary<string, string?>? PriorLabels { get; init; }
+    private bool SupportsLabelPair { get; init; } = true;
 
     private NativeTurn(Models.InstanceInfo instance, IReadOnlyList<Contract.Message> inbox, object state, int sent = 0)
     {
@@ -24,39 +26,58 @@ internal sealed class NativeTurn : Models.ITurn
         _sent = sent;
     }
 
-    public static Task<NativeTurn> StartAsync(Workflow workflow, NativeExecutionOptions? options = null, JsonObject? input = null) =>
-        StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options), workflow, input);
+    public static Task<NativeTurn> StartAsync(Workflow workflow, NativeExecutionOptions? options = null, JsonObject? input = null,
+        bool supportsLabelPair = true) =>
+        StartAsync(new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options ?? new FixtureNativeOptions()), workflow, input,
+            supportsLabelPair: supportsLabelPair);
 
     /// <summary>A start of <paramref name="workflow"/> on <paramref name="model"/>, whose registry holds it.</summary>
     public static async Task<NativeTurn> StartAsync(NativeExecutionModel model, Workflow workflow, JsonObject? input = null,
-        string mode = Modes.Balanced, string? triggerNode = null, JsonNode? trigger = null)
+        string mode = Modes.Balanced, string? triggerNode = null, JsonNode? trigger = null,
+        Models.WorkflowExecutionSubject? subject = null, bool supportsLabelPair = true)
     {
         var start = NativeExecutionModel.Start(workflow.Id, mode, input, triggerNode, trigger, workflow.Definition)
             with { ExecutableSelection = workflow.ExecutableSelection };
         var instance = new Models.InstanceInfo(new Contract.ActorRef("instance-1"), "tenant", NativeExecutionModel.ModelKey, start.Workflow, null)
         {
-            ExecutableSelection = start.ExecutableSelection
+            ExecutableSelection = start.ExecutableSelection,
+            Subject = subject
         };
-        var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start));
+        var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start))
+            { SupportsLabelPair = supportsLabelPair };
         await model.TurnAsync(turn, CancellationToken.None);
         return turn;
     }
 
     /// <summary>The instance's next turn on <paramref name="model"/>, which may be another host's after a restart: its inbox the messages this turn sent the instance.</summary>
-    public async Task<NativeTurn> ResumeAsync(NativeExecutionModel model)
+    public async Task<NativeTurn> ResumeAsync(NativeExecutionModel model, IReadOnlyDictionary<string, string?>? priorLabels = null)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
         var next = new NativeTurn(Instance, [.. Sent.Where(message => message.Target == Instance.Ref).Select(message => message.Message)],
-            JsonSerializer.Deserialize<NativeState>(stored)!, _sent);
+            JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { PriorLabels = priorLabels, SupportsLabelPair = SupportsLabelPair };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
 
     /// <summary>The instance's next turn on <paramref name="model"/> with <paramref name="messages"/> as its inbox, after a restart.</summary>
-    public async Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages)
+    public Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages) =>
+        DeliverAtAsync(model, Now, messages);
+
+    /// <summary>As <see cref="DeliverAsync"/>, with the turn's clock at <paramref name="now"/> (Unix ms).</summary>
+    public async Task<NativeTurn> DeliverAtAsync(NativeExecutionModel model, long now, params Contract.Message[] messages)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
-        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent);
+        var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now, SupportsLabelPair = SupportsLabelPair };
+        await model.TurnAsync(next, CancellationToken.None);
+        return next;
+    }
+
+    internal async Task<NativeTurn> DeliverMigratedAsync(NativeExecutionModel model, Workflow target, NativeState checkpoint,
+        params Contract.Message[] messages)
+    {
+        var instance = Instance with { Workflow = target.Id, ExecutableSelection = target.ExecutableSelection };
+        var restored = JsonSerializer.Deserialize<NativeState>(JsonSerializer.SerializeToElement(checkpoint))!;
+        var next = new NativeTurn(instance, messages, restored, _sent) { Now = Now, SupportsLabelPair = SupportsLabelPair };
         await model.TurnAsync(next, CancellationToken.None);
         return next;
     }
@@ -72,12 +93,16 @@ internal sealed class NativeTurn : Models.ITurn
     public NativeState Native => (NativeState)State;
 
     public Models.InstanceInfo Instance { get; }
-    public long Now => 1_700_000_000_000;
+    public const long DefaultNow = 1_700_000_000_000;
+    public long Now { get; private init; } = DefaultNow;
     public IReadOnlyList<Contract.Message> Inbox { get; }
     public object State { get; set; }
     public object? Ambient => null;
 
-    public void Emit(string channel, object? item) { }
+    public void Emit(string channel, object? item) => Emitted.Add((channel, item as JsonNode));
+
+    /// <summary>What the turn emitted on its live channels, such as an HTTP response.</summary>
+    public List<(string Channel, JsonNode? Item)> Emitted { get; } = [];
     public void Reply(Contract.Message message, string channel, object? item) { }
     public string Send(Contract.ActorRef target, string kind, object? payload = null, long? dueAt = null)
     {
@@ -123,12 +148,55 @@ internal sealed class NativeTurn : Models.ITurn
     }
     public void CancelJob(string key) { }
     public void Hold(Contract.Message message) { }
-    public void Subscribe(string key, string wait, bool keep = false) { }
-    public void Unsubscribe(string key, string wait) { }
-    public string Publish(string key, string? payload, TimeSpan keepFor) => $"event-{++_sent}";
+    public void Subscribe(string key, string wait, bool keep = false) => Subscribed.Add((key, wait));
+    public void Unsubscribe(string key, string wait) => Unsubscribed.Add((key, wait));
+    public string Publish(string key, string? payload, TimeSpan keepFor)
+    {
+        Published.Add((key, payload));
+        return $"event-{++_sent}";
+    }
+
+    /// <summary>The subscriptions this turn made, the ones it removed and the events it published.</summary>
+    public List<(string Key, string Wait)> Subscribed { get; } = [];
+    public List<(string Key, string Wait)> Unsubscribed { get; } = [];
+    public List<(string Key, string? Payload)> Published { get; } = [];
     public void Record(object entry) => Recorded.Add(JsonSerializer.SerializeToElement(entry));
     public void Rebind(string workflow) { }
-    public void SetLabel(string name, string? value) => Labels[name] = value;
+    public bool TryReadInstanceName(out string? value)
+    {
+        value = Labels.TryGetValue(NativeLabels.InstanceName, out var updated)
+            ? updated
+            : PriorLabels?.GetValueOrDefault(NativeLabels.InstanceName);
+        return PriorLabels is not null;
+    }
+
+    /// <summary>A label this turn refuses to set, as a real turn does past its label limit; null refuses none.</summary>
+    public static readonly AsyncLocal<string?> RefusedLabel = new();
+
+    public List<string> ScalarLabelWrites { get; } = [];
+
+    public void SetLabel(string name, string? value)
+    {
+        ScalarLabelWrites.Add(name);
+        CheckLabel(name);
+        Labels[name] = value;
+    }
+
+    public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName)
+    {
+        if (!SupportsLabelPair) return false;
+        CheckLabel(NativeLabels.CorrelationId);
+        CheckLabel(NativeLabels.InstanceName);
+        Labels[NativeLabels.CorrelationId] = correlationId;
+        Labels[NativeLabels.InstanceName] = instanceName;
+        return true;
+    }
+
+    private static void CheckLabel(string name)
+    {
+        if (StringComparer.Ordinal.Equals(RefusedLabel.Value, name))
+            throw new ArgumentException($"Label '{name}' is over this turn's limit.");
+    }
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)
     {

@@ -80,7 +80,7 @@ uses. The **iteration path** (`ActivityContext.IterationPath`, `Burst.IterationP
 node this is: for every frame between the root and the activation, what its parent composite says the child's
 iteration is (`CompositeActivity.IterationOf`, from the parent's committed state), root first, as `parent=iteration`
 segments joined by dots, plus `node=retryN` for a retried activity's successor (its generation, from the committed
-retry lineage); `-` when nothing repeats the node. ForEach gives the body's `currentIndex`; While counts its passes in
+retry lineage); `-` when nothing repeats the node. ForEach gives the body's pass index (its `currentIndex`, or its tag when the loop hides the index); While counts its passes in
 its own state (`WhileState.Iteration`, new in round 5 C); a Flowchart gives the engine's round (`head-2`) and the token
 (`^m-ea`: the merge and the source node of the arrival, chained through every merge passed in the round; `^j#2`: a
 join's firing ordinal in the round, from the Flowchart's committed `firings`), both carried on the child's tag; a

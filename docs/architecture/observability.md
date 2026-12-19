@@ -2459,9 +2459,11 @@ an expired lease adds one attempt to each row on trial at the old epoch, a take 
 adds none (`InMemoryStore.TakeAsync`), and the new owner marks what it polls `Seen` and puts suspects on trial. After that, the new owner's ordinary commits carry each tenant's work in its own
 tenant. None of these steps changes a row's tenant, ids or payload. T12 checks this in release 1, and T12b with the
 forced handover after it. Cross-tenant support uses ADR 0097's support context
-([tenancy](tenancy.md#every-operation)). Inspecting metadata,
-reading payloads, recovering, discarding and handing over are separate permissions, and each action is audited with
-its principal, reason and outcome.
+([tenancy](tenancy.md#every-operation)). On the foundation operator API,
+inspecting metadata, reading inbox and delivery payloads, recovering, discarding and handing over are separate
+permissions, and each action is audited with its principal, reason and outcome. A workflow run's inspection is not
+this API: its current variable values follow the outputs rule, unaudited
+([spec 1266](../../specs/1266-kernel-run-variables/spec.md), D1).
 
 > **Third review: counterexample and answer** ([third gate 2 review, R3-m2](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6960856712)).
 > The trace: this paragraph said that release, drain and handover touch no tenant rows, while the tenancy page, T12 and

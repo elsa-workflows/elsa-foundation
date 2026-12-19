@@ -34,6 +34,8 @@ public abstract class Activity<TResult> : IActivity
     protected static ActivityTransition Fault(string code, string message) =>
         new(ActivityTransitionKind.Fault, Fault: new ActivityFault(code, message));
 
+    /// <summary>Ends the run Cancelled in this step's commit: the step's workflow state changes are discarded, no later
+    /// step runs, and every wait of the run is withdrawn. To let the workflow route on, complete with a declared outcome.</summary>
     protected static ActivityTransition Cancel(string reason) =>
         new(ActivityTransitionKind.Cancel, Outcome: "Cancelled", Fault: new ActivityFault("cancelled", reason));
 }

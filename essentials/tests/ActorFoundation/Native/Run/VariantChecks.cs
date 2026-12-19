@@ -66,7 +66,7 @@ public static class VariantChecks
             registry.Add(Workflow("v", Sequence("root",
                     Parallel("par", null,
                         Sequence("b1", Event("e1", "v-1"), ForEach("each", Expr("[1, 2, 3]"), Post("h1", "https://partner.example/a", Expr("'n=' + currentIndex")))),
-                        Sequence("b2", Event("e2", "v-2"), While("loop", Expr("k < 3"), Sequence("body", Set("inc", "k", Expr("k + 1")), Email("h2", "ops@example.com", Expr("'k=' + k"), "b"))))),
+                        Sequence("b2", Event("e2", "v-2"), While("loop", Expr("k < 3"), Sequence("body", Set("inc", "k", Expr("k + 1")), TestWf.Email("h2", "ops@example.com", Expr("'k=' + k"), "b"))))),
                     Set("out", "output", "done")),
                 ("k", 0), ("output", null)));
             var a = await Run(registry, mode, "x", ["v-1"], ["v-2"]);

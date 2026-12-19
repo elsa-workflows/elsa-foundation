@@ -750,7 +750,7 @@ internal static partial class WorkbenchPostgresPreview
             WaitForOutputAsync(output.KernelServing.Task, "serving its publications on the kernel", token);
 
         internal static WorkbenchProcess StartStock(string executable, DirectoryInfo workspace, string? sqlitePath,
-            TimeSpan? requestTimeout = null)
+            TimeSpan? requestTimeout = null, IReadOnlyDictionary<string, string>? kernelSettings = null)
         {
             const string features = "CShells__Shells__default__Features__";
             const string kernel = features + "WorkflowsRuntimeKernelHosting__";
@@ -778,6 +778,8 @@ internal static partial class WorkbenchPostgresPreview
                 }
             }
 
+            if (kernelSettings is not null)
+                foreach (var (name, value) in kernelSettings) settings[kernel + name] = value;
             if (requestTimeout is { } timeout)
                 settings[features + "KernelActivitiesHttp__SyncRequestTimeout"] = timeout.ToString("c");
 
@@ -790,7 +792,7 @@ internal static partial class WorkbenchPostgresPreview
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(actorDatabase.ConnectionString).Options;
             var published = EmbeddedTenant.Bind("default");
             var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
-            var store = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType,
+            var store = new EfStore(() => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(options, WorkflowActorType.ActorType,
                 protectsStarts: true, publisherScope: published), postgres: true);
             var reads = await store.OpenPreviewRootReadsAsync(cancellationToken: token);
             Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&
@@ -993,7 +995,8 @@ internal static partial class WorkbenchPostgresPreview
         "timed" or "timeout" or "takeover" or "takeover-complete" => PostgresPreviewHosting.CreateTimedNativeJobContext(options),
         "jobs" => PostgresPreviewHosting.CreateNativeJobContext(options),
         // The release profile: publications run on the shipped format.
-        "publications" => PostgresPreviewHosting.CreateShippedContext(options),
+        "publications" => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(options, WorkflowActorType.ActorType,
+            protectsStarts: true, publisherScope: EmbeddedTenant.Bind("default")),
         _ => new(options)
     };
 

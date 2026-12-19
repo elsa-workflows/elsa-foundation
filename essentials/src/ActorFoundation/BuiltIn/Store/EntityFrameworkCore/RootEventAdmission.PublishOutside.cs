@@ -64,7 +64,9 @@ internal static partial class RootEventAdmission
             await dispatch.EnqueueAsync(db, bind, token);
             return (HeldRootAdmission.Accepted, new(key, id, incarnation, Contract.PublicationStatus.Pending));
         }
-        var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, qualified, BindLive, token);
+        var waits = await ReadWaitsAsync(db, LiveEventStatements.For(db), tenant, qualified, BindLive, token, id);
+        if (caller?.SingleWait == true && waits.Count != 1)
+            return (waits.Count == 0 ? HeldRootAdmission.NoWaiter : HeldRootAdmission.Refused, null);
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();
         var recipients = caller is null ? null : waits.Select(wait => wait.Actor!).Distinct(StringComparer.Ordinal)
             .Select((actor, recipient) => (actor, recipient)).ToDictionary(item => item.actor, item => item.recipient, StringComparer.Ordinal);
@@ -90,7 +92,7 @@ internal static partial class RootEventAdmission
         var liveRecipients = recipients?.Count ?? 0;
         try
         {
-            var captured = await RootPublicEventStarts.CaptureAsync(db, tenant, qualified, id, occurrence, payload,
+            var captured = caller is { SingleWait: true } or { WaitsOnly: true } ? default : await RootPublicEventStarts.CaptureAsync(db, tenant, qualified, id, occurrence, payload,
                 FoundationMetadataLimits.MaxTurnSends - waits.Count, FoundationMetadataLimits.MessageContentBytes - bytes, bind, token,
                 caller is null ? 0 : Encoding.UTF8.GetByteCount(caller.EventAddress(FoundationMetadataLimits.MaxTurnSends - 1)));
             startCount = captured.Count;
@@ -112,9 +114,10 @@ internal static partial class RootEventAdmission
         }
         if (caller is not null)
         {
-            var committedAt = bind is null ? await SqliteRootAdmission.ReadClockAsync(db, token) : await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
+            var committedAt = await EventDispatchStatements.For(db).ReadClockAsync(db, token);
             if (!caller.IsOpen || caller.Caller.Deadline <= committedAt) throw new HeldPublicEventExpired();
             caller.Caller.ExpectEventRecipients(liveRecipients + startCount);
+            if (caller.SingleWait) caller.Receiver = new Contract.ActorRef(waits[0].Reference!);
         }
         return (HeldRootAdmission.Accepted, new(key, id, incarnation, Contract.PublicationStatus.Matched));
 

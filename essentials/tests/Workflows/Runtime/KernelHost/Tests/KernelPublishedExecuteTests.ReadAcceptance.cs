@@ -113,7 +113,25 @@ public sealed partial class KernelPublishedExecuteTests
         Assert.Empty(empty.Items);
         Assert.Equal(0, empty.TotalCount);
 
-        foreach (var endpoint in new[] { "", "/history", "/history/live", "/history/occurrences", "/park" })
+        using var ownAssignmentMetadata = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments", owner.Tenant);
+        Assert.Equal(HttpStatusCode.OK, ownAssignmentMetadata.StatusCode);
+        using var deniedPayload = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload", owner.Tenant);
+        using var foreignPayload = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload",
+            foreign.Tenant, payloadGrant: true);
+        Assert.Equal(HttpStatusCode.NotFound, deniedPayload.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, foreignPayload.StatusCode);
+        if (reads is Contract.IActorAssignmentCapture { SupportsAssignmentCapture: true } captures)
+        {
+            using var known = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload",
+                owner.Tenant, payloadGrant: true);
+            Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+            var original = await known.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(token);
+            Assert.Equal("Captured", original.GetProperty("status").GetString());
+            Assert.Equal(110, original.GetProperty("value").GetInt32());
+            Assert.Null(await captures.ReadAssignmentAsync(foreign, actor, 1, 1, "fixture-foreign", "test-proof", token));
+        }
+
+        foreach (var endpoint in new[] { "", "/history", "/history/live", "/history/occurrences", "/history/variable-assignments", "/park" })
         {
             using var ownRead = await ReadAsync($"{instances}/{actor.Id}{endpoint}", owner.Tenant);
             Assert.True(ownRead.StatusCode == HttpStatusCode.OK, $"The owner could not read '{endpoint}' ({ownRead.StatusCode}).");
@@ -130,13 +148,14 @@ public sealed partial class KernelPublishedExecuteTests
         string ListUrl(Contract.ActorRef reference) =>
             $"{instances}/page?definitionId={Uri.EscapeDataString(definition)}&workflowExecutionId={reference.Id}";
 
-        async Task<HttpResponseMessage> ReadAsync(string url, string tenant)
+        async Task<HttpResponseMessage> ReadAsync(string url, string tenant, bool payloadGrant = false)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Add("X-Fixture-Subject", FixtureReadAuthorizer.Subject);
+            request.Headers.Add("X-Fixture-Subject", payloadGrant ? FixtureReadAuthorizer.PayloadSubject : FixtureReadAuthorizer.Subject);
             request.Headers.Add("X-Fixture-Tenant", tenant);
             request.Headers.Add("X-Fixture-Read", "yes");
             request.Headers.Add("X-Fixture-Inspect", "yes");
+            if (payloadGrant) request.Headers.Add("X-Fixture-Resolve-Payload", "yes");
             return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         }
     }
@@ -144,12 +163,18 @@ public sealed partial class KernelPublishedExecuteTests
     private sealed class FixtureReadAuthorizer : ICurrentSubjectPermissionAuthorizer
     {
         internal const string Subject = "read-verifier";
+        internal const string PayloadSubject = "payload-verifier";
 
         public ValueTask<CurrentSubjectPermissionResult> AuthorizeAsync(CurrentSubjectPermissionRequest request,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(request is { SubjectId: Subject, Permission: WorkflowRuntimePermissions.WorkflowRuntimeRead or
-                HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission }
-                ? CurrentSubjectPermissionResult.Granted
+            CancellationToken cancellationToken = default)
+        {
+            var canInspect = request is { SubjectId: Subject or PayloadSubject, Permission: WorkflowRuntimePermissions.WorkflowRuntimeRead or
+                HttpContextActivityExecutionInspectionAuthorizationContext.StructurePermission };
+            var canResolve = request is { SubjectId: PayloadSubject, Permission:
+                HttpContextActivityExecutionInspectionAuthorizationContext.SensitiveValuesPermission or
+                HttpContextActivityExecutionInspectionAuthorizationContext.ResolveValuePayloadsPermission };
+            return ValueTask.FromResult(canInspect || canResolve ? CurrentSubjectPermissionResult.Granted
                 : CurrentSubjectPermissionResult.Denied("The fixture subject has no current read grant."));
+        }
     }
 }

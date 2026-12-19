@@ -17,7 +17,7 @@ public sealed class ComputedDispatchTargetTestRunMappingTests
     [Fact]
     public void A_published_run_maps_the_expression_as_the_dispatch_s_target()
     {
-        var workflow = NativeExecutableMapper.Map(Parent());
+        var workflow = MapPrototype(Parent());
 
         var target = Assert.IsType<Native.HostExpressionBinding>(workflow.Root.Inputs["Workflow"]);
         Assert.Equal(("JavaScript", "'acme-handle-' + 'order'"), (target.Language, target.Text));
@@ -29,7 +29,7 @@ public sealed class ComputedDispatchTargetTestRunMappingTests
     {
         // As KernelDirectTestRunDispatcher maps a Test Run's executable on a host that takes attached Test Runs.
         var refusal = Record.Exception(() => NativeExecutableMapper.Map(Parent(), KernelHostCapabilities.All, definition: null,
-            scopedHttpTransport: true, requireTestRunChildren: true));
+            requireTestRunChildren: true));
 
         Assert.True(refusal is null, refusal?.Message);
     }

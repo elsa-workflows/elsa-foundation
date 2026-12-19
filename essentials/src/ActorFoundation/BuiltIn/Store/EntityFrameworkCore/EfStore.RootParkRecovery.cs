@@ -242,16 +242,6 @@ public sealed partial class EfStore
         return count;
     }
 
-    internal static Task<List<KeptRow>> ReadKeptAsync(KernelDb db, string actor, int partition, bool lockRows, CancellationToken token,
-        int limit = int.MaxValue) =>
-        db.Database.SqlQueryRaw<KeptRow>($"""
-            SELECT k."Id", k."InboxScope" AS "Scope", k."FoundationKeptBy" AS "KeptBy", {KeptDigest(db)} AS "Digest",
-                {KeptEnvelopeDigest(db)} AS "Envelope", {KeptBytes(db)} AS "Bytes"
-            FROM "Messages" k WHERE k."Target" = {"{0}"} AND k."Partition" = {"{1}"}
-                AND {PostgresKeptParkInput(db, "k")} AND k."EventMatch" IS NULL AND k."Done" AND k."FoundationKeptBy" IS NOT NULL
-            ORDER BY k."Seq", k."Id" COLLATE "C" {(limit < int.MaxValue ? $"LIMIT {limit}" : "")} {(lockRows ? "FOR UPDATE" : "")}
-            """, actor, partition).ToListAsync(token);
-
     // The arrival quote can stop at its limit without scanning pending rows or the consumed reason.
     private const string RecoveryKeptIndex = """
         ("Partition", "Target" COLLATE "C", "FoundationKeptBy", "Seq", "Id" COLLATE "C")
@@ -345,7 +335,10 @@ public sealed partial class EfStore
             var inlineRetry = recover && fits
                 ? await ReadInlineRetryAsync(db, message.Target.Id, message.Target.Partition, kept, RootSelfIssuer, token)
                 : default;
-            var facts = new FoundationRootParkFacts(park is { At: { } at, Revision: { } revision } ? new(revision, at) : null,
+            var mark = park is { At: { } at, Revision: { } revision } ? new FoundationParkMark(revision, at) : null;
+            var failed = recover && fits && mark is not null
+                ? await ReadFailedParkDeliveryAsync(db, null, null, mark, token, actor: message.Target.Id) : null;
+            var facts = new FoundationRootParkFacts(mark,
                 kept.Count(row => row.KeptBy == (short)ParkKeepReason.Arrived),
                 kept.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed) +
                     (omitsPinnedJob || !db.UsesSqliteRootRuntime && job?.ConsumedId is not null ? 1 : 0),
@@ -353,7 +346,8 @@ public sealed partial class EfStore
                     ClearsInPages = db.UsesSqliteRootRuntime || ClearsParkInPages(db), ProtectionRefusals = refusals,
                     RecoverableJobRegistry = job is null ? null : park?.Jobs, KeepsRegisteredJob = job?.KeepsRegistration == true,
                     RestorableTimers = timers, KeepsQueuedCreator = recover && KeepsQueuedRootCreator(db, message.Target.Id, kept),
-                    KeepsInlineRetry = inlineRetry.Kept, InlineRetry = inlineRetry.Input };
+                    KeepsInlineRetry = inlineRetry.Kept, InlineRetry = inlineRetry.Input,
+                    FailedInput = failed, RetryFitsPage = failed is not null && FitsRetryPage(kept, failed) };
             messages.Add(item with { Message = message with { Operator = command with { RootParkFacts = facts } } });
         }
         return polled with { Messages = messages };
@@ -377,9 +371,11 @@ public sealed partial class EfStore
             rearms.Length is 0 or > InMemoryStore.MaxRestoreWaits || facts.RestorableTimers is null ||
             rearms.Sum(FoundationRootParkTimer.RearmBytes) > InMemoryStore.MaxRestoreBytes))
             throw RootShape();
+        var retriesFailed = facts.RestoresFailedDelivery(command.Operator);
+        if (recovered && command.Operator.RecoverMode == ParkRecoveryMode.Retry && !retriesFailed) throw RootShape();
         if (recovered ? row.Status != InstanceStatus.Running || facts.Mark != mark || !facts.FitsPage || turn.Journal != Json.Write(
-                new { Outcome = "recovered", Operation = command.Id, Restored = facts.Arrived, Cleared = facts.Consumed, AlreadyRearmed = 0 })
-            : !new[] { "target", "selection", "clearing", "plan", "page" }.Any(reason => turn.Journal == Json.Write(new { Outcome = "refused", Operation = command.Id, Reason = reason })))
+                new { Outcome = "recovered", Operation = command.Id, Restored = facts.Arrived + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
+            : !new[] { "target", "selection", "clearing", "plan", "page", "failed-delivery" }.Any(reason => turn.Journal == Json.Write(new { Outcome = "refused", Operation = command.Id, Reason = reason })))
             throw RootShape();
 
         var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);

@@ -17,8 +17,20 @@ internal sealed partial class PostgresRootAdmissionStatements
     internal static async Task<(PinnedRootSource Pin, PreparedStartSource Source)> PinPreparedStartSourceAsync(KernelDb db,
         bool loadIssuer, CancellationToken token)
     {
+        RequirePreparedStartProfile(db);
+        return await PinProfiledPreparedStartSourceAsync(db, loadIssuer, token);
+    }
+
+    internal static void RequirePreparedStartProfile(KernelDb db)
+    {
         if (!db.UsesRootReplyProtocol || !db.UsesRootPreparedStarts)
             throw new NotSupportedException("Held root protection requires an installed prepared-start profile.");
+    }
+
+    // The pin for a caller that has already required the prepared-start profile.
+    internal static async Task<(PinnedRootSource Pin, PreparedStartSource Source)> PinProfiledPreparedStartSourceAsync(KernelDb db,
+        bool loadIssuer, CancellationToken token)
+    {
         var pin = await PinRootNamespaceAsync(db, loadIssuer, token)
             ?? throw new StoreFormatException("Held root protection requires a pinned PostgreSQL root store.");
         try

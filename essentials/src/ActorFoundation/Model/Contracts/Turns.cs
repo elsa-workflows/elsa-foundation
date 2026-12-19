@@ -25,6 +25,8 @@ public interface ITurn
     void Unsubscribe(string key, string wait);
     string Publish(string key, string? payload, TimeSpan keepFor);
     void Record(object entry);
+    /// <summary>Submits independently erasable assignment evidence with this checkpoint.</summary>
+    void CaptureAssignment(ActorAssignmentCapture assignment) { }
     /// <summary>Moves the instance to another workflow (a migration); its definition stays.</summary>
     void Rebind(string workflow);
 
@@ -34,5 +36,21 @@ public interface ITurn
     /// its own names, or a name or value longer than the foundation allows (ArgumentException).
     /// </summary>
     void SetLabel(string name, string? value);
+
+    /// <summary>Atomically sets this workflow's correlation ID and instance name. A null removes the corresponding label.</summary>
+    /// <returns>False when the turn cannot write the pair atomically. Neither label changes in that case.</returns>
+    /// <exception cref="ArgumentException">The pair violates a label limit. Neither label changes.</exception>
+    bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) => false;
+
+    /// <summary>Reads this workflow instance's effective name from the current actor turn.</summary>
+    /// <returns>True when the turn supplies that view, including when the name is absent or was cleared.</returns>
+    bool TryReadInstanceName(out string? value)
+    {
+        value = null;
+        return false;
+    }
+
     void SetStatus(ActorStatus status, string? subStatus = null, object? output = null);
+    /// <summary>Supplies opaque metadata for this workflow's committed child terminal notice.</summary>
+    void SetChildNoticeMetadata(string metadata) { }
 }

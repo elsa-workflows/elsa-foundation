@@ -623,9 +623,9 @@ internal static class SqliteShippedInstallChecks
             try
             {
                 var inserted = await InsertAsync();
-                await db.Database.ExecuteSqlRawAsync(EfStore.SequencedJournalRanges("""
+                await db.Database.ExecuteSqlRawAsync(WorkflowHistoryStatements.For(db).JournalRanges("""
                     (SELECT 0 AS "vPartition", (SELECT max("Position") FROM "Journal") AS "vPosition", {0} AS "vCount") r
-                    """, sqlite: true), [EfStore.SequencedJournalEntryCount(entries)], token);
+                    """), [EfStore.SequencedJournalEntryCount(entries)], token);
                 if (own is not null) await own.CommitAsync(token);
                 else await outer!.ReleaseSavepointAsync("raw_journal", token);
                 return inserted;

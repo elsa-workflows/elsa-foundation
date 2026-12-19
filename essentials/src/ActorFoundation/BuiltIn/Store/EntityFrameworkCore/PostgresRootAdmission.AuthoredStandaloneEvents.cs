@@ -21,6 +21,7 @@ internal sealed partial class PostgresRootAdmission
         if (!db.UsesAuthoredStandaloneEvents) throw new NotSupportedException("This PostgreSQL profile cannot transfer authored standalone Events.");
         db.Database.SetCommandTimeout(TimeSpan.FromSeconds(2));
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
+        EfStore.RefuseSqliteShippedRuntime(db);
         var pin = await PinRootNamespaceAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Authored standalone Events require the pinned PostgreSQL store.");
         await LockPublicEventStartTablesAsync(db, token);

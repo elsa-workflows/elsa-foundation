@@ -13,25 +13,30 @@ internal interface IKernelEventPublicationRegistration
     void Validate(KernelServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
         IReadOnlyList<WorkflowTriggerBinding> claims);
 
-    ValueTask<RuntimeKernelEventPublication?> ReadAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken);
+    ValueTask<RuntimeKernelEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken);
     ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken cancellationToken);
 }
 
 internal static class KernelEventClaims
 {
+    internal static string PublishedKey(RuntimeKernelEventEntry entry) => entry.Key ?? "event:" + entry.Name;
+
     internal static WorkflowTriggerBinding[] Create(KernelServingPlan plan, WorkflowExecutableIdentity identity, string activationId,
-        DateTimeOffset createdAt, PersistenceMode? mode)
+        DateTimeOffset createdAt, PersistenceMode? mode, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart>? starts = null)
     {
         if (plan.Served is not { Workflow: { } workflow }) return [];
-        return NativeStartTriggers.StartEvents(workflow).Select(node =>
+        var entries = starts is null
+            ? NativeStartTriggers.StartEvents(workflow).Select(node => new RuntimeKernelEventEntry(node.Id, Name(node)))
+            : starts.Select(pair => new RuntimeKernelEventEntry(pair.Key, pair.Value.Key) { Key = pair.Value.Key });
+        return entries.Select(entry =>
         {
-            var name = Name(node);
-            var key = RuntimeKernelEventPublication.ReservationKey(plan.SlotId, node.Id);
-            var metadata = new Dictionary<string, string> { [RuntimeKernelEventPublication.EventNameMetadata] = name };
+            var key = RuntimeKernelEventPublication.ReservationKey(plan.SlotId, entry.Node);
+            var metadata = new Dictionary<string, string> { [RuntimeKernelEventPublication.EventNameMetadata] = entry.Name };
+            if (entry.Key is not null) metadata.Add(RuntimeKernelEventPublication.PublishKeyMetadata, entry.Key);
             if (mode == PersistenceMode.Durable) metadata.Add(RuntimeKernelEventPublication.ModeMetadata, nameof(PersistenceMode.Durable));
-            return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, node.Id, key),
+            return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, entry.Node, key),
                 identity.ArtifactId, identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash,
-                node.Id, RuntimeKernelEventPublication.ReservationType, key, null,
+                entry.Node, RuntimeKernelEventPublication.ReservationType, key, null,
                 metadata,
                 createdAt, activationId, plan.SlotId, TriggerCardinality.ReservationOnly, IsActive: false);
         }).ToArray();

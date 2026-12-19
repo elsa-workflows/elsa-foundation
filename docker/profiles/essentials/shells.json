@@ -18,6 +18,7 @@
           "ModularityAttention": {},
           "AttentionApi": {},
           "Http": {},
+          "KernelActivitiesHttp": {},
           "JavaScriptExpressions": {
             "TypeDescriptors": [
               {
@@ -102,7 +103,10 @@
           "ActivitiesDesignReconciliation": {},
           "ClrActivityReconciliation": {
             "Options": {
-              "FolderPath": "/app/profile-activities"
+              "FolderPath": "/app/profile-activities",
+              "RegisteredClrVersions": {
+                "Elsa.CreateUserTask": "2.0.0"
+              }
             }
           },
           "WorkflowsDesignApi": {},
@@ -116,9 +120,9 @@
             "Provider": "SQLite",
             "SqlitePath": "/app/data/elsa-kernel.db",
             "Tenant": "default",
-            "PreparedStandaloneStarts": true,
-            "ActorUserTaskWaits": true
+            "PreparedStandaloneStarts": true
           },
+          "UserTasksRuntime": {},
           "WorkflowsRuntimeKernelUserTasksApi": {},
           "StandaloneTriggersApi": {},
           "StandaloneHttpTriggerAuthoring": {},
