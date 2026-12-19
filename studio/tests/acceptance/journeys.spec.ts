@@ -55,6 +55,7 @@ import { phoneContentJourney } from "./phoneContentJourney";
 import { scriptVariableWritesJourney } from "./scriptVariableWritesJourney";
 import { timeZoneJourney } from "./timeZoneJourney";
 import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
+import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -1356,6 +1357,10 @@ test.describe("timezone presentation", () => {
 
 test("workflow state native and imported authoring and inspection", async ({ page }, info) => {
   await stepWorkflowStateJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("run error names the step as authored", async ({ page }, info) => {
+  await runErrorStepNamesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("Switch MatchAny case activities survive authoring publication and execution", async ({ page }, info) => {

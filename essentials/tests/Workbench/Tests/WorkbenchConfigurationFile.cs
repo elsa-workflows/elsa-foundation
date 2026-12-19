@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Elsa.Workbench.Tests;
 
-internal static class WorkbenchConfigurationFile
+public static class WorkbenchConfigurationFile
 {
     private const string LocalHost = "127.0.0.1";
 
@@ -37,8 +37,22 @@ internal static class WorkbenchConfigurationFile
     public static async Task WriteAndObserveAsync(WorkbenchProcess host, string path, Action<JsonObject> edit)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await WriteAndObserveAsync(host, path, edit, deadline.Token);
+    }
+
+    public static async Task WriteAndAssertBlueprintValueAsync(WorkbenchProcess host, string path,
+        Action<JsonObject> edit, string key, string value)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await WriteAndObserveAsync(host, path, edit, deadline.Token);
+        await AssertBlueprintValueAsync(host, key, value, deadline.Token);
+    }
+
+    private static async Task WriteAndObserveAsync(WorkbenchProcess host, string path, Action<JsonObject> edit,
+        CancellationToken cancellationToken)
+    {
         var probeHost = $"reload-{Guid.NewGuid():N}.example.invalid";
-        Assert.Equal(HttpStatusCode.BadRequest, await ReadProbeAsync(host, probeHost, deadline.Token));
+        Assert.Equal(HttpStatusCode.BadRequest, await ReadProbeAsync(host, probeHost, cancellationToken));
 
         // The live host filter observes the same file replacement without composing a shell blueprint.
         var root = Read(path);
@@ -48,18 +62,26 @@ internal static class WorkbenchConfigurationFile
 
         while (true)
         {
-            var status = await ReadProbeAsync(host, probeHost, deadline.Token);
+            var status = await ReadProbeAsync(host, probeHost, cancellationToken);
             if (status == HttpStatusCode.OK)
                 return;
             Assert.Equal(HttpStatusCode.BadRequest, status);
-            await Task.Delay(100, deadline.Token);
+            await Task.Delay(100, cancellationToken);
         }
     }
 
     public static async Task AssertBlueprintValueAsync(WorkbenchProcess host, string key, string value)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var snapshot = await host.ManagementClient.GetFromJsonAsync<JsonObject>("/_admin/shells/default/blueprint", deadline.Token);
+        await AssertBlueprintValueAsync(host, key, value, deadline.Token);
+    }
+
+    private static async Task AssertBlueprintValueAsync(WorkbenchProcess host, string key, string value,
+        CancellationToken cancellationToken)
+    {
+        using var response = await host.ManagementClient.GetAsync("/_admin/shells/default/blueprint", cancellationToken);
+        Assert.True(response.IsSuccessStatusCode, $"Authored blueprint GET returned HTTP {(int)response.StatusCode}.");
+        var snapshot = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: cancellationToken);
         Assert.Equal(value, snapshot?["configurationData"]?[key]?.ToString());
     }
 

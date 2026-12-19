@@ -104,6 +104,7 @@ CAPTURES = {
     'variable rename updates script reads and lists the rest': ['reference', 'rename-notice', 'flagged-reference', 'validation-collapsed', 'validation-expanded', 'validation-input-focused'],
     'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
     'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
+    'run error names the step as authored': ['reference', 'published-run-incident', 'test-run-inputs', 'test-run-incident'],
     'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
 NATIVE_RESULT_CAPTURES = ('provenance', 'coverage-periods', 'series-1', 'series-2', 'series-3', 'exact-values', 'exact-values-end')
@@ -188,6 +189,7 @@ ADDITIONAL_ARTIFACTS = {
     'native child and compensation history navigation': {'native-history-owners-oracle.json'},
     'durable timer history and bookmark resumption': {'timer-history-oracle.json'},
     'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
+    'run error names the step as authored': {'run-error-step-names.json'},
     'recorded activity playback transport': {'playback-transport-oracle.json'},
     'recorded activity playback ordinal seeking': {'playback-seeking-oracle.json'},
     'recorded activity playback live bounds and waits': {'playback-live-oracle.json'},

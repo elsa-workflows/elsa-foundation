@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 
 namespace Elsa.Activities.Http.Models;
 
@@ -106,7 +107,12 @@ public sealed class HttpRequestModel
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? Form { get; }
 
+    /// <summary>
+    /// The uploaded files on the way to the endpoint. The endpoint gives them as its <c>Files</c> result and leaves them
+    /// off its <c>Request</c>, so their bytes are stored once; an author is therefore not offered this member (#6954).
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonShapeIgnore]
     public IReadOnlyList<WorkflowFile>? Files { get; }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> SnapshotValues(
