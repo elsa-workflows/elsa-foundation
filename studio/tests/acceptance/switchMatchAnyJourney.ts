@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; structure?: { payload: { mode?: string; cases: { match: string; caseId: string; activity?: Node; condition: unknown }[]; default?: Node } } };
@@ -21,9 +22,9 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     expect(item, key).toBeTruthy();
     return item!.definition.headVersionId;
   }
-  const sequence = await version("Elsa.Activities.Sequence.Activities.Sequence");
-  const switchVersion = await version("Elsa.Activities.Switch.Activities.Switch");
-  const line = await version("Elsa.Activities.Primitives.Activities.WriteLine");
+  const sequence = await version("Elsa.Sequence");
+  const switchVersion = await version("Elsa.Switch");
+  const line = await version("Elsa.WriteLine");
   // NEXT LINE is a native blank/default mode, even though JavaScript trim() does not remove it.
   const submitted = await api<{ definition: { id: string }; draftId: string }>("/design/workflows/definitions/submit", "POST", {
     name: `Switch matches ${info.project.name} ${Date.now()}`,
@@ -51,8 +52,14 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeVisible();
   }
   async function returnToOwner() {
+    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
+    if (await back.isVisible()) {
+      await back.click();
+      // Let the inspector return focus to the canvas before selecting another activity.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))));
+    }
     const designer = page.getByRole("tab", { name: "Designer", exact: true });
-    if (await designer.getAttribute("aria-selected") !== "true") await designer.press("Enter");
+    if (await designer.isVisible() && await designer.getAttribute("aria-selected") !== "true") await designer.press("Enter");
     // A primitive is selected in the current canvas; a container creates a navigable scope crumb.
     const root = page.getByRole("button", { name: "Root", exact: true });
     if (await root.count()) await root.press("Enter");
@@ -103,7 +110,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
     await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
     const run = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
     const instance = `/runtime/workflows/instances/${run.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(instance)).instance.status, { timeout: 30_000 }).toBe("Completed");
+    await expect.poll(() => runStatus(path => page.request.get(`${base}${path}`, { timeout: 30_000 }), run.workflowExecutionId), { timeout: 30_000 }).toBe("Completed");
     const executions = await api<{ items: { execution: { authoredActivityId: string; status: string; startedAt: string; completedAt: string; outcomeNames: string[] } }[] }>(`${instance}/activity-executions`);
     await info.attach(`run-${expected.length}.json`, { body: JSON.stringify({ published, run, executions }, null, 2), contentType: "application/json" });
     expect(executions.items.map(item => item.execution.authoredActivityId).sort()).toEqual(["root", "switch", "after", ...expected].sort());
@@ -122,7 +129,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "reference");
   const mode = cases().getByRole("combobox", { name: "Match mode", exact: true });
   await expect(mode).toHaveValue("MatchFirst");
-  await mode.focus(); await mode.press("End"); await mode.press("Enter");
+  await mode.selectOption("MatchAny");
   await expect(mode).toHaveValue("MatchAny");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await selectOwner(); await expect(mode).toHaveValue("MatchFirst");
@@ -163,7 +170,17 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "match-first");
   await publishAndRun([bodies[0]], ["Approved"]);
   await cases().getByRole("combobox", { name: "Match mode", exact: true }).selectOption("MatchAny");
-  await condition(0, false); await condition(1, false);
+  // An authored selected case with no body must appear in inspection without a child row.
+  await cases().getByRole("button", { name: "Add case", exact: true }).click();
+  const emptyLabel = cases().getByRole("textbox", { name: "Case 3 label", exact: true });
+  await emptyLabel.fill("Empty"); await emptyLabel.press("Enter");
+  await condition(2, true);
+  const withEmpty = await save();
+  expect(withEmpty.structure!.payload.cases[2]).toMatchObject({ match: "Empty" });
+  expect(withEmpty.structure!.payload.cases[2].activity ?? null).toBeNull();
+  await capture(page, info, "match-any-empty-authored");
+  await publishAndRun(bodies, ["Approved", "Notify", "Empty"]);
+  await condition(0, false); await condition(1, false); await condition(2, false);
   await save();
   await capture(page, info, "no-match");
   await publishAndRun([], ["Default"]);
@@ -185,7 +202,8 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await save();
   await inspector.getByRole("tab", { name: "Runtime", exact: true }).click();
   await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
-  await selectOwner();
+  // On narrow layouts the execution panel owns focus until the canvas is restored.
+  await returnToOwner();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeDisabled();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toHaveValue("MatchAny");
   await expect(cases()).toContainText("All matching cases run");
@@ -193,7 +211,7 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "read-only");
   await inspector.getByRole("tab", { name: "Runtime", exact: true }).click();
   await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
-  await selectOwner();
+  await returnToOwner();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeEnabled();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toHaveValue("MatchFirst");
   expect((await stored()).structure!.payload.mode).toBeUndefined();
