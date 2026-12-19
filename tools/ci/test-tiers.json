@@ -5,7 +5,7 @@
   "shardTargetMinutes": 6,
   "slowTestSeconds": 10,
   "slowTestMode": "report",
-  "flakeTrackerIssue": 3263,
+  "flakeTrackerIssue": 6987,
   "localRun": {
     "$comment": "Spec 1251, tools/ci/local_tests.py: the wall-clock cap in minutes for one test project on a developer machine, and the projects that need more.",
     "projectTimeoutMinutes": 15,
