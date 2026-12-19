@@ -81,6 +81,10 @@ public sealed class HttpWorkflowRequestFormTests
     [InlineData("""{"a":["x",null]}""")]
     [InlineData("""{"a":{"b":"c"}}""")]
     [InlineData("""{"a":"x","a":"y"}""")]
+    [InlineData("42")]
+    [InlineData("\"text\"")]
+    [InlineData("""["x"]""")]
+    [InlineData("null")]
     public void A_stored_form_that_is_no_form_of_text_fields_is_an_invalid_request(string body)
     {
         using var stored = JsonDocument.Parse($$"""{"method":"POST","path":"/uploads","body":{{body}},"formBody":true}""");
