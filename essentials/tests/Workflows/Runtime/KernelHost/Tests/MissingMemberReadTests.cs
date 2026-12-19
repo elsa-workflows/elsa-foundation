@@ -251,7 +251,7 @@ public sealed class MissingMemberReadTests
         Native.Binding member = new Native.VariableBinding("input", "order") { Member = new("total") };
         if (inExpression) member = new Native.HostExpressionBinding("JavaScript", "total * 2", [new("total", member)]);
         var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed",
-            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Total", member)));
+            new Native.GraphBoundary { Inputs = [new("Total")] }, Native.TestWf.Notify("body", Native.Binding.Literal("placed")), ("Total", member)));
 
         var turn = await NativeTurn.StartAsync(workflow, input: Input());
 
@@ -265,7 +265,7 @@ public sealed class MissingMemberReadTests
         // A default sees the inputs given before it.
         var boundary = new Native.GraphBoundary { Inputs = [new("Order"), new("Total", Default: new Native.VariableBinding("Order") { Member = new("total") })] };
         var workflow = new Native.Workflow("placing", Native.Wf.GraphActivity("placed", boundary,
-            Native.Wf.Notify("body", Native.Binding.Literal("placed")), ("Order", new Native.VariableBinding("input", "order"))));
+            Native.TestWf.Notify("body", Native.Binding.Literal("placed")), ("Order", new Native.VariableBinding("input", "order"))));
 
         var turn = await NativeTurn.StartAsync(workflow, input: Input());
 

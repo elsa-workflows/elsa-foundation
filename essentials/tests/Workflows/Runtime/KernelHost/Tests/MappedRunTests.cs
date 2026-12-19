@@ -487,8 +487,8 @@ public sealed class MappedRunTests
     [Fact]
     public async Task A_background_job_reloads_the_identity_in_its_retained_recipe()
     {
-        var selected = new Native.Workflow("artifact", Native.Wf.Call("call", "expected")) { ExecutableSelection = "selected" };
-        var replacement = new Native.Workflow(selected.Id, Native.Wf.Call("wrong-node", "wrong")) { ExecutableSelection = "different" };
+        var selected = new Native.Workflow("artifact", Native.TestWf.Call("call", "expected")) { ExecutableSelection = "selected" };
+        var replacement = new Native.Workflow(selected.Id, Native.TestWf.Call("wrong-node", "wrong")) { ExecutableSelection = "different" };
         var first = await NativeTurn.StartAsync(selected);
         var recipe = Assert.Single(first.Native.Waits).Value.Job!;
         var args = JsonSerializer.Deserialize<Native.BackgroundArgs>(recipe.Arguments!)!;
