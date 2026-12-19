@@ -2061,7 +2061,7 @@
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Design.Core.Models.WorkflowNullHandling": "2c4ebd49946bb0aa9c487083fda9f7ab28ea1385ba75ebec0002ffa37f37fb42",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions": "9bbb5aaca50af273169f705cfa5472cfaa1b805655b9e2739975c554f02c45af",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord": "2c00ce743e361a107c618aef84ef035ae5c5d63a843fa55b97acff3400a3c4e2",
-  "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Endpoints.WorkflowPublishingLegacyProblem": "ad0a00e20485f8782c1d9f70f68ce73e51623dfbaa5e94baa0b25ac1af9463c2",
+  "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Endpoints.WorkflowPublishingLegacyProblem": "1928b11ead7780a0470e44621499414e9e2c67a0f1fa9458420f46e0cd4b981b",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Endpoints.WorkflowPublishingLegacyProblemError": "b3c57637457de0eea9ca954d97dd37ea663b31cda2a057e6b5ef3ed431069b4a",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ActivityDraftTestRunCancellationView": "e4d17d708347e4a34803b8b19ed6663e130c9c8b3085931d3c2ba72d9bfe0d17",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ActivityDraftTestRunExpirationView": "8c3508dde0514fb90f9bcb411c882d8ccc0ffd49541d95a2858de220a9981fbf",

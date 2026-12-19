@@ -76,10 +76,15 @@ public abstract record Recurrence
     public sealed record Cron(string Expression) : Recurrence;
 }
 
-/// <summary>Schedules recurring publications for keys outside workflow publication.</summary>
+/// <summary>Schedules ordinary publications of registered event keys within the current tenant.</summary>
+/// <remarks>Each occurrence can resume matching waits and start matching published workflows. The schedule's
+/// lifetime is independent of the workflows that consume its events.</remarks>
 public interface IRecurringEvents
 {
+    /// <summary>Creates or updates a schedule at a positive revision. Older revisions have no effect.</summary>
     ValueTask SetAsync(string key, Recurrence recurrence, long revision, CancellationToken cancellationToken = default);
+
+    /// <summary>Disarms a schedule at a positive revision, including when a Set has yet to arrive.</summary>
     ValueTask RemoveAsync(string key, long revision, CancellationToken cancellationToken = default);
 }
 
@@ -107,7 +112,8 @@ public sealed record TriggerCheck(IReadOnlyDictionary<string, TriggerStart> Star
 
 /// <summary>Checks and projects a module's triggers from an ordered snapshot of served publications.</summary>
 /// <remarks>Register request route indexes as keyed services under <see cref="TriggerReach.Request"/> as well as
-/// ordinary services so the host can validate request routes when it reopens retained publications.</remarks>
+/// ordinary services so the host can validate request routes when it reopens retained publications.
+/// Register recurrence indexes under <see cref="TriggerReach.Recurrence"/> to project managed scheduled starts.</remarks>
 public interface ITriggerIndex
 {
     string KeyPrefix { get; }

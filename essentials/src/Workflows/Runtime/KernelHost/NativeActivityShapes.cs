@@ -120,18 +120,6 @@ internal sealed class NativeActivityShape
             return shape;
         }
 
-        NativeActivityShape Designer(Type type)
-        {
-            var shape = Add(type);
-            shape.AbsentDefaults.Add(new("DesignerResult", _ => true, JsonValue.Create(true)));
-            shape.Results["$result"] = new("");
-            return shape;
-        }
-
-
-        Designer(typeof(Native.Timer)).Results["Result"] = new("interval");
-        Designer(typeof(Native.Cron)).Results["Result"] = new("expression");
-
         // A GraphActivity's inputs and results are its boundary's own (NativeExecutableMapper.MapGraph).
         Add(typeof(Native.GraphActivity)).Results["$result"] = new("");
         return shapes;

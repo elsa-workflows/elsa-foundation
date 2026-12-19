@@ -386,11 +386,20 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     {
         public ValueTask<Contract.ScheduleControlResult> ApplyScheduleControlAsync(Contract.BoundScope scope,
             string definition, string scheduleKey, long revision, Contract.ScheduleControlKind kind, string? setHeader,
+            CancellationToken cancellationToken) => ApplyAsync(scope,
+                ScheduleControlIntent.Managed(definition, scheduleKey, revision, kind, setHeader), cancellationToken);
+
+        public ValueTask<Contract.ScheduleControlResult> ApplyRecurringEventControlAsync(Contract.BoundScope scope,
+            string eventKey, long revision, Contract.ScheduleControlKind kind, string? setHeader,
+            CancellationToken cancellationToken) => ApplyAsync(scope,
+                ScheduleControlIntent.RecurringEvent(eventKey, revision, kind, setHeader), cancellationToken);
+
+        private ValueTask<Contract.ScheduleControlResult> ApplyAsync(Contract.BoundScope scope, ScheduleControlIntent intent,
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(scope);
             return SqliteEmbeddedHosting.ApplyScheduleControlAsync(foundation.InstalledPath, foundation.qualificationFormat,
-                scope.Tenant, scheduleActorType, new(new(definition, scheduleKey), revision, kind, setHeader), cancellationToken);
+                scope.Tenant, scheduleActorType, intent, cancellationToken);
         }
     }
 

@@ -40,9 +40,6 @@ public static class Wf
         return node;
     }
 
-    public static Node Timer(string id, string interval) => Node<Timer>(id, ("Interval", interval));
-    public static Node Cron(string id, string expression) => Node<Cron>(id, ("Expression", expression));
-
     public static Node SetOutput(string id, string name, Binding value) => Node<SetOutput>(id, ("Name", name), ("Value", value));
     public static Node SetCorrelationId(string id, Binding value) => Node<SetCorrelationId>(id, ("Value", value));
     public static Node SetInstanceName(string id, Binding value) => Node<SetInstanceName>(id, ("Value", value));

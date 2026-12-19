@@ -144,6 +144,9 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         using var problem = JsonDocument.Parse(raw);
         Assert.False(problem.RootElement.TryGetProperty("errorCode", out _), $"Expected no errorCode member; got: {raw}");
+        Assert.False(problem.RootElement.TryGetProperty("compositeNodeId", out _));
+        Assert.False(problem.RootElement.TryGetProperty("compositeStructureKind", out _));
+        Assert.False(problem.RootElement.TryGetProperty("triggerNodeId", out _));
     }
 
     [Fact]

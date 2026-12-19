@@ -40,7 +40,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private KernelShellFoundation? _foundation;
     private KernelExecutableProtection? _protection;
     internal KernelExecutableProtection? Protection => _protection;
-    private (KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar)? _schedules;
+    private (KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar, KernelScheduleProvider Provider)? _schedules;
     private bool _prepared;
     private IProtectedRootStarts? _publishedStarts;
     private IProtectedRootStarts? _testStarts;
@@ -429,7 +429,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private KernelShellFoundation Foundation => _foundation ??
         throw new InvalidOperationException("The kernel shell has not opened its Actor Foundation.");
 
-    private async ValueTask<(KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar)?> CreateScheduleWorkerAsync(CancellationToken token)
+    internal ValueTask<ScheduleControlResult> ApplyRecurringEventControlAsync(string key, long revision, ScheduleControlKind kind,
+        string? header, CancellationToken token) => _schedules?.Provider.ApplyRecurringEventAsync is { } apply
+        ? apply(key, revision, kind, header, token)
+        : ValueTask.FromException<ScheduleControlResult>(new NotSupportedException("This host does not support durable recurring events."));
+
+    private async ValueTask<(KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar, KernelScheduleProvider Provider)?>
+        CreateScheduleWorkerAsync(CancellationToken token)
     {
         if (!serving.Capabilities.Schedules) return null;
         await using var runtime = await scopes.CreateAsyncScopeAsync(persistenceScope);
@@ -441,8 +447,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var scope = RuntimeKernelScheduleControl.CanonicalScope(new(persistenceScope, tenant.Tenant));
         var provider = await storage.OpenSchedulesAsync(tenant, token);
         var calendar = new CronosCalendar();
-        return (new(scopes, scope, tenant, serving.Capabilities, calendar, provider, storage.ReadClockAsync,
-            clock, logs.CreateLogger<KernelScheduleReconciliationWorker>()), calendar);
+        return (new(scopes, scope, tenant, serving.Capabilities, serving.SchedulesOf, provider, storage.ReadClockAsync,
+            clock, logs.CreateLogger<KernelScheduleReconciliationWorker>()), calendar, provider);
     }
 
     private async Task ServePublicationsAsync(CancellationToken token)
