@@ -166,7 +166,7 @@ public sealed class KernelServing
                 ? PrototypeScheduleStarts?.Invoke(workflow) ?? []
                 : [.. ToSchedules(workflow, CheckRecurrences(workflow, []))];
         }
-        catch (ArgumentException) { return []; }
+        catch (Exception refusal) when (refusal is ArgumentException or ServedTriggerConflictException) { return []; }
     }
 
     /// <summary>

@@ -32,6 +32,9 @@ public sealed class KernelSchedulePlacementTests
         Assert.Equal("recurring-trigger", refused.ExecutableNodeId);
         Assert.Equal("inner", refused.CompositeNodeId);
         Assert.Equal(type, refused.ActivityType);
+        using var scope = services.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<IActivityRegistry>();
+        Assert.Empty(serving.SchedulesOf(NativeExecutableMapper.Map(invalid, KernelHostCapabilities.All, definition: null, activityRegistry: registry)));
 
         var valid = ExecutableOf("valid", "definition", Sequence("outer", Sequence("inner", trigger, preparation)));
         Assert.Empty(extractor.Extract(valid));
