@@ -87,7 +87,11 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     expect(refused.status()).toBe(400);
     expect(await refused.json()).toMatchObject({ errorCode: "workflow.trigger.placement", triggerNodeId: "timer-blocked", compositeNodeId: "sequence" });
     await expect(validation).toBeFocused();
+    await expect(findings).toBeVisible();
+    if (await findings.getAttribute("aria-expanded") !== "true") await findings.click();
+    await expect(findings).toHaveAttribute("aria-expanded", "true");
     const pinned = validation.locator("li").filter({ has: page.locator('.wf-validation-message[title="timer-blocked"]') });
+    await expect(pinned).toBeVisible();
     await expect(pinned).toContainText("cannot start this workflow");
     await pinned.getByRole("button", { name: "Go to activity", exact: true }).click();
     await expect(page.locator('.wf-sequence-step[data-id="timer-blocked"]')).toHaveAttribute("aria-pressed", "true");
