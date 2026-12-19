@@ -171,6 +171,14 @@ public static partial class NativeExecutableMapper
             var refusal = capabilities is null ? registration.Unavailable : LegacyActivitySource.RefusalForRun(registration, capabilities);
             if (refusal is { } reason)
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId, reason);
+            // A registered worker pins its declaration in the catalog payload, even when the authored placement is Inline.
+            if (node.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer &&
+                registration.Descriptor is not { Kind: Elsa.Activities.ActivityKind.Leaf, Background: not null } &&
+                node.DescriptorPayload.ValueKind == JsonValueKind.Object &&
+                node.DescriptorPayload.TryGetProperty("background", out var background) && background.ValueKind == JsonValueKind.Object)
+                throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+                    $"{registration.Descriptor.Type} {registration.Descriptor.Version} does not preserve pinned background placement. " +
+                    "Install a compatible version that declares [Background], or republish the workflow from source.");
             if (Elsa.Primitives.Versioning.SemVer.TryParse(node.ActivityTypeVersion, out var pinned) &&
                 Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) && installed > pinned)
                 RequireCompatibleDescriptor(node, registration);
