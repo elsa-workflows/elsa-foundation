@@ -184,6 +184,23 @@ public sealed class RuntimeExecutionSliceDependencyTests
         }
     }
 
+    [Fact]
+    public void KernelPackagesDoNotNameSchedulingActivities()
+    {
+        Type[] engine = [typeof(WorkflowExecutable), typeof(Kernel.Native.Transition), typeof(Kernel.Native.NativeExecutionModel),
+            typeof(Kernel.WorkflowActor.WorkflowActor), typeof(Elsa.Workflows.Runtime.KernelHost.KernelServing),
+            typeof(WorkflowsRuntimeKernelInProcessHostingFeature), typeof(WorkflowsRuntimeKernelRetainedApiFeature),
+            typeof(WorkflowsRuntimeKernelHostingFeature)];
+        string[] activityKeys = ["Elsa.Timer", "Elsa.Cron", "Elsa.Delay",
+            "Kernel.Native.Timer", "Kernel.Native.Cron", "Kernel.Native.Delay"];
+
+        var violations = engine.Select(type => type.Assembly).Distinct().SelectMany(assembly =>
+            ReadUserStrings(assembly).Intersect(activityKeys, StringComparer.Ordinal)
+                .Select(key => $"{assembly.GetName().Name}: {key}"));
+
+        Assert.Empty(violations);
+    }
+
     private static IReadOnlyList<string> ReadUserStrings(Assembly assembly)
     {
         using var stream = File.OpenRead(assembly.Location);
