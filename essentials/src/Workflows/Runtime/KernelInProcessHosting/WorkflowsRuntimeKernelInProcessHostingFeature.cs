@@ -209,6 +209,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.TryAddSingleton<Elsa.Activities.IWorkflowEvents>(sp =>
             new KernelWorkflowEvents(sp.GetRequiredService<KernelShellRuntime>(), tenant, sp.GetRequiredService<Elsa.Activities.ActivityKeyRegistry>(),
                 sp.GetRequiredService<KernelServing>()));
+        services.TryAddSingleton<Elsa.Activities.IRecurringEvents, KernelRecurringEvents>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowWaits>(sp =>
             new KernelWorkflowWaits(sp.GetRequiredService<KernelShellRuntime>(), tenant));
         // The mapper binds the registered factory. The invoker admits it within this activation's service scope.
@@ -226,16 +227,17 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         if (schedules) services.AddSingleton(new WorkflowScheduleCutoverClock(persistenceScope, storage.ReadClockAsync));
         services.AddSingleton(sp =>
         {
-            var servesSchedules = schedules && sp.GetService<KernelWorkflowScheduleActivities>() is not null;
-            return new KernelServing(cronError: servesSchedules ? CronosCalendar.Error : null,
-                capabilities: new KernelHostCapabilities(Schedules: servesSchedules, Timers: storage.TakesTimers,
+            var recurrenceIndexes = sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(Elsa.Activities.TriggerReach.Recurrence).ToArray();
+            var servesSchedules = schedules && (recurrenceIndexes.Length != 0 || sp.GetService<KernelWorkflowScheduleActivities>() is not null);
+            return new KernelServing(capabilities: new KernelHostCapabilities(Schedules: servesSchedules, Timers: storage.TakesTimers,
                     Children: storage.TakesChildren, SelfSends: storage.TakesSelfSends, RequestWaits: storage.TakesRequestWaits)
                 {
                     RequestEndpoints = ServesRequestEndpoints(sp),
                     Decisions = sp.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Kernel.Native.INativeDecisions))
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
-                    Elsa.Activities.TriggerReach.Request).ToArray())
+                    Elsa.Activities.TriggerReach.Request).ToArray(),
+                recurrenceIndexes: recurrenceIndexes)
             {
                 ProtectsRequestStarts = storage.TakesPreparedStarts
             };
