@@ -515,7 +515,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [Fact]
     public async Task A_timeout_too_long_for_a_time_span_takes_the_declared_default()
     {
-        Assert.False(Native.ActivityTimeouts.TryParse(System.Text.Json.Nodes.JsonValue.Create("P1000000000D"), Native.ActivityTimeouts.MaxTimeout, out _));
+        Assert.False(BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonValue.Create("P1000000000D"), BoundedTimeout.OneDay, out _));
         var node = HostedBackground(timeout: null);
         node.Inputs["timeout"] = Native.Binding.Literal("P1000000000D");
 
@@ -530,7 +530,7 @@ public sealed class InstalledCredentialAndBackgroundTests
     [InlineData("0")]
     public void A_timeout_of_no_positive_milliseconds_is_refused_without_overflowing(string milliseconds)
     {
-        Assert.False(Native.ActivityTimeouts.TryParse(System.Text.Json.Nodes.JsonNode.Parse(milliseconds), Native.ActivityTimeouts.MaxTimeout, out var timeout));
+        Assert.False(BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonNode.Parse(milliseconds), BoundedTimeout.OneDay, out var timeout));
         Assert.Null(timeout);
     }
 

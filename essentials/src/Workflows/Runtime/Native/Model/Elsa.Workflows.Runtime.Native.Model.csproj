@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../../ActorFoundation/Contracts/Elsa.ActorFoundation.Contracts.csproj" />
     <ProjectReference Include="../../../../ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj" />
+    <ProjectReference Include="../../../../Primitives/Primitives/Elsa.Primitives.csproj" />
     <ProjectReference Include="../../Graph/Elsa.Workflows.Runtime.Graph.csproj" />
     <ProjectReference Include="../Activities/Elsa.Workflows.Runtime.Native.Activities.csproj" />
   </ItemGroup>

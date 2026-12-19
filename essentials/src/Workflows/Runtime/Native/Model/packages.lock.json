@@ -11,6 +11,9 @@
           "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
         }
       },
+      "elsa.primitives": {
+        "type": "Project"
+      },
       "elsa.workflows.runtime.graph": {
         "type": "Project"
       },

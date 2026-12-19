@@ -48,50 +48,6 @@ public sealed class BackgroundAttribute : Attribute
     public string? TimeoutOutcome { get; init; }
 }
 
-/// <summary>How a background activity's timeout input reads: one rule for the activity and for its job's deadline.</summary>
-public static class ActivityTimeouts
-{
-    /// <summary>The longest timeout an input may give: one day.</summary>
-    public static readonly TimeSpan MaxTimeout = TimeSpan.FromDays(1);
-
-    /// <summary>
-    /// A timeout as milliseconds (a number, or a string of one) or a time span (<c>c</c> format with a colon, as
-    /// <c>00:00:30</c>, or ISO 8601, as <c>PT30S</c>), positive and at most <paramref name="max"/>; null for an unbound one.
-    /// False for anything else. A number is read by its JSON kind, whatever CLR value an expression put behind it.
-    /// </summary>
-    public static bool TryParse(JsonNode? value, TimeSpan max, out TimeSpan? timeout)
-    {
-        timeout = null;
-        if (value is null) return true;
-        if (value is not JsonValue scalar) return false;
-        var text = scalar.GetValueKind() switch
-        {
-            System.Text.Json.JsonValueKind.Number => scalar.ToJsonString(),
-            System.Text.Json.JsonValueKind.String => scalar.TryGetValue<string>(out var s) ? s : null,
-            _ => null,
-        };
-        if (text is null) return false;
-        TimeSpan span;
-        if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds))
-        {
-            // Refused before the conversion, which overflows on a large negative number.
-            if (!double.IsFinite(milliseconds) || milliseconds <= 0 || milliseconds > max.TotalMilliseconds) return false;
-            span = TimeSpan.FromMilliseconds(milliseconds);
-        }
-        else if (!(text.Contains(':') && TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out span)) && !TryIso(text, out span)) return false;
-        if (span <= TimeSpan.Zero || span > max) return false;
-        timeout = span;
-        return true;
-
-        static bool TryIso(string text, out TimeSpan span)
-        {
-            try { span = System.Xml.XmlConvert.ToTimeSpan(text); return true; }
-            // A duration too long for a TimeSpan is refused as a malformed one is.
-            catch (Exception refused) when (refused is FormatException or OverflowException) { span = default; return false; }
-        }
-    }
-}
-
 /// <summary>Elsa 4's side-effect profile External: an attempt is not safe to replay. In Durable mode it is committed before it runs.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class ExternalAttribute : Attribute;

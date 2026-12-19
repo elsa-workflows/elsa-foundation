@@ -1,5 +1,6 @@
 extern alias ActivityContracts;
 
+using Elsa.Primitives.Models;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
@@ -12,7 +13,6 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Registered = ActivityContracts::Elsa.Activities;
-using Native = Kernel.Native;
 
 namespace Elsa.Activities.Http.Activities;
 
@@ -104,7 +104,7 @@ public sealed partial class SendHttpRequest
         foreach (var input in new[] { nameof(Method), nameof(ContentType), nameof(Connection) })
             if (inputs[input] is { } value && Text(value) is null)
                 return InvalidRequest(input, "Use a text value.");
-        if (!Native.ActivityTimeouts.TryParse(inputs[nameof(Timeout)], Native.ActivityTimeouts.MaxTimeout, out var timeout))
+        if (!BoundedTimeout.TryParse(inputs[nameof(Timeout)], BoundedTimeout.OneDay, out var timeout))
             return InvalidRequest(nameof(Timeout), "Use milliseconds or a time span of at most a day.");
         if (!TryStatusCodes(inputs[nameof(ExpectedStatusCodes)], out var expected))
             return InvalidRequest(nameof(ExpectedStatusCodes), "Use HTTP status codes between 100 and 599.");

@@ -1,3 +1,4 @@
+using Elsa.Primitives.Models;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -1427,7 +1428,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.BackgroundPlacement is not { } background) return null;
         // One rule with the activity: milliseconds or a time span, at most a day; an unbound or refused one, or no timeout
         // input at all, takes the default (the activity faults on a refused one when its job runs).
-        return background.TimeoutInput is { } input && ActivityTimeouts.TryParse(inputs[input], ActivityTimeouts.MaxTimeout, out var bound) && bound is { } given ? given
+        return background.TimeoutInput is { } input && BoundedTimeout.TryParse(inputs[input], BoundedTimeout.OneDay, out var bound) && bound is { } given ? given
             : background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
     }
 
