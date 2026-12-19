@@ -33,8 +33,14 @@ converter reads through it, and writing stays a number. The
 date handling and the scoped override surface.
 
 `JsonShapeIgnoreAttribute` on a property keeps a serialized member out of the shape an author selects from. The member
-is still read and written; it is not offered in Studio, and a read of it is refused at publication. Use it for a
-member below an activity's result that travels on the wire and never holds a value an author could read.
+is still read and written; it is not offered in Studio. An input that picks it from an activity's result is a validation
+error on the draft, and a draft with that error cannot become a version, so it is never published. Only that pick is
+checked against the shape: an expression that takes the whole result, and a pick from a variable that holds the value,
+are not. The attribute works where the shape of the type that declares the property is read. A type whose shape is not
+read (one with a converter, a conversion contract, number handling or polymorphism, on itself or a base type) offers no
+members. A read below it follows the rules for a member of unknown shape, with or without the attribute: it is admitted,
+unless the input asks for an explicit conversion, which needs a typed member. Use it for a member below an activity's
+result that travels on the wire and never holds a value an author could read.
 
 Data-carrying API, store and message members use `JsonElement` or `JsonNode`. Typed owner metadata stays typed.
 Do not deserialize raw data into `object`, a dictionary or a convenient POCO merely to retain or forward it.
