@@ -99,6 +99,11 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     const pinned = validation.locator("li").filter({ has: page.locator('.wf-validation-message[title="timer-blocked"]') });
     await expect(pinned).toBeVisible();
     await expect(pinned).toContainText("cannot start this workflow");
+    const dismissError = page.getByRole("button", { name: "Dismiss error", exact: true });
+    await expect(dismissError).toBeVisible();
+    await dismissError.click();
+    await expect(dismissError).toHaveCount(0);
+    await expect(pinned).toBeVisible();
     await pinned.getByRole("button", { name: "Go to activity", exact: true }).click();
     await expect(page.locator('.wf-sequence-step[data-id="timer-blocked"]')).toHaveAttribute("aria-pressed", "true");
     await capture(page, info, "trigger-publication-refused");
