@@ -182,8 +182,7 @@ public static partial class NativeExecutableMapper
     private static bool SupportsStructure(Registration registration, ExecutableActivityStructure structure) =>
         registration.Descriptor.Structure is { } current && current.Kind == structure.Kind &&
         (current.SchemaVersion == structure.SchemaVersion ||
-            LegacyActivitySource.BridgeFor(registration)?.ActivityType is { } activity &&
-            Elsa.Activities.CompositeStructureCompatibility.ReadsVersion(activity, structure.SchemaVersion));
+            LegacyActivitySource.CompositeFor(registration)?.ReadsVersion(structure.SchemaVersion) == true);
 
     private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
     {
@@ -463,7 +462,7 @@ public static partial class NativeExecutableMapper
                     return fixtureShape.ActivityType;
                 if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
                 {
-                    if (typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(bridge.ActivityType))
+                    if (bridge.Composite is not null)
                         return typeof(Native.HostedComposite);
                     if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
                         return typeof(Native.RegisteredLeaf);
@@ -865,8 +864,7 @@ public static partial class NativeExecutableMapper
             return new(descriptor.Type, External: false)
             {
                 PinnedVersion = source.ActivityTypeVersion,
-                PersistedFrameType = LegacyActivitySource.BridgeFor(registration)?.ActivityType is { } implementation
-                    ? Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(implementation) : null,
+                PersistedFrameType = LegacyActivitySource.CompositeFor(registration)?.PersistedFrameType,
                 Outcomes = [.. outcomes.Order(StringComparer.Ordinal)]
             };
         }
@@ -934,7 +932,9 @@ public static partial class NativeExecutableMapper
             {
                 if (source.Structure?.ScopeDeclarations is { } declared)
                     return DeclarationProjector.ProjectDeclarations(declared);
-                return LegacyActivitySource.ReadsLegacyScopeDeclarations(registration) ? DeclarationProjector.ProjectDeclarations(source) : null;
+                return LegacyActivitySource.CompositeFor(registration)?.ReadsPayloadDeclarations == true
+                    ? DeclarationProjector.ProjectDeclarations(source)
+                    : null;
             }
             catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
             {
@@ -1448,7 +1448,8 @@ public static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(node,
                     "The composite's published iteration declarations cannot be read. Republish the workflow.");
             }
-            var hidden = LegacyActivitySource.IterationVisibilityRules(registrations![node], names)
+            var visibility = LegacyActivitySource.CompositeFor(registrations![node])?.IterationVisibilityRules(names) ?? [];
+            var hidden = visibility
                 .Where(rule => HasFalseLiteral(node, rule.Input))
                 .Select(rule => rule.Name).ToHashSet(StringComparer.Ordinal);
             published = new(names, hidden);

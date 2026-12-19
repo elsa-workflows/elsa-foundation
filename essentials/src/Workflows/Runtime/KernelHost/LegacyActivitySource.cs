@@ -20,30 +20,39 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType,
         RuntimeActivityRegistration? declaration = null, Func<IRuntimeActivityCapabilities, string?>? runAvailability = null)
     {
-        Bridges.Add(registration, new(activityType, declaration, runAvailability));
+        var composite = typeof(Contracts.CompositeActivity).IsAssignableFrom(activityType)
+            ? new CompositeCompatibility(activityType)
+            : null;
+        Bridges.Add(registration, new(activityType, declaration, runAvailability, composite));
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
     internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration,
-        Func<IRuntimeActivityCapabilities, string?>? RunAvailability);
+        Func<IRuntimeActivityCapabilities, string?>? RunAvailability, CompositeCompatibility? Composite);
 
     internal static string? RefusalForRun(Contracts.ActivityRegistration registration, KernelHostCapabilities capabilities) =>
         BridgeFor(registration)?.RunAvailability is { } availability ? availability(capabilities) : registration.Unavailable;
 
-    // Only modules that own the historical publication format opt in to decoding declarations from their payload.
-    internal static bool ReadsLegacyScopeDeclarations(Contracts.ActivityRegistration registration) =>
-        BridgeFor(registration)?.ActivityType is { } type && Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(type);
+    internal static CompositeCompatibility? CompositeFor(Contracts.ActivityRegistration registration) =>
+        BridgeFor(registration)?.Composite;
 
-    // Older artifacts can list an iteration value whose module disabled it in the compiled input.
-    internal static IEnumerable<(string Name, string Input)> IterationVisibilityRules(
-        Contracts.ActivityRegistration registration, IReadOnlyList<string> names)
+    // Keep the module's declarations about older compiled material with the installed registration.
+    internal sealed class CompositeCompatibility(Type activityType)
     {
-        if (BridgeFor(registration)?.ActivityType is not { } type) yield break;
-        foreach (var name in names)
-            if (Contracts.CompositeStructureCompatibility.HiddenIterationInput(type, name) is { } input)
-                yield return (name, input);
+        public string? PersistedFrameType { get; } = Contracts.CompositeStructureCompatibility.LegacyFrameType(activityType);
+        public bool ReadsPayloadDeclarations { get; } = Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(activityType);
+
+        public bool ReadsVersion(string version) => Contracts.CompositeStructureCompatibility.ReadsVersion(activityType, version);
+
+        // Older artifacts can list an iteration value whose module disabled it in the compiled input.
+        public IEnumerable<(string Name, string Input)> IterationVisibilityRules(IReadOnlyList<string> names)
+        {
+            foreach (var name in names)
+                if (Contracts.CompositeStructureCompatibility.HiddenIterationInput(activityType, name) is { } input)
+                    yield return (name, input);
+        }
     }
 
     private readonly RuntimeActivityRegistration[] _declarations;
