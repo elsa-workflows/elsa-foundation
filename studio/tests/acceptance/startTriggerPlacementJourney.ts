@@ -37,7 +37,13 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
   const draftPath = `/design/workflows/drafts/${created.draftId}`;
   const views = page.getByRole("tablist", { name: "Editor view tabs", exact: true });
   const validation = page.getByRole("region", { name: "Workflow validation", exact: true });
+  async function returnToCanvas() {
+    const back = page.getByRole("button", { name: "Back to canvas", exact: true });
+    if (await back.isVisible()) await back.click();
+  }
+
   async function apply(root: Node) {
+    await returnToCanvas();
     await views.getByRole("tab", { name: "Code", exact: true }).click();
     await page.getByRole("textbox", { name: "Workflow JSON", exact: true }).fill(JSON.stringify({ state: state(root), layout: [], activityPresentation: [] }));
     await page.getByRole("button", { name: "Apply", exact: true }).click();
@@ -96,6 +102,7 @@ export async function startTriggerPlacementJourney(page: Page, info: TestInfo, c
     await pinned.getByRole("button", { name: "Go to activity", exact: true }).click();
     await expect(page.locator('.wf-sequence-step[data-id="timer-blocked"]')).toHaveAttribute("aria-pressed", "true");
     await capture(page, info, "trigger-publication-refused");
+    await returnToCanvas();
     await page.getByRole("button", { name: "Move Timer up", exact: true }).click();
     await expect(validation.locator('.wf-validation-message[title="timer-blocked"]')).toHaveCount(0);
     await page.getByRole("button", { name: "Save", exact: true }).click();
