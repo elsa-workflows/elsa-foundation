@@ -350,7 +350,7 @@ public sealed partial class KernelPublishedExecuteTests
         }
 
         var scopeAdmission = new FixtureTestScopeAdmission();
-        if (recordEphemeralTestCompletion is false)
+        if (recordEphemeralTestCompletion is false || heldEphemeralTests)
         {
             var admissionDescriptor = builder.Services.Single(item => item.ServiceType == typeof(IWorkflowTestScopeAdmissionStore));
             builder.Services.Remove(admissionDescriptor);
@@ -1184,18 +1184,22 @@ public sealed partial class KernelPublishedExecuteTests
                 var scopeStore = services.GetRequiredService<IWorkflowTestScopeStore>();
                 var durableBefore = await DurableRowCountAsync();
                 var prepared = await PrepareAsync(immediate);
+                var lostAcknowledgments = 0;
                 scopeAdmission.BeganHeld = async (scope, attempt, cancellation) =>
                 {
                     Assert.Equal(prepared.Test, scope);
                     var committed = await scopeStore.FindAsync(scope.ScopeId, cancellation);
                     Assert.Equal(WorkflowTestRunInlineState.Pending, committed?.InlineStart);
                     Assert.Equal(attempt, committed?.HeldInlineAttempt);
+                    lostAcknowledgments++;
                     throw new TimeoutException("The physical reservation committed and its acknowledgment was lost.");
                 };
                 try
                 {
                     var lost = await DispatchAsync(prepared.Request, TimeSpan.FromSeconds(5));
+                    Assert.Equal(1, lostAcknowledgments);
                     Assert.True(lost.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred, lost.CommandDispatch.Reason);
+                    Assert.False(lost.CommandDispatch.IsShed);
                     Assert.Null(lost.TestRunHeldReply);
                     var restored = await scopeStore.FindAsync(prepared.Test.ScopeId, token);
                     Assert.Null(restored?.HeldInlineAttempt);
