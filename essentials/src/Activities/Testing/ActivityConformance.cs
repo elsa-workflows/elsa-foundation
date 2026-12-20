@@ -276,6 +276,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         Effect.Publication publication => publication with { Payload = publication.Payload?.Clone() },
         Effect.DetachedRun run => run with { Request = run.Request with { Input = run.Request.Input?.Clone() } },
         Effect.Response response => response with { Item = response.Item?.Clone() },
+        Effect.BodyExit exit => exit with { ComputedSelection = exit.ComputedSelection?.Clone() },
         Effect.BackgroundWork work => work with { Arguments = work.Arguments?.Clone() },
         _ => effect
     };

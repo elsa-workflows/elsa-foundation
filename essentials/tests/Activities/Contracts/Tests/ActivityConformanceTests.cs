@@ -129,7 +129,7 @@ public sealed class ActivityConformanceTests
         var shared = new List<string>();
         var callbacks = 0;
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ActivityConformance.Check(new ActivityScenario<OutcomeLeaf>(() => new(() =>
+            ActivityConformance.Check(new ActivityScenario<TransitionLeaf>(() => new(() =>
                 SelectOutcomes(shared, ++callbacks == 1 ? ["Audit", "Approved"] : [replayFirst, replaySecond])),
                 async run => await run.ExecuteAsync(Context))));
 
@@ -144,7 +144,7 @@ public sealed class ActivityConformanceTests
     {
         var expected = selection?.Split('|', StringSplitOptions.RemoveEmptyEntries);
         var shared = new List<string>();
-        return ActivityConformance.Check(new ActivityScenario<OutcomeLeaf>(() => new(() => SelectOutcomes(shared, expected)), async run =>
+        return ActivityConformance.Check(new ActivityScenario<TransitionLeaf>(() => new(() => SelectOutcomes(shared, expected)), async run =>
         {
             var transition = await run.ExecuteAsync(Context);
             shared.Clear();
@@ -161,7 +161,7 @@ public sealed class ActivityConformanceTests
         var shared = new List<string>();
         var callbacks = 0;
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ActivityConformance.Check(new ActivityScenario<OutcomeCancellation>(() => new(() =>
+            ActivityConformance.Check(new ActivityScenario<TransitionWait>(() => new(cancel: () =>
                 SelectOutcomes(shared, ++callbacks == 1 ? ["First"] : ["Second"])), async run =>
             {
                 await run.ExecuteAsync(Context);
@@ -270,6 +270,66 @@ public sealed class ActivityConformanceTests
         finally
         {
             document?.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("execute", """["Yes"]""", """["Yes"]""")]
+    [InlineData("execute", """["Yes"]""", """["No"]""")]
+    [InlineData("resume", """["Yes"]""", """["Yes"]""")]
+    [InlineData("resume", """["Yes"]""", """["No"]""")]
+    [InlineData("cancellation", """["Yes"]""", """["Yes"]""")]
+    [InlineData("cancellation", """["Yes"]""", """["No"]""")]
+    [InlineData("execute", null, null)]
+    [InlineData("execute", "null", "null")]
+    [InlineData("execute", null, "null")]
+    public async Task Replay_captures_computed_body_exit_selections(string callback, string? first, string? second)
+    {
+        JsonDocument? document = null;
+        var callbacks = 0;
+        try
+        {
+            if (first == second)
+                await RunAsync();
+            else
+            {
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(RunAsync);
+                var phase = callback == "cancellation" ? "Cancellation" : "Activity transition";
+                Assert.Equal($"{phase} changed during replay.", error.Message);
+            }
+
+            Assert.Equal(2, callbacks);
+        }
+        finally
+        {
+            document?.Dispose();
+        }
+
+        Task RunAsync() => callback == "execute"
+            ? ActivityConformance.Check(new ActivityScenario<TransitionLeaf>(() => new(Next),
+                async run => Verify(await run.ExecuteAsync(Context))))
+            : ActivityConformance.Check(new ActivityScenario<TransitionWait>(() => new(resume: Next, cancel: Next), async run =>
+            {
+                await run.ExecuteAsync(Context);
+                var transition = callback == "resume" ? await run.ResumeAsync(Context) : await run.CancelAsync(Context);
+                Verify(transition);
+            }));
+
+        ActivityTransition Next()
+        {
+            document?.Dispose();
+            var selection = ++callbacks == 1 ? first : second;
+            document = selection is null ? null : JsonDocument.Parse(selection);
+            return new ActivityTransition(ActivityTransitionKind.Complete)
+                .With(new Effect.BodyExit("Done") { ComputedSelection = document?.RootElement });
+        }
+
+        void Verify(ActivityTransition? transition)
+        {
+            document?.Dispose();
+            var exit = Assert.IsType<Effect.BodyExit>(Assert.Single(transition!.Effects!));
+            Assert.Equal("Done", exit.Outcome);
+            Assert.Equal(first, exit.ComputedSelection?.GetRawText());
         }
     }
 
@@ -443,21 +503,21 @@ public sealed class ActivityConformanceTests
         };
     }
 
-    private sealed class OutcomeLeaf(Func<ActivityTransition> select) : IActivity
+    private sealed class TransitionLeaf(Func<ActivityTransition> select) : IActivity
     {
         public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => ValueTask.FromResult(select());
     }
 
-    private sealed class OutcomeCancellation(Func<ActivityTransition> select) : StatefulActivity<int, int, int>
+    private sealed class TransitionWait(Func<ActivityTransition>? resume = null, Func<ActivityTransition>? cancel = null) : StatefulActivity<int, int, int>
     {
         protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, int start) =>
             ValueTask.FromResult(Suspend(0, Wait.On("sample:cancel")));
 
         protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, int state, int payload) =>
-            ValueTask.FromResult(Complete(state));
+            ValueTask.FromResult(resume?.Invoke() ?? Complete(state));
 
         protected override ValueTask<ActivityTransition?> OnCancelled(ActivityExecutionContext context, int state) =>
-            ValueTask.FromResult<ActivityTransition?>(select());
+            ValueTask.FromResult(cancel?.Invoke());
     }
 
     private sealed class InvalidSuspension : IActivity
