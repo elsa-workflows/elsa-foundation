@@ -59,8 +59,15 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
     private const string RateLimitedSubject = "rate-limited-inline";
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
 
+    private enum StandardExecuteCoverage { Combined, Admission, Recovery }
+
     [Fact]
-    public Task Sqlite_standard_execute_admits_published_native_and_flowchart() => RunAsync(false, timing: new(output));
+    public Task Sqlite_standard_execute_admits_published_native_and_flowchart() =>
+        RunAsync(false, coverage: StandardExecuteCoverage.Admission, timing: new(output));
+
+    [Fact]
+    public Task Sqlite_standard_execute_recovers_published_native_and_flowchart() =>
+        RunAsync(false, coverage: StandardExecuteCoverage.Recovery, timing: new(output));
 
     [Fact]
     public Task Sqlite_workflow_recovery_projects_reduced_history() => RunAsync(false, reducedHistoryOnly: true);
@@ -161,7 +168,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
 
     private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool? recordEphemeralTestCompletion = null,
         bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false, bool reducedHistoryOnly = false,
-        ExecuteTiming? timing = null)
+        ExecuteTiming? timing = null, StandardExecuteCoverage coverage = StandardExecuteCoverage.Combined)
     {
         var budget = TimeSpan.FromSeconds(60);
         using var deadline = new CancellationTokenSource(budget);
@@ -179,7 +186,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             if (postgres) Assert.NotEqual(new Npgsql.NpgsqlConnectionStringBuilder(foundation).Database,
                 new Npgsql.NpgsqlConnectionStringBuilder(runtime).Database);
             await RunAsync(postgres ? "PostgreSql" : "Sqlite", directory?.FullName, foundation, runtime, directTests, inline,
-                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, reducedHistoryOnly, deadline.Token, timing);
+                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, reducedHistoryOnly, deadline.Token, timing, coverage);
         }
         catch
         {
@@ -192,7 +199,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
 
     private static async Task RunAsync(string provider, string? directory, string? foundation, string runtime, bool directTests, bool inline,
         bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, bool reducedHistoryOnly,
-        CancellationToken token, ExecuteTiming? timing)
+        CancellationToken token, ExecuteTiming? timing, StandardExecuteCoverage coverage)
     {
         var canonical = ExecutableOf("execute-native", "canonical-publication", Sequence("sequence",
             SetOutput("input", "message", Request("input", "message")), SetOutput("variable", "seed", VariableRead("input", "seed-key"))),
@@ -466,6 +473,12 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 return;
             }
 
+            if (coverage == StandardExecuteCoverage.Recovery)
+            {
+                await VerifyFullRecoveryAsync(EmbeddedTenant.Bind(Scope.Value), await shell.ReadAsync(token));
+                return;
+            }
+
             var target = WorkflowActivationReferenceIdentity.Create("publish-native-blue");
             timing?.Mark("execute-admission");
             using var ambiguous = await ExecuteAsync(canonical.Identity.ArtifactId, new { });
@@ -562,9 +575,14 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             await VerifyDeletedAsync(reauthorized);
             timing?.Mark("cancellation");
             await VerifyCancellationAsync(completedFlow);
-            var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute);
-            await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, nativeParkSelection);
+            if (coverage != StandardExecuteCoverage.Admission) await VerifyFullRecoveryAsync(bound, reads);
             if (provider == "PostgreSql") await VerifyReducedHistoryProjectionsAsync();
+
+            async Task VerifyFullRecoveryAsync(Contract.BoundScope owner, Contract.IActorReads recoveryReads)
+            {
+                var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute, owner, recoveryReads);
+                await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, owner, recoveryReads, nativeParkSelection);
+            }
 
             async Task VerifyReducedHistoryProjectionsAsync()
             {
@@ -790,7 +808,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 }
             }
 
-            async Task SeedAssignmentReadFixtureAsync(Contract.ActorRef actor)
+            async Task SeedAssignmentReadFixtureAsync(Contract.ActorRef actor, Contract.BoundScope owner)
             {
                 await using System.Data.Common.DbConnection db = directory is null
                     ? new Npgsql.NpgsqlConnection(foundation)
@@ -809,7 +827,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     VALUES (@tenant, @reference, 1, 1, @expires, @payload)
                     """;
                 foreach (var (name, value) in new (string, object)[]
-                    { ("tenant", bound.Tenant), ("reference", actor.Id),
+                    { ("tenant", owner.Tenant), ("reference", actor.Id),
                         ("expires", DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds()), ("payload", "110"u8.ToArray()) })
                 {
                     var parameter = command.CreateParameter();
@@ -849,7 +867,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 return Convert.ToInt64(await command.ExecuteScalarAsync(token));
             }
 
-            async Task<string> VerifyRecoveryAsync(WorkflowExecutable executable, string path, string? otherSelection = null)
+            async Task<string> VerifyRecoveryAsync(WorkflowExecutable executable, string path,
+                Contract.BoundScope bound, Contract.IActorReads reads, string? otherSelection = null)
             {
                 // Both labels are fixed test phases. Never record URLs or actor references.
                 var phase = otherSelection is null ? "native-recovery" : "flowchart-recovery";
@@ -883,7 +902,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 {
                     timing?.Mark($"{phase}/assignment-fixture");
                     if (reads is Contract.IActorAssignmentCapture { SupportsAssignmentCapture: true })
-                        await SeedAssignmentReadFixtureAsync(actor);
+                        await SeedAssignmentReadFixtureAsync(actor, bound);
                     await VerifyTenantReadIsolationAsync(http, reads, bound, actor, executable.Identity.DefinitionId, token, timing);
                 }
                 timing?.Mark($"{phase}/park-inspection");
