@@ -1,0 +1,59 @@
+<Project>
+  <!-- Run after the generator adds its canonical manifest to NuGet's pack inputs.
+       This also checks the existing file when building and packing are separate steps. -->
+  <PropertyGroup Condition="'$(GenerateElsaPackageManifest)' == 'true' and '$(ElsaPackageManifestIncludeInPackage)' == 'true'">
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);ElsaValidatePackagedFeatures</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <Target Name="ElsaValidatePackagedFeatures">
+    <ElsaValidateFeatureMetadata Manifest="%(TfmSpecificPackageFile.FullPath)"
+                                 Condition="'%(TfmSpecificPackageFile.PackagePath)' == '$(ElsaPackageManifestPackagePath)'" />
+  </Target>
+
+  <!-- Use the framework JSON reader available to MSBuild's inline tasks. No application
+       assemblies or external tools need to be loaded during pack. -->
+  <UsingTask TaskName="ElsaValidateFeatureMetadata" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Manifest ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Runtime.Serialization.Json" />
+      <Using Namespace="System.Xml" />
+      <Using Namespace="System.Xml.Linq" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        bool IsString(XElement value) =>
+            (string)value?.Attribute("type") == "string" && !string.IsNullOrWhiteSpace(value.Value);
+        bool HasValues(XElement values) =>
+            (string)values?.Attribute("type") == "array" && values.HasElements && values.Elements().All(IsString);
+
+        try
+        {
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(File.ReadAllBytes(Manifest), XmlDictionaryReaderQuotas.Max);
+            var features = XElement.Load(reader).Element("features");
+            if ((string)features?.Attribute("type") != "array")
+            {
+                Log.LogError($"{Manifest} must contain a features array.");
+                return false;
+            }
+
+            foreach (var feature in features.Elements())
+            {
+                var id = (string)feature.Element("id") ?? "(unnamed)";
+                var categories = feature.Element("categories");
+                var hasCategory = categories == null ? IsString(feature.Element("category")) : HasValues(categories);
+                if (!hasCategory)
+                    Log.LogError($"{Manifest}: feature '{id}' needs a category. Add [ManifestFeatureCategory] to the feature.");
+                if (!HasValues(feature.Element("compatibility")?.Element("runtimeKinds")))
+                    Log.LogError($"{Manifest}: feature '{id}' needs explicit compatibility.runtimeKinds. Add [ManifestRuntimeKind] to the feature.");
+            }
+        }
+        catch (Exception e) when (e is XmlException || e is IOException)
+        {
+            Log.LogError($"Cannot read feature metadata in {Manifest}: {e.Message}");
+        }
+        if (Log.HasLoggedErrors) return false;
+      ]]></Code>
+    </Task>
+  </UsingTask>
+</Project>
