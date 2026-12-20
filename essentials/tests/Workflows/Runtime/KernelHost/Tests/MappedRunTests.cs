@@ -200,6 +200,68 @@ public sealed class MappedRunTests
         Assert.Equal(outcomes, mapped.Outcomes.Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData("customer", "customer", "nested")]
+    [InlineData("customer", "$", null)]
+    [InlineData("customer", null, null)]
+    [InlineData("$", null, "top")]
+    [InlineData("$", "$", "top")]
+    [InlineData("$", "customer", null)]
+    public async Task A_newer_minor_preserves_the_pinned_output_path(string pinnedPath, string? installedPath, string? expectedName)
+    {
+        const string key = "Acme.Contact";
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        Activities.ActivityDescriptor Describe(string version, string? path) => new(key, version, Activities.ActivityKind.Leaf, [],
+            [new("Customer", "Object", path)], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null,
+            new("Contact")) { Result = new("Object") };
+
+        var payload = JsonSerializer.SerializeToElement(Describe("1.0.0", pinnedPath), JsonBaseline.Options);
+        var result = new ActivityResultContract(new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default,
+            [new("Customer", pinnedPath, new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default)]);
+        var contract = new ActivityContract(key, "1.0.0", consumer, payload, [], result, ["Done"], new(consumer, key));
+        var leaf = new ExecutableNode("contact", "contact", key, "1.0.0", consumer, payload,
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract);
+        var executable = Executable(Sequence("root", leaf, SetOutput("store", "observed", Result("Value", "contact", "Customer"))));
+
+        var activations = 0;
+        var registration = new Activities.ActivityRegistration(Describe("1.1.0", installedPath), _ =>
+        {
+            activations++;
+            return new ContactResultLeaf();
+        });
+        var registry = new KernelActivityRegistry([.. FixtureActivityRegistry(KernelHostCapabilities.All).All, registration], []);
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+
+        if (expectedName is null)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
+            Assert.Equal("contact", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            Assert.Contains("pinned output 'Customer'", refusal.Reason, StringComparison.Ordinal);
+            Assert.Equal(0, activations);
+            return;
+        }
+
+        var workflow = Map();
+        Assert.Equal(0, activations);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var invoker = new RegisteredLeafInvocation();
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
+        });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(1, activations);
+        Assert.Equal(expectedName, turn.Output?["observed"]?["name"]?.GetValue<string>());
+    }
+
+    private sealed class ContactResultLeaf : Activities.Activity<JsonElement>
+    {
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(JsonSerializer.SerializeToElement(new { name = "top", customer = new { name = "nested" } })));
+    }
+
     [Fact]
     public async Task A_newer_switch_minor_accepts_an_outcome_pinned_from_its_structure()
     {

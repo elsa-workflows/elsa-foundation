@@ -220,7 +220,7 @@ public static partial class NativeExecutableMapper
             var outputs = descriptor.Outputs.ToDictionary(output => output.Key, StringComparer.Ordinal);
             foreach (var output in contract.Result.Projections.Values)
                 if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind) ||
-                    (current.Path is { } path && path != output.Path) || output.IsRequired && !current.IsRequired)
+                    (current.Path ?? "$") != output.Path || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
             HashSet<string> outcomes;
             try { outcomes = ResolveOutcomes(node, registration); }

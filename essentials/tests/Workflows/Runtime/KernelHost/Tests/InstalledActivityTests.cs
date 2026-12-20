@@ -593,6 +593,33 @@ public sealed class InstalledActivityTests
         }
     }
 
+    [Fact]
+    public void A_newer_clr_registration_preserves_implicit_and_explicit_output_paths()
+    {
+        const string pin = "1.0.0-rc.1";
+        var services = new ServiceCollection();
+        Declared.ActivityServiceCollectionExtensions.AddActivity<ProjectedLeaf>(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Declared.ActivityRegistration>());
+        var registry = new KernelActivityRegistry([registration], []);
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = RequiredProjectionAlias });
+        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, RequiredProjectionAlias);
+        var text = new ValueTypeDescriptor("String");
+        var result = new ActivityResultContract(new ValueTypeDescriptor(registration.Descriptor.Result!.Type), true, ActivityValuePolicy.Default,
+            [new("Kind", "kind", text, true, ActivityValuePolicy.Default), new("Name", "contact.name", text, true, ActivityValuePolicy.Default)]);
+        var contract = new ActivityContract(RequiredProjectionAlias, pin, activation.DescriptorKind, payload, [], result, ["Done"], activation);
+        var leaf = new ExecutableNode("leaf", "leaf", RequiredProjectionAlias, pin,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
+            new Dictionary<string, string>(), activityContract: contract);
+
+        var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+
+        Assert.Equal(pin, workflow.Root.Hosted!.PinnedVersion);
+        Assert.Equal(["kind", "contact.name"], workflow.Root.Hosted.RequiredResultPaths.Select(path => path.Path));
+    }
+
     [Declared.Activity(RequiredProjectionAlias), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
     public sealed class ProjectedLeaf : Declared.Activity<ProjectedResult>
     {
