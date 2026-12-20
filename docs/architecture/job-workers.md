@@ -369,6 +369,10 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
   worker acknowledgement. Hosts can select monitoring-only mode. It reports pressure without a producer pause
   or a job-specific queue ceiling. Both modes expose queue health and retain existing ingress and storage
   safeguards. This policy is separate from the per-instance execution limit.
+- **Pre-GA persistence compatibility.** Keep the existing upgrade policy. Qualify persistence changes using
+  fresh disposable stores, and require incompatible readers and writers to refuse before processing, including
+  after a restart. The [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
+  [schema review](https://github.com/elsa-workflows/elsa-foundation/issues/6906) retain their gates.
 
 [Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
 [decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035),
@@ -376,8 +380,9 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
 [decision 6](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887486488),
 [decision 7](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887823787),
 [decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
-[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710) and
-[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770).
+[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710),
+[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770) and
+[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058).
 
 ## Acceptance for 4.0 GA
 
@@ -441,6 +446,8 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
     draining, result delivery and recovery. Repeat in monitoring-only mode and verify pressure remains visible
     without the producer pause or a job-specific queue ceiling. Confirm existing ingress and storage safeguards
     and check for lost or duplicate jobs in both modes.
+14. **Persistence compatibility.** On fresh disposable SQLite and PostgreSQL stores, verify incompatible readers
+    and writers refuse the persisted format before processing, including after these hosts restart.
 
 ## Open design questions
 

@@ -271,6 +271,10 @@ job per workflow root in stock Workbench on SQLite and PostgreSQL.
     continue without worker acknowledgement. Hosts can choose monitoring-only mode, which applies no job-specific
     queue ceiling or producer pause. Both modes expose queue health and retain existing ingress and storage
     safeguards. Deferred choices include hard rejection of internally generated work and custom backlog policies.
+11. Keep the existing pre-GA upgrade policy and schema review. Qualify changes on fresh disposable stores.
+    Incompatible readers and writers must refuse before processing, including after a restart. The
+    [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
+    [schema review](https://github.com/elsa-workflows/elsa-foundation/issues/6906) retain their gates.
 
 The GA evidence must include a third-party runner using the public boundary, actual remote pickup while the workflow
 partition owner stays fixed, and continuation of the same healthy remote attempt through a real owner transfer.
@@ -295,7 +299,8 @@ protocol and storage representation, and migration remain open.
 [decision 7](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887823787),
 [decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
 [decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710),
-[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770) and
+[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770),
+[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058) and
 [worker acceptance checks](../architecture/job-workers.md#acceptance-for-40-ga).
 
 ### 11. The seven design-now answers
