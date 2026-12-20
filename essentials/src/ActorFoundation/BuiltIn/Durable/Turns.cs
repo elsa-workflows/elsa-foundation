@@ -641,6 +641,9 @@ public sealed class DurableTurn
             var ticket = InboxKey.Ticket(Id, key, _input.Creation, generation);
             _sent.RemoveAll(m => m.InboxKey == ticket);
             if (timer is not null) Recall(timer);
+            // Its ticket was never sent, so the generation it took is given back, as a Faulted end gives back an unsent
+            // job's (#6923). A root writer accepts a generation only with the job that took it.
+            if (_allocateJobGenerations && _nextJobGeneration == generation + 1) _nextJobGeneration = generation;
             return;
         }
 

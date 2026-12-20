@@ -18,6 +18,7 @@ internal static class HeldJobResultChecks
         await CancelSettledTicket(terminate: true, check);
         await CancelPendingTicket(check);
         await ReplacePendingTicket(check);
+        await DropJobStartedThisTurn(check);
         await ReadLegacyResult(registered: true, check);
         await ReadLegacyResult(registered: false, check);
     }
@@ -92,6 +93,35 @@ internal static class HeldJobResultChecks
             !store.Messages.ContainsKey(ticket) && !store.Messages.ContainsKey(InboxKey.Issued(stored.Timer!)) &&
             !store.Messages.ContainsKey(InboxKey.JobResult(row.Id, JobKey, row.Creation)) && probe.Entries == 1 && probe.Applied == 0,
             "cancelling a pending job counts its present ticket and deadline, then drops its late result");
+    }
+
+    // #6923: a job cancelled in the turn that started it was never sent, and gives back the generation it took. A root
+    // writer accepts a generation only with the job that took it.
+    private static async Task DropJobStartedThisTurn(Action<bool, string> check)
+    {
+        const long now = 1_701_300_225_000;
+        var store = new InMemoryStore(1, () => now);
+        var probe = new Probe("start-cancel");
+        var scope = ContractScopes.Bind("start-cancel");
+        var worker = new Worker("start-cancel-owner", 0, store, new ActorAdapter(store, probe),
+            new WorkerOptions { Monotonic = () => 0 });
+        var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
+        await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
+        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", Contract.Kinds.Start);
+        var target = new Contract.Target.Ref(start.Actor!.Value);
+        await Pump(active);
+        var row = store.Instances.Values.Single();
+        bool Pending(string kind) => store.Messages.Values.Any(delivery => delivery is { Done: false } && delivery.Message.Kind == kind);
+        check(row is { State: "dropped job", Status: InstanceStatus.Running, Jobs: null, NextJobGeneration: 0 } &&
+            !Pending(Kinds.Job) && !Pending(Kinds.JobDeadline),
+            "a job cancelled in the turn that started it leaves no ticket or deadline and gives back its generation");
+
+        await ingress.SendAsync(scope, target, "fresh-job", "fresh-job");
+        await Pump(active);
+        var fresh = store.Instances[row.Id];
+        check(fresh is { NextJobGeneration: 1 } && JobRegistry.Generation(fresh, JobKey) == 0 &&
+            store.Messages.ContainsKey(InboxKey.Ticket(row.Id, JobKey, row.Creation)),
+            "the next job takes the generation the dropped job gave back");
     }
 
     private static async Task ReplacePendingTicket(Action<bool, string> check)
@@ -428,7 +458,12 @@ internal static class HeldJobResultChecks
                 switch (message.Kind)
                 {
                     case Contract.Kinds.Start:
-                        turn.StartJob(JobKey, timeout: shape == "pending-cancel" ? TimeSpan.FromSeconds(10) : null);
+                        turn.StartJob(JobKey, timeout: shape is "pending-cancel" or "start-cancel" ? TimeSpan.FromSeconds(10) : null);
+                        if (shape == "start-cancel")
+                        {
+                            turn.CancelJob(JobKey);
+                            turn.State = "dropped job";
+                        }
                         break;
                     case Contract.Kinds.ChildFinished:
                         if (shape == "singleton-cancel")
