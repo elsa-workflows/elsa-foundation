@@ -225,9 +225,36 @@ inspect, retry and discard; values by reference
 
 MongoDB remains a prototype. Its qualification and production support are [on hold](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7108927599). The storage contract remains provider-neutral.
 
+#### Workflow background jobs for 4.0 GA
+
+On 20 December 2026 the owner amended the release scope for background jobs within workflows. The following are
+requirements for GA. The built-in workflow host currently runs jobs locally on the owning node, with one outstanding
+job per workflow root in stock Workbench on SQLite and PostgreSQL.
+
+1. Independent activities already eligible for background execution can overlap by default within a bound. Existing
+   placement and dependency rules apply. Sequence stays ordered and workflow state writes stay serialized.
+2. Extend the existing kernel job protocol to track multiple outstanding jobs on the same workflow root. Each job has
+   its own identity, deadline, cancellation, recovery and result. Keep the protocol provider-neutral and the workflow
+   owner its sole writer. When one job settles first, recovery must still find and continue the older outstanding job.
+3. The host sets the per-workflow bound. No additional author setting is required. A change affects new admission
+   and preserves already-admitted jobs through recovery. The numeric default and aggregate worker capacity are
+   separate decisions.
+4. Provide a public, replaceable worker abstraction and built-in local and remote execution. A remote attempt becomes
+   eligible only after its job is durably admitted. The workflow owner accepts the result through its fenced commit.
+   Repeated attempts can yield only one accepted result for the job.
+
+The GA evidence must include a third-party runner using the public boundary and execution by a real eligible Elsa
+worker on a second node while the workflow's partition owner and epoch stay fixed. Separately, prove PostgreSQL
+owner-loss recovery with one job settled and an older one outstanding. The lifetime of a remote assignment during
+owner handover, the public API shape, transport and topology, numeric limits, protocol and storage representation,
+and migration remain open. See [decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
+[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035) and
+[worker acceptance checks](../architecture/job-workers.md#acceptance-for-40-ga).
+
 ### 11. The seven design-now answers
 
-Each answer is an Approved design page with the owner's decisions of 17 November at its end:
+The approved design pages record the 17 November decisions and any subsequent amendments, including the GA
+workflow worker requirements above.
 
 | Question | Page | Decisions in short |
 |---|---|---|
@@ -235,7 +262,7 @@ Each answer is an Approved design page with the owner's decisions of 17 November
 | 2. Data lifecycle | [data-lifecycle](../architecture/data-lifecycle.md) | Retention worker over the instance-list read model; guarded shortened policy; delete plus values by reference now, per-instance keys in 1.x; clear journal envelope; every delete names tenant, instance, creation and terminal mark and is checked at the owner, with no force path; a deleted child's retirement marker keeps a bounded cancellation obligation, so its parent's later terminate still reaches its descendants (coordinator design choices of the fourth review round) |
 | 3. Fairness and backpressure | [fairness-and-backpressure](../architecture/fairness-and-backpressure.md) | Admission at the edge; no running-instance quotas; backlog on the fence row; only load-shedding commands bypass `InboxFull` |
 | 4. Large fan-out | [large-fan-out](../architecture/large-fan-out.md) | Release 1 caps a parallel ForEach at 1,000 items, degree 16 by default and 64 at most; a combiner tree after release 1; a parked child keeps its parent waiting |
-| 5. Job workers | [job-workers](../architecture/job-workers.md) | One job contract; standalone Elsa.Jobs and the remote worker protocol in 1.x |
+| 5. Job workers | [job-workers](../architecture/job-workers.md) | Bounded same-root job concurrency, public worker replacement, and built-in local and remote workflow execution for 4.0 GA. Standalone jobs remain deferred. |
 | 6. Observability | [observability](../architecture/observability.md) | W3C trace context on every message; stable metric names; recovery in place plus intervention; Park keeps each row by kept reason and full delivery handle; every resolution (recover, discard, terminate, delete, and a finite `Parked` window's expiry as an automatic discard, a coordinator design choice of the gate 2 fix round) is a bounded drain; every resolution except recover sends a waiting parent the one final notice its drain owed, and a recover sends none, so the child's later end sends the ordinary notice; the rows a recover released keep delivery precedence until consumed, and every Park selection names its instance (coordinator design choices of the fourth review round) |
 | 7. Write volume | [write-volume](../architecture/write-volume.md) | Snapshot plus journal stays; values by reference in the same database, accepted by a PostgreSQL run |
 
@@ -254,7 +281,7 @@ The gate 2 review added an eighth page, [tenancy](../architecture/tenancy.md), w
 - The Log profile.
 - BPMN (its prototype stream is parked until after release 1), ETL and its combiner tree, and a dedicated agent model.
 - MongoDB production support, on hold.
-- Standalone Elsa.Jobs and remote job workers (1.x).
+- Standalone Elsa.Jobs, named Hangfire and Wolverine adapters, a general queue product, and a language-independent worker SDK.
 
 ## Consequences
 
