@@ -1,0 +1,82 @@
+extern alias ActivityKit;
+
+using System.Text.Json;
+using Elsa.Activities.Flowchart.Internal;
+using Elsa.Activities.Flowchart.Models;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using Contract = global::Elsa.Activities;
+using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
+using Kit = ActivityKit::Elsa.Activities.Testing;
+
+namespace Elsa.Activities.Flowchart.Tests;
+
+public sealed class FlowchartConformanceTests
+{
+    [Theory]
+    [InlineData("left", "right", 0)]
+    [InlineData("right", "left", 0)]
+    [InlineData("left", "right", 1)]
+    [InlineData("right", "left", 1)]
+    public async Task Split_branches_join_once_after_replaying_the_saved_state(string firstToFinish, string lastToFinish, int storedVersion)
+    {
+        string[] children = ["fork", "left", "right", "join", "successor"];
+        var executable = FlowchartExecutableNodes.Create("split-join", children,
+            [Edge("fork", "left"), Edge("fork", "right"), Edge("left", "join"), Edge("right", "join"), Edge("join", "successor")],
+            startNodeId: "fork");
+        var services = new ServiceCollection();
+        new ActivitiesFlowchartFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>());
+        var prepared = Assert.IsType<StructuralPreparation>(provider.GetRequiredService<IStructuralStartEntryProvider>().Prepare(executable));
+        var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
+            { [FlowchartActivity.ActivitiesSlotName] = children }, new Dictionary<string, JsonElement>(), prepared.Structure);
+        var context = new Contract.ActivityExecutionContext("run", "flowchart", "", 0, "effect");
+
+        FlowchartActivity Create() => (FlowchartActivity)ActivatorUtilities.CreateInstance(provider, registration.ActivityType);
+
+        Assert.Equal(1, Create().StateVersion);
+        await Kit.ActivityConformance.Check(new Kit.ActivityScenario<FlowchartActivity>(Create, run =>
+        {
+            Assert.Null(run.StartComposite(context, inputs));
+            var fork = Assert.Single(run.Running);
+            Assert.Equal("fork", fork.Child);
+            Assert.Null(run.CompleteChild(context, inputs, Completed(fork)));
+            Assert.Equal(["left", "right"], run.Running.Select(child => child.Child));
+            var first = Assert.Single(run.Running, child => child.Child == firstToFinish);
+            var last = Assert.Single(run.Running, child => child.Child == lastToFinish);
+
+            Assert.Null(run.CompleteChild(context, inputs, Completed(first)));
+            Assert.Equal(last, Assert.Single(run.Running));
+            var checkpoint = Assert.IsType<JsonElement>(run.State);
+            Assert.Equal(JsonValueKind.Object, checkpoint.ValueKind);
+            var refused = Assert.Throws<Contract.ActivityStateVersionException>(() => run.MigrateState(2, checkpoint));
+            Assert.Equal("activity.state.version.unsupported", refused.Fault.Code);
+            run.MigrateState(storedVersion, checkpoint);
+            Assert.True(JsonElement.DeepEquals(checkpoint, Assert.IsType<JsonElement>(run.State)));
+
+            Assert.Null(run.CompleteChild(context, inputs, Completed(last)));
+            var join = Assert.Single(run.Running);
+            Assert.Equal("join", join.Child);
+            var joinedState = Assert.IsType<JsonElement>(run.State);
+            Assert.Equal(1, joinedState.GetProperty("firings").GetProperty("join|-").GetInt32());
+            var iteration = Create().IterationOf(joinedState, join);
+            Assert.Equal("^join#1", iteration);
+
+            Assert.Null(run.CompleteChild(context, inputs, Completed(join)));
+            var successor = Assert.Single(run.Running);
+            Assert.Equal("successor", successor.Child);
+            Assert.Equal(iteration, Create().IterationOf(run.State, successor));
+            Assert.Equal("Done", run.CompleteChild(context, inputs, Completed(successor))?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+    }
+
+    private static FlowchartConnection Edge(string source, string target) => new(new(source, "Done"), new(target));
+
+    private static Contract.ChildCompleted Completed(Contract.ChildActivation child) =>
+        new(child.Activation, child.Child, "Done", null, child.Tag);
+}
