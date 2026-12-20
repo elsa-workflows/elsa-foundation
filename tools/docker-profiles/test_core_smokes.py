@@ -175,7 +175,7 @@ class CoreServerSmokeTests(unittest.TestCase):
                 mock.patch.object(smoke, "smoke") as run, \
                 mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
-            args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, expect_activity=[],
+            args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, verify_core_resume=True, expect_activity=[],
                              omit_activity=[], expect_trigger=[], omit_trigger=[])
             smoke.verify_profile(args)
             environment = Path(temporary, "smoke.env").read_text()
@@ -187,7 +187,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertRegex(environment, rf"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__EncryptionKey=[0-9a-f]{{64}}")
         self.assertNotIn("FoundationIdentityOpenIddict__EncryptionKey=private-test-key", environment)
         foundation.assert_called_once_with("sha256:image")
-        run.assert_called_once_with(args)
+        run.assert_called_once_with(args, verify_resume=True)
         self.assertEqual(args.pinned_package_count, 7)
         self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
         self.assertEqual(args.expect_activity, [smoke.RUN_JAVASCRIPT])
