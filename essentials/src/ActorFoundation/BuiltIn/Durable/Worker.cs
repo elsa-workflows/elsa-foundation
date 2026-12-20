@@ -182,6 +182,9 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _woken, _releasing;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
+    // The turns a store refused as a shape it cannot persist (#6923): an actor and the revision its turn writes. It outlives
+    // Reset, so the same turn refused again after a reread is told apart from a refusal of memory behind the store.
+    private readonly HashSet<(string Instance, long? Revision)> _shapeRefused = [];
     private IReadOnlyList<Delivery> TrialItems => _gate.Selected(this);
     private bool _jobsWaitingForTrial;
     private bool _jobsWaitingForTerminate;
@@ -3513,10 +3516,20 @@ public sealed class Worker : IScopeActivation, ITurnServices
             }
             catch (StoreShapeRefusal e)
             {
-                // Definite as well (#6923): as an unknown outcome the owner would reset and offer the same batch again without end.
                 if (generation != _generation) return Outcome.Lost;
-                _refusal = e.Message;
-                return Outcome.Refused;
+                // A first refusal can be of memory behind the store: reset and reread, as for an unknown outcome. A turn
+                // refused again after that reread is refused for what it is, and would be offered without end (#6923): it is
+                // definite, so a flush commits the batch's actors one by one and parks the refused one.
+                var refused = units.Select(unit => (unit.Instance, unit.Row?.Revision)).ToList();
+                if (refused.Exists(_shapeRefused.Contains))
+                {
+                    _refusal = e.Message;
+                    return Outcome.Refused;
+                }
+                if (_shapeRefused.Count > 4096) _shapeRefused.Clear();
+                _shapeRefused.UnionWith(refused);
+                await FailAsync(units, generation, cancellationToken);
+                return Outcome.Lost;
             }
             catch (Exception)
             {

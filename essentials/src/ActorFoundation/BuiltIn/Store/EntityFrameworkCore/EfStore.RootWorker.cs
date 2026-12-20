@@ -502,10 +502,9 @@ public sealed partial class EfStore
             }
             catch (RootShapeRefusal refusal)
             {
-                // The writer refused a turn of the batch before any of its rows was written (an inline start's prepared
-                // record is reused when the start is offered again). With the fence held it refuses what the owner
-                // submitted, however often the owner offers it: the owner parks that root and commits the rest, as it does
-                // when its dispatch refuses a turn (#6923).
+                // The writer refused the batch before any of its rows was written (an inline start's prepared record is
+                // reused when the start is offered again), and the fence held. The owner rereads, and parks a turn it
+                // refuses again, as it parks a turn its dispatch refuses (#6923).
                 await ReleaseAsync();
                 if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
                 throw new StoreShapeRefusal(refusal.Message, refusal);

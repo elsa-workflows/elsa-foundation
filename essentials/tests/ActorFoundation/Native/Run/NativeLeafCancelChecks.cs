@@ -38,8 +38,8 @@ internal static class NativeLeafCancelChecks
         .Add(Wf.Workflow(SecondJob, TestWf.Parallel("branches", null, TimedJob("first"),
             TestWf.Sequence("later", Wait("second-wait", "writer-refused-second-go"), TimedJob("second")))));
 
-    /// <summary>The run that the writer refused, parked on the first owner, and the run waiting on its siblings.</summary>
-    internal readonly record struct Started(Contract.ActorRef Waiting, Contract.ActorRef Refused);
+    /// <summary>The run waiting on its siblings, and the run the writer refused with the revision of its Park.</summary>
+    internal readonly record struct Started(Contract.ActorRef Waiting, Contract.ActorRef Refused, long ParkedAt);
 
     /// <summary>Starts both runs on the first owner: one cancels in its first turn, the other leaves two durable waits.</summary>
     internal static async Task<Started> StartAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
@@ -85,13 +85,13 @@ internal static class NativeLeafCancelChecks
             await Task.Delay(25, token);
         var accepted = await RevisionAsync(open, scope, refused, token);
         await ResumeAsync(ingress, scope, refused, "writer-refused-second-go", token);
-        await RequireParkedAsync(open, scope, reads, refused, accepted, token);
+        var parkedAt = await RequireParkedAsync(open, scope, reads, refused, accepted + 1, token);
         Console.WriteLine("ok a turn the writer refuses parks its run at its last accepted revision");
 
         var waiting = await StartRunAsync(runtime, scope, Siblings, token);
         while (await SubscriptionsAsync(open, scope, waiting, token) != 2) await Task.Delay(25, token);
         Console.WriteLine("ok the owner commits a later run after the refused one");
-        return new(waiting, refused);
+        return new(waiting, refused, parkedAt);
     }
 
     /// <summary>On a fresh owner: the cancelling branch resumes and cancels, which withdraws the sibling's wait.</summary>
@@ -99,9 +99,6 @@ internal static class NativeLeafCancelChecks
         Contract.IActorReads reads, Started started, CancellationToken token)
     {
         var waiting = started.Waiting;
-        // The refused run stays parked on the fresh owner, which commits the other runs.
-        var parkedAt = await RevisionAsync(open, scope, started.Refused, token);
-        await RequireParkedAsync(open, scope, reads, started.Refused, parkedAt, token);
         await ResumeAsync(ingress, scope, waiting, "leaf-cancel-go", token);
         await RequireCancelledAsync(open, scope, reads, waiting, "a step that cancels after a cold restart, with a sibling waiting", token);
 
@@ -115,11 +112,10 @@ internal static class NativeLeafCancelChecks
             throw new InvalidOperationException("A withdrawn sibling wait changed the cancelled run.");
         Console.WriteLine("ok a late event for a withdrawn sibling wait leaves the cancelled run unchanged");
 
-        // The fresh owner keeps the refused run parked where the first owner left it. A Park with an outstanding job refuses
-        // Terminate until the job settles (SqliteParkedOperatorChecks), so the run and its job rows stay as they are.
-        await RequireParkedAsync(open, scope, reads, started.Refused, parkedAt, token);
-        if (await RevisionAsync(open, scope, started.Refused, token) != parkedAt)
-            throw new InvalidOperationException("The fresh owner changed the refused run.");
+        // Once the fresh owner has committed the other runs, the refused run is still parked at the revision the first owner
+        // gave it. A Park with an outstanding job refuses Terminate until the job settles (SqliteParkedOperatorChecks), so
+        // the run and its job rows stay as they are.
+        await RequireParkedAsync(open, scope, reads, started.Refused, started.ParkedAt, token);
         Console.WriteLine("ok the refused run stays parked on the fresh owner, which commits the other runs");
     }
 
@@ -134,13 +130,14 @@ internal static class NativeLeafCancelChecks
             """).SingleAsync(token);
     }
 
-    private static async Task RequireParkedAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
-        Contract.ActorRef run, long accepted, CancellationToken token)
+    private static async Task<long> RequireParkedAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
+        Contract.ActorRef run, long expected, CancellationToken token)
     {
         var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Park: not null } parked ? parked : null, token);
         var revision = await RevisionAsync(open, scope, run, token);
-        if (view.Header.Status != Contract.ActorStatus.Faulted || revision != accepted && revision != accepted + 1)
-            throw new InvalidOperationException($"Expected the refused run to park after revision {accepted}, got {view.Header.Status} at {revision}.");
+        if (view.Header.Status != Contract.ActorStatus.Faulted || revision != expected)
+            throw new InvalidOperationException($"Expected the refused run parked at revision {expected}, got {view.Header.Status} at {revision}.");
+        return revision;
     }
 
     private static Node TimedJob(string id) => new(id, typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) };
