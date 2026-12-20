@@ -106,6 +106,44 @@ public sealed class CompositeConformanceTests
             return Task.CompletedTask;
         }));
 
+    [Theory]
+    [InlineData(5, 1, -2, true, new[] { 5, 3, 1 })]
+    [InlineData(5, 1, -2, false, new[] { 5, 3 })]
+    [InlineData(1, 5, -2, true, new int[0])]
+    [InlineData(1, 1, 1, false, new int[0])]
+    [InlineData(int.MaxValue - 1, int.MaxValue, 2, true, new[] { int.MaxValue - 1 })]
+    public Task For_preserves_direction_bounds_and_continue(int start, int end, int step, bool inclusive, int[] expected) =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ForActivity>(() => new(), run =>
+        {
+            var inputs = Body(ForActivity.BodySlotName, new Dictionary<string, JsonElement>
+            {
+                ["Start"] = Encode(start), ["End"] = Encode(end), ["Step"] = Encode(step), ["EndInclusive"] = Encode(inclusive)
+            });
+            var transition = run.StartComposite(Context, inputs);
+            foreach (var index in expected)
+            {
+                Assert.Null(transition);
+                var pass = Assert.Single(run.Running);
+                Assert.Equal(index, pass.Variables["index"].GetInt32());
+                transition = run.CompleteChild(Context, inputs, Completed(pass) with { Outcome = "Continue" });
+            }
+
+            Assert.Equal("Done", transition?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task For_refuses_zero_step_without_scheduling_its_body() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ForActivity>(() => new(), run =>
+        {
+            var inputs = Body(ForActivity.BodySlotName, new Dictionary<string, JsonElement> { ["Step"] = Encode(0) });
+            var transition = run.StartComposite(Context, inputs);
+            Assert.Equal("for.step.invalid", transition?.Fault?.Code);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
     [Fact]
     public Task ForEach_replays_a_hidden_index_without_losing_its_retry_obligation() =>
         Kit.ActivityConformance.Check(new Kit.ActivityScenario<ForEachActivity>(() => new(), run =>
@@ -122,6 +160,51 @@ public sealed class CompositeConformanceTests
             var second = Assert.Single(run.Running);
             Assert.Equal("b", second.Variables["currentItem"].GetString());
             Assert.Equal("Done", run.CompleteChild(Context, inputs, Completed(second))?.Outcome);
+            return Task.CompletedTask;
+        }));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(1_000)]
+    [InlineData(1_001)]
+    public Task ForEach_preserves_empty_input_item_bounds_and_break(int? size) =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ForEachActivity>(() => new(), run =>
+        {
+            var items = size.HasValue ? Enumerable.Range(0, size.Value).ToArray() : null;
+            var inputs = Body(ForEachActivity.BodySlotName, new Dictionary<string, JsonElement> { ["Collection"] = Encode(items) });
+            var transition = run.StartComposite(Context, inputs);
+            if (size == 1_000)
+            {
+                Assert.Null(transition);
+                var first = Assert.Single(run.Running);
+                Assert.Equal(0, first.Variables["currentItem"].GetInt32());
+                Assert.Equal(0, first.Variables["currentIndex"].GetInt32());
+                Assert.NotNull(run.PrepareRetry(first));
+                Assert.Null(run.PrepareRetry(first with { Variables = new Dictionary<string, JsonElement> { ["currentItem"] = Encode(0) } }));
+                Assert.Null(run.CompleteChild(Context, inputs, Completed(first) with { Outcome = "Continue" }));
+                var second = Assert.Single(run.Running);
+                Assert.Equal(1, second.Variables["currentItem"].GetInt32());
+                Assert.Equal(1, second.Variables["currentIndex"].GetInt32());
+                Assert.Null(run.PrepareRetry(first));
+                transition = run.CompleteChild(Context, inputs, Completed(second) with { Outcomes = ["Done", "Break"] });
+            }
+
+            if (size == 1_001) Assert.Equal("foreach.items.limit", transition?.Fault?.Code);
+            else Assert.Equal("Done", transition?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task For_stops_on_a_body_break_before_the_next_index() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ForActivity>(() => new(), run =>
+        {
+            var inputs = Body(ForActivity.BodySlotName, new Dictionary<string, JsonElement> { ["End"] = Encode(2) });
+            Assert.Null(run.StartComposite(Context, inputs));
+            var transition = run.CompleteChild(Context, inputs, Completed(Assert.Single(run.Running)) with { Outcomes = ["Done", "Break"] });
+            Assert.Equal("Done", transition?.Outcome);
+            Assert.Empty(run.Running);
             return Task.CompletedTask;
         }));
 

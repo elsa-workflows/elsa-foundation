@@ -1,17 +1,12 @@
 extern alias ActivityContracts;
 
-using System.Globalization;
 using System.Text.Json;
-using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.For.Internal;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.For.Activities;
@@ -34,10 +29,9 @@ namespace Elsa.Activities.For.Activities;
 /// runs and the loop completes immediately. A zero step is a configuration error and faults the activity.
 /// </para>
 /// <para>
-/// The body re-runs as the same executable node with a fresh activity execution per pass. The loop holds
-/// no mutable state across passes: on each child completion it recovers the just-completed index from the
-/// completed child's <c>IterationId</c> and computes the next index, so it is safe under the runtime's
-/// stateless re-construction of composite activities.
+/// Each pass schedules the same body node as a fresh child activation. The composite stores its range
+/// and current index in its state and checks the child activation's tag before advancing. A fresh
+/// composite instance can continue from that stored state.
 /// </para>
 /// <para>
 /// <b>Early exit.</b> A body that completes with a <c>Break</c> outcome (#261) ends the loop early with
@@ -53,7 +47,7 @@ namespace Elsa.Activities.For.Activities;
 [ActivityStructure("elsa.for.structure", "1.0.0")]
 [ActivityChildSlot("For.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler
+public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
 {
     public const string BodySlotName = "For.Body";
     public const string StructureKind = "elsa.for.structure";
@@ -131,112 +125,4 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
     }
 
     private sealed record RegisteredRange(string Body, int Index, int End, int Step, bool Inclusive);
-
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
-    {
-        var range = ResolveRange();
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(static node => LoopNavigator.From(node, LoopKind.For));
-
-        if (!range.HasFirst || navigator.Body is null)
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-        }
-
-        ScheduleBody(runtimeContext, navigator.Body, range.Start);
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    public ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var runtimeContext = RequireRuntimeContext(context.ParentContext);
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(static node => LoopNavigator.From(node, LoopKind.For));
-
-        if (!navigator.IsBody(context.CompletedChildExecutableNodeId))
-            throw new ControlFlowExecutionException($"Completed child executable node '{context.CompletedChildExecutableNodeId}' is not the For body.");
-
-        if (context.OutcomeNames.Contains(BreakOutcome, StringComparer.Ordinal))
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-        }
-
-        var range = ResolveRange();
-        var completedIndex = ReadIterationIndex(context);
-        var nextIndex = range.Next(completedIndex);
-
-        if (nextIndex is not { } index || navigator.Body is null)
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-        }
-
-        ScheduleBody(runtimeContext, navigator.Body, index);
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    private void ScheduleBody(IRuntimeActivityExecutionContext runtimeContext, ExecutableNode body, int index)
-    {
-        var ownerNodeId = runtimeContext.ExecutableNode.ExecutableNodeId;
-        var iterationId = FormatIterationId(index);
-        var indexEnvelope = ValueEnvelope.Inline(
-            new ValueTypeDescriptor("Int32"),
-            JsonSerializer.SerializeToElement(index, Elsa.Serialization.Core.JsonBaseline.Options),
-            ValueProtectionPolicy.InstanceInline);
-
-        // #259: publish this pass's iteration variable in the body child's scheduling
-        // provenance. The runtime (RuntimeContainerScopeService) reads these keys to layer a fresh
-        // per-iteration variable scope — exposing the current index under `index` — as the innermost
-        // scope on top of the body's enclosing container chain, so the body's input expressions resolve
-        // the index through the real evaluation path. The IterationId (which encodes the index) is the
-        // body execution's iteration identity and agrees with that scope's execution id.
-        var provenance = ActivitySchedulingProvenance.From(
-            runtimeContext.WorkflowExecutionId,
-            parentActivityExecutionId: runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId,
-            schedulingActivityExecutionId: runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId,
-            branchId: null,
-            iterationId: iterationId,
-            executionPathId: null,
-            executionScopeId: null,
-            schedulingCause: null,
-            metadata: new Dictionary<string, string>
-            {
-                ["for.parentActivityExecutionId"] = runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId,
-                ["for.targetNodeId"] = body.ExecutableNodeId
-            });
-
-        runtimeContext.ScheduleChildActivity(
-            body.ExecutableNodeId,
-            runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId,
-            metadata: provenance.Metadata,
-            schedulingProvenance: provenance,
-            iterationFrame: new LoopIterationScopeRequest(
-                ownerNodeId,
-                iterationId,
-                new Dictionary<string, ValueEnvelope>(StringComparer.Ordinal)
-                {
-                    [IndexVariableName] = indexEnvelope
-                }));
-    }
-
-    private ForRange ResolveRange() => ForRange.Create(Start, End, Step, EndInclusive);
-
-    private static string FormatIterationId(int index) => index.ToString(CultureInfo.InvariantCulture);
-
-    private static int ReadIterationIndex(ActivityChildCompletedContext context)
-    {
-        if (context.CompletedChildIterationId is not { } iterationId
-            || !int.TryParse(iterationId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
-            throw new ControlFlowExecutionException(
-                $"For body completion '{context.CompletedChildActivityExecutionId}' carried no parseable iteration index (IterationId '{context.CompletedChildIterationId}').");
-
-        return index;
-    }
-
-    private static IRuntimeActivityExecutionContext RequireRuntimeContext(IActivityExecutionContext context)
-    {
-        if (context is IRuntimeActivityExecutionContext runtimeContext)
-            return runtimeContext;
-
-        throw new ControlFlowExecutionException("For requires an Elsa runtime activity execution context.");
-    }
 }

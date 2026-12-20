@@ -189,6 +189,49 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Theory]
+    [InlineData("Elsa.For", "elsa.for.structure", "For.Body", "index", "1")]
+    [InlineData("Elsa.ForEach", "elsa.foreach.structure", "ForEach.Body", "currentItem", "\"last\"")]
+    public async Task Installed_counted_loops_reopen_each_wait_under_the_same_iteration(
+        string type, string kind, string slot, string variable, string result)
+    {
+        RuntimeInputBinding[] inputs = variable == "index"
+            ? [Literal("End", 2, "Int32")]
+            : [Literal("Collection", new[] { "first", "last" }, "Object"), Literal("ExposeIndex", false, "Boolean")];
+        var body = Sequence("body", Node("wait", Types.Event, [Literal("EventName", "continue", "String")]),
+            SetOutput("after", "last", VariableRead("value", variable, "loop")));
+        var root = Node("loop", type, inputs, Structure(kind, new { body = "body", iterationValues = new[] { variable } }),
+            [Slot(slot, body)]);
+        var executable = Executable(root);
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var (model, workflow) = BuildModel(root, services, executable: executable);
+        Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Single(waiting.Native.Waits);
+
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
+        {
+            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
+        });
+        var next = await waiting.DeliverAsync(Reopen(), Deliver("continue") with { Id = "continue-1" });
+        Assert.Equal(Contract.ActorStatus.Running, next.Status);
+        Assert.Single(next.Native.Waits);
+        Assert.Equal(1, Entries(next, "c:", "after"));
+
+        var finished = await next.DeliverAsync(Reopen(), Deliver("continue") with { Id = "continue-2" });
+        Assert.Equal(waiting.Instance.Ref, finished.Instance.Ref);
+        Assert.Equal(waiting.Instance.ExecutableSelection, finished.Instance.ExecutableSelection);
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Empty(finished.Native.Waits);
+        Assert.Equal(1, Entries(finished, "c:", "after"));
+        Assert.Equal(result, finished.Output!["last"]!.ToJsonString());
+    }
+
+    [Theory]
     [InlineData(null, false, 2)]
     [InlineData("true", false, 2)]
     [InlineData("false", false, 1)]
