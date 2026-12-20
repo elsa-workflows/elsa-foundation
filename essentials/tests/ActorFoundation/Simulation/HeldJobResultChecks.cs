@@ -122,6 +122,17 @@ internal static class HeldJobResultChecks
         check(fresh is { NextJobGeneration: 1 } && JobRegistry.Generation(fresh, JobKey) == 0 &&
             store.Messages.ContainsKey(InboxKey.Ticket(row.Id, JobKey, row.Creation)),
             "the next job takes the generation the dropped job gave back");
+
+        // Two jobs started in one turn and cancelled in the order they started, as a root's end cancels them, give back
+        // both generations.
+        await ingress.SendAsync(scope, target, "cancel", "cancel");
+        await Pump(active);
+        var before = store.Instances[row.Id].NextJobGeneration;
+        await ingress.SendAsync(scope, target, "start-two-cancel", "start-two-cancel");
+        await Pump(active);
+        var after = store.Instances[row.Id];
+        check(before == 1 && after is { State: "dropped two", Jobs: null, NextJobGeneration: 1 } && !Pending(Kinds.Job),
+            "two jobs cancelled in the order they started in their turn give back both generations");
     }
 
     private static async Task ReplacePendingTicket(Action<bool, string> check)
@@ -476,6 +487,13 @@ internal static class HeldJobResultChecks
                         break;
                     case "fresh-job":
                         turn.StartJob(JobKey, arguments: "\"fresh\"");
+                        break;
+                    case "start-two-cancel":
+                        turn.StartJob("first", timeout: TimeSpan.FromSeconds(10));
+                        turn.StartJob("second", timeout: TimeSpan.FromSeconds(10));
+                        turn.CancelJob("first");
+                        turn.CancelJob("second");
+                        turn.State = "dropped two";
                         break;
                     case "replace-job":
                         turn.CancelJob(JobKey);

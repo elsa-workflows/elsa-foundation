@@ -404,8 +404,7 @@ public sealed partial class EfStore
 
     private static NotSupportedException RootShape() => new RootShapeRefusal();
 
-    /// <summary>The writer's refusal of a turn it cannot persist without dropping effects. It is a verdict on what the owner
-    /// submitted, so the same batch is refused again however often it is offered.</summary>
+    /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
     private sealed class RootShapeRefusal() : NotSupportedException("The PostgreSQL root owner cannot persist this batch without dropping effects.");
 
     private sealed record PostgresMarkPreparation(EfStore Store, WorkerRoots Scope, CommitBatch Batch) : QualifiedRootCheckpoint(0)
@@ -501,8 +500,18 @@ public sealed partial class EfStore
                 if (prepared is { } pending && !await ProtectPreparedChildBirthsAsync(pending.Checkpoints, cancellationToken))
                     return new(false, 0, []);
             }
-            catch (Exception error) when (error is not OperationCanceledException && PreparationFailure(error) is
-                { Failure: Failure.Definite or Failure.Transient } failure)
+            catch (RootShapeRefusal refusal)
+            {
+                // The writer refused a turn of the batch before any of its rows was written (an inline start's prepared
+                // record is reused when the start is offered again). With the fence held it refuses what the owner
+                // submitted, however often the owner offers it: the owner parks that root and commits the rest, as it does
+                // when its dispatch refuses a turn (#6923).
+                await ReleaseAsync();
+                if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
+                throw new StoreShapeRefusal(refusal.Message, refusal);
+            }
+            catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
+                Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
             {
                 // Preparation reads inputs before either transactional fence mode has run. The fence is read on another
                 // connection, so this one is given back first.
@@ -528,17 +537,6 @@ public sealed partial class EfStore
             await ReleaseAsync();
         }
     }
-
-    // A refused root shape is definite: preparation wrote none of the batch, and the batch would be refused again. The owner
-    // then commits the batch's roots one by one and parks the refused one, as it parks a turn its dispatch refuses, so the
-    // other roots of the owner keep committing. As an unknown outcome it would reset the owner, which offers the same
-    // batch again without end (#6923). Any other NotSupportedException stays unknown.
-    private StoreException? PreparationFailure(Exception error) => error switch
-    {
-        RootShapeRefusal => new StoreException(Failure.Definite, error.Message, error),
-        NotSupportedException => null,
-        _ => Classify(error)
-    };
 
     // A start that must commit with its first turn rides a shared commit when its turn ended or waits on one timer of
     // its own. That is decided per turn.

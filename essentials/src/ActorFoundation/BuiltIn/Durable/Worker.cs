@@ -3511,6 +3511,13 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 _refusal = e.Message;
                 return Outcome.Refused;
             }
+            catch (StoreShapeRefusal e)
+            {
+                // Definite as well (#6923): as an unknown outcome the owner would reset and offer the same batch again without end.
+                if (generation != _generation) return Outcome.Lost;
+                _refusal = e.Message;
+                return Outcome.Refused;
+            }
             catch (Exception)
             {
                 // Unknown outcome: the commit may have landed, so its journal may have moved. A spurious round costs two reads.
