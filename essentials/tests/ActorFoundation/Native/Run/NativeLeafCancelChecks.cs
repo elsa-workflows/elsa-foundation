@@ -135,8 +135,10 @@ internal static class NativeLeafCancelChecks
     {
         var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Park: not null } parked ? parked : null, token);
         var revision = await RevisionAsync(open, scope, run, token);
-        if (view.Header.Status != Contract.ActorStatus.Faulted || revision != expected)
-            throw new InvalidOperationException($"Expected the refused run parked at revision {expected}, got {view.Header.Status} at {revision}.");
+        if (view.Header.Status != Contract.ActorStatus.Faulted || revision != expected ||
+            view.Header.Fault?.Contains("cannot persist this batch", StringComparison.Ordinal) != true)
+            throw new InvalidOperationException(
+                $"Expected the refused run parked by the writer at revision {expected}, got {view.Header.Status} at {revision} ({view.Header.Fault}).");
         return revision;
     }
 

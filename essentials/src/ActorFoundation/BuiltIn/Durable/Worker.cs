@@ -182,9 +182,9 @@ public sealed class Worker : IScopeActivation, ITurnServices
     private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _woken, _releasing;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
-    // The turns a store refused as a shape it cannot persist (#6923): an actor and the revision its turn writes. It outlives
-    // Reset, so the same turn refused again after a reread is told apart from a refusal of memory behind the store.
-    private readonly HashSet<(string Instance, long? Revision)> _shapeRefused = [];
+    // The turns a store refused as a shape it cannot persist (#6923): an actor, its creation and the revision its turn writes.
+    // It outlives Reset, so the same turn refused again after a reread is told apart from a refusal of memory behind the store.
+    private readonly HashSet<(string Instance, long Creation, long Revision)> _shapeRefused = [];
     private IReadOnlyList<Delivery> TrialItems => _gate.Selected(this);
     private bool _jobsWaitingForTrial;
     private bool _jobsWaitingForTerminate;
@@ -3520,7 +3520,8 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 // A first refusal can be of memory behind the store: reset and reread, as for an unknown outcome. A turn
                 // refused again after that reread is refused for what it is, and would be offered without end (#6923): it is
                 // definite, so a flush commits the batch's actors one by one and parks the refused one.
-                var refused = units.Select(unit => (unit.Instance, unit.Row?.Revision)).ToList();
+                var refused = units.Where(unit => unit.Row is not null)
+                    .Select(unit => (unit.Instance, unit.Row!.Creation, unit.Row.Revision)).ToList();
                 if (refused.Exists(_shapeRefused.Contains))
                 {
                     _refusal = e.Message;
