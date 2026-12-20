@@ -27,7 +27,7 @@ def local_imports(path):
             continue
         found.add(current)
         text = (ROOT / current).read_text(encoding="utf-8")
-        for name in re.findall(r"^(?:from|import) (\w+)", text, re.MULTILINE):
+        for name in re.findall(r"^ *(?:from|import) (\w+)", text, re.MULTILINE):
             if (TOOLS / f"{name}.py").is_file():
                 pending.append(f"tools/docker-profiles/{name}.py")
     return found
@@ -124,7 +124,7 @@ class CorePairWorkflowTests(unittest.TestCase):
         self.assertIn('--server-builder-sdk "$SDK_IMAGE"', jobs["package-run"])
         self.assertIn('--foundation-runtime-base "$ASPNET_IMAGE"', jobs["package-run"])
         # Bake reads the Foundation layouts outside the plan directory only with this grant.
-        self.assertIn('docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f bake.json',
+        self.assertIn('docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f payload.json',
                       jobs["core"])
 
     def test_producer_tools_come_from_the_same_files_as_the_workflow(self):
@@ -133,13 +133,15 @@ class CorePairWorkflowTests(unittest.TestCase):
         invoked = set(re.findall(rf"(?:python3 |/src/){TOOL.pattern}", self.producer))
         self.assertEqual(invoked, {SERVER_SMOKE, STUDIO_SMOKE} | {
             f"tools/docker-profiles/{name}.py" for name in
-            ("oci_layout", "core_package_run", "plan_core_pair", "core_pair", "core_pair_signin")})
+            ("oci_layout", "core_package_run", "plan_core_pair", "core_pair", "core_pair_signin", "rivetline_core")})
         imported = set().union(*(local_imports(path) for path in invoked))
         self.assertIn("tools/docker-profiles/profile_acceptance.py", imported)
         self.assertEqual(imported, checked)
         self.assertIn(".github/workflows/core-pair-producer.yml", jobs["source"])
         self.assertIn('contents/$path?ref=$REQUESTED_COMMIT', jobs["source"])
-        for path in ("tools/contributor-pair-proof/core-signin.mjs",
+        for path in ("tools/docker-profiles/rivetline/.config/dotnet-tools.json",
+                     "tools/docker-profiles/rivetline/NuGet.config",
+                     "tools/contributor-pair-proof/core-signin.mjs",
                      "tools/contributor-pair-proof/package.json",
                      "tools/contributor-pair-proof/package-lock.json"):
             self.assertIn(path, jobs["source"])

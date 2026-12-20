@@ -488,7 +488,9 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                         raise RuntimeError(line.strip())
                 if preset:
                     verify_run_after_restart(container, args, results, preset)
-                if verify_resume:
+                if verify_resume and args.variant == CORE:
+                    results["sqliteEventResume"] = verify_core_resume(container, args)
+                elif verify_resume:
                     results["suspendedRunAfterRestart"] = verify_delayed_run_after_restart(container, args)
             except (RuntimeError, KeyError, ValueError, subprocess.CalledProcessError):
                 print(json.dumps(results), flush=True)
@@ -528,6 +530,38 @@ def verify_run_after_restart(container, args, results, preset):
         if database_files:
             raise RuntimeError(f"The PostgreSQL preset created SQLite database files: {database_files}")
     results["completedRunAfterRestart"] = "verified"
+
+
+def verify_core_resume(container, args):
+    """Use Core's own Event primitive. Delay would add an optional Scheduling dependency."""
+    from essentials_store_evidence import is_waiting, poll_run, require_same_wait, resume_wait
+
+    def publish(name, activities):
+        definition, version = submit_lean_sequence(container, name, activities)
+        publication = read_json(container, f"/publishing/workflows/{version}/publish", {})
+        return {"definitionId": definition, "definitionVersionId": version, "artifactId": publication["artifactId"],
+                "sourceReferenceId": publication["sourceReferenceId"]}
+
+    event = f"core-resume-{uuid4().hex}"
+    marker = f"{event}-completed"
+    fixture = publish(event, [
+        profile_activity(container, WRITE_LINE, "before", {"text": f"{event}-entered"}),
+        profile_activity(container, "Elsa.Event", "event-wait", {"EventName": event, "CanStartWorkflow": False}),
+        profile_activity(container, WRITE_LINE, "after", {"text": marker}),
+    ])
+    producer = publish(f"{event}-publisher", [
+        profile_activity(container, "Elsa.PublishEvent", "publish-event", {"EventName": event, "Payload": {"resume": True}}),
+    ])
+    fixture["workflowExecutionId"] = read_json(container, f"/runtime/workflows/executables/{fixture['artifactId']}/execute",
+                                               {"sourceReferenceId": fixture["sourceReferenceId"]})["workflowExecutionId"]
+    before = poll_run(container, fixture, is_waiting, "Core never committed an Event wait")
+    docker("exec", container, "sh", "-ec", "test -s /app/data/elsa.db && test -s /app/data/elsa-kernel.db")
+    docker("restart", container)
+    wait_ready(container, time.monotonic(), args.timeout)
+    authenticate(container, args)
+    require_same_wait(before, poll_run(container, fixture, is_waiting, "Lost Core Event wait after restart"))
+    result = resume_wait(container, fixture, before, producer, marker)
+    return {"executionId": fixture["workflowExecutionId"], "before": before, **result}
 
 
 def verify_delayed_run_after_restart(container, args):
@@ -764,7 +798,7 @@ def verify_profile(args):
             args.expect_activity.append(RUN_JAVASCRIPT)
             args.omit_activity.extend(OPTIONAL_TRIGGER_ACTIVITIES.values())
             args.omit_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
-            smoke(args)
+            smoke(args, verify_resume=args.verify_core_resume)
             return
 
         args.expect_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
@@ -788,6 +822,7 @@ def main():
     parser.add_argument("--expect-trigger", action="append", default=[], help="standalone trigger type required in the catalog")
     parser.add_argument("--omit-trigger", action="append", default=[], help="standalone trigger type required absent from the catalog")
     parser.add_argument("--log", type=Path, help="save the container log, including on failure")
+    parser.add_argument("--verify-core-resume", action="store_true", help="Verify a suspended Core workflow resumes after a SQLite restart")
     parser.add_argument("--ready-only", action="store_true", help="measure readiness without running the workflow")
     parser.add_argument("--timeout", type=int, default=120, help="maximum startup wait in seconds")
     args = parser.parse_args()

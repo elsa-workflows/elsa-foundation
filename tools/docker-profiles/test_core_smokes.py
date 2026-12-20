@@ -169,15 +169,25 @@ class CoreServerSmokeTests(unittest.TestCase):
 
     def test_core_variant_omits_trigger_definitions(self):
         """The Core variant runs one smoke whose run_workflow also searches the full definition catalog."""
+        for resume in (False, True):
+            with self.subTest(resume=resume):
+                self.check_core_variant(resume)
+
+    def check_core_variant(self, resume):
+        command = ["smoke.py", "image", "--variant", "core"]
+        if resume:
+            command.append("--verify-core-resume")
+        image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
         with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(sys, "argv", command), \
+                mock.patch.object(smoke, "docker", return_value=image), \
                 mock.patch.object(smoke, "verify_pinned_packages", return_value=7) as pinned, \
                 mock.patch.object(smoke, "disposable_signing_key", return_value="private-test-key") as signing, \
                 mock.patch.object(smoke, "smoke") as run, \
                 mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
-            args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, expect_activity=[],
-                             omit_activity=[], expect_trigger=[], omit_trigger=[])
-            smoke.verify_profile(args)
+            smoke.main()
+            args = run.call_args.args[0]
             environment = Path(temporary, "smoke.env").read_text()
             self.assertEqual(Path(temporary, "smoke.env").stat().st_mode & 0o777, 0o600)
         pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False,
@@ -187,7 +197,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertRegex(environment, rf"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__EncryptionKey=[0-9a-f]{{64}}")
         self.assertNotIn("FoundationIdentityOpenIddict__EncryptionKey=private-test-key", environment)
         foundation.assert_called_once_with("sha256:image")
-        run.assert_called_once_with(args)
+        run.assert_called_once_with(args, verify_resume=resume)
         self.assertEqual(args.pinned_package_count, 7)
         self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
         self.assertEqual(args.expect_activity, [smoke.RUN_JAVASCRIPT])
