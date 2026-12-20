@@ -37,7 +37,13 @@ internal sealed class RecordingCompositeContext(
         State = ActivityValues.ToJson(value);
     }
 
-    public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null)
+    public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>
+        ScheduleChild(child, tag, variables, retry: false);
+
+    public override void ScheduleForRetry(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>
+        ScheduleChild(child, tag, variables, retry: true);
+
+    private void ScheduleChild(string child, string? tag, IReadOnlyDictionary<string, JsonElement>? variables, bool retry)
     {
         if (!inputs.Slots.Values.Any(children => children.Contains(child, StringComparer.Ordinal)))
             throw new InvalidOperationException($"'{child}' is not a child of this composite.");
@@ -46,7 +52,13 @@ internal sealed class RecordingCompositeContext(
             FrozenDictionary<string, JsonElement>.Empty;
         var activation = new ChildActivation($"{turn}:{_nextActivation++}", child, tag, captured);
         _running.Add(activation);
-        Commands.Add(JsonSerializer.SerializeToElement(new { Kind = "schedule", activation.Child, activation.Tag, activation.Variables }));
+        Commands.Add(JsonSerializer.SerializeToElement(new
+        {
+            Kind = retry ? "schedule-for-retry" : "schedule",
+            activation.Child,
+            activation.Tag,
+            activation.Variables
+        }));
     }
 
     public override void Cancel(string activation)

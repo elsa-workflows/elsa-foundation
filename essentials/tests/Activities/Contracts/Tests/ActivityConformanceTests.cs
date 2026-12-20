@@ -88,6 +88,19 @@ public sealed class ActivityConformanceTests
     }
 
     [Fact]
+    public async Task Scheduling_the_same_child_with_a_different_retry_mode_fails_replay()
+    {
+        var creations = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<ChangingRetryModeComposite>(() => new(++creations == 2), run =>
+            {
+                run.StartComposite(Context, Children);
+                return Task.CompletedTask;
+            })));
+        Assert.Equal("Composite commands changed during replay.", error.Message);
+    }
+
+    [Fact]
     public async Task Conformance_compares_the_contents_of_waits()
     {
         var count = 0;
@@ -270,6 +283,18 @@ public sealed class ActivityConformanceTests
     }
 
     private static ChildCompleted Complete(ChildActivation child) => new(child.Activation, child.Child, "Done", null, child.Tag);
+
+    private sealed class ChangingRetryModeComposite(bool retry) : CompositeActivity
+    {
+        public override void Execute(CompositeContext context)
+        {
+            var child = Assert.Single(context.Children("body"));
+            if (retry) context.ScheduleForRetry(child);
+            else context.Schedule(child);
+        }
+
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete();
+    }
 
     [Activity("Acme.SampleLeaf")]
     private sealed class SampleLeaf : Activity<int>
