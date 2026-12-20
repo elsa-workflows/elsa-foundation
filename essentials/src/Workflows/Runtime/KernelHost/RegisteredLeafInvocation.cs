@@ -205,7 +205,9 @@ internal sealed class RegisteredLeafInvocation
         VariableActivation? variables, Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant,
         IRuntimeSecretMask? mask, CancellationToken cancellationToken)
     {
-        using var activation = state is not null || variables is not null || call.UsesScripts || call.UsesInvocationIdentity
+        // Settings are available to a registration that requests variables even when this invocation has no access plan.
+        using var activation = state is not null || variables is not null || call.UsesInvocationVariables ||
+                               call.UsesScripts || call.UsesInvocationIdentity
             ? new RegisteredActivationServices(services, state, variables, call)
             : null;
         if (call.CreateActivity is not { } create)

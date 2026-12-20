@@ -241,6 +241,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal RegisteredWaitCallback? WaitCallback { get; init; }
     internal ExactWorkflowStart? ExactStart { get; init; }
+    internal bool UsesInvocationVariables { get; init; }
     internal INativeStepState? InvocationVariables { get; init; }
     internal INativeStepState? ActivationWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
@@ -396,6 +397,7 @@ internal static class RegisteredLeaf
                 WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
                 WaitCallback = waitCallback,
                 ExactStart = context.ExactStart,
+                UsesInvocationVariables = leaf.UsesInvocationVariables,
                 InvocationVariables = leaf.UsesInvocationVariables && context.HasPublishedVariableAccess ? context.StepState : null,
                 ActivationWorkflowState = (leaf.AccessesWorkflowState || leaf.UsesInvocationVariables) && context.HasPublishedWorkflowStateAccess
                     ? context.StepState : null,
