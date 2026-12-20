@@ -82,6 +82,81 @@ public sealed class ExplicitOutcomesKernelTests
         Assert.Equal(expected.Order(StringComparer.Ordinal), routed.Order(StringComparer.Ordinal));
     }
 
+    public static IEnumerable<object[]> PublishedValueOutcomeCases() =>
+        from mode in new[] { "optional", "declared Done", "empty", "explicit catch-all", "unconditional" }
+        from typed in new[] { false, true }
+        from version in new[] { "1.0.0", "1.1.0" }
+        select new object[] { mode, typed, version };
+
+    [Theory, MemberData(nameof(PublishedValueOutcomeCases))]
+    public async Task An_activity_source_preserves_the_published_value_outcomes(string mode, bool typed, string installedVersion)
+    {
+        const string key = "Acme.Choose";
+        const string input = "choices";
+        const string consumer = Declared.ActivityRegistry.CatalogConsumer;
+        string[] choices = mode == "empty" ? [] : ["Approve", "Reject"];
+        string[] staticOutcomes = mode is "declared Done" or "unconditional" ? ["Done"] : [];
+        var catchAll = mode switch { "explicit catch-all" => "Unmatched", "unconditional" => "Other", _ => null };
+        var selected = mode switch { "explicit catch-all" => "Unmatched", "unconditional" => "Approve", _ => "Done" };
+        string[] expected = mode switch
+        {
+            "empty" => ["Done"],
+            "explicit catch-all" => ["Approve", "Done", "Reject", "Unmatched"],
+            "unconditional" => ["Approve", "Other", "Reject"],
+            _ => ["Approve", "Done", "Reject"]
+        };
+        var descriptor = new Declared.ActivityDescriptor(key, "1.0.0", Declared.ActivityKind.Leaf,
+            [new(input, "String", false) { CollectionKind = "List", IsNullable = true }], [], staticOutcomes, [],
+            null, false, Declared.SideEffectProfile.ReplaySafe, false, false, null, new("Choose"))
+        {
+            Result = typed ? new("Boolean") : null,
+            ValueOutcomes = new(input, catchAll) { SelectsOnEveryCompletion = mode == "unconditional" }
+        };
+        var payload = JsonSerializer.SerializeToElement(descriptor, Elsa.Serialization.Core.JsonBaseline.Options);
+        var contract = typed ? new ActivityContract(key, descriptor.Version, consumer, payload,
+            [new(input, input, new("String", CollectionKind.List), false, true, false, null, ActivityValuePolicy.Default)],
+            new(new("Boolean"), true, ActivityValuePolicy.Default, []), expected, new(consumer, key), SideEffectProfile.ReplaySafe) : null;
+        var leaf = new ExecutableNode("choice", "choice", key, descriptor.Version, consumer, payload,
+            new Dictionary<string, RuntimeInputBinding> { [input] = Literal(input, choices) },
+            new Dictionary<string, string>(), activityContract: contract);
+        var calls = 0;
+        var registration = new Declared.ActivityRegistration(descriptor with { Version = installedVersion }, _ =>
+        {
+            calls++;
+            return new PublishedChoice(typed, selected);
+        });
+        var registry = new KernelActivityRegistry([], [new ChoiceSource(registration)]);
+
+        var workflow = NativeExecutableMapper.Map(Executable(leaf), KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.Equal(0, calls);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var invoker = new RegisteredLeafInvocation();
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
+        });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(1, calls);
+        Assert.Equal("1.0.0", workflow.Root.Hosted!.PinnedVersion);
+        Assert.Equal(expected, workflow.Root.Hosted.Outcomes.Order(StringComparer.Ordinal));
+    }
+
+    private sealed class ChoiceSource(Declared.ActivityRegistration registration) : Declared.IActivitySource
+    {
+        public IEnumerable<Declared.ActivityRegistration> Activities() => [registration];
+    }
+
+    private sealed class PublishedChoice(bool typed, string selected) : Declared.IActivity
+    {
+        [Declared.ActivityInput(Key = "choices")]
+        public List<string>? Choices { get; set; }
+
+        public ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(new Declared.ActivityTransition(
+                Declared.ActivityTransitionKind.Complete, typed ? JsonSerializer.SerializeToElement(true) : null, selected));
+    }
+
     [Declared.Activity(RegisteredChoice), Declared.Version("1.0.0")]
     [Declared.ActivityOutcome("Done"), Declared.ActivityOutcome("Approved"), Declared.ActivityOutcome("Audit")]
     public class RegisteredChoiceActivity : Declared.Activity<bool>

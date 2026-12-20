@@ -309,7 +309,8 @@ public static partial class NativeExecutableMapper
     }
 
     private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration) =>
-        ProjectOutcomes(node, registration.Descriptor, LegacyActivitySource.BridgeFor(registration)?.Declaration is not null);
+        ProjectOutcomes(node, registration.Descriptor, node.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer ||
+            LegacyActivitySource.BridgeFor(registration)?.Declaration is not null);
 
     private static HashSet<string> ProjectOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor,
         bool hasDeclaredValueOutcomes)
@@ -318,7 +319,7 @@ public static partial class NativeExecutableMapper
         outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(node.Structure));
         if (descriptor.ValueOutcomes is { } values)
         {
-            // A CLR declaration carries both choices explicitly. Older descriptor-only registrations can leave them unspecified.
+            // Catalog descriptors and CLR declarations carry both choices explicitly. Older descriptor-only CLR nodes can leave them unspecified.
             var unmatched = hasDeclaredValueOutcomes ? values.UnmatchedOutcome : values.UnmatchedOutcome ?? "Unmatched";
             bool? selects = hasDeclaredValueOutcomes || values.SelectsOnEveryCompletion ? values.SelectsOnEveryCompletion : null;
             ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, unmatched, selects);
@@ -843,7 +844,7 @@ public static partial class NativeExecutableMapper
             var leaf = descriptor is not null
                 ? new Native.HostedActivityRef(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
                 {
-                    Outcomes = [.. ProjectOutcomes(source, descriptor, bridge?.Declaration is not null).Order(StringComparer.Ordinal)],
+                    Outcomes = [.. ResolveOutcomes(source, registration!).Order(StringComparer.Ordinal)],
                     ResultRequired = source.ActivityContract?.Result.IsRequired == true,
                     RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                         .OrderBy(output => output.Key, StringComparer.Ordinal)
