@@ -242,13 +242,19 @@ job per workflow root in stock Workbench on SQLite and PostgreSQL.
 4. Provide a public, replaceable worker abstraction and built-in local and remote execution. A remote attempt becomes
    eligible only after its job is durably admitted. The workflow owner accepts the result through its fenced commit.
    Repeated attempts can yield only one accepted result for the job.
+5. Ownership of a job attempt is independent of ownership of the workflow partition. A valid assignment, attempt
+   identity and deadline survive workflow owner changes. Rebalancing or failover alone must not restart healthy
+   work. Only the current workflow owner can commit the job's result, once. Reject expired, revoked or superseded
+   attempts. A repeat submission after a lost acknowledgement must not apply the accepted result again.
 
-The GA evidence must include a third-party runner using the public boundary and execution by a real eligible Elsa
-worker on a second node while the workflow's partition owner and epoch stay fixed. Separately, prove PostgreSQL
-owner-loss recovery with one job settled and an older one outstanding. The lifetime of a remote assignment during
-owner handover, the public API shape, transport and topology, numeric limits, protocol and storage representation,
-and migration remain open. See [decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
-[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035) and
+The GA evidence must include a third-party runner using the public boundary, actual remote pickup while the workflow
+partition owner stays fixed, and continuation of the same healthy remote attempt through a real owner transfer.
+Verify lost-acknowledgement handling and stale-result refusal. Prove worker loss and redelivery separately, and
+retain PostgreSQL owner-loss recovery with one job settled and an older one outstanding. The public API shape,
+transport and topology, numeric limits, protocol and storage representation, and migration remain open.
+[Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
+[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035),
+[decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089) and
 [worker acceptance checks](../architecture/job-workers.md#acceptance-for-40-ga).
 
 ### 11. The seven design-now answers

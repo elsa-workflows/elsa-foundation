@@ -5,7 +5,7 @@
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page answers design-now question 5. On 20 December 2026 the owner amended the scope to include
 > [local and remote workflow jobs for 4.0 GA](#workflow-jobs-for-40-ga). The November design remains below as a
-> historical record. The topology, assignment lifetime and protocol for GA remain open.
+> historical record. The topology and protocol for GA remain open.
 > See [ADR 0099](../adr/0099-clean-slate-execution-kernel.md#workflow-background-jobs-for-40-ga).
 
 [Design-now question 5](../reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
@@ -334,9 +334,15 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
   runner. Elsa supplies local and remote execution for workflow jobs. An eligible runner can pick up a remote
   attempt only after durable admission. Only the current workflow owner can accept a result in the fenced commit.
   A late or repeated attempt cannot settle its replacement or a sibling. Each job can have only one accepted result.
+- **Attempt ownership survives workflow handover.** Each job attempt has independent ownership. A valid remote
+  assignment retains its attempt identity and deadline when the workflow partition changes owner. Rebalancing or
+  failover alone must not restart healthy work. Only the current workflow owner writes workflow state. It refuses
+  results from expired, revoked or superseded attempts. If the acknowledgement of an accepted result is lost,
+  repeating the submission must not apply the result again.
 
-[Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538) and
-[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035).
+[Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
+[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035) and
+[decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089).
 
 ## Acceptance for 4.0 GA
 
@@ -360,11 +366,19 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
    Verify the former owner cannot commit a late result, the new owner recovers A under its original effect key,
    B stays settled, and the join runs once.
 
+6. **Healthy remote worker through owner transfer.** In a real cluster, transfer workflow partition ownership
+   while the remote worker remains healthy and its attempt is in flight. Observe the same assignment, attempt
+   identity and deadline after transfer and verify no restart of the callback. Verify the former owner cannot
+   commit, the new owner accepts the result, and the join runs once. Drop the acknowledgement after acceptance
+   and resubmit the same result. Verify the result and continuation have still been applied only once.
+7. **Worker loss and redelivery.** Separately, lose the remote worker and verify redelivery with a new attempt.
+   Submit a late result from the replaced attempt and verify it is refused without affecting its replacement.
+   Verify refusal for expired and revoked attempts and one committed result from a valid replacement.
+
 ## Open design questions
 
-The next decision is whether a remote assignment remains valid during a workflow partition handover and how its
-attempt would be fenced after takeover. The public API shape, worker selection and topology, transport, protocol and
-storage format, rollout and migration, per-workflow numeric default, and aggregate worker capacity remain open.
+The public API shape, worker selection and topology, transport, protocol and storage format, rollout and migration,
+per-workflow numeric default, and aggregate worker capacity remain open.
 
 ## Costs
 
