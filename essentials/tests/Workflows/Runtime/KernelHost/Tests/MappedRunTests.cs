@@ -262,6 +262,94 @@ public sealed class MappedRunTests
             ValueTask.FromResult(Complete(JsonSerializer.SerializeToElement(new { name = "top", customer = new { name = "nested" } })));
     }
 
+    [Theory]
+    [InlineData("exact", null)]
+    [InlineData("same", null)]
+    [InlineData("named enums", null)]
+    [InlineData("empty descriptor", "Cannot read the pinned registered descriptor")]
+    [InlineData("optional input", null)]
+    [InlineData("additional outcome", null)]
+    [InlineData("required input", "adds required input 'extra'")]
+    [InlineData("removes input", "pinned input 'label'")]
+    [InlineData("required label", "pinned input 'label'")]
+    [InlineData("non-null label", "pinned input 'label'")]
+    [InlineData("different type", "pinned input 'label'")]
+    [InlineData("different shape", "pinned input 'label'")]
+    [InlineData("drops outcome", "pinned outcome 'Sent'")]
+    [InlineData("external", "pinned replay-safe guarantee")]
+    public async Task A_resultless_registered_minor_preserves_the_pinned_declaration(string change, string? expectedRefusal)
+    {
+        const string key = "Acme.Notify";
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        var label = new Activities.ActivityInputDescriptor("label", "String", false) { IsNullable = true };
+        var pinned = new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [label],
+            [], ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
+        var options = JsonBaseline.CreateCopy();
+        if (change == "named enums")
+            options.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        var payload = change == "empty descriptor"
+            ? JsonSerializer.SerializeToElement(new { })
+            : JsonSerializer.SerializeToElement(pinned, options);
+        // Keep the optional input unbound, so admission must read the stored descriptor to check it.
+        var node = new ExecutableNode("notify", "notify", key, pinned.Version, consumer, payload,
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
+        Assert.Null(node.ActivityContract);
+        var executable = Executable(node);
+
+        var installed = pinned with { Version = change == "exact" ? "1.0.0" : "1.1.0" };
+        installed = change switch
+        {
+            "optional input" => installed with { Inputs = [label, new("extra", "String", false)] },
+            "additional outcome" => installed with { Outcomes = ["Done", "Sent", "Skipped"] },
+            "required input" => installed with { Inputs = [label, new("extra", "String", true)] },
+            "removes input" => installed with { Inputs = [] },
+            "required label" => installed with { Inputs = [label with { Required = true }] },
+            "non-null label" => installed with { Inputs = [label with { IsNullable = false }] },
+            "different type" => installed with { Inputs = [label with { Type = "Boolean" }] },
+            "different shape" => installed with { Inputs = [label with { CollectionKind = "List" }] },
+            "drops outcome" => installed with { Outcomes = ["Done"] },
+            "external" => installed with { SideEffects = Activities.SideEffectProfile.External },
+            _ => installed
+        };
+        var calls = 0;
+        var registration = new Activities.ActivityRegistration(installed, _ =>
+        {
+            calls++;
+            return new NotifyLeaf();
+        });
+        var registry = new Activities.ActivityRegistry([registration]);
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+
+        if (expectedRefusal is not null)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
+            Assert.Equal("notify", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            Assert.Contains(expectedRefusal, refusal.Reason, StringComparison.Ordinal);
+            Assert.Equal(0, calls);
+            return;
+        }
+
+        var workflow = Map();
+        Assert.Equal("1.0.0", workflow.Root.Hosted!.PinnedVersion);
+        Assert.Equal(0, calls);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var invoker = new RegisteredLeafInvocation();
+        var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
+        });
+
+        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(1, calls);
+    }
+
+    private sealed class NotifyLeaf : Activities.IActivity
+    {
+        public ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(new Activities.ActivityTransition(Activities.ActivityTransitionKind.Complete, null, "Sent"));
+    }
+
     [Fact]
     public async Task A_newer_switch_minor_accepts_an_outcome_pinned_from_its_structure()
     {

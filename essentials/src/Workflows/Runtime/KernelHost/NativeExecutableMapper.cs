@@ -3,14 +3,17 @@ extern alias PublicationValues;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
 using Native = Kernel.Native;
+using RegisteredDescriptor = Elsa.Activities.ActivityDescriptor;
 using Registration = Elsa.Activities.ActivityRegistration;
 using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Runtime.Services.Values.RuntimeVariableDeclarationProjector;
 
@@ -199,20 +202,19 @@ public static partial class NativeExecutableMapper
         if (node.InputBindings.Keys.FirstOrDefault(key => !inputs.ContainsKey(key) &&
                 node.ActivityContract?.Inputs.GetValueOrDefault(key)?.IsStructureInput != true) is { } unknownInput)
             throw Refused($"input '{unknownInput}'");
-        if (node.ActivityContract is { } contract)
+        var contract = node.ActivityContract;
+        var pinned = contract is null ? ReadResultlessRegisteredDescriptor(node) : null;
+        if ((contract?.SideEffectProfile == SideEffectProfile.ReplaySafe || pinned?.SideEffects == Elsa.Activities.SideEffectProfile.ReplaySafe) &&
+            descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
+            throw Refused("replay-safe guarantee");
+
+        if (contract is not null)
         {
-            if (contract.SideEffectProfile == SideEffectProfile.ReplaySafe && descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
-                throw Refused("replay-safe guarantee");
-
             foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
-                if (!inputs.TryGetValue(input.Key, out var current) || !SameType(input.Type, current.Type, current.CollectionKind) ||
-                    input.IsNullable && !current.IsNullable || !input.IsRequired && current.Required ||
-                    input.IsCredential != current.IsCredential || input.ConnectionType != current.ConnectionType)
-                    throw Refused($"input '{input.Key}'");
+                RequireInput(input.Key, input.Type.Alias, input.Type.CollectionKind.ToString(), input.IsNullable,
+                    input.IsRequired, input.IsCredential, input.ConnectionType);
+            RequireNoNewRequiredInput(contract.Inputs.ContainsKey);
 
-            if (inputs.Values.FirstOrDefault(input => input.Required &&
-                    !contract.Inputs.ContainsKey(input.Key)) is { } newRequired)
-                throw Refused($"input contract, because it adds required input '{newRequired.Key}'");
             if (descriptor.Result is { } result
                     ? !SameType(contract.Result.Type, result.Type, result.CollectionKind)
                     : contract.Result.IsRequired)
@@ -222,21 +224,49 @@ public static partial class NativeExecutableMapper
                 if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind) ||
                     (current.Path ?? "$") != output.Path || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
-            HashSet<string> outcomes;
-            try { outcomes = ResolveOutcomes(node, registration); }
+        }
+        else if (pinned is not null)
+        {
+            foreach (var input in pinned.Inputs)
+                RequireInput(input.Key, input.Type, input.CollectionKind, input.IsNullable,
+                    input.Required, input.IsCredential, input.ConnectionType);
+            RequireNoNewRequiredInput(key => pinned.Inputs.Any(input => input.Key == key));
+        }
+        if (contract is not null || pinned is not null)
+        {
+            try
+            {
+                var outcomes = ResolveOutcomes(node, registration);
+                var pinnedOutcomes = contract?.Outcomes ?? ProjectOutcomes(node, pinned!, hasDeclaredValueOutcomes: true);
+                if (pinnedOutcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
+                    throw Refused($"outcome '{missingOutcome}'");
+            }
             catch (ArgumentException error)
             {
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
                     $"{descriptor.Type} {descriptor.Version} cannot use this pinned outcome binding. {error.Message}");
             }
-            if (contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
-                throw Refused($"outcome '{missingOutcome}'");
         }
         if (node.Structure is { } structure && !SupportsStructure(registration, structure))
             throw Refused($"structure '{structure.Kind}' at schema {structure.SchemaVersion}");
         if (node.ChildSlots.FirstOrDefault(slot => !descriptor.Slots.Any(current => current.Key == slot.Name ||
                     current.SlotNameTemplate is not null && slot.Name.StartsWith(current.Key, StringComparison.Ordinal))) is { } missingSlot)
             throw Refused($"child slot '{missingSlot.Name}'");
+
+        void RequireInput(string key, string alias, string? shape, bool nullable, bool required, bool credential, string? connectionType)
+        {
+            if (!inputs.TryGetValue(key, out var current) || TypeAliasConvention.ReadAlias(alias) != TypeAliasConvention.ReadAlias(current.Type) ||
+                !string.Equals(shape ?? nameof(CollectionKind.Single), current.CollectionKind ?? nameof(CollectionKind.Single), StringComparison.OrdinalIgnoreCase) ||
+                nullable && !current.IsNullable || !required && current.Required ||
+                credential != current.IsCredential || connectionType != current.ConnectionType)
+                throw Refused($"input '{key}'");
+        }
+
+        void RequireNoNewRequiredInput(Func<string, bool> wasDeclared)
+        {
+            if (inputs.Values.FirstOrDefault(input => input.Required && !wasDeclared(input.Key)) is { } newRequired)
+                throw Refused($"input contract, because it adds required input '{newRequired.Key}'");
+        }
 
         NativeMappingRefusedException Refused(string member) => NativeMappingRefusedException.Registration(node.ExecutableNodeId,
             $"{descriptor.Type} {descriptor.Version} does not preserve pinned {member}. Install a compatible version or republish the workflow from source.");
@@ -245,6 +275,37 @@ public static partial class NativeExecutableMapper
             old.Alias == TypeAliasConvention.ReadAlias(alias) && (shape is null
             ? old.CollectionKind == CollectionKind.Single
             : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static readonly JsonSerializerOptions RegisteredDescriptorOptions = new(JsonBaseline.Options)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private static RegisteredDescriptor? ReadResultlessRegisteredDescriptor(ExecutableNode node)
+    {
+        // The compiler retains the registry descriptor even when it has no typed result contract.
+        if (node.DescriptorType != Elsa.Activities.ActivityRegistry.CatalogConsumer)
+            return null;
+
+        if (node.DescriptorSchemaVersion == RuntimeActivityDescriptor.InitialSchemaVersion &&
+            node.DescriptorPayload.ValueKind == JsonValueKind.Object)
+        {
+            try
+            {
+                if (node.DescriptorPayload.Deserialize<RegisteredDescriptor>(RegisteredDescriptorOptions) is
+                    { Result: null, Inputs: not null, Outputs.Count: 0, Outcomes: not null } pinned &&
+                    pinned.Type == node.ActivityType && pinned.Version == node.ActivityTypeVersion)
+                    return pinned;
+            }
+            catch (JsonException)
+            {
+                // Refuse unreadable descriptor metadata without disclosing its contents.
+            }
+        }
+
+        throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
+            $"Cannot read the pinned registered descriptor for {node.ActivityType} {node.ActivityTypeVersion}. Republish the workflow from source.");
     }
 
     private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration) =>
