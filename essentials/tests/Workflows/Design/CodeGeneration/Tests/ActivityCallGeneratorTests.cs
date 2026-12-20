@@ -462,6 +462,59 @@ public sealed class ActivityCallGeneratorTests
         Assert.Empty(result.RunResult.Results.SelectMany(candidate => candidate.GeneratedSources));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Generator_preserves_named_inputs_when_they_match_synthetic_identifiers(bool registered, bool allCollisions)
+    {
+        var attributes = registered ? "Elsa.Activities" : "Elsa.Activities.Runtime.Core.Attributes";
+        var baseType = registered ? "Elsa.Activities.Activity<string>" :
+            "Elsa.Activities.Runtime.Core.Contracts.IActivity, Elsa.Activities.Runtime.Core.Contracts.IActivityResult<string>";
+        var callback = registered ? """
+            protected override System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(
+                Elsa.Activities.ActivityExecutionContext context) => System.Threading.Tasks.ValueTask.FromResult(Complete(Inputs));
+            """ : "";
+        var moreInputs = allCollisions ? $$"""
+            [{{attributes}}.ActivityInput]
+            public string _inputs { get; set; } = "";
+            [{{attributes}}.ActivityInput]
+            public string Call { get; set; } = "";
+            [{{attributes}}.ActivityInput]
+            public string Sequence { get; set; } = "";
+            """ : "";
+
+        var result = RunGenerator($$"""
+            {{RuntimeStubs}}
+            {{AuthoringStubs}}
+
+            namespace Consumer
+            {
+                [{{attributes}}.Activity("Acme.Collision"), {{attributes}}.Version("1.0.0")]
+                public sealed class Collision : {{baseType}}
+                {
+                    [{{attributes}}.ActivityInput]
+                    public string Inputs { get; set; } = "";
+                    {{moreInputs}}
+                    {{callback}}
+                }
+            }
+            """);
+
+        Assert.Empty(result.RunResult.Diagnostics);
+        Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var generated = GetFacadeSource(result);
+        Assert.Contains("ActivityArgument<string> inputs = default", generated, StringComparison.Ordinal);
+        Assert.Contains(".Set(\"Inputs\", inputs)", generated, StringComparison.Ordinal);
+        if (allCollisions)
+        {
+            Assert.Contains(".Set(\"_inputs\", _inputs)", generated, StringComparison.Ordinal);
+            Assert.Contains(".Set(\"Call\", call)", generated, StringComparison.Ordinal);
+            Assert.Contains(".Set(\"Sequence\", sequence)", generated, StringComparison.Ordinal);
+        }
+    }
+
     private static GeneratorResult RunGenerator(string source, IReadOnlyCollection<MetadataReference>? additionalReferences = null)
     {
         var compilation = CSharpCompilation.Create(

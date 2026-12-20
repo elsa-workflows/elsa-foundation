@@ -323,7 +323,7 @@ public sealed class CodeFirstDynamicConformanceTests
     {
         protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
         {
-            var call = workflow.Sequence.RegisteredNoteActivity(text: "hello", nodeId: "note");
+            var call = workflow.Sequence.RegisteredNoteActivity(inputs: "hello", nodeId: "note");
             ActivityResultSource<string> result = call.Result;
             Assert.Equal("note", call.Node.NodeId);
             Assert.Equal("Written", call.Outcomes.Written.OutcomeKey);
@@ -391,8 +391,8 @@ public sealed class RegisteredNoteActivity : Elsa.Activities.Activity<string>
 {
     [Elsa.Activities.ActivityInput(Key = "note-text")]
     [Elsa.Activities.Required]
-    public string Text { get; set; } = "";
+    public string Inputs { get; set; } = "";
 
     protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
-        ValueTask.FromResult(Complete(Text, "Written"));
+        ValueTask.FromResult(Complete(Inputs, "Written"));
 }

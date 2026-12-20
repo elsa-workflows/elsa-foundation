@@ -450,9 +450,12 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static void RenderMethod(StringBuilder source, ActivityMetadata activity)
     {
         var inputs = OrderInputs(activity.Inputs).ToArray();
+        var names = new HashSet<string>(inputs.Select(input => input.Name), StringComparer.Ordinal) { "nodeId" };
+        var sequence = ReserveIdentifier(names, "sequence");
+        var call = ReserveIdentifier(names, "call");
+        var inputBuilder = ReserveIdentifier(names, "inputs");
         source.Append("    public static ").Append(activity.CallTypeName).Append(' ').Append(activity.MethodName).AppendLine("(");
-        source.Append("        this global::Elsa.Workflows.Design.Core.Authoring.ISequenceBuilder sequence")
-            .AppendLine(",");
+        source.Append("        this global::Elsa.Workflows.Design.Core.Authoring.ISequenceBuilder ").Append(sequence).AppendLine(",");
         foreach (var input in inputs)
         {
             source.Append("        global::Elsa.Workflows.Design.Core.Authoring.ActivityArgument<")
@@ -463,10 +466,10 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         }
         source.AppendLine("        string? nodeId = null)");
         source.AppendLine("    {");
-        source.AppendLine("        if (sequence is null)");
-        source.AppendLine("            throw new global::System.ArgumentNullException(nameof(sequence));");
+        source.Append("        if (").Append(sequence).AppendLine(" is null)");
+        source.Append("            throw new global::System.ArgumentNullException(nameof(").Append(sequence).AppendLine("));");
         source.AppendLine();
-        source.Append("        var call = sequence.Add<").Append(DisplayType(activity.ActivityType)).Append(", ")
+        source.Append("        var ").Append(call).Append(" = ").Append(sequence).Append(".Add<").Append(DisplayType(activity.ActivityType)).Append(", ")
             .Append(DisplayType(activity.ResultType)).AppendLine(">(");
         source.Append("            ").Append(SymbolDisplay.FormatLiteral(activity.VersionId, quote: true));
         if (inputs.Length == 0)
@@ -476,18 +479,25 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         else
         {
             source.AppendLine(",");
-            source.AppendLine("            inputs =>");
+            source.Append("            ").Append(inputBuilder).AppendLine(" =>");
             source.AppendLine("            {");
             foreach (var input in inputs)
             {
-                source.Append("                inputs.Set(")
+                source.Append("                ").Append(inputBuilder).Append(".Set(")
                     .Append(SymbolDisplay.FormatLiteral(input.Key, quote: true)).Append(", ").Append(input.Name).AppendLine(");");
             }
             source.AppendLine("            },");
             source.AppendLine("            nodeId);");
         }
-        source.Append("        return new ").Append(activity.CallTypeName).AppendLine("(call);");
+        source.Append("        return new ").Append(activity.CallTypeName).Append('(').Append(call).AppendLine(");");
         source.AppendLine("    }");
+    }
+
+    private static string ReserveIdentifier(HashSet<string> names, string name)
+    {
+        while (!names.Add(name))
+            name = "_" + name;
+        return name;
     }
 
     private static void RenderCallHandle(StringBuilder source, ActivityMetadata activity)
