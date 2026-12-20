@@ -165,7 +165,8 @@ internal static class PostgresChildWorkflowChecks
                 "the child's output reached the authored Flowchart continuation");
             Check(await store.ReadFirstRootAsync(scope.Tenant, childRef, token) is { Status: InstanceStatus.Finished, Revision: 5 } &&
                 parent.Children is null, "the child finished once and the parent removed it from the live registry");
-            Check(!await db.Messages.AnyAsync(message => !message.Done, token), "the creator and notice are consumed");
+            var refusedRun = await NativeLeafCancelChecks.RefusedInstanceAsync(Open, scope, leafCancel, token);
+            Check(!await db.Messages.AnyAsync(message => !message.Done && message.Target != refusedRun, token), "the creator and notice are consumed");
             Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Body.Fence().Epoch &&
                 await displaced.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.IssuanceFencedAbsent &&
                 await birth.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
