@@ -205,13 +205,15 @@ internal sealed class RegisteredLeafInvocation
         VariableActivation? variables, Native.NativeHostedCall call, string invocation, bool appliesConnections, string? secretTenant,
         IRuntimeSecretMask? mask, CancellationToken cancellationToken)
     {
-        using var activation = new RegisteredActivationServices(services, state, variables, call);
+        using var activation = state is not null || variables is not null || call.UsesScripts || call.UsesInvocationIdentity
+            ? new RegisteredActivationServices(services, state, variables, call)
+            : null;
         if (call.CreateActivity is not { } create)
             return Fault("hosted.unavailable", call.PinnedVersion is { } pin
                 ? $"Install a compatible registration for {call.Activity} at pinned version {pin}."
                 : $"{call.Activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
 
-        var implementation = create(activation);
+        var implementation = create(activation ?? services);
         var activity = implementation is LegacyActivitySource.LegacyImplementation adapter ? (object)adapter.Activity : implementation;
         var type = activity.GetType();
         try
@@ -263,7 +265,7 @@ internal sealed class RegisteredLeafInvocation
         }
         finally
         {
-            activation.Dispose();
+            activation?.Dispose();
             switch (activity)
             {
                 case IAsyncDisposable disposable: await disposable.DisposeAsync(); break;
