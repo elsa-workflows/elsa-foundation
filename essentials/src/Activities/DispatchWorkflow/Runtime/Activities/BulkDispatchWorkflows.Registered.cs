@@ -15,24 +15,29 @@ public sealed partial class BulkDispatchWorkflows
 
     public override void Execute(Contracts.CompositeContext context)
     {
-        var items = BulkDispatchItems.Resolve(context.Input(nameof(Items)));
-        if (items.Count > BulkDispatchWorkflowsConstants.ItemCap)
+        var input = context.Input(nameof(Items));
+        var count = input switch
         {
-            context.Fault(new(BulkDispatchWorkflowsConstants.CapExceededFaultCode, TooManyItems(items.Count)));
+            null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => 0,
+            { ValueKind: JsonValueKind.Array } array => array.GetArrayLength(),
+            { } value => throw new InvalidOperationException($"BulkDispatchWorkflows Items input JSON value kind '{value.ValueKind}' is not an array.")
+        };
+        if (count > BulkDispatchWorkflowsConstants.ItemCap)
+        {
+            context.Fault(new(BulkDispatchWorkflowsConstants.CapExceededFaultCode, TooManyItems(count)));
             return;
         }
 
-        if (items.Count == 0)
+        if (count == 0)
         {
             context.Complete();
             return;
         }
 
         var layout = context.Structure<BulkDispatchWorkflowsExecutableStructure>()!;
-        var input = context.Input(nameof(Items))!.Value;
-        var opened = Math.Min(items.Count, BulkDispatchWorkflowsConstants.Window);
+        var opened = Math.Min(count, BulkDispatchWorkflowsConstants.Window);
         var retry = context.Input(nameof(RetryFailedItems)) is { ValueKind: JsonValueKind.True };
-        var state = new RegisteredRun(layout, input, new(items.Count, opened, [], []), retry);
+        var state = new RegisteredRun(layout, input!.Value, new(count, opened, [], []), retry);
         context.SetState(state);
         for (var index = 0; index < opened; index++)
             Schedule(context, state, layout.Dispatch!, index);

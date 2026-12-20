@@ -38,6 +38,8 @@ public sealed class BulkDispatchWorkflowsDesignTests
     {
         Assert.Equal("Elsa.BulkDispatchWorkflows", ActivityTypeMetadata.GetDeclaredActivityType(typeof(BulkDispatchWorkflowsActivity)));
         Assert.Equal(BulkDispatchWorkflowsConstants.CatalogTypeKey, BulkDispatchWorkflowsActivity.ActivityType);
+        Assert.False(typeof(IRuntimeStructuralActivity).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
+        Assert.False(typeof(IRuntimeActivityChildCompletionHandler).IsAssignableFrom(typeof(BulkDispatchWorkflowsActivity)));
         var slots = typeof(BulkDispatchWorkflowsActivity).GetCustomAttributes(typeof(LegacyActivityChildSlotAttribute), false)
             .Cast<LegacyActivityChildSlotAttribute>()
             .Select(slot => (slot.Name, slot.Property, slot.Cardinality))
