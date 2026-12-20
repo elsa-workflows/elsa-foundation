@@ -120,7 +120,10 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             })
         {
             Result = result is null ? null : ReadResult(result),
-            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome),
+            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome)
+            {
+                SelectsOnEveryCompletion = valueOutcomes.SelectsOnEveryCompletion
+            },
             AccessesWorkflowState = AccessesWorkflowStateAttribute.IsDeclaredBy(type)
         };
 

@@ -102,6 +102,27 @@ public sealed class ExplicitOutcomesKernelTests
     [Declared.Activity(RegisteredBackgroundChoice), Declared.Version("1.0.0"), Declared.Background]
     public sealed class RegisteredBackgroundChoiceActivity : RegisteredChoiceActivity;
 
+    [Theory]
+    [InlineData(false, new[] { "Done", "Failed", "ResponseTooLarge", "Timeout" })]
+    [InlineData(true, new[] { "200", "404", "Failed", "ResponseTooLarge", "Timeout", "Unmatched status code" })]
+    public void The_installed_http_descriptor_declares_exact_outcomes(bool configured, string[] expected)
+    {
+        const string input = nameof(Elsa.Activities.Http.Activities.SendHttpRequest.ExpectedStatusCodes);
+        using var handler = new Answers(HttpStatusCode.OK);
+        using var services = HttpServices(handler);
+        var descriptor = Assert.Single(HttpSource(services).Activities()).Descriptor;
+        var values = Assert.IsType<Declared.ActivityValueOutcomeDescriptor>(descriptor.ValueOutcomes);
+        var bindings = new Dictionary<string, RuntimeInputBinding>();
+        if (configured)
+            bindings.Add(input, Literal(input, new[] { 200, 404 }, "Object"));
+
+        var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
+        ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, bindings,
+            values.InputKey, values.UnmatchedOutcome, values.SelectsOnEveryCompletion);
+
+        Assert.Equal(expected, outcomes.Order(StringComparer.Ordinal));
+    }
+
     // Spec 1208 FR-012a (the Done rule), from the removed HttpDrives: with expected codes every response selects its code
     // or the catch-all, never Done; without them a success selects Done.
     [Theory]
