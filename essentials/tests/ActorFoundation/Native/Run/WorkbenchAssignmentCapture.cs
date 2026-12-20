@@ -139,8 +139,9 @@ internal static partial class WorkbenchPostgresPreview
                     try
                     {
                         using var unavailable = await client.GetAsync(PayloadPath(run, rows[0]), token);
-                        Require((int)unavailable.StatusCode >= 500 &&
-                            !(await unavailable.Content.ReadAsStringAsync(token)).Contains("110", StringComparison.Ordinal),
+                        var status = (int)unavailable.StatusCode;
+                        Require(status >= 500, $"a durable audit failure returns a server error (HTTP {status})");
+                        Require(!(await unavailable.Content.ReadAsStringAsync(token)).Contains("110", StringComparison.Ordinal),
                             "a durable audit failure withholds the original JSON");
                     }
                     finally
