@@ -515,6 +515,34 @@ public sealed class ActivityCallGeneratorTests
         }
     }
 
+    [Theory]
+    [InlineData("[Activity(\"Acme.Note\")]", "Acme.Note")]
+    [InlineData("[Activity]", "Consumer.Note")]
+    [InlineData("", "Consumer.Note")]
+    public void Generator_uses_only_the_legacy_key_declared_on_the_concrete_class(string declaration, string expectedKey)
+    {
+        var result = RunGenerator($$"""
+            using Elsa.Activities.Runtime.Core.Attributes;
+            using Elsa.Activities.Runtime.Core.Contracts;
+
+            {{RuntimeStubs}}
+            {{AuthoringStubs}}
+
+            namespace Consumer
+            {
+                [Activity("Acme.Base"), Version("2.3.4")]
+                public abstract class NoteBase : IActivity, IActivityResult<string>;
+
+                {{declaration}}
+                public sealed class Note : NoteBase;
+            }
+            """);
+
+        Assert.Empty(result.RunResult.Diagnostics);
+        Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(CanonicalVersionId(expectedKey, "2.3.4"), GeneratedVersionId(result));
+    }
+
     private static GeneratorResult RunGenerator(string source, IReadOnlyCollection<MetadataReference>? additionalReferences = null)
     {
         var compilation = CSharpCompilation.Create(
@@ -610,7 +638,11 @@ public sealed class ActivityCallGeneratorTests
         namespace Elsa.Activities.Runtime.Core.Attributes
         {
             [System.AttributeUsage(System.AttributeTargets.Class)]
-            public sealed class ActivityAttribute(string type) : System.Attribute;
+            public sealed class ActivityAttribute : System.Attribute
+            {
+                public ActivityAttribute() { }
+                public ActivityAttribute(string type) { }
+            }
 
             [System.AttributeUsage(System.AttributeTargets.Property, Inherited = true)]
             public sealed class ActivityInputAttribute : System.Attribute

@@ -6,6 +6,7 @@ using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Primitives;
 using Elsa.Serialization.Core;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
@@ -20,6 +21,7 @@ using Elsa.Workflows.Design.CodeGeneration.Generated;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -58,6 +60,34 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal("note-text", Assert.Single(entry.Inputs).ReferenceKey);
         Assert.Equal("note-text", input.ReferenceKey);
         Assert.Equal("hello", input.Value.Value!.Value.GetString());
+    }
+
+    [Fact]
+    public async Task Generated_stock_primitives_use_the_versions_from_the_composed_catalog()
+    {
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()),
+            scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), registry);
+        var versions = (await source.Read(CancellationToken.None)).ToDictionary(entry => entry.ActivityTypeKey, StringComparer.Ordinal);
+
+        var state = new StockPrimitivesWorkflow().Compile();
+        var nodes = Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities
+            .ToDictionary(node => node.NodeId, StringComparer.Ordinal);
+
+        Assert.All(new[] { ("line", "Elsa.WriteLine"), ("fault", "Elsa.Fault"), ("event", "Elsa.Event") }, expected =>
+        {
+            var (node, key) = expected;
+            var entry = versions[key];
+            Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
+            Assert.Equal(ActivityCatalogStableIds.VersionId(key, entry.Version), nodes[node].ActivityVersionId);
+        });
     }
 
     [Theory]
@@ -328,6 +358,16 @@ public sealed class CodeFirstDynamicConformanceTests
             Assert.Equal("note", call.Node.NodeId);
             Assert.Equal("Written", call.Outcomes.Written.OutcomeKey);
             Assert.NotNull(result);
+        }
+    }
+
+    private sealed class StockPrimitivesWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    {
+        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        {
+            workflow.Sequence.WriteLine(text: "ready", nodeId: "line");
+            workflow.Sequence.Fault(nodeId: "fault");
+            workflow.Sequence.Event(eventName: "wake", nodeId: "event");
         }
     }
 

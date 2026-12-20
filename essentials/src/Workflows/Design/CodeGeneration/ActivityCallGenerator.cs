@@ -106,27 +106,25 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static ActivityMetadata? ReadActivity(INamedTypeSymbol type)
     {
         var legacy = type.AllInterfaces.Any(candidate => MetadataName(candidate) == ActivityContractName);
+        var legacyDeclaration = legacy ? FindTypeAttribute(type, LegacyAttributeNamespace + ".ActivityAttribute") : null;
+        var legacyKey = legacyDeclaration?.ConstructorArguments.FirstOrDefault().Value as string ?? MetadataName(type);
         var declaration = FindTypeAttribute(type, RegisteredNamespace + ".ActivityAttribute");
         var registeredResult = declaration is null || declaration.NamedArguments.Any(argument =>
             argument.Key == "IsDiscoverable" && argument.Value.Value is false)
             ? null
             : RegisteredResultType(type);
         if (registeredResult is null)
-            return legacy ? ReadActivity(type, LegacyResultType(type), MetadataName(type), registered: false) : null;
+            return legacy ? ReadActivity(type, LegacyResultType(type), legacyKey, registered: false) : null;
 
         var registered = ReadActivity(type, registeredResult, ReadString(declaration!.ConstructorArguments, 0), registered: true);
         if (!legacy)
             return registered;
 
-        var legacyDeclaration = FindTypeAttribute(type, LegacyAttributeNamespace + ".ActivityAttribute");
         var legacyResult = LegacyResultType(type);
         if (legacyDeclaration is null && legacyResult is null)
             return registered;
 
         // A dual class gets one facade only if both declarations agree on the catalog pin and callable shape.
-        var legacyKey = legacyDeclaration is { ConstructorArguments.Length: > 0 }
-            ? ReadString(legacyDeclaration.ConstructorArguments, 0)
-            : MetadataName(type);
         var classic = ReadActivity(type, legacyResult, legacyKey, registered: false);
         if (!HaveSameFacade(registered, classic))
             registered.DeclarationError = "the public and legacy activity declarations disagree on the catalog pin or callable shape";
