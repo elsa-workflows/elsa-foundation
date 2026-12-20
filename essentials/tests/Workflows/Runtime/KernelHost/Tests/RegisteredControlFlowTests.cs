@@ -166,6 +166,63 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Theory]
+    [InlineData("Elsa.While", "elsa.while.structure", "While.Body", true)]
+    [InlineData("Elsa.Do", "elsa.do.structure", "Do.Body", false)]
+    public async Task Installed_conditional_loops_read_the_condition_changed_after_each_reopened_wait(
+        string type, string kind, string slot, bool initialCondition)
+    {
+        var body = Sequence("body",
+            Set("before", "v-more", Literal("value", false, "Boolean")),
+            Node("wait", Types.Event, [VariableRead("EventName", "v-wake")]),
+            Set("after", "v-more", VariableRead("value", "v-first")),
+            Set("seen", "v-first", Literal("value", false, "Boolean")),
+            Set("next", "v-wake", Literal("value", "second", "String")));
+        var root = Node("loop", type, [VariableRead("Condition", "v-more")], Structure(kind, new { body = "body" }),
+            [Slot(slot, body)]);
+        var executable = Executable(root, Variable("v-more", "more", initialCondition, "Boolean"),
+            Variable("v-first", "first", true, "Boolean"), Variable("v-wake", "wake", "first", "String"));
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var (model, workflow) = BuildModel(root, services, executable: executable);
+        Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Equal("event:first", Assert.Single(waiting.Native.Waits).Value.Key);
+        Assert.Equal("1", Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "body").Tag);
+        Assert.Equal(1, Entries(waiting, "c:", "before"));
+        Assert.Equal(0, Entries(waiting, "c:", "after"));
+
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
+        {
+            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
+        });
+        var next = await waiting.DeliverAsync(Reopen(), Deliver("first"));
+        Assert.Equal(Contract.ActorStatus.Running, next.Status);
+        var secondWait = Assert.Single(next.Native.Waits);
+        Assert.Equal("event:second", secondWait.Value.Key);
+        Assert.Equal("2", Assert.Single(next.Native.Frames.Values, frame => frame.Node == "body").Tag);
+        Assert.Equal(1, Entries(next, "c:", "after"));
+        Assert.Equal(1, Entries(next, "c:", "before"));
+
+        var replay = await next.DeliverAsync(Reopen(), Deliver("first"));
+        Assert.Equal(Contract.ActorStatus.Running, replay.Status);
+        Assert.Equal(secondWait.Key, Assert.Single(replay.Native.Waits).Key);
+        Assert.Equal(0, Entries(replay, "c:", "before"));
+        Assert.Equal(0, Entries(replay, "c:", "after"));
+
+        var finished = await replay.DeliverAsync(Reopen(), Deliver("second"));
+        Assert.Equal(waiting.Instance.Ref, finished.Instance.Ref);
+        Assert.Equal(waiting.Instance.ExecutableSelection, finished.Instance.ExecutableSelection);
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Empty(finished.Native.Waits);
+        Assert.Equal(0, Entries(finished, "c:", "before"));
+        Assert.Equal(1, Entries(finished, "c:", "after"));
+    }
+
+    [Theory]
     [InlineData("Elsa.For", "elsa.for.structure", "For.Body", "index", 3, "4")]
     [InlineData("Elsa.ForEach", "elsa.foreach.structure", "ForEach.Body", "currentItem", 2, "\"last\"")]
     public async Task Installed_counted_loops_publish_iteration_values_and_finish_the_expected_passes(

@@ -208,11 +208,17 @@ public sealed class CompositeConformanceTests
             return Task.CompletedTask;
         }));
 
-    [Fact]
-    public Task While_replays_multiple_passes_until_the_condition_changes() => CheckCondition(() => new WhileActivity(), WhileActivity.BodySlotName);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task While_replays_passes_until_the_condition_changes_or_the_body_breaks(bool breaks) =>
+        CheckCondition(() => new WhileActivity(), WhileActivity.BodySlotName, breaks, canMoveWithSameBody: true);
 
-    [Fact]
-    public Task Do_replays_multiple_passes_until_the_condition_changes() => CheckCondition(() => new DoActivity(), DoActivity.BodySlotName);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Do_replays_passes_until_the_condition_changes_or_the_body_breaks(bool breaks) =>
+        CheckCondition(() => new DoActivity(), DoActivity.BodySlotName, breaks, canMoveWithSameBody: false);
 
     [Fact]
     public Task Parallel_replays_the_threshold_and_preserves_a_pending_branch_for_retry() =>
@@ -231,17 +237,27 @@ public sealed class CompositeConformanceTests
             return Task.CompletedTask;
         }));
 
-    private static Task CheckCondition<T>(Func<T> factory, string slot) where T : Contract.CompositeActivity =>
+    private static Task CheckCondition<T>(Func<T> factory, string slot, bool breaks, bool canMoveWithSameBody)
+        where T : Contract.CompositeActivity =>
         Kit.ActivityConformance.Check(new Kit.ActivityScenario<T>(factory, run =>
         {
             var inputs = Body(slot, new Dictionary<string, JsonElement> { ["Condition"] = Encode(true) });
             Assert.Null(run.StartComposite(Context, inputs));
             var first = Assert.Single(run.Running);
-            Assert.Null(run.CompleteChild(Context, inputs, Completed(first)));
+            Assert.Equal("1", first.Tag);
+            Assert.Null(run.PrepareRetry(first));
+            var move = run.MigrateStructure(new(Encode(new { body = "body" }), Encode(new { body = "body", iterationValues = Array.Empty<string>() }), run.State));
+            Assert.Equal(canMoveWithSameBody, move.Refusal is null);
+            Assert.NotNull(run.MigrateStructure(new(Encode(new { body = "body" }), Encode(new { body = "other" }), run.State)).Refusal);
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(first) with { Outcome = "Continue" }));
             var second = Assert.Single(run.Running);
-            Assert.NotEqual(first.Tag, second.Tag);
+            Assert.Equal("2", second.Tag);
+            Assert.Null(run.PrepareRetry(second));
             var stop = inputs with { Inputs = new Dictionary<string, JsonElement> { ["Condition"] = Encode(false) } };
-            Assert.Equal("Done", run.CompleteChild(Context, stop, Completed(second))?.Outcome);
+            var transition = breaks
+                ? run.CompleteChild(Context, inputs, Completed(second) with { Outcomes = ["Done", "Break"] })
+                : run.CompleteChild(Context, stop, Completed(second));
+            Assert.Equal("Done", transition?.Outcome);
             Assert.Empty(run.Running);
             return Task.CompletedTask;
         }));

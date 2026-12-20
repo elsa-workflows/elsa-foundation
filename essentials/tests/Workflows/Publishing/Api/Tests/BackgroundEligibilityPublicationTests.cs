@@ -20,10 +20,12 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 public sealed class BackgroundEligibilityPublicationTests
 {
     [Theory]
+    [InlineData(typeof(Elsa.Activities.Do.Activities.Do))]
     [InlineData(typeof(Elsa.Activities.For.Activities.For))]
     [InlineData(typeof(Elsa.Activities.ForEach.Activities.ForEach))]
     [InlineData(typeof(Elsa.Activities.If.Activities.If))]
     [InlineData(typeof(Elsa.Activities.Sequence.Activities.Sequence))]
+    [InlineData(typeof(Elsa.Activities.While.Activities.While))]
     public async Task C1_refuses_a_declared_composite_without_authored_children_or_structure(Type activityType)
     {
         var refusal = await AssertRefusedAsync(Background(activityType), activityType);

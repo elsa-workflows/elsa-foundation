@@ -1,15 +1,12 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
-using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Models;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Do.Activities;
@@ -26,12 +23,9 @@ namespace Elsa.Activities.Do.Activities;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each pass is scheduled with a distinct engine <see cref="ActivitySchedulingProvenance.IterationId"/>
-/// (#259): the loop owner publishes a per-pass iteration identity and threads it through the
-/// body child's scheduling provenance, so the body execution's
-/// <see cref="ActivityExecutionState.IterationId"/> is distinct for every pass. <c>Do</c> is a
-/// condition-only loop with no current item or index, so it declares no per-iteration item variable; the
-/// iteration identity is its per-pass loop state.
+/// Each pass schedules a fresh body activation with a distinct tag. The composite stores its current
+/// pass and validates the tag before advancing. <c>Do</c> declares no per-iteration item or index.
+/// The tag identifies the current iteration when execution resumes.
 /// </para>
 /// <para>
 /// <b>Early exit.</b> A body that completes with a <c>Break</c> outcome ends the loop early with
@@ -63,7 +57,7 @@ namespace Elsa.Activities.Do.Activities;
 [ActivityStructure("elsa.do.structure", "1.0.0")]
 [ActivityChildSlot("Do.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeRematerializeInputsOnChildCompletion
+public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeRematerializeInputsOnChildCompletion
 {
     public const string BodySlotName = "Do.Body";
     public const string StructureKind = "elsa.do.structure";
@@ -95,95 +89,5 @@ public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublic
         if (pass?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(pass.Iteration) || RegisteredLoop.Stop(context, child)) return;
         if (RegisteredLoop.Read(context, nameof(Condition), false)) RegisteredLoop.ScheduleConditional(context, pass, BodySlotName);
         else context.Complete();
-    }
-
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
-    {
-        // Post-test loop: schedule the body unconditionally before the first condition check, so it runs
-        // at least once even when the condition is false on entry.
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(static node => LoopNavigator.From(node, LoopKind.Do));
-
-        if (navigator.Body is not { } body)
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-        }
-
-        ScheduleBody(runtimeContext, body, completedChildActivityExecutionId: null);
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    public ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var runtimeContext = RequireRuntimeContext(context.ParentContext);
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(static node => LoopNavigator.From(node, LoopKind.Do));
-
-        // #381: validate the completed child is actually this loop's body (mirroring For/ForEach/If/
-        // Switch/Parallel) so a stray callback fails diagnosably instead of silently rescheduling.
-        if (!navigator.IsBody(context.CompletedChildExecutableNodeId))
-            throw new ControlFlowExecutionException($"Completed child executable node '{context.CompletedChildExecutableNodeId}' is not the Do body.");
-
-        // A body Break outcome ends the loop early without re-checking the condition.
-        if (context.OutcomeNames.Contains(BreakOutcome, StringComparer.Ordinal))
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-        }
-
-        // The runtime re-materializes this composite's inputs for every child-completion evaluation, so
-        // this read reflects any state the body mutated this pass: the condition is re-evaluated after the
-        // just-completed pass and the body repeats while it holds.
-        if (!Condition || navigator.Body is not { } body)
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-        }
-
-        ScheduleBody(runtimeContext, body, context.CompletedChildActivityExecutionId);
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    private static void ScheduleBody(
-        IRuntimeActivityExecutionContext runtimeContext,
-        ExecutableNode body,
-        string? completedChildActivityExecutionId)
-    {
-        var compositeExecutionId = runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId;
-        var iterationId = NewIterationId(compositeExecutionId, completedChildActivityExecutionId);
-
-        runtimeContext.ScheduleChildActivity(
-            body.ExecutableNodeId,
-            compositeExecutionId,
-            new Dictionary<string, string>
-            {
-                ["do.parentActivityExecutionId"] = compositeExecutionId,
-                ["do.targetNodeId"] = body.ExecutableNodeId,
-                ["do.iterationId"] = iterationId
-            },
-            ActivitySchedulingProvenance.From(
-                runtimeContext.WorkflowExecutionId,
-                parentActivityExecutionId: compositeExecutionId,
-                schedulingActivityExecutionId: compositeExecutionId,
-                branchId: null,
-                iterationId: iterationId,
-                executionPathId: null,
-                executionScopeId: null,
-                schedulingCause: null));
-    }
-
-    /// <summary>
-    /// Builds a per-pass iteration identity that is distinct for every pass and derivable statelessly
-    /// from the composite execution id plus the completed child's execution id (the first pass uses the
-    /// fixed <c>:iter:0</c> seed). Every body execution has a unique activity-execution id, so successive
-    /// passes never share an iteration id (a distinct <c>IterationId</c> per pass).
-    /// </summary>
-    private static string NewIterationId(string compositeExecutionId, string? completedChildActivityExecutionId) =>
-        $"{compositeExecutionId}:iter:{completedChildActivityExecutionId ?? "0"}";
-
-    private static IRuntimeActivityExecutionContext RequireRuntimeContext(IActivityExecutionContext context)
-    {
-        if (context is IRuntimeActivityExecutionContext runtimeContext)
-            return runtimeContext;
-
-        throw new ControlFlowExecutionException("Do requires an Elsa runtime activity execution context.");
     }
 }
