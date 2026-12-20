@@ -327,9 +327,9 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
 - **Several jobs on one workflow root.** Extend the existing kernel job protocol with provider-neutral behavior.
   Track job identity, deadlines, cancellation, recovery and the accepted result independently for every job. A
   newer job settling first leaves older jobs recoverable with their original identity and deadline.
-- **Host-controlled admission.** The host sets the per-workflow bound without a second author opt-in. Lowering the
-  bound defers new admission until capacity is available. Previously admitted jobs stay eligible for recovery.
-  The per-workflow default and aggregate worker capacity are separate, open decisions.
+- **Host-controlled execution limit.** The host sets the limit per originating workflow instance without a second
+  author opt-in. Lowering it defers new worker grants until capacity returns and leaves valid assignments intact,
+  including through recovery. Queue admission and worker capacity remain separate from this execution limit.
 - **Replaceable execution.** A supported public worker abstraction lets a third-party runner replace the built-in
   runner. Elsa supplies local and remote execution for workflow jobs. An eligible runner can pick up a remote
   attempt only after durable admission. Only the current workflow owner can accept a result in the fenced commit.
@@ -339,10 +339,39 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
   failover alone must not restart healthy work. Only the current workflow owner writes workflow state. It refuses
   results from expired, revoked or superseded attempts. If the acknowledgement of an accepted result is lost,
   repeating the submission must not apply the result again.
+- **Implicit default pool and strict named pools.** Pool selection is host policy. Without a configured pool, an
+  eligible worker participates in the default pool automatically, and untargeted work resolves there. A worker
+  assigned only to a named pool cannot pick up default work. Named work stays in its selected pool even when
+  capacity is available elsewhere. These rules also apply to local execution and recovery. Pool membership alone
+  grants no permission. Worker authorization, tenant scope, compatible handlers and versions, capability checks,
+  durable admission before remote pickup, and valid assignments through owner changes still apply.
+- **Detached work starts its execution budget at worker entry.** Enqueue `Effect.Work` durably with no default
+  queue expiration. The workflow can continue after that commit, before any worker acquisition or acknowledgement.
+  Acquisition assigns an eligible worker. The execution timeout begins at actual execution start, so time between
+  acquisition and entry does not use it. This supersedes arming the detached timeout in the internal worker's
+  start turn before pickup. Durable ownership continues through settlement after the workflow ends. Restarts and
+  retries retain the original idempotency key. For
+  [`Wait.ForWork`](../adr/0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract), the
+  existing schedule-to-result deadline includes queue time and downtime and stays fixed on reopening.
+  [Detached work ownership decision](https://github.com/elsa-workflows/elsa-foundation/issues/6782#issuecomment-7749819692)
+- **Slots count valid assignments.** Reserve a slot atomically when a worker grant becomes valid. Count it once
+  across every pool and node against the originating workflow instance, including detached jobs whose parents
+  have finished. Unassigned queued work uses no execution slot, even if its pool is unavailable. Settlement or
+  invalidation releases the slot exactly once. A healthy attempt that survives owner transfer keeps its slot.
+  The grant reserves capacity before actual execution start. The detached timeout still starts at worker entry,
+  and reservation does not keep the parent open.
+- **Starting execution default.** The host defaults to two active worker assignments per originating workflow
+  instance, with detached work included across pools and nodes. The host can override the default. Queue capacity
+  and a worker's own execution capacity remain separate from this limit. Reassess the starting default before GA using the
+  representative measurements below.
 
 [Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
-[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035) and
-[decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089).
+[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035),
+[decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089),
+[decision 6](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887486488),
+[decision 7](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887823787),
+[decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596) and
+[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710).
 
 ## Acceptance for 4.0 GA
 
@@ -351,11 +380,11 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
    the successor runs once. An equivalent Sequence stays ordered. An independent workflow still makes progress
    while the first workflow's jobs are held.
 2. **Recovery and capacity.** On SQLite and PostgreSQL, exercise stock Workbench in Balanced and Durable. Stop the
-   process with both jobs outstanding, and separately after B settles while older A is still outstanding. Include
-   refilling the freed slot with C in the same commit that settles B. Reopen with the surviving jobs and verify
-   their original identities and deadlines, including when the restored host's configured bound is lower. Replay B's
-   result and prove A and C neither settle nor repeat because of it. Exercise independent timeout, cancellation,
-   retry, terminal fault and progress under saturation. A bound of two is sufficient for the test fixture.
+   process with both jobs outstanding, and separately after B settles while older A is still outstanding. Verify
+   that settlement frees B's slot for a new grant to C. Reopen with the surviving jobs and verify their original
+   identities and deadlines. Lower the host limit and verify valid assignments remain intact while further grants
+   wait for capacity. Replay B's result and verify A and C stay pending without repeated execution or slot release.
+   Exercise independent timeout, cancellation, retry, terminal fault and progress under saturation.
 3. **Public replacement.** Run a workflow job with a third-party runner implemented against the supported public
    extension boundary. Verify durable admission, job-specific deadline and cancellation, and one accepted result
    when a completion repeats.
@@ -374,11 +403,37 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
 7. **Worker loss and redelivery.** Separately, lose the remote worker and verify redelivery with a new attempt.
    Submit a late result from the replaced attempt and verify it is refused without affecting its replacement.
    Verify refusal for expired and revoked attempts and one committed result from a valid replacement.
+8. **Default pool without configuration.** In a real cluster, configure no pools and submit untargeted work.
+   Verify automatic default pool participation on eligible nodes and actual pickup on another eligible node.
+9. **Pool isolation and recovery.** With spare capacity on workers assigned only to a named pool, verify they
+   cannot pick up default work. With spare capacity in the default pool and another named pool, verify neither
+   can pick up work targeted to a different named pool. Exercise both directions through local execution and
+   recovery. Lose the selected pool while the workflow owner remains able to run other work. Verify other work
+   still progresses and the affected job does not run outside its pool.
+10. **Detached execution budget and waiting control.** Commit a detached request and finish the originating workflow
+    while its selected pool has no worker capacity. Leave it queued beyond the former five-minute budget, restart,
+    and verify the original request is still eligible. Observe delayed acquisition in its selected pool and gate
+    callback entry after acquisition. Verify the full execution budget starts at worker entry, and the handler receives
+    the originating idempotency key. Under the same queue and restart conditions, a `Wait.ForWork` activity must
+    follow its original schedule-to-result deadline.
+11. **Execution slots across pools and nodes.** Race two eligible grants for the last slot of the same originating
+    workflow instance across different pools and nodes. Verify only one grant becomes valid. Leave work queued in
+    an offline pool and confirm an eligible pool can still use available slots. Verify a detached grant counts
+    after the parent finishes while the parent remains terminal. Confirm owner transfer keeps the same healthy
+    grant counted once. Lose a worker and verify invalidation releases exactly one slot. Settle a grant, replay
+    its settlement, and verify a single release and no oversubscription.
+12. **Default, host overrides and pre-GA reassessment.** Verify the default of two, an explicit limit of one, and
+    a higher override with local and remote assignments. Before GA, measure throughput, queue delay, completion
+    latency and resource use on representative workloads at the default and with overrides. Reassess the default
+    using those results. The current two-provider baseline refuses a second outstanding job and provides no
+    measurement of the optimal limit.
+    [Two-provider baseline](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887775385)
 
 ## Open design questions
 
-The public API shape, worker selection and topology, transport, protocol and storage format, rollout and migration,
-per-workflow numeric default, and aggregate worker capacity remain open.
+The public API shape, worker selection within a pool, topology, transport, protocol and storage format, rollout and
+migration remain open. Aggregate worker execution capacity, backlog admission policy and unavailable-capacity policy
+remain separate decisions.
 
 ## Costs
 
