@@ -364,14 +364,20 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
   instance, with detached work included across pools and nodes. The host can override the default. Queue capacity
   and a worker's own execution capacity remain separate from this limit. Reassess the starting default before GA using the
   representative measurements below.
+- **Backlog pressure.** By default, sustained overload slows the affected producer at a safe durable boundary
+  before it creates more work. Once a detached enqueue commits, its workflow can continue without waiting for
+  worker acknowledgement. Hosts can select monitoring-only mode. It reports pressure without a producer pause
+  or a job-specific queue ceiling. Both modes expose queue health and retain existing ingress and storage
+  safeguards. This policy is separate from the per-instance execution limit.
 
 [Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
 [decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035),
 [decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089),
 [decision 6](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887486488),
 [decision 7](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887823787),
-[decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596) and
-[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710).
+[decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
+[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710) and
+[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770).
 
 ## Acceptance for 4.0 GA
 
@@ -428,12 +434,19 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
     using those results. The current two-provider baseline refuses a second outstanding job and provides no
     measurement of the optimal limit.
     [Two-provider baseline](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887775385)
+13. **Automatic backpressure and monitoring-only.** Under sustained overload, verify the affected producer pauses
+    at a durable boundary before adding work. Restart while paused and verify it resumes as capacity returns.
+    Check that a committed detached enqueue allows the workflow to continue before worker acknowledgement.
+    Exercise processing of already accepted jobs, original deadlines, independent branches, eligible pools,
+    draining, result delivery and recovery. Repeat in monitoring-only mode and verify pressure remains visible
+    without the producer pause or a job-specific queue ceiling. Confirm existing ingress and storage safeguards
+    and check for lost or duplicate jobs in both modes.
 
 ## Open design questions
 
 The public API shape, worker selection within a pool, topology, transport, protocol and storage format, rollout and
-migration remain open. Aggregate worker execution capacity, backlog admission policy and unavailable-capacity policy
-remain separate decisions.
+migration remain open. Pressure thresholds, aggregate worker execution capacity and unavailable-capacity policy
+remain separate decisions. Hard rejection of internally generated work and custom backlog policies are deferred.
 
 ## Costs
 

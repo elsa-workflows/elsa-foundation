@@ -266,6 +266,11 @@ job per workflow root in stock Workbench on SQLite and PostgreSQL.
    This includes detached work across pools and nodes. Queue capacity and each worker's own capacity remain
    separate from this per-instance limit. Before GA, measure representative throughput, queue delay, completion latency and resource use at
    the default and with host overrides. Reassess the default using those results.
+10. Automatic producer backpressure is the default for sustained overload. Slow the affected producer at a safe
+    durable boundary before it creates additional work. A detached enqueue that commits still lets its workflow
+    continue without worker acknowledgement. Hosts can choose monitoring-only mode, which applies no job-specific
+    queue ceiling or producer pause. Both modes expose queue health and retain existing ingress and storage
+    safeguards. Deferred choices include hard rejection of internally generated work and custom backlog policies.
 
 The GA evidence must include a third-party runner using the public boundary, actual remote pickup while the workflow
 partition owner stays fixed, and continuation of the same healthy remote attempt through a real owner transfer.
@@ -278,7 +283,10 @@ A waiting activity under the same conditions keeps its original deadline. Verify
 execution slot and continued progress in an eligible pool while another is offline. Verify that a valid grant
 keeps its slot across owner transfer and that worker loss or settlement releases it once, including on settlement
 replay. Verify the default, an explicit limit of one, and a higher override across local and remote assignments.
-Backlog policy, worker capacity, the public API shape, transport and topology, unavailable-capacity policy,
+Verify the automatic pause survives restart and production resumes as capacity returns. Preserve accepted work,
+original deadlines, independent branches, eligible pools, draining, result delivery and recovery. Verify
+monitoring-only reports pressure without pausing producers, with no lost or duplicate jobs in either mode.
+Pressure thresholds, worker capacity, the public API shape, transport and topology, unavailable-capacity policy,
 protocol and storage representation, and migration remain open.
 [Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
 [decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035),
@@ -286,7 +294,8 @@ protocol and storage representation, and migration remain open.
 [decision 6](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887486488),
 [decision 7](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887823787),
 [decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
-[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710) and
+[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710),
+[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770) and
 [worker acceptance checks](../architecture/job-workers.md#acceptance-for-40-ga).
 
 ### 11. The seven design-now answers
