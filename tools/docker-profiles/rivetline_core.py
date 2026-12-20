@@ -139,6 +139,50 @@ def check_receipt(evidence, images, locks, platform, pin, foundations):
                     raise ValueError(f"Unexpected {role} OCI receipt")
 
 
+def history(*arguments):
+    # The producer owns one isolated docker-container builder per runner.
+    return subprocess.check_output(["docker", "buildx", "history", *arguments])
+
+
+def refs():
+    return set(history("ls", "--format", "{{.Ref}}").decode().splitlines())
+
+
+def capture_provenance(evidence, previous, images):
+    """Match only the locked invocation's BuildKit records, even on a full cache hit."""
+    records = {}
+    for ref in refs() - previous:
+        record = json.loads(history("inspect", "--format", "json", ref))
+        if record["Status"] != "completed":
+            continue
+        attachments = record["Attachments"]
+        for role, image in images.items():
+            if not any(a["Digest"] == image["manifest"] for a in attachments):
+                continue
+            if role in records:
+                raise ValueError(f"Ambiguous replay provenance for {role}")
+            provenance, = [a for a in attachments if a["Type"] == "https://slsa.dev/provenance/v1"]
+            (evidence / f"{role}-provenance.json").write_bytes(
+                history("inspect", "attachment", ref, provenance["Digest"]))
+            records[role] = {"ref": ref, "manifest": image["manifest"], "provenance": provenance["Digest"]}
+    write(evidence / "replay-builds.json", records)
+
+
+def check_provenance(evidence, images, pin):
+    records = read(evidence / "replay-builds.json")
+    if set(records) != set(PRODUCTS):
+        raise ValueError("Missing native replay provenance")
+    for role, record in records.items():
+        path = evidence / f"{role}-provenance.json"
+        if (record["manifest"] != images[role]["manifest"] or
+                record["provenance"] != "sha256:" + plan_core_pair.file_digest(path)):
+            raise ValueError(f"Changed {role} replay provenance")
+        base = pin[PRODUCTS[role]].split("@sha256:")[1]
+        materials = read(path)["buildDefinition"]["resolvedDependencies"]
+        if not any(item["digest"].get("sha256") == base for item in materials):
+            raise ValueError(f"Unexpected {role} replay Foundation")
+
+
 def assemble(plan, run, platform, expected):
     pin, digest = core_pair.package_run(run, expected)
     recipe = project(plan, run, platform, pin, digest)
@@ -148,6 +192,7 @@ def assemble(plan, run, platform, expected):
     initial, replay = plan / "resolution", plan / "replay"
     command = ["dotnet", "tool", "run", "rivetline", "--", "build", "--recipe", str(recipe), "--lock", str(lock)]
     subprocess.run(command + ["--output", str(initial)], cwd=TOOLS, check=True)
+    previous = refs()
     subprocess.run(command + ["--locked", "--output", str(replay)], cwd=TOOLS, check=True)
     evidence = plan / "rivetline-evidence"
     evidence.mkdir()
@@ -159,6 +204,8 @@ def assemble(plan, run, platform, expected):
     images = {role: core_pair.oci_layout.describe(plan / f"{role}.oci.tar") for role in PRODUCTS}
     locks = {"server": read(plan / "server-locks/nuplane.lock.json"), "studio": read(plan / "studio/profile/nuplane.lock.json")}
     check_receipt(evidence, images, locks, platform, pin, core_pair.foundation_children(run, pin))
+    capture_provenance(evidence, previous, images)
+    check_provenance(evidence, images, pin)
 
 
 def verify_pair(pair, builds, run, expected):
@@ -181,9 +228,10 @@ def verify_pair(pair, builds, run, expected):
             raise ValueError(f"Incomplete SQLite resume on {platform}")
         dest = pair / "provenance" / arch / "rivetline"
         dest.mkdir()
-        for name in EVIDENCE:
+        for name in (*EVIDENCE, "replay-builds.json", "server-provenance.json", "studio-provenance.json"):
             shutil.copyfile(build / "rivetline" / name, dest / name)
         check_receipt(dest, images, locks, platform, pin, foundations)
+        check_provenance(dest, images, pin)
 
 
 if __name__ == "__main__":

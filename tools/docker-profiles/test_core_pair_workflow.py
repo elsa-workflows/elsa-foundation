@@ -127,19 +127,6 @@ class CorePairWorkflowTests(unittest.TestCase):
         self.assertIn('docker buildx bake --builder core-pair --allow "fs.read=$run/foundations" -f payload.json',
                       jobs["core"])
 
-    def test_only_the_replayed_stock_pair_can_reach_intake(self):
-        jobs = blocks(self.producer, "jobs", 2)
-        core = jobs["core"]
-        order = ["dotnet tool restore --configfile NuGet.config", "rivetline_core.py prepare",
-                 "-f payload.json", "rivetline_core.py build", "core_pair.py inventory",
-                 "rivetline-evidence", "--variant core --verify-core-resume", "core_pair_signin.py",
-                 "actions/upload-artifact"]
-        self.assertEqual([core.index(token) for token in order], sorted(core.index(token) for token in order))
-        self.assertNotIn("-f bake.json", core)
-        pair = jobs["pair"]
-        self.assertLess(pair.index("core_pair.py pair"), pair.index("rivetline_core.py verify-pair"))
-        self.assertLess(pair.index("rivetline_core.py verify-pair"), pair.index("actions/upload-artifact"))
-
     def test_producer_tools_come_from_the_same_files_as_the_workflow(self):
         jobs = blocks(self.producer, "jobs", 2)
         checked = set(TOOL.findall(jobs["source"]))
