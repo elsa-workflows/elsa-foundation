@@ -94,6 +94,14 @@ public sealed class CodeFirstDynamicConformanceTests
 
         var codeFirstBindings = codeFirst.NodesById["consumer"].InputBindings;
         var dynamicBindings = dynamic.NodesById["consumer"].InputBindings;
+        Assert.All(new[] { codeFirstBindings["request"], dynamicBindings["request"] }, binding =>
+        {
+            Assert.Equal(RuntimeInputBindingSource.WorkflowRequest, binding.Source);
+            var request = Assert.IsType<RuntimeWorkflowRequestReference>(binding.WorkflowRequest);
+            Assert.Equal("customer-id", request.MemberKey);
+            Assert.Null(request.Path);
+            Assert.Null(binding.Selection);
+        });
         Assert.Equal(CanonicalBindings(dynamicBindings), CanonicalBindings(codeFirstBindings));
 
         Assert.Equal(dynamic.NodesById.Keys.Order(StringComparer.Ordinal), codeFirst.NodesById.Keys.Order(StringComparer.Ordinal));
@@ -111,7 +119,6 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(dynamic.Identity.ArtifactHash, codeFirst.Identity.ArtifactHash);
         Assert.Equal(dynamic.Identity.ArtifactId, codeFirst.Identity.ArtifactId);
 
-        Assert.Equal(RuntimeInputBindingSource.WorkflowRequest, codeFirstBindings["request"].Source);
         Assert.Equal(RuntimeInputBindingSource.VariableRead, codeFirstBindings["retry"].Source);
         Assert.Equal(RuntimeInputBindingSource.ActivityResult, codeFirstBindings["prior-result"].Source);
         Assert.Equal(RuntimeInputBindingSource.Expression, codeFirstBindings["formatted"].Source);
@@ -172,11 +179,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var consumer = Node(
             "consumer",
             ConsumerVersionId,
-            Input("request", new
-            {
-                memberKey = "customer-id",
-                path = "CustomerId"
-            }, "WorkflowRequest"),
+            Input("request", new { memberKey = "customer-id" }, "WorkflowRequest"),
             Input("retry", new
             {
                 referenceKey = retry.ReferenceKey,
