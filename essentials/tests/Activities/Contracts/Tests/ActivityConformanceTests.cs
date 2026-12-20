@@ -100,6 +100,110 @@ public sealed class ActivityConformanceTests
         Assert.Equal("Composite commands changed during replay.", error.Message);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Conformance_distinguishes_direct_fault_from_child_fault_propagation(bool firstPropagates, bool replayPropagates)
+    {
+        var delivered = 0;
+        var fault = new ActivityFault("sample.fault", "The first child failed.", category: "Sample", faultType: "Invalid");
+
+        Task Check() => ActivityConformance.Check(new ActivityScenario<FaultingFork>(() => new((context, child) =>
+        {
+            if (++delivered == 1 ? firstPropagates : replayPropagates)
+                context.PropagateChildFault(child);
+            else
+                context.Fault(child.Fault);
+        }), run =>
+        {
+            run.StartComposite(Context, ForkChildren);
+            Assert.Equal(2, run.Running.Count);
+            var transition = run.FaultChild(Context, ForkChildren, Failed(run.Running[0], fault));
+            Assert.Equal(ActivityTransitionKind.Fault, transition!.Kind);
+            Assert.Equal(fault, transition.Fault);
+            if (firstPropagates == replayPropagates)
+            {
+                string[] expectedChildren = firstPropagates ? ["sibling"] : [];
+                Assert.Equal(expectedChildren, run.Running.Select(child => child.Child));
+            }
+            return Task.CompletedTask;
+        }));
+
+        if (firstPropagates == replayPropagates)
+            await Check();
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(Check);
+            Assert.Equal("Composite commands changed during replay.", error.Message);
+        }
+
+        Assert.Equal(2, delivered);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Conformance_refuses_a_copy_or_an_earlier_replays_child_fault(bool copy)
+    {
+        ChildFaulted? earlier = null;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<FaultingFork>(() => new((context, child) =>
+            {
+                earlier ??= child;
+                context.PropagateChildFault(copy ? child with { } : earlier);
+            }), run =>
+            {
+                run.StartComposite(Context, ForkChildren);
+                run.FaultChild(Context, ForkChildren, Failed(run.Running[0], new ActivityFault("sample.fault", "The first child failed.")));
+                return Task.CompletedTask;
+            })));
+
+        Assert.Equal("The composite can propagate only the fault delivered to its current callback.", error.Message);
+    }
+
+    [Fact]
+    public async Task Conformance_refuses_a_child_fault_from_a_previous_callback()
+    {
+        ChildFaulted? earlier = null;
+        var fault = new ActivityFault("sample.fault", "A child failed.");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<FaultingFork>(() => new((context, child) =>
+            {
+                if (child.Child == "first")
+                    earlier = child;
+                else
+                    context.PropagateChildFault(earlier!);
+            }), run =>
+            {
+                run.StartComposite(Context, ForkChildren);
+                Assert.Null(run.FaultChild(Context, ForkChildren, Failed(run.Running[0], fault)));
+                run.FaultChild(Context, ForkChildren, Failed(Assert.Single(run.Running), fault));
+                return Task.CompletedTask;
+            })));
+
+        Assert.Equal("The composite can propagate only the fault delivered to its current callback.", error.Message);
+    }
+
+    private static readonly CompositeInputs ForkChildren = new(
+        new Dictionary<string, IReadOnlyList<string>> { ["branches"] = ["first", "sibling"] },
+        new Dictionary<string, JsonElement>());
+
+    private static ChildFaulted Failed(ChildActivation child, ActivityFault fault) => new(child.Activation, child.Child, fault, child.Tag);
+
+    private sealed class FaultingFork(Action<CompositeContext, ChildFaulted> faultChild) : CompositeActivity
+    {
+        public override void Execute(CompositeContext context)
+        {
+            foreach (var child in context.Children("branches"))
+                context.Schedule(child);
+        }
+
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete();
+        public override void OnChildFaulted(CompositeContext context, ChildFaulted child) => faultChild(context, child);
+    }
+
     [Fact]
     public async Task Conformance_compares_the_contents_of_waits()
     {
