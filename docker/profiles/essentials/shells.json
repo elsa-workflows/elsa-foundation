@@ -105,7 +105,7 @@
             "Options": {
               "FolderPath": "/app/profile-activities",
               "RegisteredClrVersions": {
-                "Elsa.CreateUserTask": "2.0.0"
+                "Elsa.CreateUserTask": "2.0.1"
               }
             }
           },

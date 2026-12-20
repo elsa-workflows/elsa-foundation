@@ -61,6 +61,11 @@ public sealed class MissingMemberReadTests
         var turn = await NativeTurn.StartAsync(workflow, Answering(new() { ["customer"] = new JsonObject { ["name"] = "Ada" } }, []));
 
         AssertFailed(turn, "VF-SEL-001", "result of 'producer'", "'nam'");
+        // Where the run is read, both steps are shown by name (#6959): the kernel's own wording is what that reads.
+        var shown = Elsa.Workflows.Runtime.KernelApi.IncidentStepNames.Show(turn.Output!["Message"]!.GetValue<string>(),
+            new Dictionary<string, string> { ["output"] = "Report", ["producer"] = "Look up" });
+        Assert.StartsWith("Node 'Report' (output)", shown, StringComparison.Ordinal);
+        Assert.Contains("the result of 'Look up' (producer)", shown, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -163,6 +168,72 @@ public sealed class MissingMemberReadTests
         var resumed = await waiting.DeliverAsync(model, Resume("approved"));
 
         Assert.True(resumed.Status == Contract.ActorStatus.Finished, resumed.Output?.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("""{"state":"shipped"}""")]
+    [InlineData("\"shipped\"")]
+    public async Task An_installed_waiting_step_resumes_with_the_required_input_it_started_with(string replacement)
+    {
+        // #6955: the installed Event read its required name from the variable when it started. A branch beside it gives
+        // the variable another shape while it waits. The step resumes with the inputs it started with (spec 1215,
+        // binding contract section 4 step 8), so it finishes under the name it read.
+        var services = new ServiceCollection();
+        new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(services);
+        Declared.ActivityServiceCollectionExtensions.AddActivityRegistry(services);       // the registry of the Event's keys, as the host adds it
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var installed = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities();
+        var registry = new KernelActivityRegistry(
+            [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);
+        var wait = Node("wait", Types.Event, [VariableMember("EventName", "v-order", "customerId"), Literal("CanStartWorkflow", false, "Boolean")]);
+        var replace = Set("replace", "v-order", Literal("value", JsonSerializer.Deserialize<JsonElement>(replacement)));
+        var executable = Executable(Sequence("root", Set("set", "v-order", Request("value", "order")),
+            Node("branches", Types.Parallel,
+                structure: Structure("elsa.parallel.structure", new
+                {
+                    branches = new[] { new { name = "first", activity = "wait" }, new { name = "second", activity = "replace" } }
+                }),
+                slots: [Slot("Parallel.Branch[first]", wait), Slot("Parallel.Branch[second]", replace)]),
+            SetOutput("output", "received", Result("value", "wait", "Result"))), Variable("v-order", "current"));
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
+        Assert.Equal(typeof(Native.RegisteredLeaf), workflow.Nodes["wait"].Type);
+        var invoker = new RegisteredLeafInvocation(null);
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
+        });
+        var waiting = await NativeTurn.StartAsync(model, workflow, Input());
+        Assert.True(waiting.Status == Contract.ActorStatus.Running, waiting.Output?.ToJsonString());
+        var subscription = Assert.Single(waiting.Subscribed);
+        Assert.Equal(JsonNode.Parse(replacement)!.ToJsonString(), waiting.Native.Variables["current"]?.ToJsonString());   // replaced while it waits
+
+        var resumed = await waiting.DeliverAsync(model, new Contract.Message("delivery", Contract.Kinds.Event, "null", null,
+            new Contract.EventDelivered(subscription.Key, "event-1", subscription.Wait)));
+
+        // Inputs read again would fault here: the name would be null (VF-ACT-004).
+        Assert.True(resumed.Status == Contract.ActorStatus.Finished, resumed.Output?.ToJsonString());
+        Assert.Contains("\"cust-7\"", resumed.Output!["received"]!.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_missing_member_of_a_container_variable_names_the_variable_as_its_author_did()
+    {
+        // The Sequence declares the variable; its key and its name differ, and the engine keeps it under a third (#6959).
+        var structure = Structure("elsa.sequence.structure", new { activities = new[] { "output" } }) with
+        {
+            ScopeDeclarations = [Variable("v-local", "shipment", new { state = "packed" })]
+        };
+        var root = Node("scope", Types.Sequence, structure: structure,
+            slots: [Slot("Sequence.Activities", SetOutput("output", "picked", ScopedVariableMember("value", "v-local", "scope", "carrier")))]);
+        var (model, workflow, _) = Registered(Executable(root));
+
+        var turn = await NativeTurn.StartAsync(model, workflow, Input());
+
+        AssertFailed(turn, "VF-SEL-001", "Node 'output'", "variable 'shipment'", "'carrier'");
+        var message = turn.Output!["Message"]!.GetValue<string>();
+        Assert.DoesNotContain("v-local", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("@container", message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -332,7 +403,9 @@ public sealed class MissingMemberReadTests
         using var declared = services.BuildServiceProvider();
         using var scope = declared.CreateScope();
         // The host's own Do and Switch, which read each condition when they need it; the fixture's stand-ins bind all inputs at once.
-        RuntimeActivityRegistration[] own = [new(typeof(Elsa.Activities.Do.Activities.Do)), new(typeof(Elsa.Activities.Switch.Activities.Switch))];
+        // Its own Sequence, which declares variables.
+        RuntimeActivityRegistration[] own = [new(typeof(Elsa.Activities.Do.Activities.Do)), new(typeof(Elsa.Activities.Switch.Activities.Switch)),
+            new(typeof(Elsa.Activities.Sequence.Activities.Sequence))];
         Declared.ActivityRegistration[] installed = [.. new LegacyActivitySource(own, declared).Activities(), .. scope.ServiceProvider.GetServices<Declared.ActivityRegistration>()];
         Declared.IActivityRegistry registry = new KernelActivityRegistry(
             [.. FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => installed.All(item => item.Descriptor.Type != fixture.Descriptor.Type)), .. installed], []);

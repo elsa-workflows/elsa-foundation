@@ -225,9 +225,88 @@ inspect, retry and discard; values by reference
 
 MongoDB remains a prototype. Its qualification and production support are [on hold](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7108927599). The storage contract remains provider-neutral.
 
+#### Workflow background jobs for 4.0 GA
+
+On 20 December 2026 the owner amended the release scope for background jobs within workflows. The following are
+requirements for GA. The built-in workflow host currently runs jobs locally on the owning node, with one outstanding
+job per workflow root in stock Workbench on SQLite and PostgreSQL.
+
+1. Independent activities already eligible for background execution can overlap by default within a bound. Existing
+   placement and dependency rules apply. Sequence stays ordered and workflow state writes stay serialized.
+2. Extend the existing kernel job protocol to track multiple outstanding jobs on the same workflow root. Each job has
+   its own identity, deadline, cancellation, recovery and result. Keep the protocol provider-neutral and the workflow
+   owner its sole writer. When one job settles first, recovery must still find and continue the older outstanding job.
+3. The host sets the per-workflow execution limit without a second author opt-in. The limit governs new worker
+   grants. Lowering it defers new grants until capacity returns and leaves valid assignments intact through
+   recovery. Queue admission and worker capacity remain separate from this execution limit.
+4. Provide a public, replaceable worker abstraction and built-in local and remote execution. A remote attempt becomes
+   eligible only after its job is durably admitted. The workflow owner accepts the result through its fenced commit.
+   Repeated attempts can yield only one accepted result for the job.
+5. Ownership of a job attempt is independent of ownership of the workflow partition. A valid assignment, attempt
+   identity and deadline survive workflow owner changes. Rebalancing or failover alone must not restart healthy
+   work. Only the current workflow owner can commit the job's result, once. Reject expired, revoked or superseded
+   attempts. A repeat submission after a lost acknowledgement must not apply the accepted result again.
+6. Pool selection is host policy. Eligible workers join the default pool automatically when no pool is configured,
+   and untargeted work resolves to that pool. A worker assigned only to a named pool cannot pick up default work.
+   Work targeting a named pool can run only in that pool, including for local execution and recovery. Membership
+   alone grants no permission. Preserve worker authorization, tenant scope, compatible handlers and versions,
+   capability checks, durable admission before remote pickup, and valid assignments through owner changes.
+7. Detached `Effect.Work` queues durably without a default queue expiration. The originating workflow may continue
+   as soon as the enqueue commits. It needs no worker acknowledgement. Enqueue, acquisition and execution start are
+   distinct. The execution timeout starts when the worker begins the operation. Preserve durable ownership through
+   settlement, even after the originating workflow ends, and retain the original idempotency key across recovery and
+   retry. [`Wait.ForWork`](0101-unobtrusive-activities-on-the-kernel.md#3-a-generic-wait-and-trigger-contract)
+   retains its schedule-to-result deadline, including queue time and downtime.
+8. Count active worker assignments against the originating workflow instance across all pools and nodes, including
+   detached work after the parent finishes. An unassigned job consumes no execution slot. Reserve a slot atomically
+   when a grant becomes valid, and release it exactly once on settlement or invalidation. An assignment that
+   survives owner transfer keeps its reservation and counts once. The reservation does not start detached work's
+   execution timeout and does not keep its parent open.
+9. The host-configurable starting default is two active worker assignments per originating workflow instance.
+   This includes detached work across pools and nodes. Queue capacity and each worker's own capacity remain
+   separate from this per-instance limit. Before GA, measure representative throughput, queue delay, completion latency and resource use at
+   the default and with host overrides. Reassess the default using those results.
+10. Automatic producer backpressure is the default for sustained overload. Slow the affected producer at a safe
+    durable boundary before it creates additional work. A detached enqueue that commits still lets its workflow
+    continue without worker acknowledgement. Hosts can choose monitoring-only mode, which applies no job-specific
+    queue ceiling or producer pause. Both modes expose queue health and retain existing ingress and storage
+    safeguards. Deferred choices include hard rejection of internally generated work and custom backlog policies.
+11. Keep the existing pre-GA upgrade policy and schema review. Qualify changes on fresh disposable stores.
+    Incompatible readers and writers must refuse before processing, including after a restart. The
+    [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
+    [schema review](https://github.com/elsa-workflows/elsa-foundation/issues/6906) retain their gates.
+
+The GA evidence must include a third-party runner using the public boundary, actual remote pickup while the workflow
+partition owner stays fixed, and continuation of the same healthy remote attempt through a real owner transfer.
+Verify lost-acknowledgement handling and stale-result refusal. Prove worker loss and redelivery separately, and
+retain PostgreSQL owner-loss recovery with one job settled and an older one outstanding. Verify default execution
+across eligible nodes with no pool configuration, isolation in both directions despite spare capacity elsewhere,
+and recovery when the selected pool is unavailable. Verify that detached work queued beyond the former five-minute
+budget survives restart, starts in its selected pool with the full execution budget and retains its effect identity.
+A waiting activity under the same conditions keeps its original deadline. Verify competing grants for the last
+execution slot and continued progress in an eligible pool while another is offline. Verify that a valid grant
+keeps its slot across owner transfer and that worker loss or settlement releases it once, including on settlement
+replay. Verify the default, an explicit limit of one, and a higher override across local and remote assignments.
+Verify the automatic pause survives restart and production resumes as capacity returns. Preserve accepted work,
+original deadlines, independent branches, eligible pools, draining, result delivery and recovery. Verify
+monitoring-only reports pressure without pausing producers, with no lost or duplicate jobs in either mode.
+Pressure thresholds, worker capacity, the public API shape, transport and topology, unavailable-capacity policy,
+protocol and storage representation, and migration remain open.
+[Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
+[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035),
+[decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089),
+[decision 6](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887486488),
+[decision 7](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887823787),
+[decision 8](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887865596),
+[decision 9](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887988710),
+[decision 10](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888239770),
+[decision 11](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7888314058) and
+[worker acceptance checks](../architecture/job-workers.md#acceptance-for-40-ga).
+
 ### 11. The seven design-now answers
 
-Each answer is an Approved design page with the owner's decisions of 17 November at its end:
+The approved design pages record the 17 November decisions and any subsequent amendments, including the GA
+workflow worker requirements above.
 
 | Question | Page | Decisions in short |
 |---|---|---|
@@ -235,7 +314,7 @@ Each answer is an Approved design page with the owner's decisions of 17 November
 | 2. Data lifecycle | [data-lifecycle](../architecture/data-lifecycle.md) | Retention worker over the instance-list read model; guarded shortened policy; delete plus values by reference now, per-instance keys in 1.x; clear journal envelope; every delete names tenant, instance, creation and terminal mark and is checked at the owner, with no force path; a deleted child's retirement marker keeps a bounded cancellation obligation, so its parent's later terminate still reaches its descendants (coordinator design choices of the fourth review round) |
 | 3. Fairness and backpressure | [fairness-and-backpressure](../architecture/fairness-and-backpressure.md) | Admission at the edge; no running-instance quotas; backlog on the fence row; only load-shedding commands bypass `InboxFull` |
 | 4. Large fan-out | [large-fan-out](../architecture/large-fan-out.md) | Release 1 caps a parallel ForEach at 1,000 items, degree 16 by default and 64 at most; a combiner tree after release 1; a parked child keeps its parent waiting |
-| 5. Job workers | [job-workers](../architecture/job-workers.md) | One job contract; standalone Elsa.Jobs and the remote worker protocol in 1.x |
+| 5. Job workers | [job-workers](../architecture/job-workers.md) | Bounded same-root job concurrency, public worker replacement, and built-in local and remote workflow execution for 4.0 GA. Standalone jobs remain deferred. |
 | 6. Observability | [observability](../architecture/observability.md) | W3C trace context on every message; stable metric names; recovery in place plus intervention; Park keeps each row by kept reason and full delivery handle; every resolution (recover, discard, terminate, delete, and a finite `Parked` window's expiry as an automatic discard, a coordinator design choice of the gate 2 fix round) is a bounded drain; every resolution except recover sends a waiting parent the one final notice its drain owed, and a recover sends none, so the child's later end sends the ordinary notice; the rows a recover released keep delivery precedence until consumed, and every Park selection names its instance (coordinator design choices of the fourth review round) |
 | 7. Write volume | [write-volume](../architecture/write-volume.md) | Snapshot plus journal stays; values by reference in the same database, accepted by a PostgreSQL run |
 
@@ -254,7 +333,7 @@ The gate 2 review added an eighth page, [tenancy](../architecture/tenancy.md), w
 - The Log profile.
 - BPMN (its prototype stream is parked until after release 1), ETL and its combiner tree, and a dedicated agent model.
 - MongoDB production support, on hold.
-- Standalone Elsa.Jobs and remote job workers (1.x).
+- Standalone Elsa.Jobs, named Hangfire and Wolverine adapters, a general queue product, and a language-independent worker SDK.
 
 ## Consequences
 

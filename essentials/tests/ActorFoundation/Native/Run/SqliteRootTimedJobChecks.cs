@@ -89,6 +89,8 @@ internal static partial class SqliteHostLifetimeChecks
             await service.StopAsync(token);
             Require(service.LastError is null, "the timed job host stops cleanly");
             await CheckTimedTakeoverAsync(Path.Combine(directory.FullName, "takeover.db"), scope, fenceInBatch, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-clean.db"), scope, fenceInBatch, cancelStop: false, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-cancelled.db"), scope, fenceInBatch, cancelStop: true, token);
             return 0;
 
             async Task<Contract.ActorRef> StartAsync(string definition)

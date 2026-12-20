@@ -6,6 +6,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 
+[ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestFeatureCategory("Activities")]
+[ManifestFeatureCategory("Design")]
+[ManifestFeatureCategory("Persistence")]
 [ShellFeature(name: "ActivitiesDesignEntityFrameworkCore", DisplayName = "Activities Design Entity Framework Core Persistence", Description = "Opt-in EF Core persistence for Activities Design.")]
 [UsesEfModule("Activities.Design")]
 [EfPersistenceResourceParticipant]

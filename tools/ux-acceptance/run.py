@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = {'desktop-light', 'desktop-dark', 'narrow-light', 'narrow-dark', 'narrow-390-light', 'narrow-390-dark'}
 TOUCH_PROJECTS = {f'touch-{width}-{mode}' for width in (360, 390, 1440) for mode in ('light', 'dark')}
 CAPTURES = {
+    'start trigger placement and recovery': ['reference', 'trigger-flowchart-guidance', 'trigger-cron-publication-refused', 'trigger-timer-before-navigation', 'trigger-publication-refused', 'trigger-corrected', 'trigger-published', 'trigger-read-only'],
     'collection variable defaults': ['reference', 'collection-empty', 'collection-invalid', 'collection-invalid-items', 'collection-invalid-dates', 'collection-dates-recovered', 'collection-incomplete-number', 'collection-populated', 'collection-json', 'collection-reopened', 'collection-snapshot-mode', 'collection-read-only'],
     'nullability defaults and execution diagnostics': ['contract-empty-inputs', 'contract-empty-outputs', 'workflow-empty-test', 'reference', 'contract-default', 'contract-reopened', 'contract-legacy-recovery', 'contract-recovery', 'contract-required', 'activity-outputs-reopened', 'activity-number-output-reopened', 'activity-required-refusal', 'activity-test-inputs', 'contract-type-nullable', 'contract-type-nonnullable', 'workflow-outputs-reopened', 'workflow-required-refusal', 'workflow-test-inputs', 'workflow-type-matrix', 'workflow-type-nullable', 'workflow-type-nonnullable-refusal', 'workflow-boolean-refusal', 'workflow-inputs-reopened', 'workflow-any-input-reopened', 'workflow-boolean-input-reopened', 'published-metadata-loading', 'published-metadata-refused', 'published-run-inputs', 'published-run-text-null', 'published-run-empty-string', 'run-null-information', 'run-variable-null-information', 'run-boundary-warnings', 'run-boundary-warnings-end', 'run-protected-warning', 'run-protected-warning-end', 'contract-readonly', 'contract-output-readonly', 'contract-number-output-readonly', 'contract-historical', 'contract-historical-outputs', 'clr-nullable-contract', 'clr-nonnullable-contract'],
     'standalone HTTP trigger endpoint and delivery': ['reference', 'trigger-paused', 'trigger-get-overview', 'trigger-get-request', 'trigger-get-response', 'trigger-delivery', 'trigger-post-overview', 'trigger-post-request', 'trigger-post-response', 'trigger-configuration'],
@@ -103,6 +104,7 @@ CAPTURES = {
     'variable rename updates script reads and lists the rest': ['reference', 'rename-notice', 'flagged-reference', 'validation-collapsed', 'validation-expanded', 'validation-input-focused'],
     'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
     'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
+    'run error names the step as authored': ['reference', 'published-run-incident', 'test-run-inputs', 'test-run-incident'],
     'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
 NATIVE_RESULT_CAPTURES = ('provenance', 'coverage-periods', 'series-1', 'series-2', 'series-3', 'exact-values', 'exact-values-end')
@@ -187,6 +189,7 @@ ADDITIONAL_ARTIFACTS = {
     'native child and compensation history navigation': {'native-history-owners-oracle.json'},
     'durable timer history and bookmark resumption': {'timer-history-oracle.json'},
     'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
+    'run error names the step as authored': {'run-error-step-names.json'},
     'recorded activity playback transport': {'playback-transport-oracle.json'},
     'recorded activity playback ordinal seeking': {'playback-seeking-oracle.json'},
     'recorded activity playback live bounds and waits': {'playback-live-oracle.json'},

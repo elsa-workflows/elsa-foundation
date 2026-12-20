@@ -73,6 +73,8 @@ public sealed class KernelScheduleReconciliationTests
             .AddScoped<IRuntimeKernelScheduleOccurrenceDeliveryStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceRetirementStore>(sp => sp.GetRequiredService<RuntimeLedger>())
             .AddScoped<IRuntimeKernelScheduleOccurrenceStore>(sp => sp.GetRequiredService<RuntimeLedger>())
+            .AddSingleton(new PersistenceModeOptions())
+            .AddSingleton(FixtureActivityRegistry(KernelHostCapabilities.All))
             .AddSingleton<IWorkflowExecutableStore>(material)
             .AddSingleton<IWorkflowExecutableSourceReferenceStore>(references);
         await using var runtime = services.BuildServiceProvider(validateScopes: true);
@@ -80,7 +82,7 @@ public sealed class KernelScheduleReconciliationTests
         var log = new RecordingLogger();
         var provider = new KernelScheduleProvider(Apply, Admit, Confirm);
         var worker = new KernelScheduleReconciliationWorker(runtime.GetRequiredService<IServiceScopeFactory>(), Named, ContractScopes.Bind("default"),
-            KernelHostCapabilities.All, null, provider, _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), clock, log);
+            KernelHostCapabilities.All, SelectSchedules, provider, _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), clock, log);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var count = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         if (stopDuringMalformedVisit)
@@ -141,11 +143,14 @@ public sealed class KernelScheduleReconciliationTests
         Require(log.Errors.IsEmpty, "ordinary cancellation does not report a schedule fault");
         var failure = new InvalidOperationException("Reading the reconciliation clock failed.");
         var faulted = new KernelScheduleReconciliationWorker(runtime.GetRequiredService<IServiceScopeFactory>(), Named,
-            ContractScopes.Bind("default"), KernelHostCapabilities.All, null, provider,
+            ContractScopes.Bind("default"), KernelHostCapabilities.All, SelectSchedules, provider,
             _ => ValueTask.FromResult(Now.ToUnixTimeMilliseconds()), new FailingTimestampClock(failure), log);
         await faulted.RunAsync(deadline.Token);
         Require(log.Errors.TryDequeue(out var reported) && ReferenceEquals(reported, failure),
             "an escaping schedule fault is reported immediately, without waiting for shell shutdown");
+
+        static Native.NativeSchedule[] SelectSchedules(Native.Workflow workflow) =>
+            [.. Native.PrototypeSchedules.ForPublications([workflow]).All];
 
         RuntimeKernelScheduleOccurrence Offer(TriggerScope scope, long generation) =>
             new(scope, Key, Schedule.Id, "Green", "publication", 1, generation, Timer, Now, Now.AddMinutes(1),

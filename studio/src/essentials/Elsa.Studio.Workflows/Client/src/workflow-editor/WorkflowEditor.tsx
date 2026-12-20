@@ -21,7 +21,7 @@ import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInCo
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Boxes, Code2, Download, History, LogIn, LogOut, ListTree, Variable, Package, PackageOpen, Play, Plus, SlidersHorizontal, Sparkles, Upload, Workflow as WorkflowIcon } from "lucide-react";
 import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioThemeLayout, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution, type StudioWorkflowRunRelatedLinkContribution } from "@elsa-workflows/studio-sdk";
-import type { ActivityCatalogItem, ActivityNode, WorkflowDraft, WorkflowInput } from "../workflowTypes";
+import type { ActivityCatalogItem, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflowTypes";
 import {
   collectActivityNodeIds,
   createActivityNode,
@@ -444,6 +444,27 @@ export function WorkflowEditor({
   // backend advertises the relation), and combine them with the draft's reconciled errors and
   // designer-side structural checks so the editor panel agrees with the promotion gate.
   const draftValidations = useDraftValidations({ context, draft, persistedDraft, enabled: !documentAdapter });
+  const publicationValidationRef = useRef<HTMLDivElement>(null);
+  const [publicationPlacement, setPublicationPlacement] = useState<{ draftId: string; signature: string; errors: ValidationError[] } | null>(null);
+  const authoredSignature = draft ? getDraftSignature(draft) : null;
+  const publicationPlacementErrors = publicationPlacement && publicationPlacement.draftId === draft?.id && publicationPlacement.signature === authoredSignature
+    ? publicationPlacement.errors : null;
+  useEffect(() => {
+    setPublicationPlacement(current => current && (current.draftId !== draft?.id || current.signature !== authoredSignature) ? null : current);
+  }, [draft?.id, authoredSignature]);
+  useEffect(() => {
+    if (!publicationPlacementErrors) return;
+    const frame = requestAnimationFrame(() => {
+      publicationValidationRef.current?.scrollIntoView({ block: "nearest" });
+      publicationValidationRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [publicationPlacementErrors]);
+  const onPublicationPlacementRefused = useCallback((snapshot: WorkflowDraft, errors: ValidationError[]) => {
+    setPublicationPlacement({ draftId: snapshot.id, signature: getDraftSignature(snapshot), errors });
+    setValidationPanelOpen(true);
+    setCanvasView("designer");
+  }, []);
 
   // Executable-artifact export (#493, foundation #1304): available only when the workflow has a
   // published version and the server advertises the export relation, so a runtime-less or older server
@@ -494,8 +515,8 @@ export function WorkflowEditor({
     }),
     [catalogByVersion, draft?.activityPresentation, draft?.state.rootActivity]);
   const structuralValidationErrors = useMemo(
-    () => detectStructuralValidationErrors(draft?.state, activityLabels),
-    [activityLabels, draft?.state]);
+    () => detectStructuralValidationErrors(draft?.state, activityLabels, catalogByVersion),
+    [activityLabels, catalogByVersion, draft?.state]);
   const localDraftValidation = useContributionDraftValidation(
     draft?.state.rootActivity,
     propertyEditors,
@@ -507,9 +528,10 @@ export function WorkflowEditor({
       draftErrors: draft?.validationErrors,
       serverErrors: draftValidations.available ? draftValidations.errors : null,
       structuralErrors: structuralValidationErrors,
+      publicationErrors: publicationPlacementErrors,
       localErrors: localDraftValidation.errors
     }), activityLabels),
-    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, structuralValidationErrors]);
+    [activityLabels, draft?.validationErrors, draftValidations.available, draftValidations.errors, localDraftValidation.errors, publicationPlacementErrors, structuralValidationErrors]);
   const collectLocalValidation = useCallback(async (snapshot: WorkflowDraft) => {
     return collectContributionDraftValidation(
       snapshot.state.rootActivity,
@@ -829,6 +851,7 @@ export function WorkflowEditor({
     setActiveRightPanelId,
     setInspectorCollapsed,
     setAutosavePaused,
+    onPublicationPlacementRefused,
     collectLocalValidation
   });
 
@@ -2027,6 +2050,7 @@ export function WorkflowEditor({
             ) : null}
             </>}
           />}
+          <div ref={publicationValidationRef} role="region" aria-label="Workflow validation" tabIndex={-1}>
           <ValidationPanel
             draft={draft}
             errors={combinedValidationErrors}
@@ -2039,6 +2063,7 @@ export function WorkflowEditor({
             expanded={validationPanelOpen}
             onExpandedChange={setValidationPanelOpen}
           />
+          </div>
           </>
           )}
         </section>}
