@@ -1,9 +1,11 @@
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
+using Elsa.Activities.Http;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Primitives;
@@ -63,10 +65,12 @@ public sealed class CodeFirstDynamicConformanceTests
     }
 
     [Fact]
-    public async Task Generated_stock_primitives_use_the_versions_from_the_composed_catalog()
+    public async Task Generated_stock_calls_match_the_composed_catalog_and_preserve_typed_sources()
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new ActivitiesControlFlowFeature().ConfigureServices(services);
+        new KernelActivitiesHttpFeature().ConfigureServices(services);
         new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -77,7 +81,7 @@ public sealed class CodeFirstDynamicConformanceTests
             scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), registry);
         var versions = (await source.Read(CancellationToken.None)).ToDictionary(entry => entry.ActivityTypeKey, StringComparer.Ordinal);
 
-        var state = new StockPrimitivesWorkflow().Compile();
+        var state = new StockActivityWorkflow().Compile();
         var nodes = Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities
             .ToDictionary(node => node.NodeId, StringComparer.Ordinal);
 
@@ -88,7 +92,36 @@ public sealed class CodeFirstDynamicConformanceTests
             Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
             Assert.Equal(ActivityCatalogStableIds.VersionId(key, entry.Version), nodes[node].ActivityVersionId);
         });
+
+        var http = versions["Elsa.SendHttpRequest"];
+        var request = nodes["request"];
+        Assert.Equal(ActivityCatalogStableIds.VersionId(http.ActivityTypeKey, http.Version), request.ActivityVersionId);
+        Assert.Equal(new[] { "Method", "Url" }, request.Inputs.Select(input => input.ReferenceKey).Order(StringComparer.Ordinal));
+        Assert.All(request.Inputs, input => Assert.Contains(http.Inputs, declared => declared.ReferenceKey == input.ReferenceKey));
+        Assert.Contains(http.Outputs, output => output.ReferenceKey == "ResponseBody");
+        Assert.Contains(http.Outputs, output => output.ReferenceKey == "StatusCode");
+        Assert.Contains("Timeout", DeclaredPortKeys(http.DesignFacets));
+
+        var branch = versions["Elsa.Switch"];
+        var switchNode = nodes["switch"];
+        Assert.Equal(ActivityCatalogStableIds.VersionId(branch.ActivityTypeKey, branch.Version), switchNode.ActivityVersionId);
+        var selector = Assert.Single(switchNode.Inputs);
+        Assert.Equal("Value", selector.ReferenceKey);
+        Assert.Contains(branch.Inputs, input => input.ReferenceKey == selector.ReferenceKey);
+        Assert.Contains("Default", DeclaredPortKeys(branch.DesignFacets));
+
+        Assert.Equal("ActivityResult", selector.Value.ExpressionType);
+        var binding = selector.Value.Value!.Value;
+        Assert.Equal("request", binding.GetProperty("producerNodeId").GetString());
+        Assert.Equal("ResponseBody", binding.GetProperty("projectionKey").GetString());
+        Assert.Equal("root", binding.GetProperty("producerScopeId").GetString());
     }
+
+    private static IEnumerable<string?> DeclaredPortKeys(IEnumerable<ActivityDesignFacet> facets) =>
+        facets.Where(facet => facet.Payload.ValueKind == JsonValueKind.Object &&
+                              facet.Payload.TryGetProperty("ports", out var ports) && ports.ValueKind == JsonValueKind.Array)
+            .SelectMany(facet => facet.Payload.GetProperty("ports").EnumerateArray())
+            .Select(port => (port.TryGetProperty("referenceKey", out var key) ? key : port.GetProperty("name")).GetString());
 
     [Theory]
     [InlineData(false)]
@@ -361,13 +394,25 @@ public sealed class CodeFirstDynamicConformanceTests
         }
     }
 
-    private sealed class StockPrimitivesWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    private sealed class StockActivityWorkflow : WorkflowDefinition<ConformanceRequest, string>
     {
         protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
         {
             workflow.Sequence.WriteLine(text: "ready", nodeId: "line");
             workflow.Sequence.Fault(nodeId: "fault");
             workflow.Sequence.Event(eventName: "wake", nodeId: "event");
+
+            var request = workflow.Sequence.SendHttpRequest(
+                url: new Uri("https://example.invalid/"), method: "GET", nodeId: "request");
+            ActivityResultSource<int?> status = request.Outputs.StatusCode;
+            ActivityResultSource<string> body = request.Outputs.ResponseBody;
+            var branch = workflow.Sequence.Switch(value: body, nodeId: "switch");
+
+            Assert.Equal("request", request.Node.NodeId);
+            Assert.Equal(("request", "$result"), (request.Result.ProducerNodeId, request.Result.ProjectionKey));
+            Assert.Equal(("request", "StatusCode"), (status.ProducerNodeId, status.ProjectionKey));
+            Assert.Equal(("request", "Timeout"), (request.Outcomes.Timeout.Node.NodeId, request.Outcomes.Timeout.OutcomeKey));
+            Assert.Equal(("switch", "Default"), (branch.Outcomes.Default.Node.NodeId, branch.Outcomes.Default.OutcomeKey));
         }
     }
 
