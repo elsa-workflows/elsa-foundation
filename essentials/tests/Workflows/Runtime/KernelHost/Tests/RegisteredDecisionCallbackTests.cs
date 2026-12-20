@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Testing;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows.Actor;
 using Elsa.Decisions.Workflows.Runtime.Activities;
@@ -80,6 +81,34 @@ public sealed class RegisteredDecisionCallbackTests
         async ValueTask<Native.Transition> InvokeAsync(Native.NativeHostedCall invocation) =>
             await runner.RunInScopeAsync(await provider.GetRequiredService<IServiceScopeFactory>()
                 .CreateAsyncScopeAsync(new PersistenceScope(tenant)), invocation, cancellation.Token, appliesConnections: true, secretTenant: null);
+    }
+
+    [Fact]
+    public async Task The_installed_callback_replays_missing_invocation_identity_without_evaluating()
+    {
+        var evaluator = new Evaluator("Success", CancellationToken.None);
+        var permission = new Permission(true);
+        var services = new ServiceCollection().AddPersistenceCore("tenant")
+            .AddSingleton<IWorkflowExecutableStore>(new InMemoryWorkflowExecutableStore())
+            .AddSingleton<IDecisionEvaluator>(evaluator)
+            .AddSingleton<ICurrentSubjectPermissionAuthorizer>(permission);
+        new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var factory = scope.ServiceProvider.GetRequiredKeyedService<ObjectFactory<Activities.IActivity>>(typeof(EvaluateDecision));
+
+        await ActivityConformance.Check(new ActivityScenario<Activities.IActivity>(
+            () => factory(scope.ServiceProvider, null), async run =>
+            {
+                var transition = await run.ExecuteAsync(new("run", "decision", "-", 0, "effect"));
+                Assert.Equal(Activities.ActivityTransitionKind.Fault, transition.Kind);
+                Assert.Equal("decisions.authority-unavailable", transition.Fault?.Code);
+                Assert.Null(transition.Result);
+                Assert.Null(transition.Effects);
+            }, (activity, _) => activity.GetType().GetProperty(nameof(EvaluateDecision.Decision))!.SetValue(activity, "asset@1")));
+
+        Assert.Equal(0, evaluator.Calls);
+        Assert.Equal(0, permission.Calls);
     }
 
     private sealed class Evaluator(string status, CancellationToken token) : IDecisionEvaluator

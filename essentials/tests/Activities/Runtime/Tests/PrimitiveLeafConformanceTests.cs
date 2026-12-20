@@ -69,8 +69,14 @@ public sealed class PrimitiveLeafConformanceTests
     }
 
     [Fact]
-    public Task WriteLines_replays_empty_input_without_writing_to_the_console() =>
-        Check<WriteLines>(activity => activity.Lines = [], AssertUnit);
+    public Task WriteLine_replays_its_unit_completion() =>
+        Check<WriteLine>(activity => activity.Text = "Conformance line", AssertUnit);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task WriteLines_replays_its_unit_completion(bool hasLines) =>
+        Check<WriteLines>(activity => activity.Lines = hasLines ? ["First conformance line", "Second conformance line"] : [], AssertUnit);
 
     [Theory]
     [InlineData(false, null, "event:Signed")]
