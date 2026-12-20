@@ -46,9 +46,9 @@ public sealed partial class EfStore
 
     private void RequireRootTimedIssuance(TurnCommit turn, InstanceRow row)
     {
-        // A root that ends Faulted issues no job; one that runs issues only a timed pair.
+        // Running roots issue authenticated ticket and deadline pairs. A Faulted root issues neither.
         var sent = RootSelfIssuer is null ? turn.Sent : turn.Sent.Where(RootJobTicket.IsTimedSend).ToArray();
-        if (sent.Count != 0 && (row.Status == InstanceStatus.Faulted || !RootJobTicket.StartsTimedPair(sent, row.Id, row.Model)))
+        if (sent.Count != 0 && (row.Status == InstanceStatus.Faulted || !RootJobTicket.StartsTimedJobs(sent, row.Id, row.Model, RootMultiTimedJobsEnabled)))
             throw RootShape();
     }
 
@@ -57,8 +57,9 @@ public sealed partial class EfStore
     {
         if (turn.Done.Count != 0 || turn.FoundationRootOperator is not null ||
             row.Suspended || current.Suspended || turn.Consumed.Count is < 1 or > 2 ||
-            turn.Consumed.Distinct().Count() != turn.Consumed.Count ||
-            JobRegistry.Read(current.Jobs) is not [var job]) throw RootShape();
+            turn.Consumed.Distinct().Count() != turn.Consumed.Count) throw RootShape();
+        var jobs = JobRegistry.Read(current.Jobs);
+        if (jobs.Count == 0 || !RootMultiTimedJobsEnabled && jobs.Count != 1) throw RootShape();
         var ids = turn.Consumed.Select(StoredJobId).ToArray();
         await using var owned = pinnedScope is null ? create() : null;
         var db = pinnedScope ?? owned!;
@@ -68,25 +69,41 @@ public sealed partial class EfStore
         if (!SameInputs(inputs, turn.Consumed)) return null;
 
         var completion = turn.FoundationRootJobCompletion;
+        string[]? settledJobs = null;
         if (inputs is [var recorded])
         {
-            if (!recorded.FoundationJobResult || recorded.JobGeneration != job.Generation ||
-                // The applied result may end the root Faulted, whatever it was: the family ends Faulted roots.
-                recorded.Read<JobFinished>() is not { } result || result.Key != job.Key || completion is not null)
-                throw RootShape();
-            if (RootTimedJobPreviewEnabled && turn.Sent.Count != 0)
+            if (!recorded.FoundationJobResult || recorded.Read<JobFinished>() is not { } result || completion is not null ||
+                !jobs.Remove(new(result.Key, recorded.JobGeneration))) throw RootShape();
+            var survivors = JobRegistry.Write(jobs);
+            if (RootMultiTimedJobsEnabled && turn.FoundationCascade is { } cascade)
             {
-                // Consuming the authenticated result frees this root's one job slot in the same commit.
-                RequireRootTimedIssuance(turn, row);
-                ValidateRootJobChange(current with { Jobs = null }, row, [], turn.Sent, null, timed: true);
+                if (row.Status is not (InstanceStatus.Finished or InstanceStatus.Faulted) ||
+                    cascade is not { Entries.Children.IsEmpty: true, Entries.Jobs.IsEmpty: false, Input: null } ||
+                    !jobs.SequenceEqual(cascade.Entries.Jobs) || row.Jobs is not null || wires.Length != 0 ||
+                    row.NextJobGeneration != current.NextJobGeneration) throw RootShape();
+
+                // The normal timed-input write consumes the authenticated result. The terminal checkpoint also
+                // removes every other live timed row belonging to this root under the same fence.
+                settledJobs = await db.Messages.AsNoTracking().Where(message => message.Target == root.Actor &&
+                    message.Partition == root.Partition && message.InboxScope == RootTimedJobScope && !message.Done &&
+                    !ids.Contains(message.Id)).Select(message => message.Id).ToArrayAsync(token);
+                if (settledJobs.Length == 0) throw RootShape();
             }
-            else if (row.Jobs is not null || wires.Length != 0 || row.NextJobGeneration != current.NextJobGeneration)
+            else if (RootTimedJobPreviewEnabled && turn.Sent.Count != 0)
+            {
+                // A result frees only the registration it names. Survivors keep their original tickets.
+                RequireRootTimedIssuance(turn, row);
+                ValidateRootJobChange(current with { Jobs = survivors }, row, [], turn.Sent, null, timed: true);
+            }
+            else if (row.Jobs != survivors || wires.Length != 0 || row.NextJobGeneration != current.NextJobGeneration ||
+                survivors is not null && row.Status != InstanceStatus.Running)
                 throw RootShape();
         }
         else
         {
-            if (inputs is not [var deadline, var original] || RootJobTicket.Read(original, row.Id, row.Model, timed: true) is not { } ticket ||
-                original.JobGeneration != job.Generation || ticket.Key != job.Key || deadline != RootJobTicket.Deadline(row.Id, ticket) ||
+            if (turn.FoundationCascade is not null || inputs is not [var deadline, var original] ||
+                RootJobTicket.Read(original, row.Id, row.Model, timed: true) is not { } ticket ||
+                !jobs.Contains(new(ticket.Key, original.JobGeneration)) || deadline != RootJobTicket.Deadline(row.Id, ticket) ||
                 row.Status != InstanceStatus.Running || state != current.State || row.StateVersion != current.StateVersion ||
                 row.Jobs != current.Jobs || row.NextJobGeneration != current.NextJobGeneration || turn.FoundationHeader is not null || turn.Journal is not null ||
                 turn.FoundationSelfRecalls is not null ||
@@ -99,13 +116,13 @@ public sealed partial class EfStore
                     !RootJobTicket.MatchesCompletion(completion.Original, completion.Result, ticket.Key)) throw RootShape();
                 payload = completion.Result.Payload!;
             }
-            if (emitted != RootJobTicket.RecordedResult(row.Id, ticket.Key, job.Generation, payload)) throw RootShape();
+            if (emitted != RootJobTicket.RecordedResult(row.Id, ticket.Key, original.JobGeneration, payload)) throw RootShape();
         }
 
         var header = row.FoundationDispatchHeader!.Header;
         var prepared = PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state, row.StateVersion,
             header.TypeData, header.Labels, turn.Journal, recalls: turn.FoundationSelfRecalls?.Select(key => key.Id).ToArray(),
-            jobState: new(row.Jobs, row.NextJobGeneration), jobCompletion: completion, timedJob: true);
+            jobState: new(row.Jobs, row.NextJobGeneration), jobCompletion: completion, timedJob: true, settledJobs: settledJobs);
         return prepared with { JournalTurn = prepared.JournalTurn! with { Sent = wires } };
     }
 

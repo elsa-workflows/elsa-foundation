@@ -16,6 +16,7 @@ internal interface IRootDispatchHeaders
     bool AllowsWriteFreeInlineCompletion(string tenant, Contract.ActorStatus status) => true;
     bool RecoversInlineInitialRoots => false;
     bool SupportsChildren => false;
+    bool SupportsMultipleTimedJobs => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;
     bool RequiresCommittedTerminal { get; }
@@ -572,7 +573,7 @@ internal sealed partial class ActorAdapter
         // were never sent), and so is the generation it took.
         if (faulted && previous?.Jobs is null && outcome.Row is { } ended)
         {
-            if (outcome.Sent.Count != 0 && Durable.RootJobTicket.StartsTimedPair(outcome.Sent, ended.Id, ended.Model)) outcome.Sent.Clear();
+            if (outcome.Sent.Count != 0 && Durable.RootJobTicket.StartsTimedJobs(outcome.Sent, ended.Id, ended.Model, roots?.SupportsMultipleTimedJobs == true)) outcome.Sent.Clear();
             if (outcome.Sent.Count == 0) outcome.Row = ended with { Jobs = null, NextJobGeneration = previous?.NextJobGeneration ?? 0 };
         }
         // A Terminate, or any end of the model's own, settles the root's outstanding timed jobs in its terminal commit: its
@@ -604,7 +605,7 @@ internal sealed partial class ActorAdapter
                 return (rootTimedJobIssuance || rootTimedJobSettlement) && Durable.RootJobTicket.StartsTimedPair(outcome.Sent, row.Id, row.Model) ||
                     outcome.Sent.All(message => SupportedSend(message, row));
             var jobSends = outcome.Sent.Where(Durable.RootJobTicket.IsTimedSend).ToArray();
-            return (jobSends.Length == 0 || Durable.RootJobTicket.StartsTimedPair(jobSends, row.Id, row.Model)) &&
+            return (jobSends.Length == 0 || Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model, roots?.SupportsMultipleTimedJobs == true)) &&
                 outcome.Sent.Where(message => !Durable.RootJobTicket.IsTimedSend(message)).All(message => SupportedSend(message, row));
         }
 

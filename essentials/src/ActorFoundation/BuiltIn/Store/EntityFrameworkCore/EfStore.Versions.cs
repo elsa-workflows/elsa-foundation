@@ -97,6 +97,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
         this == RootAttachedTestRunQualification || this == RootHeldEphemeralRequestQualification;
     internal static StoreFormat SqliteParkRecoveryQualification => Current with { MessageProtocol = 84 };
     internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
+    internal static StoreFormat RootMultiTimedJobQualification => Current with { MessageProtocol = 146 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 
@@ -655,7 +656,8 @@ internal static class StoreDefinitionsRevision
 
         var sqliteQualification = db.UsesSqliteShippedInstall &&
             (db.RequiredFormat == StoreFormat.SqliteParkArrivalsQualification || db.RequiredFormat == StoreFormat.SqliteParkRecoveryQualification ||
-                db.RequiredFormat == StoreFormat.RootSelfTimedQualification || db.RequiredFormat == StoreFormat.RootSelfTimedParkQualification ||
+                db.RequiredFormat == StoreFormat.RootSelfTimedQualification || db.RequiredFormat == StoreFormat.RootMultiTimedJobQualification ||
+                db.RequiredFormat == StoreFormat.RootSelfTimedParkQualification ||
                 db.RequiredFormat == StoreFormat.RootTimerRearmQualification);
         if (!db.SeparateRootFormatLock && !sqliteQualification) return null;
         var sqlite = db.Database.IsSqlite();

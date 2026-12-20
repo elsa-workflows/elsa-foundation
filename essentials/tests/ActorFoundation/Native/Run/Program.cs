@@ -208,6 +208,9 @@ if (args is ["pg-root-terminal-envelope", "owned", var pgTerminalFence and ("che
 if (args is ["sqlite-root-ingress"]) return await SqliteRootIngressChecks.RunAsync();
 if (args is ["root-self-timed-union", var unionProvider and ("postgres" or "sqlite"), var unionFence and ("checked" or "in-batch")])
     return await RootSelfTimedUnionChecks.RunAsync(unionProvider == "postgres", unionFence == "in-batch");
+if (args is ["root-timed-job-overlap", var overlapProvider and ("postgres" or "sqlite"),
+    var overlapFence and ("checked" or "in-batch"), var overlapCase and ("single" or "overlap" or "same-turn" or "legacy-single" or "legacy-overlap" or "timeout" or "drop-first" or "drop-tail" or "terminal")])
+    return await RootTimedJobOverlapChecks.RunAsync(overlapProvider == "postgres", overlapFence == "in-batch", overlapCase);
 if (args is ["root-self-timed-park", var parkUnionProvider and ("postgres" or "sqlite"), var parkUnionFence and ("checked" or "in-batch")])
     return await RootSelfTimedParkChecks.RunAsync(parkUnionProvider == "postgres", parkUnionFence == "in-batch");
 if (args is ["root-failed-delivery-retry", var retryProvider and ("postgres" or "sqlite"), var retryFence and ("checked" or "in-batch")])
