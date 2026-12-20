@@ -101,14 +101,14 @@ public sealed class DefaultShellWarmup(
                 return;
 
             logger.LogInformation("Preparing default shell {ShellName} after the server began listening", value.DefaultShellName);
-            var generation = await ObservePhaseAsync(
+            var generation = await ObservePhaseAsync<int?>(
                 ShellActivationTelemetry.OverallPhase,
                 async () =>
                 {
                     await ObservePhaseAsync(
                         ShellActivationTelemetry.FeatureDiscoveryPhase,
                         () => featureCatalog.GetSnapshotAsync(cancellationToken));
-                    return await ObservePhaseAsync(
+                    var activatedGeneration = await ObservePhaseAsync(
                         ShellActivationTelemetry.ShellActivationPhase,
                         async () =>
                         {
@@ -130,8 +130,15 @@ public sealed class DefaultShellWarmup(
                                 _ => throw new InvalidOperationException("The shell activation did not return a current generation.")
                             };
                         });
-                });
-            readinessState.MarkReady(generation);
+                    return TryPublishReady(activatedGeneration, cancellationToken) ? activatedGeneration : null;
+                },
+                static generation => generation is null);
+            if (generation is null)
+            {
+                MarkCancelled();
+                return;
+            }
+
             logger.LogInformation(
                 "Default shell {ShellName} generation {Generation} is ready after {DurationMs:F3} ms",
                 value.DefaultShellName,
@@ -140,8 +147,7 @@ public sealed class DefaultShellWarmup(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            readinessState.MarkCancelled(options.Value.DefaultShellName);
-            logger.LogInformation("Default shell preparation was cancelled");
+            MarkCancelled();
         }
         catch (Exception exception)
         {
@@ -153,6 +159,25 @@ public sealed class DefaultShellWarmup(
             if (run is not null)
                 await run.StopAsync(CancellationToken.None);
         }
+    }
+
+    private bool TryPublishReady(int generation, CancellationToken cancellationToken)
+    {
+        lock (_syncRoot)
+        {
+            if (_stopTask is not null || cancellationToken.IsCancellationRequested ||
+                applicationLifetime.ApplicationStopping.IsCancellationRequested)
+                return false;
+
+            readinessState.MarkReady(generation);
+            return true;
+        }
+    }
+
+    private void MarkCancelled()
+    {
+        readinessState.MarkCancelled(options.Value.DefaultShellName);
+        logger.LogInformation("Default shell preparation was cancelled");
     }
 
     private static int ThrowActivationFailure(ShellActivationAttempt attempt)
@@ -175,7 +200,7 @@ public sealed class DefaultShellWarmup(
         }
     }
 
-    private static async Task<T> ObservePhaseAsync<T>(string phase, Func<Task<T>> action)
+    private static async Task<T> ObservePhaseAsync<T>(string phase, Func<Task<T>> action, Func<T, bool>? cancelledWhen = null)
     {
         var started = Stopwatch.GetTimestamp();
         var outcome = ShellActivationTelemetry.SuccessOutcome;
@@ -185,7 +210,13 @@ public sealed class DefaultShellWarmup(
 
         try
         {
-            return await action();
+            var result = await action();
+            if (cancelledWhen?.Invoke(result) == true)
+            {
+                outcome = ShellActivationTelemetry.CancelledOutcome;
+                activity.SetStatus(ActivityStatusCode.Error);
+            }
+            return result;
         }
         catch (OperationCanceledException)
         {
