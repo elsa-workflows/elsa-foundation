@@ -116,7 +116,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
             ServedWorkflow = serving.ServedWorkflow,
             ValidateTestRunChildInputs = storage.TakesAttachedTestRuns ? ValidateTestRunChildInputsAsync : null,
-            ValidatePublishedChildInputs = storage.TakesChildren ? ValidatePublishedChildInputsAsync : null,
+            PreparePublishedChildStart = storage.TakesChildren ? PreparePublishedChildStartAsync : null,
             ResolveWorkflow = ResolveWorkflowAsync
         });
         InlineRootRequests? inline = null;
@@ -526,32 +526,41 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         return validator.Validate(contract, [KeyValuePair.Create(name, JsonSerializer.SerializeToElement(value))]).IsValid;
     }
 
-    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
-        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        ValidateChildInputsAsync(selection, supplied, "dispatch.test.material-unavailable", "dispatch.test.invalid-input", token);
+    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
+        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token)
+    {
+        var (inputs, _, refusal) = await PrepareChildStartAsync(selection, supplied, testRun: true, token);
+        return (inputs, refusal);
+    }
 
-    private ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidatePublishedChildInputsAsync(
+    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PreparePublishedChildStartAsync(
         TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        ValidateChildInputsAsync(selection, supplied, "dispatch.material-unavailable", "dispatch.input.invalid", token);
+        PrepareChildStartAsync(selection, supplied, testRun: false, token);
 
-    private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateChildInputsAsync(
-        TestRunChildSelection selection, JsonObject? supplied, string unavailable, string invalid, CancellationToken token)
+    private async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareChildStartAsync(
+        TestRunChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
+        var unavailable = testRun ? "dispatch.test.material-unavailable" : "dispatch.material-unavailable";
         var executable = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(selection.ArtifactId, token);
         if (executable is null || executable.Identity != NativeExecutableMapper.ReadMaterialSelection(selection.ExecutableSelection, selection.ArtifactId) ||
             executable.InputContract is not { Version: WorkflowExecutableInputContract.CurrentVersion } contract)
-            return (null, new(unavailable, "The selected child executable does not carry an available input contract."));
+            return (null, null, new(unavailable, "The selected child executable does not carry an available input contract."));
 
         var inputs = supplied?.Select(input => KeyValuePair.Create(input.Key, JsonSerializer.SerializeToElement(input.Value))) ?? [];
         var result = services.GetRequiredService<IWorkflowExecutableInputValidator>().Validate(contract, inputs, executable.ValuePolicies);
         if (!result.IsValid)
-            return (null, new(invalid, string.Join(" ", result.Findings.Select(finding => finding.Message))));
+            return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
+                string.Join(" ", result.Findings.Select(finding => finding.Message))));
+
+        var mode = testRun ? (PersistenceMode?)null : KernelPersistenceMode.Resolve(services, executable);
+        if (!testRun && mode is not (PersistenceMode.Balanced or PersistenceMode.Durable))
+            return (null, null, new(unavailable, $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
         var normalized = new JsonObject();
         foreach (var input in result.NormalizedInputs)
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));
-        return (normalized, null);
+        return (normalized, mode?.ToString(), null);
     }
 
     public async ValueTask DisposeAsync()

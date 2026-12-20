@@ -158,8 +158,8 @@ public class NativeExecutionOptions
     /// <summary>Validates and normalizes the evaluated inputs of an exact compiled Test Run child before staging its start.</summary>
     public Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
         ValidateTestRunChildInputs { get; init; }
-    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
-        ValidatePublishedChildInputs { get; init; }
+    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
+        PreparePublishedChildStart { get; init; }
 
     /// <summary>
     /// The workflow for an id the registry does not hold, which the host loads (null when it has none). A publishing host's
@@ -1018,7 +1018,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         if (children is not null)
         {
-            var (normalized, rejection) = await ValidateChildInputsAsync(t, children);
+            var (normalized, rejection) = await PrepareChildStartsAsync(t, children);
             if (rejection is not null)
             {
                 Fail(frame, rejection);
@@ -1069,45 +1069,54 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
     }
 
-    private async ValueTask<(Transition Transition, ActivityFault? Refusal)> ValidateChildInputsAsync(Transition transition,
+    private async ValueTask<(Transition Transition, ActivityFault? Refusal)> PrepareChildStartsAsync(Transition transition,
         IReadOnlyDictionary<(string Definition, string? ReferenceInput), ChildWorkflowTarget> children)
     {
         var testRun = turn.TestScopeId is not null;
-        var validate = testRun ? options.ValidateTestRunChildInputs : options.ValidatePublishedChildInputs;
+        var preparePublished = options.PreparePublishedChildStart;
         List<Trigger>? triggers = null;
         List<Effect>? effects = null;
         foreach (var trigger in transition.Triggers ?? [])
         {
-            if (trigger is not ChildTrigger child || !testRun && (child.ReferenceInput is null || validate is null))
+            if (trigger is not ChildTrigger child || !testRun && (child.ReferenceInput is null || preparePublished is null))
             {
                 (triggers ??= []).Add(trigger);
                 continue;
             }
 
-            var (inputs, refusal) = await Validate(children[(child.Workflow, child.ReferenceInput)], child.Input);
+            var (inputs, mode, refusal) = await Prepare(children[(child.Workflow, child.ReferenceInput)], child.Input);
             if (refusal is not null) return (transition, refusal);
-            (triggers ??= []).Add(child with { Input = inputs });
+            (triggers ??= []).Add(child with { Input = inputs, Mode = mode ?? child.Mode });
         }
         foreach (var effect in transition.Effects ?? [])
         {
-            if (effect is not DispatchEffect { ReferenceInput: not null } detached || validate is null)
+            if (effect is not DispatchEffect { ReferenceInput: not null } detached || preparePublished is null)
             {
                 (effects ??= []).Add(effect);
                 continue;
             }
 
-            var (inputs, refusal) = await Validate(children[(detached.Workflow, detached.ReferenceInput)], detached.Input);
+            var (inputs, mode, refusal) = await Prepare(children[(detached.Workflow, detached.ReferenceInput)], detached.Input);
             if (refusal is not null) return (transition, refusal);
-            (effects ??= []).Add(detached with { Input = inputs });
+            (effects ??= []).Add(detached with { Input = inputs, Mode = mode ?? detached.Mode });
         }
         return (transition with { Triggers = triggers, Effects = effects }, null);
 
-        ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> Validate(ChildWorkflowTarget target, JsonNode? input) =>
-            validate is not null && target.InputSelection is { } selection && input is null or JsonObject
-                ? validate(selection, input as JsonObject, cancellationToken)
-                : ValueTask.FromResult<(JsonObject?, ActivityFault?)>((null,
-                    new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
-                        "The host could not validate the input object against an exact published child.")));
+        async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> Prepare(ChildWorkflowTarget target, JsonNode? input)
+        {
+            if (target.InputSelection is { } selection && input is null or JsonObject)
+            {
+                if (!testRun && preparePublished is not null)
+                    return await preparePublished(selection, input as JsonObject, cancellationToken);
+                if (testRun && options.ValidateTestRunChildInputs is { } validateTestRun)
+                {
+                    var (inputs, refusal) = await validateTestRun(selection, input as JsonObject, cancellationToken);
+                    return (inputs, null, refusal);
+                }
+            }
+            return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
+                "The host could not validate the input object against an exact published child."));
+        }
     }
 
     // The four registered waits share this path, independent of the installed module.

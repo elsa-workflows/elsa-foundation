@@ -470,6 +470,7 @@ internal sealed class RegisteredLeafInvocation
             (System.Text.Encoding.UTF8.GetByteCount(correlation) > Native.NativeLabels.MaxValueBytes ||
              System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(correlation)) != correlation))
             return false;
+        // The publishing host resolves the effective mode from the exact selected child before staging its start.
         child = new(definition, ToNode(request.Input), Native.Modes.Balanced)
         {
             ReferenceInput = reference,
