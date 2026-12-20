@@ -13,6 +13,7 @@ public sealed class RootBuildFileTests
 
     [Theory]
     [InlineData("Directory.Build.props")]
+    [InlineData("Directory.Build.targets")]
     [InlineData("PackageVersioning.props")]
     [InlineData("PackageRanges.targets")]
     [InlineData("VersionLines.props")]

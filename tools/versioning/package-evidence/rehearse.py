@@ -10,6 +10,37 @@ import zipfile
 
 from collect import collect
 
+
+def verify_feature_guard(manifest, plan, settings):
+    """Pack a copy of the real manifest with each omission. A failed pack must leave no package."""
+    feature = next(f for f in manifest["features"] if f["extensions"]["cshellsFeatureName"] == "MemoryCache")
+    assert feature["categories"] and feature["compatibility"]["runtimeKinds"] == ["elsa.server"]
+    for hint, fields in (("ManifestFeatureCategory", ("category", "categories")),
+                         ("ManifestRuntimeKind", ("compatibility",))):
+        incomplete = {key: value for key, value in feature.items() if key not in fields}
+        records = []
+        for suffix, values in (("Missing", None), ("Empty", []), ("Blank", [" "])):
+            broken = {**incomplete, "id": f"{feature['id']}.{suffix}"}
+            if values is not None:
+                if hint == "ManifestFeatureCategory":
+                    broken["categories"] = values
+                else:
+                    broken["compatibility"] = {"runtimeKinds": values}
+            records.append(broken)
+        # A complete feature in the same manifest must not mask this one.
+        path = plan / f"{hint}.json"
+        path.write_text(json.dumps({**manifest, "features": [*manifest["features"], *records]}))
+        output = plan / hint
+        result = subprocess.run(
+            ["dotnet", "pack", str(project), "-c", "Release", "--no-build", *settings,
+             f"-p:ElsaPackageManifestOutputPath={path}", f"-p:PackageOutputPath={output}"],
+            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        assert result.returncode != 0, result.stdout
+        for record in records:
+            assert any(record["id"] in line and hint in line for line in result.stdout.splitlines()), result.stdout
+        assert not list(output.glob("*.nupkg")), f"Invalid package written to {output}"
+
+
 root = Path(__file__).resolve().parents[3]
 project = Path("essentials/src/Caching/Memory/Elsa.Caching.Memory.csproj")
 commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
@@ -31,6 +62,7 @@ with tempfile.TemporaryDirectory() as temporary:
     collect(root, plan, "1", "1")
     package, = (plan / "nuget").glob("*.nupkg")
     with zipfile.ZipFile(package) as archive:
+        verify_feature_guard(json.loads(archive.read("elsa-package.json")), plan, settings)
         nuspec = ET.fromstring(archive.read("Elsa.Caching.Memory.nuspec"))
         declared = nuspec.find(".//{*}dependency[@id='CShells.Abstractions']").get("version")
     bom = json.loads((plan / "sboms" / (package.name + ".cdx.json")).read_bytes())
