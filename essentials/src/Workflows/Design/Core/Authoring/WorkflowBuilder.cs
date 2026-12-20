@@ -76,11 +76,11 @@ public sealed class WorkflowRequestSource<TRequest>
 
 public sealed class Variable<T>
 {
-    internal Variable(string referenceKey, string name, string declaringScopeId)
+    internal Variable(string name, VariableReference authoredReference, string declaringScopeId)
     {
-        ReferenceKey = referenceKey;
+        ReferenceKey = authoredReference.ReferenceKey;
         Name = name;
-        Value = new VariableRead<T>(referenceKey, declaringScopeId);
+        Value = new VariableRead<T>(authoredReference, declaringScopeId);
     }
 
     public string ReferenceKey { get; }
@@ -112,7 +112,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     private readonly SequenceBuilder _root;
     private int _nodeOrdinal;
 
-    public WorkflowBuilder() => _root = new SequenceBuilder(this, "root", null, isWorkflowRoot: true);
+    public WorkflowBuilder() => _root = new SequenceBuilder(this, "root", "root", null, isWorkflowRoot: true);
 
     public WorkflowRequestSource<TRequest> Request { get; } = new();
     public string ScopeId => _root.ScopeId;
@@ -178,7 +178,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         // The current publisher projects workflow variables from the root Sequence structure while
         // WorkflowDefinitionState also owns the declarations at document scope. Keep the mirrored
         // authored representation until the publisher consumes the document-level declarations.
-        var root = _root.Lower("root", "elsa.sequence@1");
+        var root = _root.Lower("elsa.sequence@1");
         return new WorkflowDefinitionState(_root.Variables.ToArray(), root, [], [], null);
     }
 
@@ -232,6 +232,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     private sealed class SequenceBuilder(
         WorkflowBuilder<TRequest, TResult> owner,
         string scopeId,
+        string nodeId,
         SequenceBuilder? parent,
         bool isWorkflowRoot = false) : ISequenceBuilder
     {
@@ -245,6 +246,8 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         public Variable<T> Variable<T>(string name, T? initialValue = default)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            if (!isWorkflowRoot && nodeId == VariableReference.WorkflowScopeId)
+                throw new InvalidOperationException($"Node id '{nodeId}' is reserved for workflow variables and cannot declare local variables.");
             var referenceKey = ToStableKey(name);
             if (_variables.Any(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, referenceKey)))
                 throw new InvalidOperationException($"Variable key '{referenceKey}' is already declared in scope '{ScopeId}'.");
@@ -255,7 +258,8 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
                 TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias),
                 StorageDriverType: null,
                 Default: ArgumentValue.FromClr(initialValue, AuthoringExpressionTypes.Literal, typeof(T))));
-            return new Variable<T>(referenceKey, name, VariableScopeId);
+            var authoredScopeId = isWorkflowRoot ? VariableReference.WorkflowScopeId : nodeId;
+            return new Variable<T>(name, new VariableReference(referenceKey, authoredScopeId), VariableScopeId);
         }
 
         public void Set<T>(Variable<T> variable, WorkflowValue<T> value)
@@ -334,7 +338,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
             return AddCore<TActivity, TActivityResult>(activityVersionId, structure, inputs, nodeId);
         }
 
-        public ActivityNode Lower(string nodeId, string activityVersionId)
+        public ActivityNode Lower(string activityVersionId)
         {
             var payload = JsonValueConversion.SerializeToElement(new { activities = _activities, variables = _variables });
             return new ActivityNode(
@@ -382,7 +386,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         {
             ArgumentNullException.ThrowIfNull(variable);
             ArgumentNullException.ThrowIfNull(value);
-            EnsureVisible(new WorkflowValueScope(WorkflowValueScopeKind.Variable, variable.Value.DeclaringScopeId));
+            EnsureVisible(variable.Value.Scope);
             EnsureVisible(value.Scope);
             var id = kind switch
             {
@@ -396,7 +400,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
                 new AuthoredWorkflowIntrinsic(
                     kind,
                     TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias),
-                    new VariableReference(variable.ReferenceKey, variable.Value.DeclaringScopeId)),
+                    variable.Value.AuthoredReference),
                 [new ArgumentState(WorkflowIntrinsicAuthoringInputKeys.Value, value.Lower(), null, null, null, null)]);
         }
 
@@ -486,9 +490,9 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
             ArgumentException.ThrowIfNullOrWhiteSpace(activityVersionId);
             var regionNodeId = owner.AllocateRegionNodeId(nodeId, regionKey, requestedNodeId);
             var regionScopeId = $"{parent.ScopeId}/{nodeId}:{ToStableKey(regionKey)}";
-            var region = new SequenceBuilder(owner, regionScopeId, parent);
+            var region = new SequenceBuilder(owner, regionScopeId, regionNodeId, parent);
             build(region);
-            return region.Lower(regionNodeId, activityVersionId);
+            return region.Lower(activityVersionId);
         }
     }
 }

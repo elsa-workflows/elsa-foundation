@@ -1,12 +1,18 @@
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.If.Authoring;
 using Elsa.Activities.If.Models;
+using Elsa.Activities.Sequence;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Design.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using IfActivity = Elsa.Activities.If.Activities.If;
 using LegacyInput = Elsa.Activities.Runtime.Core.Attributes.ActivityInputAttribute;
 using RegisteredInput = Elsa.Activities.ActivityInputAttribute;
 
@@ -139,15 +145,68 @@ public sealed class WorkflowBuilderTests
     }
 
     [Theory]
-    [InlineData(false, "VF-AUTH-003")]
-    [InlineData(true, "VF-AUTH-004")]
-    public void Lexical_values_cannot_escape_to_a_sibling_or_parent_scope(bool resultSource, string diagnostic)
+    [InlineData(false, false, "VF-AUTH-003")]
+    [InlineData(false, true, "VF-AUTH-003")]
+    [InlineData(true, true, "VF-AUTH-004")]
+    public void Lexical_values_cannot_escape_to_a_sibling_or_parent_scope(bool resultSource, bool fromParent, string diagnostic)
     {
-        var definition = new InvalidLexicalWorkflow(resultSource);
+        var definition = new InvalidLexicalWorkflow(resultSource, fromParent);
 
         var exception = Assert.Throws<InvalidOperationException>(() => definition.Compile());
 
         Assert.Contains(diagnostic, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Branch_variables_lower_to_their_authored_declaring_nodes()
+    {
+        var state = new ScopedVariableWorkflow().Compile();
+        var outer = Assert.Single(Children(state)).Structure!.Payload.Deserialize<IfAuthoredStructure>(JsonBaseline.Options)!;
+        var nested = Assert.Single(Children(outer.Then!)).Structure!.Payload.Deserialize<IfAuthoredStructure>(JsonBaseline.Options)!;
+        var nestedChildren = Children(nested.Then!);
+        var nestedReads = nestedChildren.Single(child => child.NodeId == "nested-reads");
+        var siblingRead = Assert.Single(Children(outer.Else!));
+
+        var services = new ServiceCollection();
+        new ActivitiesSequenceFeature().ConfigureServices(services);
+        new ActivitiesControlFlowFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var structures = new DefaultActivityStructureService(provider.GetServices<IActivityStructureHandler>());
+        var visibility = new ScopedVariableResolver(structures).Resolve(state.Variables, state.RootActivity, ScopedVariablePicker.DefaultMaxDepth);
+
+        AssertRead(nestedReads, "outer", "outer-local-region");
+        AssertRead(nestedReads, "nested", "nested-decision-then");
+        AssertRead(nestedReads, "root", VariableReference.WorkflowScopeId);
+        AssertRead(siblingRead, "sibling", "other-local-region");
+
+        var writes = nestedChildren.Where(child => child.Intrinsic is not null).ToArray();
+        Assert.Equal(
+            [
+                (AuthoredWorkflowIntrinsicKind.Set, new VariableReference("memo", "outer-local-region")),
+                (AuthoredWorkflowIntrinsicKind.Merge, new VariableReference("memo", "outer-local-region")),
+                (AuthoredWorkflowIntrinsicKind.Reduce, new VariableReference("memo", "nested-decision-then"))
+            ],
+            writes.Select(node => (node.Intrinsic!.Kind, node.Intrinsic.Variable!)));
+        Assert.All(writes, node => Assert.True(visibility.IsReferenceVisible(node.NodeId, node.Intrinsic!.Variable!)));
+
+        void AssertRead(ActivityNode consumer, string inputKey, string scopeId)
+        {
+            var input = consumer.Inputs.Single(argument => argument.ReferenceKey == inputKey);
+            Assert.Equal("Variable", input.Value.ExpressionType);
+            Assert.True(VariableReference.TryParse(input.Value.Value, out var reference));
+            Assert.Equal(new VariableReference("memo", scopeId), reference);
+            Assert.True(visibility.IsReferenceVisible(consumer.NodeId, reference!));
+        }
+    }
+
+    [Fact]
+    public void Local_variables_cannot_use_the_workflow_scope_sentinel_as_their_declaring_node()
+    {
+        var workflow = new ScopedVariableWorkflow(VariableReference.WorkflowScopeId);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => workflow.Compile());
+
+        Assert.Contains("reserved for workflow variables", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -368,7 +427,44 @@ public sealed class WorkflowBuilderTests
         public Payload Payload { get; set; } = new("");
     }
 
-    private sealed class InvalidLexicalWorkflow(bool resultSource) : WorkflowDefinition<StructuredRequest, string>
+    private sealed class ScopedVariableWorkflow(string outerNodeId = "outer-local-region") : WorkflowDefinition<object, string>
+    {
+        protected override void Build(IWorkflowBuilder<object, string> workflow)
+        {
+            var root = workflow.Variable("memo", "root");
+            workflow.AddStructured<IfActivity, object?>(
+                "elsa.if@1",
+                structure =>
+                {
+                    var outer = structure.Sequence("then", branch =>
+                    {
+                        var outerLocal = branch.Variable("memo", "outer");
+                        branch.If(workflow.Value(true), nested =>
+                        {
+                            var nestedLocal = nested.Variable("memo", "nested");
+                            nested.Add<Probe, string>("test/probe@1", inputs => inputs
+                                .From("outer", outerLocal.Value)
+                                .From("nested", nestedLocal.Value)
+                                .From("root", root.Value), "nested-reads");
+                            nested.Set(outerLocal, nestedLocal.Value);
+                            nested.Merge(outerLocal, root.Value);
+                            nested.Reduce(nestedLocal, outerLocal.Value);
+                        }, nodeId: "nested-decision");
+                    }, nodeId: outerNodeId);
+                    var other = structure.Sequence("else", sibling =>
+                    {
+                        var siblingLocal = sibling.Variable("memo", "sibling");
+                        sibling.Add<Probe, string>("test/probe@1", inputs => inputs.From("sibling", siblingLocal.Value), "sibling-read");
+                    }, nodeId: "other-local-region");
+                    var payload = JsonSerializer.SerializeToElement(new IfAuthoredStructure(outer, other), JsonBaseline.Options);
+                    return new ActivityNodeStructure(IfActivity.StructureKind, IfActivity.StructureSchemaVersion, payload);
+                },
+                inputs => inputs.From("Condition", workflow.Value(true)),
+                "outer-decision");
+        }
+    }
+
+    private sealed class InvalidLexicalWorkflow(bool resultSource, bool fromParent) : WorkflowDefinition<StructuredRequest, string>
     {
         protected override void Build(IWorkflowBuilder<StructuredRequest, string> workflow)
         {
@@ -381,20 +477,24 @@ public sealed class WorkflowBuilderTests
                     branchVariable = branch.Variable<int>("branch-value", 1);
                     branchResult = branch.Add<Probe, string>("test/probe@1", nodeId: "branch-result");
                 },
-                @else: resultSource
-                    ? null
-                    : branch => branch.Add<Probe, string>(
-                        "test/probe@1",
-                        inputs => inputs.From("invalid", branchVariable!.Value),
-                        "invalid-sibling"),
+                @else: fromParent ? null : ReadEscapedValue,
                 nodeId: "decision");
 
-            if (resultSource)
+            if (fromParent)
+                ReadEscapedValue(workflow.Sequence);
+
+            void ReadEscapedValue(ISequenceBuilder consumer)
             {
-                workflow.Sequence.Add<Probe, string>(
+                consumer.Add<Probe, string>(
                     "test/probe@1",
-                    inputs => inputs.From("invalid", branchResult!.Result),
-                    "invalid-parent");
+                    inputs =>
+                    {
+                        if (resultSource)
+                            inputs.From("invalid", branchResult!.Result);
+                        else
+                            inputs.From("invalid", branchVariable!.Value);
+                    },
+                    "invalid");
             }
         }
     }

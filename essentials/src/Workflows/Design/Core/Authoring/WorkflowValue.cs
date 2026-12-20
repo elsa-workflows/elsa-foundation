@@ -45,19 +45,21 @@ public sealed class WorkflowRequestRead<T> : WorkflowValue<T>
 
 public sealed class VariableRead<T> : WorkflowValue<T>
 {
-    internal VariableRead(string referenceKey, string declaringScopeId)
+    internal VariableRead(VariableReference authoredReference, string declaringScopeId)
     {
-        ReferenceKey = referenceKey;
+        AuthoredReference = authoredReference;
         DeclaringScopeId = declaringScopeId;
     }
 
-    public string ReferenceKey { get; }
+    public string ReferenceKey => AuthoredReference.ReferenceKey;
     public string DeclaringScopeId { get; }
 
+    // Builder visibility uses the lexical path. The authored reference identifies the declaring node.
+    internal VariableReference AuthoredReference { get; }
     internal override WorkflowValueScope Scope => new(WorkflowValueScopeKind.Variable, DeclaringScopeId);
 
     internal override ArgumentValue Lower(MemberInfo? inputMember = null) => new(
-        JsonSerializer.SerializeToElement(new { referenceKey = ReferenceKey, declaringScopeId = DeclaringScopeId }, Elsa.Serialization.Core.JsonBaseline.Options),
+        JsonSerializer.SerializeToElement(new { referenceKey = ReferenceKey, declaringScopeId = AuthoredReference.DeclaringScopeId }, Elsa.Serialization.Core.JsonBaseline.Options),
         AuthoringExpressionTypes.Variable);
 }
 
