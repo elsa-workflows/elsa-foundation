@@ -337,6 +337,14 @@ public class StoreException(Failure failure, string message, Exception? inner = 
     public Failure Failure => failure;
 }
 
+/// <summary>
+/// A store's refusal of a batch it cannot persist as the owner submitted it. None of the batch landed and its fences held.
+/// The owner first resets and rereads, since its memory can be behind the store. A turn refused again after that is definite:
+/// a flush commits the batch's actors one by one and parks the one refused. It stays a <see cref="NotSupportedException"/>
+/// for a caller that commits directly.
+/// </summary>
+internal sealed class StoreShapeRefusal(string message, Exception? inner = null) : NotSupportedException(message, inner);
+
 /// <summary>The process cannot read the durable store's format.</summary>
 public sealed class StoreFormatException(string message, Exception? inner = null) :
     StoreException(Failure.Definite, message, inner);

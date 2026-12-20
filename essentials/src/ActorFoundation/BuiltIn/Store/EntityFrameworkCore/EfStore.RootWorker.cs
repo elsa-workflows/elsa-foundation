@@ -402,7 +402,10 @@ public sealed partial class EfStore
         }
     }
 
-    private static NotSupportedException RootShape() => new("The PostgreSQL root owner cannot persist this batch without dropping effects.");
+    private static NotSupportedException RootShape() => new RootShapeRefusal();
+
+    /// <summary>The writer's refusal of a turn it cannot persist without dropping effects.</summary>
+    private sealed class RootShapeRefusal() : NotSupportedException("The PostgreSQL root owner cannot persist this batch without dropping effects.");
 
     private sealed record PostgresMarkPreparation(EfStore Store, WorkerRoots Scope, CommitBatch Batch) : QualifiedRootCheckpoint(0)
     {
@@ -496,6 +499,15 @@ public sealed partial class EfStore
                 prepared = await PrepareWorkerBatchAsync(roots, batch, promotions, sentAt, cancellationToken, pinned is null ? null : scope);
                 if (prepared is { } pending && !await ProtectPreparedChildBirthsAsync(pending.Checkpoints, cancellationToken))
                     return new(false, 0, []);
+            }
+            catch (RootShapeRefusal refusal)
+            {
+                // The writer refused the batch before any of its rows was written (an inline start's prepared record is
+                // reused when the start is offered again), and the fence held. The owner rereads, and parks a turn it
+                // refuses again, as it parks a turn its dispatch refuses (#6923).
+                await ReleaseAsync();
+                if (!await HoldsAfterFailureAsync(batch, cancellationToken)) return new(false, 0, []);
+                throw new StoreShapeRefusal(refusal.Message, refusal);
             }
             catch (Exception error) when (error is not (OperationCanceledException or NotSupportedException) &&
                 Classify(error) is { Failure: Failure.Definite or Failure.Transient } failure)
