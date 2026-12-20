@@ -259,6 +259,7 @@ public sealed class ActivityScenarioRun<T> where T : class, IActivityImplementat
         {
             State = Copy(transition.State),
             Result = Copy(transition.Result),
+            Outcomes = transition.Outcomes?.ToArray(),
             Waits = transition.Waits?.Select(CaptureWait).ToArray(),
             Effects = transition.Effects?.Select(CaptureEffect).ToArray()
         };

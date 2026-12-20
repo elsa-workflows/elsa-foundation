@@ -121,6 +121,56 @@ public sealed class ActivityConformanceTests
         Assert.Contains("transition changed during replay", error.Message);
     }
 
+    [Theory]
+    [InlineData("Audit", "Rejected")]
+    [InlineData("Approved", "Audit")]
+    public async Task Replay_snapshots_mutable_outcomes_before_the_next_execution(string replayFirst, string replaySecond)
+    {
+        var shared = new List<string>();
+        var callbacks = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<OutcomeLeaf>(() => new(() =>
+                SelectOutcomes(shared, ++callbacks == 1 ? ["Audit", "Approved"] : [replayFirst, replaySecond])),
+                async run => await run.ExecuteAsync(Context))));
+
+        Assert.Equal("Activity transition changed during replay.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Audit|Approved")]
+    public Task Stable_replayed_outcomes_keep_their_presence_and_order(string? selection)
+    {
+        var expected = selection?.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var shared = new List<string>();
+        return ActivityConformance.Check(new ActivityScenario<OutcomeLeaf>(() => new(() => SelectOutcomes(shared, expected)), async run =>
+        {
+            var transition = await run.ExecuteAsync(Context);
+            shared.Clear();
+            shared.Add("LaterSelection");
+
+            Assert.Equal(expected, transition.Outcomes);
+            Assert.Equal("Done", transition.Outcome);
+        }));
+    }
+
+    [Fact]
+    public async Task Replay_snapshots_mutable_outcomes_before_the_next_cancellation()
+    {
+        var shared = new List<string>();
+        var callbacks = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<OutcomeCancellation>(() => new(() =>
+                SelectOutcomes(shared, ++callbacks == 1 ? ["First"] : ["Second"])), async run =>
+            {
+                await run.ExecuteAsync(Context);
+                await run.CancelAsync(Context);
+            })));
+
+        Assert.Equal("Cancellation changed during replay.", error.Message);
+    }
+
     [Fact]
     public async Task A_suspension_requires_state_and_a_wait()
     {
@@ -380,6 +430,34 @@ public sealed class ActivityConformanceTests
             ValueTask.FromResult<ActivityTransition?>(null);
 
         public JsonElement MigrateState(int fromVersion, JsonElement state) => state;
+    }
+
+    private static ActivityTransition SelectOutcomes(List<string> shared, IReadOnlyList<string>? selected)
+    {
+        shared.Clear();
+        if (selected is not null)
+            shared.AddRange(selected);
+        return new ActivityTransition(ActivityTransitionKind.Complete, Outcome: "Done")
+        {
+            Outcomes = selected is null ? null : shared
+        };
+    }
+
+    private sealed class OutcomeLeaf(Func<ActivityTransition> select) : IActivity
+    {
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => ValueTask.FromResult(select());
+    }
+
+    private sealed class OutcomeCancellation(Func<ActivityTransition> select) : StatefulActivity<int, int, int>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, int start) =>
+            ValueTask.FromResult(Suspend(0, Wait.On("sample:cancel")));
+
+        protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, int state, int payload) =>
+            ValueTask.FromResult(Complete(state));
+
+        protected override ValueTask<ActivityTransition?> OnCancelled(ActivityExecutionContext context, int state) =>
+            ValueTask.FromResult<ActivityTransition?>(select());
     }
 
     private sealed class InvalidSuspension : IActivity
