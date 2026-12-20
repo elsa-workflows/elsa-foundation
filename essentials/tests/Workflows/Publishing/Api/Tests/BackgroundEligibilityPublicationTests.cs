@@ -22,6 +22,7 @@ public sealed class BackgroundEligibilityPublicationTests
 {
     [Theory]
     [InlineData(typeof(Elsa.Activities.Do.Activities.Do))]
+    [InlineData(typeof(Elsa.Activities.Flowchart.Activities.Flowchart))]
     [InlineData(typeof(Elsa.Activities.For.Activities.For))]
     [InlineData(typeof(Elsa.Activities.ForEach.Activities.ForEach))]
     [InlineData(typeof(Elsa.Activities.If.Activities.If))]
@@ -45,6 +46,17 @@ public sealed class BackgroundEligibilityPublicationTests
         Assert.Equal("Elsa.Parallel", executable.RootActivity.ActivityType);
         Assert.Equal(RuntimeMetadataKeys.StructuralFaultHandlingChild, executable.RootActivity.Metadata[RuntimeMetadataKeys.StructuralFaultHandling]);
         Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.AcceptsRescheduledFaultedChild]);
+    }
+
+    [Fact]
+    public async Task Flowchart_keeps_its_published_child_fault_handling()
+    {
+        var activityType = typeof(Elsa.Activities.Flowchart.Activities.Flowchart);
+        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activityType), [activityType]);
+
+        Assert.Equal("Elsa.Flowchart", executable.RootActivity.ActivityType);
+        Assert.Equal(RuntimeMetadataKeys.StructuralFaultHandlingChild, executable.RootActivity.Metadata[RuntimeMetadataKeys.StructuralFaultHandling]);
+        Assert.DoesNotContain(RuntimeMetadataKeys.AcceptsRescheduledFaultedChild, executable.RootActivity.Metadata.Keys);
     }
 
     [Fact]

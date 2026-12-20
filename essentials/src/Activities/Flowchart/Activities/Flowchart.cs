@@ -35,7 +35,7 @@ namespace Elsa.Activities.Flowchart.Activities;
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [ActivityApi.LegacyCompositeCheckpoint("Kernel.Native.Flowchart")]
 public sealed partial class Flowchart(FlowchartExecutionEngine executionEngine) : ActivityApi.CompositeActivity, IActivity,
-    IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler
+    IActivityResult<ActivityUnit>, IRuntimeActivityChildFaultHandler
 {
     public const string ActivitiesSlotName = "Flowchart.Activities";
     public const string StructureKind = "elsa.flowchart.structure";
@@ -43,16 +43,6 @@ public sealed partial class Flowchart(FlowchartExecutionEngine executionEngine) 
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("Flowchart must be invoked through its structural callbacks.");
-
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext context) => executionEngine.StartAsync(context);
-
-    public ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var runtimeContext = RequireRuntimeContext(context.ParentContext);
-        return executionEngine.OnChildCompletedAsync(runtimeContext, context);
-    }
 
     public ValueTask<RuntimeStructuralContinuation> OnChildFaultedAsync(ActivityChildFaultedContext context)
     {
