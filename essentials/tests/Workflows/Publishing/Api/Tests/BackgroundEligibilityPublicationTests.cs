@@ -31,6 +31,7 @@ public sealed class BackgroundEligibilityPublicationTests
     [InlineData(typeof(Elsa.Activities.If.Activities.If))]
     [InlineData(typeof(Elsa.Activities.Parallel.Activities.Parallel))]
     [InlineData(typeof(Elsa.Activities.Sequence.Activities.Sequence))]
+    [InlineData(typeof(Elsa.Activities.Switch.Activities.Switch))]
     [InlineData(typeof(Elsa.Activities.While.Activities.While))]
     public async Task C1_refuses_a_declared_composite_without_authored_children_or_structure(Type activityType)
     {
