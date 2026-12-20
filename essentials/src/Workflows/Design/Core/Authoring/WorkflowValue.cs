@@ -28,18 +28,22 @@ internal readonly record struct WorkflowValueScope(WorkflowValueScopeKind Kind, 
 
 public sealed class WorkflowRequestRead<T> : WorkflowValue<T>
 {
-    internal WorkflowRequestRead(string memberKey, string? path)
+    private readonly string? _bindingPath;
+
+    internal WorkflowRequestRead(string memberKey, string? path, bool lowerAsWholeMember = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(memberKey);
         MemberKey = memberKey;
         Path = path;
+        // A direct selector keeps its CLR path as authoring metadata. Its key already names the whole member.
+        _bindingPath = lowerAsWholeMember ? null : path;
     }
 
     public string MemberKey { get; }
     public string? Path { get; }
 
     internal override ArgumentValue Lower(MemberInfo? inputMember = null) => new(
-        JsonSerializer.SerializeToElement(new { memberKey = MemberKey, path = Path }, Elsa.Serialization.Core.JsonBaseline.Options),
+        JsonSerializer.SerializeToElement(new { memberKey = MemberKey, path = _bindingPath }, Elsa.Serialization.Core.JsonBaseline.Options),
         AuthoringExpressionTypes.WorkflowRequest);
 }
 

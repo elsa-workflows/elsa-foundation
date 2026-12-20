@@ -125,7 +125,9 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         ArgumentNullException.ThrowIfNull(member);
         var path = ReadMemberPath(member.Body);
         var memberKey = ToStableKey(path.Split('.')[0]);
-        return new WorkflowRequestRead<T>(memberKey, path);
+        var directMember = member.Body is System.Linq.Expressions.MemberExpression access &&
+            ReferenceEquals(access.Expression, member.Parameters[0]);
+        return new WorkflowRequestRead<T>(memberKey, path, lowerAsWholeMember: directMember);
     }
 
     public WorkflowValue<T> Value<T>(T? literal) => new LiteralWorkflowValue<T>(literal);

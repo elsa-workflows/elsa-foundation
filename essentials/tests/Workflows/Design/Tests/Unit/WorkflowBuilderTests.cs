@@ -48,6 +48,44 @@ public sealed class WorkflowBuilderTests
         Assert.DoesNotContain("omitted", inputs.Keys);
     }
 
+    [Fact]
+    public void Generated_direct_request_reads_lower_like_named_whole_members()
+    {
+        var workflow = new RequestReadWorkflow();
+        var node = Assert.Single(Children(workflow.Compile()));
+        var inputs = node.Inputs.ToDictionary(input => input.ReferenceKey);
+
+        Assert.Equal("is-enabled", workflow.Direct!.MemberKey);
+        Assert.Equal("IsEnabled", workflow.Direct.Path);
+        Assert.Equal(inputs["named"].Value.Value!.Value.GetRawText(), inputs["generated"].Value.Value!.Value.GetRawText());
+
+        AssertRead("generated", "is-enabled", null);
+        AssertRead("named", "is-enabled", null);
+        AssertRead("nested", "details", "Details.IsEnabled");
+        AssertRead("explicit", "is-enabled", "IsEnabled");
+        AssertRead("explicit-nested", "details", "Details.IsEnabled");
+
+        void AssertRead(string inputKey, string memberKey, string? path)
+        {
+            var value = inputs[inputKey].Value;
+            Assert.Equal("WorkflowRequest", value.ExpressionType);
+            Assert.Equal(memberKey, value.Value!.Value.GetProperty("memberKey").GetString());
+            Assert.Equal(path, value.Value.Value.GetProperty("path").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Static_and_captured_reads_are_not_request_members(bool staticMember)
+    {
+        var workflow = new InvalidRequestReadWorkflow(staticMember);
+
+        var exception = Assert.Throws<ArgumentException>(() => workflow.Compile());
+
+        Assert.Contains("direct request member path", exception.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(typeof(PublicInput), "payload-custom", "member_name")]
     [InlineData(typeof(ImplicitInput), "Payload", "member_name")]
@@ -334,6 +372,41 @@ public sealed class WorkflowBuilderTests
                 .Set("null", ActivityArgument.Null<string>())
                 .Set("default", ActivityArgument.Default<string>())
                 .Set<string>("omitted", default), nodeId: "write");
+        }
+    }
+
+    private sealed record RequestFields(bool IsEnabled, RequestDetails Details)
+    {
+        public static bool StaticFlag => true;
+    }
+
+    private sealed record RequestDetails(bool IsEnabled);
+
+    private sealed class RequestReadWorkflow : WorkflowDefinition<RequestFields, Result>
+    {
+        public WorkflowRequestRead<bool>? Direct { get; private set; }
+
+        protected override void Build(IWorkflowBuilder<RequestFields, Result> workflow)
+        {
+            Direct = workflow.From(request => request.IsEnabled);
+            workflow.Add<Probe, string>("test/probe@1", inputs => inputs
+                .From("generated", Direct)
+                .From("named", workflow.Request.Member<bool>("is-enabled"))
+                .From("nested", workflow.From(request => request.Details.IsEnabled))
+                .From("explicit", workflow.Request.Member<bool>("is-enabled", "IsEnabled"))
+                .From("explicit-nested", workflow.Request.Member<bool>("details", "Details.IsEnabled")));
+        }
+    }
+
+    private sealed class InvalidRequestReadWorkflow(bool staticMember) : WorkflowDefinition<RequestFields, Result>
+    {
+        protected override void Build(IWorkflowBuilder<RequestFields, Result> workflow)
+        {
+            var captured = new RequestDetails(true);
+            if (staticMember)
+                workflow.From(_ => RequestFields.StaticFlag);
+            else
+                workflow.From(_ => captured.IsEnabled);
         }
     }
 
