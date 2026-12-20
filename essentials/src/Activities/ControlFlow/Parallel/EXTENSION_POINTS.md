@@ -3,24 +3,20 @@
 This module does not expose replaceable service contracts in v1. Its activity-owned contracts are:
 
 - `Parallel.Branch[{name}]` child slots (one per branch, at most one branch activity each)
-- A distinct engine `BranchId` per forked branch (`{compositeExecutionId}:parallel-branch:{branchNodeId}`)
+- A distinct child activation for each scheduled branch, tagged with the branch node id
 - A `Done` composite outcome emitted once the join condition (default: all branches; optional threshold) is met
 - A **composite fault** raised once too many branches reach a terminal non-success state for the success
   threshold to be reachable (fault-aware join, #308)
 
 ## Consumed runtime extension points
 
-- `Parallel` implements the engine-only `IRuntimeStructuralActivity` protocol
-  (`Elsa.Workflows.Runtime.Core`). Its initial `ExecuteStructureAsync` invocation schedules every runnable
-  branch and returns `RuntimeStructuralContinuation.Defer`.
-- `Parallel` also implements `IRuntimeActivityChildCompletionHandler` and
-  `IRuntimeActivityChildFaultHandler`. The runtime invokes the relevant callback on each branch completion
-  or fault (faults arrive through a child-fault parent-evaluation work item). Both callbacks funnel through
-  one fault-aware join decision and return a `RuntimeStructuralContinuation`: complete with `Done` once
-  enough branches succeed, fault the composite once the threshold is unreachable, otherwise defer.
-- `Parallel` implements `IRuntimeAcceptsRescheduledFaultedChild` (`Elsa.Workflows.Runtime.Core`, #3135): the
-  join reads the durable branch states, where a superseded branch does not count and its successor's completion
-  counts as that branch's success, so rescheduling a faulted branch of a join that deferred lets it rejoin.
+- The registered `CompositeActivity` callbacks schedule the branches and track which ones may still
+  contribute to the join. A join that meets the threshold completes once and cancels the remaining
+  work. If the join wins synchronously, a later scheduled branch may never start.
+- The legacy `IRuntimeActivityChildFaultHandler` remains the publication signal for child-fault handling.
+  Its callback reads durable branch states through the activity-execution store.
+- `IRuntimeAcceptsRescheduledFaultedChild` keeps the published rescheduling metadata (#3135).
+  The registered retry callback preserves the pending branch obligation when the engine replaces its frame.
 
 ## Cross-domain contributions
 
@@ -31,4 +27,6 @@ This module does not expose replaceable service contracts in v1. Its activity-ow
   container scope, so it declares no container-scoped variables (`SupportsScopedVariables` defaults to
   `false`). Its `AssessChildResult` keeps availability `Unknown` and states
   `EarlierProducerRunCanReachConsumer = false`: `Parallel` schedules each branch itself, once per run.
-- `ParallelStructureHandler.RelateChildren` states branches `Unordered` (spec 266); `CompletesAfterItsChildren` is `false` when a threshold below the runnable branch count lets the join complete while other branches still run.
+- `ParallelStructureHandler.RelateChildren` states branches `Unordered` (spec 266).
+  `CompletesAfterItsChildren` remains conservatively `false` when the threshold is below the runnable branch count.
+  Those branches can be cancelled by the join before they complete.

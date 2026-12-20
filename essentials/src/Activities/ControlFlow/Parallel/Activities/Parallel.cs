@@ -2,7 +2,6 @@ extern alias ActivityContracts;
 
 using System.Text.Json;
 using Elsa.Activities.ControlFlow.Exceptions;
-using Elsa.Activities.ControlFlow.Results;
 using Elsa.Activities.Parallel.Internal;
 using Elsa.Activities.Parallel.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -17,50 +16,15 @@ using Contracts = ActivityContracts::Elsa.Activities;
 namespace Elsa.Activities.Parallel.Activities;
 
 /// <summary>
-/// Fork/join composite. On execution it <b>forks</b> by scheduling every (non-empty) branch at once, each
-/// in its own named child slot (<see cref="BranchSlotName"/>) and under a distinct engine
-/// <see cref="ActivitySchedulingProvenance.BranchId"/>, the way the flowchart parallel fork/join policies
-/// use the engine branch scope. It then <b>joins</b>: each branch completion is recorded, and the
-/// composite completes with <see cref="ActivityOutcomes.Done"/> only once the join condition is met —
-/// by default all branches must finish, or a configured subset/threshold when fewer are required.
+/// Fork/join composite. Schedules each non-empty branch in its own named child slot and tags the
+/// activation with the branch node id. The join completes with <see cref="ActivityOutcomes.Done"/>
+/// once enough branches succeed. The default threshold requires all runnable branches.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>Single-threaded fork.</b> True parallel OS threading is deferred: the scheduler is
-/// single-threaded. "Concurrent" here means all branch <c>ActivityExecution</c>s are scheduled together
-/// at fork time and progress independently through the scheduler, not that they run on separate threads.
-/// </para>
-/// <para>
-/// <b>Stateless join.</b> The child-completion callback is re-constructed per completion with no mutable
-/// activity state carried across calls. Rather than persist a running counter, the join recovers how many
-/// branches have finished by querying the durable activity-execution store for this composite's completed
-/// branch children (the runtime persists each completing child as <c>Completed</c> before it enqueues the
-/// parent-completion evaluation). When that count reaches the effective threshold the composite completes;
-/// otherwise it defers. The engine flips this composite to <c>Completed</c> on the first satisfying
-/// completion and short-circuits any later sibling evaluations, so the join never double-completes.
-/// </para>
-/// <para>
-/// <b>No cross-branch output collision.</b> Each branch is forked under a distinct <c>BranchId</c> and is
-/// a distinct executable node in its own slot, so branch outputs are recorded against distinct executions
-/// and never overwrite each other.
-/// </para>
-/// <para>
-/// <b>Fault-aware join (#308).</b> Branch faults are propagated to this composite via
-/// <see cref="IRuntimeActivityChildFaultHandler"/> (the engine rides a child-fault parent-evaluation work item on the
-/// branch's fault incident), so the join resolves deterministically instead of hanging. The join counts each
-/// branch by terminal disposition: it completes with <c>Done</c> once enough branches reach <c>Completed</c>
-/// to meet the threshold; it <b>faults the composite</b> (surfacing a composite incident) once too many
-/// branches reach a terminal non-success state (<c>Faulted</c>/<c>Cancelled</c>) for the remaining branches to
-/// ever reach the threshold; otherwise it defers. With the default (all-branches) threshold a single faulted
-/// branch therefore faults the composite; a configured threshold low enough to be met by the non-faulted
-/// branches still completes. The faulted branch keeps its own blocking incident regardless. The flowchart
-/// fork/join (<c>Flowchart</c> / <c>ParallelJoinFlowchartPolicy</c>) is fault-aware too: a faulted inbound
-/// branch faults the flowchart deterministically rather than hanging the join.
-/// </para>
-/// <para>
-/// The runtime activity class references only the runtime contract surface; the design-side
-/// <c>ParallelStructureHandler</c> references <c>Elsa.Workflows.Design.Core</c>.
-/// </para>
+/// The registered callbacks store the pending branches and completion counts across turns. A completed
+/// branch counts once. When the join completes, the runtime cancels the remaining branches, including
+/// those scheduled but not yet started. If the remaining branches cannot satisfy the threshold after
+/// a fault, the composite propagates the delivered child fault.
 /// </remarks>
 [Activity("Elsa.Parallel", Icon = "GitFork")]
 [ActivityStructure("elsa.parallel.structure", "1.0.0")]
@@ -77,7 +41,7 @@ namespace Elsa.Activities.Parallel.Activities;
 [Contracts.EffectFree]
 // The join is decided from the durable branch states, where a superseded branch does not count and its successor's
 // completion counts as that branch's success, so a rescheduled faulted branch can rejoin a deferred join (#3135).
-public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeStructuralActivity, IRuntimeActivityChildCompletionHandler, IRuntimeActivityChildFaultHandler, IRuntimeAcceptsRescheduledFaultedChild
+public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeActivityChildFaultHandler, IRuntimeAcceptsRescheduledFaultedChild
 {
     public const string BranchSlotPrefix = "Parallel.Branch[";
     public const string BranchSlotSuffix = "]";
@@ -197,42 +161,6 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
         public bool Joined { get; set; }
     }
 
-    public ValueTask<RuntimeStructuralContinuation> ExecuteStructureAsync(IRuntimeActivityExecutionContext runtimeContext)
-    {
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(ParallelNavigator.From);
-        var branches = navigator.RunnableBranches;
-
-        // No runnable branch short-circuits straight to Done without forking. (When there are no runnable
-        // branches the effective threshold is 0; with any runnable branch it is at least 1.)
-        if (branches.Count == 0)
-        {
-            return ValueTask.FromResult(RuntimeStructuralContinuation.Complete());
-        }
-
-        var compositeExecutionId = runtimeContext.ActivityExecutionState.Execution.ActivityExecutionId;
-
-        // Fork: schedule ALL branches at once, each under a distinct BranchId so their executions and
-        // outputs stay isolated (mirrors ParallelForkFlowchartPolicy's "schedule all outbound").
-        foreach (var branch in branches)
-            ScheduleBranch(runtimeContext, compositeExecutionId, branch);
-
-        // The branches now drive the run; the join completes the composite once enough of them finish.
-        return ValueTask.FromResult(RuntimeStructuralContinuation.Defer);
-    }
-
-    public async ValueTask<RuntimeStructuralContinuation> OnChildCompletedAsync(ActivityChildCompletedContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        var runtimeContext = RequireRuntimeContext(context.ParentContext);
-        var navigator = runtimeContext.ExecutableNode.GetOrAddRoutingStructure(ParallelNavigator.From);
-
-        if (!navigator.IsBranch(context.CompletedChildExecutableNodeId))
-            throw new ControlFlowExecutionException($"Completed child executable node '{context.CompletedChildExecutableNodeId}' is not a Parallel branch.");
-
-        return await ApplyJoinDecisionAsync(runtimeContext, navigator);
-    }
-
     public async ValueTask<RuntimeStructuralContinuation> OnChildFaultedAsync(ActivityChildFaultedContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -250,8 +178,8 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
     /// Evaluates the fault-aware join from the durable branch states and applies the decision: complete with
     /// <see cref="ActivityOutcomes.Done"/> once enough branches have <c>Completed</c>, fault the composite
     /// when too many branches reached a terminal non-success state for the success threshold to ever be met
-    /// (#308), or defer while branches are still running. Both the completion and fault callbacks funnel
-    /// through here so the decision is identical regardless of which branch event triggered it.
+    /// (#308), or defer while branches are still running. The retained legacy fault callback uses this
+    /// check against the activity-execution store.
     /// </summary>
     private async ValueTask<RuntimeStructuralContinuation> ApplyJoinDecisionAsync(IRuntimeActivityExecutionContext runtimeContext, ParallelNavigator navigator)
     {
@@ -276,33 +204,6 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
 
         // More branches are still running; wait for them.
         return RuntimeStructuralContinuation.Defer;
-    }
-
-    private static void ScheduleBranch(
-        IRuntimeActivityExecutionContext runtimeContext,
-        string compositeExecutionId,
-        ExecutableNode branch)
-    {
-        var branchId = StructuredExecutionIdentity.Branch(compositeExecutionId, branch.ExecutableNodeId);
-
-        runtimeContext.ScheduleChildActivity(
-            branch.ExecutableNodeId,
-            compositeExecutionId,
-            new Dictionary<string, string>
-            {
-                ["parallel.parentActivityExecutionId"] = compositeExecutionId,
-                ["parallel.targetNodeId"] = branch.ExecutableNodeId,
-                ["parallel.branchId"] = branchId
-            },
-            ActivitySchedulingProvenance.From(
-                runtimeContext.WorkflowExecutionId,
-                parentActivityExecutionId: compositeExecutionId,
-                schedulingActivityExecutionId: compositeExecutionId,
-                branchId: branchId,
-                iterationId: null,
-                executionPathId: null,
-                executionScopeId: null,
-                schedulingCause: "parallel.fork"));
     }
 
     /// <summary>

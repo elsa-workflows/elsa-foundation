@@ -225,13 +225,20 @@ public sealed class CompositeConformanceTests
         Kit.ActivityConformance.Check(new Kit.ActivityScenario<ParallelActivity>(() => new(), run =>
         {
             var slots = new Dictionary<string, IReadOnlyList<string>> { [ParallelActivity.BranchSlotName("a")] = ["a"], [ParallelActivity.BranchSlotName("b")] = ["b"], [ParallelActivity.BranchSlotName("c")] = ["c"] };
-            var structure = Encode(new { branches = new[] { new { name = "a", activity = "a" }, new { name = "b", activity = "b" }, new { name = "c", activity = "c" } }, threshold = 2 });
+            var branches = new[] { new { name = "a", activity = "a" }, new { name = "b", activity = "b" }, new { name = "c", activity = "c" } };
+            var structure = Encode(new { branches, threshold = 2 });
             var inputs = new Kit.CompositeInputs(slots, new Dictionary<string, JsonElement>(), structure);
             Assert.Null(run.StartComposite(Context, inputs));
             var first = run.Running[0];
             Assert.NotNull(run.PrepareRetry(first));
             Assert.Null(run.CompleteChild(Context, inputs, Completed(first)));
             Assert.Null(run.PrepareRetry(first));
+
+            var reordered = Encode(new { branches = branches.Reverse(), threshold = 2 });
+            var moved = run.MigrateStructure(new(structure, reordered, run.State));
+            Assert.Null(moved.Refusal);
+            Assert.True(JsonElement.DeepEquals(run.State!.Value, moved.State!.Value));
+            Assert.NotNull(run.MigrateStructure(new(structure, Encode(new { branches, threshold = 3 }), run.State)).Refusal);
             Assert.Equal("Done", run.CompleteChild(Context, inputs, Completed(run.Running[0]))?.Outcome);
             Assert.Empty(run.Running);
             return Task.CompletedTask;

@@ -4,6 +4,7 @@ using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
@@ -24,6 +25,7 @@ public sealed class BackgroundEligibilityPublicationTests
     [InlineData(typeof(Elsa.Activities.For.Activities.For))]
     [InlineData(typeof(Elsa.Activities.ForEach.Activities.ForEach))]
     [InlineData(typeof(Elsa.Activities.If.Activities.If))]
+    [InlineData(typeof(Elsa.Activities.Parallel.Activities.Parallel))]
     [InlineData(typeof(Elsa.Activities.Sequence.Activities.Sequence))]
     [InlineData(typeof(Elsa.Activities.While.Activities.While))]
     public async Task C1_refuses_a_declared_composite_without_authored_children_or_structure(Type activityType)
@@ -32,6 +34,17 @@ public sealed class BackgroundEligibilityPublicationTests
 
         Assert.Contains("VF-BG-001 (C1):", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("structural activities and nodes with children are not supported", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Parallel_keeps_its_published_fault_and_rescheduling_metadata()
+    {
+        var activityType = typeof(Elsa.Activities.Parallel.Activities.Parallel);
+        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activityType), [activityType]);
+
+        Assert.Equal("Elsa.Parallel", executable.RootActivity.ActivityType);
+        Assert.Equal(RuntimeMetadataKeys.StructuralFaultHandlingChild, executable.RootActivity.Metadata[RuntimeMetadataKeys.StructuralFaultHandling]);
+        Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.AcceptsRescheduledFaultedChild]);
     }
 
     [Fact]
