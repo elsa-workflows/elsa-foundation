@@ -3,17 +3,19 @@
 > **Approved design, with conditions.** Gate 2 granted design approval on 18 November 2026 at
 > `addffea7c850063d1ebe710b07866ff1640a93cb` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103)). The implementation evidence is owed at K1 to K12,
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
-> This page answers design-now question 5. The worker protocol ships in 1.x. Its contract is designed now so that release 1's
-> jobs are built to it.
+> This page answers design-now question 5. On 20 December 2026 the owner amended the scope to include
+> [local and remote workflow jobs for 4.0 GA](#workflow-jobs-for-40-ga). The November design remains below as a
+> historical record. The topology and protocol for GA remain open.
+> See [ADR 0099](../adr/0099-clean-slate-execution-kernel.md#workflow-background-jobs-for-40-ga).
 
 [Design-now question 5](../reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
-asks for job workers that run outside the kernel's process, written in any language, that pull jobs over gRPC or HTTP
-with a lease, a heartbeat and a timeout, as Zeebe's job workers do. This page proposes one job contract for the
-in-process jobs of release 1 and the remote workers of 1.x: who owns an attempt, how it times out and retries, the key
-the worker receives, and how a completion re-enters the fenced commit. It ends with the owner's decisions, among them
-the release placement of standalone Jobs.
+considered cross-process workers, including language-independent clients and standalone jobs. The December amendment
+applies to background jobs within workflows. Standalone Elsa.Jobs, named Hangfire and Wolverine adapters,
+a general queue product, and a language-independent worker SDK remain deferred.
 
 ## Terms
+
+This table includes terms from the November candidate design alongside the current ticket terminology.
 
 | Term | Meaning on this page |
 |---|---|
@@ -27,6 +29,11 @@ the release placement of standalone Jobs.
 | Attempt lease | How long an attempt stays its worker's without a heartbeat. The node lease of [ownership and fencing](ownership-and-fencing.md), which covers a process's partitions, is a different lease. |
 
 ## What is built
+
+Stock Workbench on SQLite and PostgreSQL currently admits one outstanding background job per workflow root. Jobs
+from different workflows can overlap. The built-in worker runs a job on the partition owner's node. A request can
+arrive on another node and partition ownership can transfer. Physical execution still runs on the owner.
+[Stock Workbench baseline](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886974017)
 
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
   [Messages.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
@@ -48,10 +55,10 @@ the release placement of standalone Jobs.
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
 - **The local lease guard** ([LEASE.md](../../prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
-- **Not built:** the job actor, the queue actor, attempt leases, the worker gateway, any remote protocol, and the
-  Elsa.Jobs API on the kernel. The standalone Job/Queue/Reply spike is not on main.
+- **Still pending:** built-in remote execution and the public workflow worker replacement boundary. The standalone
+  Job/Queue/Reply spike and the mechanisms in the November candidate topology are also absent from main.
 
-The semantic reference for the protocol is Elsa.Jobs at `a786c52f`
+The November design used Elsa.Jobs at `a786c52f` as a reference
 (`Extensions/Jobs/src/Core/JobAttempts.cs`: claim request, attempt lease, renewal, physical receipt, selected result,
 attempt states). Its own store measured, on PostgreSQL 17, separate operations of 11 (admission), 14 (claim), 13
 (renewal), 8 (physical start) and 14 (completion) wire round trips
@@ -60,17 +67,17 @@ that store's own operations and serve as a comparison point only; they set no ke
 
 ## Cooperative cancellation of recovered attempts
 
-Release 1 requires an in-process job to observe cancellation and leave its callback promptly for bounded termination
-progress. A recovered attempt may need to yield to an eligible ancestor termination. Its physical execution must end
+The current in-process worker relies on the job callback observing cancellation and exiting promptly for bounded
+termination progress. A recovered attempt may need to yield to an eligible ancestor termination. Its physical execution must end
 before the trial can yield. The logical job stays pending until its result or cancellation commits. The next physical
 attempt gets a fresh attempt id and retains the logical effect key. Uncooperative code can hold the trial.
 [Owner decisions for K2](decisions.md#owner-decisions-for-k2-acceptance-21-november)
 
 ## Where it lives
 
-The contract below (attempt lease, heartbeat, timeouts, worker-classified retries, the effect key, the wire records and
-the way a completion re-enters the commit) is the design that this page proposes for adoption now. The actors that hold
-it inside the kernel are a **candidate topology** for the 1.x spike, with three limits still open (listed below).
+The following sections through [Standalone Jobs](#standalone-jobs) record the November candidate. They preserve
+its rationale, terminology and details for reference. Its actors, gateway, attempt policy and wire records are
+historical proposals. The [December requirements](#workflow-jobs-for-40-ga) leave those design choices open.
 
 ```
 worker --HTTP/gRPC--> gateway --activate--> queue actor --grant--> job actor --commit--> reply --> gateway --> worker
@@ -154,6 +161,8 @@ the timer and its work would run again. The rule:
 
 ### Wire contract, version 1
 
+*November candidate wire format.*
+
 The same fields travel as JSON over HTTP and as protobuf over gRPC. Every mutating request carries an id chosen by the
 worker; a resend uses the same id.
 
@@ -191,7 +200,7 @@ through a read-only `job.status` message.
 
 ## The effect key the worker receives
 
-`Grant.EffectKey` names the logical effect of the invocation. It is the same on every attempt of that invocation, so a
+In the November candidate, `Grant.EffectKey` names the logical effect of the invocation. It is the same on every attempt of that invocation, so a
 receiver that keeps the keys it has seen drops the repeat of a call whose first attempt succeeded before its worker was
 lost.
 
@@ -206,6 +215,8 @@ lost.
   `Message-ID` for email. Deduplication remains the receiver's job; no mode makes a side effect exactly once.
 
 ## How a completion re-enters the fenced commit
+
+*November candidate completion path.*
 
 1. The worker sends `Complete`. The gateway adds a message of kind `job.complete` to the job actor (keyed as decision 3
    says).
@@ -249,6 +260,8 @@ the gateway cannot reach the owner (decision 2).
 
 ## Standalone Jobs
 
+*November design record. Standalone jobs remain beyond the 4.0 GA workflow worker scope.*
+
 The sketch's [mapping](../reports/clean-slate-kernel/design-sketch-draft-5.md#standalone-jobs-elsajobs-on-the-kernel-owner-decision-12-november)
 stands: one job concept, Elsa.Jobs's public API kept (`IJobClient`, `IJobHandler<TInput, TResult>`,
 `JobExecutionContext`, idempotent submission, policies, schedules, holds), its own store and workflow bridge dropped. On
@@ -276,10 +289,14 @@ this contract:
 
 ## Release 1
 
+### November in-process design
+
+The November release scope covered local workflow jobs. The following records the in-process design. The
+[December amendment](#workflow-jobs-for-40-ga) adds GA requirements for workflow jobs.
+
 - Background jobs inside workflows, in process, as built: the ticket, `ExecuteJobAsync`, the result applied once, job
   poison per decision 9.
-- The job context carries the 1.x fields now, so activity code written for release 1 runs unchanged when its job moves
-  to a remote worker:
+- The November job context design carried an effect key, attempt information, and a deadline:
   - **the effect key**, computed by layer 3 (the workflow instance calls `EffectKey.For` when it starts the job) and
     carried by layer 2 as an opaque string on the ticket;
   - **the attempt id**, which in process layer 2 builds as `{ticket id}@{epoch}` from the epoch of the take under
@@ -298,10 +315,74 @@ this contract:
 - `StartJob` accepts an optional timeout. The kernel writes a timer message to the instance in the same commit and
   recalls it when the result arrives; on expiry it cancels the job and gives the model a timeout result. That costs one
   timer row per job that asks for a timeout.
-- No job actor, queue actor, gateway, remote protocol or attempt lease. Standalone Jobs ship in 1.x with the worker
-  protocol (decision 1).
+
+The in-process design used no remote protocol. The November decision to defer remote execution was superseded
+for workflow background jobs on 20 December. Standalone jobs remain deferred.
+
+### Workflow jobs for 4.0 GA
+
+- **Bounded overlap by default.** Independent activities that are already eligible for background placement can run
+  concurrently. Placement and dependency rules still apply. Sequence stays ordered and workflow state changes are
+  serialized through the owner.
+- **Several jobs on one workflow root.** Extend the existing kernel job protocol with provider-neutral behavior.
+  Track job identity, deadlines, cancellation, recovery and the accepted result independently for every job. A
+  newer job settling first leaves older jobs recoverable with their original identity and deadline.
+- **Host-controlled admission.** The host sets the per-workflow bound without a second author opt-in. Lowering the
+  bound defers new admission until capacity is available. Previously admitted jobs stay eligible for recovery.
+  The per-workflow default and aggregate worker capacity are separate, open decisions.
+- **Replaceable execution.** A supported public worker abstraction lets a third-party runner replace the built-in
+  runner. Elsa supplies local and remote execution for workflow jobs. An eligible runner can pick up a remote
+  attempt only after durable admission. Only the current workflow owner can accept a result in the fenced commit.
+  A late or repeated attempt cannot settle its replacement or a sibling. Each job can have only one accepted result.
+- **Attempt ownership survives workflow handover.** Each job attempt has independent ownership. A valid remote
+  assignment retains its attempt identity and deadline when the workflow partition changes owner. Rebalancing or
+  failover alone must not restart healthy work. Only the current workflow owner writes workflow state. It refuses
+  results from expired, revoked or superseded attempts. If the acknowledgement of an accepted result is lost,
+  repeating the submission must not apply the result again.
+
+[Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),
+[decision 4](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887197035) and
+[decision 5](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887326089).
+
+## Acceptance for 4.0 GA
+
+1. **Overlap and dependencies.** Run a published Parallel with two gated, independent background activities. Both
+   must enter before either is released. Finish them in both orders. The join waits for the outstanding branch and
+   the successor runs once. An equivalent Sequence stays ordered. An independent workflow still makes progress
+   while the first workflow's jobs are held.
+2. **Recovery and capacity.** On SQLite and PostgreSQL, exercise stock Workbench in Balanced and Durable. Stop the
+   process with both jobs outstanding, and separately after B settles while older A is still outstanding. Include
+   refilling the freed slot with C in the same commit that settles B. Reopen with the surviving jobs and verify
+   their original identities and deadlines, including when the restored host's configured bound is lower. Replay B's
+   result and prove A and C neither settle nor repeat because of it. Exercise independent timeout, cancellation,
+   retry, terminal fault and progress under saturation. A bound of two is sufficient for the test fixture.
+3. **Public replacement.** Run a workflow job with a third-party runner implemented against the supported public
+   extension boundary. Verify durable admission, job-specific deadline and cancellation, and one accepted result
+   when a completion repeats.
+4. **Remote pickup with the owner fixed.** In a real two-node Elsa deployment, observe durable admission by the
+   partition owner, execution by a second eligible Elsa worker, and fenced result settlement by the original owner.
+   Assert the workflow partition owner and epoch stay fixed throughout.
+5. **PostgreSQL owner loss.** Separately, commit B while older A is outstanding and transfer partition ownership.
+   Verify the former owner cannot commit a late result, the new owner recovers A under its original effect key,
+   B stays settled, and the join runs once.
+
+6. **Healthy remote worker through owner transfer.** In a real cluster, transfer workflow partition ownership
+   while the remote worker remains healthy and its attempt is in flight. Observe the same assignment, attempt
+   identity and deadline after transfer and verify no restart of the callback. Verify the former owner cannot
+   commit, the new owner accepts the result, and the join runs once. Drop the acknowledgement after acceptance
+   and resubmit the same result. Verify the result and continuation have still been applied only once.
+7. **Worker loss and redelivery.** Separately, lose the remote worker and verify redelivery with a new attempt.
+   Submit a late result from the replaced attempt and verify it is refused without affecting its replacement.
+   Verify refusal for expired and revoked attempts and one committed result from a valid replacement.
+
+## Open design questions
+
+The public API shape, worker selection and topology, transport, protocol and storage format, rollout and migration,
+per-workflow numeric default, and aggregate worker capacity remain open.
 
 ## Costs
+
+*November candidate cost estimates.*
 
 Reasoned from the commit shape of [ownership and fencing](ownership-and-fencing.md#why-the-check-costs-a-round-trip)
 (two round trips per PostgreSQL commit with the fence in the batch); none of it is measured.
@@ -320,6 +401,8 @@ spike the sketch asks for measures submit, claim, complete and result delivered 
 
 ## Not verified
 
+*Open verification from the November candidate.*
+
 - The whole remote design: no job actor, queue actor, gateway, lease or protocol exists in the prototype.
 - The completion-against-timer rule and the takeover grace, against the simulation's invariants.
 - That the grant reaches the job actor before any completion for it, which rests on the reply being released after the
@@ -329,8 +412,9 @@ spike the sketch asks for measures submit, claim, complete and result delivered 
 
 ## Decisions (owner, 16–17 November 2026)
 
-The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them
-with the rest of the kernel's. Rejected options are kept for the record.
+The [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists the original decisions.
+The [20 December amendment](#workflow-jobs-for-40-ga) supersedes decision 1's deferral of remote execution for
+workflow jobs. The remaining entries record the November standalone design and its candidate mechanisms.
 
 1. **Standalone Elsa.Jobs ships in 1.x, together with the remote worker protocol (B).** Release 1 ships workflow
    background jobs only; 1.x ships the job actor, the queue actor, local handlers and the remote protocol together. The
