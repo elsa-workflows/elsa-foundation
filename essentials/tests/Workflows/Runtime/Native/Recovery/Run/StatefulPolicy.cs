@@ -26,8 +26,8 @@ internal static class StatefulPolicy
         var world = new World(new Config(2, 1, Flaw.None, Native: true)) { Auto = true }; var target = InstanceRef.In(0, "old-stateful"); var owner = 0;
         Actor Actor() => world.Of(owner, 0);
         var leaf = Wf.Node<StatefulProbe>("leaf", ("Value", Binding.Var("value")), ("Data", Binding.Literal(new JsonObject { ["kept"] = 9 })));
-        var wf = Wf.Workflow("old-stateful", Wf.Node<AbsorbRecoveryFault>("outer").With(Wf.Sequence("serial", Wf.Event("gate", "start"),
-            Wf.Parallel("parent", null, leaf, Wf.Sequence("sibling", Wf.Event("change", "change"), Wf.Set("changed", "value", -1))))), ("value", 17));
+        var wf = Wf.Workflow("old-stateful", Wf.Node<AbsorbRecoveryFault>("outer").With(TestWf.Sequence("serial", TestWf.Event("gate", "start"),
+            TestWf.Parallel("parent", null, leaf, TestWf.Sequence("sibling", TestWf.Event("change", "change"), Wf.Set("changed", "value", -1))))), ("value", 17));
         wf.InterventionRequested = policy != 0; NativeWorkflows.Registry.Add(wf);
         NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);
         void Apply(Act a) { world.Apply(a); if (world.Check() is { } error) throw new InvalidOperationException("Kernel: " + error); }

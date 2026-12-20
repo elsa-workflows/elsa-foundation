@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net;
@@ -24,6 +25,7 @@ using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.KernelApi;
@@ -47,6 +49,7 @@ using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
+using Declared = Elsa.Activities;
 
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -69,6 +72,118 @@ public sealed partial class KernelPublishedExecuteTests
         Assert.Contains(reason, refused.Message, StringComparison.Ordinal);
     }
 
+    private const string CredentialLeafAlias = "Tests.CredentialLeaf";
+    private const string DummyCredential = "fixture-value";
+    private const string UnlistedOutcome = "fixture-unlisted-outcome";
+
+    [SkippableFact]
+    public async Task PostgreSql_published_leaf_resolves_credentials_after_recording_and_keeps_invalid_outcomes_value_free()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = deadline.Token;
+        await using var database = await SharedPostgresDatabase.CreateAsync("credential_first_turn", token);
+        var connection = database.ConnectionString;
+        var burstAttempts = 0;
+        await using var app = await BuildAtomicHostAsync(connection, connection, null, token, firstTurn: true,
+            inlineRoute: _ => (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref burstAttempts);
+                return ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable));
+            },
+            configureServices: services =>
+            {
+                Declared.ActivityServiceCollectionExtensions.AddActivity<CredentialLeaf>(services);
+                services.AddScoped<Declared.IActivityRegistry>(provider => FixtureActivityRegistry(KernelHostCapabilities.All,
+                    additional: provider.GetServices<Declared.ActivityRegistration>()));
+                services.AddSingleton<RecordingCredentialResolver>();
+                services.AddSingleton<IRuntimeSecretResolver>(provider => provider.GetRequiredService<RecordingCredentialResolver>());
+            });
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
+            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(connection).Options,
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
+
+        var binding = new RuntimeInputBinding("Credential", new ValueTypeDescriptor("String"),
+            new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true, requiresEncryption: true),
+            RuntimeInputBindingSource.SecretRead, secret: new RuntimeSecretReference("fixture-credential"));
+        var leaf = Node("credential", CredentialLeafAlias, [binding], descriptorType: Declared.ActivityRegistry.CatalogConsumer);
+        var executable = ExecutableOf("credential-first-turn", "credential-first-turn", leaf);
+        var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
+        var stores = publication.ServiceProvider;
+        await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
+        var id = executable.Identity;
+        var now = DateTimeOffset.UtcNow;
+        var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+            id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+        var activated = await stores.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
+            new(executable, source, "default", "publish-credential-first-turn", WorkflowActivationSource.Publishing, 0), token);
+        Assert.True(activated.Succeeded, activated.Diagnostic);
+
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(token);
+        try
+        {
+            await app.StartAsync(token);
+            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+            using var http = new HttpClient { BaseAddress = new(address) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{id.ArtifactId}/execute")
+            {
+                Content = JsonContent.Create(new { })
+            };
+            request.Headers.Add("X-Fixture-Subject", "accepted");
+            using var response = await http.SendAsync(request, token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
+            var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+            var reads = await shell.ReadAsync(token);
+            var bound = EmbeddedTenant.Bind(Scope.Value);
+            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Faulted })
+                await Task.Delay(25, token);
+
+            Assert.Equal(0, Volatile.Read(ref burstAttempts));
+            var resolver = app.Services.GetRequiredService<RecordingCredentialResolver>();
+            Assert.Equal(("fixture-credential", actor), Assert.Single(resolver.Calls));
+            var history = await reads.TailAsync(bound, actor, cancellationToken: token);
+            var diagnostic = Assert.Single(history.Items, entry => entry.Entry.Contains("hosted.outcome-undeclared", StringComparison.Ordinal)).Entry;
+            Assert.Contains("finished on an undeclared outcome", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain(UnlistedOutcome, diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain(DummyCredential, diagnostic, StringComparison.Ordinal);
+        }
+        finally { await shell.StopAsync(CancellationToken.None); }
+    }
+
+    [Declared.Activity(CredentialLeafAlias), Declared.Version("1.0.0"), Declared.ActivityOutcome("Done")]
+    [Declared.EffectFree, Declared.ActivitySideEffectProfile(Declared.SideEffectProfile.ReplaySafe)]
+    public sealed class CredentialLeaf : Declared.Activity<bool>
+    {
+        [Declared.ActivityInput(IsCredential = true)]
+        public string? Credential { get; set; }
+
+        protected override ValueTask<Declared.ActivityTransition> ExecuteAsync(Declared.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(true, Credential == DummyCredential ? UnlistedOutcome : "Done"));
+    }
+
+    private sealed class RecordingCredentialResolver(IServiceScopeFactory scopes) : IRuntimeSecretResolver
+    {
+        public ConcurrentQueue<(string Name, Contract.ActorRef? RecordedActor)> Calls { get; } = new();
+
+        public async ValueTask<RuntimeSecretResolution> ResolveAsync(RuntimeSecretResolutionRequest request, CancellationToken cancellationToken)
+        {
+            // Read the committed birth from a separate connection. The run projection may wait for a later turn.
+            await using var scope = await scopes.CreateAsyncScopeAsync(new PersistenceScope(request.TenantId));
+            var store = scope.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+            var reference = await store.Database.SqlQueryRaw<string>(
+                """
+                SELECT "Reference" AS "Value" FROM "FoundationRootBirths"
+                """)
+                .SingleOrDefaultAsync(cancellationToken);
+            Calls.Enqueue((request.Reference.Name, reference is null ? null : new Contract.ActorRef(reference)));
+            return RuntimeSecretResolution.Success(DummyCredential);
+        }
+    }
+
     [SkippableTheory]
     [InlineData(1)]
     [InlineData(2)]
@@ -89,9 +204,9 @@ public sealed partial class KernelPublishedExecuteTests
         // Not eligible: terminal output is outside the one shape the shared commit takes.
         var output = ExecutableOf("first-turn-output", "first-turn-output", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "durable admission"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -281,9 +396,9 @@ public sealed partial class KernelPublishedExecuteTests
         // A first burst that stops at a Delay commits on the owner with the timer it sends.
         var waiting = ExecutableOf("recorded-waiting", "recorded-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:01", "TimeSpan")])));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -440,8 +555,8 @@ public sealed partial class KernelPublishedExecuteTests
         var kernel = new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options;
         // The partition count is fixed at creation, so the store is created here with the same two steps the shipped
         // install runs. The shell then finds an established store and only verifies it.
-        var store = new Kernel.EntityFramework.EfStore(() => Kernel.Foundation.Postgres.PostgresPreviewHosting.CreateShippedContext(
-            kernel, Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true), postgres: true);
+        var store = new Kernel.EntityFramework.EfStore(() => Kernel.Foundation.Postgres.PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(
+            kernel, Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null), postgres: true);
         await store.CreateAsync(2);
         await store.InstallPreviewRootSchemaAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
@@ -653,9 +768,9 @@ public sealed partial class KernelPublishedExecuteTests
             }),
             slots: [Slot("Parallel.Branch[left]", Node("l", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")])),
                 Slot("Parallel.Branch[right]", Node("r", Types.Delay, [Literal("Duration", "00:00:03", "TimeSpan")]))]));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -788,9 +903,9 @@ public sealed partial class KernelPublishedExecuteTests
         var shared = database.ConnectionString;
         var waiting = ExecutableOf("crash-waiting", "crash-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:04", "TimeSpan")])));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var bound = EmbeddedTenant.Bind(Scope.Value);
         string reference;
         long epoch, leaseUntil;
@@ -908,9 +1023,9 @@ public sealed partial class KernelPublishedExecuteTests
         var waiting = ExecutableOf("stream-waiting", "stream-waiting", Sequence("sequence",
             WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.300", "TimeSpan")]),
             WriteLine("after", Literal("text", "after"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -1014,9 +1129,9 @@ public sealed partial class KernelPublishedExecuteTests
         var timer = ExecutableOf("soak-timer", "soak-timer", Sequence("sequence",
             WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]),
             WriteLine("after", Literal("text", "after"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -1152,9 +1267,9 @@ public sealed partial class KernelPublishedExecuteTests
         var waiting = ExecutableOf("plan-waiting", "plan-waiting", Sequence("sequence",
             WriteLine("before", Literal("text", "before")), Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]),
             WriteLine("after", Literal("text", "after"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallShippedAsync(
+        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
             new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared.ConnectionString).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, token);
+            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;

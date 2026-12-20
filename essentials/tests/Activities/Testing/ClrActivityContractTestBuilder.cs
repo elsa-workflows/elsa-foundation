@@ -2,12 +2,13 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core;
-using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
+using LegacyAttributes = Elsa.Activities.Runtime.Core.Attributes;
+using LegacySideEffectProfile = Elsa.Activities.Runtime.Core.Models.SideEffectProfile;
 
 namespace Elsa.Activities.Testing;
 
@@ -19,8 +20,8 @@ public static class ClrActivityContractTestBuilder
         ArgumentNullException.ThrowIfNull(activityType);
 
         var inputs = activityType.GetProperties()
-            .Select(property => (Property: property, Attribute: property.GetCustomAttributes(typeof(ActivityInputAttribute), inherit: true)
-                .Cast<ActivityInputAttribute>()
+            .Select(property => (Property: property, Attribute: property.GetCustomAttributes(typeof(LegacyAttributes.ActivityInputAttribute), inherit: true)
+                .Cast<LegacyAttributes.ActivityInputAttribute>()
                 .SingleOrDefault()))
             .Where(candidate => candidate.Attribute is not null)
             .Select(candidate =>
@@ -48,7 +49,7 @@ public static class ClrActivityContractTestBuilder
                     attribute.Key ?? candidate.Property.Name,
                     candidate.Property.Name,
                     ValueType(candidate.Property.PropertyType),
-                    candidate.Property.IsDefined(typeof(RequiredAttribute), inherit: true),
+                    candidate.Property.IsDefined(typeof(LegacyAttributes.RequiredAttribute), inherit: true),
                     IsNullable(candidate.Property),
                     hasDefault,
                     hasDefault
@@ -62,8 +63,8 @@ public static class ClrActivityContractTestBuilder
                                  candidate.GetGenericTypeDefinition() == typeof(IActivityResult<>))
             .GetGenericArguments()[0];
         var projections = resultType.GetProperties()
-            .Select(property => (Property: property, Attribute: property.GetCustomAttributes(typeof(OutputAttribute), inherit: true)
-                .Cast<OutputAttribute>()
+            .Select(property => (Property: property, Attribute: property.GetCustomAttributes(typeof(LegacyAttributes.OutputAttribute), inherit: true)
+                .Cast<LegacyAttributes.OutputAttribute>()
                 .SingleOrDefault()))
             .Where(candidate => candidate.Attribute is not null)
             .Select(candidate => new ActivityResultProjectionContract(
@@ -86,18 +87,18 @@ public static class ClrActivityContractTestBuilder
                 true,
                 ActivityValuePolicy.Default,
                 projections),
-            activityType.GetCustomAttributes(typeof(ActivityOutcomeAttribute), inherit: true)
-                .Cast<ActivityOutcomeAttribute>()
+            activityType.GetCustomAttributes(typeof(LegacyAttributes.ActivityOutcomeAttribute), inherit: true)
+                .Cast<LegacyAttributes.ActivityOutcomeAttribute>()
                 .Select(attribute => attribute.Key)
                 .DefaultIfEmpty(ActivityOutcomes.Done)
                 .ToArray(),
             new ActivityActivationRequirement(descriptorType, alias),
             // Mirror ExecutableNodeCompiler.ResolveSideEffectProfile: unmarked ⇒ External.
-            activityType.GetCustomAttribute<ActivitySideEffectProfileAttribute>(inherit: true)?.Profile
-                ?? SideEffectProfile.External,
-            supportsBackgroundExecution: activityType.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true),
+            activityType.GetCustomAttribute<LegacyAttributes.ActivitySideEffectProfileAttribute>(inherit: true)?.Profile
+                ?? LegacySideEffectProfile.External,
+            supportsBackgroundExecution: activityType.IsDefined(typeof(LegacyAttributes.BackgroundExecutionSafeAttribute), inherit: true),
             accessesUndeclaredVariables: VariableReferenceTypes.AccessesUndeclaredVariables(activityType),
-            accessesWorkflowState: AccessesWorkflowStateAttribute.IsAccessedBy(activityType));
+            accessesWorkflowState: LegacyAttributes.AccessesWorkflowStateAttribute.IsAccessedBy(activityType));
     }
 
     public static IReadOnlyDictionary<string, RuntimeInputBinding> CompleteInputBindings(

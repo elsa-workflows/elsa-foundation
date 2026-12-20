@@ -24,26 +24,38 @@ reassignment journey is available on the host documented in the
 ### Upgrading an Actor store
 
 Actor hosts use the same shipped store format on SQLite and PostgreSQL. Essentials,
-source Workbench and its PostgreSQL Compose shell enable `ActorUserTaskWaits`, which requires the
-durable task journal and User Tasks API. Use the same task-capable configuration for every
-owner of a task-bearing store. Owners without task support leave newer Native checkpoints
-for a matching owner.
+source Workbench and its PostgreSQL Compose shell enable `UserTasksRuntime` with the
+durable task journal and User Tasks API. The module uses the same durable wait and receipt
+contract as other registered waiting activities. Use the same module configuration for every
+owner of a task-bearing store. Read-only task archives and reusable forms can be served without
+enabling task execution.
 
-To keep workflows in an existing Actor store, stop its owners and let their leases expire.
-For the next startup, set
-`CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__UpgradeActorStoreFormat=true`.
-Use the selected kernel hosting feature name for that shell. Remove the setting once the host
-is ready. The upgrade checks the installed roles, publisher scope and store definitions before
-advancing the protocol. Existing workflow checkpoints and reusable forms are retained.
+Before moving from kernel-owned tasks, finish active task workflows on the earlier host.
+Keep the Runtime task and form journal to retain completed tasks and reusable forms. The archive
+can also display earlier tasks that are still open, with task actions disabled. Update existing
+workflows to the current module-owned `Elsa.CreateUserTask` version and republish them before starting new runs.
 
-For the SQLite store shipped in Essentials `4.0.0-preview.3078`, the upgrade also rebuilds four
-Actor tables in a single transaction and retains their referenced rows. Keep a complete stopped
-copy of the original store, including any SQLite companion files, before upgrading. To roll
-back, stop the upgraded owner and restore the stopped copy before starting the previous image.
+When upgrading an existing catalog on a custom shell, keep its configured CLR reconciliation
+source identity. In `ClrActivityReconciliation.Options.RegisteredClrVersions`, set
+`"Elsa.CreateUserTask": "2.0.1"` for the current registration so it continues the same CLR catalog
+authority. The source Workbench, Docker Compose and Essentials shells include this setting.
+Existing catalog versions keep their saved descriptors.
 
-The Actor profile accepts up to 64 outstanding tasks per workflow run. Each task's prefill
-and response data can use up to 64 KiB of JSON. Test Run remains available for workflows
-that do not open user tasks.
+Once a task is opened by the module, a normal restart keeps its original task and wait. A response
+accepted while the workflow is opening the task or is parked stays in the journal until the
+workflow can resume. The workflow run stays protected from deletion until the journal records
+completion and the module acknowledges the matching wait receipt.
+
+Provision a separate, empty Actor store for the current host. Its default composition uses Actor
+protocol 41. Keep the stopped earlier store, including any SQLite companion files, for use by a
+matching earlier owner. The historical `UpgradeActorStoreFormat` setting targets protocol 40.
+An Actor store opened with that setting still needs a protocol-40 owner when it reopens.
+See the [pre-GA store recreation policy](program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed).
+
+A workflow run can hold up to 64 live tracked waits and unacknowledged responses combined.
+A response keeps its slot until the module acknowledges the matching wait receipt.
+Each task's prefill and response data can use up to 64 KiB of JSON. Test Run remains available
+for workflows that do not open user tasks.
 
 ### Participant API
 

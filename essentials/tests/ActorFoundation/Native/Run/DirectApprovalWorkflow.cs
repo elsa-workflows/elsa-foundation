@@ -21,7 +21,7 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
 
     internal static Workflow Build() => Wf.Workflow(Definition, Wf.Node<DirectApprovalWorkflow>("approve"));
 
-    internal static Workflow BuildWithJob() => Wf.Workflow(JobDefinition, Wf.Sequence("main",
+    internal static Workflow BuildWithJob() => Wf.Workflow(JobDefinition, TestWf.Sequence("main",
         Wf.Node<DirectApprovalWorkflow>("approve"), Wf.Node<ProcessApproval>(JobNode)));
 
     internal static Workflow BuildWithTimedJob(bool timesOut = false)
@@ -32,10 +32,10 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
         };
         var approve = Wf.Node<DirectApprovalWorkflow>("approve");
         if (timesOut)
-            return Wf.Workflow(TimeoutDefinition, Wf.Sequence("main", approve, Wf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
+            return Wf.Workflow(TimeoutDefinition, TestWf.Sequence("main", approve, Wf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
 
         var followUp = new Node(SuccessorJobNode, typeof(ProcessApproval)) { JobTimeout = TimeSpan.FromSeconds(20) };
-        return Wf.Workflow(TimedDefinition, Wf.Sequence("main", approve, work, followUp));
+        return Wf.Workflow(TimedDefinition, TestWf.Sequence("main", approve, work, followUp));
     }
 
     internal static Workflow BuildWithTimedTakeover(string? releaseFile = null)
@@ -43,7 +43,7 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
         var work = new Node(JobNode, typeof(WaitForTakeover)) { JobTimeout = TimeSpan.FromSeconds(releaseFile is null ? 15 : 45) };
         if (releaseFile is not null)
             work.Inputs[nameof(WaitForTakeover.ReleaseFile)] = releaseFile;
-        return Wf.Workflow(releaseFile is null ? TakeoverDefinition : TakeoverCompletionDefinition, Wf.Sequence("main", Wf.Node<DirectApprovalWorkflow>("approve"),
+        return Wf.Workflow(releaseFile is null ? TakeoverDefinition : TakeoverCompletionDefinition, TestWf.Sequence("main", Wf.Node<DirectApprovalWorkflow>("approve"),
             Wf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
     }
 

@@ -8,7 +8,7 @@ sealed partial class CreationWitness
 {
     internal void MixedOracle()
     {
-        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", Wf.Event("receiver", "mixed-oracle")));
+        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", TestWf.Event("receiver", "mixed-oracle")));
         var legacy = new InstanceRef(_target.Id + "@creation1");
         Apply(new("take", Actor.Id)); Send(Kinds.Start, 1, start: Spec(1)); Drain();
         Send(Kinds.Start, null, start: NativeModel.Spec("creation-probe", mode), target: legacy); Drain(legacy);

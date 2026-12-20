@@ -49,4 +49,12 @@ public sealed class HttpRequestModelTests
         Assert.Throws<NotSupportedException>(() =>
             ((IDictionary<string, IReadOnlyList<string>>)request.Headers)["new"] = ["value"]);
     }
+
+    [Fact]
+    public void Files_are_kept_out_of_the_shape_an_author_selects_from_and_the_form_is_not()
+    {
+        // #6954: the endpoint gives the files as its Files result and leaves them off its Request. The form is offered.
+        Assert.True(typeof(HttpRequestModel).GetProperty(nameof(HttpRequestModel.Files))!.IsDefined(typeof(Elsa.Serialization.Core.JsonShapeIgnoreAttribute), inherit: true));
+        Assert.False(typeof(HttpRequestModel).GetProperty(nameof(HttpRequestModel.Form))!.IsDefined(typeof(Elsa.Serialization.Core.JsonShapeIgnoreAttribute), inherit: true));
+    }
 }

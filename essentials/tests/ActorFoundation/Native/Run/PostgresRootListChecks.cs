@@ -94,7 +94,7 @@ internal static class PostgresRootListChecks
         var completed = await Start(blue, "completed", "terminal");
         Check((await api.ListAsync(blue, query, cancellationToken: ct)).Items.Count == 0 &&
             await api.GetAsync(blue, unusual, ct) is null, "admitted creators do not project uncommitted actors");
-        var approvalDefinition = Wf.Workflow(DirectApprovalWorkflow.Definition, Wf.Sequence("approval-flow",
+        var approvalDefinition = Wf.Workflow(DirectApprovalWorkflow.Definition, TestWf.Sequence("approval-flow",
             Wf.SetCorrelationId("list-correlation", CorrelationId), Wf.Node<DirectApprovalWorkflow>("approve")));
         var registry = new WorkflowRegistry().Add(approvalDefinition)
             .Add(Wf.Workflow("terminal", Wf.Node<PostgresFlowchartPreview.Approval>("approval")));

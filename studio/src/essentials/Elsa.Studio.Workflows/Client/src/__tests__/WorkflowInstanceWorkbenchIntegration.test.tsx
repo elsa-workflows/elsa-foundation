@@ -2432,7 +2432,10 @@ it.each([false, true])("restores the exact later resume event without playback a
   const row = container.querySelector<HTMLButtonElement>('[data-history-event-id="later-resume"]')!;
   click(row);
   await vi.waitFor(() => expect(row.getAttribute("aria-pressed")).toBe("true"));
-  click(buttonByText(container, "Inspect owning execution →")); await showActivityData();
+  const inspectOwner = () => buttonByText(container, "Inspect owning execution →");
+  await vi.waitFor(() => expect(inspectOwner()?.disabled).toBe(false));
+  click(inspectOwner());
+  await showActivityData();
   await vi.waitFor(() => expect(container.querySelector(".wf-activity-execution-details")?.textContent).toContain(owner.activityExecutionId));
   const priorReads = historyApi.getWorkflowHistoryEvent.mock.calls.length;
   if (transient) historyApi.getWorkflowHistoryEvent.mockRejectedValueOnce(Object.assign(new Error("Temporary exact-event read failure"), { status: 503 }));

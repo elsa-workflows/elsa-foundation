@@ -6,6 +6,12 @@
 
 **Status**: Implemented — approved by the coordinator 2026-11-29 with the D3 change: a script does not see `content`
 
+**GA scope reaffirmed on 2026-12-18** ([#6783](https://github.com/elsa-workflows/elsa-foundation/issues/6783)):
+keep bounded inline File values for 4.0. External storage is a later change. The HTTP module owns the aggregate body
+bound and per-file validation. The configured host maximum and an authored `RequestSizeLimit` both apply, with the
+lower as the effective aggregate limit and the existing 1 MiB host default. The encoded workflow message has a
+separate durable bound, so an increased ingress setting does not guarantee that the resulting inline payload fits.
+
 **Input**: Issue #3194 (Elsa 3 resource variables) and the "HttpEndpoint file upload" row of #1152 (formerly #1116),
 part of initiative #3052. The S-15 JTest run (#5662) cannot pass `http/form-files-tests.json` because the converter
 refuses the definition's file reads; the coordinator wants Elsa 4 to support the pattern instead of dropping it from the

@@ -24,15 +24,15 @@ internal static partial class NativeHttpEdgeChecks
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         var http = new NativeHttpOptions { Client = new HttpClient(handler) };
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("rerun", Wf.Sequence("main",
-            Wf.Http("send", "https://partner.example/rerun", timeout: TimeSpan.FromMinutes(5)).Capture("response"))));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("rerun", TestWf.Sequence("main",
+            TestWf.Http("send", "https://partner.example/rerun", timeout: TimeSpan.FromMinutes(5)).Capture("response"))));
         var store = new InMemoryStore(1, () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         var scope = ContractScopes.Bind("http-rerun");
         var lease = TimeSpan.FromMilliseconds(500);
         Worker Owner(string node)
         {
             var requests = new Requests(node);
-            return new Worker(node, 0, store, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeExecutionOptions { Http = http })]), (requests, node)),
+            return new Worker(node, 0, store, new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeExecutionOptions().WithHttp(http))]), (requests, node)),
                 new WorkerOptions { Lease = lease, Transport = new LocalTransport(node, requests) });
         }
 

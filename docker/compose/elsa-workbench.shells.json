@@ -21,7 +21,10 @@
           "ActivitiesSequence": {},
           "ClrActivityReconciliation": {
             "Options": {
-              "FolderPath": ""
+              "FolderPath": "",
+              "RegisteredClrVersions": {
+                "Elsa.CreateUserTask": "2.0.1"
+              }
             }
           },
           "DiagnosticsConsoleLogStreaming": {},
@@ -127,9 +130,9 @@
           "WorkflowsPublishingApi": {},
           "KernelActivitiesHttp": {},
           "WorkflowsRuntimeKernelRetainedApi": {},
+          "UserTasksRuntime": {},
           "WorkflowsRuntimeKernelUserTasksApi": {},
           "WorkflowsRuntimeKernelHosting": {
-            "ActorUserTaskWaits": true,
             "Provider": "PostgreSql"
           },
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {

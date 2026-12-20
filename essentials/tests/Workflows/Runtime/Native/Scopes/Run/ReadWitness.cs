@@ -21,19 +21,19 @@ internal static class ReadWitness
         Node Branch(string prefix, int item)
         {
             var probe = Wf.Node<ReadProbe>("probe" + prefix, ("Prefix", prefix), ("Ancestor", Binding.Var("ancestor"))).With(
-                Wf.Sequence("entry" + prefix, Wf.Set("increment" + prefix, "counter", Binding.Expr("counter + 1")),
+                TestWf.Sequence("entry" + prefix, Wf.Set("increment" + prefix, "counter", Binding.Expr("counter + 1")),
                     Wf.Set("local" + prefix, "activityLocal" + prefix, Binding.Var("counter")),
                     Wf.Set("outer" + prefix, "activityOuter" + prefix, Binding.Var("outerOnly")),
                     Wf.Set("borrow" + prefix, "activityBorrow" + prefix, Binding.Var("borrowedOnly")),
                     Wf.Set("item" + prefix, "activityItem" + prefix, Binding.Var("currentItem")),
                     Wf.Set("global" + prefix, "activityGlobal" + prefix, Binding.Var("workflowOnly")),
                     Wf.Node<ReadValue>("value" + prefix, ("Value", Binding.Literal(new JsonObject { ["n"] = 23 }))),
-                    Wf.Event("wait" + prefix, "read-" + prefix)));
+                    TestWf.Event("wait" + prefix, "read-" + prefix)));
             probe.Captures.Add("composite" + prefix, "");
-            return Wf.ForEach("loop" + prefix, Binding.Literal(new[] { item }), Wf.Node<ReadWrapper>("wrapper" + prefix).With(probe));
+            return TestWf.ForEach("loop" + prefix, Binding.Literal(new[] { item }), Wf.Node<ReadWrapper>("wrapper" + prefix).With(probe));
         }
-        Node root = Wf.Parallel("pair", null, Branch("A", 5), Branch("B", 6));
-        if (nested) root = Wf.Flowchart("flow", [root, Wf.Set("return", "returned", true)], [new("pair", "return")]);
+        Node root = TestWf.Parallel("pair", null, Branch("A", 5), Branch("B", 6));
+        if (nested) root = TestWf.Flowchart("flow", [root, Wf.Set("return", "returned", true)], [new("pair", "return")]);
         NativeWorkflows.Registry.Add(Wf.Workflow("read-proof", root, ("counter", 3), ("workflowOnly", 13)));
         NativeState State() => Json.Read<NativeState>(world.Store.Instances[target.Id].State);
         void Check(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }

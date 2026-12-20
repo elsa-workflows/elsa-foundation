@@ -151,12 +151,11 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     private const int FirstBurstNodes = 32;
     private const int FirstBurstLiteralLength = 4_096;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> FirstBurstTypes = new();
 
     /// <summary>
-    /// Whether the first burst may run on the local owner before the run is recorded. Every activity type declares
-    /// <see cref="Kernel.Native.EffectFreeAttribute"/> or <see cref="Kernel.Native.TimerWaitAttribute"/> and every
-    /// input is a short literal: the burst evaluates no expression, its only effect outside the workflow's state is a
+    /// Whether the first burst may run on the local owner before the run is recorded. Every activity declares
+    /// the effect-free or timer-only trait, can be replayed, runs in the foreground and has no credential references.
+    /// Every input is a short literal: the burst evaluates no expression, its only effect outside the workflow's state is a
     /// timer of its own, and it can run a second time on durable admission without a difference anyone outside can
     /// observe. It ends Finished, or it waits on a timer that commits with it. A burst that ends otherwise (a literal of
     /// the wrong kind faults, two branches each wait on a timer) is not committed on the owner and durable admission
@@ -164,10 +163,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
     /// </summary>
     internal static bool IsOwnerFirstBurst(Workflow workflow) =>
         workflow.Nodes.Count is > 0 and <= FirstBurstNodes && workflow.Nodes.Values.All(node =>
-            FirstBurstTypes.GetOrAdd(node.Type, static type =>
-                type.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) ||
-                type.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false)) &&
-            node.Inputs.Values.All(IsShortLiteral));
+            node.CanRunBeforeRecord && node.Inputs.Values.All(IsShortLiteral));
 
     private static bool IsShortLiteral(Binding binding) => binding is LiteralBinding { Value: var literal } && literal switch
     {
@@ -179,7 +175,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     internal static WorkflowExecutionStartDispatchResult Result(string operationId, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, Admission admission, DateTimeOffset recordedAt, string? refusal = null,
-        WorkflowTestRunHttpReply? httpReply = null)
+        WorkflowTestRunHeldReply? heldReply = null)
     {
         var pressure = admission is { Outcome: AdmissionOutcome.Refused,
             Reason: RefusalReason.RateLimited or RefusalReason.NodeBusy or RefusalReason.InboxFull };
@@ -197,12 +193,12 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             [RuntimeMetadataKeys.DispatchShed] = "true",
             [RuntimeMetadataKeys.DispatchRetryAfterSeconds] = RetrySeconds(admission.RetryAfter)
         } : null;
-        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, httpReply);
+        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, heldReply);
     }
 
     internal static WorkflowExecutionStartDispatchResult InlineResult(string operationId, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, InlineStartOutcome outcome, DateTimeOffset recordedAt, bool testRun = false,
-        WorkflowTestRunHttpReply? httpReply = null)
+        WorkflowTestRunHeldReply? heldReply = null)
     {
         var (status, reason) = outcome.Disposition switch
         {
@@ -227,7 +223,7 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
             metadata[RuntimeMetadataKeys.DispatchShed] = "true";
             metadata[RuntimeMetadataKeys.DispatchRetryAfterSeconds] = RetrySeconds(outcome.RetryAfter);
         }
-        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, httpReply,
+        return CreateResult(operationId, id, material, source, status, recordedAt, reason, metadata, heldReply,
             completedWithoutRecord: testRun && outcome is { Disposition: InlineStartDisposition.Volatile, Status: ActorStatus.Finished });
     }
 
@@ -236,9 +232,9 @@ internal sealed class KernelPublishedRunDispatcher(IServiceScopeFactory scopes, 
 
     private static WorkflowExecutionStartDispatchResult CreateResult(string operationId, string id, WorkflowExecutableIdentity material,
         WorkflowExecutableSourceProvenance source, WorkflowExecutionCommandDispatchStatus status, DateTimeOffset recordedAt,
-        string? reason, IReadOnlyDictionary<string, string>? metadata, WorkflowTestRunHttpReply? httpReply = null,
+        string? reason, IReadOnlyDictionary<string, string>? metadata, WorkflowTestRunHeldReply? heldReply = null,
         bool completedWithoutRecord = false) =>
         new(id, material, new(operationId, id, status, recordedAt, reason, metadata),
             new(id, id, "actor-foundation", WorkflowExecutionActorStatus.Active, WorkflowExecutionActorCapabilities.None, recordedAt), source)
-            { TestRunHttpReply = httpReply, TestRunCompletedWithoutRecord = completedWithoutRecord };
+            { TestRunHeldReply = heldReply, TestRunCompletedWithoutRecord = completedWithoutRecord };
 }

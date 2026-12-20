@@ -117,20 +117,20 @@ internal static class PostgresShippedFormatChecks
 
         var registry = new WorkflowRegistry()
             // Answers its caller from the start's own turn, then runs a job.
-            .Add(Wf.Workflow("answer-then-fetch", Wf.Sequence("main",
-                Wf.Respond("accepted", "accepted", 202),
-                Wf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
+            .Add(Wf.Workflow("answer-then-fetch", TestWf.Sequence("main",
+                PrototypeHttp.Respond("accepted", "accepted", 202),
+                TestWf.Http("send", "https://partner.example/ok", expectedStatusCodes: [200]),
                 Wf.Set("fetched", "outcome", Binding.Result("send", "StatusCode")))))
-            .Add(Records("stuck", Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(400))))
-            .Add(Wf.Workflow("delayed", Wf.Sequence("main", Wf.Delay("pause", 300L), Wf.Set("after", "outcome", "delayed"))))
-            .Add(Wf.Workflow("long-fetch", Wf.Sequence("main",
-                Wf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), Wf.WriteLine("after", "after"))))
-            .Add(Wf.Workflow("waits", Wf.Sequence("main",
+            .Add(Records("stuck", TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromMilliseconds(400))))
+            .Add(Wf.Workflow("delayed", TestWf.Sequence("main", TestWf.Delay("pause", 300L), Wf.Set("after", "outcome", "delayed"))))
+            .Add(Wf.Workflow("long-fetch", TestWf.Sequence("main",
+                TestWf.Http("send", "https://partner.example/stuck", timeout: TimeSpan.FromSeconds(60)), TestWf.WriteLine("after", "after"))))
+            .Add(Wf.Workflow("waits", TestWf.Sequence("main",
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.WriteLine("approved", "approved"))));
+                TestWf.WriteLine("approved", "approved"))));
         var partner = new Partner();
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = new HttpClient(partner) } })]);
+            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = new HttpClient(partner) }))]);
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
@@ -1216,8 +1216,8 @@ internal static class PostgresShippedFormatChecks
             .ToDictionaryAsync(row => row.Target, token);
     }
 
-    // Each preview format and the current shipped format refuse each other's marker. The preview
-    // databases are recreated (card 3).
+    // The protocol 40 fixture and each other format refuse each other's marker, including protocol 41
+    // which shares the checkpoint family. Each other protocol is installed in its own schema.
     private static async Task RefusalsAsync(string connection, DbContextOptions<KernelDb> shipped, CancellationToken stop)
     {
         foreach (var (name, schema, open) in new (string, string, Func<DbContextOptions<KernelDb>, KernelDb>)[]
@@ -1237,20 +1237,20 @@ internal static class PostgresShippedFormatChecks
             ("shipped 27", "refuse_27", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 27 },
                 RootProfiles.TimerRearmQualification)),
             ("shipped 32", "refuse_32", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 32 },
-                RootProfiles.LiveEventQualification))
+                RootProfiles.LiveEventQualification)),
+            ("failed-delivery recovery 41", "refuse_41", options => KernelDb.ForPostgresFailedDeliveryRecovery(options))
         })
         {
-            await using (var older = open(shipped))
-                await RequireMarkerRefusedAsync(older, $"the {name} profile refuses the current shipped marker", stop);
-            // The older format's own database, in a schema of its own: the current shipped format refuses its marker.
+            await using (var other = open(shipped))
+                await RequireMarkerRefusedAsync(other, $"the {name} profile refuses the protocol 40 marker", stop);
             await using (var db = PostgresPreviewHosting.CreateShippedContext(shipped))
                 await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
-            var olderOptions = new DbContextOptionsBuilder<KernelDb>()
+            var otherOptions = new DbContextOptionsBuilder<KernelDb>()
                 .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString).Options;
-            await using (var created = open(olderOptions))
+            await using (var created = open(otherOptions))
                 await created.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
-            await using (var newer = PostgresPreviewHosting.CreateShippedContext(olderOptions))
-                await RequireMarkerRefusedAsync(newer, $"the current shipped format refuses the {name} marker, so its database is recreated", stop);
+            await using (var protocol40 = PostgresPreviewHosting.CreateShippedContext(otherOptions))
+                await RequireMarkerRefusedAsync(protocol40, $"the protocol 40 profile refuses the {name} marker", stop);
         }
     }
 
@@ -1267,7 +1267,7 @@ internal static class PostgresShippedFormatChecks
         image.State is { } state && Json.Read<NativeState>(state).Variables.GetValueOrDefault(name) is JsonValue value ? value.ToString() : null;
 
     // A send, then one variable assignment per outcome, which names the outcome it followed.
-    private static Workflow Records(string id, Node send) => Wf.Workflow(id, Wf.Flowchart("flow",
+    private static Workflow Records(string id, Node send) => Wf.Workflow(id, TestWf.Flowchart("flow",
         [send, .. Outcomes.Select(outcome => Wf.Set($"on-{outcome}", "outcome", outcome))],
         [.. Outcomes.Select(outcome => new Connection(send.Id, $"on-{outcome}", outcome))]));
 

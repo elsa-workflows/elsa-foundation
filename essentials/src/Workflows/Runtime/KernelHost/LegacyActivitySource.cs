@@ -1,3 +1,5 @@
+extern alias PublicationValues;
+
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -6,8 +8,10 @@ using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Contracts = Elsa.Activities;
+using RuntimeVariableDeclarationProjector = PublicationValues::Elsa.Workflows.Runtime.Services.Values.RuntimeVariableDeclarationProjector;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -16,15 +20,52 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
 {
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
 
-    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin)
+    internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType, Type? nativeTwin,
+        RuntimeActivityRegistration? declaration = null, NativeActivityShape? prototypeShape = null)
     {
-        Bridges.Add(registration, new(activityType, nativeTwin));
+        Bridges.Add(registration, new(activityType, nativeTwin, declaration, prototypeShape));
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
-    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin);
+    internal sealed record LegacyActivityBridge(Type ActivityType, Type? NativeTwin, RuntimeActivityRegistration? Declaration,
+        NativeActivityShape? PrototypeShape);
+
+    private static readonly RuntimeVariableDeclarationProjector DeclarationProjector = new();
+
+    internal static IReadOnlyDictionary<string, RuntimeVariableDeclaration>? ScopeDeclarations(
+        Contracts.ActivityRegistration registration, ExecutableNode source)
+    {
+        if (registration.Descriptor.Structure?.SupportsScopedVariables != true) return null;
+        try
+        {
+            if (source.Structure?.ScopeDeclarations is { } declared) return DeclarationProjector.ProjectDeclarations(declared);
+            // Only modules that own the historical publication format opt in to payload decoding.
+            return BridgeFor(registration)?.ActivityType is { } type && Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(type)
+                ? DeclarationProjector.ProjectDeclarations(source)
+                : null;
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or NullReferenceException)
+        {
+            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
+                "The composite's compiled variable declarations cannot be read. Republish the workflow.");
+        }
+    }
+
+
+    internal static IReadOnlyList<string> IterationValues(ExecutableNode source)
+    {
+        try
+        {
+            return DeclarationProjector.ProjectIterationValues(source);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            throw NativeMappingRefusedException.Activity(source.ExecutableNodeId,
+                "The composite's published iteration declarations cannot be read. Republish the workflow.");
+        }
+    }
 
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;
@@ -48,8 +89,9 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         var replacements = services.GetServices<Contracts.IActivitySource>().OfType<LegacyActivitySource>()
             .SelectMany(source => source.Activities().Zip(source.Read(capabilities)))
             .ToDictionary(pair => pair.First, pair => pair.Second);
-        return replacements.Count == 0 ? registry : new Contracts.ActivityRegistry(
-            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)));
+        return replacements.Count == 0 ? registry : new KernelActivityRegistry(
+            registry.All.Select(registration => replacements.GetValueOrDefault(registration, registration)),
+            [], services);
     }
 
     private IEnumerable<Contracts.ActivityRegistration> Read(IRuntimeActivityCapabilities capabilities) =>
@@ -72,13 +114,15 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
                 SlotNameTemplate = slot.SlotNameTemplate, ItemIdProperty = slot.ItemIdProperty, ConditionProperty = slot.ConditionProperty
             }).ToArray();
         var trigger = ActivityTypeMetadata.IsTrigger(type);
-        var kind = structure is not null || typeof(IRuntimeStructuralActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Composite :
-            trigger || typeof(IStatefulActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Waiting : Contracts.ActivityKind.Leaf;
+        var kind = typeof(Contracts.IActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Leaf :
+            structure is not null || typeof(IRuntimeStructuralActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Composite :
+            trigger || typeof(IStatefulActivity).IsAssignableFrom(type) || typeof(Contracts.IStatefulActivity).IsAssignableFrom(type) ? Contracts.ActivityKind.Waiting : Contracts.ActivityKind.Leaf;
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
         var valueOutcomes = type.GetCustomAttribute<ActivityValueOutcomesAttribute>();
         var palette = type.GetCustomAttribute<ActivityPaletteAttribute>();
         var secretRefusals = type.GetCustomAttributes<RefusesSecretBindingAttribute>()
             .ToDictionary(refusal => refusal.InputKey, refusal => (Contracts.SecretBindingRefusalReason)refusal.Reason, StringComparer.Ordinal);
+        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
         var descriptor = new Contracts.ActivityDescriptor(key, version, kind,
             type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(property => ReadInput(property, secretRefusals)).OfType<Contracts.ActivityInputDescriptor>().ToArray(),
             result?.GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(ReadOutput).OfType<Contracts.ActivityOutputDescriptor>().ToArray() ?? [],
@@ -87,7 +131,11 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             trigger, type.GetCustomAttribute<ActivitySideEffectProfileAttribute>()?.Profile == SideEffectProfile.ReplaySafe
                 ? Contracts.SideEffectProfile.ReplaySafe
                 : Contracts.SideEffectProfile.External,
-            false, false, ReadBackground(type), new(type.Name, Icon: activity.Icon)
+            type.IsDefined(typeof(Contracts.EffectFreeAttribute), inherit: false) ||
+            twin?.IsDefined(typeof(Kernel.Native.EffectFreeAttribute), inherit: false) == true,
+            type.IsDefined(typeof(Contracts.WaitsOnTimerOnlyAttribute), inherit: false) ||
+            twin?.IsDefined(typeof(Kernel.Native.TimerWaitAttribute), inherit: false) == true,
+            ReadBackground(type), new(type.Name, Icon: activity.Icon)
             {
                 IsDiscoverable = activity.IsDiscoverable,
                 Palette = palette is null ? null : new(palette.ContainerModes ?? [], palette.SlotIds ?? [],
@@ -95,35 +143,52 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             })
         {
             Result = result is null ? null : ReadResult(result),
-            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome)
+            ValueOutcomes = valueOutcomes is null ? null : new(valueOutcomes.InputKey, valueOutcomes.UnmatchedOutcome),
+            AccessesWorkflowState = AccessesWorkflowStateAttribute.IsDeclaredBy(type)
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var twin = declaration.UseNativeTwin ? Kernel.Native.NativeActivityCatalog.Resolve(key, key) : null;
-        var registration = new Contracts.ActivityRegistration(descriptor, scope => new LegacyImplementation((IActivity)create.Value(scope, null)),
+        var registeredCallbacks = typeof(Contracts.IActivityImplementation).IsAssignableFrom(type);
+        var registration = new Contracts.ActivityRegistration(descriptor,
+            scope => Activate(scope) switch
+            {
+                Contracts.CompositeActivity composite => composite,
+                var legacy => new LegacyImplementation(legacy)
+            },
             declaration.Unavailable?.Invoke(services) ?? declaration.Availability?.Invoke(capabilities) ??
-            (twin is null ? InstalledActivities.Refusal(type) : null));
-        return Register(registration, type, twin);
+            (twin is null && !registeredCallbacks ? RegisteredLeafInvocation.Refusal(type) : null), declaration.KeyPrefix);
+        return Register(registration, type, twin, declaration);
+
+        // A module can register an invocation adapter keyed by the declared activity type without changing its catalog.
+        // Keyed adapter factories resolve in the module DI scope. Invocation-only state, script and decision services
+        // are available through normal activation, whose factory receives the invocation provider.
+        IActivity Activate(IServiceProvider scope) =>
+            scope is IKeyedServiceProvider keyed && keyed.GetKeyedService(typeof(IActivity), type) is IActivity activity
+                ? activity : (IActivity)create.Value(scope, null);
     }
 
     // Spec 1263: ADR 0101's background trait, which an installed activity declares on its class; null when it does not.
-    private static Contracts.BackgroundPlacement? ReadBackground(Type type) =>
-        type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background
-            ? new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome)
-            : null;
+    private static Contracts.BackgroundPlacement? ReadBackground(Type type)
+    {
+        if (type.GetCustomAttribute<Contracts.BackgroundAttribute>() is { } background)
+            return new(TimeoutInputKey(type, background.TimeoutInput), background.DefaultTimeoutMilliseconds, background.TimeoutOutcome);
+        if (type.GetCustomAttribute<Kernel.Native.BackgroundAttribute>() is { } native)
+            return new(TimeoutInputKey(type, native.TimeoutInput), native.DefaultTimeoutMilliseconds, native.TimeoutOutcome);
+        return null;
+    }
 
     // TimeoutInput names the input's contract key, or the property that declares it (as nameof gives it): a property name
     // is read as that property's key, so the deadline reads the input the run binds.
     private static string? TimeoutInputKey(Type type, string? name) =>
         name is not null && type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public) is { } property &&
-        InstalledActivities.FindAttribute(property) is { } input
+        RegisteredLeafInvocation.FindAttribute(property) is { } input
             ? input.Key ?? property.Name
             : name;
 
     private static Contracts.ActivityInputDescriptor? ReadInput(PropertyInfo property,
         IReadOnlyDictionary<string, Contracts.SecretBindingRefusalReason> secretRefusals)
     {
-        if (InstalledActivities.FindAttribute(property) is not { } input)
+        if (RegisteredLeafInvocation.FindAttribute(property) is not { } input)
             return null;
 
         var type = TypeReferenceFactory.FromClrType(property.PropertyType, TypeAliasConvention.CanonicalAlias);
@@ -134,6 +199,8 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         {
             CollectionKind = type.CollectionKind.ToString(), DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
             IsNullable = IsNullable(property),
+            OmitNullLiteral = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.OmitNullLiteral == true,
+            WorkflowReference = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.WorkflowReference == true,
             DefaultValue = ReadDefault(property.PropertyType, input.DefaultValue), DefaultSyntax = input.DefaultSyntax, UIHint = input.UIHint,
             Tier = Enum.IsDefined(input.Tier) ? (Contracts.InputTier)input.Tier : null,
             SecretBindingRefusal = secretRefusals.TryGetValue(key, out var refusal) ? refusal : null,

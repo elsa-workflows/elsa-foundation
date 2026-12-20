@@ -350,6 +350,7 @@ public sealed class DurableTurn
     private readonly List<JobRegistration> _jobs;
     private readonly bool _allocateJobGenerations;
     private long? _nextJobGeneration;
+    private readonly long? _firstJobGeneration;     // the counter as the turn found it
     private readonly List<InboxKey> _cancelled = [];
     private int _ordinal;
     private CommitWindow? _window;
@@ -362,6 +363,7 @@ public sealed class DurableTurn
         _allocateJobGenerations = foundation && input.Creation > 0;
         // A checkpoint from before the counter can still have a generation-zero result in its inbox.
         _nextJobGeneration = input.Row?.NextJobGeneration ?? (_allocateJobGenerations ? (input.Row is null ? 0L : 1L) : null);
+        _firstJobGeneration = _nextJobGeneration;
         Actor = new InstanceRef(input.Actor);
         _custom = input.Row?.CustomHandles is { } handles ? DurableKeyJson.ReadKeys(handles).ToHashSet(StringComparer.Ordinal) : [];
         Inbox = input.Taken.Skip(input.From).Select(i => i.Message).ToList();
@@ -641,6 +643,12 @@ public sealed class DurableTurn
             var ticket = InboxKey.Ticket(Id, key, _input.Creation, generation);
             _sent.RemoveAll(m => m.InboxKey == ticket);
             if (timer is not null) Recall(timer);
+            // Its ticket was never sent, so the generation it took is given back, as a Faulted end gives back an unsent
+            // job's (#6923): the counter follows the jobs this turn still starts. A root writer accepts a generation only
+            // with the job that took it.
+            if (_allocateJobGenerations)
+                _nextJobGeneration = _jobs.Where(job => _started.ContainsKey(job.Key)).Select(job => (long?)job.Generation + 1).Max() ??
+                    _firstJobGeneration;
             return;
         }
 

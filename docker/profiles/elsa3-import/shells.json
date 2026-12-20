@@ -54,6 +54,7 @@
           },
           "IdentityIamEntityFrameworkCore": {},
           "Http": {},
+          "KernelActivitiesHttp": {},
           "StandaloneHttpTriggerAuthoring": {},
           "KernelActivitiesScheduling": {},
           "StandaloneScheduleTriggerAuthoring": {},

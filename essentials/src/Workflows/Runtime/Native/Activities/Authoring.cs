@@ -108,13 +108,17 @@ public sealed record ActivityFault(string Code, string Message)
 
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
-/// <summary>A subscription. A correlation id narrows it (spec 1259); <see cref="ExpiresAt"/> (Unix ms) is a match deadline.</summary>
-public sealed record EventTrigger(string Name) : Trigger
+internal sealed record KeyTrigger(string Key, string? MatchStamp, bool? AllowsTestDelivery, bool TracksResumption,
+    DateTimeOffset? MatchDeadline = null) : Trigger
 {
-    public string? CorrelationId { get; init; }
-    public long? ExpiresAt { get; init; }
+    // The Native simulator also exercises pre-existing checkpoints with a second key on the same wait.
+    internal string? CompatibilityKey { get; init; }
 }
-public sealed record TimerTrigger(long Milliseconds) : Trigger;                           // a message to self with a due time
+internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
+public sealed record TimerTrigger(long Milliseconds) : Trigger
+{
+    internal long? DueAt { get; init; }
+}
 /// <summary>
 /// A child start and the message of its end. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.
 /// The child is the parent's own: it is cancelled with the parent, and with the activity that waits for it.
@@ -122,26 +126,20 @@ public sealed record TimerTrigger(long Milliseconds) : Trigger;                 
 public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger
 {
     public string? CorrelationId { get; init; }
+    internal string? ReferenceInput { get; init; }
 }
-public sealed record HttpTrigger(string Method, string Path, bool Resolved = false) : Trigger
-{
-    internal string? CanonicalTemplate { get; init; }
-}
-
 /// <summary>What an activity does to the world besides its result. The model turns each into a kernel call.</summary>
 public abstract record Effect;
-/// <summary>The kernel's publish; a local one stays in the instance. A correlation id narrows who hears it (spec 1259).</summary>
-public sealed record PublishEffect(string Event, JsonNode? Payload) : Effect
-{
-    public string? CorrelationId { get; init; }
-    public bool Local { get; init; }
-}
+internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect;
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
 public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
 {
     public string? CorrelationId { get; init; }
+    internal string? ReferenceInput { get; init; }
+    internal string? RunIdResultMember { get; init; }
 }
-public sealed record EmitEffect(string Channel, JsonNode? Item) : Effect;                 // live, not durable: the kernel's Emit
+internal sealed record RegisteredResponseEffect(JsonNode? Item) : Effect;
+internal sealed record DetachedRegisteredWorkEffect(string Name, JsonNode? Arguments) : Effect;
 
 /// <summary>
 /// The exit a graph <c>Complete</c> sends: the model completes the leaf without telling its parent, and its nearest
@@ -155,29 +153,6 @@ public sealed record ExitEffect(IReadOnlyList<string> Outcomes, ComputedExit? Co
 /// <summary>What a Complete computed, as its boundary names it in a fault: the value's JSON text and the Complete's name.</summary>
 public sealed record ComputedExit(string Value, string Complete);
 
-/// <summary>
-/// An effect on the outside world that is not replay-safe, performed by the host (round 5 C). <see cref="Key"/> is the
-/// effect key the activity put where the receiver looks for a repeat: an HTTP request's <c>Idempotency-Key</c> header,
-/// an email's <c>Message-ID</c>. The activity derives it from <see cref="ActivityContext.EffectKey"/>; the host sends it
-/// as it is. It runs at least once: whether a repeat is dropped is the receiver's business.
-/// </summary>
-public abstract record OutboundEffect : Effect
-{
-    public abstract string Key { get; }
-}
-
-public sealed record OutboundHttpRequest(string Method, string Url, JsonNode? Body, IReadOnlyDictionary<string, string> Headers);
-public sealed record HttpSendEffect(OutboundHttpRequest Request) : OutboundEffect
-{
-    public override string Key => Request.Headers[SendHttpRequest.IdempotencyKeyHeader];
-}
-
-public sealed record OutboundEmail(string To, string Subject, string Body, string MessageId);
-public sealed record EmailSendEffect(OutboundEmail Mail) : OutboundEffect
-{
-    public override string Key => Mail.MessageId;
-}
-
 /// <summary>The closed set of what an activation can end in. Not generic: the typed result is serialized by the helper.</summary>
 /// <param name="Outcomes">
 /// The outcomes a completion selects when that is not just <paramref name="Outcome"/>: several, or none (an explicitly empty
@@ -188,6 +163,8 @@ public sealed record Transition(
     TransitionKind Kind, JsonNode? Result = null, string Outcome = "Done", ActivityFault? Fault = null, JsonNode? State = null,
     IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null, IReadOnlyList<string>? Outcomes = null)
 {
+    internal bool HasExplicitNullResult { get; init; }
+
     public Transition With(params Effect[] effects) => this with { Effects = [.. Effects ?? [], .. effects] };
 
     /// <summary>Every outcome the completion selects, in order.</summary>
@@ -243,9 +220,9 @@ public class ActivityContext
     public CancellationToken CancellationToken { get; }
 
     /// <summary>The host's outbound HTTP, for an activity that runs as a background job; null where the host composes none.</summary>
-    public NativeHttpOptions? Http { get; internal init; }
+    internal object? PrototypeBackgroundServices { get; init; }
 
-    /// <summary>The host's script engine, for <see cref="RunJavaScript"/>; null where the host composes none.</summary>
+    /// <summary>The host's script engine, for <c>RunJavaScript</c>; null where the host composes none.</summary>
     public INativeScripts? Scripts { get; internal init; }
 
     /// <summary>
@@ -259,7 +236,7 @@ public class ActivityContext
     /// </remarks>
     public INativeStepState? StepState { get; internal init; }
 
-    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <see cref="RunJavaScript"/> passes to <see cref="Scripts"/>.</summary>
+    /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
 
     /// <summary>The workflow's <see cref="Workflow.DefaultOnNull"/>, which a hosted activity's inputs are admitted under.</summary>
@@ -273,22 +250,9 @@ public class ActivityContext
     /// </summary>
     public void Warn(NativeWarning warning) => OnWarning?.Invoke(warning);
 
-    internal INativeDecisions? Decisions { get; init; }
-    internal NativeDecisionSource? ExactDecisionSource { get; init; }
+    internal ExactWorkflowStart? ExactStart { get; init; }
 
-    /// <summary>The host's runner for <see cref="HostedActivity"/>: the .NET activities a host or module installs.</summary>
-    internal INativeHostedActivities? Hosted { get; init; }
-}
-
-/// <summary>
-/// The host's runner for the .NET activities a host or module installs. The model evaluates a hosted node's inputs and
-/// hands them over by the activity's own input keys; the host creates the activity, runs it once and answers with its
-/// transition: Complete with the result as JSON and the outcome, Fault, or Cancel. A hosted activity does not wait. An
-/// exception faults the activity, unless the token is cancelled, which abandons the turn.
-/// </summary>
-public interface INativeHostedActivities
-{
-    ValueTask<Transition> ExecuteAsync(NativeHostedCall call, CancellationToken cancellationToken);
+    internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
 }
 
 /// <summary>
@@ -300,6 +264,19 @@ public interface INativeHostedActivities
 public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
+    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal string? KeyPrefix { get; init; }
+    internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
+    internal RegisteredWaitCallback? WaitCallback { get; init; }
+    internal ExactWorkflowStart? ExactStart { get; init; }
+    // Private to the existing script integration. The model creates state from the node's pinned script plan.
+    internal INativeStepState? ScriptState { get; init; }
+    internal INativeStepState? ActivationWorkflowState { get; init; }
+    internal bool UsesScripts { get; init; }
+    internal bool UsesDecisions { get; init; }
+    internal INativeScripts? ScriptEvaluator { get; init; }
+
+
     /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
     public string? PinnedVersion { get; init; }
 
@@ -331,6 +308,10 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     internal IReadOnlyDictionary<string, NativeSecretReference> Secrets { get; init; } = new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal);
 }
 
+// A null state denotes the first invocation. A suspended invocation stores a versioned state envelope.
+internal sealed record RegisteredWaitCallback(JsonNode? State, JsonNode? Payload, bool IsTriggerDelivery = false,
+    bool ReadVersionZeroState = false, bool Cancelled = false);
+
 /// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
 /// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
 internal sealed record NativeSecretReference(string Name, string? TypeName = null, string? Scope = null);
@@ -348,11 +329,30 @@ internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, lo
 /// </summary>
 public sealed record NativeWarning(string Code, string Message, bool Information = false, IReadOnlyDictionary<string, string>? Details = null);
 
+/// <summary>A required result projection, where an empty path names the whole result.</summary>
+internal sealed record RequiredResultPath(string Path, bool IsNullable);
+
 /// <summary>A .NET activity a host or module installs, as a node names it.</summary>
 /// <param name="Activity">The host's key for the activity.</param>
 /// <param name="External">Whether a run is unsafe to replay; in Durable mode its attempt is committed before it runs.</param>
 internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
+    internal static IReadOnlyDictionary<string, string> NoRequiredNullRefusals { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal bool Waiting { get; init; }
+    internal bool ReadsVersionZeroWaitState { get; init; }
+    internal bool PublishStart { get; init; }
+    internal string? KeyPrefix { get; init; }
+    internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
+    internal IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
+    internal bool AccessesWorkflowState { get; init; }
+    internal bool UsesScripts { get; init; }
+    internal bool UsesDecisions { get; init; }
+
+    // A module migration can preserve the discriminator of frames already committed by its Native implementation.
+    internal string? PersistedFrameType { get; init; }
+
     public string? PinnedVersion { get; init; }
 
     /// <summary>The outcomes the node's pinned contract declares; a completion on any other faults. Empty to allow any.</summary>
@@ -361,8 +361,11 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     /// <summary>Whether the pinned contract requires a result; a completion without one faults.</summary>
     public bool ResultRequired { get; init; }
 
-    /// <summary>The paths in the result of the projections the pinned contract requires ("" for the whole result); a completion without a value at one faults.</summary>
-    public IReadOnlyList<string> RequiredPaths { get; init; } = [];
+    /// <summary>The paths kept in recovery material, in the existing string format.</summary>
+    public IReadOnlyList<string> RequiredPaths => RequiredResultPaths.Select(path => path.Path).ToArray();
+
+    internal IReadOnlyList<RequiredResultPath> RequiredResultPaths { get; init; } = [];
+    internal IReadOnlyDictionary<string, string> RequiredNullRefusals { get; init; } = NoRequiredNullRefusals;
 
     /// <summary>The inputs whose binding carries a protected value, in order; null when none does.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -378,45 +381,61 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 
     public bool Equals(HostedActivityRef? other) => other is not null && Activity == other.Activity && External == other.External &&
         PinnedVersion == other.PinnedVersion && ResultRequired == other.ResultRequired && Outcomes.SequenceEqual(other.Outcomes, StringComparer.Ordinal) &&
-        RequiredPaths.SequenceEqual(other.RequiredPaths, StringComparer.Ordinal) &&
+        RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
+        RequiredNullRefusals.SequenceEqual(other.RequiredNullRefusals) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
-        Background == other.Background && SameSecrets(Secrets, other.Secrets);
+        Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
+        Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&
+        PublishStart == other.PublishStart && KeyPrefix == other.KeyPrefix &&
+        WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
+        AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesDecisions == other.UsesDecisions &&
+        SameSecrets(Secrets, other.Secrets);
 
     private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
         (left?.Count ?? 0) == (right?.Count ?? 0) &&
         (left ?? new Dictionary<string, NativeSecretReference>()).All(pair => right!.TryGetValue(pair.Key, out var other) && pair.Value == other);
 
-    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count);
+    public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count,
+        AccessesWorkflowState, UsesScripts, UsesDecisions);
 }
 
 /// <summary>
-/// Runs a .NET activity the host installs (a node's <c>Hosted</c>) through <see cref="INativeHostedActivities"/>. Its
-/// inputs are the node's, by key, whatever they are named; its result is the JSON the host answers.
+/// Executes the bound leaf in the host's scope. The model owns input evaluation and checks the transition it receives.
 /// </summary>
-internal sealed class HostedActivity : ActivityBase, ILeaf
+internal static class RegisteredLeaf
 {
-    internal HostedActivityRef Ref { get; init; } = new("");
-    internal JsonObject Inputs { get; init; } = [];
-
-    async ValueTask<Transition> ILeaf.ExecuteAsync(ActivityContext context)
+    internal static async ValueTask<Transition> ExecuteAsync(HostedActivityRef leaf, JsonObject inputs, ActivityContext context,
+        RegisteredWaitCallback? waitCallback = null)
     {
-        var activity = Ref.Activity;
-        if (context.Hosted is not { } host)
+        var activity = leaf.Activity;
+        if (context.RunRegisteredLeaf is not { } runInScope)
             return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
+        if (leaf.AccessesWorkflowState && context.StepState is null)
+            return Fault("workflow.state.refused", "Workflow state requires a recorded inline invocation outside a closed reusable graph.");
         Transition transition;
         try
         {
-            transition = await host.ExecuteAsync(new NativeHostedCall(activity, (JsonObject)Inputs.DeepClone(), context.Instance.Id, context.FrameId,
+            transition = await runInScope(new NativeHostedCall(activity, (JsonObject)inputs.DeepClone(), context.Instance.Id, context.FrameId,
                 context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
             {
-                PinnedVersion = Ref.PinnedVersion,
+                PinnedVersion = leaf.PinnedVersion,
+                CreateActivity = leaf.CreateActivity,
+                KeyPrefix = leaf.KeyPrefix,
+                WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
+                WaitCallback = waitCallback,
+                ExactStart = context.ExactStart,
+                ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
+                ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
+                UsesScripts = leaf.UsesScripts,
+                UsesDecisions = leaf.UsesDecisions,
+                ScriptEvaluator = context.Scripts,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
-                ProtectedInputs = Ref.ProtectedInputs ?? [],
+                ProtectedInputs = leaf.ProtectedInputs ?? [],
                 Warn = context.Warn,
                 // A background job's context carries the job's tenant, a turn's the instance's (spec 1263).
                 Tenant = context.Tenant ?? context.JobTenant,
-                Secrets = Ref.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
+                Secrets = leaf.Secrets ?? new Dictionary<string, NativeSecretReference>(StringComparer.Ordinal)
             }, context.CancellationToken);
         }
         // A cancelled turn is abandoned; anything else the activity or its host throws faults the activity, as RunJavaScript's does.
@@ -427,30 +446,51 @@ internal sealed class HostedActivity : ActivityBase, ILeaf
             var message = cause.GetType().FullName + ": " + cause.Message;
             return Fault("exception", message[..Math.Min(message.Length, 2048)]);
         }
-        // A host answers Complete, Fault or Cancel and sends nothing: anything else would wait without a trigger or run an
-        // effect the mapper never checked.
-        if (transition.Effects is { Count: > 0 })
-            return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects, which an installed activity cannot send.");
+        if (waitCallback?.Cancelled == true)
+            return transition.Kind == TransitionKind.Complete &&
+                (transition.Effects ?? []).All(effect => effect is PublishKeyEffect or DetachedRegisteredWorkEffect)
+                ? transition
+                : transition.Fault is not null ? transition : Fault("hosted.cancel-effects-invalid", "A cancellation notice may publish or request detached work.");
+        if (transition.Effects is { Count: > 0 } effects)
+        {
+            // The boundary owns the exit's outcome and output. A legacy CLR descriptor can require a normal leaf
+            // result, but the activity ending a graph body does not take a normal local completion.
+            if (transition.Kind == TransitionKind.Complete && leaf.Background is null && !leaf.AccessesWorkflowState &&
+                effects is [ExitEffect { Outcomes.Count: > 0 }])
+                return transition;
+            if (leaf.Background is not null || leaf.AccessesWorkflowState ||
+                transition.Kind is not (TransitionKind.Complete or TransitionKind.Suspend) ||
+                effects.Any(effect => effect is not (PublishKeyEffect or RegisteredResponseEffect or DetachedRegisteredWorkEffect or
+                    DispatchEffect { ReferenceInput: not null })))
+                return Fault("hosted.transition-invalid", $"The host answered '{activity}' with effects that cannot run in this activation.");
+        }
         if (transition.Kind == TransitionKind.Suspend)
-            return Fault("hosted.suspend-unsupported", $"'{activity}' did not finish when it ran, and this host does not run installed activities that wait yet.");
+            return leaf.Waiting && waitCallback is not null && transition.Triggers is { Count: > 0 }
+                ? transition
+                : Fault("hosted.suspend-unsupported", $"'{activity}' did not return a supported waiting activation.");
         if (transition.Kind is TransitionKind.Fault or TransitionKind.Cancel && transition.Fault is null)
             return Fault("hosted.transition-invalid", $"The host answered '{activity}' with a {transition.Kind} that names no fault.");
         if (transition.Kind != TransitionKind.Complete) return transition;
-        if (Ref.Outcomes.Count > 0 && transition.Selection.FirstOrDefault(outcome => !Ref.Outcomes.Contains(outcome, StringComparer.Ordinal)) is { } undeclared)
+        if (leaf.Outcomes.Count > 0 && transition.Selection.Any(outcome => !leaf.Outcomes.Contains(outcome, StringComparer.Ordinal)))
             return Fault("hosted.outcome-undeclared",
-                $"'{activity}' finished on outcome '{undeclared}', which it does not declare. It declares: {string.Join(", ", Ref.Outcomes)}.");
-        if (Ref.ResultRequired && transition.Result is null)
+                $"'{activity}' finished on an undeclared outcome. It declares: {string.Join(", ", leaf.Outcomes)}.");
+        if (leaf.ResultRequired && transition.Result is null && !transition.HasExplicitNullResult)
             return Fault("hosted.result-missing", $"'{activity}' finished without the result it declares as required.");
-        if (Ref.RequiredPaths.FirstOrDefault(path => Values.Path(transition.Result, path) is null) is { } missing)
-            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing}'.");
+        if (leaf.RequiredResultPaths.FirstOrDefault(path => !HasRequiredResult(transition, path)) is { } missing)
+            return Fault("hosted.result-missing", $"'{activity}' finished without its required result at '{missing.Path}'.");
         return transition;
     }
+
+    private static bool HasRequiredResult(Transition completion, RequiredResultPath required) => required.Path.Length == 0
+        ? completion.Result is not null || required.IsNullable && completion.HasExplicitNullResult
+        : completion.Effects?.OfType<DispatchEffect>().Any(effect => effect.RunIdResultMember == required.Path) == true ||
+          Values.TryPath(completion.Result, required.Path, out var value) && (value is not null || required.IsNullable);
 
     private static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
 
 /// <summary>
-/// The host's script engine for <see cref="RunJavaScript"/>: it runs a program that sees its arguments as <c>args</c>, a
+/// The host's script engine for <c>RunJavaScript</c>: it runs a program that sees its arguments as <c>args</c>, a
 /// writable local copy (spec 1228), and returns the program's result and its outcome selection on separate channels
 /// (spec 1208 FR-007): only a returned <c>complete(result, outcomes)</c> selects, and any other returned value is the
 /// result alone. The host bounds its time, statements and recursion, as the old core's evaluator does. It reads workflow
@@ -550,43 +590,6 @@ public sealed record NativeScriptResult(JsonNode? Value, NativeScriptSelection S
 public sealed class NativeScriptCompletionException(string code, string message) : InvalidOperationException(message)
 {
     public string Code { get; } = code;
-}
-
-/// <summary>
-/// The host's outbound HTTP for <see cref="SendHttpRequest"/>'s job: the client it sends with, the most response bytes it
-/// keeps, and how it turns a Connection name into credential headers, which never sit in the job's stored arguments.
-/// The client must not follow redirects or keep cookies (for a <see cref="SocketsHttpHandler"/>: <c>AllowAutoRedirect</c>
-/// and <c>UseCookies</c> false): a redirect would carry a Connection's headers to a host the partner names, and a cookie
-/// one workflow's partner set would go out with another workflow's request.
-/// </summary>
-public sealed class NativeHttpOptions
-{
-    /// <summary>The default for <see cref="MaxResponseBytes"/>: 256 KiB.</summary>
-    public const int DefaultMaxResponseBytes = 256 * 1_024;
-
-    public HttpMessageInvoker? Client { get; init; }
-
-    /// <summary>
-    /// A client as the activity needs one: it follows no redirect, keeps no cookie, and has no timeout of its own, since the
-    /// activity's Timeout and its job's deadline bound each call (an HttpClient's default 100 s would cut a longer one short).
-    /// </summary>
-    public static HttpClient CreateClient() =>
-        new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-
-    /// <summary>A longer response body completes the activity on its ResponseTooLarge outcome, with no body.</summary>
-    public int MaxResponseBytes { get; init; } = DefaultMaxResponseBytes;
-
-    /// <summary>The credential headers for a Connection name, resolved when the job runs.</summary>
-    public Func<string, CancellationToken, ValueTask<IReadOnlyDictionary<string, string>>>? Connection { get; init; }
-
-    /// <summary>Applies a bound Connection to the outgoing request in the current job's admitted tenant.</summary>
-    public Func<HttpRequestMessage, string, string?, string, CancellationToken, ValueTask<INativeHttpConnectionMask?>>? ApplyConnection { get; init; }
-}
-
-/// <summary>Masks credential material from the resulting durable activity data for one HTTP attempt.</summary>
-public interface INativeHttpConnectionMask : IDisposable
-{
-    string Mask(string value);
 }
 
 public sealed class StartContext<TTrigger> : ActivityContext
@@ -690,12 +693,19 @@ public static class Values
 
     public static object? To(JsonNode? node, Type type) => node is null ? null : type.IsInstanceOfType(node) ? node : node.Deserialize(type);
 
-    public static JsonNode? Path(JsonNode? node, string? path)
+    public static JsonNode? Path(JsonNode? node, string? path) => TryPath(node, path, out var value) ? value : null;
+
+    internal static bool TryPath(JsonNode? node, string? path, out JsonNode? value)
     {
-        if (string.IsNullOrEmpty(path)) return node;
+        value = node;
+        if (string.IsNullOrEmpty(path)) return true;
         foreach (var part in path.Split('.'))
-            node = node is JsonObject o && o.TryGetPropertyValue(part, out var next) ? next : null;
-        return node;
+        {
+            if (value is JsonObject parent && parent.TryGetPropertyValue(part, out value)) continue;
+            value = null;
+            return false;
+        }
+        return true;
     }
 
     public static bool Truthy(JsonNode? node) => node switch

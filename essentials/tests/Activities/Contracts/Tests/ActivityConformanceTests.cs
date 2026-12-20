@@ -21,6 +21,22 @@ public sealed class ActivityConformanceTests
             Assert.Equal(42, reply.Item!.Value.GetInt32());
         }));
 
+    [Theory]
+    [InlineData("single")]
+    [InlineData("empty")]
+    [InlineData("ordered")]
+    public void Serialization_preserves_the_optional_ordered_outcomes(string shape)
+    {
+        string[]? outcomes = shape switch { "empty" => [], "ordered" => ["Audit", "Approved"], _ => null };
+        var transition = new ActivityTransition(ActivityTransitionKind.Complete, Outcome: "Done") { Outcomes = outcomes };
+        var json = JsonSerializer.SerializeToElement(transition);
+        var restored = json.Deserialize<ActivityTransition>()!;
+
+        Assert.Equal(outcomes is not null, json.TryGetProperty(nameof(ActivityTransition.Outcomes), out _));
+        Assert.Equal(outcomes, restored.Outcomes);
+        Assert.Equal("Done", restored.Outcome);
+    }
+
     [Fact]
     public Task Waiting_activity_round_trips_and_migrates_state() =>
         ActivityConformance.Check(new ActivityScenario<SampleWait>(() => new(), async run =>

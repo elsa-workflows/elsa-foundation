@@ -214,15 +214,13 @@ public sealed class ScheduleActor : IActorType
                     state = Arm(turn, header, new ScheduleState(next.Revision), turn.Now);
                     break;
                 }
-                case StopKind when long.TryParse(message.Payload, NumberStyles.None, CultureInfo.InvariantCulture, out var revision):
+                case StopKind when StopRevision(message) is { } revision:
                     if (state is null || revision < state.Revision) break;
                     Disarm(turn, state);
                     state = new ScheduleState(revision, Stopped: true);
                     break;
-                case FireKind:
-                    // A timer the schedule has since replaced, or a repeat of one already handled, publishes nothing.
-                    if (state is not { Stopped: false, Timer.Length: > 0 } || message.Payload != state.Due.ToString(CultureInfo.InvariantCulture)) break;
-                    turn.Publish(header.StartKey, state.Due.ToString(CultureInfo.InvariantCulture), PublicationWindow);
+                case FireKind when state is { Stopped: false, Timer.Length: > 0 } && IsTimer(turn, message, state.Timer, state.Due):
+                    turn.Publish(header.StartKey, DuePayload(state.Due), PublicationWindow);
                     state = Arm(turn, header, state with { Timer = "" }, Math.Max(turn.Now, state.Due));
                     break;
             }
@@ -350,6 +348,10 @@ public sealed class ScheduleActor : IActorType
 
     private static bool IsTimer(IActorTurn turn, Message message, string id, long due) =>
         message.Sender == turn.Header.Ref && message.Id == id && message.Payload == DuePayload(due) && turn.Now >= due;
+
+    private static long? StopRevision(Message message) =>
+        long.TryParse(message.Payload, NumberStyles.None, CultureInfo.InvariantCulture, out var revision)
+            ? revision : ReadMessage<ScheduleStop>(message)?.Revision;
 
     private static string DuePayload(long due) => due.ToString(CultureInfo.InvariantCulture);
 

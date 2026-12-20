@@ -14,7 +14,7 @@ internal static partial class WorkbenchPostgresPreview
     {
         const string variable = "balance";
         var definition = new Workflow("assignment-destination-proof",
-            Wf.Sequence("root",
+            TestWf.Sequence("root",
                 Wf.Node<FixtureResult>("bound-result").Capture(variable),
                 Wf.GraphActivity("shadow", new GraphBoundary { Variables = [new(variable)] },
                     Wf.Set("local-write", variable, Binding.Literal(840))),

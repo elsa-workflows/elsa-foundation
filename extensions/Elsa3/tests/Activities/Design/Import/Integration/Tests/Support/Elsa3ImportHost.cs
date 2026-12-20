@@ -176,12 +176,13 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// When the new host fails to start, nobody owns the stores any more: a test that expects that failure reads them
     /// through this host and then calls <see cref="DeleteStores"/>.
     /// </remarks>
-    public async Task<Elsa3ImportHost> RestartAsync(string? reconcileFolder = null, bool strict = false, bool refuseAllPublications = false)
+    public async Task<Elsa3ImportHost> RestartAsync(string? reconcileFolder = null, bool strict = false, bool refuseAllPublications = false,
+        Action<IServiceCollection>? configureServices = null)
     {
         _ownsRoot = false;
         await DisposeAsync();
         return await StartAsync(_withPublishing, _withPublishSeam, _withHttp, reconcileFolder, strict, refuseAllPublications, _root,
-            withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
+            configureServices: configureServices, withConverter: _withConverter, javaScriptLibraries: _javaScriptLibraries);
     }
 
     public IShell Shell { get; }
@@ -198,6 +199,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
 
     /// <summary>The SQLite file activity design, workflow design and the import share.</summary>
     public string DesignDatabase => Path.Join(_root.FullName, "design.db");
+
+    internal string ActorDatabase => Path.Join(_root.FullName, "kernel.db");
 
     /// <summary>
     /// Starts a host, activates its shell, waits for its startup tasks (catalog reconciliation among them) and checks the
@@ -376,8 +379,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         var features = $"CShells:Shells:{ShellName}:Features:";
         var design = Sqlite(Path.Join(root, "design.db"));
-        var hosting = withHttp ? WorkflowsRuntimeKernelHostingFeature.FeatureName
-            : WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName;
+        const string hosting = WorkflowsRuntimeKernelHostingFeature.FeatureName;
         const string artifacts = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
         var settings = new Dictionary<string, string?>
         {
@@ -394,7 +396,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         foreach (var feature in Features
                      .Concat(withPublishing ? ["Elsa3ImportActivitiesPublishing"] : [])
                      .Concat(withPublishSeam ? [Elsa3ImportPublishSeamFeature.Name] : [])
-                     .Concat(withHttp ? [] : ["KernelActivitiesScheduling"]))
+                     .Concat(withHttp ? ["KernelActivitiesHttp"] : []))
             settings.TryAdd($"{features}{feature}", null);
         return settings;
     }
@@ -421,6 +423,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "ActivitiesDispatchWorkflowDesign",
         "ActivitiesGraphDesign",
         "ActivitiesGraphRuntimeHosting",
+        "KernelActivitiesScheduling",
         "ActivitiesDesignApi",
         "ActivitiesDesignEntityFrameworkCore",
         "ActivitiesDesignReconciliation",

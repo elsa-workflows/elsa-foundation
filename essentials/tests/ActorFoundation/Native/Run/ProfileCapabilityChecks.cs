@@ -48,6 +48,20 @@ internal static class ProfileCapabilityChecks
     {
         // A connection string that is never opened: building a model and resolving services needs the provider only.
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql("Host=profile-capabilities.invalid").Options;
+        const RootCapabilities shippedCapabilities =
+            RootCapabilities.OperatorProtocol | RootCapabilities.Termination | RootCapabilities.StableBody | RootCapabilities.TerminalSelection | RootCapabilities.Retirement | RootCapabilities.TerminateThenDelete | RootCapabilities.Retention | RootCapabilities.OperatorReplies |
+            RootCapabilities.JobProtocol | RootCapabilities.TimedJobSettlement | RootCapabilities.TimedJobPreview | RootCapabilities.ReplyProtocol |
+            RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery |
+            RootCapabilities.SelfProtocol | RootCapabilities.Timers | RootCapabilities.TimerRearm | RootCapabilities.DueBacklog | RootCapabilities.TerminalOutput |
+            RootCapabilities.Children | RootCapabilities.SequencedJournal | RootCapabilities.LiveEventWaits | RootCapabilities.RetentionPolicy |
+            RootCapabilities.Playback | RootCapabilities.PlaybackDescendants | RootCapabilities.ScheduleInventory |
+            RootCapabilities.ScheduleSettlement | RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage | RootCapabilities.PreparedStarts |
+            RootCapabilities.AuthoredEvents | RootCapabilities.EventStarts | RootCapabilities.EventStartReceipts |
+            RootCapabilities.EventStartScan | RootCapabilities.InlinePromotion | RootCapabilities.KeyedStarts |
+            RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
+            RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns |
+            RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
+            RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture;
         // Each factory and the closed set its old subclass chain implied, written out so that no edit widens a profile silently.
         (string Name, Func<KernelDb> Open, StoreFormat Format, RootCapabilities Expected)[] profiles =
         [
@@ -93,21 +107,9 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals),
             ("root-park-recovery", () => KernelDb.ForPostgresRootParkRecovery(options), StoreFormat.RootParkRecovery,
                 RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol),
-            // S7: the shipped format, the capabilities qualified together today.
-            ("root-shipped", () => KernelDb.ForPostgresRootShipped(options), StoreFormat.RootShipped,
-                RootCapabilities.OperatorProtocol | RootCapabilities.Termination | RootCapabilities.StableBody | RootCapabilities.TerminalSelection | RootCapabilities.Retirement | RootCapabilities.TerminateThenDelete | RootCapabilities.Retention | RootCapabilities.OperatorReplies |
-                RootCapabilities.JobProtocol | RootCapabilities.TimedJobSettlement | RootCapabilities.TimedJobPreview | RootCapabilities.ReplyProtocol |
-                RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery |
-                RootCapabilities.SelfProtocol | RootCapabilities.Timers | RootCapabilities.TimerRearm | RootCapabilities.DueBacklog | RootCapabilities.TerminalOutput |
-                RootCapabilities.Children | RootCapabilities.SequencedJournal | RootCapabilities.LiveEventWaits | RootCapabilities.RetentionPolicy |
-                RootCapabilities.Playback | RootCapabilities.PlaybackDescendants | RootCapabilities.ScheduleInventory |
-                RootCapabilities.ScheduleSettlement | RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage | RootCapabilities.PreparedStarts |
-                RootCapabilities.AuthoredEvents | RootCapabilities.EventStarts | RootCapabilities.EventStartReceipts |
-                RootCapabilities.EventStartScan | RootCapabilities.InlinePromotion | RootCapabilities.KeyedStarts |
-                RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
-                RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
-                RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
-                RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture)
+            ("root-shipped", () => KernelDb.ForPostgresRootShipped(options), StoreFormat.RootShipped, shippedCapabilities),
+            ("root-failed-delivery-recovery", () => KernelDb.ForPostgresFailedDeliveryRecovery(options),
+                StoreFormat.RootFailedDeliveryRecovery, shippedCapabilities | RootCapabilities.FailedDeliveryRecovery)
         ];
         // The true accessors of each profile, taken from the pre-refactor subclass chains (UsesRootTimers is new),
         // so that a property bound to the wrong capability fails even when the capability set is right.
@@ -138,7 +140,7 @@ internal static class ProfileCapabilityChecks
                 "UsesAuthoredStandaloneEvents", "UsesPreparedWaitDelivery", "UsesRetainedRootResponse",
                 "UsesRootAssignmentCapture", "UsesRootAttachedTestRuns", "UsesRootAuthoredEvents", "UsesRootChildren", "UsesRootComposedParkRecovery",
                 "UsesRootDirectTestRuns", "UsesRootDueBacklog", "UsesRootEphemeralTestRuns", "UsesRootEventStartReceipts", "UsesRootEventStartScan", "UsesRootEventStarts",
-                "UsesRootHeldEphemeralHttpTestRuns", "UsesRootInlinePromotion", "UsesRootJobProtocol", "UsesRootKeyedStarts", "UsesRootLiveEventWaits",
+                "UsesRootHeldEphemeralRequestTestRuns", "UsesRootInlinePromotion", "UsesRootJobProtocol", "UsesRootKeyedStarts", "UsesRootLiveEventWaits",
                 "UsesRootOperatorProtocol", "UsesRootOperatorReplies", "UsesRootPagedPublicEvents", "UsesRootParkArrivals", "UsesRootParkInspection", "UsesRootParkOpening",
                 "UsesRootParkRecovery", "UsesRootParkedOperators", "UsesRootPlayback", "UsesRootPlaybackDescendants", "UsesRootPreparedStarts",
                 "UsesRootPrivateParkInputs", "UsesRootPublicEventHost", "UsesRootPublicEventStarts", "UsesRootReplyProtocol", "UsesRootRetention", "UsesRootRetentionPolicy", "UsesRootRetirement",
@@ -146,6 +148,8 @@ internal static class ProfileCapabilityChecks
                 "UsesRootSelfProtocol", "UsesRootSequencedJournal", "UsesRootStableBody", "UsesRootTerminalOutput", "UsesRootTerminalSelection", "UsesRootTerminateThenDelete", "UsesRootTermination",
                 "UsesRootTimedJobPreview", "UsesRootTimedJobSettlement", "UsesRootTimerRearm", "UsesRootTimers"],
         };
+        accessors["root-failed-delivery-recovery"] = accessors["root-shipped"].Append("UsesFailedDeliveryRecovery")
+            .Order(StringComparer.Ordinal).ToArray();
         // S3: each profile's root state family, the prefix bytes written before S3 and the statuses besides Finished that end it.
         const string family = "!kernel-state/";
         var families = new Dictionary<string, (string Prefix, bool Cancelled, bool Faulted)>(StringComparer.Ordinal)
@@ -173,6 +177,7 @@ internal static class ProfileCapabilityChecks
             ["root-park-recovery"] = (family + "4:public-root:", false, false),
             ["root-shipped"] = (family + "13:public-root-composed:timed-jobs+stable-body+replies:", true, true),
         };
+        families["root-failed-delivery-recovery"] = families["root-shipped"];
         var flags = typeof(KernelDb).GetProperties(BindingFlags.Instance | BindingFlags.NonPublic)
             .Where(p => p.PropertyType == typeof(bool) && (p.Name.StartsWith("Uses", StringComparison.Ordinal) ||
                 p.Name.StartsWith("Supports", StringComparison.Ordinal) || p.Name.StartsWith("Requires", StringComparison.Ordinal)))
@@ -191,7 +196,7 @@ internal static class ProfileCapabilityChecks
             var model = db.GetService<IDesignTimeModel>().Model;
             var seeds = model.FindEntityType(typeof(StoreVersionEntity))!.GetSeedData().ToArray();
             var marker = seeds.Single(row => Equals(row["Id"], StoreVersionEntity.MarkerId))["MessageProtocol"];
-            var shipped = format == StoreFormat.RootShipped;
+            var shipped = format == StoreFormat.RootShipped || format == StoreFormat.RootFailedDeliveryRecovery;
             Check(seeds.Length == (shipped ? 2 : 1) &&
                 seeds.Any(row => Equals(row["Id"], StoreDefinitionsRevision.MarkerId)) == shipped,
                 $"{name} seeds exactly the markers it requires");
@@ -270,17 +275,27 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.AuthoredEvents | RootCapabilities.EventStarts | RootCapabilities.EventStartReceipts |
                 RootCapabilities.EventStartScan | RootCapabilities.InlinePromotion | RootCapabilities.KeyedStarts |
                 RootCapabilities.PublicEventStarts | RootCapabilities.PublicEventHost | RootCapabilities.PagedPublicEvents |
-                RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralHttpTestRuns |
+                RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns |
                 RootCapabilities.RetainedRootResponse | RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery |
                 RootCapabilities.UserTaskWaits | RootCapabilities.AssignmentCapture) &&
             sharedSqlite.Capabilities == sharedPostgres.Capabilities &&
             sharedPostgres.UsesRootEphemeralTestRuns && sharedSqlite.UsesRootEphemeralTestRuns &&
             sharedPostgres.UsesRootAttachedTestRuns && sharedSqlite.UsesRootAttachedTestRuns &&
-            sharedPostgres.UsesRootHeldEphemeralHttpTestRuns && sharedSqlite.UsesRootHeldEphemeralHttpTestRuns &&
+            sharedPostgres.UsesRootHeldEphemeralRequestTestRuns && sharedSqlite.UsesRootHeldEphemeralRequestTestRuns &&
             sharedPostgres.AllowsDisabledAuthoredStandaloneEvents && sharedSqlite.AllowsDisabledAuthoredStandaloneEvents &&
             StoreDefinitionsRevision.Seed(sharedPostgres) is { StoreSchema: 1, MessageProtocol: 38 } && DefinitionsCodec(sharedPostgres) &&
             StoreDefinitionsRevision.Seed(sharedSqlite) is { StoreSchema: 2, MessageProtocol: 41 } && DefinitionsCodec(sharedSqlite),
             "the shared shipped format carries protected standalone sources with optional publisher authority and distinct provider definitions");
+        using var recoveryPostgres = KernelDb.ForPostgresFailedDeliveryRecovery(options);
+        using var recoverySqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
+            StoreFormat.RootFailedDeliveryRecovery);
+        Check(recoverySqlite.Capabilities == recoveryPostgres.Capabilities &&
+            recoveryPostgres.UsesRootAssignmentCapture && recoverySqlite.UsesRootAssignmentCapture &&
+            recoveryPostgres.UsesFailedDeliveryRecovery && recoverySqlite.UsesFailedDeliveryRecovery &&
+            !sharedPostgres.UsesFailedDeliveryRecovery && !sharedSqlite.UsesFailedDeliveryRecovery &&
+            StoreDefinitionsRevision.Seed(recoveryPostgres) is { StoreSchema: 1, MessageProtocol: 39 } && DefinitionsCodec(recoveryPostgres) &&
+            StoreDefinitionsRevision.Seed(recoverySqlite) is { StoreSchema: 2, MessageProtocol: 42 } && DefinitionsCodec(recoverySqlite),
+            "protocol 41 adds failed delivery recovery and leaves protocol 40's assignment-capture definitions intact");
         // Root reads (#6350): PostgreSQL and the SQLite root runtime have statements; every other store is refused before any SQL.
         using var readSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions());
         using var plainSqlite = new KernelDb(sqliteOptions);
@@ -532,7 +547,7 @@ internal static class ProfileCapabilityChecks
             ephemeralTestSqlite.Capabilities == ephemeralTestPostgres.Capabilities &&
             ephemeralTestPostgres.UsesRootEphemeralTestRuns && ephemeralTestSqlite.UsesRootEphemeralTestRuns &&
             !ephemeralTestPostgres.UsesRootAttachedTestRuns && !ephemeralTestSqlite.UsesRootAttachedTestRuns &&
-            !ephemeralTestPostgres.UsesRootHeldEphemeralHttpTestRuns && !ephemeralTestSqlite.UsesRootHeldEphemeralHttpTestRuns &&
+            !ephemeralTestPostgres.UsesRootHeldEphemeralRequestTestRuns && !ephemeralTestSqlite.UsesRootHeldEphemeralRequestTestRuns &&
             !ephemeralTestPostgres.UsesRootPublicEventStarts && !ephemeralTestSqlite.UsesRootPublicEventStarts &&
             !ephemeralTestPostgres.UsesRootKeyedStarts && !ephemeralTestSqlite.UsesRootKeyedStarts &&
             !keyedPostgres.UsesRootDirectTestRuns && !keyedSqlite.UsesRootDirectTestRuns &&
@@ -618,7 +633,7 @@ internal static class ProfileCapabilityChecks
             [RootCapabilities.UserTaskWaits] = RootCapabilities.TimedJobPreview | RootCapabilities.StableBody |
                 RootCapabilities.Timers | RootCapabilities.ParkRecovery,
             [RootCapabilities.DirectTestRuns] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
-            [RootCapabilities.HeldEphemeralHttpTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
+            [RootCapabilities.HeldEphemeralRequestTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
                 RootCapabilities.ReplyProtocol | RootCapabilities.Children,
             [RootCapabilities.KeyedStarts] = RootCapabilities.PreparedStarts | RootCapabilities.Retirement | RootCapabilities.Children,
             [RootCapabilities.Playback] = RootCapabilities.SequencedJournal,
@@ -629,6 +644,7 @@ internal static class ProfileCapabilityChecks
             [RootCapabilities.ScheduleControls] = RootCapabilities.ScheduleInventory | RootCapabilities.TimedJobSettlement,
             [RootCapabilities.ScheduleLineage] = RootCapabilities.ScheduleSettlement | RootCapabilities.Children | RootCapabilities.Retirement,
             [RootCapabilities.AssignmentCapture] = RootCapabilities.SequencedJournal | RootCapabilities.Retention,
+            [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
             [RootCapabilities.InlinePromotion] = RootCapabilities.PreparedStarts | RootCapabilities.SequencedJournal
         };
         Check(RootProfiles.Prerequisites.Count == expectedEdges.Count &&
@@ -671,7 +687,7 @@ internal static class ProfileCapabilityChecks
         return failures == 0 ? 0 : 1;
     }
 
-    internal enum TestRunProfile { Direct, Ephemeral, Attached, HeldEphemeralHttp }
+    internal enum TestRunProfile { Direct, Ephemeral, Attached, HeldEphemeralRequest }
 
     internal static async Task<int> RunDirectTestRunStoreAsync(bool postgres, TestRunProfile profile = TestRunProfile.Direct)
     {
@@ -693,7 +709,7 @@ internal static class ProfileCapabilityChecks
                     throw new InvalidOperationException("The profile check requires an empty PostgreSQL database.");
             await (profile switch
             {
-                TestRunProfile.HeldEphemeralHttp => PostgresPreviewHosting.InstallHeldEphemeralHttpQualificationAsync(options, token),
+                TestRunProfile.HeldEphemeralRequest => PostgresPreviewHosting.InstallHeldEphemeralRequestQualificationAsync(options, token),
                 TestRunProfile.Attached => PostgresPreviewHosting.InstallAttachedTestRunQualificationAsync(options, token),
                 TestRunProfile.Ephemeral => PostgresPreviewHosting.InstallEphemeralTestRunQualificationAsync(options, token),
                 _ => PostgresPreviewHosting.InstallDirectTestRunQualificationAsync(options, token)
@@ -710,7 +726,7 @@ internal static class ProfileCapabilityChecks
                 var path = Path.Combine(directory.FullName, "store.db");
                 var privateStore = profile switch
                 {
-                    TestRunProfile.HeldEphemeralHttp => SqliteEmbeddedFoundation.ForHeldEphemeralHttpQualification(path, node, actor.Type, refuse),
+                    TestRunProfile.HeldEphemeralRequest => SqliteEmbeddedFoundation.ForHeldEphemeralRequestQualification(path, node, actor.Type, refuse),
                     TestRunProfile.Attached => SqliteEmbeddedFoundation.ForAttachedTestRunQualification(path, node, actor.Type, refuse),
                     TestRunProfile.Ephemeral => SqliteEmbeddedFoundation.ForEphemeralTestRunQualification(path, node, actor.Type, refuse),
                     _ => SqliteEmbeddedFoundation.ForDirectTestRunQualification(path, node, actor.Type, refuse)

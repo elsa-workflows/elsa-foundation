@@ -212,8 +212,8 @@ internal static class PostgresHeldDirectChecks
         return (new DurableHost([worker]), worker);
     }
 
-    internal static Workflow Build() => Wf.Workflow(Definition, Wf.Sequence("flow",
-        Wf.Node<ApprovalSignal>("approve"), Wf.Respond("response", "approved", 202)));
+    internal static Workflow Build() => Wf.Workflow(Definition, TestWf.Sequence("flow",
+        Wf.Node<ApprovalSignal>("approve"), PrototypeHttp.Respond("response", "approved", 202)));
 
     public sealed class ApprovalSignal : CompositeActivity, ISignalledComposite
     {

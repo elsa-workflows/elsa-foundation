@@ -122,7 +122,7 @@ internal static partial class BoundaryCases
 
     private static async Task MixedEvents()
     {
-        var registry = new WorkflowRegistry(); registry.Add(Wf.Workflow("mixed-events", Wf.Event("same-wait", "mixed-event")));
+        var registry = new WorkflowRegistry(); registry.Add(Wf.Workflow("mixed-events", TestWf.Event("same-wait", "mixed-event")));
         await using var h = new Harness(new NativeModel(registry)); await h.Activate();
         var legacy = new InstanceRef(h.Target.Id + "@1");
         var spec = NativeModel.Spec("mixed-events");

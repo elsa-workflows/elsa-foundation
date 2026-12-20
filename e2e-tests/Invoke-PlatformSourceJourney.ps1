@@ -184,41 +184,40 @@ try {
         throw "Expected only owned Workbench pid $($ownedProcess.Id) to listen on port $port; found pids $($listeners -join ', ')."
     }
 
+    $serverLogs = @(Get-ChildItem -LiteralPath $contentRoot -Filter 'server-*.out.log' -File)
+    if ($serverLogs.Count -ne 1) { throw "Expected one owned Workbench stdout log; found $($serverLogs.Count)." }
+
     $smokePath = Join-Path $PSScriptRoot 'Test-WorkflowFlow.ps1'
     $childPowerShell = if ($metadata.IsWindows) { 'powershell' } else { 'pwsh' }
     if (-not (Get-Command $childPowerShell -CommandType Application -ErrorAction SilentlyContinue)) {
         throw "Required child PowerShell executable '$childPowerShell' is unavailable."
     }
-    $savedErrorActionPreference = $ErrorActionPreference
-    if ($metadata.IsWindows) {
-        try {
-            # Windows PowerShell 5.1 can promote redirected native stderr under Stop.
-            $ErrorActionPreference = 'Continue'
-            powershell -NoProfile -ExecutionPolicy Bypass -File $smokePath -BaseUrl $BaseUrl -Message $Message *> $smokeLog
-            $smokeExitCode = $LASTEXITCODE
-        } finally {
-            $ErrorActionPreference = $savedErrorActionPreference
-        }
-    } else {
-        try {
-            $ErrorActionPreference = 'Continue'
-            pwsh -NoProfile -File $smokePath -BaseUrl $BaseUrl -Message $Message *> $smokeLog
-            $smokeExitCode = $LASTEXITCODE
-        } finally {
-            $ErrorActionPreference = $savedErrorActionPreference
-        }
-    }
-    if (Test-Path -LiteralPath $smokeLog) { Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ } }
-    if ($smokeExitCode -ne 0) { throw "The canonical Test-WorkflowFlow.ps1 child failed with exit code $smokeExitCode." }
+    $arguments = @('-NoProfile')
+    if ($metadata.IsWindows) { $arguments += @('-ExecutionPolicy', 'Bypass') }
+    $arguments += @('-File', $smokePath, '-BaseUrl', $BaseUrl, '-Message', $Message,
+        '-ServerOutputPath', $serverLogs[0].FullName)
 
-    $serverLogs = @(Get-ChildItem -LiteralPath $contentRoot -Filter 'server-*.out.log' -File)
-    if ($serverLogs.Count -ne 1) { throw "Expected one owned Workbench stdout log; found $($serverLogs.Count)." }
-    $serverOutput = Get-Content -LiteralPath $serverLogs[0].FullName -Raw
-    $serverLines = if ($null -eq $serverOutput) { @() } else { @([regex]::Split($serverOutput, "`r`n|`n|`r")) }
-    if ($serverLines -cnotcontains $Message) {
-        throw "The workflow completed but its exact WriteLine message was not found in owned server stdout ($($serverLogs[0].Name))."
+    . "$PSScriptRoot/_WorkflowFlowVerdict.ps1"
+    $faultLog = Join-Path $contentRoot 'workflow-fault-control.log'
+    $savedErrorActionPreference = $ErrorActionPreference
+    try {
+        # Windows PowerShell 5.1 can promote redirected native stderr under Stop.
+        $ErrorActionPreference = 'Continue'
+        & $childPowerShell @arguments *> $smokeLog
+        $smokeExitCode = $LASTEXITCODE
+        Get-Content -LiteralPath $smokeLog | ForEach-Object { Write-Host $_ }
+        if ($smokeExitCode -ne 0) { throw "The canonical Test-WorkflowFlow.ps1 child failed with exit code $smokeExitCode." }
+
+        & $childPowerShell @arguments -FaultControl *> $faultLog
+        $faultExitCode = $LASTEXITCODE
+        if ($faultExitCode -ne $WorkflowSmokeFaultControlExitCode) {
+            throw "The source-smoke verdict did not reject the Faulted control as expected (exit $faultExitCode). See $faultLog."
+        }
+        Get-Content -LiteralPath $faultLog | ForEach-Object { Write-Host $_ }
+        Write-Host '[fault control] the workflow verdict rejected the observed Faulted execution.'
+    } finally {
+        $ErrorActionPreference = $savedErrorActionPreference
     }
-    Write-Host "  [server stdout] observed exact WriteLine message: $Message"
 } catch {
     $journeyError = $_
 } finally {

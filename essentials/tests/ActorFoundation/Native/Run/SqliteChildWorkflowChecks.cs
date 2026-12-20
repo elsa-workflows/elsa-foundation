@@ -28,26 +28,30 @@ internal static class SqliteChildWorkflowChecks
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
         const string creatorFaultChild = "creator-fault-child";
         var aliases = new WorkflowRegistry()
-            .Add(Wf.Workflow("child", Wf.Sequence("child-sequence",
+            .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence",
                 Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("gate"), Wf.SetOutput("return", "child-value", "from-child"))))
-            .Add(Wf.Workflow("parent", Wf.Flowchart("chart",
-                [Wf.Dispatch("dispatch", "child", wait: true), Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
+            .Add(Wf.Workflow("parent", TestWf.Flowchart("chart",
+                [TestWf.Dispatch("dispatch", "child", wait: true), Wf.Set("use-child", "result", Binding.Result("dispatch", "Output.child-value"))],
                 [new Connection("dispatch", "use-child", "Completed")])))
-            .Add(Wf.Workflow("cancel-parent", Wf.Parallel("race", 1,
-                Wf.Dispatch("dispatch", "child", wait: true), Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("win"))))
-            .Add(Wf.Workflow("nested-parent", Wf.Dispatch("dispatch", "parent", wait: true)))
-            .Add(Wf.Workflow("creator-fault-parent", Wf.Dispatch("dispatch", creatorFaultChild, wait: true)))
+            .Add(Wf.Workflow("cancel-parent", TestWf.Parallel("race", 1,
+                TestWf.Dispatch("dispatch", "child", wait: true), Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("win"))))
+            .Add(Wf.Workflow("nested-parent", TestWf.Dispatch("dispatch", "parent", wait: true)))
+            .Add(Wf.Workflow("creator-fault-parent", TestWf.Dispatch("dispatch", creatorFaultChild, wait: true)))
             .Add(Wf.Workflow(creatorFaultChild, Wf.SetOutput("finish", "child-value", "unused")))
-            .Add(Wf.Workflow("job-parent", Wf.Dispatch("dispatch", "job-child", wait: true)))
-            .Add(Wf.Workflow("job-child", Wf.Http("fetch", "https://partner.example/stuck", timeout: TimeSpan.FromMinutes(2))))
+            .Add(Wf.Workflow("job-parent", TestWf.Dispatch("dispatch", "job-child", wait: true)))
+            .Add(Wf.Workflow("job-child", TestWf.Http("fetch", "https://partner.example/stuck", timeout: TimeSpan.FromMinutes(2))))
             .Add(Wf.Workflow("bulk-parent", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")))
-            .Add(Wf.Workflow("detached-parent", Wf.Dispatch("dispatch", "detached-child", wait: false)))
+            .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
             .Add(Wf.Workflow("detached-child", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")));
-        if (shipped) NativeChildOutcomeChecks.AddTo(aliases);
+        if (shipped)
+        {
+            NativeChildOutcomeChecks.AddTo(aliases);
+            NativeLeafCancelChecks.AddTo(aliases);
+        }
         var partner = new PostgresChildWorkflowChecks.BlockingPartner();
         using var http = new HttpClient(partner);
         var model = new Fixture(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
-            new NativeExecutionOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
+            new NativeExecutionOptions().WithHttp(new NativeHttpOptions { Client = http }))]), creatorFaultChild);
         var loop = new LoopOptions
         {
             BalanceEvery = TimeSpan.FromMilliseconds(100),
@@ -99,6 +103,7 @@ internal static class SqliteChildWorkflowChecks
                 await birth.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved &&
                 await abandoned.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "a live child and an absent issuance from a still-eligible parent both retain their pins");
+            var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : default;
             await service.StopAsync(token);
 
             var replacement = OpenFoundation("replacement-child-owner");
@@ -108,7 +113,12 @@ internal static class SqliteChildWorkflowChecks
             var replacementIngress = await replacement.OpenIngressWithOperatorsAsync(
                 (scope, _, kind) => ReferenceEquals(scope, tenant) &&
                     kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover, token);
-            if (shipped) await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
+            if (shipped)
+            {
+                await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
+                await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
+            }
+            var refusedRun = await NativeLeafCancelChecks.RefusedInstanceAsync(Open, tenant, leafCancel, token);
             await SendAsync(childRef, "arm-child-fault", Fixture.ArmFault);
             var parked = await WaitAsync(childRef, row => row.ParkAt is not null);
             var waitingAfterPark = await WaitAsync(parentRef, row => row.Revision > 1);
@@ -135,7 +145,7 @@ internal static class SqliteChildWorkflowChecks
                 Json.Read<NativeState>(finished.State!).Variables.GetValueOrDefault("result")?.GetValue<string>() == "from-child",
                 "the final child output reaches the committed Flowchart continuation exactly once");
             Check(await store.ReadFirstRootAsync(tenant.Tenant, childRef.Id, token) is { Status: InstanceStatus.Finished, Revision: 5 } &&
-                !await db.Messages.AnyAsync(message => !message.Done, token),
+                !await db.Messages.AnyAsync(message => !message.Done && message.Target != refusedRun, token),
                 "the child finishes once and creator and notice are settled");
 
             Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Body.Fence().Epoch &&
@@ -243,6 +253,12 @@ internal static class SqliteChildWorkflowChecks
                     "a detached Native child was protected by its issuing parent checkpoint without an attachment");
                 Check(protection.RetriedExactPartial, "a partial pin batch was retried with identical issuance and no Foundation write or birth");
             }
+            var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
+            var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
+            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions,
+                shipped ? null : StoreFormat.SqliteRootChildrenQualification), postgres: false, fenceInBatch: fenceInBatch);
+            await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, guardChild.Id,
+                guardParent.Id, Check, token);
             await successor.StopAsync(token);
             await CheckRegistryGuardAsync(guardParent, guardRunning, guardEnded);
 

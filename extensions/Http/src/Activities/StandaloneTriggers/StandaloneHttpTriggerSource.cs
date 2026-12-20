@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Http.Activities;
+using Elsa.Activities.Http.Kernel;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Activities.Http.Models;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -16,8 +18,15 @@ namespace Elsa.Activities.Http.StandaloneTriggers;
 /// <summary>Module-owned producer identity and detached HTTP payload schema.</summary>
 public sealed class StandaloneHttpTriggerSource
 {
+    private static readonly StandaloneTriggerResponseRequirement ResponseRequirement =
+        new("http-response-owner-required", "target-http-response-unsupported");
+
     public static StandaloneTriggerSourceDescriptor Descriptor { get; } = new("http", 1, "Http",
-        new ValueTypeDescriptor("Elsa.Http.Request", schemaVersion: 1));
+        new ValueTypeDescriptor("Elsa.Http.Request", schemaVersion: 1))
+    {
+        ResponseRequirement = trigger => HttpPreparedRequestTransport.ClassifyConfiguration(trigger.Configuration) ==
+            RuntimePreparedRequestKind.RetainedResponse ? ResponseRequirement : null
+    };
 }
 
 /// <summary>The middleware binds only an actual persisted route and the authenticated source actor in this request scope.</summary>

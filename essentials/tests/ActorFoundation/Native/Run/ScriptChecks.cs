@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using static Kernel.Native.Binding;
 using static Kernel.Native.Wf;
+using static Kernel.Native.TestWf;
 
 namespace Kernel.Native.Run;
 
@@ -10,6 +11,14 @@ namespace Kernel.Native.Run;
 /// </summary>
 internal static class ScriptChecks
 {
+    private static Node Script(string id, Binding script, Binding? arguments = null, Binding? possibleOutcomes = null)
+    {
+        var node = Wf.Node<PrototypeRunJavaScript>(id, ("Script", script));
+        if (arguments is not null) node.Inputs["Arguments"] = arguments;
+        if (possibleOutcomes is not null) node.Inputs["PossibleOutcomes"] = possibleOutcomes;
+        return node;
+    }
+
     /// <summary>Programs by their text: each sees only its arguments, as the old core's sandbox does.</summary>
     private sealed class Engine : INativeScripts
     {
@@ -53,8 +62,8 @@ internal static class ScriptChecks
     {
         yield return Workflow("script-values", Sequence("root",
                 Inline("inline", Expr("x * 2")).Capture("doubled"),
-                RunJavaScript("sum", "sum", Literal(new JsonObject { ["a"] = 3, ["b"] = 4 })).Capture("sum", "Value"),
-                RunJavaScript("blank", " ").Capture("blank", "Value"),
+                Script("sum", "sum", Literal(new JsonObject { ["a"] = 3, ["b"] = 4 })).Capture("sum", "Value"),
+                Script("blank", " ").Capture("blank", "Value"),
                 Set("out", "output", Expr("doubled + ' ' + sum + ' ' + blank")), Hold()),
             ("x", 3), ("doubled", null), ("sum", null), ("blank", "unset"), ("output", null));
 
@@ -64,14 +73,14 @@ internal static class ScriptChecks
         yield return Workflow("script-routes", Sequence("root",
                 Flowchart("flow",
                     [
-                        RunJavaScript("plain", "pick", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
+                        Script("plain", "pick", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
                         Set("p", "first", "done"),
                         Set("wrong", "first", "approve"),
-                        RunJavaScript("choose", "choose", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
+                        Script("choose", "choose", Literal(new JsonObject { ["choice"] = "approve" }), Literal(new JsonArray("approve", "reject"))),
                         Set("c", "second", "approve"),
-                        RunJavaScript("number", "choose", Literal(new JsonObject { ["choice"] = "7" }), Literal(new JsonArray(7, "eight"))),
+                        Script("number", "choose", Literal(new JsonObject { ["choice"] = "7" }), Literal(new JsonArray(7, "eight"))),
                         Set("n", "third", "7"),
-                        RunJavaScript("done", "choose", Literal(new JsonObject { ["choice"] = "Done" }), Literal(new JsonArray("approve"))),
+                        Script("done", "choose", Literal(new JsonObject { ["choice"] = "Done" }), Literal(new JsonArray("approve"))),
                         Set("d", "fourth", "done"),
                     ],
                     [
@@ -86,7 +95,7 @@ internal static class ScriptChecks
         yield return Workflow("script-selects", Sequence("root",
                 Flowchart("several",
                     [
-                        RunJavaScript("both", "several", null, Literal(new JsonArray("approve", "reject"))),
+                        Script("both", "several", null, Literal(new JsonArray("approve", "reject"))),
                         Set("a", "approved", "yes"),
                         Set("r", "rejected", "yes"),
                         Set("x", "done", "yes"),
@@ -94,7 +103,7 @@ internal static class ScriptChecks
                     [new("both", "a", "approve"), new("both", "r", "reject"), new("both", "x")]),
                 Flowchart("empty",
                     [
-                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve", "reject"))).Capture("noneRan", "Value"),
+                        Script("none", "empty", null, Literal(new JsonArray("approve", "reject"))).Capture("noneRan", "Value"),
                         Set("nd", "noneDone", "yes"),
                         Set("na", "noneApproved", "yes"),
                     ],
@@ -108,7 +117,7 @@ internal static class ScriptChecks
                 Flowchart("gated",
                     [
                         Set("split", "started", "yes"),
-                        RunJavaScript("none", "empty", null, Literal(new JsonArray("approve"))),
+                        Script("none", "empty", null, Literal(new JsonArray("approve"))),
                         Set("other", "otherRan", "yes"),
                         Set("j", "joined", "yes"),
                     ],
@@ -120,31 +129,31 @@ internal static class ScriptChecks
         // The program's copy of its arguments is its own.
         yield return Workflow("script-frozen", Sequence("root",
                 Set("args", "args", Literal(new JsonObject { ["a"] = 1 })),
-                RunJavaScript("touch", "touch", Var("args")),
+                Script("touch", "touch", Var("args")),
                 Set("out", "output", Expr("'' + args.a")), Hold()),
             ("args", null), ("output", null));
 
         // The workflow's UndefinedAsNull policy (spec 1232) reaches the engine with each program.
         foreach (var policy in new[] { false, true })
         {
-            var root = Sequence("root", RunJavaScript("js", "policy").Capture("output", "Value"), Hold());
+            var root = Sequence("root", Script("js", "policy").Capture("output", "Value"), Hold());
             yield return new Workflow($"script-policy-{policy}", root, new Dictionary<string, JsonNode?> { ["output"] = null }) { UndefinedAsNull = policy };
         }
 
-        yield return Workflow("script-throws", RunJavaScript("js", "throw"));
+        yield return Workflow("script-throws", Script("js", "throw"));
         // The engine's own timeout, with the turn's token not cancelled, faults the activity.
-        yield return Workflow("script-timeout", RunJavaScript("js", "timeout"));
-        yield return Workflow("script-number", RunJavaScript("js", Binding.Literal(5)));
+        yield return Workflow("script-timeout", Script("js", "timeout"));
+        yield return Workflow("script-number", Script("js", Binding.Literal(5)));
         // A blank script reads no arguments, as the old core builds no request for one.
-        yield return Workflow("script-blank-arguments", Sequence("root", RunJavaScript("js", " ", Literal(new JsonArray(1))).Capture("v", "Value"), Set("o", "output", "ran"), Hold()), ("output", null));
-        yield return Workflow("script-arguments", RunJavaScript("js", "sum", Literal(new JsonArray(1, 2))));
-        yield return Workflow("script-outcomes", RunJavaScript("js", "sum", Literal(new JsonObject { ["a"] = 1, ["b"] = 2 }), Literal(new JsonArray(new JsonObject()))));
+        yield return Workflow("script-blank-arguments", Sequence("root", Script("js", " ", Literal(new JsonArray(1))).Capture("v", "Value"), Set("o", "output", "ran"), Hold()), ("output", null));
+        yield return Workflow("script-arguments", Script("js", "sum", Literal(new JsonArray(1, 2))));
+        yield return Workflow("script-outcomes", Script("js", "sum", Literal(new JsonObject { ["a"] = 1, ["b"] = 2 }), Literal(new JsonArray(new JsonObject()))));
         Binding Possible() => Literal(new JsonArray("approve", "reject"));
         // A name outside Done and the possible outcomes, and an invalid completion value, fault as on the default runtime.
-        yield return Workflow("script-undeclared", RunJavaScript("js", "choose", Literal(new JsonObject { ["choice"] = "maybe" }), Possible()));
-        yield return Workflow("script-invalid", RunJavaScript("js", "invalid", null, Possible()));
+        yield return Workflow("script-undeclared", Script("js", "choose", Literal(new JsonObject { ["choice"] = "maybe" }), Possible()));
+        yield return Workflow("script-invalid", Script("js", "invalid", null, Possible()));
         // Done stands alone in a selection, as on the default runtime.
-        yield return Workflow("script-done-plus", RunJavaScript("js", "doneplus", null, Possible()));
+        yield return Workflow("script-done-plus", Script("js", "doneplus", null, Possible()));
         foreach (var child in new[] { "script-throws", "script-timeout", "script-number", "script-arguments", "script-outcomes",
                      "script-undeclared", "script-invalid", "script-done-plus" })
             yield return Workflow("script-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));
@@ -205,13 +214,13 @@ internal static class ScriptChecks
                 $"{mode}: arguments that are no object, and possible outcomes that are no strings or numbers, fault ({arguments}, {outcomes})");
             var undeclared = await Code(owner, "script-undeclared");
             var invalid = await Code(owner, "script-invalid");
-            check(undeclared == RunJavaScript.InvalidSelectionCode && invalid == RunJavaScript.InvalidSelectionCode,
+            check(undeclared == PrototypeRunJavaScript.InvalidSelectionCode && invalid == PrototypeRunJavaScript.InvalidSelectionCode,
                 $"{mode}: a selected name that is not Done or a possible outcome, and an invalid completion value, fault with VF-ACT-006 ({undeclared}, {invalid})");
             var selects = Output(await Run(owner, "script-selects"));
             var donePlus = await Code(owner, "script-done-plus");
             var gated = Output(await Run(owner, "script-selects-join"));
             check(gated == "yes yes yes", $"{mode}: an empty selection on a gateway node routes its edges dead, and the join behind it is released ('{gated}')");
-            check(selects == "yes yes no 1 no no" && donePlus == RunJavaScript.InvalidSelectionCode,
+            check(selects == "yes yes no 1 no no" && donePlus == PrototypeRunJavaScript.InvalidSelectionCode,
                 $"{mode}: every selected outcome is followed, an empty selection follows none, and Done beside another name faults ('{selects}', {donePlus})");
         }
     }

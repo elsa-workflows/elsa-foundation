@@ -7,6 +7,13 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../../../src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <ProjectReference Include="../../../../../src/Activities/Testing/Elsa.Activities.Testing.csproj" />
+    <ProjectReference Include="../../../../../src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="../../Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -14,11 +21,14 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../../../src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../../../../src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
     <ProjectReference Include="../../../../../src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj" />
     <ProjectReference Include="../../../../../src/Workflows/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
     <ProjectReference Include="../../../../../src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />
+    <ProjectReference Include="../TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj" />
     <ProjectReference Include="../../../../../src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
     <ProjectReference Include="../../../../../src/Workflows/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../src/Workflows/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
@@ -36,6 +46,7 @@
     <ProjectReference Include="../../../../../src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj" />
     <ProjectReference Include="../../../../../src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj" />
     <ProjectReference Include="../../../../../src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="../../../../../../extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
     <ProjectReference Include="../../../../../../extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
     <ProjectReference Include="../../../../../src/Workflows/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="../../../../../../extensions/Http/src/Elsa.Http/Elsa.Http.csproj" />

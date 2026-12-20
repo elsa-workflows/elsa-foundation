@@ -52,7 +52,7 @@ public interface IModelTerminalDeletionGuard
     ValueTask<bool> ProtectsTerminalDeletionAsync(ActorHeader header, object state, long now, CancellationToken cancellationToken);
 }
 
-/// <summary>Validates a definition change that preserves model state and all existing waits.</summary>
+/// <summary>Validates a definition change that preserves existing waits and prepares model-owned state when required.</summary>
 public interface ISimpleModelMigration
 {
     /// <returns>A value-free refusal code, or null when the checkpoint is compatible.</returns>
@@ -64,5 +64,13 @@ public interface ISimpleModelMigration
     {
         targetExecutableSelection = null;
         return source.ExecutableSelection is null ? ValidateMigration(source, state, target) : "DefinitionUnavailable";
+    }
+
+    /// <summary>Prepares optional model-owned state for the target without changing the source checkpoint or its waits.</summary>
+    string? PrepareMigration(InstanceInfo source, object state, string target, out string? targetExecutableSelection,
+        out object? preparedState)
+    {
+        preparedState = null;
+        return ValidateMigration(source, state, target, out targetExecutableSelection);
     }
 }

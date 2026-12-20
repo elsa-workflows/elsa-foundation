@@ -21,7 +21,10 @@
           "ApiCapabilities": {},
           "ClrActivityReconciliation": {
             "Options": {
-              "FolderPath": ""
+              "FolderPath": "",
+              "RegisteredClrVersions": {
+                "Elsa.CreateUserTask": "2.0.1"
+              }
             }
           },
           "DiagnosticsOpenTelemetry": {},
@@ -198,9 +201,9 @@
           "KernelWorkflowDashboardQueries": {},
           "KernelActivitiesHttp": {},
           "WorkflowsRuntimeKernelRetainedApi": {},
+          "UserTasksRuntime": {},
           "WorkflowsRuntimeKernelUserTasksApi": {},
           "WorkflowsRuntimeKernelHosting": {
-            "ActorUserTaskWaits": true,
             "Provider": "SQLite",
             "PreparedStandaloneStarts": true
           },

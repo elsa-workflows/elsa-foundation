@@ -4,7 +4,7 @@ using System.Collections.Frozen;
 namespace Elsa.Activities.Testing;
 
 internal sealed class RecordingCompositeContext(
-    string activityId, CompositeInputs inputs, JsonElement? state, IReadOnlyList<ChildActivation> running, int turn)
+    string activityId, CompositeInputs inputs, JsonElement? state, IReadOnlyList<ChildActivation> running, int turn, bool descendantFaulted)
     : CompositeContext
 {
     private readonly List<ChildActivation> _running = [.. running];
@@ -17,6 +17,7 @@ internal sealed class RecordingCompositeContext(
     internal bool ReplacedState { get; private set; }
 
     public override string ActivityId => activityId;
+    public override string ActivationId => $"activation:{activityId}";
     public override IReadOnlyList<ChildActivation> Running => _running.ToArray();
     public override string? StartAt => inputs.StartAt;
 
@@ -55,11 +56,27 @@ internal sealed class RecordingCompositeContext(
         Commands.Add(JsonSerializer.SerializeToElement(new { Kind = "cancel", Activation = activation }));
     }
 
-    public override void Complete(string outcome = "Done", JsonElement? result = null)
+    public override void Complete(string outcome = "Done", JsonElement? result = null) =>
+        Finish(new(ActivityTransitionKind.Complete, result?.Clone(), outcome));
+
+    public override void CompleteWithOutcomes(IReadOnlyList<string> outcomes, JsonElement? result = null)
+    {
+        ArgumentNullException.ThrowIfNull(outcomes);
+        Finish(new(ActivityTransitionKind.Complete, result?.Clone()) { Outcomes = outcomes.ToArray() });
+    }
+
+    private void Finish(ActivityTransition transition)
     {
         _running.Clear();
-        Transition = new(ActivityTransitionKind.Complete, result?.Clone(), outcome);
-        Commands.Add(JsonSerializer.SerializeToElement(Transition));
+        Transition = transition;
+        Commands.Add(JsonSerializer.SerializeToElement(transition));
+    }
+
+    public override bool CompleteIfDescendantFaulted()
+    {
+        if (!descendantFaulted) return false;
+        Finish(new(ActivityTransitionKind.Complete) { Outcomes = [] });
+        return true;
     }
 
     public override void Fault(ActivityFault fault)

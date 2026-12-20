@@ -17,7 +17,7 @@ const cleanupRequestTimeout = 15_000;
  * Every wait is on observable UI or server state. Seeded definitions are unique per run and deleted afterwards.
  */
 export async function chooseDataJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
-  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "default-off";
+  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "member-reads-off";
   const base = process.env.ELSA_WORKBENCH_URL!;
   expect(base, "Owned Workbench URL").toBeTruthy();
   async function api<T>(path: string, method = "GET", data?: unknown, timeout?: number): Promise<T> {
@@ -257,7 +257,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
 /** Also invoked alone by the owned enabled-host negative: the same typed control must refuse a false off claim. */
 export async function activityDataCapabilityControl(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const support = await activityDataSupport(page, info, registerCleanup);
-  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "default-off";
+  const enhanced = process.env.UX_ACTIVITY_DATA_COMPOSITION !== "member-reads-off";
   // The off control uses a genuinely member-capable typed object and an existing canonical member reference.
   // Flipping only the host capability to true must fail this branch: a scalar Timer alone would be vacuous.
   const customerVersion = await support.version("Fixture.GetCustomer");

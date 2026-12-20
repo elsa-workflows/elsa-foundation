@@ -24,7 +24,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public void Each_setting_maps_to_its_native_input()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Endpoint(
+        var workflow = MapPrototype(Executable(Endpoint(
             Literal("RequestTimeout", "00:00:01.5000000", "TimeSpan"), Literal("RequestSizeLimit", 2048L, "Int64"),
             Literal("ResponseMode", "Async", "String"), Literal("FileSizeLimit", 1024L, "Int64"),
             Literal("AllowedFileExtensions", new[] { ".txt", " ", " .pdf " }), Literal("BlockedFileExtensions", new[] { ".exe" }),
@@ -48,7 +48,7 @@ public sealed class KernelHttpEndpointInputsTests
     [InlineData(0, true)]
     public void Response_mode_maps_by_name_or_number(object mode, bool async)
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Endpoint(Literal("ResponseMode", mode))));
+        var workflow = MapPrototype(Executable(Endpoint(Literal("ResponseMode", mode))));
 
         Assert.Equal(async, Value(workflow.Nodes["http"].Inputs, nameof(Native.HttpEndpoint.RespondAsync)).GetValue<bool>());
     }
@@ -56,7 +56,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public void Null_settings_bind_nothing_and_leave_the_host_defaults()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Endpoint(
+        var workflow = MapPrototype(Executable(Endpoint(
             Literal("RequestTimeout", null, "TimeSpan"), Literal("RequestSizeLimit", null, "Int64"), Literal("ResponseMode", null, "String"),
             Literal("FileSizeLimit", null, "Int64"), Literal("AllowedFileExtensions", null), Literal("BlockedFileExtensions", null),
             Literal("AllowedMimeTypes", null))));
@@ -76,7 +76,7 @@ public sealed class KernelHttpEndpointInputsTests
     [InlineData("ResponseMode", 2, "a literal response mode")]
     public void A_value_of_the_wrong_form_is_refused_naming_the_input(string input, object value, string expected)
     {
-        var refused = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(Executable(Endpoint(Literal(input, value)))));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(Executable(Endpoint(Literal(input, value)))));
 
         Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "http", (string?)input), (refused.Code, refused.Node, refused.Input));
         Assert.Contains(expected, refused.Message, StringComparison.Ordinal);
@@ -86,7 +86,7 @@ public sealed class KernelHttpEndpointInputsTests
     public void A_list_with_an_entry_that_is_not_text_is_refused()
     {
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(Endpoint(Literal("AllowedMimeTypes", new object[] { "text/plain", 3 })))));
+            MapPrototype(Executable(Endpoint(Literal("AllowedMimeTypes", new object[] { "text/plain", 3 })))));
 
         Assert.Equal("AllowedMimeTypes", refused.Input);
         Assert.Contains("a literal list of text", refused.Message, StringComparison.Ordinal);
@@ -101,7 +101,7 @@ public sealed class KernelHttpEndpointInputsTests
     public void A_computed_setting_is_refused_naming_the_input(string input)
     {
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(Endpoint(Expression(input, "JavaScript", "null", "Object")))));
+            MapPrototype(Executable(Endpoint(Expression(input, "JavaScript", "null", "Object")))));
 
         Assert.Equal((NativeMappingRefusedException.BindingUnsupported, "http", (string?)input), (refused.Code, refused.Node, refused.Input));
     }
@@ -109,12 +109,12 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public void Files_and_file_read_from_the_endpoint_result()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+        var workflow = MapPrototype(Executable(Sequence("root",
             Node("http", Types.HttpEndpoint, [Literal("Path", "uploads", "String"), Literal("CanStartWorkflow", true, "Boolean")]),
             WriteLine("files", Result("text", "http", "Files")), WriteLine("file", ResultMember("text", "http", "File", "fileName")))));
 
-        Assert.Equal(new Native.ResultBinding("http", "Files"), workflow.Nodes["files"].Inputs["Text"]);
-        Assert.Equal(new Native.ResultBinding("http", "File.fileName"), workflow.Nodes["file"].Inputs["Text"]);
+        Assert.Equal(new Native.ResultBinding("http", "Files"), workflow.Nodes["files"].Inputs["text"]);
+        Assert.Equal(new Native.ResultBinding("http", "File") { Member = new("fileName") }, workflow.Nodes["file"].Inputs["text"]);
     }
 
     // ---- route table ---------------------------------------------------------------------------------------------------
@@ -122,7 +122,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public void Async_on_an_endpoint_that_waits_is_refused()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+        var workflow = MapPrototype(Executable(Sequence("root",
             Node("start", Types.HttpEndpoint, [Literal("Path", "orders", "String"), Literal("CanStartWorkflow", true, "Boolean")]),
             Node("wait", Types.HttpEndpoint, [Literal("Path", "orders/approve", "String"), Literal("ResponseMode", "Async", "String")]))));
 
@@ -137,10 +137,10 @@ public sealed class KernelHttpEndpointInputsTests
     {
         static Workflow Waiting(string id, long fileSizeLimit)
         {
-            var wait = Wf.HttpEndpoint("wait", "orders/approve");
+            var wait = PrototypeHttp.HttpEndpoint("wait", "orders/approve");
             wait.Inputs[NativeStartTriggers.Input] = Binding.Literal(false);
             wait.Inputs[nameof(Native.HttpEndpoint.FileSizeLimit)] = Binding.Literal(fileSizeLimit);
-            return Wf.Workflow(id, Wf.Sequence("root", Wf.HttpEndpoint("start", id), wait));
+            return Wf.Workflow(id, TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("start", id), wait));
         }
 
         var registry = new WorkflowRegistry().Add(Waiting("first", 10)).Add(Waiting("second", 20));
@@ -156,9 +156,9 @@ public sealed class KernelHttpEndpointInputsTests
     {
         static Workflow Waiting(string id, params string[] extensions)
         {
-            var wait = Wf.HttpEndpoint("wait", "orders/approve");
+            var wait = PrototypeHttp.HttpEndpoint("wait", "orders/approve");
             wait.Inputs[nameof(Native.HttpEndpoint.AllowedFileExtensions)] = Binding.Literal(new JsonArray([.. extensions.Select(e => (JsonNode)e)]));
-            return Wf.Workflow(id, Wf.Sequence("root", Wf.HttpEndpoint("start", id), wait));
+            return Wf.Workflow(id, TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("start", id), wait));
         }
 
         var routes = new HttpRoutes(new WorkflowRegistry().Add(Waiting("first", ".txt", ".pdf")).Add(Waiting("second", ".PDF", ".txt")));
@@ -169,7 +169,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public void A_request_timeout_below_a_millisecond_stays_a_deadline()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Endpoint(Literal("RequestTimeout", "00:00:00.0004000", "TimeSpan"))));
+        var workflow = MapPrototype(Executable(Endpoint(Literal("RequestTimeout", "00:00:00.0004000", "TimeSpan"))));
 
         Assert.Equal(TimeSpan.FromMilliseconds(1), Assert.Single(Routes(workflow).Routes).Options.Timeout);
     }
@@ -227,7 +227,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public async Task The_endpoint_result_holds_files_and_the_first_file()
     {
-        var workflow = Wf.Workflow("uploads", Wf.Sequence("root", Wf.HttpEndpoint("http", "uploads"),
+        var workflow = Wf.Workflow("uploads", TestWf.Sequence("root", PrototypeHttp.HttpEndpoint("http", "uploads"),
             Wf.SetOutput("files", "files", Binding.Result("http", "Files")), Wf.SetOutput("file", "file", Binding.Result("http", "File"))));
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow));
         var first = File("a.txt", "text/plain", 3);
@@ -293,7 +293,7 @@ public sealed class KernelHttpEndpointInputsTests
     [Fact]
     public async Task A_published_async_endpoint_is_answered_202()
     {
-        var edge = await EdgeAsync(workflow: NativeExecutableMapper.Map(Executable(Endpoint(
+        var edge = await EdgeAsync(workflow: MapPrototype(Executable(Endpoint(
             Literal("SupportedMethods", new[] { "POST" }), Literal("ResponseMode", "Async", "String")))));
 
         var context = await edge.SendAsync("""{"a":1}""", "application/json");
@@ -475,11 +475,11 @@ public sealed class KernelHttpEndpointInputsTests
     {
         if (workflow is null)
         {
-            var endpoint = Wf.HttpEndpoint("http", "uploads");
+            var endpoint = PrototypeHttp.HttpEndpoint("http", "uploads");
             configure?.Invoke(endpoint);
-            workflow = Wf.Workflow("uploads", Wf.Sequence("root", endpoint));
+            workflow = Wf.Workflow("uploads", TestWf.Sequence("root", endpoint));
         }
-        var serving = new KernelServing();
+        var serving = new KernelServing().WithPrototypeHttp();
         await serving.ServeHostWorkflowAsync(workflow);
         var ingress = new RecordingIngress { Hang = hang };
         var handler = new KernelHttpRequestHandler(serving, _ => ValueTask.FromResult<Contract.IIngress>(ingress), _ => ValueTask.FromResult(Now),

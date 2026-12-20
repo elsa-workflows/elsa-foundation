@@ -121,6 +121,7 @@ after the run and the value a later step saw.
 - The skipped integration tests in `Elsa3.Activities.Design.Import.Integration.Tests` that cite #6664 also need the run
   read to report variable values (`RootVariableFrame`), a separate gap. This spec does not un-skip them; it adds unit
   tests on the kernel host instead. Un-skipping them stays with #6792's remaining done-when and slice 3.
-- `workflowState.getInstanceName()` reads only a name the same step set (#6873): the engine keeps no readable copy of the
-  instance's name, so it reads null until the step sets one. `getCorrelationId()` reads the instance's correlation id.
+- `workflowState.getInstanceName()` reads the current instance name, including a name committed by an earlier step
+  before a restart (#6873). A pending assignment or explicit clear in the current step takes precedence. An unnamed
+  instance returns null. `getCorrelationId()` reads the instance's correlation id.
 - Container-declared variables (a Sequence's or a Flowchart's own) stay refused on the kernel; that is slice 4's.

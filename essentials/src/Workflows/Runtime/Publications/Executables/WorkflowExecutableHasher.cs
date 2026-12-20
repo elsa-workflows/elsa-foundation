@@ -254,6 +254,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         var structure = node.Structure is null
             ? string.Empty
             : $"{node.Structure.Kind}:{node.Structure.SchemaVersion}:{CanonicalJson(node.Structure.Payload)}";
+        if (node.Structure?.ScopeDeclarations is { } declarations)
+            structure += $":scopeDeclarations:{CanonicalJson(Elsa.Serialization.Core.JsonHashInput.SerializeToElement(declarations))}";
         var intrinsic = node.IntrinsicKind is null
             ? string.Empty
             : $"intrinsic:{node.IntrinsicKind}:{node.IntrinsicVariable?.DeclaringScopeId}:{node.IntrinsicVariable?.VariableKey}";
@@ -421,6 +423,11 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             writer.WriteString("schemaVersion", structure.SchemaVersion);
             writer.WritePropertyName("payload");
             WriteCanonicalJson(writer, structure.Payload);
+            if (structure.ScopeDeclarations is { } declarations)
+            {
+                writer.WritePropertyName("scopeDeclarations");
+                WriteCanonicalJson(writer, Elsa.Serialization.Core.JsonHashInput.SerializeToElement(declarations));
+            }
             writer.WriteEndObject();
         }
         else

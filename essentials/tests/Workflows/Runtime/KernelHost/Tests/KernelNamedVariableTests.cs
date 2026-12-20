@@ -36,7 +36,7 @@ public sealed class KernelNamedVariableTests
             SetOutput("second", "second", VariableRead("value", "v-1")),
             // The run's input and the workflow's outputs are still what they were.
             SetOutput("echo", "given", Request("value", "given")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-1", name, "initial", "String"), Variable("v-2", "other", "untouched", "String")));
+        var workflow = MapPrototype(Executable(root, Variable("v-1", name, "initial", "String"), Variable("v-2", "other", "untouched", "String")));
 
         var turn = await NativeTurn.StartAsync(workflow, input: new JsonObject { ["given"] = "set" });
 
@@ -50,11 +50,11 @@ public sealed class KernelNamedVariableTests
     [Fact]
     public void Two_variables_never_share_a_name_on_this_host()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Sequence("root",
+        var workflow = MapPrototype(Executable(Sequence("root",
                 WriteLine("a", VariableRead("text", "v-1")), WriteLine("b", VariableRead("text", "v-2")), WriteLine("c", VariableRead("text", "v-3"))),
             Variable("v-1", "input"), Variable("v-2", "@input"), Variable("v-3", "@@input")));
 
-        Assert.Equal(["@input", "@@input", "@@@input"], new[] { "a", "b", "c" }.Select(node => ((Native.VariableBinding)workflow.Nodes[node].Inputs["Text"]).Name));
+        Assert.Equal(["@input", "@@input", "@@@input"], new[] { "a", "b", "c" }.Select(node => ((Native.VariableBinding)workflow.Nodes[node].Inputs["text"]).Name));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class KernelNamedVariableTests
                     Set("keep", "v-output", VariableRead("value", "index", scope: "count"))))]),
             SetOutput("after", "after", VariableRead("value", "v-index")),
             SetOutput("kept", "kept", VariableRead("value", "v-output")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-index", "index", "mine", "String"), Variable("v-output", "output")));
+        var workflow = MapPrototype(Executable(root, Variable("v-index", "index", "mine", "String"), Variable("v-output", "output")));
 
         var turn = await NativeTurn.StartAsync(workflow);
 
@@ -89,7 +89,7 @@ public sealed class KernelNamedVariableTests
                     SetOutput("my-item", "myItem", VariableRead("value", "v-item")),
                     SetOutput("my-index", "myIndex", VariableRead("value", "v-position")),
                     SetOutput("loop-item", "loopItem", VariableRead("value", "currentItem", scope: "each"))))]));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-item", "currentItem", "mine", "String"), Variable("v-position", "currentIndex", 42, "Int32")));
+        var workflow = MapPrototype(Executable(root, Variable("v-item", "currentItem", "mine", "String"), Variable("v-position", "currentIndex", 42, "Int32")));
 
         var turn = await NativeTurn.StartAsync(workflow);
 
@@ -101,7 +101,7 @@ public sealed class KernelNamedVariableTests
     public async Task A_captured_result_is_written_to_the_variable_named_output_and_not_to_the_workflows_outputs()
     {
         var root = Sequence("root", MappingStructureTests.Graph("approve", out _, capture: "output"), SetOutput("write", "captured", VariableRead("value", "v-out")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "output")));
+        var workflow = MapPrototype(Executable(root, Variable("v-out", "output")));
 
         var turn = await NativeTurn.StartAsync(workflow, MappedRunTests.GraphOutputOptions());
 
@@ -115,7 +115,7 @@ public sealed class KernelNamedVariableTests
     {
         // The reusable activity's result is the number 7, and the capture's plan reads a Boolean.
         var root = Sequence("root", MappingStructureTests.Graph("approve", out _, capture: "output", capturePlan: JsonPlan("Boolean", "Int32")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "output"), Variable("v-plain", "plain"), Variable("v-at", "@plain")));
+        var workflow = MapPrototype(Executable(root, Variable("v-out", "output"), Variable("v-plain", "plain"), Variable("v-at", "@plain")));
 
         var turn = await NativeTurn.StartAsync(workflow, MappedRunTests.GraphOutputOptions());
 
@@ -137,7 +137,7 @@ public sealed class KernelNamedVariableTests
         var loop = counted
             ? Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "inner" }), [Slot("For.Body", inside)])
             : Node("loop", Types.ForEach, [Literal("Collection", new[] { 1, 2 })], Structure("elsa.foreach.structure", new { body = "inner" }), [Slot("ForEach.Body", inside)]);
-        Native.Workflow Map() => NativeExecutableMapper.Map(Executable(MappingStructureTests.Graph("approve", out _, variable: name, inner: loop), Variable("v-out", "out")));
+        Native.Workflow Map() => MapPrototype(Executable(MappingStructureTests.Graph("approve", out _, variable: name, inner: loop), Variable("v-out", "out")));
 
         if (!refused)
         {
@@ -162,7 +162,7 @@ public sealed class KernelNamedVariableTests
             Node("count", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "pass" }),
                 [Slot("For.Body", SetOutput("pass", "inside", Expression("value", "JavaScript", "variables.index + '|' + variables.output", "String", fallback: inside)))]),
             SetOutput("out", "outside", Expression("value", "JavaScript", script, "String", fallback: outside)));
-        var workflow = NativeExecutableMapper.Map(Executable(root,
+        var workflow = MapPrototype(Executable(root,
             Variable("v-index", "index", "mine", "String"), Variable("v-output", "output", "kept", "String"), Variable("v-input", "input", "own", "String")));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);
@@ -190,9 +190,9 @@ public sealed class KernelNamedVariableTests
         var root = Node("each", Types.ForEach, [Literal("Collection", new[] { 1, 2 }), Literal("ExposeIndex", false, "Boolean")],
             Structure("elsa.foreach.structure", new { body = "line" }), [Slot("ForEach.Body", line)]);
 
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-position", "currentIndex")));
+        var workflow = MapPrototype(Executable(root, Variable("v-position", "currentIndex")));
 
         Assert.Equal([new Native.HostVariableRead("currentItem", "currentItem"), new("currentIndex", "@currentIndex")],
-            Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["Text"]).VariableReads);
+            Assert.IsType<Native.HostExpressionBinding>(workflow.Nodes["line"].Inputs["text"]).VariableReads);
     }
 }
