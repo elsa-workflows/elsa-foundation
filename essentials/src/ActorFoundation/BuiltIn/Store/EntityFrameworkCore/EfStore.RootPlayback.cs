@@ -12,6 +12,7 @@ public sealed partial class EfStore
     internal static readonly string TimestampRange = FormattableString.Invariant(
         $"BETWEEN {DateTimeOffset.MinValue.ToUnixTimeMilliseconds()} AND {DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()}");
     private const string PlaybackFields = "'NativeStructure', 'Kind', 'At', 'Frame', 'Node', 'Parent'";
+    private const string PlaybackDiagnosticFields = "'Code', 'Message', 'Open', 'Severity', 'Details'";
 
     private static string PlaybackColumns(string integer, string text) => $"""
         "Partition" integer NOT NULL, "Actor" {text} NOT NULL, "Position" {integer} NOT NULL,
@@ -34,7 +35,7 @@ public sealed partial class EfStore
         FOREIGN KEY ("Partition", "Position") REFERENCES "{SequencedJournalName}" ("Partition", "Position") ON DELETE CASCADE
         """;
 
-    // The projection's own SQL, kept as the history audit's oracle (EfStore.RootHistoryAudit.cs): NEW is the sequenced
+    // The history audit's independent SQL (EfStore.RootHistoryAudit.cs): NEW is the sequenced
     // journal row being checked. The Native writer reserves version 1 JSON objects for structural facts. Public authored
     // diagnostics remain JSON strings. Select one eligible first observation per exact execution in commit order.
     private static string PlaybackFirstRows(string entriesSql, bool bounded) => $"""
@@ -65,7 +66,7 @@ public sealed partial class EfStore
         """;
 
     internal static string PlaybackObservations(string cells, Func<string, string> type, Func<string, string> value,
-        string number, string text, string timestamp, string objectFields, string projection)
+        string number, string text, string timestamp, string objectFields, string projection, bool sqlite)
     {
         var markerType = type("NativeStructure");
         var kind = value("Kind");
@@ -73,17 +74,39 @@ public sealed partial class EfStore
         var node = $"({type("Node")} = '{text}' AND length({value("Node")}) > 0)";
         string Null(string field) => $"COALESCE({type(field)}, 'null') = 'null'";
         var outcome = $"{kind} IN ('2', '3', '4', '5')";
+        var diagnostic = $"{kind} IN ('6', '7')";
+        var activity = $"{frame} AND {node} AND COALESCE({type("Parent")}, 'null') IN ('{text}', 'null')";
+        var open = type("Open");
+        var booleanTypes = sqlite ? "'true', 'false'" : "'boolean'";
+        var falseValue = sqlite ? "0" : "false";
+        var details = type("Details");
+        var detailFields = sqlite
+            ? "json_each(CASE WHEN json_type(cell, '$.Details') = 'object' THEN json_extract(cell, '$.Details') ELSE json_object() END)"
+            : "json_each(CASE WHEN json_typeof(cell->'Details') = 'object' THEN cell->'Details' ELSE json_build_object() END)";
+        var detailType = sqlite ? "detail.type" : "json_typeof(detail.value)";
+        var diagnosticShape = $"""
+            ({type("Code")} = '{text}' AND length({value("Code")}) > 0
+                AND COALESCE({type("Message")}, 'null') IN ('{text}', 'null')
+                AND COALESCE({type("Severity")}, 'null') IN ('{text}', 'null')
+                AND ({open} IS NULL OR {open} IN ({booleanTypes}))
+                AND COALESCE({details}, 'null') IN ('object', 'null')
+                AND NOT EXISTS (SELECT 1 FROM {detailFields} detail WHERE {detailType} NOT IN ('{text}', 'null'))
+                AND ({kind} = '6' OR ({type("Message")} = '{text}' AND {value("Severity")} IN ('Information', 'Warning')
+                    AND ({open} IS NULL OR {value("Open")} = '{falseValue}'))))
+            """;
         return $"""
             SELECT "Slot", {value("Frame")} AS "Activity", {projection} AS "Observation",
                 CASE WHEN {markerType} IS NULL THEN 0
                     WHEN {markerType} = '{number}' AND {value("NativeStructure")} = '1' AND {type("Kind")} = '{number}'
                         AND {timestamp} AND NOT EXISTS (
                             SELECT 1 FROM {objectFields} field WHERE field.key IN ({PlaybackFields})
+                                OR ({diagnostic} AND field.key IN ({PlaybackDiagnosticFields}))
                             GROUP BY field.key HAVING COUNT(*) > 1)
                         AND (
                             ({kind} IN ('0', '-0') AND {Null("Frame")} AND {Null("Node")} AND {Null("Parent")}) OR
                             ({kind} = '1' AND {frame} AND {Null("Node")} AND {Null("Parent")}) OR
-                            ({outcome} AND {frame} AND {node} AND COALESCE({type("Parent")}, 'null') IN ('{text}', 'null')))
+                            ({outcome} AND {activity}) OR
+                            ({diagnostic} AND {activity} AND {diagnosticShape}))
                         THEN CASE WHEN {outcome} THEN 1 ELSE 0 END
                     ELSE 2 END AS "Disposition"
             FROM ({cells}) parsed
