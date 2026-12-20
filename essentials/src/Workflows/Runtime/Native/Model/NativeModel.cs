@@ -885,7 +885,10 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 payload = resultPayload;
             }
             var callback = new RegisteredWaitCallback(frame.State, payload, ReadVersionZeroState: readVersionZeroState);
-            var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, Context(frame), callback));
+            var resumeContext = Context(frame);
+            var registeredTransition = await InvokeAuthored(frame, () => RegisteredLeaf.ExecuteAsync(registration, inputs, resumeContext, callback));
+            if (registeredTransition.Kind is TransitionKind.Complete or TransitionKind.Suspend)
+                frame.RegisteredWaitIterationPath ??= resumeContext.IterationPath;
             await ApplyAsync(frame, registeredTransition);
             return;
         }
@@ -904,9 +907,9 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         await ApplyAsync(frame, transition);
     }
 
-    private ActivityContext Context(Frame frame, string? iterationPath = null)
+    private ActivityContext Context(Frame frame)
     {
-        var path = iterationPath ?? IterationPath(frame);
+        var path = IterationPath(frame);
         var node = _wf.Nodes[frame.Node];
         var state = StepStateFor(frame);
         return new(turn.Actor, frame.Id, frame.Node, frame.Attempt, cancellationToken, frame.OperationKey, frame.RetrySource, path, EffectKeyOf(frame, path))
@@ -941,6 +944,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// </summary>
     internal string IterationPath(Frame frame)
     {
+        // A registered wait and the work its callbacks issue belong to the iteration that first suspended the frame.
+        if (frame.RegisteredWaitIterationPath is { } savedPath) return savedPath;
         var segments = new List<string>();
         for (Frame? f = frame; f is not null; f = f.Parent is { } id ? _s.Frames.GetValueOrDefault(id) : null)
         {
@@ -1526,7 +1531,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         var legacy = inputs is null && activity.ReadsVersionZeroWaitState && frame.ActivityType == activity.PersistedFrameType;
         if (inputs is null && !legacy) return;
         (_cancelledWaits ??= []).Add(new(frame, activity, inputs ?? new JsonObject(),
-            Context(frame, frame.RegisteredWaitIterationPath), new(state, null, ReadVersionZeroState: legacy, Cancelled: true)));
+            Context(frame), new(state, null, ReadVersionZeroState: legacy, Cancelled: true)));
     }
 
     private async ValueTask DeliverCancellationNoticesAsync()
