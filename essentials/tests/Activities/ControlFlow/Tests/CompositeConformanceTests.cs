@@ -39,6 +39,31 @@ public sealed class CompositeConformanceTests
             return Task.CompletedTask;
         }));
 
+    [Theory]
+    [InlineData(false, "False")]
+    [InlineData(true, "Break")]
+    public Task If_uses_false_for_an_omitted_condition_and_propagates_break(bool hasElse, string expected) =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<IfActivity>(() => new(), run =>
+        {
+            var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
+            {
+                [IfActivity.ThenSlotName] = ["yes"],
+                [IfActivity.ElseSlotName] = hasElse ? ["no"] : []
+            }, new Dictionary<string, JsonElement>(), Encode(new { then = "yes", @else = hasElse ? "no" : null }));
+            var transition = run.StartComposite(Context, inputs);
+            if (hasElse)
+            {
+                Assert.Null(transition);
+                var chosen = Assert.Single(run.Running);
+                Assert.Equal("no", chosen.Child);
+                transition = run.CompleteChild(Context, inputs, Completed(chosen) with { Outcomes = ["Done", "Break"] });
+            }
+
+            Assert.Equal(expected, transition?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
     [Fact]
     public Task Switch_replays_the_ordered_selection_with_an_empty_case() =>
         Kit.ActivityConformance.Check(new Kit.ActivityScenario<SwitchActivity>(() => new(), run =>

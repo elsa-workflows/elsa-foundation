@@ -4,6 +4,8 @@ using Elsa.Activities.DispatchWorkflow.Design.Services;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Primitives.Models;
+using Elsa.Workflows.Runtime.Core.Background;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
@@ -66,6 +68,20 @@ public sealed class BulkDispatchWorkflowsDesignTests
         Assert.Equal(typeof(bool), retry.PropertyType);
         Assert.Equal("false", Assert.IsType<LegacyActivityInputAttribute>(retry.GetCustomAttributes(typeof(LegacyActivityInputAttribute), false).Single()).DefaultValue);
         Assert.False(new BulkDispatchWorkflowsActivity().RetryFailedItems);
+    }
+
+    [Fact]
+    public void Background_placement_refuses_bulk_dispatch_without_authored_children_or_structure()
+    {
+        var refusal = BackgroundEligibility.CheckPublication(new BackgroundEligibilitySubject("bulk")
+        {
+            ActivityType = typeof(BulkDispatchWorkflowsActivity),
+            Placement = ActivityExecutionPlacement.Background
+        });
+
+        Assert.NotNull(refusal);
+        Assert.Equal(BackgroundEligibilityCriterion.C1, refusal.Criterion);
+        Assert.Equal("structural activities and nodes with children are not supported", refusal.Reason);
     }
 
     [Fact]

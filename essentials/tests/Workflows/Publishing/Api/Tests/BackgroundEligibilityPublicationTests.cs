@@ -19,6 +19,17 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 /// </summary>
 public sealed class BackgroundEligibilityPublicationTests
 {
+    [Theory]
+    [InlineData(typeof(Elsa.Activities.If.Activities.If))]
+    [InlineData(typeof(Elsa.Activities.Sequence.Activities.Sequence))]
+    public async Task C1_refuses_a_declared_composite_without_authored_children_or_structure(Type activityType)
+    {
+        var refusal = await AssertRefusedAsync(Background(activityType), activityType);
+
+        Assert.Contains("VF-BG-001 (C1):", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("structural activities and nodes with children are not supported", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task C2_refuses_a_stateful_activity_in_the_background()
     {
