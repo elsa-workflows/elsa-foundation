@@ -1,5 +1,4 @@
 using CShells.Features;
-using LegacyActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 using Elsa.Activities.Runtime.Core.Models;
 using Dispatch = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
 using Elsa.Activities.DispatchWorkflow.Design.Services;
@@ -38,7 +37,8 @@ public class DispatchWorkflowDesignFeature : IShellFeature
                 ["WorkflowDefinitionId"] = Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowConstants.PinnedTargetMetadataKey
             }
         });
-        services.AddKeyedTransient<LegacyActivity>(typeof(Dispatch), static (_, _) => Dispatch.ForKernel());
+        services.AddKeyedSingleton<ObjectFactory<IStatefulActivity>>(typeof(Dispatch), static (_, _) =>
+            static (_, _) => Dispatch.ForKernel());
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows)));
 
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputOptionsProvider, WorkflowDefinitionOptionsProvider>());

@@ -7,7 +7,6 @@ using Xunit;
 using Contract = global::Elsa.Activities;
 using DispatchActivity = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
 using Kit = ActivityKit::Elsa.Activities.Testing;
-using LegacyActivity = Elsa.Activities.Runtime.Core.Contracts.IActivity;
 
 namespace Elsa.Activities.DispatchWorkflow.Tests;
 
@@ -84,8 +83,9 @@ public sealed class DispatchWorkflowConformanceTests
         var services = new ServiceCollection();
         new DispatchWorkflowDesignFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
+        var factory = provider.GetRequiredKeyedService<ObjectFactory<Contract.IStatefulActivity>>(typeof(DispatchActivity));
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<DispatchActivity>(
-            () => Assert.IsType<DispatchActivity>(provider.GetRequiredKeyedService<LegacyActivity>(typeof(DispatchActivity))),
+            () => Assert.IsType<DispatchActivity>(factory(provider, null)),
             scenario, (activity, _) =>
             {
                 activity.WorkflowDefinitionId = child;

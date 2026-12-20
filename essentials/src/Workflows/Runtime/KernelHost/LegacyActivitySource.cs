@@ -154,8 +154,11 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             var keyed = scope as IKeyedServiceProvider;
             if (keyed?.GetKeyedService(typeof(ObjectFactory<Contracts.IActivity>), type) is ObjectFactory<Contracts.IActivity> factory)
                 return factory(scope, null);
+            if (kind == Contracts.ActivityKind.Waiting &&
+                keyed?.GetKeyedService(typeof(ObjectFactory<Contracts.IStatefulActivity>), type) is ObjectFactory<Contracts.IStatefulActivity> waitingFactory)
+                return waitingFactory(scope, null);
 
-            var activity = (IActivity)(keyed?.GetKeyedService(typeof(IActivity), type) ?? create.Value(scope, null));
+            var activity = (IActivity)create.Value(scope, null);
             return activity as Contracts.IActivityImplementation ?? new LegacyImplementation(activity);
         }
     }
