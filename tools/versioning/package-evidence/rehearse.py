@@ -37,7 +37,9 @@ def verify_feature_guard(manifest, plan, settings):
             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         assert result.returncode != 0, result.stdout
         for record in records:
-            assert any(record["id"] in line and hint in line for line in result.stdout.splitlines()), result.stdout
+            # The input path also contains the attribute name. Require guidance after the feature ID.
+            assert any(f"[{hint}]" in line.partition(record["id"])[2]
+                       for line in result.stdout.splitlines()), result.stdout
         assert not list(output.glob("*.nupkg")), f"Invalid package written to {output}"
 
 
