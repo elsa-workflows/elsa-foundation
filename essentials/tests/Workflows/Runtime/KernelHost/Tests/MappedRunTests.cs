@@ -148,6 +148,58 @@ public sealed class MappedRunTests
         Assert.Equal("1.0.0", workflow.Root.Hosted.PinnedVersion);
     }
 
+    [Theory]
+    [InlineData(false, false, null)]
+    [InlineData(true, false, null)]
+    [InlineData(false, true, null)]
+    [InlineData(true, true, null)]
+    [InlineData(true, true, "Retired")]
+    [InlineData(true, true, "Unmatched")]
+    public void The_installed_script_registration_preserves_declared_optional_outcomes(
+        bool configured, bool earlierPin, string? missingOutcome)
+    {
+        const string key = Types.RunJavaScript;
+        const string scriptInput = "script";
+        const string outcomesInput = "possibleOutcomes";
+        var services = new ServiceCollection();
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new Elsa.Activities.Scripting.ActivitiesScriptingFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var descriptor = Assert.Single(registry.All, registration => registration.Descriptor.Type == key).Descriptor;
+        Assert.True(Elsa.Primitives.Versioning.SemVer.TryParse(descriptor.Version, out var installed));
+        var pin = earlierPin ? $"{installed.Major}.0.0-rc.1" : descriptor.Version;
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
+        var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
+        var bindings = new Dictionary<string, RuntimeInputBinding> { [scriptInput] = Literal(scriptInput, "return 1;") };
+        if (configured)
+            bindings.Add(outcomesInput, Literal(outcomesInput, new[] { "Approve", "Reject" }));
+        string[] outcomes = configured ? ["Approve", missingOutcome ?? "Done", "Reject"] : ["Done"];
+        var contract = new ActivityContract(key, pin, activation.DescriptorKind, payload,
+            [new(scriptInput, "Script", new ValueTypeDescriptor("String"), true, false, false, null, ActivityValuePolicy.Default)],
+            new(new(descriptor.Result!.Type), true, ActivityValuePolicy.Default, []), outcomes, activation);
+        var node = new ExecutableNode("script", "script", key, pin,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload), bindings,
+            new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(), activityContract: contract);
+        var executable = Executable(node);
+
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+
+        if (missingOutcome is not null)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
+            Assert.Equal("script", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            Assert.Contains($"pinned outcome '{missingOutcome}'", refusal.Reason, StringComparison.Ordinal);
+            return;
+        }
+
+        var mapped = Map().Root.Hosted!;
+        Assert.Equal(pin, mapped.PinnedVersion);
+        Assert.Equal(outcomes, mapped.Outcomes.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task A_newer_switch_minor_accepts_an_outcome_pinned_from_its_structure()
     {

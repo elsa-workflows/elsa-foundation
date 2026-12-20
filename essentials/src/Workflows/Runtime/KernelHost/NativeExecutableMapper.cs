@@ -223,7 +223,7 @@ public static partial class NativeExecutableMapper
                     (current.Path is { } path && path != output.Path) || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
             HashSet<string> outcomes;
-            try { outcomes = ResolveOutcomes(node, descriptor); }
+            try { outcomes = ResolveOutcomes(node, registration); }
             catch (ArgumentException error)
             {
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
@@ -247,13 +247,21 @@ public static partial class NativeExecutableMapper
             : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static HashSet<string> ResolveOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor)
+    private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration) =>
+        ProjectOutcomes(node, registration.Descriptor, LegacyActivitySource.BridgeFor(registration)?.Declaration is not null);
+
+    private static HashSet<string> ProjectOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor,
+        bool hasDeclaredValueOutcomes)
     {
         var outcomes = descriptor.Outcomes.ToHashSet(StringComparer.Ordinal);
         outcomes.UnionWith(ActivityOutcomeProjection.ForStructure(node.Structure));
         if (descriptor.ValueOutcomes is { } values)
-            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, values.UnmatchedOutcome ?? "Unmatched",
-                values.SelectsOnEveryCompletion ? true : null);
+        {
+            // A CLR declaration carries both choices explicitly. Older descriptor-only registrations can leave them unspecified.
+            var unmatched = hasDeclaredValueOutcomes ? values.UnmatchedOutcome : values.UnmatchedOutcome ?? "Unmatched";
+            bool? selects = hasDeclaredValueOutcomes || values.SelectsOnEveryCompletion ? values.SelectsOnEveryCompletion : null;
+            ActivityOutcomeProjection.AddLiteralOutcomes(outcomes, node.InputBindings, values.InputKey, unmatched, selects);
+        }
         if (outcomes.Count == 0)
             outcomes.Add("Done");
         return outcomes;
@@ -774,7 +782,7 @@ public static partial class NativeExecutableMapper
             var leaf = descriptor is not null
                 ? new Native.HostedActivityRef(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
                 {
-                    Outcomes = [.. ResolveOutcomes(source, descriptor).Order(StringComparer.Ordinal)],
+                    Outcomes = [.. ProjectOutcomes(source, descriptor, bridge?.Declaration is not null).Order(StringComparer.Ordinal)],
                     ResultRequired = source.ActivityContract?.Result.IsRequired == true,
                     RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                         .OrderBy(output => output.Key, StringComparer.Ordinal)
@@ -873,7 +881,7 @@ public static partial class NativeExecutableMapper
         private static Native.HostedActivityRef CompositeRef(ExecutableNode source, Registration registration)
         {
             var descriptor = registration.Descriptor;
-            var outcomes = ResolveOutcomes(source, descriptor);
+            var outcomes = ResolveOutcomes(source, registration);
             if (source.ActivityContract is { } contract) outcomes.UnionWith(contract.Outcomes);
             return new(descriptor.Type, External: false)
             {
