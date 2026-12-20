@@ -174,7 +174,7 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
         json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
             'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
-        """);
+        """, sqlite: false);
 
     internal override string AuditScopeRows => PostgresPlaybackScopeRows;
 
@@ -260,7 +260,7 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
         "json_each(cell)", """
         json_object('NativeStructure', 1, 'Kind', json_extract(cell, '$.Kind'), 'At', json_extract(cell, '$.At'),
             'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
-        """);
+        """, sqlite: true);
 
     internal override string AuditScopeRows => SqlitePlaybackScopeRows;
 
