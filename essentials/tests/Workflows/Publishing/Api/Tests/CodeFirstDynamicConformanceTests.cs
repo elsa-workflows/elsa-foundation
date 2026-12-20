@@ -1,6 +1,9 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Entities;
+using Elsa.Activities.Design.Reconciliation.Clr.Options;
+using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Serialization.Core;
@@ -18,6 +21,8 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 
@@ -30,6 +35,30 @@ public sealed class CodeFirstDynamicConformanceTests
     private const string MemberVersionId = "member-scoped@1";
     private static readonly DateTimeOffset CompiledAt = new(2026, 7, 16, 12, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public async Task Generated_public_activity_call_uses_the_installed_catalog_version_and_input_key()
+    {
+        var services = Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<RegisteredNoteActivity>(new ServiceCollection());
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var entry = Assert.Single(await source.Read(CancellationToken.None));
+
+        var state = new RegisteredNoteWorkflow().Compile();
+        var child = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
+        Assert.Equal("note", child.NodeId);
+        Assert.Equal("Acme.Note", entry.ActivityTypeKey);
+        Assert.Equal("3.4.5-rc.2+local", entry.Version);
+        Assert.Equal(ActivityCatalogStableIds.VersionId(entry.ActivityTypeKey, entry.Version), child.ActivityVersionId);
+        var input = Assert.Single(child.Inputs);
+        Assert.Equal("note-text", Assert.Single(entry.Inputs).ReferenceKey);
+        Assert.Equal("note-text", input.ReferenceKey);
+        Assert.Equal("hello", input.Value.Value!.Value.GetString());
+    }
 
     [Theory]
     [InlineData(false)]
@@ -287,6 +316,18 @@ public sealed class CodeFirstDynamicConformanceTests
         }
     }
 
+    private sealed class RegisteredNoteWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    {
+        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        {
+            var call = workflow.Sequence.RegisteredNoteActivity(text: "hello", nodeId: "note");
+            ActivityResultSource<string> result = call.Result;
+            Assert.Equal("note", call.Node.NodeId);
+            Assert.Equal("Written", call.Outcomes.Written.OutcomeKey);
+            Assert.NotNull(result);
+        }
+    }
+
     [JsonConversion(MemberMappings = ["type_name=Name"])]
     public sealed class MemberScopedLiteral
     {
@@ -338,4 +379,17 @@ public sealed class CodeFirstDynamicConformanceTests
         public Task<IReadOnlyList<WorkflowDefinitionVersion>> ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> ExistsAsync(string definitionId, string semVerSortKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
+}
+
+[Elsa.Activities.Activity("Acme.Note")]
+[Elsa.Activities.Version("3.4.5-rc.2+local")]
+[Elsa.Activities.ActivityOutcome("Written")]
+public sealed class RegisteredNoteActivity : Elsa.Activities.Activity<string>
+{
+    [Elsa.Activities.ActivityInput(Key = "note-text")]
+    [Elsa.Activities.Required]
+    public string Text { get; set; } = "";
+
+    protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(Text, "Written"));
 }
