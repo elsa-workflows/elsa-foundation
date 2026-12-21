@@ -1011,8 +1011,25 @@ public sealed partial class EfStore
             turn.Consumed.Any(recalls.Contains) || turn.Sent.Any(m => recalls.Contains(m.InboxKey)))) throw RootShape();
         // A family that ends Faulted roots (timed-job settlement) commits a Faulted end from any turn, the first included.
         var timedFault = RootTimedJobSettlementEnabled && row.Status == InstanceStatus.Faulted;
+        // A child occurrence is a parent's input or a child's notice, and its key does not say which. The stored rows do
+        // (#6923): a parent's input is the authority that ends its child Cancelled, as a Terminate does, and a child's
+        // final notice closes that child's entry in the registry this root's own Cancelled end cascades over. A root with
+        // no registered child has no child's notice to tell apart, so the extra read is only paid where one can be.
+        Message[] childInputs = [];
+        RootImage? current = null;
+        var parentInput = false;
+        if (row.Status == InstanceStatus.Cancelled && turn.FoundationRootOperator is null && _rootChildReference is not null &&
+            turn.Expected is not null && turn.Consumed.Any(key => IsChildOccurrence(root, key)))
+        {
+            current = await ReadCurrentRootAsync();
+            if (current?.Revision != turn.Expected) return null;
+            if (current.Children is null) parentInput = turn.Consumed is [var only] && IsChildOccurrence(root, only);
+            else if (await ReadConsumedChildInputsAsync(root, turn.Consumed, pinnedScope, cancellationToken) is { } stored)
+                childInputs = stored;
+            else return null;
+        }
         var terminated = row.Status == InstanceStatus.Cancelled && (turn.FoundationRootOperator is { Kind: Kinds.Terminate } ||
-            _rootChildReference is not null && turn.Consumed is [var childInput] && IsChildOccurrence(root, childInput));
+            turn.Consumed.Count == 1 && (parentInput || childInputs is [{ FoundationRootChildInput: true }]));
         // A step's Cancel (#6739): the model ends its root Cancelled on an ordinary input, where its family ends Cancelled roots.
         var cancelled = !terminated && row.Status == InstanceStatus.Cancelled && turn.FoundationRootOperator is null &&
             _ordinaryRoots?.EndsCancelled == true;
@@ -1082,15 +1099,17 @@ public sealed partial class EfStore
         var wires = EncodeRootSends(root, row, turn.Sent);
         if (turn.Done.Count + turn.Consumed.Count == 0 || !InputsMatch(root, turn, RootJobsEnabled))
             throw RootShape();
-        var current = pinnedScope is null
-            ? await ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken)
-            : await ReadFirstRootImageAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken);
+        current ??= await ReadCurrentRootAsync();
         if (current?.Revision != turn.Expected || row.Parent != current.Parent) return null;
         // A Terminate, or a Faulted or Finished end, of a root with outstanding timed jobs settles them: its cascade names exactly the root's
         // jobs, and their ticket and deadline rows leave in its terminal commit.
         IReadOnlyList<InboxKey> inputKeys = turn.Consumed;
         string[]? settledJobs = null;
-        if (supported.FoundationCascade is { Entries.Children.IsEmpty: false } childCascade)
+        // The model's own Cancelled end cascades over the children its final notices have not closed, whether any remains.
+        if (cancelled)
+            childEffects = WithSettledChildCascade(root, row, current.Children, childInputs, supported.FoundationCascade, childEffects,
+                _rootChildMessageHandle);
+        else if (supported.FoundationCascade is { Entries.Children.IsEmpty: false } childCascade)
             childEffects = WithPendingChildCascade(root, row, current, childCascade, childEffects);
         // A terminal result can settle its own recorded input and abandon other registered jobs in one commit.
         var endsFromTimedResult = RootMultiTimedJobsEnabled && turn.Consumed is [var input] && IsRootJobInput(input);
@@ -1158,5 +1177,9 @@ public sealed partial class EfStore
         return WithSends(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
             row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
             jobState: jobState, jobCompletion: turn.FoundationRootJobCompletion, values: values, terminalGrowth: header.TerminalGrowth), wires);
+
+        Task<RootImage?> ReadCurrentRootAsync() => pinnedScope is null
+            ? ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken)
+            : ReadFirstRootImageAsync(pinnedScope, root.Tenant, root.Reference, cancellationToken);
     }
 }
