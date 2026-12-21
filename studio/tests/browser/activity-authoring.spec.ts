@@ -216,10 +216,17 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
+// The lazy graph subscribes to capabilities and replaces the initial tab strip as it mounts.
+// Wait for the designer before counting reads or measuring the rendered tabs.
+async function expectActivityGraphReady(page: Page) {
+  const designer = page.getByRole("main", { name: "Activity Graph designer", exact: true });
+  await expect(designer).toBeVisible();
+  await expect(designer.getByRole("tablist", { name: "Activity Definition authoring views", exact: true })).toBeVisible();
+}
+
 test("keeps existing members visible without misclassifying a capability outage", async ({ page }) => {
   await page.goto("/?mode=activity-authoring&theme=dark&capabilities=unavailable");
-  // The graph loads lazily and subscribes to capability discovery during its own startup.
-  await expect(page.getByRole("main", { name: "Activity Graph designer", exact: true })).toBeVisible();
+  await expectActivityGraphReady(page);
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
   const requests = () => page.evaluate(() => performance.getEntriesByName("activity-capabilities-unavailable", "mark").length);
   const unavailable = page.getByText("Contract options unavailable", { exact: true });
@@ -297,6 +304,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
   test(`activity tabs keep their spacing (${theme}, ${width})`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
+    await expectActivityGraphReady(page);
     const tabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
     await expect(tabs.getByRole("tab", { name: "Designer", exact: true })).toBeVisible();
     const geometry = () => tabs.evaluate(element => {
@@ -328,6 +336,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
   test(`Activity Definition and workflow views share compact tabs (${theme}, ${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
+    await expectActivityGraphReady(page);
     const activityTabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
     const activityGeometry = await activityTabs.evaluate(element => {
       const style = getComputedStyle(element);
