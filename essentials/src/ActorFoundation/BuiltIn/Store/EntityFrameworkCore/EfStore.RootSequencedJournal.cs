@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const int SequencedJournalCommitBytes = 256 * 1024;
+    private const int SequencedJournalEntryBytes = 256 * 1024;
     private const int SequencedJournalPageBytes = 1024 * 1024;
     private const long MaximumJournalSequence = 9_007_199_254_740_991;
     private const int MaximumSequencedJournalPageSize = 500;
@@ -125,7 +126,7 @@ public sealed partial class EfStore
 
     internal sealed record SequencedJournalRow(long AsOf, bool SourceReady, long? RootRevision, int? History, long? FirstRevision, long? ExpectedFirstRevision,
         long? RetainedFromSequence, long? LatestSequence, long? LastRecordedAt, long? FirstSequence, long? LastSequence,
-        long? Revision, long? RecordedAt, long? EntryBytes, string? Entries,
+        long? Revision, long? RecordedAt, long? BodyBytes, string? Entries,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp);
 
     internal async Task<ActorSequencedJournalPage?> ReadRootSequencedJournalAsync(string tenant, string reference, long after,
@@ -148,8 +149,8 @@ public sealed partial class EfStore
 
         var expected = db.RequiredFormat;
         // Seek by the last sequence of each row. At most one row can straddle the requested start.
-        // Quote bounded raw rows from scalar metadata before joining Journal. An oversized commit occupies
-        // its sequence interval without pulling its contents into the reader.
+        // Charge the whole raw row from scalar metadata before joining Journal. A commit too large to read,
+        // or a single entry too large to return, occupies its sequence interval without loading its body.
         FormattableString query = $"""
             /* root-sequenced-journal */
             WITH marker AS (
@@ -190,15 +191,20 @@ public sealed partial class EfStore
                     AND s."Actor" = (SELECT "Actor" FROM end_bound)
                     AND s."LastSequence" > {after} AND s."LastSequence" <= (SELECT "LastPageRow" FROM end_bound)
                 ORDER BY s."LastSequence" LIMIT {limit}
-            ), quoted AS (
+            ), bodies AS (
                 SELECT slice.*,
-                    sum(CASE WHEN "EntryBytes" <= {SequencedJournalCommitBytes} THEN "EntryBytes" ELSE 0 END)
-                        OVER (ORDER BY "LastSequence" ROWS UNBOUNDED PRECEDING) AS "PageBytes"
+                    CASE WHEN "EntryBytes" <= {SequencedJournalEntryBytes}
+                        OR ("FirstSequence" < "LastSequence" AND "EntryBytes" <= {SequencedJournalPageBytes})
+                        THEN "EntryBytes" ELSE 0 END AS "BodyBytes"
                 FROM slice
+            ), quoted AS (
+                SELECT bodies.*, sum("BodyBytes") OVER (ORDER BY "LastSequence" ROWS UNBOUNDED PRECEDING) AS "PageBytes"
+                FROM bodies
             ), page AS (
-                SELECT q.*, CASE WHEN q."EntryBytes" <= {SequencedJournalCommitBytes} THEN
+                SELECT q.*, CASE WHEN q."BodyBytes" > 0 THEN
                     (SELECT j."Entries" FROM "Journal" j WHERE j."Partition" = q."Partition" AND j."Position" = q."Position"
-                        AND j."Instance" = q."Actor" AND j."Revision" = q."Revision") END AS "Entries"
+                        AND j."Instance" = q."Actor" AND j."Revision" = q."Revision"
+                        AND (q."BodyBytes" <= {SequencedJournalEntryBytes} OR octet_length(j."Entries") = q."BodyBytes")) END AS "Entries"
                 FROM quoted q
                 WHERE q."PageBytes" <= {SequencedJournalPageBytes}
             )
@@ -210,7 +216,7 @@ public sealed partial class EfStore
                         AND s."LastSequence" >= coalesce({upper}, h."LatestSequence")
                         AND coalesce({upper}, h."LatestSequence") > 0
                     ORDER BY s."LastSequence" LIMIT 1) AS "LastRecordedAt",
-                p."FirstSequence", p."LastSequence", p."Revision", p."RecordedAt", p."EntryBytes", p."Entries",
+                p."FirstSequence", p."LastSequence", p."Revision", p."RecordedAt", p."BodyBytes", p."Entries",
                 marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp"
             FROM (SELECT 1) sentinel LEFT JOIN head h ON true LEFT JOIN marker ON true LEFT JOIN page p ON true
             ORDER BY p."LastSequence"
@@ -242,7 +248,7 @@ public sealed partial class EfStore
         {
             if (row.FirstSequence is not { } first || row.LastSequence is not { } last) break;
             if (first > through + 1 || items.Count > 0 && first != through + 1 || row.Revision > rootRevision ||
-                row.Entries is null && row.EntryBytes <= SequencedJournalCommitBytes)
+                row.Entries is null && row.BodyBytes > 0)
                 throw new StoreFormatException("The sequenced journal range does not match its committed rows.");
             using var document = row.Entries is null ? null : JsonDocument.Parse(row.Entries);
             var entries = document?.RootElement;
@@ -250,12 +256,13 @@ public sealed partial class EfStore
             var count = last - first + 1;
             if (entries is not null && count != (split ? entries.Value.GetArrayLength() : 1))
                 throw new StoreFormatException("The sequenced journal range does not match its committed entry count.");
+            var checkEntrySize = row.BodyBytes > SequencedJournalEntryBytes;
             var stop = Math.Min(last, Math.Min(upper, after + limit));
             for (var sequence = through + 1; sequence <= stop; sequence++)
             {
                 var ordinal = checked((int)(sequence - first));
                 items.Add(new(sequence, row.Revision!.Value, ordinal,
-                    split ? entries!.Value[ordinal].GetRawText() : row.Entries, row.RecordedAt!.Value));
+                    split ? ReadEntry(entries!.Value[ordinal], checkEntrySize) : row.Entries, row.RecordedAt!.Value));
                 through = sequence;
             }
         }
@@ -265,4 +272,7 @@ public sealed partial class EfStore
             head.FirstRevision is not null && head.FirstRevision == head.ExpectedFirstRevision &&
             head.History == (int)Durable.History.Full, asOf);
     }
+
+    private static string? ReadEntry(JsonElement entry, bool checkSize) =>
+        !checkSize || JsonMarshal.GetRawUtf8Value(entry).Length <= SequencedJournalEntryBytes ? entry.GetRawText() : null;
 }

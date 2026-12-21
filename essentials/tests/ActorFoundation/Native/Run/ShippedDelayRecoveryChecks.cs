@@ -26,6 +26,11 @@ internal static class ShippedDelayRecoveryChecks
     private const string Fault = "park-delay-probe";
     private const string Immediate = "pending-metadata";
     private const string Oversized = "record-large-journal-entry";
+    private const string MixedJournalEntries = "record-mixed-journal-entries";
+    private const string OverBudgetCommit = "record-journal-over-page-budget";
+    private const string JournalEnd = "record-journal-end";
+    private const int JournalEntryBytes = 256 * 1024;
+    private const int JournalPageBytes = 1024 * 1024;
     private const int NativeDelay = 10_000;
     private const int FlowDelay = 4_000;
     private const int FarFutureDelay = 120_000;
@@ -235,6 +240,7 @@ internal static class ShippedDelayRecoveryChecks
             {
                 await CheckIndexedWindowAsync();
                 oversizedActor = await CheckOversizedAsync();
+                await CheckBoundedEntriesAsync();
             }
             var retaining = await AdmitAsync(TerminalDefinition, "retain-immediate-at-end");
             var retainingTimer = await WaitingAsync(retaining, FarFutureDelay);
@@ -328,6 +334,55 @@ internal static class ShippedDelayRecoveryChecks
                     after.ScannedThroughSequence == after.UpperSequence,
                     "the bounded source advances through the oversized commit without loading its body");
                 return actor;
+            }
+
+            async Task CheckBoundedEntriesAsync()
+            {
+                var actor = await AdmitAsync(TerminalDefinition, "bounded-journal-entries");
+                await WaitingAsync(actor, FarFutureDelay);
+                var prefix = (await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token))!;
+                var tail = await reads.TailAsync(scope, actor, cancellationToken: token);
+                var after = prefix.UpperSequence;
+                await AppendAsync("mixed-one", MixedJournalEntries, 3);
+                await AppendAsync("mixed-two", MixedJournalEntries, 3);
+                await AppendAsync("over-page", OverBudgetCommit, 2);
+                await AppendAsync("end", JournalEnd, 1);
+                var raw = (await reads.TailAsync(scope, actor, tail.JournalCatchUpToken, token)).Items;
+                Check(raw.Count == 9 && raw[0].Entry.Length == JournalEntryBytes &&
+                    raw[1].Entry.Length == JournalEntryBytes + 1 &&
+                    raw[6].Entry.Length > JournalPageBytes && raw[7].Entry == "\"inside-over-budget\"" &&
+                    raw[8].Entry == "\"after-budget\"",
+                    "the raw journal retains exact-limit, oversized-entry, over-budget-commit and successor controls");
+
+                var first = (await runs.ReadSequencedJournalAsync(actor, prefix.UpperSequence, null, 500, token))!;
+                var next = (await runs.ReadSequencedJournalAsync(actor, first.ScannedThroughSequence, first.UpperSequence, 500, token))!;
+                Check(first is { Items.Count: 3 } && first.UpperSequence == after &&
+                    first.ScannedThroughSequence == prefix.UpperSequence + 3 &&
+                    next is { Items.Count: 6 } && next.UpperSequence == after && next.ScannedThroughSequence == after,
+                    "the entire mixed commit is charged before reading and the next page starts with the deferred commit");
+
+                var expectedContents = new[] { raw[0].Entry, null, raw[2].Entry, raw[3].Entry, null,
+                    raw[5].Entry, null, null, raw[8].Entry };
+                var expected = raw.Select((entry, index) =>
+                    (Sequence: prefix.UpperSequence + index + 1, entry.Revision, entry.CommitOrdinal, Entry: expectedContents[index]));
+                var returned = first.Items.Concat(next.Items).Select(entry =>
+                    (entry.Sequence, entry.Revision, CommitOrdinal: (int?)entry.CommitOrdinal, entry.Entry));
+                Check(returned.SequenceEqual(expected),
+                    "mixed commits keep exact raw text and identity for small entries and advance across oversized content");
+                var pinned = (await runs.ReadSequencedJournalAsync(actor, prefix.UpperSequence + 2, first.UpperSequence, 1, token))!;
+                Check(pinned.Items.SequenceEqual(first.Items.Skip(2)) && pinned.UpperSequence == first.UpperSequence &&
+                    pinned.LastRecordedAt == first.LastRecordedAt && pinned.ScannedThroughSequence == first.ScannedThroughSequence,
+                    "a one-entry indexed seek inside a mixed commit keeps its original identity and frozen head");
+
+                async Task AppendAsync(string operation, string kind, int count)
+                {
+                    if (await ingress.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, cancellationToken: token)
+                        is not { Outcome: Contract.AdmissionOutcome.Accepted })
+                        throw new InvalidOperationException("The journal fixture message was not admitted.");
+                    after = (await UntilAsync(async () =>
+                        await runs.ReadSequencedJournalAsync(actor, after, null, 1, token) is { } page &&
+                        page.UpperSequence == after + count ? page : null)).UpperSequence;
+                }
             }
 
             async Task CheckIndexedWindowAsync()
@@ -638,6 +693,24 @@ internal static class ShippedDelayRecoveryChecks
             if (turn.Inbox.Any(input => input.Kind == Oversized))
             {
                 turn.Record(new string('x', 300 * 1024));
+                return ValueTask.CompletedTask;
+            }
+            if (turn.Inbox.Any(input => input.Kind == MixedJournalEntries))
+            {
+                turn.Record(new string('a', JournalEntryBytes - 2));
+                turn.Record(new string('b', JournalEntryBytes - 1));
+                turn.Record(new { Text = "résumé", Exact = "\\n" });
+                return ValueTask.CompletedTask;
+            }
+            if (turn.Inbox.Any(input => input.Kind == OverBudgetCommit))
+            {
+                turn.Record(new string('x', JournalPageBytes));
+                turn.Record("inside-over-budget");
+                return ValueTask.CompletedTask;
+            }
+            if (turn.Inbox.Any(input => input.Kind == JournalEnd))
+            {
+                turn.Record("after-budget");
                 return ValueTask.CompletedTask;
             }
             foreach (var timer in turn.Inbox.Where(input => input.Kind == NativeKinds.Timer && input.Sender == turn.Header.Ref))
