@@ -23,3 +23,6 @@
 
 # The spec 1237 fixture export: export.zip holds byte copies of these files.
 /extensions/Elsa3/tests/Migration/Fixtures/export/** -text
+
+# The published-pair harness verifies the original Compose file byte for byte.
+/tools/contributor-pair-proof/fixtures/48bfcea5.compose.yml.fixture -text
