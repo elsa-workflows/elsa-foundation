@@ -117,7 +117,9 @@ public sealed partial class EfStore
         FOR EACH ROW EXECUTE FUNCTION kernel_preserve_parked_live_job();
         CREATE OR REPLACE FUNCTION kernel_exchange_parked_timed_job() RETURNS trigger LANGUAGE plpgsql AS $fn$
         BEGIN
-            {ExchangeParkedJobRows(true)}
+            IF {ParkedTimedEnvelope("NEW")} THEN
+                {ExchangeParkedJobRows(true)}
+            END IF;
             RETURN NULL;
         END
         $fn$;
@@ -138,7 +140,7 @@ public sealed partial class EfStore
             """);
         yield return new("trigger", "kernel_exchange_parked_timed_job", "Messages", $"""
             CREATE TRIGGER kernel_exchange_parked_timed_job AFTER INSERT ON "Messages"
-            WHEN NEW."InboxScope" = {RootTimedJobScope} AND NEW."Kind" = '{Kinds.JobFinished}'
+            WHEN NEW."InboxScope" = {RootTimedJobScope} AND NEW."Kind" = '{Kinds.JobFinished}' AND {ParkedTimedEnvelope("NEW")}
             BEGIN {ExchangeParkedJobRows(false)} END
             """);
 

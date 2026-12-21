@@ -20,6 +20,7 @@ public sealed partial class EfStore
             if (completion is not { Original.HasIssuedTicket: true, Result.HasIssuedTicket: true, PublishedAt: >= 0 } ||
                 RootJobTicket.Read(completion.Original, Root.Actor, DurableKeyJson.Read<RootHeader>(checkpoint.Header).Model, timed: true) is not { } ticket ||
                 completion.PublishedAt >= ticket.Deadline ||
+                !FoundationMetadataLimits.FitsContent(completion.Result.Payload) ||
                 !RootJobTicket.MatchesCompletion(completion.Original, completion.Result, ticket.Key)) return false;
 
             var generation = completion.Original.JobGeneration;

@@ -17,7 +17,7 @@ public sealed partial class EfStore
     private static List<JobRegistration>? ParkedRegistry(string? registry)
     {
         var jobs = JobRegistry.Read(registry);
-        return jobs.Count != 0 && jobs.All(job => job is { Key.Length: > 0, Generation: >= 0 and < long.MaxValue }) &&
+        return jobs.Count is > 0 and <= InMemoryStore.MaxRestoreWaits && jobs.All(job => job is { Key.Length: > 0, Generation: >= 0 and < long.MaxValue }) &&
             jobs.Select(job => job.Generation).Distinct().Count() == jobs.Count &&
             jobs.Select(job => job.Key).Distinct(StringComparer.Ordinal).Count() == jobs.Count ? jobs : null;
     }

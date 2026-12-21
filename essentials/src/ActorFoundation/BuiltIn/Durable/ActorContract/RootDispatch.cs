@@ -319,8 +319,13 @@ internal sealed partial class ActorAdapter
                 }
             }
             var registered = Durable.JobRegistry.Read(row.Jobs);
-            return registered.Count == 0 ? plan.Jobs.Count == 0 :
-                registered is [var job] && plan.Jobs is [var recipe] && job.Key == recipe.Key &&
+            if (registered.Count == 0) return plan.Jobs.Count == 0;
+            if (roots?.SettlesParkedTimedJobs == true)
+                return plan.Jobs.Count == registered.Count && plan.Jobs.Count <= Durable.InMemoryStore.MaxRestoreWaits &&
+                    Durable.InMemoryStore.FitsRegisteredParkJobRecipes(row, registered,
+                        plan.Jobs.Select(job => new Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline)),
+                        timerBytes + subscriptionBytes);
+            return registered is [var job] && plan.Jobs is [var recipe] && job.Key == recipe.Key &&
                 job.Generation >= 0 && job.Generation < (row.NextJobGeneration ?? 1) &&
                 Durable.InMemoryStore.FitsSingleParkJobRecipe(row, new(recipe.Key, recipe.Arguments, recipe.Deadline), timerBytes + subscriptionBytes);
         }

@@ -15,7 +15,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
 
-internal static class StockParkWorkerChecks
+internal static partial class StockParkWorkerChecks
 {
     private const string Kind = "stock-park-worker-check";
     private const string Tenant = "stock-park";
@@ -31,11 +31,13 @@ internal static class StockParkWorkerChecks
         bool qualify = scenario.StartsWith("qualified-", StringComparison.Ordinal);
         var test = qualify ? scenario["qualified-".Length..] : scenario;
         bool mixed = test == "mixed";
-        bool shouldConvert = test is "conversion" or "sparse" or "mixed";
+        bool error = test == "error";
+        bool late = test == "late";
+        bool shouldConvert = test is "conversion" or "sparse" or "mixed" or "error";
         bool early = test == "early";
         long generation = test == "sparse" ? 1 : 0;
         long nextGeneration = mixed ? 3 : test == "sparse" ? 2 : 1;
-        if (!shouldConvert && !early && test != "no-report") throw new ArgumentOutOfRangeException(nameof(scenario));
+        if (!shouldConvert && !early && !late && test != "no-report") throw new ArgumentOutOfRangeException(nameof(scenario));
         var connectionString = postgres
             ? Environment.GetEnvironmentVariable("QA_STOCK_PARK_POSTGRES") ?? throw new InvalidOperationException("Set private fixture connection.")
             : new SqliteConnectionStringBuilder { DataSource = receipt + ".db", Mode = SqliteOpenMode.ReadOnly }.ToString();
@@ -127,7 +129,15 @@ internal static class StockParkWorkerChecks
                 var neighborCheckpoint = await ReadStateAsync(connectionString, postgres, qualify, root.Value, token);
                 Console.WriteLine($"clocks report={reportAt?.ToString() ?? "none"} neighbor={neighborCheckpoint.Clock} deadline={entry.Deadline}");
                 Check(neighborCheckpoint.Clock < entry.Deadline, "the owner progresses the neighbor before the deadline");
-                var detectUntil = early ? park.Clock : entry.Deadline - 6_000;
+                if (late)
+                {
+                    await SleepUntilAsync(entry.Deadline + 400, token);
+                    probe.Release.TrySetResult();
+                    var actual = await probe.Returned.Task.WaitAsync(token);
+                    Check(actual.At >= entry.Deadline, "the entered worker actually returns after the persisted cutoff");
+                    reportAt = actual.At;
+                }
+                var detectUntil = early || late ? park.Clock : entry.Deadline - 6_000;
                 var after = await WaitStateAsync(state => Recorded(state, generation) is not null || state.Clock >= detectUntil);
                 Describe("parked-commit-probe", after);
                 var committed = Recorded(after, generation);
@@ -136,11 +146,11 @@ internal static class StockParkWorkerChecks
                     "the Park and logical checkpoint stay unchanged without application");
                 if (committed is { } recorded)
                 {
-                    Check(shouldConvert && recorded.Error is null && recorded.Key == JobKey && recorded.Result == "\"first-value\"" &&
+                    Check(shouldConvert && IsTimely(recorded) && recorded.Key == JobKey &&
                         after.Timed.Length == original.Length - 1 && after.Protection.Length == original.Length - 1 &&
                         after.Protection.SequenceEqual(after.Timed.Select(row => row.Id).Order(StringComparer.Ordinal)) &&
                         after.Timed.Where(row => row.Generation == 2).SequenceEqual(sibling) && after.Clock < entry.Deadline,
-                        "durable conversion consumes the pair and publishes one exact success before the deadline");
+                        "durable conversion consumes the pair and publishes one exact outcome before the deadline");
                     Console.WriteLine($"committedWhileParked=true sampledAt={after.Clock} deadline={entry.Deadline}");
                 }
                 else
@@ -155,11 +165,11 @@ internal static class StockParkWorkerChecks
             }
 
             var reopened = await ReadStateAsync(connectionString, postgres, qualify, root!.Value, token);
-            Check(reopened.Clock < saved!.Deadline && reopened.Revision == saved.State.Revision &&
+            Check((late ? reopened.Clock > saved!.Deadline : reopened.Clock < saved!.Deadline) && reopened.Revision == saved.State.Revision &&
                 reopened.Timed.SequenceEqual(saved.State.Timed) && reopened.Protection.SequenceEqual(saved.State.Protection) &&
                 reopened.ParkProof == saved.State.ParkProof && reopened.ParkAt == saved.State.ParkAt,
                 "fresh owner verifies the original physical outcome and Park before the deadline");
-            Console.WriteLine($"clocks freshBeforeDeadline={reopened.Clock} deadline={saved.Deadline}");
+            Console.WriteLine($"clocks coldOwner={reopened.Clock} deadline={saved.Deadline}");
             if (!early) await SleepUntilAsync(saved.Deadline + 400, token);
             var loaded = await ReadStateAsync(connectionString, postgres, qualify, root.Value, token);
             Console.WriteLine($"clocks preResume={loaded.Clock} deadline={saved.Deadline} source=provider-clock unit=unix-ms");
@@ -226,7 +236,7 @@ internal static class StockParkWorkerChecks
             Check(probe.Entries == (early ? 1 : 0) && end.Protection.Length == 0,
                 early ? "unsettled work enters once on the new owner" : "no new worker entry or leftover protected timed references");
             var settledBeforeStop = saved!.Converted;
-            var expected = settledBeforeStop ? app is { Error: null, Result: "\"first-value\"" }
+            var expected = settledBeforeStop ? IsTimely(app)
                 : early ? app is { Error: null, Result: "\"cold-value\"" } : app is { Error: "timeout", Result: null };
             Check(expected, "Resume applies the exact durable winner, or the original deadline where there was no commit");
             foreach (var item in (await reads.TailAsync(scope, root.Value, cancellationToken: token)).Items)
@@ -253,20 +263,24 @@ internal static class StockParkWorkerChecks
         }
         finally
         {
-            if (reopen || shouldConvert) probe.Release.TrySetResult();
+            if (reopen || shouldConvert || late) probe.Release.TrySetResult();
             if (reopen) probe.SiblingRelease.TrySetResult();
             probe.AllowApplication.TrySetResult();
             await owner.StopAsync(CancellationToken.None);
             if (!reopen && saved is not null)
             {
-                if (!shouldConvert) Check(!probe.Returned.Task.IsCompleted, "negative control cleared the owner before the entered worker could report");
+                if (!shouldConvert && !late) Check(!probe.Returned.Task.IsCompleted, "negative control cleared the owner before the entered worker could report");
                 var stopped = await ReadStateAsync(connectionString, postgres, qualify, root!.Value, token);
                 Console.WriteLine($"clocks ownerStopped={stopped.Clock} deadline={saved.Deadline} source=provider-clock unit=unix-ms");
-                Check(stopped.Clock < saved.Deadline && stopped.Revision == saved.State.Revision && stopped.Timed.SequenceEqual(saved.State.Timed) &&
+                Check((late ? stopped.Clock > saved.Deadline : stopped.Clock < saved.Deadline) && stopped.Revision == saved.State.Revision && stopped.Timed.SequenceEqual(saved.State.Timed) &&
                     stopped.Protection.SequenceEqual(saved.State.Protection) && stopped.ParkProof == saved.State.ParkProof,
-                    "clean stopped owner confirms the exact same durable footprint before the deadline");
+                    "clearing the first owner preserves the same durable footprint");
             }
         }
+
+        bool IsTimely(Contract.JobFinished? outcome) => error
+            ? outcome is { Error: "worker-fault", Result: null }
+            : outcome is { Error: null, Result: "\"first-value\"" };
     }
 
     private static async Task<long> ReadClockAsync(string connectionString, bool postgres, CancellationToken token)
@@ -415,8 +429,9 @@ internal static class StockParkWorkerChecks
             Interlocked.Increment(ref entries);
             Entered.TrySetResult(new(job.Deadline!.Value));
             Console.WriteLine($"worker-entered deadline={job.Deadline} attempt={job.AttemptNumber}");
-            if (!reopened) await Release.Task.WaitAsync(cancellationToken);
-            Returned.TrySetResult(new(await clock(cancellationToken), cancellationToken.IsCancellationRequested));
+            if (!reopened) await Release.Task.WaitAsync(test == "late" ? CancellationToken.None : cancellationToken);
+            Returned.TrySetResult(new(await clock(test == "late" ? CancellationToken.None : cancellationToken), cancellationToken.IsCancellationRequested));
+            if (!reopened && test == "error") throw new InvalidOperationException("worker-fault");
             return reopened ? "cold-value" : "first-value";
         }
 

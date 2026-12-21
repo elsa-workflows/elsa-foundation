@@ -282,7 +282,6 @@ internal static class RootProfiles
         // Recover composes with the Park capabilities and admits only its own operator occurrence.
         [StoreFormat.RootParkRecovery] = ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol,
         [StoreFormat.RootShipped] = Shipped,
-        [StoreFormat.RootParkedTimedJobsQualification] = Shipped | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts,
         [StoreFormat.RootFailedDeliveryRecovery] = Shipped | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts
     };
 
