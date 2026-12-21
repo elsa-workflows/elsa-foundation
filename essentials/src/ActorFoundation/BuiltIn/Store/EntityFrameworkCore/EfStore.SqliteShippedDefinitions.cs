@@ -449,7 +449,7 @@ public sealed partial class EfStore
         {
             yield return Index("IX_FoundationRootInbox_RecordedJobResult", "Messages", RecordedJobResultIndex);
             yield return Index("IX_FoundationRootInbox_LiveJob", "Messages", LiveRootJobIndex);
-            foreach (var guard in SqliteParkLiveJobGuards()) yield return guard;
+            foreach (var guard in SqliteParkLiveJobGuards(db)) yield return guard;
         }
         if (db.UsesRootParkRecovery)
         {

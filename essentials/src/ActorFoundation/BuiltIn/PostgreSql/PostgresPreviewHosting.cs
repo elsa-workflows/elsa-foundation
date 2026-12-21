@@ -41,6 +41,13 @@ public static partial class PostgresPreviewHosting
         bool protectsStarts, Contract.BoundScope? publisherScope) =>
         KernelDb.ForPostgresFailedDeliveryRecovery(options, CreateEventHost(actorType, protectsStarts, publisherScope));
 
+    internal static KernelDb CreateParkedTimedJobsQualificationContext(DbContextOptions<KernelDb> options, string actorType) =>
+        KernelDb.ForPostgresParkedTimedJobsQualification(options, CreateEventHost(actorType, protectsStarts: true, publisherScope: null));
+
+    internal static Task InstallParkedTimedJobsQualificationAsync(DbContextOptions<KernelDb> options, string actorType,
+        CancellationToken cancellationToken) =>
+        InstallPreviewFormatAsync(() => CreateParkedTimedJobsQualificationContext(options, actorType), cancellationToken);
+
     private static RootPublicEventHost CreateEventHost(string actorType, bool protectsStarts, Contract.BoundScope? publisherScope)
     {
         if (publisherScope is { IsHostIsolated: true })

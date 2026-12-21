@@ -3690,6 +3690,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
                 ? witness : null),
             FoundationInlinePark = inlinePark,
             FoundationInlineJob = unit.FoundationInlineJob,
+            FoundationParkedJob = unit.FoundationParkedJob,
             FoundationRootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
                 (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
                     unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
