@@ -144,6 +144,14 @@ public sealed class Switch : Contracts.CompositeActivity, IActivity, IActivityRe
             context.SetState(state);
     }
 
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    {
+        // Switch schedules its selected children without tags. Keep the original selection and remaining children.
+        if (child.Tag is not null) return null;
+        var selection = state?.Deserialize<Selection>(StateJson);
+        return selection?.Pending?.Contains(child.Child, StringComparer.Ordinal) == true ? state : null;
+    }
+
     private static void StartSelected(Contracts.CompositeContext context, IReadOnlyList<(string Outcome, string? Child, string Slot)> selections)
     {
         var state = new Selection([.. selections.Select(item => item.Outcome)], []);

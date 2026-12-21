@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Activities.Switch.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -8,6 +9,7 @@ using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using IfActivity = Elsa.Activities.If.Activities.If;
 using Native = Kernel.Native;
+using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -102,6 +104,99 @@ public sealed class SelectiveItemRetryTests
             Assert.Single(running.Jobs);
             return await running.FinishJobsAsync(Open());
         }
+    }
+
+    [Theory]
+    [InlineData(SwitchModes.MatchFirst, true, "Repair", true)]
+    [InlineData(SwitchModes.MatchFirst, false, "Default", true)]
+    [InlineData(SwitchModes.MatchAny, true, "Repair|Healthy", true)]
+    [InlineData(SwitchModes.MatchFirst, false, "Default", false)]
+    public async Task A_background_fault_in_a_selected_switch_branch_obeys_selective_retry(
+        string mode, bool matches, string selection, bool selective)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+        {
+            Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection);
+            Activities.ActivityServiceCollectionExtensions.AddActivity<BackgroundItem>(collection);
+        });
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var repairKey = SwitchActivity.ConditionInputKey("repair");
+        var healthyKey = SwitchActivity.ConditionInputKey("healthy");
+        var decision = Node("choose", Types.Switch,
+            [Expression(repairKey, "JavaScript", "chooseBranch()", "Boolean"),
+                Expression(healthyKey, "JavaScript", "chooseBranch()", "Boolean")],
+            Structure(SwitchActivity.StructureKind, new SwitchExecutableStructure(
+                [new("Repair", "case-body") { ConditionInputKey = repairKey },
+                    new("Healthy", "healthy") { ConditionInputKey = healthyKey }], "fallback", mode), SwitchActivity.StructureSchemaVersion),
+            [Slot(SwitchActivity.CaseSlotName("Repair"), Leaf("case-body", background: true)),
+                Slot(SwitchActivity.CaseSlotName("Healthy"), Leaf("healthy", background: false)),
+                Slot(SwitchActivity.DefaultSlotName, Leaf("fallback", background: true))], version: "4.2.0");
+        var observer = Node("observer", "Tests.ObserveOutcomes", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
+            slots: [Slot("Steps", decision)]);
+        var items = Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
+            slots: [Slot("Items", observer)]);
+        var executable = Executable(Sequence("root", selective ? items : observer, Leaf("successor", background: false)));
+        if (mode == SwitchModes.MatchAny)
+            executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.False(workflow.InterventionRequested);
+        var expression = new BranchExpression(matches);
+        var calls = new List<string>();
+        var failed = matches ? "case-body" : "fallback";
+        var repaired = false;
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            MaxOutstandingJobs = 1,
+            Expressions = expression,
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (call, _) =>
+            {
+                calls.Add(call.Node);
+                return ValueTask.FromResult(call.Node != failed || repaired
+                    ? new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done")
+                    : new Native.Transition(Native.TransitionKind.Fault, Fault: new("item.failed", "Repair this item.")));
+            }
+        });
+
+        var started = await NativeTurn.StartAsync(Open(), workflow);
+        Assert.Single(started.Jobs);
+        var waiting = await started.FinishJobsAsync(Open());
+        if (!selective)
+        {
+            Assert.Equal(Contract.ActorStatus.Faulted, waiting.Status);
+            Assert.Equal("item.failed", waiting.SubStatus);
+            Assert.DoesNotContain(waiting.Native.Frames.Values, frame => frame.Intervention is not null);
+            Assert.Equal([failed], calls);
+            return;
+        }
+
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        var original = Assert.Single(waiting.Native.Frames.Values, frame => frame.Intervention is not null);
+        Assert.Equal(failed, original.Node);
+        Assert.Null(original.Tag);
+        var selectedState = waiting.Native.Frames[original.Parent!].State;
+        Assert.NotNull(selectedState);
+        Assert.Equal(new[] { failed }, selectedState["state"]!["pending"]!.Deserialize<string[]>());
+        string[] initialCalls = mode == SwitchModes.MatchAny ? ["healthy", failed] : [failed];
+        Assert.Equal(initialCalls, calls);
+        var reads = mode == SwitchModes.MatchFirst && matches ? 1 : 2;
+        Assert.Equal(reads, expression.Reads);
+        expression.Value = !matches;
+
+        var retry = await waiting.DeliverAsync(Open(), Retry(original, "repair-case"));
+        var running = await retry.ResumeAsync(Open());
+        Assert.Single(running.Jobs);
+        var replacement = Assert.Single(running.Native.Frames.Values, frame => frame.RetrySource == original.Id);
+        Assert.NotEqual(original.Id, replacement.Id);
+        Assert.Equal((original.Node, original.Parent, original.Tag), (replacement.Node, replacement.Parent, replacement.Tag));
+        Assert.True(JsonNode.DeepEquals(selectedState, running.Native.Frames[replacement.Parent!].State));
+
+        repaired = true;
+        var finished = await running.FinishJobsAsync(Open());
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Equal(selection, finished.Native.Results["observer"]!["selection"]!.GetValue<string>());
+        Assert.Equal([.. initialCalls, failed, "successor"], calls);
+        Assert.Equal(reads, expression.Reads);
     }
 
     [Theory]
