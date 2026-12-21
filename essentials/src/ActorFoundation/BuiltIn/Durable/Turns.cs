@@ -346,6 +346,7 @@ public sealed class DurableTurn
     private readonly List<(string, object?)> _emitted = [];
     private readonly List<RequestReply> _replied = [];
     private readonly HashSet<SubscriptionRow> _kept = [];
+    private readonly HashSet<(string Key, string Wait, string? Tenant)> _withdrawn = [];
     private readonly HashSet<string> _custom;
     private readonly List<JobRegistration> _jobs;
     private readonly bool _allocateJobGenerations;
@@ -677,6 +678,9 @@ public sealed class DurableTurn
 
     internal void Subscribe(string key, string wait, bool keep, string? foundationTenant)
     {
+        // A commit applies a turn's withdrawals after its subscribes, so a wait an unwritten actor already withdrew in
+        // this turn ends withdrawn however often the turn subscribes it again.
+        if (_withdrawn.Contains((key, wait, foundationTenant))) return;
         _subscribed.Add(new SubscriptionRow(key, Id, wait, Creation: _input.Creation)
         {
             FoundationTenant = foundationTenant,
@@ -686,8 +690,24 @@ public sealed class DurableTurn
     }
     public void Unsubscribe(string key, string wait) => Unsubscribe(key, wait, null);
 
-    internal void Unsubscribe(string key, string wait, string? tenant) => _unsubscribed.Add(
-        new SubscriptionRow(key, Id, wait, Creation: _input.Creation) { FoundationTenant = tenant });
+    internal void Unsubscribe(string key, string wait, string? tenant)
+    {
+        var withdrawn = new SubscriptionRow(key, Id, wait, Creation: _input.Creation) { FoundationTenant = tenant };
+        // An actor whose row was never written (its first turn, or a turn still in memory) has no stored subscription: a wait
+        // it subscribed in this turn and withdraws here is dropped, as a job it started and cancels is (#6923). A commit would
+        // insert the rows and remove them again: every subscribe of that wait in this turn, before or after, ends withdrawn.
+        if ((_input.Row is null || _input.Unwritten) && _subscribed.Exists(row => Matches(row)))
+        {
+            foreach (var row in _subscribed.Where(Matches)) _kept.Remove(row);
+            _subscribed.RemoveAll(Matches);
+            _withdrawn.Add((key, wait, tenant));
+            return;
+        }
+        _unsubscribed.Add(withdrawn);
+
+        bool Matches(SubscriptionRow row) =>
+            row.Key == key && row.Wait == wait && row.Creation == withdrawn.Creation && row.FoundationTenant == tenant;
+    }
 
     // NATIVE N1: the publish is a ticket to self, so "the inbox alone says what is owed" holds for it too.
     public string Publish(string key, string? payload, TimeSpan keep) => Publish(key, payload, keep, null, null);

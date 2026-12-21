@@ -306,6 +306,12 @@ if (args.Contains("--retirement-cascade-check"))
     await RetirementCascadeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
+if (args.Contains("--same-turn-withdrawal-check"))
+{
+    var failed = false;
+    await SameTurnWithdrawalChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    return failed ? 1 : 0;
+}
 if (args.Contains("--metadata-envelope-check"))
 {
     var failed = false;
