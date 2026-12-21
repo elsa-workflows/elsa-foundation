@@ -21,22 +21,23 @@ threading.
 
 ## Range / step semantics
 
-The range is described by three integer inputs plus a flag:
+- **`Start`** is the first index of a nonempty range. It defaults to `0`.
+- **`End`** is the limit and defaults to `0`. The loop excludes it by default.
+- **`Step`** is added to the index after each pass. It defaults to `1`. A positive step counts up
+  and a negative step counts down.
+- Set **`EndInclusive`** to `true` to visit `End` if the index lands exactly on it. This applies
+  when counting up or down.
 
-- **`Start`** — the first index, **inclusive**. Defaults to `0` when unbound.
-- **`End`** — the end index, **exclusive by default** (the half-open `[Start, End)` convention of
-  `for (i = start; i < end; i += step)`). Set **`EndInclusive`** to walk the closed `[Start, End]`
-  range. Defaults to `0` when unbound.
-- **`Step`** — the amount each pass advances by. Defaults to `1` when the argument is not wired up. A
-  **positive** step counts up; a **negative** step counts down.
+| Start | End | Step | Indices with `EndInclusive = false` | Indices with `EndInclusive = true` |
+| --- | --- | --- | --- | --- |
+| 0 | 3 | 1 | `0, 1, 2` | `0, 1, 2, 3` |
+| 1 | 6 | 2 | `1, 3, 5` | `1, 3, 5` |
 
-> **Porting from Elsa 3 — this default is deliberately different (#1117).** Elsa 3's equivalent flag is
-> `OuterBoundInclusive` and it defaults to **`true`** (closed `[Start, End]`); Elsa 4's `EndInclusive`
-> defaults to **`false`** (half-open `[Start, End)`). A graph ported member-for-member therefore runs
-> **one fewer iteration** unless `EndInclusive` is explicitly set. The divergence is intentional: the
-> half-open convention is what the member name reads as, what the rest of the module assumes, and what
-> `for (i = start; i < end; i += step)` means. Set `EndInclusive` to `true` on a ported loop, or
-> subtract one from `End`.
+Both examples are covered by [ForRangeTests](../../../../tests/Activities/ControlFlow/Tests/For/ForRangeTests.cs).
+
+> **Porting manually from Elsa 3 (#1117).** Keep `Start`, `End` and `Step` unchanged. Set
+> `EndInclusive` to the value the old loop used for `OuterBoundInclusive`. If it used the Elsa 3
+> default, set `EndInclusive` to `true`. Elsa 4 defaults to `false`.
 
 Boundary rules:
 

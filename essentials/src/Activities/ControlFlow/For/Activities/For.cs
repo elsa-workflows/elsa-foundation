@@ -78,13 +78,12 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
     public int Step { get; set; } = 1;
 
     /// <summary>
-    /// When true the range is closed (<c>[Start, End]</c>); otherwise half-open (<c>[Start, End)</c>).
+    /// When <see langword="true"/>, the loop visits <see cref="End"/> if the index lands exactly on it,
+    /// whether counting up or down. The default is <see langword="false"/>, which excludes the end.
     /// <para>
-    /// <b>Porting note (#1117).</b> Elsa 3's equivalent flag, <c>OuterBoundInclusive</c>, defaults to
-    /// <see langword="true"/>; this one defaults to <see langword="false"/>. A loop ported member-for-member
-    /// therefore runs one fewer iteration unless this is set explicitly. The divergence is deliberate — the
-    /// half-open convention is what the member name reads as and what <c>for (i = start; i &lt; end; i += step)</c>
-    /// means — and is called out in the module README.
+    /// When porting manually from Elsa 3 (#1117), keep <see cref="Start"/>, <see cref="End"/> and
+    /// <see cref="Step"/> unchanged. Set <see cref="EndInclusive"/> to the value the old loop used for
+    /// <c>OuterBoundInclusive</c>, which defaults to <see langword="true"/> in Elsa 3.
     /// </para>
     /// </summary>
     [ActivityInput(Key = nameof(EndInclusive), Order = 30)]
