@@ -6,7 +6,7 @@ These questions can help when reviewing a diff.
 
 - Could existing code do the same job more simply?
 - Do the names use the domain's own terms? Can you follow the decision and its consequences in the code nearby?
-- What distinct failure would each test catch? If a refactor removes a test, which behaviour disappeared or which remaining test still proves it?
+- What distinct failure would each test catch? If a test was removed, was the behaviour deliberately retired, or can you name a remaining test that exercises the same path with the same inputs and checks the same outcomes?
 
 ## Framework
 
