@@ -295,6 +295,7 @@ internal static class ProfileCapabilityChecks
             !sharedPostgres.UsesFailedDeliveryRecovery && !sharedSqlite.UsesFailedDeliveryRecovery &&
             recoveryPostgres.RequiredFormat == (StoreFormat.Current with { MessageProtocol = 42 }) &&
             recoverySqlite.RequiredFormat == recoveryPostgres.RequiredFormat &&
+            !RootProfiles.Formats.ContainsKey(StoreFormat.Current with { MessageProtocol = 41 }) &&
             recoveryPostgres.UsesProtectedPublicEventStarts && recoverySqlite.UsesProtectedPublicEventStarts &&
             !sharedPostgres.UsesProtectedPublicEventStarts && !sharedSqlite.UsesProtectedPublicEventStarts &&
             StoreDefinitionsRevision.Seed(recoveryPostgres) is { StoreSchema: 1, MessageProtocol: 39 } && DefinitionsCodec(recoveryPostgres) &&
@@ -649,6 +650,7 @@ internal static class ProfileCapabilityChecks
             [RootCapabilities.ScheduleLineage] = RootCapabilities.ScheduleSettlement | RootCapabilities.Children | RootCapabilities.Retirement,
             [RootCapabilities.AssignmentCapture] = RootCapabilities.SequencedJournal | RootCapabilities.Retention,
             [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
+            [RootCapabilities.ProtectedPublicEventStarts] = RootCapabilities.EventStarts | RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
             [RootCapabilities.InlinePromotion] = RootCapabilities.PreparedStarts | RootCapabilities.SequencedJournal
         };
         Check(RootProfiles.Prerequisites.Count == expectedEdges.Count &&
