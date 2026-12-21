@@ -116,10 +116,17 @@ public sealed class CompositeConformanceTests
             Assert.Null(run.StartComposite(Context, inputs));
             var first = Assert.Single(run.Running);
             Assert.Equal(0, first.Variables["index"].GetInt32());
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(first)?.GetRawText());
             var changed = inputs with { Inputs = new Dictionary<string, JsonElement> { ["End"] = Encode(0) } };
             Assert.Null(run.CompleteChild(Context, changed, Completed(first)));
             var second = Assert.Single(run.Running);
             Assert.Equal(2, second.Variables["index"].GetInt32());
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(second)?.GetRawText());
+            Assert.Null(run.PrepareRetry(first));
+            Assert.Null(run.PrepareRetry(second with { Child = "other" }));
+            Assert.Null(run.PrepareRetry(second with { Tag = first.Tag }));
+            Assert.Null(run.PrepareRetry(second with { Variables = first.Variables }));
+            Assert.Null(run.PrepareRetry(second with { Variables = new Dictionary<string, JsonElement>() }));
             Assert.Equal("Done", run.CompleteChild(Context, changed, Completed(second))?.Outcome);
             return Task.CompletedTask;
         }));
@@ -270,14 +277,18 @@ public sealed class CompositeConformanceTests
             Assert.Null(run.StartComposite(Context, inputs));
             var first = Assert.Single(run.Running);
             Assert.Equal("1", first.Tag);
-            Assert.Null(run.PrepareRetry(first));
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(first)?.GetRawText());
             var move = run.MigrateStructure(new(Encode(new { body = "body" }), Encode(new { body = "body", iterationValues = Array.Empty<string>() }), run.State));
             Assert.Equal(canMoveWithSameBody, move.Refusal is null);
             Assert.NotNull(run.MigrateStructure(new(Encode(new { body = "body" }), Encode(new { body = "other" }), run.State)).Refusal);
             Assert.Null(run.CompleteChild(Context, inputs, Completed(first) with { Outcome = "Continue" }));
             var second = Assert.Single(run.Running);
             Assert.Equal("2", second.Tag);
-            Assert.Null(run.PrepareRetry(second));
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(second)?.GetRawText());
+            Assert.Null(run.PrepareRetry(first));
+            Assert.Null(run.PrepareRetry(second with { Child = "other" }));
+            Assert.Null(run.PrepareRetry(second with { Tag = first.Tag }));
+            Assert.Null(run.PrepareRetry(second with { Variables = new Dictionary<string, JsonElement> { ["index"] = Encode(2) } }));
             var stop = inputs with { Inputs = new Dictionary<string, JsonElement> { ["Condition"] = Encode(false) } };
             var transition = breaks
                 ? run.CompleteChild(Context, inputs, Completed(second) with { Outcomes = ["Done", "Break"] })

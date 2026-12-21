@@ -82,6 +82,9 @@ public sealed class While : Contracts.CompositeActivity, Contracts.ICompositePub
         else context.Complete();
     }
 
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child) =>
+        RegisteredLoop.PrepareConditionalRetry(state, child);
+
     public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move) =>
         RegisteredLoop.KeepBody(move) ?? base.MigrateStructure(move);
 }

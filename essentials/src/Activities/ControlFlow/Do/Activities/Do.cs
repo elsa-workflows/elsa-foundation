@@ -90,4 +90,7 @@ public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublic
         if (RegisteredLoop.Read(context, nameof(Condition), false)) RegisteredLoop.ScheduleConditional(context, pass, BodySlotName);
         else context.Complete();
     }
+
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child) =>
+        RegisteredLoop.PrepareConditionalRetry(state, child);
 }

@@ -38,6 +38,13 @@ internal static class RegisteredLoop
 
     internal static string Iteration(int index) => index.ToString(CultureInfo.InvariantCulture);
 
+    internal static JsonElement? PrepareConditionalRetry(JsonElement? state, Contracts.ChildActivation child)
+    {
+        var pass = state?.Deserialize<LoopPass>(StateJson);
+        return pass is { Body.Length: > 0 } && pass.Body == child.Child &&
+            child.Tag == Iteration(pass.Iteration) && child.Variables.Count == 0 ? state : null;
+    }
+
     internal static void ScheduleConditional(Contracts.CompositeContext context, LoopPass? previous, string slot)
     {
         var body = Body(context, slot);

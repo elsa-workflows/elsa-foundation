@@ -117,6 +117,18 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         else context.Complete();
     }
 
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    {
+        var range = state?.Deserialize<RegisteredRange>(RegisteredLoop.StateJson);
+        if (range is not { Body.Length: > 0, Step: not 0 } || range.Body != child.Child ||
+            child.Tag != RegisteredLoop.Iteration(range.Index) || child.Variables.Count != 1 ||
+            !child.Variables.TryGetValue(IndexVariableName, out var index) || index.ValueKind != JsonValueKind.Number ||
+            !index.TryGetInt32(out var savedIndex) || savedIndex != range.Index ||
+            !ForRange.Create(range.Index, range.End, range.Step, range.Inclusive).HasFirst)
+            return null;
+        return state;
+    }
+
     private static void Schedule(Contracts.CompositeContext context, RegisteredRange range)
     {
         context.SetState(range);
