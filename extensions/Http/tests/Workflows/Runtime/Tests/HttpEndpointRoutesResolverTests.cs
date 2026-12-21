@@ -19,7 +19,7 @@ public sealed class HttpEndpointRoutesResolverTests
     private HttpEndpointRoutesResolver Resolver() => Resolvers.Build(_store, _bookmarks);
 
     [Fact]
-    public async Task ProjectsDistinctTemplates_FromHttpBindingMetadata()
+    public async Task NoWaitingBookmarks_ProjectsOnlyTheHttpBindingTemplates()
     {
         await _store.SaveAsync(Bindings.HttpEndpoint("a1", "n1", "orders/{id}", "GET"));
         await _store.SaveAsync(Bindings.HttpEndpoint("a2", "n2", "products", "POST"));
@@ -369,20 +369,6 @@ public sealed class HttpEndpointRoutesResolverTests
 
         var route = Assert.Single(await Resolver().ResolveRoutesAsync());
         Assert.Equal("callbacks", route.Route);
-    }
-
-    [Fact]
-    public async Task NoBookmarks_IdenticalToBindingOnlyProjection()
-    {
-        // Regression pin: with no waiting bookmarks the union is byte-identical to the pre-D binding-only result.
-        await _store.SaveAsync(Bindings.HttpEndpoint("a1", "n1", "orders/{id}", "GET"));
-        await _store.SaveAsync(Bindings.HttpEndpoint("a2", "n2", "products", "POST"));
-
-        var routes = await Resolver().ResolveRoutesAsync();
-
-        Assert.Equal(
-            new[] { "orders/{id}", "products" }.OrderBy(x => x),
-            routes.Select(r => r.Route).OrderBy(x => x));
     }
 
     // ---- Route-set fingerprint (#2190) ----
