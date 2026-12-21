@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 for (const style of ["quiet", "focus", "open"]) for (const theme of ["light", "dark"]) {
   test(`draft header has a clear title and secondary status (${style}, ${theme})`, async ({ page }, testInfo) => {
@@ -151,8 +151,7 @@ for (const theme of ["light", "dark"]) {
     await expect(variables.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(2);
     await expect(variables.getByRole("textbox", { name: "Variable name", exact: true }).first()).toHaveValue("LineCount");
 
-    await page.locator(".ad-authoring-advanced > summary").click();
-    await page.getByRole("button", { name: "Edit code", exact: true }).click();
+    await openActivityCode(page);
     const projection = JSON.parse(await page.getByRole("textbox", { name: "Activity Definition JSON" }).inputValue());
     expect(projection.implementation.payload.variables[0]).toMatchObject({ name: "LineCount", storageDriverKey: "elsa.json", initialValue: { syntax: "Literal", value: "0" } });
     expect(projection.contract.inputs.map((input: { name: string }) => input.name)).toEqual(["Subtotal", "Shipping"]);
@@ -168,7 +167,10 @@ test("edits a reusable activity interface without losing unapplied defaults or s
   await page.goto("/?mode=activity-authoring&theme=dark");
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
   await expect(page.getByText("Advanced interface details", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Stable reference key" })).toHaveValue("subtotal");
+  await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();
+  const subtotal = page.getByRole("region", { name: "Subtotal", exact: true });
+  await subtotal.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await expect(subtotal.getByRole("textbox", { name: "Stable reference key", exact: true })).toHaveValue("subtotal");
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Discount");
   await page.getByRole("textbox", { name: "Input name", exact: true }).press("Enter");
@@ -178,7 +180,7 @@ test("edits a reusable activity interface without losing unapplied defaults or s
   await member.getByRole("combobox", { name: /^Default/ }).selectOption("literal");
   await member.getByRole("textbox", { name: "Value", exact: true }).fill("2.5");
   await expect(page.getByRole("button", { name: "Test Run", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Shipping Number", exact: true }).click();
+  await editNumberInput(page, "Shipping");
   await expect(member).toBeVisible();
   await expect(member.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("2.5");
   await member.getByRole("textbox", { name: "Value", exact: true }).fill("2x");
@@ -189,10 +191,9 @@ test("edits a reusable activity interface without losing unapplied defaults or s
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await page.reload();
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  await page.getByRole("button", { name: "Discount Number", exact: true }).click();
+  await editNumberInput(page, "Discount");
   await expect(member.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("2.5");
-  await page.locator(".ad-authoring-advanced > summary").click();
-  await page.getByRole("button", { name: "Edit code", exact: true }).click();
+  await openActivityCode(page);
   const projection = JSON.parse(await page.getByRole("textbox", { name: "Activity Definition JSON" }).inputValue());
   expect(projection.contract.inputs.find((input: { referenceKey: string }) => input.referenceKey === "discount").default).toEqual({ syntax: "Literal", value: 2.5 });
   expect(projection.implementation.payload.outputMappings).toEqual([{ outputReferenceKey: "amount", source: { syntax: "Input", value: { referenceKey: "subtotal" } } }]);
@@ -204,6 +205,7 @@ for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
     await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
+    await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();
     await expect(page.getByRole("region", { name: "Subtotal", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole("tab", { name: /^Outputs \(\d+\)$/ }).click();
@@ -218,6 +220,7 @@ test("keeps existing members visible without misclassifying a capability outage"
   await page.goto("/?mode=activity-authoring&theme=dark&capabilities=unavailable");
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
   await expect(page.getByText("Contract options unavailable", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();
   await expect(page.getByRole("region", { name: "Subtotal", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add input", exact: true })).toBeDisabled();
   await expect(page.getByText(/This mutable draft is invalid until/)).toHaveCount(0);
@@ -365,4 +368,17 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
   });
+}
+
+async function editNumberInput(page: Page, name: string) {
+  const edit = page.getByRole("button", { name: `Edit input ${name}`, exact: true });
+  const row = page.getByRole("row").filter({ has: edit });
+  await expect(row.getByRole("cell", { name: "Number", exact: true })).toBeVisible();
+  await edit.click();
+}
+
+async function openActivityCode(page: Page) {
+  await page.getByRole("button", { name: "More activity actions", exact: true }).click();
+  await page.locator(".ad-authoring-advanced > summary").click();
+  await page.getByRole("button", { name: "Edit code", exact: true }).click();
 }
