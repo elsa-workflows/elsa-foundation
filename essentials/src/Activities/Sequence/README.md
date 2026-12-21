@@ -4,3 +4,13 @@ Runtime-only Sequence activity module. The activity owns ordered executable chil
 the `Sequence.Activities` child slot and the runtime composite-activity seam.
 
 Every run enters a Sequence at its first child, whichever trigger started it. So a start trigger is valid inside a Sequence only as child 0, and publishing refuses one at any later position (spec 238, the start-path rule, answered by `SequenceStartEntryProvider`). A mid-flow wait later in the Sequence sets `CanStartWorkflow` to false.
+
+## Child ordering
+
+A Sequence runs its children one at a time, in authored order, each once per run. That ordering (which children completed before a child, which earlier child's result a later child can read, and how two children relate in time) lives in [`Internal/SequenceStructureHandler.cs` lines 33-65](Internal/SequenceStructureHandler.cs#L33-L65).
+
+Run its focused tests from the repository root:
+
+```bash
+dotnet test essentials/tests/Activities/Sequence/Tests -c Release -p:RestoreLockedMode=true -m:1 --filter 'FullyQualifiedName~SequenceChild'
+```
