@@ -1,12 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openExecutionInputs, openRunData } from "./executionDetails";
+import { expectRunDiagram, openExecutionInputs, openRunData } from "./executionDetails";
 import axe from "axe-core";
-
-async function showRunData(page: Page, host: string) {
-  if (host !== "instance") return;
-  const data = page.getByRole("complementary", { name: "Run details panel", exact: true }).getByRole("tab", { name: "Data", exact: true });
-  if (await data.getAttribute("aria-selected") !== "true") await data.press("Enter");
-}
 
 for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
   test(`selects exact occurrences without redundant controls (${host}, ${theme}, ${width}px)`, async ({ page }) => {
@@ -20,7 +14,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     }
     const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true })
       : page.getByLabel("Workflow canvas", { exact: true });
-    if (host === "instance") await expect(page.getByRole("button", { name: "Diagram", exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (host === "instance") await expectRunDiagram(page, width === 390 ? "tabs" : "docked");
     await expect(canvas).toBeVisible();
     await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
     const details = host === "instance" ? page.getByRole("complementary", { name: "Run details panel", exact: true })
@@ -35,9 +29,17 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await list.getByRole("button", { name: /^Execution 1 (Completed|Running)/ }).press("Enter");
     await expect(list).toBeHidden();
     await expect(chooser).toBeFocused();
-    await showRunData(page, host);
-    await expect(page.getByText("Current: 1", { exact: true })).toBeVisible();
+    if (host === "instance") {
+      await expect(details.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
+    }
+    const tabs = details.getByRole("tablist", { name: "Activity execution details", exact: true });
+    const inputs = tabs.getByRole("tab", { name: "Inputs", exact: true });
+    await inputs.press("Enter");
+    await expect(inputs).toHaveAttribute("aria-selected", "true");
+    await expect(details.getByText("Current: 1", { exact: true })).toBeVisible();
     await expect(chooser).toContainText("Execution 1 of 10");
+    await tabs.getByRole("tab", { name: "Overview", exact: true }).click();
+    await expect(inputs).toHaveAttribute("aria-selected", "false");
     await openExecutionInputs(details);
     await expect(page.getByText("Current: 1", { exact: true })).toBeVisible();
     await details.getByRole("button", { name: "Next activity execution", exact: true }).press("Enter");
@@ -57,13 +59,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     await expect(details.getByText("Current: 1", { exact: true })).toBeVisible();
     await expect(details.locator(".wf-execution-navigator")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
-    await page.addScriptTag({ content: axe.source });
-    const violations = await page.evaluate(async () => {
-      const result = await (window as Window & { axe: { run(root: Element): Promise<{ violations: Array<{ id: string; impact: string | null }> }> } })
-        .axe.run(document.querySelector(".activity-duplicate-editor")!);
-      return result.violations.filter(v => v.impact === "serious" || v.impact === "critical").map(v => v.id);
-    });
-    expect(violations).toEqual([]);
+    await expectAccessibleInspection(page);
     await page.screenshot({ path: test.info().outputPath("occurrence-inspection.png"), fullPage: true });
   });
 }
@@ -78,7 +74,7 @@ for (const host of ["editor", "instance"]) test(`keeps the occurrence chooser sc
   }
   if (host === "editor") await page.getByRole("button", { name: "Collapse inspector panel", exact: true }).click();
   const canvas = host === "instance" ? page.getByRole("region", { name: "Workflow run canvas", exact: true }) : page.getByLabel("Workflow canvas", { exact: true });
-  if (host === "instance") await expect(page.getByRole("button", { name: "Diagram", exact: true })).toHaveAttribute("aria-pressed", "true");
+  if (host === "instance") await expectRunDiagram(page, "tabs");
   await expect(canvas).toBeVisible();
   await canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ }).press("Enter");
   const chooser = page.locator(".wf-execution-choice");
@@ -96,10 +92,15 @@ for (const host of ["editor", "instance"]) test(`keeps the occurrence chooser sc
   await last.press("Enter");
   await openExecutionInputs(page);
   await expect(page.getByText("Current: 10", { exact: true })).toBeVisible();
+  await expectAccessibleInspection(page);
+});
+
+async function expectAccessibleInspection(page: Page) {
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(async () => {
-    const result = await (window as Window & { axe: { run(root: Element): Promise<{ violations: Array<{ id: string; impact: string | null }> }> } }).axe.run(document.querySelector(".activity-duplicate-editor")!);
-    return result.violations.filter(v => v.impact === "serious" || v.impact === "critical").map(v => v.id);
+    const result = await window.axe.run(document.querySelector(".activity-duplicate-editor")!);
+    return result.violations.filter(v => v.impact === "serious" || v.impact === "critical")
+      .map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }));
   });
   expect(violations).toEqual([]);
-});
+}
