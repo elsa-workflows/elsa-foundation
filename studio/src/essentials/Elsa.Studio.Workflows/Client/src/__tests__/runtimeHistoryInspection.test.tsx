@@ -7,6 +7,8 @@ import { ActivityBookmarkHistory, ActivityHistoryJournal, HistoryInspection } fr
 import { HistoryCoverage, HistoryEventList, historyDate, historyAuthorityLabel, historyEventLabel, isKnownHistoryEvent } from "../workflow-editor/run-history/historyPresentation";
 import { RunHistoryTimeline } from "../workflow-editor/run-history/RunHistoryTimeline";
 import { defaultHistoryFilters } from "../workflow-editor/run-history/historyLocation";
+import { runtimeValueContextId } from "../workflow-editor/RuntimeValueEvidence";
+import type { HistoryEventPageSource } from "../api/runtimeHistory";
 import { RunHistorySummary } from "../workflow-editor/run-history/RunHistorySummary";
 import { historyBookmark, historyCoverage, historyEvent, historyPage } from "./runtimeHistoryFixtures";
 import type { RuntimeHistoryBookmarkPage, RuntimeHistoryEvent } from "../runtimeHistoryTypes";
@@ -677,4 +679,46 @@ it("expands journal event details inline, switches between rows, handles Escape,
   expect(firstRow.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector(".wf-history-event-inline-detail")).toBeNull();
   await vi.waitFor(() => expect(document.activeElement).toBe(firstRow));
+});
+
+it("selects a loaded later Timeline row with its incoming cursor and original filters", async () => {
+  const first = historyEvent(1, { name: "ActivityStarted" });
+  const last = historyEvent(105, { name: "ActivityCompleted", activityExecutionId: first.activityExecutionId });
+  api.getWorkflowHistoryPage.mockResolvedValueOnce(historyPage([first], { nextContinuationToken: "source-2" }))
+    .mockResolvedValueOnce(historyPage([last], { nextContinuationToken: "source-3" }));
+  const onSelectEvent = vi.fn<(event: RuntimeHistoryEvent, source?: HistoryEventPageSource) => void>();
+  const filters = { ...defaultHistoryFilters, search: "selected group", category: "ActivityLifecycle", activityExecutionId: "activity-1" };
+  render(<RunHistoryTimeline context={context} workflowExecutionId="run" filters={filters} onFiltersChange={vi.fn()} onSelectEvent={onSelectEvent} />);
+  await vi.waitFor(() => expect(container.querySelector(".wf-history-more")).toBeTruthy());
+  click("Continue searching recorded history");
+  await vi.waitFor(() => expect(container.querySelector(`[data-history-event-id='${last.historyEventId}']`)).toBeTruthy());
+  flushSync(() => container.querySelector<HTMLButtonElement>(`[data-history-event-id='${last.historyEventId}']`)!.click());
+  const [event, source] = onSelectEvent.mock.calls[0];
+  expect(event).toEqual(last);
+  expect(source?.request).toEqual({ activityExecutionId: "activity-1", includeDescendants: false, category: "ActivityLifecycle",
+    name: "", search: "selected group", limit: 100, continuationToken: "source-2" });
+  expect(source?.isCurrent()).toBe(true);
+  flushSync(() => window.dispatchEvent(new Event(authSessionEndedEvent)));
+  expect(source?.isCurrent()).toBe(false);
+  expect(container.querySelector(`[data-history-event-id='${last.historyEventId}']`)).toBeNull();
+});
+
+it("rereads the selected page on event inspector mount and refresh and surfaces page scope", async () => {
+  const event = historyEvent(105, { name: "ActivityCompleted" });
+  const pageSource: HistoryEventPageSource = { event, request: { limit: 100, continuationToken: "source-2" }, isCurrent: () => true };
+  const view = { event, coverage: historyCoverage, readAt: "now", pageScope: { scopeComplete: false, scopeLimitation: "Some run scope was not captured." } };
+  const preparedEvent = { workflowExecutionId: "run", contextIdentity: runtimeValueContextId(context), historyEventId: event.historyEventId, value: view, pageSource };
+  api.getWorkflowHistoryEvent.mockResolvedValueOnce(view).mockRejectedValueOnce({ status: 403 });
+  const element = (refreshKey: number) => <HistoryInspection context={context} workflowExecutionId="run" selection={{ kind: "event", id: event.historyEventId }}
+    preparedEvent={preparedEvent} onSelect={vi.fn()} refreshKey={refreshKey} />;
+  render(element(0));
+  await vi.waitFor(() => expect(api.getWorkflowHistoryEvent).toHaveBeenCalledTimes(1));
+  expect(api.getWorkflowHistoryEvent).toHaveBeenLastCalledWith(context, "run", event.historyEventId, expect.any(AbortSignal), pageSource);
+  await vi.waitFor(() => expect(container.textContent).toContain("Some run scope was not captured."));
+  expect(container.querySelector(".wf-history-seq-pill")?.textContent).toBe("#105");
+  render(element(1));
+  await vi.waitFor(() => expect(container.textContent).toContain("History is unavailable with your current access."));
+  expect(api.getWorkflowHistoryEvent).toHaveBeenCalledTimes(2);
+  expect(api.getWorkflowHistoryEvent).toHaveBeenLastCalledWith(context, "run", event.historyEventId, expect.any(AbortSignal), pageSource);
+  expect(container.querySelector(".wf-history-seq-pill")).toBeNull();
 });

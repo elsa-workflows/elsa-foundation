@@ -5,6 +5,30 @@ import type { RuntimeHistoryBookmark, RuntimeHistoryBookmarkDetails, RuntimeHist
 
 export class RuntimeHistoryIdentityError extends Error {}
 
+export interface HistoryEventPageSource {
+  event: RuntimeHistoryEvent;
+  request: Readonly<RuntimeHistoryRequest>;
+  isCurrent(): boolean;
+}
+
+export type InspectedHistoryEvent = RuntimeHistoryEventDetails & {
+  pageScope?: Pick<RuntimeHistoryPage, "scopeComplete" | "scopeLimitation">;
+};
+
+const immutableEventFields = ["historyEventId", "workflowExecutionId", "sequence", "schemaVersion", "name", "category", "authority", "occurredAt", "occurredAtKnown", "activityAncestryKnown", "recordedAt",
+  "activityExecutionId", "executableNodeId", "checkpointId", "checkpointOrdinal", "physicalCommitId", "bookmarkId", "incidentId", "attemptId",
+  "parentActivityExecutionId", "executionScopeId", "iterationId"] as const;
+function immutableEventContent(event: RuntimeHistoryEvent) {
+  return JSON.stringify([immutableEventFields.map(key => event[key] ?? null),
+    ["historyEventId", "workflowExecutionId", "deliveryId", "commandId", "schedulerWorkItemId"].map(key => event.causation?.[key as keyof NonNullable<RuntimeHistoryEvent["causation"]>] ?? null),
+    Object.entries(event.metadata ?? {}).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
+}
+
+export function assertUnchangedEvent(previous: RuntimeHistoryEvent, incoming: RuntimeHistoryEvent) {
+  if (previous.sequence !== incoming.sequence) throw new RuntimeHistoryIdentityError("A history event changed its recorded position.");
+  if (immutableEventContent(previous) !== immutableEventContent(incoming)) throw new RuntimeHistoryIdentityError("An immutable history event changed its recorded content.");
+}
+
 export function supportsWorkflowHistory(context: StudioEndpointContext) {
   return hasCapabilityLink(context, capabilityIds.runtime, "workflow-history-page");
 }
@@ -30,8 +54,14 @@ export function validateHistoryEvent(event: RuntimeHistoryEvent, run: string, ex
 
 export async function getWorkflowHistoryPage(context: StudioEndpointContext, workflowExecutionId: string,
   request: RuntimeHistoryRequest = {}, signal?: AbortSignal): Promise<RuntimeHistoryPage> {
+  return readHistoryPage(context, workflowExecutionId, request, { signal });
+}
+
+async function readHistoryPage(context: StudioEndpointContext, workflowExecutionId: string,
+  request: Readonly<RuntimeHistoryRequest>, options: Pick<RequestInit, "signal" | "cache">): Promise<RuntimeHistoryPage> {
   const path = await resolveCapabilityLink(context, capabilityIds.runtime, "workflow-history-page", { workflowExecutionId });
-  const page = await context.http.getJson<RuntimeHistoryPage>(`${path}?${queryString(request)}`, { signal });
+  options.signal?.throwIfAborted();
+  const page = await context.http.getJson<RuntimeHistoryPage>(`${path}?${queryString(request)}`, options);
   return validateHistoryPage(page, workflowExecutionId, request);
 }
 
@@ -123,8 +153,27 @@ function validateHistoryPage(page: RuntimeHistoryPage, workflowExecutionId: stri
 }
 
 export async function getWorkflowHistoryEvent(context: StudioEndpointContext, workflowExecutionId: string,
-  historyEventId: string, signal?: AbortSignal): Promise<RuntimeHistoryEventDetails> {
-  const path = await resolveCapabilityLink(context, capabilityIds.runtime, "workflow-history-event", { workflowExecutionId, historyEventId });
+  historyEventId: string, signal?: AbortSignal, source?: HistoryEventPageSource): Promise<InspectedHistoryEvent> {
+  let path: string;
+  try {
+    path = await resolveCapabilityLink(context, capabilityIds.runtime, "workflow-history-event", { workflowExecutionId, historyEventId });
+  } catch (error) {
+    // Only an absent relation permits a page read. An advertised exact endpoint owns all of its results.
+    if (!source || !(error instanceof ApiCapabilityUnavailableError) || error.capabilityId !== capabilityIds.runtime
+      || error.relation !== "workflow-history-event") throw error;
+    validateHistoryEvent(source.event, workflowExecutionId, historyEventId);
+    if (!source.isCurrent()) throw new RuntimeHistoryIdentityError("This history page is no longer available in the current view.");
+    const page = await readHistoryPage(context, workflowExecutionId, source.request, { signal, cache: "no-store" });
+    signal?.throwIfAborted();
+    if (!source.isCurrent()) throw new RuntimeHistoryIdentityError("This history page is no longer available in the current view.");
+    const matches = page.items.filter(item => item.historyEventId === historyEventId || item.sequence === source.event.sequence);
+    if (matches.length !== 1 || page.coverage.purgedThroughSequence >= source.event.sequence)
+      throw new RuntimeHistoryIdentityError("The source page no longer contains one exact retained event.");
+    const [event] = matches;
+    assertUnchangedEvent(source.event, event);
+    return { event, coverage: page.coverage, readAt: page.readAt,
+      pageScope: { scopeComplete: page.scopeComplete, scopeLimitation: page.scopeLimitation } };
+  }
   const result = await context.http.getJson<RuntimeHistoryEventDetails>(path, { signal });
   validateHistoryCoverage(result.coverage);
   validateHistoryEvent(result.event, workflowExecutionId, historyEventId);

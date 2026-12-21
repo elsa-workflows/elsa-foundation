@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authSessionEndedEvent, authSessionStartedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from "../../api/capabilities";
-import { getWorkflowHistoryPage, getWorkflowHistoryStream, RuntimeHistoryIdentityError, RuntimeHistoryStreamError, supportsWorkflowHistory } from "../../api/runtimeHistory";
+import { assertUnchangedEvent, type HistoryEventPageSource, getWorkflowHistoryPage, getWorkflowHistoryStream, RuntimeHistoryIdentityError, RuntimeHistoryStreamError, supportsWorkflowHistory } from "../../api/runtimeHistory";
 import type { RuntimeHistoryEvent, RuntimeHistoryPage, RuntimeHistoryRequest } from "../../runtimeHistoryTypes";
 import { runtimeValueContextId } from "../RuntimeValueEvidence";
 
@@ -10,6 +10,7 @@ interface HistoryWindow {
   page: RuntimeHistoryPage;
   items: RuntimeHistoryEvent[];
   pending: RuntimeHistoryEvent[];
+  sourcePages: ReadonlyMap<string, Readonly<RuntimeHistoryRequest>>;
   next: string | null;
   catchUp: string | null;
   liveNext: string | null;
@@ -19,20 +20,6 @@ interface HistoryWindow {
 }
 interface HistoryState { key: string; status: HistoryReadStatus; loading: boolean; value: HistoryWindow | null; error: string }
 type ReadIntent = "initial" | "more" | "poll" | "refresh";
-
-const immutableEventFields = ["historyEventId", "workflowExecutionId", "sequence", "schemaVersion", "name", "category", "authority", "occurredAt", "occurredAtKnown", "activityAncestryKnown", "recordedAt",
-  "activityExecutionId", "executableNodeId", "checkpointId", "checkpointOrdinal", "physicalCommitId", "bookmarkId", "incidentId", "attemptId",
-  "parentActivityExecutionId", "executionScopeId", "iterationId"] as const;
-function immutableEventContent(event: RuntimeHistoryEvent) {
-  return JSON.stringify([immutableEventFields.map(key => event[key] ?? null),
-    ["historyEventId", "workflowExecutionId", "deliveryId", "commandId", "schedulerWorkItemId"].map(key => event.causation?.[key as keyof NonNullable<RuntimeHistoryEvent["causation"]>] ?? null),
-    Object.entries(event.metadata ?? {}).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)]);
-}
-
-function assertUnchangedEvent(previous: RuntimeHistoryEvent, incoming: RuntimeHistoryEvent) {
-  if (previous.sequence !== incoming.sequence) throw new RuntimeHistoryIdentityError("A history event changed its recorded position.");
-  if (immutableEventContent(previous) !== immutableEventContent(incoming)) throw new RuntimeHistoryIdentityError("An immutable history event changed its recorded content.");
-}
 
 export function mergeHistoryEvents(existing: readonly RuntimeHistoryEvent[], incoming: readonly RuntimeHistoryEvent[]) {
   const map = new Map(existing.map(item => [item.historyEventId, item]));
@@ -87,6 +74,7 @@ export function useRunHistory(context: StudioEndpointContext, workflowExecutionI
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("online", connected); window.addEventListener("offline", disconnected);
     return () => {
+      currentState.current = null;
       window.removeEventListener(authSessionEndedEvent, ended); window.removeEventListener(authSessionStartedEvent, started);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("online", connected); window.removeEventListener("offline", disconnected);
@@ -111,11 +99,18 @@ export function useRunHistory(context: StudioEndpointContext, workflowExecutionI
       const controller = new AbortController(); active.current = controller;
       const current = () => owns() && active.current === controller && !controller.signal.aborted;
       publish({ key, value: previous, loading: true, status: previous ? previousState?.status === "stale" ? "stale" : "ready" : "loading", error: previousState?.error ?? "" });
-      const receive = (page: RuntimeHistoryPage, previous: HistoryWindow | null, cursor: string | null | undefined) => {
+      const receive = (page: RuntimeHistoryPage, previous: HistoryWindow | null, cursor: string | null | undefined,
+        source?: Readonly<RuntimeHistoryRequest>) => {
         if (page.coverage.state === "invalid") throw new RuntimeHistoryIdentityError("History integrity could not be established. Refresh after repair.");
         if (page.nextContinuationToken && page.nextContinuationToken === cursor) throw new RuntimeHistoryIdentityError("History continuation did not advance.");
+        let sourcePages = (kind === "initial" ? undefined : previous?.sourcePages) ?? new Map<string, Readonly<RuntimeHistoryRequest>>();
+        if (source && page.items.some(item => !sourcePages.has(item.historyEventId))) {
+          const added = new Map(sourcePages);
+          for (const item of page.items) if (!added.has(item.historyEventId)) added.set(item.historyEventId, source);
+          sourcePages = added;
+        }
         let value: HistoryWindow;
-        if (!previous || kind === "initial") value = { page, items: page.items, pending: [], next: page.nextContinuationToken ?? null,
+        if (!previous || kind === "initial") value = { page, items: page.items, pending: [], sourcePages, next: page.nextContinuationToken ?? null,
           catchUp: page.catchUpToken ?? null, liveNext: null, scannedCount: page.scannedCount, snapshotUpperSequence: page.upperSequence, snapshotScannedThroughSequence: page.scannedThroughSequence };
         else if (kind === "more") value = { ...previous, page: { ...page, scopeComplete: previous.page.scopeComplete && page.scopeComplete,
           scopeLimitation: previous.page.scopeLimitation ?? page.scopeLimitation }, items: mergeHistoryEvents(previous.items, page.items),
@@ -132,6 +127,7 @@ export function useRunHistory(context: StudioEndpointContext, workflowExecutionI
             scopeLimitation: previous.page.scopeLimitation ?? page.scopeLimitation }, pending: mergeHistoryEvents(previous.pending, page.items.filter(item => !known.has(item.historyEventId))),
             liveNext: page.nextContinuationToken ?? null, catchUp: page.catchUpToken ?? previous.catchUp };
         }
+        value = { ...value, sourcePages };
         publish({ key, value, loading: false, status: "ready", error: "" });
         if ((kind === "poll" || kind === "refresh") && previous && page.coverage.policyId === "kernel-activity-journal-v1"
           && page.upperSequence > previous.page.upperSequence) onCommittedAdvance?.();
@@ -162,7 +158,7 @@ export function useRunHistory(context: StudioEndpointContext, workflowExecutionI
         if (!useStream) {
           const page = await getWorkflowHistoryPage(context, workflowExecutionId, query, controller.signal);
           if (!current()) return;
-          receive(page, previous, cursor);
+          receive(page, previous, cursor, query);
         }
         failures = 0;
       } catch (error) {
@@ -199,6 +195,12 @@ export function useRunHistory(context: StudioEndpointContext, workflowExecutionI
   const bufferLimited = !!current?.value && current.value.pending.length + (requestRef.current.limit ?? 100) > 500;
   return {
     identity: key, value: current?.value ?? null,
+    sourceFor(event: RuntimeHistoryEvent): HistoryEventPageSource | undefined {
+      const request = current?.value?.sourcePages.get(event.historyEventId);
+      if (!request) return undefined;
+      return { event, request, isCurrent: () => currentKey.current === key && currentState.current?.key === key
+        && currentState.current.value?.sourcePages.get(event.historyEventId) === request };
+    },
     status: !auth.allowed ? "denied" as const : current?.status ?? "loading" as const,
     error: !auth.allowed ? "Sign in again to inspect run history." : !online ? "Offline · showing last confirmed history." : current?.error ?? "",
     loading: enabled && visible && online && (current ? current.loading && !active.current?.signal.aborted : auth.allowed), paused: !following || !visible || !online || bufferLimited, bufferLimited,

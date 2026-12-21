@@ -158,3 +158,54 @@ it("bounds a stalled authentication transport before headers and disposes its la
     vi.useRealTimers();
   }
 });
+
+const loadedCompletion = historyEvent(102, { name: "ActivityCompleted", activityExecutionId: "same-owner" });
+const loadedPage = (event = loadedCompletion) => ({ event, request: { limit: 50, continuationToken: "opaque+/=", search: "selected group", category: "ActivityLifecycle" }, isCurrent: () => true });
+const pageOnly = [links[0]];
+
+it("rereads only the loaded row's own authorized page and preserves its coverage", async () => {
+  const page = historyPage([historyEvent(101, { activityExecutionId: "same-owner" }), loadedCompletion], {
+    coverage: { ...historyCoverage, state: "partial" }, scopeComplete: false, scopeLimitation: "Ancestry unavailable", readAt: "fresh"
+  });
+  const { context, getJson } = setup(page, pageOnly);
+  const signal = new AbortController().signal;
+  await expect(getWorkflowHistoryEvent(context, "run", loadedCompletion.historyEventId, signal, loadedPage())).resolves.toEqual({
+    coverage: page.coverage, event: loadedCompletion, readAt: "fresh", pageScope: { scopeComplete: false, scopeLimitation: "Ancestry unavailable" }
+  });
+  expect(getJson).toHaveBeenCalledTimes(2);
+  const [path, options] = getJson.mock.calls[1];
+  const url = new URL(path, "https://host.example");
+  expect(Object.fromEntries(url.searchParams)).toEqual({ limit: "50", cursor: "opaque+/=", search: "selected group", category: "ActivityLifecycle" });
+  expect(options).toEqual({ signal, cache: "no-store" });
+});
+
+it.each([
+  { name: "empty", items: [] },
+  { name: "same owner only", items: [historyEvent(101, { activityExecutionId: "same-owner" })] },
+  { name: "changed owner", items: [{ ...loadedCompletion, activityExecutionId: "different" }] },
+  { name: "changed event kind", items: [{ ...loadedCompletion, name: "ActivityStarted" }] },
+  { name: "duplicate ID", items: [loadedCompletion, { ...loadedCompletion, sequence: 103 }] },
+  { name: "duplicate sequence", items: [loadedCompletion, { ...loadedCompletion, historyEventId: "duplicate-sequence" }] }
+])("refuses an unsafe source page ($name)", async ({ items }) => {
+  const { context, getJson } = setup(historyPage(items), pageOnly);
+  await expect(getWorkflowHistoryEvent(context, "run", loadedCompletion.historyEventId, undefined, loadedPage())).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
+  expect(getJson).toHaveBeenCalledTimes(2);
+});
+
+it.each([401, 403, 404, 409, 501])("never substitutes a page after advertised exact inspection returns %i", async status => {
+  const { context, getJson } = setup(null);
+  getJson.mockRejectedValue({ status });
+  await expect(getWorkflowHistoryEvent(context, "run", loadedCompletion.historyEventId, undefined, loadedPage())).rejects.toMatchObject({ status });
+  expect(getJson).toHaveBeenCalledTimes(2);
+  expect(getJson.mock.calls[1][0]).toContain("/history/events/");
+});
+
+it("drops a loaded page response when its source context is revoked during the read", async () => {
+  const { context, getJson } = setup(null, pageOnly);
+  let current = true;
+  getJson.mockImplementation(async () => { current = false; return historyPage([loadedCompletion]); });
+  await expect(getWorkflowHistoryEvent(context, "run", loadedCompletion.historyEventId, undefined, {
+    ...loadedPage(), isCurrent: () => current
+  })).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
+  expect(getJson).toHaveBeenCalledTimes(2);
+});

@@ -1,3 +1,4 @@
+import type { HistoryEventPageSource } from "../../api/runtimeHistory";
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -25,7 +26,7 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
   selectedActivityLabel, selectedEventId, selectedEvent, onSelectEvent, labelForEvent, enabled = true, onManualNavigation, onCommittedAdvance, headerActions, overviewContent, embedded = false, activities = [], labelForActivity }: {
   context: StudioEndpointContext; workflowExecutionId: string; filters: RunHistoryFilters;
   onFiltersChange(filters: RunHistoryFilters): void; selectedActivityExecutionId?: string | null; selectedActivityLabel?: string;
-  selectedEventId?: string | null; onSelectEvent(event: RuntimeHistoryEvent): void;
+  selectedEventId?: string | null; onSelectEvent(event: RuntimeHistoryEvent, source?: HistoryEventPageSource): void;
   selectedEvent?: RuntimeHistoryEvent;
   labelForEvent?(event: RuntimeHistoryEvent): string | null; enabled?: boolean;
   onManualNavigation?(): void;
@@ -283,7 +284,7 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
           className="wf-history-outside-btn"
           aria-pressed="true"
           data-history-event-id={outsideSelection.historyEventId}
-          onClick={() => onSelectEvent(outsideSelection)}
+          onClick={() => onSelectEvent(outsideSelection, history.sourceFor(outsideSelection))}
         >
           <strong>{historyEventLabel(outsideSelection)}</strong>
           <span>{labelForEvent?.(outsideSelection) ?? "Recorded activity"} · #{outsideSelection.sequence} · {historyClock(outsideSelection.occurredAtKnown === false ? null : outsideSelection.occurredAt)} · Hidden by filter</span>
@@ -300,7 +301,7 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
 
     {window ? <>
       <div className="wf-history-list-region" onScroll={event => { const element = event.currentTarget; if (followEnd && element.scrollHeight - element.scrollTop - element.clientHeight > 40) setFollowEnd(false); }}>
-        {visible.length ? <HistoryEventList unloadedAfterSequence={window.next ? window.snapshotUpperSequence : undefined} items={visible} selectedEventId={selectedEventId} labelForEvent={labelForEvent} onSelect={event => { setFollowEnd(false); onSelectEvent(event); }} />
+        {visible.length ? <HistoryEventList unloadedAfterSequence={window.next ? window.snapshotUpperSequence : undefined} items={visible} selectedEventId={selectedEventId} labelForEvent={labelForEvent} onSelect={event => { setFollowEnd(false); onSelectEvent(event, history.sourceFor(event)); }} />
           : <p className="wf-history-empty">{filters.search || filters.category || filters.name ? "No matching events in this searched range." : filters.detail === "lifecycle" && items.length ? "No lifecycle events in this loaded range. Choose Highlights or All to inspect more recorded detail." : filters.detail === "highlights" && items.length ? "No highlight events in this loaded range. Choose All events to inspect its recorded detail." : "No recorded events in this range."}</p>}
         {window.next ? <StudioButton className="wf-history-more" type="button" size="sm" disabled={history.loading} onClick={() => { onManualNavigation?.(); history.loadMore(); }}>{filters.search ? "Continue searching recorded history" : "Load more history"}</StudioButton> : null}
         <div ref={end} />

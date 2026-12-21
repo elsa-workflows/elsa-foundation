@@ -3,8 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { ArrowLeft, BookmarkCheck, ChevronRight, CircleAlert, Compass, ExternalLink, GitBranch, ListTree, RefreshCw } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { CopyableIdentifier, StudioButton } from "@elsa-workflows/studio-ui";
-import { getWorkflowHistoryBookmark, getWorkflowHistoryEvent, listWorkflowHistoryBookmarks } from "../../api/runtimeHistory";
-import type { RunHistorySelection, RuntimeHistoryBookmark, RuntimeHistoryBookmarkPage, RuntimeHistoryEvent, RuntimeHistoryEventDetails } from "../../runtimeHistoryTypes";
+import { getWorkflowHistoryBookmark, getWorkflowHistoryEvent, listWorkflowHistoryBookmarks, type HistoryEventPageSource, type InspectedHistoryEvent } from "../../api/runtimeHistory";
+import type { RunHistorySelection, RuntimeHistoryBookmark, RuntimeHistoryBookmarkPage, RuntimeHistoryEvent } from "../../runtimeHistoryTypes";
 import { formatDuration, humanizeTypeName } from "../../workflowFormatting";
 import { CopyValueButton } from "../executableShared";
 import { clearExecutionFocus, requestExecutionFocus, useExecutionFocusRequest } from "../executionFocus";
@@ -16,7 +16,7 @@ import { runtimeValueContextId } from "../RuntimeValueEvidence";
 const HistoryValueInspection = lazy(async () => ({ default: (await import("./HistoryValueInspection")).HistoryValueInspection }));
 
 export interface PreparedHistoryEvent {
-  contextIdentity: number | string; workflowExecutionId: string; historyEventId: string; value: RuntimeHistoryEventDetails;
+  contextIdentity: number | string; workflowExecutionId: string; historyEventId: string; value: InspectedHistoryEvent; pageSource?: HistoryEventPageSource;
 }
 export function HistoryInspection({ context, workflowExecutionId, selection, onSelect, onBack, onActivity, onFocusTimeline, onIncident, refreshKey = 0, navigate, focusOnSelection = true, preparedEvent, onEventUnavailable, variant = "panel", currentActivityExecutionId }: {
   context: StudioEndpointContext; workflowExecutionId: string; selection: Exclude<RunHistorySelection, null>;
@@ -101,8 +101,11 @@ function HistoryEventInspection({ context, workflowExecutionId, historyEventId, 
   currentActivityExecutionId?: string;
 }) {
   const identity = JSON.stringify([workflowExecutionId, "event", historyEventId]);
-  const resource = useHistoryResource(context, identity, signal => getWorkflowHistoryEvent(context, workflowExecutionId, historyEventId, signal), false, true, refreshKey,
-    preparedEvent ? { contextIdentity: preparedEvent.contextIdentity, identity, value: preparedEvent.value } : undefined);
+  const pageSource = preparedEvent?.pageSource;
+  const resource = useHistoryResource(context, identity, signal => pageSource
+    ? getWorkflowHistoryEvent(context, workflowExecutionId, historyEventId, signal, pageSource)
+    : getWorkflowHistoryEvent(context, workflowExecutionId, historyEventId, signal), false, true, refreshKey,
+    preparedEvent && (!pageSource || pageSource.isCurrent()) ? { contextIdentity: preparedEvent.contextIdentity, identity, value: preparedEvent.value } : undefined);
   const unavailable = useRef(onEventUnavailable); unavailable.current = onEventUnavailable;
   useEffect(() => {
     if (resource.status === "unavailable") unavailable.current?.({ contextIdentity: runtimeValueContextId(context), workflowExecutionId, historyEventId });
@@ -286,7 +289,7 @@ function HistoryEventInspection({ context, workflowExecutionId, historyEventId, 
           {showSuccessors ? <div className="wf-history-disclosure-body"><CausalSuccessors context={context} workflowExecutionId={workflowExecutionId} historyEventId={event.historyEventId} onSelect={onSelect} /></div> : null}
         </div>
 
-        <HistoryCoverage variant="disclosure" coverage={resource.value.coverage} readAt={resource.value.readAt} />
+        <HistoryCoverage variant="disclosure" coverage={resource.value.coverage} readAt={resource.value.readAt} {...resource.value.pageScope} />
       </> : resource.status === "loading" ? <p className="wf-history-note" role="status">Loading exact recorded event…</p> : null}
     </div>
   </section>;

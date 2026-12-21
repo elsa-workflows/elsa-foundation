@@ -12,7 +12,7 @@ interface PlaybackOptions {
   activityExecutionId?: string | null; includeDescendants?: boolean; initialActivityExecutionId?: string | null;
   preserveInitialInspection?: boolean;
   initialSelectionKey?: string;
-  resolveInitialSelection?(signal: AbortSignal): Promise<{ activityExecutionId?: string | null; historyEventId?: string; note?: string }>;
+  resolveInitialSelection?(signal: AbortSignal): Promise<Pick<PlaybackTarget, "historyEventId" | "pageSource"> & { activityExecutionId?: string | null; note?: string }>;
   prepareSelection(entry: PlaybackOccurrence, target: PlaybackTarget, operation: PlaybackOperation): Promise<PreparedPlaybackSelection>;
   onUnavailable?(reason: string): void;
 }
@@ -65,8 +65,10 @@ export function useActivityPlayback(options: PlaybackOptions) {
       || error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError) {
       unavailable(status === 401 || status === 403 ? "Playback is unavailable with your current access."
         : status === 404 ? "This recorded range is unavailable or no longer accessible."
-          : error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError || status === 501
-            ? "This backend does not support recorded activity playback."
+          : error instanceof ApiCapabilityUnavailableError && error.relation === "workflow-history-event"
+            ? "Exact inspection is unavailable for this playback occurrence."
+            : error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError || status === 501
+              ? "This backend does not support recorded activity playback."
             : "The recorded activity range could not be verified. Refresh playback to recover.", null, status === 401 || status === 403);
       return;
     }
@@ -121,11 +123,15 @@ export function useActivityPlayback(options: PlaybackOptions) {
           const anchored = await readActivityPlayback(input.context, input.workflowExecutionId,
             { ...scope, window: playbackWindow(original)!, anchorActivityExecutionId: selection.activityExecutionId }, controller.signal);
           if (!current()) return;
-          if (anchored.state === "target-unavailable") note = `${playbackBoundaryReason(anchored.reason)} Showing the first available occurrence; the existing inspection is unchanged.`;
-          else {
+          if (anchored.state === "target-unavailable") {
+            if (selection.pageSource) { unavailable(playbackBoundaryReason(anchored.reason), anchored); return; }
+            note = `${playbackBoundaryReason(anchored.reason)} Showing the first available occurrence; the existing inspection is unchanged.`;
+          } else {
             page = anchored;
-            if (selection.historyEventId && selectedPlaybackOccurrence(anchored)?.activityExecutionId === selection.activityExecutionId)
-              preparedTarget = { ...target, historyEventId: selection.historyEventId };
+            const matchesOwner = selectedPlaybackOccurrence(anchored)?.activityExecutionId === selection.activityExecutionId;
+            if (selection.pageSource && !matchesOwner) throw new ActivityPlaybackIdentityError();
+            if (selection.historyEventId && matchesOwner)
+              preparedTarget = { ...target, historyEventId: selection.historyEventId, ...(selection.pageSource ? { pageSource: selection.pageSource } : {}) };
           }
         }
       }
@@ -247,7 +253,8 @@ export function useActivityPlayback(options: PlaybackOptions) {
     ...value,
     pause,
     invalidate: (message: string) => unavailable(message, null, true),
-    selectOccurrence: (activityExecutionId: string, historyEventId?: string) => navigate({ activityExecutionId, historyEventId }, "manual"),
+    selectOccurrence: (activityExecutionId: string, historyEventId?: string, pageSource?: PlaybackTarget["pageSource"]) =>
+      navigate({ activityExecutionId, historyEventId, ...(pageSource ? { pageSource } : {}) }, "manual"),
     inspectOccurrence: (activityExecutionId: string, includeSelfScope = false, skipCanvasFocus = false) => navigate({ activityExecutionId, inspectActivity: true, includeSelfScope, ...(skipCanvasFocus ? { skipCanvasFocus: true } : {}) }, "manual"),
     seek: (position: string) => navigate({ position }, "manual"),
     previous: () => value.cursor?.previousActivityExecutionId ? navigate({ position: String(playbackOrdinal(value.cursor.position) - 1n) }, "manual") : Promise.resolve(),

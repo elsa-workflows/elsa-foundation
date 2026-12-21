@@ -121,7 +121,7 @@ import { RunVariableValues } from "./RunVariableValues";
 import { ActivityPlaybackControls } from "./ActivityPlaybackControls";
 import { useActivityPlayback } from "./useActivityPlayback";
 import { ActivityPlaybackIdentityError, type PlaybackOccurrence } from "../api/activityPlayback";
-import { getWorkflowHistoryEvent, getWorkflowHistoryBookmark } from "../api/runtimeHistory";
+import { getWorkflowHistoryEvent, getWorkflowHistoryBookmark, type HistoryEventPageSource } from "../api/runtimeHistory";
 import type { PlaybackOperation, PlaybackTarget, PreparedPlaybackSelection } from "./activityPlaybackModel";
 import type { PreparedHistoryEvent } from "./run-history/HistoryInspection";
 import { RunActivitiesTimeline } from "./run-history/RunActivitiesTimeline";
@@ -986,7 +986,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   const overviewTriggerRef = useRef<HTMLButtonElement>(null);
   const appliedHistoryIntent = useRef<{ context: string; location: string; navigation: number } | null>(null);
   const initialHistoryKey = JSON.stringify(parsedInitialHistory);
-  const timelineReturn = useRef<{ context: string; historyEventId: string; activityExecutionId: string } | null>(null);
+  const timelineReturn = useRef<{ context: string; historyEventId: string; activityExecutionId: string; pageSource?: HistoryEventPageSource } | null>(null);
   const historyBack = useRef<Array<{ location: RunTimelineLocation; evidenceId: string | null; focus: HTMLElement | null }>>([]);
   const [historyOwnerMessage, setHistoryOwnerMessage] = useState("");
   const [focusHistoryInspector, setFocusHistoryInspector] = useState(true);
@@ -1040,6 +1040,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     // is a new investigation: keep the causal Back stack and the user's chosen inspector tab.
     if (!explicitNavigation && previous?.context === browserContext && JSON.stringify(currentHistoryLocation.current) === initialHistoryKey) return;
     timelineReturn.current = null;
+    setPreparedHistoryEvent(undefined);
     setHistoryLocation(parsedInitialHistory);
     setTimelineMode(hasExplicitHistoryIntent(parsedInitialHistory) ? "events" : "activities");
     setOverviewOpen(false);
@@ -1955,7 +1956,8 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
   }
   async function showHistoryActivity(activityExecutionId: string, keepTarget?: RunHistorySelection) {
     const selection = currentHistoryLocation.current.selection;
-    const returnTarget = selection?.kind === "event" ? { context: browserContext, historyEventId: selection.id, activityExecutionId } : null;
+    const returnTarget = selection?.kind === "event" ? { context: browserContext, historyEventId: selection.id, activityExecutionId,
+      pageSource: selectedPageSource } : null;
     const known = associationActivities.find(item => item.activityExecutionId === activityExecutionId);
     if (known) {
       selectActivityExecution(activityExecutionId);
@@ -1978,14 +1980,15 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         setHistoryOwnerMessage("The exact owning execution is unavailable. Its recorded event remains inspectable.");
     }
   }
-  async function openHistoryEvent(event: Pick<RuntimeHistoryEvent, "historyEventId" | "activityExecutionId">, retainReturn = false) {
+  async function openHistoryEvent(event: Pick<RuntimeHistoryEvent, "historyEventId" | "activityExecutionId">,
+    pageSource?: HistoryEventPageSource, retainReturn = false) {
     if (!retainReturn) timelineReturn.current = null;
     setTimelineMode("events");
     playback.pause(event.activityExecutionId ? undefined : "This event has no activity occurrence. Playback remains at its confirmed position.");
     const navigation = ++incidentNavigationRequest.current;
     scopeRequest.current?.abort(); historyTargetRequest.current?.abort();
     if (event.activityExecutionId && playback.window) {
-      const confirmed = await playback.selectOccurrence(event.activityExecutionId, event.historyEventId);
+      const confirmed = await playback.selectOccurrence(event.activityExecutionId, event.historyEventId, pageSource);
       if (confirmed !== false) return;
     }
     if (navigation !== incidentNavigationRequest.current) return;
@@ -1995,10 +1998,11 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     const current = () => !controller.signal.aborted && navigation === incidentNavigationRequest.current
       && generation === loadGeneration.current && identity === runtimeValueContextId(context) && observationIsCurrent();
     try {
-      const value = await getWorkflowHistoryEvent(context, workflowExecutionId, event.historyEventId, controller.signal);
+      const value = pageSource ? await getWorkflowHistoryEvent(context, workflowExecutionId, event.historyEventId, controller.signal, pageSource)
+        : await getWorkflowHistoryEvent(context, workflowExecutionId, event.historyEventId, controller.signal);
       if (!current()) return;
       timelineReturn.current = null;
-      setPreparedHistoryEvent({ contextIdentity: identity, workflowExecutionId, historyEventId: event.historyEventId, value });
+      setPreparedHistoryEvent({ contextIdentity: identity, workflowExecutionId, historyEventId: event.historyEventId, value, pageSource });
       setFocusHistoryInspector(false);
       setHistoryLocation(previous => ({ ...previous, selection: { kind: "event", id: event.historyEventId } }));
       if (value.event.activityExecutionId) {
@@ -2014,7 +2018,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
         }
       }
       setHistoryOwnerMessage(""); setActiveInspectorTab("activity"); openInspector();
-      if (value.event.activityExecutionId && !playback.window) void playback.selectOccurrence(value.event.activityExecutionId, event.historyEventId);
+      if (value.event.activityExecutionId && !playback.window) void playback.selectOccurrence(value.event.activityExecutionId, event.historyEventId, pageSource);
     } catch (error) {
       if (current()) {
         const status = typeof error === "object" && error !== null && "status" in error ? Number(error.status) : 0;
@@ -2051,7 +2055,9 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     const current = () => operation.isCurrent() && navigation === incidentNavigationRequest.current
       && generation === loadGeneration.current && observationIsCurrent();
     const eventId = target.historyEventId ?? entry.historyEventId;
-    const value = await getWorkflowHistoryEvent(context, workflowExecutionId, eventId, operation.signal);
+    const pageSource = target.pageSource;
+    const value = pageSource ? await getWorkflowHistoryEvent(context, workflowExecutionId, eventId, operation.signal, pageSource)
+      : await getWorkflowHistoryEvent(context, workflowExecutionId, eventId, operation.signal);
     if (!current()) throw new DOMException("Obsolete playback selection", "AbortError");
     if (value.event.activityExecutionId !== entry.activityExecutionId) throw new ActivityPlaybackIdentityError();
     let execution: ActivityExecutionStateSummary | null = null;
@@ -2094,10 +2100,11 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     if (!current()) throw new DOMException("Obsolete playback selection", "AbortError");
     return { limitation, commit: () => {
       if (!current()) return;
+      if (value.pageScope && !pageSource?.isCurrent()) throw new ActivityPlaybackIdentityError();
       if (retainInspection) {
         const selection = currentHistoryLocation.current.selection;
         if (selection?.kind === "event" && selection.id === eventId)
-          setPreparedHistoryEvent({ contextIdentity: runtimeValueContextId(context), workflowExecutionId, historyEventId: eventId, value });
+          setPreparedHistoryEvent({ contextIdentity: runtimeValueContextId(context), workflowExecutionId, historyEventId: eventId, value, pageSource });
         return;
       }
       if (!target.inspectActivity) timelineReturn.current = null;
@@ -2113,7 +2120,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       setExecutionScopes({ context: browserContext, items: scope?.scopes ?? [] });
       setPreparedScope(execution && prepared ? { context: browserContext, scopeId: scope?.scopes.at(-1)?.execution.activityExecutionId, nodeId: execution.executableNodeId, prepared } : null);
       if (!target.preserveSelection || currentHistoryLocation.current.selection?.kind === "event" && currentHistoryLocation.current.selection.id === eventId)
-        setPreparedHistoryEvent({ contextIdentity: runtimeValueContextId(context), workflowExecutionId, historyEventId: eventId, value });
+        setPreparedHistoryEvent({ contextIdentity: runtimeValueContextId(context), workflowExecutionId, historyEventId: eventId, value, pageSource });
       setSelectedEvidenceId(entry.activityExecutionId);
       setFocusHistoryInspector(false); setHistoryOwnerMessage("");
       const inspectActivity = Boolean(target.inspectActivity) || (timelineModeRef.current === "activities" && !target.historyEventId);
@@ -2127,18 +2134,27 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     } };
   }, [browserContext, context, data?.activityCatalog, data?.executableGraph, focusNodePath, labelForExecution, observationIsCurrent, openInspector, rememberExecution, workflowExecutionId]);
   const initialPlaybackSelection = parsedInitialHistory.selection;
+  const selectedPageSource = historyLocation.selection?.kind === "event" && preparedHistoryEvent?.historyEventId === historyLocation.selection.id
+    && preparedHistoryEvent.workflowExecutionId === workflowExecutionId && preparedHistoryEvent.contextIdentity === runtimeValueContextId(context)
+    ? preparedHistoryEvent.pageSource : undefined;
   const playback = useActivityPlayback({ context, workflowExecutionId, enabled: state === "ready" && !!data && playbackOpen,
     activityExecutionId: historyLocation.filters.activityExecutionId, includeDescendants: historyLocation.filters.includeDescendants,
     initialActivityExecutionId: selectedActivity?.activityExecutionId ?? initialActivityExecutionId,
     preserveInitialInspection: !!initialPlaybackSelection || !!initialActivityExecutionId || !!selectedActivity || !!historyLocation.selection,
     initialSelectionKey: JSON.stringify([initialHistoryKey, initialHistoryNavigation]),
-    resolveInitialSelection: initialPlaybackSelection ? async signal => {
+    resolveInitialSelection: selectedPageSource || initialPlaybackSelection ? async signal => {
       try {
-        if (initialPlaybackSelection.kind === "event") {
+        if (selectedPageSource) {
+          const { activityExecutionId, historyEventId } = selectedPageSource.event;
+          if (activityExecutionId) return { activityExecutionId, historyEventId, pageSource: selectedPageSource };
+          return { note: "The recorded inspection has no activity owner. Playback opens at the first available activity; that inspection is unchanged." };
+        }
+        if (initialPlaybackSelection?.kind === "event") {
           const value = await getWorkflowHistoryEvent(context, workflowExecutionId, initialPlaybackSelection.id, signal);
           return value.event.activityExecutionId ? { activityExecutionId: value.event.activityExecutionId, historyEventId: value.event.historyEventId }
             : { note: "The recorded inspection has no activity owner. Playback opens at the first available activity; that inspection is unchanged." };
         }
+        if (!initialPlaybackSelection) return {};
         const id = (await getWorkflowHistoryBookmark(context, workflowExecutionId, initialPlaybackSelection.id, signal)).bookmark.bookmark.identity.activityExecutionId;
         return id ? { activityExecutionId: id } : { note: "The recorded inspection has no activity owner. Playback opens at the first available activity; that inspection is unchanged." };
       } catch (error) {
@@ -2241,7 +2257,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
       const anchor = timelineReturn.current;
       if (!historyLocation.selection && activeInspectorTab === "activity" && anchor?.context === browserContext
         && anchor.activityExecutionId === selectedEvidenceId && observationIsCurrent()) {
-        void openHistoryEvent(anchor, true);
+        void openHistoryEvent(anchor, anchor.pageSource, true);
         return;
       }
       const cursor = playback.cursor;
