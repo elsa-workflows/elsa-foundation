@@ -76,6 +76,15 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
             : Outcome(branch.Condition));
     }
 
+    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    {
+        var branch = state?.Deserialize<Branch>(StateJson);
+        // The successor replaces the child frame while the selected branch stays committed.
+        return branch is { Child.Length: > 0 } && branch.Child == child.Child && child.Tag == Outcome(branch.Condition)
+            ? state
+            : null;
+    }
+
     public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move)
     {
         var branch = move.State?.Deserialize<Branch>(StateJson);

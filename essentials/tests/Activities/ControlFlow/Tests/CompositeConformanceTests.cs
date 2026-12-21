@@ -19,23 +19,32 @@ public sealed class CompositeConformanceTests
     private static readonly Contract.ActivityExecutionContext Context = new("run", "node", "", 0, "effect");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    [Fact]
-    public Task If_replays_the_chosen_branch_and_can_change_the_untaken_branch() =>
+    [Theory]
+    [InlineData(true, "yes", "no", "True", "False")]
+    [InlineData(false, "no", "yes", "False", "True")]
+    public Task If_replays_the_chosen_branch_and_can_change_the_untaken_branch(
+        bool condition, string selected, string untaken, string outcome, string otherOutcome) =>
         Kit.ActivityConformance.Check(new Kit.ActivityScenario<IfActivity>(() => new(), run =>
         {
             var structure = Encode(new { then = "yes", @else = "no" });
             var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
             {
                 [IfActivity.ThenSlotName] = ["yes"], [IfActivity.ElseSlotName] = ["no"]
-            }, new Dictionary<string, JsonElement> { ["Condition"] = Encode(true) }, structure);
+            }, new Dictionary<string, JsonElement> { ["Condition"] = Encode(condition) }, structure);
             Assert.Empty(run.StartChildren(structure));
             Assert.Null(run.StartComposite(Context, inputs));
             var chosen = Assert.Single(run.Running);
-            Assert.Equal("yes", chosen.Child);
-            Assert.Null(run.MigrateStructure(new(structure, Encode(new { then = "yes", @else = "different" }), run.State)).Refusal);
-            Assert.NotNull(run.MigrateStructure(new(structure, Encode(new { then = "different", @else = "no" }), run.State)).Refusal);
-            var changedInput = inputs with { Inputs = new Dictionary<string, JsonElement> { ["Condition"] = Encode(false) } };
-            Assert.Equal("True", run.CompleteChild(Context, changedInput, Completed(chosen))?.Outcome);
+            Assert.Equal((selected, outcome), (chosen.Child, chosen.Tag));
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(chosen)?.GetRawText());
+            Assert.Null(run.PrepareRetry(chosen with { Child = untaken }));
+            Assert.Null(run.PrepareRetry(chosen with { Tag = otherOutcome }));
+            Assert.Null(run.PrepareRetry(chosen with { Tag = null }));
+            var changeElse = Encode(new { then = "yes", @else = "different" });
+            var changeThen = Encode(new { then = "different", @else = "no" });
+            Assert.Null(run.MigrateStructure(new(structure, condition ? changeElse : changeThen, run.State)).Refusal);
+            Assert.NotNull(run.MigrateStructure(new(structure, condition ? changeThen : changeElse, run.State)).Refusal);
+            var changedInput = inputs with { Inputs = new Dictionary<string, JsonElement> { ["Condition"] = Encode(!condition) } };
+            Assert.Equal(outcome, run.CompleteChild(Context, changedInput, Completed(chosen))?.Outcome);
             return Task.CompletedTask;
         }));
 

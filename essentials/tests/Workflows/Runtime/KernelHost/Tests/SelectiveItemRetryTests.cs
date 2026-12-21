@@ -1,15 +1,109 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
+using IfActivity = Elsa.Activities.If.Activities.If;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class SelectiveItemRetryTests
 {
+    [Theory]
+    [InlineData(true, "then", "True", true, false)]
+    [InlineData(false, "else", "False", true, false)]
+    [InlineData(false, "else", "False", true, true)]
+    [InlineData(true, "then", "True", false, false)]
+    public async Task A_background_fault_in_the_selected_if_branch_obeys_selective_retry(
+        bool condition, string selected, string outcome, bool selective, bool continueWithIncidents)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+        {
+            Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection);
+            Activities.ActivityServiceCollectionExtensions.AddActivity<BackgroundItem>(collection);
+        });
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var decision = Node("choose", Types.If, [Expression("Condition", "JavaScript", "chooseBranch()", "Boolean")],
+            Structure(IfActivity.StructureKind, new { then = "then", @else = "else" }),
+            [Slot(IfActivity.ThenSlotName, Leaf("then", background: true)), Slot(IfActivity.ElseSlotName, Leaf("else", background: true))]);
+        var items = Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
+            slots: [Slot("Items", Leaf("healthy", background: false), decision)]);
+        var executable = Executable(Sequence("root", selective ? items : decision,
+            Leaf("successor", background: false), SetOutput("after", "completed", Literal("value", true, "Boolean"))));
+        if (continueWithIncidents)
+            executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.False(workflow.InterventionRequested);
+        var expression = new BranchExpression(condition);
+        var calls = new List<string>();
+        var repaired = false;
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            MaxOutstandingJobs = 1,
+            Expressions = expression,
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (call, _) =>
+            {
+                calls.Add(call.Node);
+                return ValueTask.FromResult(call.Node is "healthy" or "successor" || repaired
+                    ? new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done")
+                    : new Native.Transition(Native.TransitionKind.Fault, Fault: new("item.failed", "Repair this item.")));
+            }
+        });
+
+        var started = await NativeTurn.StartAsync(Open(), workflow);
+        Assert.Single(started.Jobs);
+        var waiting = await started.FinishJobsAsync(Open());
+        if (!selective)
+        {
+            Assert.Equal(Contract.ActorStatus.Faulted, waiting.Status);
+            Assert.Equal("item.failed", waiting.SubStatus);
+            Assert.DoesNotContain(waiting.Native.Frames.Values, frame => frame.Intervention is not null);
+            Assert.Equal([selected], calls);
+            return;
+        }
+
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        var original = Assert.Single(waiting.Native.Frames.Values, frame => frame.Intervention is not null);
+        Assert.Equal((selected, outcome), (original.Node, original.Tag));
+        Assert.Equal(["healthy", selected], calls);
+        expression.Value = !condition;
+
+        var refaulted = await RetryAndFinishAsync(waiting, original, "still-broken");
+        Assert.Equal(Contract.ActorStatus.Running, refaulted.Status);
+        var successor = Assert.Single(refaulted.Native.Frames.Values, frame => frame.Intervention is not null);
+        Assert.NotEqual(original.Id, successor.Id);
+        Assert.Equal((original.Node, original.Tag, original.Parent), (successor.Node, successor.Tag, successor.Parent));
+        Assert.Equal(["healthy", selected, selected], calls);
+
+        var stale = await refaulted.DeliverAsync(Open(), Retry(original, "stale"));
+        Assert.Empty(stale.Jobs);
+        Assert.Equal(successor.Id, Assert.Single(stale.Native.Frames.Values, frame => frame.Intervention is not null).Id);
+        Assert.Single(stale.Native.Retries!);
+        Assert.Contains(stale.Recorded, record => record.ValueKind == JsonValueKind.String &&
+            record.GetString()!.Contains("NotEligible", StringComparison.Ordinal));
+        Assert.Equal(["healthy", selected, selected], calls);
+
+        repaired = true;
+        var finished = await RetryAndFinishAsync(stale, successor, "repaired");
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.True(finished.Output?["completed"]?.GetValue<bool>());
+        Assert.Equal(["healthy", selected, selected, selected, "successor"], calls);
+        Assert.Equal(1, expression.Reads);
+
+        async Task<NativeTurn> RetryAndFinishAsync(NativeTurn source, Native.Frame frame, string operation)
+        {
+            var admitted = await source.DeliverAsync(Open(), Retry(frame, operation));
+            var running = await admitted.ResumeAsync(Open());
+            Assert.Single(running.Jobs);
+            return await running.FinishJobsAsync(Open());
+        }
+    }
+
     [Theory]
     [InlineData(false, int.MaxValue)]
     [InlineData(true, int.MaxValue)]
@@ -139,6 +233,24 @@ public sealed class SelectiveItemRetryTests
     private static Contract.Message Retry(Native.Frame source, string operation) =>
         new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
             new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = true }));
+
+    private sealed class BranchExpression(bool value) : Native.INativeExpressions, Native.INativeExpressionSession
+    {
+        public bool Value { get; set; } = value;
+        public int Reads { get; private set; }
+
+        public Native.INativeExpressionSession Open(CancellationToken cancellationToken) => this;
+
+        public JsonNode? Evaluate(Native.HostExpression expression, IReadOnlyDictionary<string, JsonNode?> parameters,
+            IReadOnlyDictionary<string, JsonNode?> variables)
+        {
+            Assert.Equal("chooseBranch()", expression.Text);
+            Reads++;
+            return JsonValue.Create(Value);
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 
     [Activities.Activity("Tests.RetryableItems"), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
     [Activities.ActivityChildSlot("Items", "items", "Items", Activities.ActivityChildSlotCardinalities.Many)]
