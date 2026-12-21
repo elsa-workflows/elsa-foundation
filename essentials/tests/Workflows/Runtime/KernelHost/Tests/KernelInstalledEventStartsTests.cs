@@ -141,9 +141,22 @@ public sealed class KernelInstalledEventStartsTests
         return RunAsync(true, shipped: true, recurringEvents: true);
     }
 
+    [Fact]
+    public Task Sqlite_public_Event_publish_resumes_waits_and_starts_pinned_subscribers() =>
+        RunAsync(false, shipped: true, publicPublish: true);
+
+    [SkippableFact]
+    public Task Postgres_public_Event_publish_resumes_waits_and_starts_pinned_subscribers()
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), PostgresRequired);
+        return RunAsync(true, shipped: true, publicPublish: true);
+    }
+
     private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
         (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
-        bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false, bool recurringEvents = false)
+        bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false,
+        bool recurringEvents = false, bool publicPublish = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
@@ -169,6 +182,12 @@ public sealed class KernelInstalledEventStartsTests
             var wrongName = Producer("producer-wrong-case", "ignored", eventName: "changed");
             var gate = new RelayGate { Hold = true };
             PublicationActivationResult original;
+
+            if (publicPublish)
+            {
+                await CheckPublicPublishAsync();
+                return;
+            }
 
             if (recurringEvents)
             {
@@ -1276,6 +1295,214 @@ public sealed class KernelInstalledEventStartsTests
                 }
             }
 
+            async Task CheckPublicPublishAsync()
+            {
+                const string key = "event:Changed";
+                const string frozenEventId = "c\0after-reopen";
+                WorkflowExecutable[] subscribers = [first, Subscriber(flowchart: false, definition: "public-subscriber-native")];
+                WorkflowExecutable[] waiters = [Waiter("public-wait-left"), Waiter("public-wait-right")];
+                var newSubscriber = Subscriber(flowchart: false, artifact: "public-subscriber-replacement");
+                var emitter = Producer("public-authored-producer", "authored");
+                var slots = new Dictionary<string, WorkflowActivationSlot>(StringComparer.Ordinal);
+                string[] firstTargets = [];
+
+                await InHostAsync(initialize: true, async (app, scopes, starts, runs, events) =>
+                {
+                    foreach (var executable in subscribers.Concat(waiters).Append(emitter))
+                    {
+                        var published = await PublishAsync(scopes, executable, 0, null);
+                        Assert.True(published.Succeeded, published.Failure?.Message);
+                        slots.Add(executable.Identity.DefinitionId, published.Slot);
+                    }
+                    foreach (var waiter in waiters)
+                        await ExecuteAsync(app, waiter);
+                    foreach (var waiter in waiters)
+                        await UntilAsync(async () =>
+                        {
+                            await foreach (var (actor, _) in runs.ListAsync(waiter.Identity.DefinitionId, token))
+                                if ((await runs.ReadCommittedStateAsync(actor.Header.Ref, token))?.State?.Contains(key, StringComparison.Ordinal) == true)
+                                    return true;
+                            return false;
+                        });
+
+                    await SendAsync(events, "event:changed", "wrong", "wrong");
+                    await MatchedAsync("wrong");
+                    Assert.Empty(await starts.ListAsync(null, token));
+                    foreach (var waiter in waiters)
+                        Assert.Empty(await OutputsAsync(runs, waiter));
+
+                    await SendAsync(events, key, "a", "A");
+                    await MatchedAsync("a");
+                    foreach (var waiter in waiters)
+                    {
+                        await UntilAsync(async () => (await OutputsAsync(runs, waiter)).Length == 1);
+                        Assert.Equal(["A"], await OutputsAsync(runs, waiter));
+                    }
+                    var targets = await starts.ListAsync(null, token);
+                    Assert.Equal(2, targets.Count);
+                    Assert.All(targets, item => Assert.Equal("a", item.EventId));
+                    firstTargets = targets.Select(item => item.Id).Order(StringComparer.Ordinal).ToArray();
+                });
+
+                await InHostAsync(initialize: false, async (app, _, starts, runs, events) =>
+                {
+                    await SendAsync(events, key, "a", "ignored replay");
+                    await MatchedAsync("a");
+                    Assert.Equal(firstTargets, (await starts.ListAsync(null, token)).Select(item => item.Id).Order(StringComparer.Ordinal));
+                    await SendAsync(events, key, "b", "B");
+                    await MatchedAsync("b");
+                    var targets = await starts.ListAsync(null, token);
+                    Assert.Equal(4, targets.Count);
+                    Assert.Equal(["a", "a", "b", "b"], targets.Select(item => item.EventId).Order(StringComparer.Ordinal));
+                    gate.Hold = false;
+                    foreach (var subscriber in subscribers)
+                    {
+                        await UntilAsync(async () => (await OutputsAsync(runs, subscriber)).Length == 2);
+                        Assert.Equal(["A", "B"], await OutputsAsync(runs, subscriber));
+                    }
+
+                    await ExecuteAsync(app, emitter);
+                    foreach (var subscriber in subscribers)
+                    {
+                        await UntilAsync(async () => (await OutputsAsync(runs, subscriber)).Length == 3);
+                        Assert.Equal(["A", "B", "authored"], await OutputsAsync(runs, subscriber));
+                    }
+                    foreach (var waiter in waiters)
+                        Assert.Equal(["A"], await OutputsAsync(runs, waiter));
+                    Assert.Empty(await starts.ListAsync(null, token));
+                });
+
+                // The public admission is available after preparation, before any partition owner or relay starts.
+                await using (var pending = OpenShell())
+                {
+                    var services = pending.Services.GetRequiredService<IServiceScopeFactory>();
+                    var shell = pending.Services.GetRequiredService<KernelShellRuntime>();
+                    await shell.PreparePublicationsAsync(token);
+                    var events = pending.Services.GetRequiredService<Elsa.Activities.IWorkflowEvents>();
+                    await SendAsync(events, key, frozenEventId, "C");
+                    Assert.Equal(0, await ReadCountAsync(frozenEventId, matched: true));
+                    Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
+                    var starts = pending.Services.GetRequiredService<KernelShellStorage>().BindEventStarts(Tenant);
+                    Assert.Empty(await starts.ListAsync(null, token));
+                    foreach (var subscriber in subscribers)
+                    {
+                        var slot = slots[subscriber.Identity.DefinitionId];
+                        Assert.False(await starts.ConfirmDrainedAsync(slot.SlotId, slot.Revision, token));
+                    }
+
+                    var other = EmbeddedTenant.Isolate(Tenant, "public-event-starts");
+                    var ingress = await shell.IngressAsync(token);
+                    var foreign = await ingress.SendAsync(other, new Contract.Target.Event(key), "foreign", Contract.Kinds.Event,
+                        JsonSerializer.Serialize("foreign"), new(KeepFor: TimeSpan.Zero), token);
+                    Assert.Equal(Contract.AdmissionOutcome.Accepted, foreign.Outcome);
+                    Assert.Equal(0, await ReadCountAsync("foreign", matched: false));
+
+                    var replaced = await PublishAsync(services, newSubscriber, slots[Definition].Revision, Tenant.Tenant);
+                    Assert.True(replaced.Succeeded, replaced.Failure?.Message);
+                    await using var scope = await services.CreateAsyncScopeAsync(Persistence);
+                    var withdrawn = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                        .UnpublishAsync(subscribers[1].Identity.DefinitionId, KernelServing.DefaultSlotName, token);
+                    Assert.Null(withdrawn.ActiveActivationId);
+                    Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
+                    await SendAsync(events, key, frozenEventId, "ignored after replacement");
+                    Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
+                }
+
+                gate.Hold = true;
+                await InHostAsync(initialize: false, async (_, _, starts, runs, events) =>
+                {
+                    await MatchedAsync(frozenEventId);
+                    await MatchedAsync("foreign");
+                    Assert.Equal(0, await ReadCountAsync(frozenEventId, matched: false));
+                    var targets = await starts.ListAsync(null, token);
+                    Assert.Equal(2, targets.Count);
+                    Assert.All(targets, target => Assert.Equal(frozenEventId, target.EventId));
+                    gate.Hold = false;
+                    foreach (var subscriber in subscribers)
+                    {
+                        await UntilAsync(async () => (await OutputsAsync(runs, subscriber)).Length == 4);
+                        Assert.Equal(["A", "B", "C", "authored"], await OutputsAsync(runs, subscriber));
+                    }
+                    Assert.Empty(await OutputsAsync(runs, newSubscriber));
+                    await SendAsync(events, key, "d", "D");
+                    await MatchedAsync("d");
+                    await UntilAsync(async () => (await OutputsAsync(runs, newSubscriber)).Length == 1);
+                    Assert.Equal(["D"], await OutputsAsync(runs, newSubscriber));
+                    foreach (var subscriber in subscribers)
+                    {
+                        Assert.Equal(["A", "B", "C", "authored"], await OutputsAsync(runs, subscriber));
+                        var slot = slots[subscriber.Identity.DefinitionId];
+                        Assert.True(await starts.ConfirmDrainedAsync(slot.SlotId, slot.Revision, token));
+                    }
+                    foreach (var waiter in waiters) Assert.Equal(["A"], await OutputsAsync(runs, waiter));
+                    Assert.Empty(await starts.ListAsync(null, token));
+                });
+
+                async Task InHostAsync(bool initialize, Func<WebApplication, IServiceScopeFactory, IEventStartAdmissions, KernelRuns,
+                    Elsa.Activities.IWorkflowEvents, Task> action)
+                {
+                    await using var app = OpenShell();
+                    var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
+                    if (initialize) await MigrateAsync(scopes);
+                    var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+                    await shell.StartAsync(token);
+                    try
+                    {
+                        await app.StartAsync(token);
+                        await action(app, scopes, app.Services.GetRequiredService<KernelShellStorage>().BindEventStarts(Tenant),
+                            app.Services.GetRequiredService<KernelRuns>(), app.Services.GetRequiredService<Elsa.Activities.IWorkflowEvents>());
+                    }
+                    finally
+                    {
+                        await app.StopAsync(CancellationToken.None);
+                        await shell.StopAsync(CancellationToken.None);
+                    }
+                }
+
+                Task MatchedAsync(string id) => UntilAsync(async () => await ReadCountAsync(id, matched: true) == 1);
+
+                async Task<long> ReadCountAsync(string id, bool matched)
+                {
+                    await using System.Data.Common.DbConnection db = postgres ? new NpgsqlConnection(foundation) :
+                        new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
+                    await db.OpenAsync(token);
+                    await using var command = db.CreateCommand();
+                    command.CommandText = matched ? """
+                        SELECT count(*) FROM "FoundationPublicEventPublications" p
+                        JOIN "FoundationPublicEventDispatch" d ON d."Occurrence" = p."Occurrence"
+                        WHERE p."EventId" = @id AND d."Status" = 1 AND d."LiveComplete" AND d."StartsComplete"
+                        """ : """
+                        SELECT count(*) FROM "FoundationPublicEventPublications" p
+                        JOIN "FoundationPagedEventStarts" s ON s."Occurrence" = p."Occurrence"
+                        WHERE p."EventId" = @id
+                        """;
+                    var value = command.CreateParameter();
+                    value.ParameterName = "id";
+                    value.Value = JsonSerializer.Serialize(id);
+                    command.Parameters.Add(value);
+                    return Convert.ToInt64(await command.ExecuteScalarAsync(token));
+                }
+
+                async Task<string[]> OutputsAsync(KernelRuns runs, WorkflowExecutable executable)
+                {
+                    var output = new List<string>();
+                    await foreach (var (actor, run) in runs.ListAsync(executable.Identity.DefinitionId, token))
+                        if (actor.Header.Status == Contract.ActorStatus.Finished && run.Workflow == executable.Identity.ArtifactId)
+                        {
+                            var result = await runs.ReadTerminalOutputAsync(actor.Header.Ref, actor.Header.EndedAt!.Value, true, token);
+                            output.Add(JsonNode.Parse(result!.Values!)!["seen"]!.GetValue<string>());
+                        }
+                    return output.Order(StringComparer.Ordinal).ToArray();
+                }
+
+                Task SendAsync(Elsa.Activities.IWorkflowEvents events, string name, string id, string body) =>
+                    events.PublishAsync(name, JsonSerializer.SerializeToElement(body), new(id, TimeSpan.Zero), token).AsTask();
+
+                static WorkflowExecutable Waiter(string id) => ExecutableOf(id, id, Sequence("body",
+                    Node("wait", Types.Event, [Literal("EventName", "Changed", "String"), Literal("CanStartWorkflow", false, "Boolean")]),
+                    SetOutput("seen", "seen", Result("value", "wait", "Payload"))));
+            }
+
             async Task MigrateAsync(IServiceScopeFactory services)
             {
                 await using var initialize = await services.CreateAsyncScopeAsync(Persistence);
@@ -1360,7 +1587,7 @@ public sealed class KernelInstalledEventStartsTests
                     services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
                 }
                 RegisterFixtureActivities(services);
-                if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || verifyFreshKey && !moduleKey)
+                if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || publicPublish || verifyFreshKey && !moduleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
@@ -1486,7 +1713,8 @@ public sealed class KernelInstalledEventStartsTests
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static WorkflowExecutable Subscriber(bool flowchart, PersistenceMode? mode = null, string definition = Definition)
+    private static WorkflowExecutable Subscriber(bool flowchart, PersistenceMode? mode = null, string definition = Definition,
+        string? artifact = null)
     {
         var start = Node("start", Types.Event, [Literal("EventName", "Changed", "String")]);
         var output = SetOutput("seen", "seen", Result("value", "start", "Payload"));
@@ -1496,8 +1724,8 @@ public sealed class KernelInstalledEventStartsTests
                 startNodeId = "start",
                 connections = new[] { new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "seen" } } }
             }), slots: [Slot("Flowchart.Activities", start, output)]) : Sequence("sequence", start, output);
-        var model = ExecutableOf(mode == PersistenceMode.Ephemeral ? "subscriber-ephemeral" : flowchart ? "subscriber-flowchart" : "subscriber-native",
-            definition, root);
+        artifact ??= mode == PersistenceMode.Ephemeral ? "subscriber-ephemeral" : flowchart ? "subscriber-flowchart" : "subscriber-native";
+        var model = ExecutableOf(artifact, definition, root);
         return new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
             model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy,
             persistenceMode: mode);

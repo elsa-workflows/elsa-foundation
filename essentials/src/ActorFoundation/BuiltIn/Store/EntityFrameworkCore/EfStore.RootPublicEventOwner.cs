@@ -95,9 +95,17 @@ public sealed partial class EfStore
                 Fence.Partition, _bind, token);
             if (item is null || item.Key != ticket.QualifiedKey || item.EventId != ticket.EventId)
                 throw PublicationShape();
+            var outside = ticket.Author is null;
+            var dispatchesProtectedStarts = !outside || db.UsesProtectedPublicEventStarts;
             if (Exhausted == true)
-                return await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, _bind, token) &&
-                    await ChangeTicketAsync(RootPublicEventTicket.Change.Settle, epoch: null);
+            {
+                if (!await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, _bind, token) ||
+                    !await ChangeTicketAsync(RootPublicEventTicket.Change.Settle, epoch: null))
+                    return false;
+                if (dispatchesProtectedStarts)
+                    await RootEventStarts.DiscardStagedMatchesAsync(db, ticket.Occurrence, _bind, token);
+                return true;
+            }
 
             await RequireWindowAsync();
             var (next, complete) = await MatchAsync(item);
@@ -113,8 +121,8 @@ public sealed partial class EfStore
                 var position = publication.Position;
                 if (position.StartsComplete)
                 {
-                    if (ticket.Author is null) throw PublicationShape();
-                    return (position, await RootEventStarts.DispatchStagedPageAsync(db, publication, _bind, token));
+                    if (!dispatchesProtectedStarts) throw PublicationShape();
+                    return (position, await RootEventStarts.DispatchStagedPageAsync(db, publication, outside, _bind, token));
                 }
                 if (position.LiveComplete)
                 {
@@ -130,7 +138,7 @@ public sealed partial class EfStore
                     return (next, false);
                 return (next with { StartsComplete = true }, !await HasProtectedStartsAsync());
 
-                async Task<bool> HasProtectedStartsAsync() => ticket.Author is not null &&
+                async Task<bool> HasProtectedStartsAsync() => dispatchesProtectedStarts &&
                     await RootEventStarts.HasStagedMatchesAsync(db, publication.Occurrence, _bind, token);
             }
 
