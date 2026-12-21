@@ -19,13 +19,14 @@ internal static class CandidatePlanCommand
     };
 
     public static string Run(GitRepository repository, string inputsPath, string sourceRef, string ledgerRef,
-        string? packInputsDirectory = null, string? offlinePackages = null)
+        string? packInputsDirectory = null, string? offlinePackages = null, CandidateConsumerFixture? consumer = null)
     {
         var inputs = ReadInputs(inputsPath);
         var source = repository.ResolveBranchTip(sourceRef);
         var ledger = repository.ResolveBranchTip(ledgerRef);
         var plan = CandidatePlan.Validate(repository, inputs.Pins, source, ledger, inputs.ApprovedPackageIds, inputs.SelectedPackageIds);
         var selection = plan.ComputeStableVersions(repository);
+        consumer?.RequireComputedPins(repository, plan, selection);
         var packages = selection.Select(package => new PackageOutput(
             package.Package.PackageId, package.Package.ProjectPath, package.Package.VersionLine, package.Version.Numeric,
             package.Computation.Fingerprint, package.RequiresBuild)).ToArray();

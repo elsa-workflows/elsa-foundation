@@ -14,6 +14,9 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
     private const string LedgerRef = "refs/heads/publish-state";
     private const string HttpPackage = "Elsa.Http";
     private const string NewPackage = "Elsa.New";
+    private const string HostOnlyPackage = "Elsa.Fixture.HostOnly";
+    private const string HostOnlyProject = "Elsa.Fixture.HostOnlyProject";
+    private const string FixtureHost = "server/apps/Fixture/Elsa.Fixture.Host.csproj";
     private static readonly string[] ApprovedIds = [HttpPackage, NewPackage, "Elsa.Primitives"];
     private static readonly string[] SelectedIds = [HttpPackage, NewPackage];
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
@@ -83,6 +86,127 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
         Assert.Equal(pin.SourceCommit, Repo.Git("rev-parse", SourceRef));
         Assert.Equal(pin.PublishStateRevision, Repo.Git("rev-parse", LedgerRef));
         Assert.Equal(before, Repo.Git("status", "--porcelain"));
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, "4.0.0")]
+    [InlineData(true, "4.0.1")]
+    public void A_declared_consumer_refuses_missing_or_inconsistent_profile_pins_before_writing_inputs(bool includeRoot, string? explicitPin)
+    {
+        var fixture = DeclareConsumer([new(NewPackage, explicitPin), new("Jint", "4.9.1")],
+            includeRoot ? [HttpPackage, HostOnlyPackage, NewPackage] : [HttpPackage, HostOnlyPackage]);
+        using var scratch = new PackScratch();
+
+        var refusal = Assert.Throws<VersionGateException>(() => PlanConsumer(fixture, scratch.Output));
+
+        Assert.Contains(NewPackage, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(includeRoot ? "version plan has 4.0.0" : "missing from the candidate selection", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [Fact]
+    public void A_declared_consumer_requires_host_only_project_pins_even_when_every_profile_root_resolves()
+    {
+        var fixture = DeclareConsumer([new(NewPackage), new("Jint", "4.9.1")], SelectedIds);
+        using var scratch = new PackScratch();
+
+        var refusal = Assert.Throws<VersionGateException>(() => PlanConsumer(fixture, scratch.Output));
+
+        Assert.Contains(FixtureHost, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(HostOnlyPackage, refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("4.0.5")]
+    public void A_declared_consumer_refuses_a_profile_pin_supplied_by_a_swapped_package_id(string? explicitPin)
+    {
+        var http = Repo.Project(HttpPackage);
+        var added = Repo.Project(NewPackage);
+        http.PackageId = NewPackage;
+        added.PackageId = HttpPackage;
+        var fixture = DeclareConsumer([new(HttpPackage, explicitPin)], [.. SelectedIds, HostOnlyPackage]);
+        using var scratch = new PackScratch();
+        using var generic = JsonDocument.Parse(CandidatePlanCommand.Run(Repo.Calculator, inputsFile, SourceRef, LedgerRef));
+        var plan = generic.RootElement;
+        var httpPackage = Assert.Single(plan.GetProperty("packages").EnumerateArray(),
+            package => package.GetProperty("package_id").GetString() == HttpPackage);
+        Assert.Equal("4.0.5", httpPackage.GetProperty("version").GetString());
+        var props = XElement.Parse(plan.GetProperty("pack_properties").GetString()!);
+        var httpProject = Assert.Single(props.Elements("PropertyGroup"), group =>
+            (string?)group.Attribute("Condition") == $"'$(MSBuildProjectName)' == '{HttpPackage}'");
+        Assert.Equal("4.0.0", (string?)httpProject.Element(PackProperties.VersionProperty));
+
+        var refusal = Assert.Throws<VersionGateException>(() => PlanConsumer(fixture, scratch.Output));
+
+        Assert.Contains($"computed profile pin for '{HttpPackage}' belongs to package '{NewPackage}'", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [Theory]
+    [InlineData("4.9.1")]
+    [InlineData("4.0.0")]
+    public void A_declared_consumer_refuses_a_project_alias_that_shadows_an_external_root(string explicitPin)
+    {
+        Repo.Delete("essentials/src/New");
+        Repo.AddProject("essentials/src/ProfileAlias/Jint.csproj", packageId: NewPackage);
+        var fixture = DeclareConsumer([new("Jint", explicitPin)], [.. SelectedIds, HostOnlyPackage]);
+        using var scratch = new PackScratch();
+
+        var refusal = Assert.Throws<VersionGateException>(() => PlanConsumer(fixture, scratch.Output));
+
+        Assert.Contains($"computed profile pin for 'Jint' belongs to package '{NewPackage}'", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [Fact]
+    public void A_consumer_declaration_from_another_source_is_refused_even_when_the_selected_pins_match()
+    {
+        var fixture = DeclareConsumer([new(NewPackage, "4.0.0")], [.. SelectedIds, HostOnlyPackage]);
+        using var scratch = new PackScratch();
+
+        var refusal = Assert.Throws<VersionGateException>(() => PlanConsumer(fixture with { SourceCommit = pin.SourceCommit }, scratch.Output));
+
+        Assert.Contains("consumer fixture source commit", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(scratch.Root));
+    }
+
+    [Fact]
+    public void A_complete_declared_consumer_accepts_an_external_pin_and_carries_host_only_build_inputs()
+    {
+        var fixture = DeclareConsumer([new("elsa.new", "4.0.0"), new("Jint", "4.9.1")], [.. SelectedIds, HostOnlyPackage]);
+        using var scratch = new PackScratch();
+
+        var result = PlanConsumer(fixture, scratch.Output);
+
+        using var json = JsonDocument.Parse(result);
+        var plan = json.RootElement;
+        var versions = plan.GetProperty("packages").EnumerateArray().ToDictionary(package => package.GetProperty("package_id").GetString()!,
+            package => package.GetProperty("version").GetString());
+        Assert.Equal("4.0.0", versions[NewPackage]);
+        Assert.Equal("4.0.0", versions[HostOnlyPackage]);
+        Assert.False(versions.ContainsKey("Jint"));
+        Assert.Equal(result, File.ReadAllText(Path.Join(scratch.Output, "candidate-plan.json")));
+        var props = XElement.Load(Path.Join(scratch.Output, "candidate-pack.props"));
+        Assert.Equal(fixture.SourceCommit, (string?)props.Element("PropertyGroup")?.Element(PackProperties.CommitProperty));
+        var hostOnly = Assert.Single(props.Elements("PropertyGroup"), group =>
+            (string?)group.Attribute("Condition") == $"'$(MSBuildProjectName)' == '{HostOnlyProject}'");
+        Assert.Equal("4.0.0", (string?)hostOnly.Element(PackProperties.VersionProperty));
+    }
+
+    [Fact]
+    public async Task The_same_source_can_plan_an_intentional_package_only_subset_when_no_consumer_is_requested()
+    {
+        DeclareConsumer([new(NewPackage)], [HttpPackage]);
+
+        var result = await Run();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Empty(result.Error);
+        using var json = JsonDocument.Parse(result.Output);
+        Assert.Equal(HttpPackage, Assert.Single(json.RootElement.GetProperty("packages").EnumerateArray()).GetProperty("package_id").GetString());
     }
 
     [Fact]
@@ -698,6 +822,21 @@ public sealed class CandidatePlanCliTests : SyntheticHistory
 
     private void WriteInputs(CandidatePlanPin pins, string[] approvedPackageIds, string[] selectedPackageIds) =>
         File.WriteAllText(inputsFile, JsonSerializer.Serialize(new { SchemaVersion = 1, Pins = pins, ApprovedPackageIds = approvedPackageIds, SelectedPackageIds = selectedPackageIds }, JsonOptions));
+
+    private CandidateConsumerFixture DeclareConsumer(CandidateProfileRoot[] profileRoots, string[] selection)
+    {
+        var hostInput = Repo.AddProject($"essentials/src/FixtureHostOnly/{HostOnlyProject}.csproj", packageId: HostOnlyPackage);
+        var hostSupport = Repo.AddProject("server/apps/FixtureSupport/Elsa.Fixture.Host.Support.csproj", packable: false, references: [hostInput.Path]);
+        Repo.AddProject(FixtureHost, packable: false, references: [hostSupport.Path], packages: ["Jint"]);
+        WriteSolution();
+        var source = Repo.Commit("Add a synthetic consumer with a transitive host-only build input");
+        WriteInputs(PinAt(source, pin.PublishStateRevision), [.. ApprovedIds, HostOnlyPackage], selection);
+        return new(source, profileRoots, FixtureHost);
+    }
+
+    private string PlanConsumer(CandidateConsumerFixture fixture, string destination) =>
+        CandidatePlanCommand.Run(new GitRepository(Repo.Root, exactLocalObjects: true), inputsFile, SourceRef, LedgerRef,
+            packInputsDirectory: destination, consumer: fixture);
 
     private void WriteSolution(string? excluded = null) => Repo.Write("Elsa.Server.slnx", new XElement("Solution",
         new XElement("Folder", new XAttribute("Name", "/essentials/"), Repo.Projects.Where(project => project.Path != excluded)
