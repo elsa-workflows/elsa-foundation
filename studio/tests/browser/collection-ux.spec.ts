@@ -81,11 +81,10 @@ for (const width of [360, 1280]) for (const theme of ["light", "dark"]) for (con
     expect(frame.height).toBeGreaterThanOrEqual(140);
     await expect(empty).toHaveCSS("border-top-style", "solid");
     await expect(empty).toHaveCSS("border-top-width", "1px");
-    const createLabel = collection === "dashboards" ? "New dashboard" : "New question";
-    const createButtons = page.getByRole("button", { name: createLabel, exact: true });
-    await expect(createButtons).toHaveCount(2);
-    await expect(empty.getByRole("button", { name: createLabel, exact: true })).toBeVisible();
-    for (const button of await createButtons.all()) {
+    const newAction = { name: collection === "dashboards" ? "New dashboard" : "New question", exact: true };
+    const headerButton = page.locator(".studio-page-header").getByRole("button", newAction);
+    await expect(page.getByRole("button", newAction)).toHaveCount(2);
+    for (const button of [headerButton, empty.getByRole("button", newAction)]) {
       await expect(button).toBeVisible();
       await expect(button).toBeEnabled();
     }
@@ -96,9 +95,9 @@ for (const width of [360, 1280]) for (const theme of ["light", "dark"]) for (con
     await expect(emptyHeading).not.toHaveText(initialHeading);
     await expect(empty).toBeVisible();
     await expect(empty.getByRole("button", { name: "Clear search", exact: true })).toBeVisible();
-    await expect(createButtons).toHaveCount(1);
-    await expect(createButtons).toBeVisible();
-    await expect(createButtons).toBeEnabled();
+    await expect(page.getByRole("button", newAction)).toHaveCount(1);
+    await expect(headerButton).toBeVisible();
+    await expect(headerButton).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
