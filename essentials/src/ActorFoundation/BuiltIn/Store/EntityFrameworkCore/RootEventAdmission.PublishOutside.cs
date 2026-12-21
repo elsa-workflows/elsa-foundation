@@ -37,7 +37,7 @@ internal static partial class RootEventAdmission
         RootAdmissionPressure.Attempt? attempt, Func<FormattableString, FormattableString>? bind, HeldRootRequest? caller,
         CancellationToken token)
     {
-        if (db.UsesRootPublicEventHost) await RootPublicEventHost.ReadAsync(db, bind, token);
+        var eventHost = await RootPublicEventHost.ReadAsync(db, bind, token);
         var qualified = tenant + "_" + key;
         var operation = FoundationRootCreator.OperationDigest(id);
         FormattableString BindPublic(FormattableString sql) => RootPublicEventStarts.Bind(sql, bind);
@@ -60,7 +60,7 @@ internal static partial class RootEventAdmission
             attempt?.Require(dispatch.Target.Partition);
             await RootPublicEventPublications.InsertAsync(db, tenant, qualified, id, operation, incarnation, occurrence,
                 payload, now, receiptThrough, keepThrough, BindPublic, token);
-            if (db.UsesProtectedPublicEventStarts)
+            if (db.UsesProtectedPublicEventStarts && eventHost is { ProtectsStarts: true })
             {
                 try
                 {

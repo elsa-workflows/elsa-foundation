@@ -292,7 +292,7 @@ internal static class RootProfiles
     internal static IReadOnlyDictionary<RootCapabilities, RootCapabilities> Prerequisites { get; } = new Dictionary<RootCapabilities, RootCapabilities>
     {
         [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
-        [RootCapabilities.ProtectedPublicEventStarts] = RootCapabilities.EventStarts | RootCapabilities.PagedPublicEvents,
+        [RootCapabilities.ProtectedPublicEventStarts] = RootCapabilities.EventStarts | RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
         [RootCapabilities.Timers] = RootCapabilities.SelfProtocol,
         [RootCapabilities.Termination] = RootCapabilities.OperatorProtocol,
         [RootCapabilities.StableBody] = RootCapabilities.Termination,
