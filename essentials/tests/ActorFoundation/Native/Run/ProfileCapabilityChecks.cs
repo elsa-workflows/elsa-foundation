@@ -109,7 +109,7 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol),
             ("root-shipped", () => KernelDb.ForPostgresRootShipped(options), StoreFormat.RootShipped, shippedCapabilities),
             ("root-failed-delivery-recovery", () => KernelDb.ForPostgresFailedDeliveryRecovery(options),
-                StoreFormat.RootFailedDeliveryRecovery, shippedCapabilities | RootCapabilities.FailedDeliveryRecovery)
+                StoreFormat.RootFailedDeliveryRecovery, shippedCapabilities | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts)
         ];
         // The true accessors of each profile, taken from the pre-refactor subclass chains (UsesRootTimers is new),
         // so that a property bound to the wrong capability fails even when the capability set is right.
@@ -148,7 +148,7 @@ internal static class ProfileCapabilityChecks
                 "UsesRootSelfProtocol", "UsesRootSequencedJournal", "UsesRootStableBody", "UsesRootTerminalOutput", "UsesRootTerminalSelection", "UsesRootTerminateThenDelete", "UsesRootTermination",
                 "UsesRootTimedJobPreview", "UsesRootTimedJobSettlement", "UsesRootTimerRearm", "UsesRootTimers"],
         };
-        accessors["root-failed-delivery-recovery"] = accessors["root-shipped"].Append("UsesFailedDeliveryRecovery")
+        accessors["root-failed-delivery-recovery"] = accessors["root-shipped"].Append("UsesFailedDeliveryRecovery").Append("UsesProtectedPublicEventStarts")
             .Order(StringComparer.Ordinal).ToArray();
         // S3: each profile's root state family, the prefix bytes written before S3 and the statuses besides Finished that end it.
         const string family = "!kernel-state/";
@@ -293,9 +293,13 @@ internal static class ProfileCapabilityChecks
             recoveryPostgres.UsesRootAssignmentCapture && recoverySqlite.UsesRootAssignmentCapture &&
             recoveryPostgres.UsesFailedDeliveryRecovery && recoverySqlite.UsesFailedDeliveryRecovery &&
             !sharedPostgres.UsesFailedDeliveryRecovery && !sharedSqlite.UsesFailedDeliveryRecovery &&
+            recoveryPostgres.RequiredFormat == (StoreFormat.Current with { MessageProtocol = 42 }) &&
+            recoverySqlite.RequiredFormat == recoveryPostgres.RequiredFormat &&
+            recoveryPostgres.UsesProtectedPublicEventStarts && recoverySqlite.UsesProtectedPublicEventStarts &&
+            !sharedPostgres.UsesProtectedPublicEventStarts && !sharedSqlite.UsesProtectedPublicEventStarts &&
             StoreDefinitionsRevision.Seed(recoveryPostgres) is { StoreSchema: 1, MessageProtocol: 39 } && DefinitionsCodec(recoveryPostgres) &&
             StoreDefinitionsRevision.Seed(recoverySqlite) is { StoreSchema: 2, MessageProtocol: 42 } && DefinitionsCodec(recoverySqlite),
-            "protocol 41 adds failed delivery recovery and leaves protocol 40's assignment-capture definitions intact");
+            "protocol 42 adds protected public Event starts without changing either provider's definition stamp");
         // Root reads (#6350): PostgreSQL and the SQLite root runtime have statements; every other store is refused before any SQL.
         using var readSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions());
         using var plainSqlite = new KernelDb(sqliteOptions);
