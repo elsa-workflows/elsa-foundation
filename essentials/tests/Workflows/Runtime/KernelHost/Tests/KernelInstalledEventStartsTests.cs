@@ -48,6 +48,9 @@ public sealed class KernelInstalledEventStartsTests
 {
     private const string FoundationDatabase = "KERNEL_EVENT_FOUNDATION_POSTGRES";
     private const string RuntimeDatabase = "KERNEL_EVENT_RUNTIME_POSTGRES";
+    private const string PostgresRequired =
+        "Requires KERNEL_EVENT_FOUNDATION_POSTGRES and KERNEL_EVENT_RUNTIME_POSTGRES for two dedicated empty PostgreSQL databases. " +
+        "Each connection must allow the fixture to create and drop its own schema.";
     private const string Definition = "event-subscriber";
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
     private static readonly Contract.BoundScope Tenant = EmbeddedTenant.Bind(PersistenceScope.DefaultValue);
@@ -60,7 +63,7 @@ public sealed class KernelInstalledEventStartsTests
     public Task Postgres_retains_an_accepted_Event_start_through_republish_and_restart()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), PostgresRequired);
         return RunAsync(true);
     }
 
@@ -71,7 +74,7 @@ public sealed class KernelInstalledEventStartsTests
     public Task Postgres_commits_an_Ephemeral_publisher_and_its_first_Event_together()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), PostgresRequired);
         return RunAsync(true, shipped: true);
     }
 
@@ -82,7 +85,7 @@ public sealed class KernelInstalledEventStartsTests
     public Task Postgres_preserves_protected_Event_start_authority_through_reopen()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), PostgresRequired);
         return RunAsync(true, shipped: true, publicEventHost: true);
     }
 
@@ -93,7 +96,7 @@ public sealed class KernelInstalledEventStartsTests
     public Task Postgres_adopts_the_active_stock_Event_without_republishing()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), PostgresRequired);
         return RunAsync(true, shipped: true, adoptStock: true);
     }
 
@@ -134,7 +137,7 @@ public sealed class KernelInstalledEventStartsTests
     public Task Postgres_recurring_events_resume_waits_and_start_later_publications_through_reopen()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), PostgresRequired);
         return RunAsync(true, shipped: true, recurringEvents: true);
     }
 
@@ -147,11 +150,15 @@ public sealed class KernelInstalledEventStartsTests
         var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-installed-events-");
         try
         {
-            var foundation = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase) : null;
-            var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)! :
+            var foundationConnection = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase) : null;
+            var runtimeConnection = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)! :
                 new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
-            if (postgres) Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundation).Database,
-                new NpgsqlConnectionStringBuilder(runtime).Database);
+            if (postgres) Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundationConnection).Database,
+                new NpgsqlConnectionStringBuilder(runtimeConnection).Database);
+            await using var foundationSchema = postgres ? await PostgresTestSchema.CreateAsync(foundationConnection!, token) : null;
+            await using var runtimeSchema = postgres ? await PostgresTestSchema.CreateAsync(runtimeConnection, token) : null;
+            var foundation = foundationSchema?.ConnectionString;
+            var runtime = runtimeSchema?.ConnectionString ?? runtimeConnection;
             var provider = postgres ? "PostgreSql" : "Sqlite";
             var path = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
             var first = Subscriber(flowchart: true, mode: PersistenceMode.Durable);
@@ -1658,5 +1665,33 @@ public sealed class KernelInstalledEventStartsTests
         public Task<int> PruneSettledAsync(CancellationToken cancellationToken) => inner.PruneSettledAsync(cancellationToken);
 
         public Task<bool> ConfirmDrainedAsync(string slot, long revision, CancellationToken token) => inner.ConfirmDrainedAsync(slot, revision, token);
+    }
+
+    private sealed class PostgresTestSchema(string maintenance, string name) : IAsyncDisposable
+    {
+        public string ConnectionString { get; } = new NpgsqlConnectionStringBuilder(maintenance) { SearchPath = name }.ConnectionString;
+
+        public static async Task<PostgresTestSchema> CreateAsync(string maintenance, CancellationToken token)
+        {
+            var name = $"elsa_event_{Guid.NewGuid():N}";
+            await ExecuteAsync(maintenance, $"CREATE SCHEMA \"{name}\"", token);
+            return new(maintenance, name);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await using var connection = new NpgsqlConnection(ConnectionString);
+            NpgsqlConnection.ClearPool(connection);
+            await ExecuteAsync(maintenance, $"DROP SCHEMA IF EXISTS \"{name}\" CASCADE", CancellationToken.None);
+        }
+
+        private static async Task ExecuteAsync(string maintenance, string sql, CancellationToken token)
+        {
+            await using var connection = new NpgsqlConnection(maintenance);
+            await connection.OpenAsync(token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync(token);
+        }
     }
 }
