@@ -346,7 +346,7 @@ public sealed class DurableTurn
     private readonly List<(string, object?)> _emitted = [];
     private readonly List<RequestReply> _replied = [];
     private readonly HashSet<SubscriptionRow> _kept = [];
-    private readonly HashSet<(string Key, string Wait, string? Tenant)> _withdrawn = [];
+    private readonly HashSet<(string Key, string Wait, string? Tenant)> _withdrawn = []; // only for an actor with no stored row
     private readonly HashSet<string> _custom;
     private readonly List<JobRegistration> _jobs;
     private readonly bool _allocateJobGenerations;
@@ -705,8 +705,8 @@ public sealed class DurableTurn
         }
         _unsubscribed.Add(withdrawn);
 
-        bool Matches(SubscriptionRow row) =>
-            row.Key == key && row.Wait == wait && row.Creation == withdrawn.Creation && row.FoundationTenant == tenant;
+        // Every row this turn subscribes carries the turn's own creation, so key, wait and tenant identify it.
+        bool Matches(SubscriptionRow row) => row.Key == key && row.Wait == wait && row.FoundationTenant == tenant;
     }
 
     // NATIVE N1: the publish is a ticket to self, so "the inbox alone says what is owed" holds for it too.
