@@ -193,6 +193,7 @@ public sealed record TurnCommit(
     internal Message? FoundationRootOperator { get; init; }
     internal Message? FoundationRootRefusedInput { get; init; }
     internal RootJobCompletion? FoundationRootJobCompletion { get; init; }
+    internal ParkedRootJobCompletion? FoundationParkedJob { get; init; }
     internal IReadOnlyList<Message>? FoundationRootParkInputs { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }

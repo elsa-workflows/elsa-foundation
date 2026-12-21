@@ -124,7 +124,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     }
 
     bool Durable.IActorType.SettlesWhileWithheld(Durable.InstanceRow row, Durable.Delivery delivery) =>
-        roots is not null ? CanKeepRootParkArrival(row, delivery) || RefusesAuxiliaryInput(row, delivery) ||
+        roots is not null ? CanKeepRootParkArrival(row, delivery) || CanSettleParkedTimedJob(row, delivery) || RefusesAuxiliaryInput(row, delivery) ||
             delivery.Durable && IsRootRecover(delivery.Message) :
         row.ParkDiscard?.Kind != Durable.ParkClearKind.Terminate &&
         (row.ParkRecovery is null && store.FoundationTurnHeader(row).Park is not null
@@ -181,6 +181,8 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             (recoverTarget.Status == Durable.InstanceStatus.Running || IsRootParked(recoverTarget)) &&
             input.Taken is [{ Durable: true } recover] && IsRootRecover(recover.Message))
             return RecoverRootPark(input, recoverTarget, recover);
+        if (input.Row is { } parkedJobTarget && input.Taken is [var parkedCompletion] && CanSettleParkedTimedJob(parkedJobTarget, parkedCompletion))
+            return SettleParkedTimedJob(input, parkedJobTarget, parkedCompletion);
         if ((RefuseOnParkedRoot(input) ?? RefuseStaleParkCommand(input)) is { } parkedRefusal) return parkedRefusal;
         if (roots is not null && input.Row is { } qualifiedPark && input.Taken.All(item => CanKeepRootParkArrival(qualifiedPark, item)))
         {
