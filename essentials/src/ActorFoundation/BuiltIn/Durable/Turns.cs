@@ -255,6 +255,7 @@ public sealed class TurnOutcome(string instance)
     internal ParkKeepReason? FoundationKeep;
     internal ParkPageClear? FoundationParkClear;
     internal InlineJobWinner? FoundationInlineJob;
+    internal ParkedRootJobCompletion? FoundationParkedJob;
     internal ParkRecoveryPage? FoundationRecoveryPage;
     internal ParkRetryOpen? FoundationRetry;
     internal ParkTimerOpen? FoundationRecoveryTimers;

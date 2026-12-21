@@ -41,6 +41,7 @@ public sealed partial class EfStore
         internal bool RecoversPark { get; set; }
         internal bool TakesLiveEventWaits { get; set; }
         internal bool SupportsMultipleTimedJobs { get; set; }
+        internal bool SettlesParkedTimedJobs { get; set; }
         internal bool EndsCancelled { get; set; }
         internal bool KeepsEventWaits { get; set; }
         internal bool SupportsPublicEventRequests { get; set; }
@@ -95,6 +96,7 @@ public sealed partial class EfStore
         public bool RecoversPark => roots.RecoversPark;
         public bool TakesLiveEventWaits => roots.TakesLiveEventWaits;
         public bool SupportsMultipleTimedJobs => roots.SupportsMultipleTimedJobs;
+        public bool SettlesParkedTimedJobs => roots.SettlesParkedTimedJobs;
         public bool EndsCancelled => roots.EndsCancelled;
         public bool KeepsEventWaits => roots.KeepsEventWaits;
         public bool SupportsPublicEventRequests => roots.SupportsPublicEventRequests;
@@ -175,6 +177,7 @@ public sealed partial class EfStore
             scope.RecoversInlineInitialRoots = db.UsesRootInlinePromotion;
             scope.TakesLiveEventWaits = db.UsesRootLiveEventWaits;
             scope.SupportsMultipleTimedJobs = db.UsesRootMultiTimedJobs;
+            scope.SettlesParkedTimedJobs = db.UsesRootParkedTimedJobs;
             scope.EndsCancelled = db.RootStateFamily.EndsCancelled;
             scope.KeepsEventWaits = db.UsesRootPublicEventStarts;
             scope.SupportsPublicEventRequests = db.UsesRootPublicEventStarts;
@@ -932,6 +935,16 @@ public sealed partial class EfStore
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken cancellationToken, KernelDb? pinnedScope = null, PostgresCreatorWitness? observedCreator = null)
     {
+        if (turn.FoundationParkedJob is { } completion)
+        {
+            var parkedShape = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent,
+                turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held) { FoundationParkedJob = completion };
+            if (_ordinaryRoots?.SettlesParkedTimedJobs != true || turn != parkedShape || turn.Held is { Count: > 0 } ||
+                turn.Consumed.Count != 2 || turn.Done.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
+                turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn, jobs: true))
+                throw RootShape();
+            return new(null, new ParkedTimedJobCheckpoint(root, completion, turn.Consumed));
+        }
         if (turn.FoundationRootRefusedInput is { } refusal)
             return PrepareRootRefusal(root, turn, refusal);
         if (turn.FoundationRootTimerRearms is not null && turn.FoundationRootOperator?.Kind != Kinds.Recover)
