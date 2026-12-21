@@ -243,13 +243,15 @@ internal static partial class RootEventStarts
         var eventId = storedEventId;
         if (storedEventId.StartsWith(OutsideEventIdPrefix, StringComparison.Ordinal))
         {
-            var endOfOccurrence = storedEventId.IndexOf(':', OutsideEventIdPrefix.Length);
-            if (!db.UsesProtectedPublicEventStarts || endOfOccurrence < 0 ||
-                !FoundationRootCreator.IsGeneratedReference(storedEventId[OutsideEventIdPrefix.Length..endOfOccurrence]))
+            if (!db.UsesProtectedPublicEventStarts) throw SourceChanged();
+            string[] identity;
+            try { identity = DurableKeyJson.Read<string[]>(storedEventId[OutsideEventIdPrefix.Length..]); }
+            catch (JsonException) { throw SourceChanged(); }
+            if (identity is not [{ } occurrence, { Length: > 0 } publicId] ||
+                !FoundationRootCreator.IsGeneratedReference(occurrence) ||
+                publicId.StartsWith('~') || !FoundationMetadataLimits.FitsName(publicId))
                 throw SourceChanged();
-            eventId = storedEventId[(endOfOccurrence + 1)..];
-            if (eventId.Length == 0 || eventId.StartsWith('~') || !FoundationMetadataLimits.FitsName(eventId))
-                throw SourceChanged();
+            eventId = publicId;
         }
         return new(tenant, row.Id!, row.Slot!, row.Revision!.Value, eventId, authority.Key,
             row.Payload is { } body ? DurableKeyJson.Read<string>(body) : null, authority);

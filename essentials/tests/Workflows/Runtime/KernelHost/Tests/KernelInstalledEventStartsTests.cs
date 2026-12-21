@@ -1298,6 +1298,7 @@ public sealed class KernelInstalledEventStartsTests
             async Task CheckPublicPublishAsync()
             {
                 const string key = "event:Changed";
+                const string frozenEventId = "c\0after-reopen";
                 WorkflowExecutable[] subscribers = [first, Subscriber(flowchart: false, definition: "public-subscriber-native")];
                 WorkflowExecutable[] waiters = [Waiter("public-wait-left"), Waiter("public-wait-right")];
                 var newSubscriber = Subscriber(flowchart: false, artifact: "public-subscriber-replacement");
@@ -1378,9 +1379,9 @@ public sealed class KernelInstalledEventStartsTests
                     var shell = pending.Services.GetRequiredService<KernelShellRuntime>();
                     await shell.PreparePublicationsAsync(token);
                     var events = pending.Services.GetRequiredService<Elsa.Activities.IWorkflowEvents>();
-                    await SendAsync(events, key, "c", "C");
-                    Assert.Equal(0, await ReadCountAsync("c", matched: true));
-                    Assert.Equal(2, await ReadCountAsync("c", matched: false));
+                    await SendAsync(events, key, frozenEventId, "C");
+                    Assert.Equal(0, await ReadCountAsync(frozenEventId, matched: true));
+                    Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
                     var starts = pending.Services.GetRequiredService<KernelShellStorage>().BindEventStarts(Tenant);
                     Assert.Empty(await starts.ListAsync(null, token));
                     foreach (var subscriber in subscribers)
@@ -1402,16 +1403,21 @@ public sealed class KernelInstalledEventStartsTests
                     var withdrawn = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
                         .UnpublishAsync(subscribers[1].Identity.DefinitionId, KernelServing.DefaultSlotName, token);
                     Assert.Null(withdrawn.ActiveActivationId);
-                    Assert.Equal(2, await ReadCountAsync("c", matched: false));
-                    await SendAsync(events, key, "c", "ignored after replacement");
-                    Assert.Equal(2, await ReadCountAsync("c", matched: false));
+                    Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
+                    await SendAsync(events, key, frozenEventId, "ignored after replacement");
+                    Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
                 }
 
+                gate.Hold = true;
                 await InHostAsync(initialize: false, async (_, _, starts, runs, events) =>
                 {
-                    await MatchedAsync("c");
+                    await MatchedAsync(frozenEventId);
                     await MatchedAsync("foreign");
-                    Assert.Equal(0, await ReadCountAsync("c", matched: false));
+                    Assert.Equal(0, await ReadCountAsync(frozenEventId, matched: false));
+                    var targets = await starts.ListAsync(null, token);
+                    Assert.Equal(2, targets.Count);
+                    Assert.All(targets, target => Assert.Equal(frozenEventId, target.EventId));
+                    gate.Hold = false;
                     foreach (var subscriber in subscribers)
                     {
                         await UntilAsync(async () => (await OutputsAsync(runs, subscriber)).Length == 4);

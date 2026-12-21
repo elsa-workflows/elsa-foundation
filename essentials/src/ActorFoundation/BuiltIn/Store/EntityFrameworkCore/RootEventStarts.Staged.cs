@@ -59,16 +59,20 @@ internal static partial class RootEventStarts
         var body = RootAdmissionWire.DecodePayload(publication.Payload.Text, publication.Payload.Escaped);
         var packed = PackPayload(body);
         var payloadBytes = packed is null ? 0 : Encoding.UTF8.GetByteCount(packed);
+        // External Event IDs are opaque and can contain NUL. Keep the existing durable key encoding
+        // inside the reserved target ID field so both relational providers store the same bytes.
+        var eventId = outside ? OutsideEventIdPrefix + DurableKeyJson.Write(new[] { publication.Occurrence, publication.EventId })
+            : publication.EventId;
+        var outsideIdBytes = outside ? Encoding.UTF8.GetByteCount(eventId) : 0;
         var bytes = 0L;
         var matches = new List<MatchRow>(rows.Count);
         foreach (var row in rows.Take(InMemoryStore.ParkPageLimit))
         {
-            var size = row.Bytes!.Value + payloadBytes + 256;
+            var size = row.Bytes!.Value + payloadBytes + outsideIdBytes + 256;
             if (matches.Count > 0 && bytes + size > ParkRecoveryCredit.LimitBytes) break;
             matches.Add(row);
             bytes += size;
         }
-        var eventId = outside ? OutsideEventIdPrefix + publication.Occurrence + ":" + publication.EventId : publication.EventId;
         var material = new EventRow(publication.Key, eventId, body, publication.KeepUntil)
             { FoundationTenant = publication.Tenant };
         await InsertMatchesAsync(db, material, publication.KeepUntil, matches, packed, bind, token, publication.Occurrence);
