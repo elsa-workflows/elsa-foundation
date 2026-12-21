@@ -78,14 +78,16 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private static async Task VerifyTenantReadIsolationAsync(HttpClient http, Contract.IActorReads reads, Contract.BoundScope owner,
-        Contract.ActorRef actor, string definition, CancellationToken token)
+        Contract.ActorRef actor, string definition, CancellationToken token, ExecuteTiming? timing)
     {
         const string instances = "/runtime/workflows/instances";
         var foreign = ContractScopes.Bind("another-tenant");
         var missing = new Contract.ActorRef(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+        timing?.Mark("tenant-read/direct-owner");
         Assert.Null(await reads.GetAsync(owner, missing, token));
         Assert.NotEmpty((await reads.InboxAsync(owner, actor, cancellationToken: token)).Items);
 
+        timing?.Mark("tenant-read/direct-foreign");
         foreach (var reference in new[] { actor, missing })
         {
             Assert.Null(await reads.GetAsync(foreign, reference, token));
@@ -100,6 +102,7 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Null(inbox.Next);
         }
 
+        timing?.Mark("tenant-read/instance-lists");
         using var ownList = await ReadAsync(ListUrl(actor), owner.Tenant);
         Assert.Equal(HttpStatusCode.OK, ownList.StatusCode);
         var visible = Assert.IsType<WorkflowInstanceListView>(await ownList.Content.ReadFromJsonAsync<WorkflowInstanceListView>(token));
@@ -113,6 +116,7 @@ public sealed partial class KernelPublishedExecuteTests
         Assert.Empty(empty.Items);
         Assert.Equal(0, empty.TotalCount);
 
+        timing?.Mark("tenant-read/assignment-metadata-and-payload");
         using var ownAssignmentMetadata = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments", owner.Tenant);
         Assert.Equal(HttpStatusCode.OK, ownAssignmentMetadata.StatusCode);
         using var deniedPayload = await ReadAsync($"{instances}/{actor.Id}/history/variable-assignments/1/1/payload", owner.Tenant);
@@ -133,15 +137,21 @@ public sealed partial class KernelPublishedExecuteTests
 
         foreach (var endpoint in new[] { "", "/history", "/history/live", "/history/occurrences", "/history/variable-assignments", "/park" })
         {
+            // Use only fixed endpoint suffixes, never the constructed request URL.
+            var phase = endpoint.Length == 0 ? "instance" : endpoint[1..];
+            timing?.Mark($"tenant-read/{phase}/owner");
             using var ownRead = await ReadAsync($"{instances}/{actor.Id}{endpoint}", owner.Tenant);
             Assert.True(ownRead.StatusCode == HttpStatusCode.OK, $"The owner could not read '{endpoint}' ({ownRead.StatusCode}).");
             if (endpoint == "/history/live")
                 Assert.Equal("application/x-ndjson", ownRead.Content.Headers.ContentType?.MediaType);
 
+            timing?.Mark($"tenant-read/{phase}/foreign");
             using var foreignRead = await ReadAsync($"{instances}/{actor.Id}{endpoint}", foreign.Tenant);
+            timing?.Mark($"tenant-read/{phase}/missing");
             using var missingRead = await ReadAsync($"{instances}/{missing.Id}{endpoint}", foreign.Tenant);
             Assert.Equal(HttpStatusCode.NotFound, foreignRead.StatusCode);
             Assert.Equal(foreignRead.StatusCode, missingRead.StatusCode);
+            timing?.Mark($"tenant-read/{phase}/compare-refusals");
             Assert.Equal(await missingRead.Content.ReadAsStringAsync(token), await foreignRead.Content.ReadAsStringAsync(token));
         }
 

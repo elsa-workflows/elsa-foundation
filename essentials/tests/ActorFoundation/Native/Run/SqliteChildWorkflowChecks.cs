@@ -47,6 +47,7 @@ internal static class SqliteChildWorkflowChecks
         {
             NativeChildOutcomeChecks.AddTo(aliases);
             NativeLeafCancelChecks.AddTo(aliases);
+            NativeChildSettlementCancelChecks.AddTo(aliases);
         }
         var partner = new PostgresChildWorkflowChecks.BlockingPartner();
         using var http = new HttpClient(partner);
@@ -104,6 +105,9 @@ internal static class SqliteChildWorkflowChecks
                 await abandoned.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "a live child and an absent issuance from a still-eligible parent both retain their pins");
             var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : default;
+            // The settlement shape starts two children in one turn, which the protected lane reserves for its own batch.
+            var settlementCancel = shipped && protection is null
+                ? await NativeChildSettlementCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : null;
             await service.StopAsync(token);
 
             var replacement = OpenFoundation("replacement-child-owner");
@@ -117,7 +121,10 @@ internal static class SqliteChildWorkflowChecks
             {
                 await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
                 await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
+                if (settlementCancel is not null)
+                    await NativeChildSettlementCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, settlementCancel, token);
             }
+            var refusedRun = await NativeLeafCancelChecks.RefusedInstanceAsync(Open, tenant, leafCancel, token);
             await SendAsync(childRef, "arm-child-fault", Fixture.ArmFault);
             var parked = await WaitAsync(childRef, row => row.ParkAt is not null);
             var waitingAfterPark = await WaitAsync(parentRef, row => row.Revision > 1);
@@ -144,7 +151,7 @@ internal static class SqliteChildWorkflowChecks
                 Json.Read<NativeState>(finished.State!).Variables.GetValueOrDefault("result")?.GetValue<string>() == "from-child",
                 "the final child output reaches the committed Flowchart continuation exactly once");
             Check(await store.ReadFirstRootAsync(tenant.Tenant, childRef.Id, token) is { Status: InstanceStatus.Finished, Revision: 5 } &&
-                !await db.Messages.AnyAsync(message => !message.Done, token),
+                !await db.Messages.AnyAsync(message => !message.Done && message.Target != refusedRun, token),
                 "the child finishes once and creator and notice are settled");
 
             Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Body.Fence().Epoch &&

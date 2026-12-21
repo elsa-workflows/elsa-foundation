@@ -636,18 +636,19 @@ internal static class InlineRootPromotionChecks
                         row is { Revision: 2, TerminalRevision: 2, TerminalAt: not null, Status: InstanceStatus.Cancelled },
                         $"a first turn that a step cancels commits Cancelled with its terminal time ({disposition}, row status {row?.Status})");
 
-                    // A Cancel that withdraws a wait in the same first turn has no inline commit. That start alone is refused,
-                    // before the protector is offered it: a start in the same batch still completes.
+                    // A Cancel that withdraws a wait its own first turn subscribed drops that wait with the turn (#6923): nothing is
+                    // left to store, so the start ends Cancelled without a write and the protector is never offered it. A start in
+                    // the same batch still completes.
                     var withdrawn = QueueExpected("cancelled-wait", cancelledWait, 1);
                     var beside = QueueExpected("beside-cancelled-wait", shortWait, 1);
                     await WaitForAsync(Task.WhenAll(withdrawn.Outcome, beside.Outcome));
-                    Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.Refused) &&
+                    Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Cancelled) &&
                         !ProtectorOffered(withdrawn.Reference.Id) &&
                         await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
                         await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
-                        $"a first turn that a step cancels while withdrawing a wait is refused alone ({await withdrawn.Outcome}, {await beside.Outcome})");
+                        $"a first turn that a step cancels while withdrawing its own wait ends Cancelled without a write ({await withdrawn.Outcome}, {await beside.Outcome})");
 
-                    // The same holds for a Cancel that recalls a timer an earlier in-memory turn sent and that is still pending.
+                    // A Cancel that recalls a timer an earlier in-memory turn sent, and that is still pending, is still refused alone.
                     unwrittenRevision = 0;
                     var recalled = QueueExpected("cancelled-recall", cancelledRecall, 2);
                     var besideRecall = QueueExpected("beside-cancelled-recall", shortWait, 1);

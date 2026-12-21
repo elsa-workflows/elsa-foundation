@@ -161,6 +161,7 @@ public class KernelDb : DbContext
     internal bool UsesRootJobPreview => Has(RootCapabilities.JobPreview);
     internal bool UsesRootTimedJobIssuance => Has(RootCapabilities.TimedJobIssuance);
     internal bool UsesRootTimedJobPreview => Has(RootCapabilities.TimedJobPreview);
+    internal bool UsesRootMultiTimedJobs => RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
     internal bool UsesRootTimedJobSettlement => Has(RootCapabilities.TimedJobSettlement);
     internal bool SupportsCorePreview => RequiredFormat == StoreFormat.Current || UsesRootJobPreview || UsesRootTimedJobPreview;
     internal static KernelDb ForPostgresRootTimedJobPreview(DbContextOptions<KernelDb> options) => Profile(options, StoreFormat.RootTimedJobPreview);
@@ -187,6 +188,7 @@ public class KernelDb : DbContext
     internal bool UsesRootPublicEventHost => Has(RootCapabilities.PublicEventHost);
     internal RootPublicEventHost? PublicEventHost { get; }
     internal bool UsesRootPagedPublicEvents => Has(RootCapabilities.PagedPublicEvents);
+    internal bool UsesProtectedPublicEventStarts => Has(RootCapabilities.ProtectedPublicEventStarts);
     internal bool UsesAuthoredStandaloneEvents => Has(RootCapabilities.AuthoredStandaloneEvents);
     // The original standalone Event qualification retains its mandatory publisher and physical schema.
     internal bool AllowsDisabledAuthoredStandaloneEvents => UsesAuthoredStandaloneEvents &&
@@ -300,6 +302,11 @@ public class KernelDb : DbContext
         ForUnshippedComposition(options, StoreFormat.RootSelfTimedQualification, RootProfiles.SelfTimedQualification);
     internal static KernelDb ForSqliteRootSelfTimedQualification(DbContextOptions<KernelDb> options, SqliteAdmissionDefinitions definitions) =>
         new(options, StoreFormat.RootSelfTimedQualification, RootProfiles.SelfTimedQualification, sqliteShippedInstall: true,
+            sqliteRuntimeDefinitions: definitions);
+    internal static KernelDb ForPostgresRootMultiTimedJobQualification(DbContextOptions<KernelDb> options) =>
+        ForUnshippedComposition(options, StoreFormat.RootMultiTimedJobQualification, RootProfiles.SelfTimedQualification);
+    internal static KernelDb ForSqliteRootMultiTimedJobQualification(DbContextOptions<KernelDb> options, SqliteAdmissionDefinitions definitions) =>
+        new(options, StoreFormat.RootMultiTimedJobQualification, RootProfiles.SelfTimedQualification, sqliteShippedInstall: true,
             sqliteRuntimeDefinitions: definitions);
     internal static KernelDb ForPostgresRootSelfTimedParkQualification(DbContextOptions<KernelDb> options) =>
         ForUnshippedComposition(options, StoreFormat.RootSelfTimedParkQualification, RootProfiles.SelfTimedParkQualification);

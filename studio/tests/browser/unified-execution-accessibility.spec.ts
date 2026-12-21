@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { openExecutionInputs, openExecutionOutputs } from "./executionDetails";
+import { expect, test } from "@playwright/test";
+import { expectRunDiagram, openExecutionInputs, openExecutionOutputs } from "./executionDetails";
 import axe from "axe-core";
 
 for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
@@ -20,7 +20,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     const canvas = host === "instance"
       ? page.getByRole("region", { name: "Workflow run canvas", exact: true })
       : page.getByLabel("Workflow canvas", { exact: true });
-    if (host === "instance") await expect(page.getByRole("button", { name: "Diagram", exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (host === "instance") await expectRunDiagram(page, width === 390 ? "tabs" : "docked");
     await expect(canvas).toBeVisible();
     const source = canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ });
     const narrow = width === 390;

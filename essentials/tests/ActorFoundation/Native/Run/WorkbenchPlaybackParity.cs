@@ -104,6 +104,19 @@ internal static partial class WorkbenchPostgresPreview
             // One message per journal row: each is sent once the previous row is in the sequenced journal.
             var expected = 1L;
             await SequencedThroughAsync(expected);
+            var healthy = await ReadPlaybackAsync();
+            Require(healthy is { Availability: ActorPlaybackAvailability.Available, Count: 1 },
+                $"the healthy start has exactly one playable frame ({healthy?.Availability}/{healthy?.Reason}/{healthy?.Count})");
+            expected = healthy!.LatestSequence;
+            await RecordDiagnosticRowAsync("valid-diagnostics", """
+                [{"NativeStructure":1,"Kind":6,"At":1000,"Frame":"incident","Node":"n","Parent":"f1","Code":"test.incident","Open":true},
+                 {"NativeStructure":1,"Kind":7,"At":1001,"Frame":"warning","Node":"n","Parent":"f1","Code":"test.warning","Message":"not a playback value","Severity":"Information","Details":{"fixture":"not a playback value"}},
+                 {"NativeStructure":1,"Kind":7,"At":1002,"Frame":"f1","Node":"n","Code":"test.warning","Message":"","Severity":"Warning"},
+                 {"NativeStructure":1,"Kind":3,"At":1003,"Frame":"f1","Node":"n"},
+                 {"NativeStructure":1,"Kind":2,"At":1003,"Frame":"after-diagnostic","Node":"after","Parent":"f1"}]
+                """, 5);
+            var diagnosticUpper = expected;
+            await VerifyDiagnosticPlaybackAsync();
             for (var index = 0; index < corpus.Length; index++)
             {
                 Require((await ingress.SendAsync(scope, new Target.Ref(probe), $"corpus-{index}", "record", corpus[index],
@@ -111,15 +124,50 @@ internal static partial class WorkbenchPostgresPreview
                 using var rows = System.Text.Json.JsonDocument.Parse(corpus[index]);
                 await SequencedThroughAsync(expected += rows.RootElement.GetArrayLength());
             }
+            string[] malformedDiagnostics =
+            [
+                """[{"NativeStructure":1,"Kind":6,"At":1003,"Frame":"f1","Node":"n","Code":""}]""",
+                """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Error"}]""",
+                """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Message":"m","Severity":"Warning","Details":{"bad":42}}]""",
+                """[{"NativeStructure":1,"Kind":7,"At":1003,"Frame":"f1","Node":"n","Code":"test.warning","Code":"other","Message":"m","Severity":"Warning"}]""",
+                """[{"NativeStructure":1,"Kind":8,"At":1003,"Frame":"f1","Node":"n","Code":"test.future"}]"""
+            ];
+            for (var index = 0; index < malformedDiagnostics.Length; index++)
+                await RecordDiagnosticRowAsync($"malformed-diagnostic-{index}", malformedDiagnostics[index], 1);
             await owner.StopAsync(token);
+            await VerifyDiagnosticPlaybackAsync();
+            Require(await ReadPlaybackAsync(expected) is
+                { Availability: ActorPlaybackAvailability.Unavailable, Reason: "occurrence-observation-unknown", Items.Count: 0 },
+                "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");
+
+            async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
+                await new EfStore(() => OpenPlayback(options, postgres, new SqliteAdmissionDefinitions(), qualification: null), postgres)
+                    .ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
+
+            async Task VerifyDiagnosticPlaybackAsync()
+            {
+                var page = await ReadPlaybackAsync(diagnosticUpper);
+                Require(page is { Availability: ActorPlaybackAvailability.Available, Count: 2, Items.Count: 2 } &&
+                    page.Items[0].Observation == healthy.Items[0].Observation && page.Items[0].NextActivity == "after-diagnostic",
+                    "valid incidents and warnings leave the original and subsequent steps playable without diagnostic content");
+            }
+
+            async Task RecordDiagnosticRowAsync(string id, string payload, int count)
+            {
+                Require((await ingress.SendAsync(scope, new Target.Ref(probe), id, "record", payload, cancellationToken: token)).Outcome ==
+                    AdmissionOutcome.Accepted, "the probe admits the diagnostic journal row");
+                await SequencedThroughAsync(expected += count);
+            }
 
             await using (var db = Open())
             {
-                Require(await CountAsync(db, "FoundationJournalPlayback") >= 20 && await CountAsync(db, "FoundationJournalPlaybackInvalid") == 1 &&
-                    await db.Database.SqlQueryRaw<long>("""
-                        SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlaybackScopes" WHERE "Known" = 0
-                        """).SingleAsync(token) >= 2,
-                    "the corpus writes Playback rows, one invalid mark, and unknown scopes");
+                var observations = await CountAsync(db, "FoundationJournalPlayback");
+                var invalid = await CountAsync(db, "FoundationJournalPlaybackInvalid");
+                var unknownScopes = await db.Database.SqlQueryRaw<long>("""
+                    SELECT CAST(COUNT(*) AS bigint) AS "Value" FROM "FoundationJournalPlaybackScopes" WHERE "Known" = 0
+                    """).SingleAsync(token);
+                Require(observations >= 20 && invalid == malformedDiagnostics.Length + 1 && unknownScopes >= 2,
+                    $"the corpus writes Playback rows, one mark per invalid row, and unknown scopes ({observations}/{invalid}/{unknownScopes})");
                 var clean = await EfStore.AuditRootHistoryAsync(db, 0, long.MaxValue, token);
                 Require(clean.Count == 0, "the audit re-derives exactly the writer's history: " + string.Join("; ", clean));
                 Console.WriteLine($"ok the audit re-derives the writer's history of {1 + corpus.Length} corpus rows on {(postgres ? "PostgreSQL" : "SQLite")}");
