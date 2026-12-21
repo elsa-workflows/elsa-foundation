@@ -62,6 +62,7 @@ internal static class PostgresChildWorkflowChecks
         {
             NativeChildOutcomeChecks.AddTo(aliases);
             NativeLeafCancelChecks.AddTo(aliases);
+            NativeChildSettlementCancelChecks.AddTo(aliases);
         }
         var partner = new BlockingPartner();
         using var http = new HttpClient(partner);
@@ -120,6 +121,9 @@ internal static class PostgresChildWorkflowChecks
             await abandoned.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
             "a live child and an absent issuance from a still-eligible parent both retain their pins");
         var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, scope, foundation, foundation, token) : default;
+        // The settlement shape starts two children in one turn, which the protected lane reserves for its own batch.
+        var settlementCancel = shipped && protection is null
+            ? await NativeChildSettlementCancelChecks.StartAsync(Open, scope, foundation, foundation, token) : null;
         await service.StopAsync(token);
 
         const string nextNode = "child-workflow-successor";
@@ -135,6 +139,8 @@ internal static class PostgresChildWorkflowChecks
             {
                 await NativeChildOutcomeChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, token);
                 await NativeLeafCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, leafCancel, token);
+                if (settlementCancel is not null)
+                    await NativeChildSettlementCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, settlementCancel, token);
             }
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "arm-child-fault", ChildFixtureActor.ArmFault,
                 cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the successor admitted the child's timer trigger");
