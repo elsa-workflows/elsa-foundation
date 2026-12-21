@@ -224,6 +224,8 @@ test("keeps existing members visible without misclassifying a capability outage"
   const requests = () => page.evaluate(() => performance.getEntriesByName("activity-capabilities-unavailable", "mark").length);
   const unavailable = page.getByText("Contract options unavailable", { exact: true });
   await expect(unavailable).toBeVisible();
+  await expect(page.getByRole("alert").filter({ has: unavailable })).toContainText(
+    "Contract options unavailable Studio could not load", { useInnerText: true });
   const settledRequests = await requests();
   expect(settledRequests).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();

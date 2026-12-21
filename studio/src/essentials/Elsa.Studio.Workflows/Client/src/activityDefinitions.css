@@ -42,6 +42,7 @@
 .ad-inline-status:has(> svg), .ad-inline-error:has(> svg) { display: flex; align-items: flex-start; gap: .55rem; line-height: 1.45; }
 .ad-inline-status > svg, .ad-inline-error > svg { flex: none; margin-top: .125em; }
 .ad-inline-error { border-left: 4px solid var(--studio-danger); color: var(--studio-danger-fg); }
+.ad-contract-editor > .ad-inline-error > strong { display: block; }
 .ad-unavailable-note { display: grid; gap: .25rem; border-left: 4px solid var(--studio-warning); }
 .ad-unavailable-note strong { color: var(--studio-warning-fg); }
 
