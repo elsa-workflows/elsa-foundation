@@ -161,6 +161,8 @@ public class NativeExecutionOptions
     public Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)>>?
         ValidateTestRunChildInputs { get; init; }
     internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
+        PrepareTestRunChildStart { get; init; }
+    internal Func<TestRunChildSelection, JsonObject?, CancellationToken, ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)>>?
         PreparePublishedChildStart { get; init; }
 
     /// <summary>
@@ -1101,7 +1103,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 continue;
             }
 
-            var (inputs, mode, refusal) = await Prepare(children[(child.Workflow, child.ReferenceInput)], child.Input);
+            var (inputs, mode, refusal) = await Prepare(children[(child.Workflow, child.ReferenceInput)], child.Input,
+                registered: child.ReferenceInput is not null);
             if (refusal is not null) return (transition, refusal);
             (triggers ??= []).Add(child with { Input = inputs, Mode = mode ?? child.Mode });
         }
@@ -1113,18 +1116,21 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 continue;
             }
 
-            var (inputs, mode, refusal) = await Prepare(children[(detached.Workflow, detached.ReferenceInput)], detached.Input);
+            var (inputs, mode, refusal) = await Prepare(children[(detached.Workflow, detached.ReferenceInput)], detached.Input, registered: true);
             if (refusal is not null) return (transition, refusal);
             (effects ??= []).Add(detached with { Input = inputs, Mode = mode ?? detached.Mode });
         }
         return (transition with { Triggers = triggers, Effects = effects }, null);
 
-        async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> Prepare(ChildWorkflowTarget target, JsonNode? input)
+        async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> Prepare(
+            ChildWorkflowTarget target, JsonNode? input, bool registered)
         {
             if (target.InputSelection is { } selection && input is null or JsonObject)
             {
                 if (!testRun && preparePublished is not null)
                     return await preparePublished(selection, input as JsonObject, cancellationToken);
+                if (testRun && registered && options.PrepareTestRunChildStart is { } prepareTestRun)
+                    return await prepareTestRun(selection, input as JsonObject, cancellationToken);
                 if (testRun && options.ValidateTestRunChildInputs is { } validateTestRun)
                 {
                     var (inputs, refusal) = await validateTestRun(selection, input as JsonObject, cancellationToken);

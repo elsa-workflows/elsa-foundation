@@ -30,9 +30,10 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed partial class KernelPublishedExecuteTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Sqlite_registered_child_uses_its_own_persistence_mode(bool wait)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Sqlite_registered_child_uses_its_own_persistence_mode(bool wait, bool testRun)
     {
         var directory = Directory.CreateTempSubdirectory("registered-child-mode-");
         try
@@ -41,40 +42,40 @@ public sealed partial class KernelPublishedExecuteTests
             var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
             var runtime = new SqliteConnectionStringBuilder
                 { DataSource = Path.Combine(directory.FullName, "runtime.db"), Pooling = false }.ToString();
-            await CheckRegisteredChildModesAsync("Sqlite", path, connection, runtime, wait);
+            await CheckRegisteredChildModesAsync("Sqlite", path, connection, runtime, wait, testRun);
         }
         finally { directory.Delete(recursive: true); }
     }
 
     [SkippableTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task PostgreSql_registered_child_uses_its_own_persistence_mode(bool wait)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task PostgreSql_registered_child_uses_its_own_persistence_mode(bool wait, bool testRun)
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await using var foundation = await SharedPostgresDatabase.CreateAsync("child_mode_foundation", budget.Token);
         await using var runtime = await SharedPostgresDatabase.CreateAsync("child_mode_runtime", budget.Token);
-        await CheckRegisteredChildModesAsync("PostgreSql", null, foundation.ConnectionString, runtime.ConnectionString, wait);
+        await CheckRegisteredChildModesAsync("PostgreSql", null, foundation.ConnectionString, runtime.ConnectionString, wait, testRun);
     }
 
     private static async Task CheckRegisteredChildModesAsync(string provider, string? sqlitePath,
-        string foundation, string runtime, bool wait)
+        string foundation, string runtime, bool wait, bool testRun)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = budget.Token;
         var scope = new PersistenceScope(PersistenceScope.DefaultValue);
-        var tenant = EmbeddedTenant.Bind(scope.Value);
         const string release = "release-mode-child";
 
         await CheckAsync(PersistenceMode.Durable, useResolver: false,
         [
+            ("durable-balanced", PersistenceMode.Durable, PersistenceMode.Balanced, PersistenceMode.Balanced),
             ("durable-durable", PersistenceMode.Durable, PersistenceMode.Durable, PersistenceMode.Durable),
             ("balanced-durable", PersistenceMode.Balanced, PersistenceMode.Durable, PersistenceMode.Durable),
-            ("durable-balanced", PersistenceMode.Durable, PersistenceMode.Balanced, PersistenceMode.Balanced),
             ("balanced-balanced", PersistenceMode.Balanced, PersistenceMode.Balanced, PersistenceMode.Balanced),
             ("host-default", PersistenceMode.Balanced, null, PersistenceMode.Durable),
-            ("unsupported", PersistenceMode.Balanced, PersistenceMode.Ephemeral, null)
+            ("ephemeral", PersistenceMode.Balanced, PersistenceMode.Ephemeral, testRun ? PersistenceMode.Balanced : null)
         ]);
         await CheckAsync(PersistenceMode.Balanced, useResolver: false,
             [("stock-default", PersistenceMode.Durable, null, PersistenceMode.Balanced)]);
@@ -87,6 +88,7 @@ public sealed partial class KernelPublishedExecuteTests
             var resume = new List<(Actor.ActorRef Parent, Actor.ActorRef Child, WorkflowExecutableIdentity Identity, string State)>();
             await using (var app = Open(defaultMode, useResolver))
             {
+                var tenant = ChildModeTenant(app);
                 await using var scopeServices = await app.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(scope);
                 var services = scopeServices.ServiceProvider;
                 await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
@@ -103,29 +105,19 @@ public sealed partial class KernelPublishedExecuteTests
                             WriteLine("finish", Literal("text", "registered child continued")))), childMode);
                         var childSource = await PublishAsync(services, child);
                         var pin = JsonSerializer.Serialize(new WorkflowReferencePin(child.Identity, childSource), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                        var parent = WithMode(ExecutableOf($"parent-{id}", $"parent-{id}", Sequence("root",
+                        var dispatch = Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", child.Identity.DefinitionId),
+                            Literal("WaitForCompletion", wait, "Boolean")],
+                            metadata: new Dictionary<string, string> { [WorkflowReferencePin.MetadataPrefix + "WorkflowDefinitionId"] = pin });
+                        var root = testRun ? Sequence("root", dispatch) : Sequence("root",
                             Node("http", Types.HttpEndpoint, [Literal("Path", $"parent-{id}"), Literal("SupportedMethods", new[] { "POST" }),
-                                Literal("CanStartWorkflow", true, "Boolean")]),
-                            Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", child.Identity.DefinitionId),
-                                Literal("WaitForCompletion", wait, "Boolean")],
-                                metadata: new Dictionary<string, string> { [WorkflowReferencePin.MetadataPrefix + "WorkflowDefinitionId"] = pin }))),
+                                Literal("CanStartWorkflow", true, "Boolean")]), dispatch);
+                        var parent = WithMode(ExecutableOf($"parent-{id}", $"parent-{id}", root),
                             parentMode, dependencies: [new(child.Identity.ArtifactId, child.Identity.ArtifactHash, ["dispatch"])]);
-                        await PublishAsync(services, parent);
                         var saved = await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(child.Identity.ArtifactId, token);
                         Assert.Equal(child.Identity, saved?.Identity);
                         Assert.Equal(childMode, saved!.PersistenceMode);
-                        var slot = app.GetRequiredService<KernelServing>().Slots.Single(item => item.DefinitionId == parent.Identity.DefinitionId);
-                        var index = app.GetRequiredKeyedService<ITriggerIndex>(TriggerReach.Request);
-                        var trigger = Assert.Single(KernelActivationCoordinator.DescribeTriggers(slot.Workflow, index.ActivityTypes,
-                            slot: slot));
-                        var start = Assert.IsType<TriggerStart>(trigger.Start);
                         var births = expected is null ? await CountBirthsAsync() : 0;
-                        var admission = await app.GetRequiredService<IWorkflowEvents>().RequestAsync(start.Key,
-                            JsonSerializer.SerializeToElement(new { method = "POST", path = $"parent-{id}" }),
-                            new RequestOptions($"mode-{id}", DateTimeOffset.UtcNow.AddSeconds(5), ServedStart: trigger.ServedStart)
-                                { StartWithoutReply = true }, token);
-                        Assert.Equal(EventReplyStatus.Accepted, admission.Status);
-                        var parentRef = new Actor.ActorRef(Assert.IsType<string>(admission.RunId));
+                        var parentRef = testRun ? await StartChildModeTestRunAsync(services, parent) : await StartPublishedParentAsync();
                         var children = new Actor.ActorQuery(Labels: new Dictionary<string, string> { ["definition"] = child.Identity.DefinitionId });
                         var parentCheckpoint = await PollAsync(() => committed.ReadCommittedStateAsync(tenant, parentRef, token),
                             checkpoint => checkpoint is not null && (checkpoint.Parked || checkpoint.Status != Actor.ActorStatus.Running ||
@@ -148,6 +140,8 @@ public sealed partial class KernelPublishedExecuteTests
                             page => page.Items.Count != 0, token);
                         var childActor = Assert.Single(listed.Items);
                         Assert.Equal(wait ? parentRef : (Actor.ActorRef?)null, childActor.Header.Parent);
+                        if (testRun)
+                            Assert.Null(await reads.GetAsync(EmbeddedTenant.Bind(scope.Value), childActor.Header.Ref, token));
                         var checkpoint = await PollAsync(() => committed.ReadCommittedStateAsync(tenant, childActor.Header.Ref, token),
                             item => item is not null && (item.Parked || item.Status != Actor.ActorStatus.Running ||
                                 ReadState(item).Waits.Values.Any(wait => wait.Kind == "event")), token);
@@ -160,6 +154,21 @@ public sealed partial class KernelPublishedExecuteTests
                         else
                             Assert.DoesNotContain(parentState.Waits.Values, item => item.Kind == "child");
                         resume.Add((parentRef, childActor.Header.Ref, child.Identity, checkpoint.State!));
+
+                        async Task<Actor.ActorRef> StartPublishedParentAsync()
+                        {
+                            await PublishAsync(services, parent);
+                            var slot = app.GetRequiredService<KernelServing>().Slots.Single(item => item.DefinitionId == parent.Identity.DefinitionId);
+                            var index = app.GetRequiredKeyedService<ITriggerIndex>(TriggerReach.Request);
+                            var trigger = Assert.Single(KernelActivationCoordinator.DescribeTriggers(slot.Workflow, index.ActivityTypes, slot: slot));
+                            var start = Assert.IsType<TriggerStart>(trigger.Start);
+                            var admission = await app.GetRequiredService<IWorkflowEvents>().RequestAsync(start.Key,
+                                JsonSerializer.SerializeToElement(new { method = "POST", path = $"parent-{id}" }),
+                                new RequestOptions($"mode-{id}", DateTimeOffset.UtcNow.AddSeconds(5), ServedStart: trigger.ServedStart)
+                                    { StartWithoutReply = true }, token);
+                            Assert.Equal(EventReplyStatus.Accepted, admission.Status);
+                            return new(Assert.IsType<string>(admission.RunId));
+                        }
                     }
                 }
                 finally { await StopRegisteredModeShellAsync(shell); }
@@ -167,6 +176,7 @@ public sealed partial class KernelPublishedExecuteTests
 
             // Recreate the owner on the same stores and verify every committed child before releasing its wait.
             await using var reopened = Open(PersistenceMode.Balanced, useResolver: false);
+            var reopenedTenant = ChildModeTenant(reopened);
             var nextShell = reopened.GetRequiredService<KernelShellRuntime>();
             await new StartKernelShell(nextShell).InitializeAsync(token);
             try
@@ -176,18 +186,46 @@ public sealed partial class KernelPublishedExecuteTests
                 var ingress = await nextShell.IngressAsync(token);
                 foreach (var (parent, child, identity, state) in resume)
                 {
-                    Assert.Equal(state, (await committed.ReadCommittedStateAsync(tenant, child, token))?.State);
-                    var actor = await reads.GetAsync(tenant, child, token);
+                    Assert.Equal(state, (await committed.ReadCommittedStateAsync(reopenedTenant, child, token))?.State);
+                    var actor = await reads.GetAsync(reopenedTenant, child, token);
                     Assert.Equal(identity, KernelExecutableSelection.Read(actor!.Header.Type, actor.Header.TypeData)?.Executable);
-                    var delivery = await ingress.SendAsync(tenant, new Actor.Target.Ref(child), "release-once", NativeKinds.Resume,
+                    var delivery = await ingress.SendAsync(reopenedTenant, new Actor.Target.Ref(child), "release-once", NativeKinds.Resume,
                         JsonSerializer.Serialize(new ResumeStimulus(release)), cancellationToken: token);
                     Assert.Equal(Actor.AdmissionOutcome.Accepted, delivery.Outcome);
                     foreach (var reference in new[] { child, parent })
-                        await PollAsync(() => reads.GetAsync(tenant, reference, token),
+                        await PollAsync(() => reads.GetAsync(reopenedTenant, reference, token),
                             view => view?.Header.Status == Actor.ActorStatus.Finished, token);
                 }
             }
             finally { await StopRegisteredModeShellAsync(nextShell); }
+        }
+
+        Actor.BoundScope ChildModeTenant(IServiceProvider app) =>
+            testRun ? app.GetRequiredService<KernelTestRuns>().Reads.Tenant : EmbeddedTenant.Bind(scope.Value);
+
+        async Task<Actor.ActorRef> StartChildModeTestRunAsync(IServiceProvider services, WorkflowExecutable parent)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var test = new WorkflowTestScope(Guid.NewGuid().ToString("N"), now.AddMinutes(30), scope.Value, new(scope.Value));
+            var identity = parent.Identity;
+            await services.GetRequiredService<IWorkflowTestScopeStore>().CreateAsync(test, now, token);
+            await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(parent, token);
+            await services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(
+                new WorkflowExecutableSourceReference(test.ScopeId, identity.ArtifactId, "workflow-draft-snapshot", "draft:child-mode",
+                    identity.ArtifactVersion, identity.DefinitionId, identity.DefinitionVersionId, identity.ArtifactVersion,
+                    now, null, WorkflowExecutableReferenceScope.TestRun, ExpiresAt: test.ExpiresAt, TenantId: test.TenantId), token);
+            var request = new WorkflowExecutionStartDispatchRequest(identity.ArtifactId, "workflow-designer-test-run",
+                workflowExecutionId: null, idempotencyKey: null, metadata: null, variables: null, inputs: null, stimulusInput: null,
+                triggerNodeId: null, runKind: WorkflowRunKind.TestRun, sourceSelection: new(sourceReferenceId: test.ScopeId),
+                provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference, parentWorkflowExecutionId: null,
+                correlationId: null, tenantId: scope.Value, partition: test.Partition,
+                authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
+                    new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
+                startAuthority: null, dispatchNestingDepth: 0, testScope: test);
+            var receipt = await services.GetRequiredService<IWorkflowDirectTestRunDispatcher>().DispatchAsync(request,
+                WorkflowExecutableReferenceScope.TestRun, cancellationToken: token);
+            Assert.True(receipt.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted, receipt.CommandDispatch.Reason);
+            return new(Assert.IsType<string>(receipt.WorkflowExecutionId));
         }
 
         ServiceProvider Open(PersistenceMode defaultMode, bool useResolver)
@@ -195,6 +233,7 @@ public sealed partial class KernelPublishedExecuteTests
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
+            if (testRun) services.AddSingleton<IWorkflowExecutableStartPolicy>(new FixturePolicy(WorkflowRunKind.TestRun));
             if (defaultMode != PersistenceMode.Balanced)
                 services.AddSingleton(new PersistenceModeOptions { Mode = defaultMode });
             if (useResolver) services.AddSingleton<IRuntimePersistenceModeResolver, RegisteredChildModeResolver>();

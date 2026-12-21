@@ -117,6 +117,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             AuthoredEventStarts = storage.TakesDirectTestRuns || storage.TakesEventStarts,
             ServedWorkflow = serving.ServedWorkflow,
             ValidateTestRunChildInputs = storage.TakesAttachedTestRuns ? ValidateTestRunChildInputsAsync : null,
+            PrepareTestRunChildStart = storage.TakesAttachedTestRuns ? PrepareTestRunChildStartAsync : null,
             PreparePublishedChildStart = storage.TakesChildren ? PreparePublishedChildStartAsync : null,
             ResolveWorkflow = ResolveWorkflowAsync
         });
@@ -530,16 +531,20 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private async ValueTask<(JsonObject? Inputs, ActivityFault? Refusal)> ValidateTestRunChildInputsAsync(
         TestRunChildSelection selection, JsonObject? supplied, CancellationToken token)
     {
-        var (inputs, _, refusal) = await PrepareChildStartAsync(selection, supplied, testRun: true, token);
+        var (inputs, _, refusal) = await PrepareChildStartAsync(selection, supplied, testRun: true, resolveMode: false, token);
         return (inputs, refusal);
     }
 
+    private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareTestRunChildStartAsync(
+        TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
+        PrepareChildStartAsync(selection, supplied, testRun: true, resolveMode: true, token);
+
     private ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PreparePublishedChildStartAsync(
         TestRunChildSelection selection, JsonObject? supplied, CancellationToken token) =>
-        PrepareChildStartAsync(selection, supplied, testRun: false, token);
+        PrepareChildStartAsync(selection, supplied, testRun: false, resolveMode: true, token);
 
     private async ValueTask<(JsonObject? Inputs, string? Mode, ActivityFault? Refusal)> PrepareChildStartAsync(
-        TestRunChildSelection selection, JsonObject? supplied, bool testRun, CancellationToken token)
+        TestRunChildSelection selection, JsonObject? supplied, bool testRun, bool resolveMode, CancellationToken token)
     {
         await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
         var services = scope.ServiceProvider;
@@ -555,13 +560,14 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             return (null, null, new(testRun ? "dispatch.test.invalid-input" : "dispatch.input.invalid",
                 string.Join(" ", result.Findings.Select(finding => finding.Message))));
 
-        var mode = testRun ? (PersistenceMode?)null : KernelPersistenceMode.Resolve(services, executable);
+        var mode = resolveMode ? KernelPersistenceMode.Resolve(services, executable) : (PersistenceMode?)null;
         if (!testRun && mode is not (PersistenceMode.Balanced or PersistenceMode.Durable))
             return (null, null, new(unavailable, $"The selected child '{selection.Definition}' cannot start with persistence mode '{mode}' through a durable child start."));
         var normalized = new JsonObject();
         foreach (var input in result.NormalizedInputs)
             normalized.Add(input.Key, JsonNode.Parse(input.Value.GetRawText()));
-        return (normalized, mode?.ToString(), null);
+        // Attached Test Runs keep the trigger's existing mode for selections outside the persisted child modes.
+        return (normalized, mode is PersistenceMode.Balanced or PersistenceMode.Durable ? mode.ToString() : null, null);
     }
 
     public async ValueTask DisposeAsync()
