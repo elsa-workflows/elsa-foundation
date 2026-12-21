@@ -161,7 +161,8 @@ public class KernelDb : DbContext
     internal bool UsesRootJobPreview => Has(RootCapabilities.JobPreview);
     internal bool UsesRootTimedJobIssuance => Has(RootCapabilities.TimedJobIssuance);
     internal bool UsesRootTimedJobPreview => Has(RootCapabilities.TimedJobPreview);
-    internal bool UsesRootMultiTimedJobs => RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
+    internal bool UsesRootParkedTimedJobs => RequiredFormat == StoreFormat.RootParkedTimedJobsQualification;
+    internal bool UsesRootMultiTimedJobs => UsesRootParkedTimedJobs || RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
     internal bool UsesRootTimedJobSettlement => Has(RootCapabilities.TimedJobSettlement);
     internal bool SupportsCorePreview => RequiredFormat == StoreFormat.Current || UsesRootJobPreview || UsesRootTimedJobPreview;
     internal static KernelDb ForPostgresRootTimedJobPreview(DbContextOptions<KernelDb> options) => Profile(options, StoreFormat.RootTimedJobPreview);
@@ -243,6 +244,8 @@ public class KernelDb : DbContext
         new(options, StoreFormat.RootShippedBeforeAssignmentCapture, RootProfiles.ShippedBeforeAssignmentCapture, publicEventHost: host);
     internal static KernelDb ForPostgresFailedDeliveryRecovery(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: publicEventHost);
+    internal static KernelDb ForPostgresParkedTimedJobsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
+        new(options, StoreFormat.RootParkedTimedJobsQualification, RootProfiles.CapabilitiesOf(StoreFormat.RootParkedTimedJobsQualification), publicEventHost: host);
     internal static KernelDb ForPostgresRootShippedBeforeUserTasks(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootShippedBeforeUserTasks, RootProfiles.ShippedBeforeUserTasks, publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresRootSequencedJournalQualification(DbContextOptions<KernelDb> options) =>
@@ -326,7 +329,7 @@ public class KernelDb : DbContext
     private static KernelDb ForSqliteRootFormat(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat,
         SqliteAdmissionDefinitions? definitions, RootPublicEventHost? publicEventHost)
     {
-        if (qualificationFormat == StoreFormat.RootFailedDeliveryRecovery)
+        if (qualificationFormat == StoreFormat.RootFailedDeliveryRecovery || qualificationFormat == StoreFormat.RootParkedTimedJobsQualification)
             return new(options, qualificationFormat.Value, RootProfiles.CapabilitiesOf(qualificationFormat.Value),
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
         if (qualificationFormat == StoreFormat.SqliteRootChildrenQualification)

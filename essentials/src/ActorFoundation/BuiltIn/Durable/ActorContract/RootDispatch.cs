@@ -17,6 +17,7 @@ internal interface IRootDispatchHeaders
     bool RecoversInlineInitialRoots => false;
     bool SupportsChildren => false;
     bool SupportsMultipleTimedJobs => false;
+    bool SettlesParkedTimedJobs => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;
     bool RequiresCommittedTerminal { get; }
@@ -619,6 +620,23 @@ internal sealed partial class ActorAdapter
         Durable.ChildRegistry.Residual(previous?.Children,
                 outcome.Consumed.Where(delivery => delivery.Durable).Select(delivery => delivery.Message), next.Id, next.Creation)
             .SequenceEqual(outcome.FoundationCascade?.Entries.Children ?? []);
+
+    private bool CanSettleParkedTimedJob(Durable.InstanceRow row, Durable.Delivery delivery) =>
+        roots?.SettlesParkedTimedJobs == true && rootTimedJobSettlement && IsRootParked(row) &&
+        row is { Creation: 1, FoundationDispatchHeader: not null } &&
+        Durable.RootJobTicket.IsCompletion(delivery, row, timed: true);
+
+    private Durable.TurnOutcome SettleParkedTimedJob(Durable.TurnInput input, Durable.InstanceRow row, Durable.Delivery delivery)
+    {
+        var original = delivery.Original!;
+        var ticket = original.Read<Durable.JobTicket>();
+        return new(input.Actor)
+        {
+            Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Durable.InboxKey.Issued(ticket.Timer!)],
+            FoundationParkedJob = new(row.Revision,
+                new((original with { }).AsKernelTicket(), (delivery.Message with { }).AsKernelTicket(), delivery.CompletedAt))
+        };
+    }
 
     private Durable.TurnOutcome? SettleRootTimedJob(Durable.TurnInput input)
     {
