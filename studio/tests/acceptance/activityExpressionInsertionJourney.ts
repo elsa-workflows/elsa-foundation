@@ -48,9 +48,10 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   }
   const value = async () => (await s.stored(created))?.value as Definition;
   const source = async () => { const stored = (await s.stored(created))?.value; return typeof stored === "string" ? stored : (stored as Definition).source; };
+  const waitForAutosave = () => expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
   async function settled(expected: string) {
     await expect.poll(source).toBe(expected);
-    await expect(page.getByText("Autosaving...", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await waitForAutosave();
   }
   async function openChooser() {
     await button().press("Enter");
@@ -166,7 +167,12 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   // depends on the scroll and not on a line that fits.
   await expect.poll(() => lineEnd(content()), { message: "The end of the inserted text is visible in the overflowing compact editor" })
     .toEqual({ overflows: true, endVisible: true });
-  if (wholeOnly) { await page.keyboard.insertText('["a.b"][""]'); text += '["a.b"][""]'; await settled(text); }
+  if (wholeOnly) {
+    const suffix = '["a.b"][""]';
+    text += suffix;
+    await s.confirmExpressionEdit(created, syntax, text, () => page.keyboard.insertText(suffix));
+    await waitForAutosave();
+  }
   expect((await value()).parameters.escapedPayload).toEqual({ kind: "Variable", declaringScopeNodeId: "workflow", variableKey: "escaped-payload" });
   expect(Object.keys((await value()).parameters)).toEqual(["data", "data2", "escapedPayload"]);
   await capture(page, info, "expression-transformed");

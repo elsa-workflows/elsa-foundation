@@ -68,6 +68,38 @@ export async function attachActivityDataJson(info: TestInfo, name: string, value
   await info.attach(name, { path, contentType: "application/json" });
 }
 
+const binding = (draft: Draft): Binding | null => draft.state.rootActivity.structure!.payload.activities
+  .find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")?.value ?? null;
+
+function expressionSource(input: Binding | null) {
+  const value = input?.value;
+  return typeof value === "string" ? value : (value as { source?: string } | null | undefined)?.source;
+}
+
+/** A matching save only signals when to read. The independent read must fit the same five seconds. */
+export async function confirmDraftExpressionEdit(page: Pick<Page, "waitForResponse">, draftUrl: string,
+  syntax: string, expected: string, edit: () => Promise<void>, read: (timeout: number) => Promise<Binding | null>) {
+  const budgetMs = 5_000;
+  const deadline = performance.now() + budgetMs;
+  await Promise.all([
+    page.waitForResponse(response => {
+      if (response.url() !== draftUrl || !response.ok() || response.request().method() !== "PUT") return false;
+      try {
+        const body = response.request().postDataJSON() as Draft;
+        const input = binding(body);
+        return input?.expressionType === syntax && expressionSource(input) === expected;
+      } catch { return false; } // A save without the exact draft input cannot confirm this edit.
+    }, { timeout: budgetMs }),
+    edit()
+  ]);
+  const remaining = Math.floor(deadline - performance.now());
+  expect(remaining, "Time left for the independent draft read").toBeGreaterThan(0);
+  const stored = await read(remaining);
+  expect(performance.now(), "The independent draft read completed within five seconds").toBeLessThan(deadline);
+  expect(stored?.expressionType).toBe(syntax);
+  expect(expressionSource(stored)).toBe(expected);
+}
+
 /** Real composed-host support. Setup uses REST; every authored selection is made through Studio, from an observed offer. */
 export async function activityDataSupport(page: Page, info: TestInfo, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
@@ -154,9 +186,11 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     if (rootActivity.structure?.payload.activities.some(node => node.nodeId === "observed")) observedDefinitions.add(created.definition.id);
     return created;
   }
-  const saved = (created: Created) => api<Draft>(`/design/workflows/drafts/${created.draftId}`);
-  const binding = (draft: Draft): Binding | null => draft.state.rootActivity.structure!.payload.activities.find(node => node.nodeId === "consumer")!.inputs.find(input => input.referenceKey === "text")?.value ?? null;
-  async function stored(created: Created) { return binding(await saved(created)); }
+  const draftPath = (created: Created) => `/design/workflows/drafts/${created.draftId}`;
+  const saved = (created: Created, timeout?: number) => api<Draft>(draftPath(created), "GET", undefined, timeout);
+  async function stored(created: Created, timeout?: number) { return binding(await saved(created, timeout)); }
+  const confirmExpressionEdit = (created: Created, syntax: string, expected: string, edit: () => Promise<void>) =>
+    confirmDraftExpressionEdit(page, base + draftPath(created), syntax, expected, edit, timeout => stored(created, timeout));
   async function canvas() {
     if (page.viewportSize()!.width <= 600) {
       // At phone width an open inspector is a sheet over the canvas (#4779); leave it before reaching for a node.
@@ -368,6 +402,6 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       observations.push("minimal installed syntax menu and requested scripts exclude optional JavaScript/Liquid editors");
     }
   }
-  return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
+  return { api, runStatus: status, version, line, observer, observed, observedOutput, root, seed, saved, stored, binding, confirmExpressionEdit, canvas, select, open, chooser, trigger, replace, reference, memberName, path, chooseWholeExpressionSource,
     commit, history, codeApply, publishRun, captureCommittedRun, assertComposition, settleContext, contexts, observations, selections, transportControls, writes: () => writes };
 }
