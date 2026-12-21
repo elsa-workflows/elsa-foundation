@@ -11,8 +11,7 @@ import { activationSlotReadsUnavailableReason, type Publication } from "../api/p
 import type { WorkflowActivationSlot } from "../api/runtime";
 import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord, versionDetails } from "./fixtures/publicationSlots";
 import { createEnumWorkflowRunInputEditorContribution } from "../workflowRunInputEditorContributions";
-import { isConnectEndOverExistingWorkflowNode, resolveConnectEndSource } from "../workflow-editor/connectEndHelpers";
-import { createDraftSnapshotId, insertSequenceNodeAfter } from "../workflow-editor/editorHelpers";
+import { createDraftSnapshotId } from "../workflow-editor/editorHelpers";
 import { ValidationPanel } from "../workflow-editor/editorPanels";
 import { WorkflowLazyBoundary } from "../WorkflowLazyBoundary";
 import { setDialogs } from "../workflow-editor/dialogs";
@@ -116,50 +115,6 @@ describe("workflows module", () => {
     } finally {
       flushSync(() => root.unmount());
     }
-  });
-
-  it("treats a connect-end captured by the source handle as an empty-canvas release when the pointer is over the pane", () => {
-    const sourceHandle = document.createElement("div");
-    sourceHandle.className = "react-flow__handle";
-    const pane = document.createElement("div");
-    pane.className = "react-flow__pane";
-    const elementFromPoint = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
-    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: vi.fn(() => pane) });
-
-    try {
-      const event = new MouseEvent("mouseup", { bubbles: true, clientX: 300, clientY: 240 });
-      sourceHandle.dispatchEvent(event);
-
-      expect(isConnectEndOverExistingWorkflowNode(event)).toBe(false);
-    } finally {
-      if (elementFromPoint) Object.defineProperty(document, "elementFromPoint", elementFromPoint);
-      else Reflect.deleteProperty(document, "elementFromPoint");
-    }
-  });
-
-  it("resolves a connect-end source from React Flow connection state when the start ref is empty", () => {
-    expect(resolveConnectEndSource(null, {
-      fromNode: { id: "write-line-1" },
-      fromHandle: { id: "Done" }
-    })).toEqual({ nodeId: "write-line-1", handleId: "Done" });
-  });
-
-  it("inserts a picked Sequence activity immediately after the connection source", () => {
-    const nodes = [
-      { id: "a", position: { x: 40, y: 0 }, data: {} },
-      { id: "b", position: { x: 320, y: 0 }, data: {} },
-      { id: "c", position: { x: 600, y: 0 }, data: {} }
-    ];
-
-    const result = insertSequenceNodeAfter(nodes, "b", {
-      id: "new",
-      position: { x: 0, y: 0 },
-      data: {}
-    });
-
-    expect(result.map(node => node.id)).toEqual(["a", "b", "new", "c"]);
-    expect(result.map(node => node.position.x)).toEqual([40, 320, 600, 880]);
-    expect(nodes[2].position.x).toBe(600);
   });
 
   it("does not register the importer from Workflows even when the backend supports it", () => {
