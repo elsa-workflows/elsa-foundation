@@ -218,12 +218,20 @@ for (const theme of ["light", "dark"]) {
 
 test("keeps existing members visible without misclassifying a capability outage", async ({ page }) => {
   await page.goto("/?mode=activity-authoring&theme=dark&capabilities=unavailable");
+  // The graph loads lazily and subscribes to capability discovery during its own startup.
+  await expect(page.getByRole("main", { name: "Activity Graph designer", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  await expect(page.getByText("Contract options unavailable", { exact: true })).toBeVisible();
+  const requests = () => page.evaluate(() => performance.getEntriesByName("activity-capabilities-unavailable", "mark").length);
+  const unavailable = page.getByText("Contract options unavailable", { exact: true });
+  await expect(unavailable).toBeVisible();
+  const settledRequests = await requests();
+  expect(settledRequests).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();
   await expect(page.getByRole("region", { name: "Subtotal", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add input", exact: true })).toBeDisabled();
   await expect(page.getByText(/This mutable draft is invalid until/)).toHaveCount(0);
+  await expect(unavailable).toBeVisible();
+  expect(await requests()).toBe(settledRequests);
 });
 
 for (const theme of ["light", "dark", "material"]) for (const width of [390, 1440]) {
