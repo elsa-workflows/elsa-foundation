@@ -528,6 +528,31 @@ for (const variant of searchStatusVariants) {
 
 for (const theme of ["light", "dark"]) {
   for (const width of [1280, 1920]) {
+    test(`minimal workspace fits the modified timestamp beside row actions (${theme}, ${width}px)`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${browseUrl}&theme=${theme}`);
+      await page.evaluate(() => document.documentElement.setAttribute("data-workspace-style", "minimal"));
+      const row = page.getByRole("row", { name: "Open workflow definition First page renewal", exact: true });
+      await expect(row.locator(".wf-definition-description")).toBeVisible();
+      const modified = row.locator(".wf-definition-modified");
+      const time = modified.locator("time");
+      await expect(time).toHaveAttribute("datetime", "2026-10-20T00:00:00Z");
+      await expect(time).toHaveText(/\d+:\d{2}:\d{2}.* UTC[+-]\d{2}:\d{2}$/);
+      const bounds = await time.evaluate(element => ({
+        lines: element.getClientRects().length,
+        right: element.getBoundingClientRect().right,
+        cellRight: element.parentElement!.getBoundingClientRect().right
+      }));
+      expect(bounds.lines).toBe(1);
+      expect(bounds.right).toBeLessThanOrEqual(bounds.cellRight);
+      const actions = row.getByRole("button", { name: "Actions for First page renewal", exact: true });
+      await expect(actions).toBeInViewport({ ratio: 1 });
+      expect(bounds.right).toBeLessThanOrEqual(await actions.evaluate(element => element.getBoundingClientRect().left));
+      await page.screenshot({ path: testInfo.outputPath(`minimal-definitions-${theme}-${width}.png`), fullPage: true });
+      await actions.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+    });
+
     for (const workspaceStyle of [false, true]) {
       test(`workflow definition timestamps stay on one line in compact rows (${theme}, ${width}px, workspace ${workspaceStyle})`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 900 });
