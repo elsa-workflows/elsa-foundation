@@ -241,7 +241,8 @@ public sealed partial class EfStore
                 foreach (var publication in publications)
                 {
                     var ticket = RootPublicEventTicket.Authored(publication.Event, publication.Ticket, now);
-                    var staged = await RootEventStarts.StageMatchesAsync(db, ticket, authorities, authorityBytes, bindEventSource, cancellationToken);
+                    var staged = await RootEventStarts.StageMatchesAsync(db, publication.Event.FoundationTenant!, ticket, authorities,
+                        authorityBytes, bindEventSource, cancellationToken);
                     authorities -= staged.Count;
                     authorityBytes -= staged.Bytes;
                     await ticket.EnqueueAsync(db, bindEventSource, cancellationToken);

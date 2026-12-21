@@ -188,6 +188,7 @@ public class KernelDb : DbContext
     internal bool UsesRootPublicEventHost => Has(RootCapabilities.PublicEventHost);
     internal RootPublicEventHost? PublicEventHost { get; }
     internal bool UsesRootPagedPublicEvents => Has(RootCapabilities.PagedPublicEvents);
+    internal bool UsesProtectedPublicEventStarts => Has(RootCapabilities.ProtectedPublicEventStarts);
     internal bool UsesAuthoredStandaloneEvents => Has(RootCapabilities.AuthoredStandaloneEvents);
     // The original standalone Event qualification retains its mandatory publisher and physical schema.
     internal bool AllowsDisabledAuthoredStandaloneEvents => UsesAuthoredStandaloneEvents &&
