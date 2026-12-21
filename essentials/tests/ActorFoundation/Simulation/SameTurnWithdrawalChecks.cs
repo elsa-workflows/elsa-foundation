@@ -15,6 +15,8 @@ internal static class SameTurnWithdrawalChecks
         var checkpoint = new InstanceRow(actor, "probe", "none", InstanceStatus.Running, "null", 1, null);
 
         DurableTurn First() => new(new TurnInput(worker, new Slot(), actor, [], 0, new("model", "definition"), worker.Now));
+        DurableTurn InMemory() => new(new TurnInput(worker, new Slot { Row = checkpoint, Loaded = true, Unwritten = true }, actor, [], 0, null,
+            worker.Now));
         DurableTurn Durable() => new(new TurnInput(worker, new Slot { Row = checkpoint, Loaded = true }, actor, [], 0, null, worker.Now));
         TurnOutcome Seal(DurableTurn turn) => turn.Seal(turn.Outcome(InstanceStatus.Running), checkpoint, null, null);
         static bool Meets(TurnOutcome outcome) => outcome.Sent.Any(sent => sent.Kind == Kinds.Meet);
@@ -55,6 +57,13 @@ internal static class SameTurnWithdrawalChecks
         var foreignOutcome = Seal(foreign);
         check(foreignOutcome.Subscribed.Count == 1 && foreignOutcome.Unsubscribed is [{ Wait: "wait-2" }],
             "a first turn that withdraws a wait it did not subscribe still records the withdrawal");
+
+        var unwritten = InMemory();
+        unwritten.Subscribe("order", "wait-1");
+        unwritten.Unsubscribe("order", "wait-1");
+        var unwrittenOutcome = Seal(unwritten);
+        check(unwrittenOutcome.Subscribed.Count == 0 && unwrittenOutcome.Unsubscribed.Count == 0,
+            "a later turn of an actor whose row is still only in memory drops a wait it subscribes and withdraws");
 
         var durable = Durable();
         durable.Subscribe("order", "wait-1");
