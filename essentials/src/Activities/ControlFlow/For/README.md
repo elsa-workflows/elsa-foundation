@@ -33,11 +33,18 @@ threading.
 | 0 | 3 | 1 | `0, 1, 2` | `0, 1, 2, 3` |
 | 1 | 6 | 2 | `1, 3, 5` | `1, 3, 5` |
 
-Both examples are covered by [ForRangeTests](../../../../tests/Activities/ControlFlow/Tests/For/ForRangeTests.cs).
-
 > **Porting manually from Elsa 3 (#1117).** Keep `Start`, `End` and `Step` unchanged. Set
 > `EndInclusive` to the value the old loop used for `OuterBoundInclusive`. If it used the Elsa 3
 > default, set `EndInclusive` to `true`. Elsa 4 defaults to `false`.
+
+To check the range arithmetic in both examples, run
+[ForRangeTests](../../../../tests/Activities/ControlFlow/Tests/For/ForRangeTests.cs) from the repository root.
+
+```bash
+dotnet test essentials/tests/Activities/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj \
+  -c Release -p:RestoreLockedMode=true -m:1 \
+  --filter 'FullyQualifiedName~Elsa.Activities.For.Tests.ForRangeTests'
+```
 
 Boundary rules:
 
