@@ -1,7 +1,9 @@
 extern alias ActivityKit;
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa.Activities.Flowchart.Internal;
+using Elsa.Activities.Flowchart.Internal.Policies;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -15,6 +17,64 @@ namespace Elsa.Activities.Flowchart.Tests;
 
 public sealed class FlowchartConformanceTests
 {
+    [Fact]
+    public async Task Retry_uses_the_exact_active_occurrence_when_the_same_node_runs_twice()
+    {
+        string[] children = ["fork", "left", "right", "merge"];
+        var executable = FlowchartExecutableNodes.Create("concurrent-retry", children,
+            [Edge("fork", "left"), Edge("fork", "right"), Edge("left", "merge"), Edge("right", "merge")],
+            startNodeId: "fork",
+            nodeMetadata: new Dictionary<string, FlowchartNodeMetadata> { ["merge"] = new(FlowchartPolicyKinds.Merge) });
+        var services = new ServiceCollection();
+        new ActivitiesFlowchartFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>());
+        var prepared = Assert.IsType<StructuralPreparation>(provider.GetRequiredService<IStructuralStartEntryProvider>().Prepare(executable));
+        var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
+            { [FlowchartActivity.ActivitiesSlotName] = children }, new Dictionary<string, JsonElement>(), prepared.Structure);
+        var context = new Contract.ActivityExecutionContext("run", "flowchart", "", 0, "effect");
+        FlowchartActivity Create() => (FlowchartActivity)ActivatorUtilities.CreateInstance(provider, registration.ActivityType);
+
+        await Kit.ActivityConformance.Check(new Kit.ActivityScenario<FlowchartActivity>(Create, run =>
+        {
+            Assert.Null(run.StartComposite(context, inputs));
+            Assert.Null(run.CompleteChild(context, inputs, Completed(Assert.Single(run.Running))));
+            foreach (var branch in new[] { "left", "right" })
+                Assert.Null(run.CompleteChild(context, inputs, Completed(Assert.Single(run.Running, child => child.Child == branch))));
+            Assert.Equal(2, run.Running.Count);
+            var first = run.Running[0];
+            var second = run.Running[1];
+            Assert.Equal(("merge", "merge"), (first.Child, second.Child));
+            var tag = first.Tag!.Split('|');
+            Assert.NotEqual(tag[0], second.Tag!.Split('|')[0]);
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(first)?.GetRawText());
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(second)?.GetRawText());
+            Assert.Null(run.PrepareRetry(first with { Tag = null }));
+            Assert.Null(run.PrepareRetry(first with { Child = "left" }));
+            Assert.Null(run.PrepareRetry(first with { Tag = $"{tag[0]}|wrong-scope" }));
+            Assert.Null(run.PrepareRetry(first with { Tag = $"{tag[0]}|{tag[1]}|wrong-iteration" }));
+
+            var stored = JsonNode.Parse(run.State!.Value.GetRawText())!.AsObject();
+            var engine = (stored["engine"] ?? stored).AsObject();
+            var paths = engine["executionPaths"]!.AsArray();
+            var path = Assert.Single(paths, value => value!["executionPathId"]!.GetValue<string>() == tag[0])!.AsObject();
+            var original = path.DeepClone();
+            var position = paths.IndexOf(path);
+            path["status"] = (int)Kernel.Graph.Models.ExecutionPathStatus.Canceled;
+            Assert.Null(Create().PrepareRetry(JsonSerializer.SerializeToElement(stored), first));
+            paths[position] = original;
+            paths.Add(original.DeepClone());
+            Assert.Null(Create().PrepareRetry(JsonSerializer.SerializeToElement(stored), first));
+
+            Assert.Null(run.CompleteChild(context, inputs, Completed(first)));
+            Assert.Equal(second, Assert.Single(run.Running));
+            Assert.Null(run.PrepareRetry(first));
+            Assert.Equal(run.State?.GetRawText(), run.PrepareRetry(second)?.GetRawText());
+            Assert.Equal("Done", run.CompleteChild(context, inputs, Completed(second))?.Outcome);
+            return Task.CompletedTask;
+        }));
+    }
+
     [Theory]
     [InlineData("left", "right", 0)]
     [InlineData("right", "left", 0)]
@@ -62,6 +122,8 @@ public sealed class FlowchartConformanceTests
             Assert.Equal("join", join.Child);
             var joinedState = Assert.IsType<JsonElement>(run.State);
             Assert.Equal(1, joinedState.GetProperty("firings").GetProperty("join|-").GetInt32());
+            Assert.Equal(joinedState.GetRawText(), run.PrepareRetry(join)?.GetRawText());
+            Assert.Null(run.PrepareRetry(last));
             var iteration = Create().IterationOf(joinedState, join);
             Assert.Equal("^join#1", iteration);
 

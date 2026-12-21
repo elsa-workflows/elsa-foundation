@@ -15,6 +15,109 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class RegisteredFlowchartTests
 {
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task A_selective_retry_keeps_the_failed_flowchart_path_and_joins_once(bool selective, bool continueWithIncidents)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+        {
+            new ActivitiesFlowchartFeature().ConfigureServices(collection);
+            Activities.ActivityServiceCollectionExtensions.AddActivity<SelectiveItemRetryTests.RetryableItems>(collection);
+            Activities.ActivityServiceCollectionExtensions.AddActivity<SelectiveItemRetryTests.BackgroundItem>(collection);
+        });
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var repair = Node("repair", "Tests.BackgroundItem", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
+        var graph = Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
+        {
+            startNodeId = "fork",
+            connections = new[]
+            {
+                Edge("fork", "Done", "healthy"), Edge("fork", "Done", "repair"),
+                Edge("healthy", "Done", "join"), Edge("repair", "Done", "join"), Edge("join", "Done", "successor")
+            },
+            nodeMetadata = new Dictionary<string, object> { ["fork"] = new { policyKind = "parallelFork" } }
+        }), slots: [Slot("Flowchart.Activities", Probe("fork"), Probe("healthy"), repair, Probe("join"), Probe("successor"))]);
+        var items = Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer,
+            slots: [Slot("Items", graph)]);
+        var executable = Executable(selective ? items : graph);
+        if (continueWithIncidents)
+            executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.False(workflow.InterventionRequested);
+        var calls = new List<string>();
+        var repaired = false;
+        Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
+        {
+            MaxOutstandingJobs = 1,
+            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (call, _) =>
+            {
+                calls.Add(call.Node);
+                return ValueTask.FromResult(call.Node != "repair" || repaired
+                    ? new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done")
+                    : new Native.Transition(Native.TransitionKind.Fault, Fault: new("item.failed", "Repair this item.")));
+            }
+        });
+
+        var started = await NativeTurn.StartAsync(Reopen(), workflow);
+        Assert.Single(started.Jobs);
+        var waiting = await started.FinishJobsAsync(Reopen());
+        if (!selective)
+        {
+            Assert.Equal(continueWithIncidents ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, waiting.Status);
+            Assert.DoesNotContain(waiting.Native.Frames.Values, frame => frame.Intervention is not null);
+            string[] expected = continueWithIncidents ? ["fork", "healthy", "repair", "join", "successor"] : ["fork", "healthy", "repair"];
+            Assert.Equal(expected, calls);
+            return;
+        }
+
+        Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
+        Assert.Equal(["fork", "healthy", "repair"], calls);
+        var original = Assert.Single(waiting.Native.Frames.Values, frame => frame.Intervention is not null);
+        Assert.Equal("repair", original.Node);
+        Assert.NotEmpty(original.Tag!);
+        var checkpoint = waiting.Native.Frames[original.Parent!].State;
+        Assert.NotNull(checkpoint);
+
+        var refaulted = await RetryAndFinishAsync(waiting, original, "still-broken");
+        Assert.Equal(Contract.ActorStatus.Running, refaulted.Status);
+        var replacement = Assert.Single(refaulted.Native.Frames.Values, frame => frame.Intervention is not null);
+        Assert.NotEqual(original.Id, replacement.Id);
+        Assert.Equal((original.Node, original.Parent, original.Tag, original.OperationKey),
+            (replacement.Node, replacement.Parent, replacement.Tag, replacement.OperationKey));
+        Assert.True(JsonNode.DeepEquals(checkpoint, refaulted.Native.Frames[replacement.Parent!].State));
+
+        var stale = await refaulted.DeliverAsync(Reopen(), Retry(original, "stale"));
+        Assert.Empty(stale.Jobs);
+        Assert.Equal(replacement.Id, Assert.Single(stale.Native.Frames.Values, frame => frame.Intervention is not null).Id);
+        Assert.Equal(["fork", "healthy", "repair", "repair"], calls);
+
+        repaired = true;
+        var finished = await RetryAndFinishAsync(stale, replacement, "repaired");
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Equal(started.Instance, finished.Instance);
+        Assert.Equal(["fork", "healthy", "repair", "repair", "repair", "join", "successor"], calls);
+        Assert.Single(finished.Recorded, record => record.ValueKind == JsonValueKind.String &&
+            record.GetString()!.StartsWith($"j:{original.Parent}:join:", StringComparison.Ordinal));
+
+        static ExecutableNode Probe(string id) =>
+            Node(id, "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
+
+        async Task<NativeTurn> RetryAndFinishAsync(NativeTurn source, Native.Frame frame, string operation)
+        {
+            var admitted = await source.DeliverAsync(Reopen(), Retry(frame, operation));
+            var running = await admitted.ResumeAsync(Reopen());
+            Assert.Single(running.Jobs);
+            return await running.FinishJobsAsync(Reopen());
+        }
+    }
+
+    [Theory]
     [InlineData(false, "dead")]
     [InlineData(true, "")]
     public async Task The_registered_flowchart_records_which_dead_arrival_the_join_consumes(bool omitDeadPaths, string expectedDead)
@@ -181,6 +284,10 @@ public sealed class RegisteredFlowchartTests
 
     private static Contract.Message Resume(string name) =>
         new($"resume-{name}", Native.NativeKinds.Resume, JsonSerializer.Serialize(new Native.ResumeStimulus(name, null)));
+
+    private static Contract.Message Retry(Native.Frame source, string operation) =>
+        new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
+            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = true }));
 
     private static ExecutableNode Line(string id) =>
         WriteLine(id, Literal("text", id, "String"));
