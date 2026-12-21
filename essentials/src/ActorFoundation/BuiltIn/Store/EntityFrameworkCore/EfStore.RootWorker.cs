@@ -1011,8 +1011,18 @@ public sealed partial class EfStore
             turn.Consumed.Any(recalls.Contains) || turn.Sent.Any(m => recalls.Contains(m.InboxKey)))) throw RootShape();
         // A family that ends Faulted roots (timed-job settlement) commits a Faulted end from any turn, the first included.
         var timedFault = RootTimedJobSettlementEnabled && row.Status == InstanceStatus.Faulted;
+        // A child occurrence is a parent's input or a child's notice, and its key does not say which. The stored rows do
+        // (#6923): a parent's input is the authority that ends its child Cancelled, as a Terminate does, and a child's
+        // final notice closes that child's entry in the registry this root's own Cancelled end cascades over.
+        Message[] childInputs = [];
+        if (row.Status == InstanceStatus.Cancelled && turn.FoundationRootOperator is null && _rootChildReference is not null &&
+            turn.Expected is not null && turn.Consumed.Any(key => IsChildOccurrence(root, key)))
+        {
+            if (await ReadConsumedChildInputsAsync(root, turn.Consumed, pinnedScope, cancellationToken) is not { } stored) return null;
+            childInputs = stored;
+        }
         var terminated = row.Status == InstanceStatus.Cancelled && (turn.FoundationRootOperator is { Kind: Kinds.Terminate } ||
-            _rootChildReference is not null && turn.Consumed is [var childInput] && IsChildOccurrence(root, childInput));
+            turn.Consumed.Count == 1 && childInputs is [{ FoundationRootChildInput: true }]);
         // A step's Cancel (#6739): the model ends its root Cancelled on an ordinary input, where its family ends Cancelled roots.
         var cancelled = !terminated && row.Status == InstanceStatus.Cancelled && turn.FoundationRootOperator is null &&
             _ordinaryRoots?.EndsCancelled == true;
@@ -1090,7 +1100,11 @@ public sealed partial class EfStore
         // jobs, and their ticket and deadline rows leave in its terminal commit.
         IReadOnlyList<InboxKey> inputKeys = turn.Consumed;
         string[]? settledJobs = null;
-        if (supported.FoundationCascade is { Entries.Children.IsEmpty: false } childCascade)
+        // The model's own Cancelled end cascades over the children its final notices have not closed, whether any remains.
+        if (cancelled)
+            childEffects = WithSettledChildCascade(root, row, current.Children, childInputs, supported.FoundationCascade, childEffects,
+                _rootChildMessageHandle);
+        else if (supported.FoundationCascade is { Entries.Children.IsEmpty: false } childCascade)
             childEffects = WithPendingChildCascade(root, row, current, childCascade, childEffects);
         // A terminal result can settle its own recorded input and abandon other registered jobs in one commit.
         var endsFromTimedResult = RootMultiTimedJobsEnabled && turn.Consumed is [var input] && IsRootJobInput(input);
