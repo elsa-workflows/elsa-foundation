@@ -13,6 +13,7 @@ internal sealed class InterventionParentAttribute(int version) : Attribute
 }
 internal interface IInterventionParent
 {
+    bool CanRetryChild(Node definition, Frame parent, Frame child, string? lexicalScopeOwner) => true;
     JsonNode? PrepareRetry(Node definition, JsonNode? state, RetryChild child);
 }
 /// <summary>The incident strategies a published workflow may pin and this model runs (#6727).</summary>
@@ -143,9 +144,13 @@ internal sealed partial class Burst
                 : TryPrepareHostedRetry(node, parent, frame, out _);
         }
 
-        return typeof(IInterventionParent).IsAssignableFrom(node.Type) &&
-            node.Type.GetCustomAttribute<InterventionParentAttribute>() is { Version: >= 1 } policy &&
-            policy.Version <= NativeInterventions.Policy(_s);
+        if (!typeof(IInterventionParent).IsAssignableFrom(node.Type) ||
+            node.Type.GetCustomAttribute<InterventionParentAttribute>() is not { Version: >= 1 } policy ||
+            policy.Version > NativeInterventions.Policy(_s))
+            return false;
+
+        var lexicalScopeOwner = frame.LexicalScope is { } scope ? _s.LexicalScopes?.GetValueOrDefault(scope)?.Owner : null;
+        return ((IInterventionParent)Activator.CreateInstance(node.Type)!).CanRetryChild(node, parent, frame, lexicalScopeOwner);
     }
 
     private bool TryPrepareHostedRetry(Node node, Frame parent, Frame child, out JsonNode? prepared)
