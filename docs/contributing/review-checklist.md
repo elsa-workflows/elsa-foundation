@@ -2,6 +2,12 @@
 
 The constitution gates that no test or analyzer checks. A reviewer, or a plan's Constitution Check, walks the lines that the change touches. The gates with an automated check are in each constitution's Gate index: [framework](../../.specify/memory/constitution-framework.md#gate-index) and [Elsa](../../.specify/memory/constitution.md#gate-index). Each line names its section; the constitution text governs where the two differ.
 
+These questions can help when reviewing a diff.
+
+- Could existing code do the same job more simply?
+- Do the names use the domain's own terms? Can you follow the decision and its consequences in the code nearby?
+- What distinct failure would each test catch? If a test was removed, was the behaviour deliberately retired, or can you name a remaining test that exercises the same path with the same inputs and checks the same outcomes?
+
 ## Framework
 
 - **§2.1** A `.Core` takes only `Microsoft.Extensions.*` Abstractions and `Microsoft.Extensions.Primitives`; an implementation references another only within its provider family, for explicit specialization.
