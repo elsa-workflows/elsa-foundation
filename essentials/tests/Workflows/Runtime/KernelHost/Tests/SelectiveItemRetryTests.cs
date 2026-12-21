@@ -10,14 +10,239 @@ using Contract = Kernel.Foundation.Contracts;
 using DoActivity = Elsa.Activities.Do.Activities.Do;
 using ForActivity = Elsa.Activities.For.Activities.For;
 using IfActivity = Elsa.Activities.If.Activities.If;
+using Models = Kernel.Model.Contracts;
 using Native = Kernel.Native;
 using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 using WhileActivity = Elsa.Activities.While.Activities.While;
+using WorkflowActor = Kernel.WorkflowActor.WorkflowActor;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class SelectiveItemRetryTests
 {
+    [Theory]
+    [InlineData(false, false, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, true, false)]
+    public async Task A_failed_input_evaluation_keeps_its_item_pending_before_activity_entry(
+        bool failInputs, bool continueWithIncidents, bool repeatableBindings, bool selective)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+        {
+            Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection);
+            Activities.ActivityServiceCollectionExtensions.AddActivity<BoundBackgroundItem>(collection);
+        });
+        var then = Node("choose", Types.If, [Literal("Condition", true, "Boolean")],
+            Structure(IfActivity.StructureKind, new { then = "first" }), [Slot(IfActivity.ThenSlotName, BoundItem("first"))]);
+        ExecutableNode[] children = [BoundItem("second"), BoundItem("valid"), then];
+        var items = selective
+            ? Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer, slots: [Slot("Items", children)])
+            : Sequence("items", children);
+        var executable = ExecutableOf("bind-test", "bind-test", Sequence("root", items, Leaf("successor", background: false)),
+            Variable("source", "source", 17, "Int32"));
+        if (continueWithIncidents)
+            executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+            activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
+        var inputs = new RepairableInputs(failInputs);
+        var calls = new List<(string Node, int? Value, string EffectKey)>();
+        var failBodyOnce = failInputs && repeatableBindings && selective;
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            MaxOutstandingJobs = 1,
+            Expressions = inputs,
+            RepeatableRegisteredInputs = repeatableBindings,
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            RunRegisteredLeaf = (call, _) =>
+            {
+                calls.Add((call.Node, call.Inputs["Value"]?.GetValue<int>(), call.EffectKey));
+                if (call.Node == "first" && failBodyOnce)
+                {
+                    failBodyOnce = false;
+                    return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Fault, Fault: new("body.failed", "Retry the same inputs.")));
+                }
+                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done"));
+            }
+        });
+
+        var waiting = await FinishJobsAsync(await NativeTurn.StartAsync(Open(), workflow));
+        if (!repeatableBindings || !selective)
+        {
+            Assert.Equal(continueWithIncidents ? Contract.ActorStatus.Finished : Contract.ActorStatus.Faulted, waiting.Status);
+            Assert.DoesNotContain(waiting.Native.Frames.Values, frame => frame.Intervention is not null || frame.InputEvaluation is not null);
+            Assert.Equal(14, ((Models.IExecutionModel)Open()).CheckpointVersion(waiting.Native));
+            Assert.Equal(continueWithIncidents ? new[] { "valid", "successor" } : [], calls.Select(call => call.Node));
+            return;
+        }
+        if (!failInputs)
+        {
+            Assert.Equal(Contract.ActorStatus.Finished, waiting.Status);
+            Assert.Equal(["second", "valid", "first", "successor"], calls.Select(call => call.Node));
+            Assert.Equal(["second", "valid", "first"], inputs.Reads);
+            Assert.Equal(14, ((Models.IExecutionModel)Open()).CheckpointVersion(waiting.Native));
+            return;
+        }
+
+        var pending = waiting.Native.Frames.Values.Where(frame => frame.Intervention is not null).ToDictionary(frame => frame.Node);
+        Assert.True(waiting.Status == Contract.ActorStatus.Running && pending.Count == 2,
+            $"Expected two pending input failures while the valid item finishes. Actual status={waiting.Status}, " +
+            $"reason={waiting.SubStatus ?? "-"}, pending=[{string.Join(", ", pending.Keys)}], " +
+            $"input evaluations=[{string.Join(", ", inputs.Reads)}], activity entries=[{string.Join(", ", calls)}].");
+        Assert.Equal(["second", "valid", "first"], inputs.Reads);
+        Assert.Equal("valid", Assert.Single(calls).Node);
+        Assert.Equal("expression.failed", pending["first"].Intervention!.Fault.Code);
+        Assert.Equal("expression.failed", pending["second"].Intervention!.Fault.Code);
+
+        var original = pending["first"];
+        var evaluation = Assert.IsType<Native.NativeInputEvaluation>(original.InputEvaluation);
+        Assert.False(evaluation.Completed);
+        Assert.Equal("True", original.Tag);
+        Assert.Equal("w:/source", Assert.Single(original.VariableReads!).Key);
+        Assert.Null(original.RecoveryInputs);
+        VerifyCheckpointVersion(waiting.Native, Open());
+
+        var nonselective = await waiting.DeliverAsync(Open(), Retry(original, "nonselective", requireSelective: false));
+        Assert.Null(nonselective.Native.Retries);
+        Assert.Equal(original.Id, PendingFirst(nonselective).Id);
+        Assert.Contains(nonselective.Recorded, record => record.ValueKind == JsonValueKind.String &&
+            record.GetString() == "recovery:nonselective:UnsupportedBoundary:");
+
+        var stillBroken = await ApplyRetryAsync(await QueueRetryAsync(waiting, original, "still-broken"));
+        var refaulted = PendingFirst(stillBroken);
+        Assert.NotEqual(original.Id, refaulted.Id);
+        Assert.Equal((original.Parent, original.Tag, original.LexicalScope, original.OperationKey),
+            (refaulted.Parent, refaulted.Tag, refaulted.LexicalScope, refaulted.OperationKey));
+        Assert.Equal(evaluation, refaulted.InputEvaluation);
+        Assert.Equal(original.VariableReads, refaulted.VariableReads);
+        Assert.Equal(pending["second"].Id, stillBroken.Native.Frames[pending["second"].Id].Id);
+        Assert.Single(calls);
+
+        var stale = await stillBroken.DeliverAsync(Open(), Retry(original, "stale"));
+        Assert.DoesNotContain("stale", stale.Native.Retries!.Keys);
+        Assert.Equal(refaulted.Id, PendingFirst(stale).Id);
+        Assert.Single(calls);
+
+        inputs.Repair("first");
+        var queued = await QueueRetryAsync(stale, refaulted, "repair-first");
+        var receipt = queued.Native.Retries!["repair-first"];
+        var owed = Assert.Single(queued.Native.Agenda, work => work.Frame == receipt.Successor);
+        Assert.Equal(evaluation, receipt.Source.InputEvaluation);
+        Assert.Equal(original.VariableReads, receipt.Source.VariableReads);
+        Assert.Null(owed.RecoveryInputs);
+        Assert.Equal(original.OperationKey, owed.OperationKey);
+        VerifyCheckpointVersion(queued.Native, Open());
+        Assert.Single(calls);
+
+        await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Version = 2 },
+            "Unsupported native input evaluation version.");
+        await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Id = "foreign" },
+            "Invalid native input evaluation ownership.");
+        await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.RecoveryInputs = new JsonObject(),
+            "Invalid native input evaluation ownership.");
+        await RejectMalformedAsync(queued, checkpoint => Assert.Single(checkpoint.Agenda, work => work.Frame == receipt.Successor).Tag = "False",
+            "Invalid native successor work provenance.");
+
+        var afterBodyFault = await ApplyRetryAsync(queued);
+        var frozen = PendingFirst(afterBodyFault);
+        Assert.Equal("body.failed", frozen.Intervention!.Fault.Code);
+        Assert.Equal(evaluation with { Completed = true }, frozen.InputEvaluation);
+        Assert.Equal(original.OperationKey, frozen.OperationKey);
+        Assert.Equal(17, frozen.RecoveryInputs!["Value"]!.GetValue<int>());
+        Assert.Equal(17, frozen.RecoveryInputs["Prefix"]!.GetValue<int>());
+        Assert.Equal(("first", 17), (calls[1].Node, calls[1].Value));
+
+        inputs.Override = 99;
+        var bodyRetry = await QueueRetryAsync(afterBodyFault, frozen, "retry-body");
+        var bodySource = bodyRetry.Native.Retries!["retry-body"].Source;
+        Assert.Equal(frozen.InputEvaluation, bodySource.InputEvaluation);
+        Assert.Equal(frozen.OperationKey, bodySource.OperationKey);
+        Assert.Equal(frozen.VariableReads, bodySource.VariableReads);
+        var afterFirst = await ApplyRetryAsync(bodyRetry);
+        Assert.Equal(Contract.ActorStatus.Running, afterFirst.Status);
+        Assert.Equal(pending["second"].Id, Assert.Single(afterFirst.Native.Frames.Values, frame => frame.Intervention is not null).Id);
+        Assert.Equal(("first", 17), (calls[2].Node, calls[2].Value));
+        Assert.Equal("instance-1/first/first=retry2/0", calls[1].EffectKey);
+        Assert.Equal("instance-1/first/first=retry3/0", calls[2].EffectKey);
+        Assert.Equal(["second", "valid", "first", "first", "first"], inputs.Reads);
+
+        inputs.Repair("second");
+        var finished = await ApplyRetryAsync(await QueueRetryAsync(afterFirst, pending["second"], "repair-second"));
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Equal(["valid", "first", "first", "second", "successor"], calls.Select(call => call.Node));
+        Assert.Equal(("second", 99), (calls[3].Node, calls[3].Value));
+        Assert.Equal(["second", "valid", "first", "first", "first", "second"], inputs.Reads);
+
+        async Task<NativeTurn> FinishJobsAsync(NativeTurn turn)
+        {
+            for (var jobs = 0; jobs < 6 && turn.Jobs.Count != 0; jobs++)
+                turn = await turn.FinishJobsAsync(Open());
+            Assert.Empty(turn.Jobs);
+            return turn;
+        }
+
+        async Task<NativeTurn> QueueRetryAsync(NativeTurn turn, Native.Frame source, string operation)
+        {
+            var admitted = await turn.DeliverAsync(Open(), Retry(source, operation));
+            Assert.Contains(operation, admitted.Native.Retries!.Keys);
+            return admitted;
+        }
+
+        async Task<NativeTurn> ApplyRetryAsync(NativeTurn queued) => await FinishJobsAsync(await queued.ResumeAsync(Open()));
+
+        async Task RejectMalformedAsync(NativeTurn turn, Action<Native.NativeState> corrupt, string expected)
+        {
+            var checkpoint = JsonSerializer.Deserialize<Native.NativeState>(JsonSerializer.Serialize(turn.Native))!;
+            corrupt(checkpoint);
+            var error = await Record.ExceptionAsync(() => turn.DeliverMigratedAsync(Open(), workflow, checkpoint));
+            Assert.Equal(expected, error?.Message);
+            Assert.Single(calls);
+        }
+
+        static Native.Frame PendingFirst(NativeTurn turn) =>
+            Assert.Single(turn.Native.Frames.Values, frame => frame.Intervention is not null && frame.Node == "first");
+
+        static ExecutableNode BoundItem(string node) =>
+            Node(node, "Tests.BoundBackgroundItem",
+                [Expression("Prefix", "JavaScript", "prefix", "Int32"), Expression("Value", "JavaScript", node, "Int32")],
+                descriptorType: Activities.ActivityRegistry.CatalogConsumer);
+    }
+
+    private static void VerifyCheckpointVersion(Native.NativeState checkpoint, Native.NativeExecutionModel model)
+    {
+        var version = ((Models.IExecutionModel)model).CheckpointVersion(checkpoint);
+        Assert.Equal(15, version);
+        var error = Assert.Throws<InvalidOperationException>(() => model.UpgradeState(JsonSerializer.Serialize(checkpoint), 14));
+        Assert.Equal("Legacy native state contains unsupported input evaluation data.", error.Message);
+
+        var previousOwner = new WorkflowActor([new Version14Reader()]);
+        var currentOwner = new WorkflowActor([model]);
+        Contract.ActorHeader Header(int savedVersion) => new(new("instance-1"), WorkflowActor.ActorType, "tenant",
+            Contract.ActorStatus.Running, null, null, null,
+            JsonSerializer.Serialize(new { Model = model.Key, Workflow = "bind-test", Version = savedVersion }),
+            new Dictionary<string, string>());
+        Assert.True(previousOwner.Withholds(Header(version)));
+        Assert.False(currentOwner.Withholds(Header(version)));
+        Assert.False(previousOwner.Withholds(Header(14)));
+    }
+
+    private sealed class Version14Reader : Models.IExecutionModel
+    {
+        public string Key => Native.NativeExecutionModel.ModelKey;
+        public Type StateType => typeof(Native.NativeState);
+        public int StateVersion => 14;
+        public object CreateState(Models.WorkflowStart start) => throw new NotSupportedException();
+        public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
+        public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
+        public long TerminalGrowth(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
+    }
+
     [Theory]
     [InlineData(true, "then", "True", true, false)]
     [InlineData(false, "else", "False", true, false)]
@@ -443,9 +668,9 @@ public sealed class SelectiveItemRetryTests
     private static Elsa.Workflows.Runtime.Core.Models.ExecutableNode Leaf(string node, bool background) =>
         Node(node, background ? "Tests.BackgroundItem" : "Tests.Leaf", descriptorType: Activities.ActivityRegistry.CatalogConsumer);
 
-    private static Contract.Message Retry(Native.Frame source, string operation) =>
+    private static Contract.Message Retry(Native.Frame source, string operation, bool requireSelective = true) =>
         new(operation, Native.NativeRetry.Kind, JsonSerializer.Serialize(
-            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = true }));
+            new Native.NativeRetry(operation, source.Id, source.Intervention!.Id, "operator repaired the item") { RequireSelective = requireSelective }));
 
     private sealed class BranchExpression(bool value) : Native.INativeExpressions, Native.INativeExpressionSession
     {
@@ -492,5 +717,37 @@ public sealed class SelectiveItemRetryTests
     {
         public ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
             throw new InvalidOperationException("The fixture invoker supplies this background step's result.");
+    }
+
+    [Activities.Activity("Tests.BoundBackgroundItem"), Activities.Version("1.0.0"), Activities.ActivityOutcome("Done")]
+    [Activities.Background]
+    public sealed class BoundBackgroundItem : Activities.IActivity
+    {
+        [Activities.ActivityInput] public int Prefix { get; set; }
+        [Activities.ActivityInput] public int Value { get; set; }
+
+        public ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            throw new InvalidOperationException("The fixture invoker records body entry.");
+    }
+
+    private sealed class RepairableInputs(bool failInputs) : Native.INativeExpressions, Native.INativeExpressionSession
+    {
+        private readonly HashSet<string> _failed = failInputs ? ["first", "second"] : [];
+        public List<string> Reads { get; } = [];
+        public int? Override { get; set; }
+
+        public void Repair(string item) => Assert.True(_failed.Remove(item));
+        public Native.INativeExpressionSession Open(CancellationToken cancellationToken) => this;
+
+        public JsonNode? Evaluate(Native.HostExpression expression, IReadOnlyDictionary<string, JsonNode?> parameters,
+            IReadOnlyDictionary<string, JsonNode?> variables)
+        {
+            if (expression.Text == "prefix") return variables["source"];
+            Reads.Add(expression.Text);
+            if (_failed.Contains(expression.Text)) throw new Native.NativeExpressionException("Input unavailable.");
+            return Override is { } updated ? JsonValue.Create(updated) : variables["source"];
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

@@ -127,6 +127,8 @@ public class NativeExecutionOptions
     public INativeScripts? Scripts { get; init; }
     /// <summary>The host's evaluator for host expressions (JavaScript, Liquid); without it such a binding faults its activation.</summary>
     public INativeExpressions? Expressions { get; init; }
+    // The host guarantees that its input bindings may repeat as a whole before a successful snapshot.
+    internal bool RepeatableRegisteredInputs { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
     internal Func<string, Contract.ActorRef, IReadOnlyDictionary<string, string>, CancellationToken,
@@ -598,22 +600,38 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             frame.RecoveryStateful = source.RecoveryStateful;
             // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
             // A frame's own variables are keyed by its id, so those entries move to the successor's.
-            frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
-            frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
-            frame.RecoveryInputs = (JsonObject)work.RecoveryInputs!.DeepClone(); frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
+            if (work.RecoveryInputs is { } saved)
+            {
+                frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
+                frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
+                frame.RecoveryInputs = (JsonObject)saved.DeepClone();
+            }
+            frame.InputEvaluation = source.InputEvaluation;
+            frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
             {
                 EndOnChangedMaterial("Scheduled retry", frame);
                 return;
             }
             if (!InterventionBoundary(frame, retryAlreadyPrepared: true)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
+            if (frame.InputEvaluation is { Completed: false } && !CanRetainUnfinishedInputs(frame, node))
+                throw new InvalidOperationException("Scheduled input evaluation boundary is unsupported.");
         }
         var scope = new FrameScope(this, frame);
+        JsonObject? pinned;
+        try { pinned = frame.RecoveryInputs is { } savedInputs ? (JsonObject)savedInputs.DeepClone() : PinRecoveryInputs(frame, node, scope); }
+        catch (NativeExpressionException failed) when (frame.InputEvaluation is { Completed: false })
+        {
+            // The frame has not started yet. Keep the actual scheduling identity and its failed pass's reads.
+            Fail(frame, ExpressionFault(frame, failed));
+            return;
+        }
+        if (pinned is null && frame.InputEvaluation is { Completed: false })
+            throw new InvalidOperationException("Scheduled input evaluation could not materialize inputs.");
         if (node.Background)
         {
             // The slow activity is a background job: its intent rides in this commit, its result comes back as a message.
-            var jobInputs = frame.RecoveryInputs is { } prior ? (JsonObject)prior.DeepClone() :
-                PinRecoveryInputs(frame, node, scope) ??
+            var jobInputs = pinned ??
                 Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
             _s.Frames[frame.Id] = frame;
             var wait = NewId("w");
@@ -636,7 +654,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(wait);
             return;
         }
-        var pinned = frame.RecoveryInputs is { } saved ? (JsonObject)saved.DeepClone() : PinRecoveryInputs(frame, node, scope);
         if (node.Type == typeof(RegisteredLeaf))
         {
             var inputs = pinned ?? Hydrator.Snapshot(node, b => Evaluate(b, scope));

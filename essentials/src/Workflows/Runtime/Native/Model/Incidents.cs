@@ -69,7 +69,7 @@ internal static class NativeInterventions
 {
     internal static int Policy(NativeState state) => state.InterventionEnabled ? state.InterventionPolicy == 0 ? 1 : state.InterventionPolicy : 0;
     internal static bool Present(NativeState state) => state.InterventionEnabled || state.InterventionPolicy != 0 || NativeRetries.Present(state) || state.Frames.Values.Any(f =>
-        f.Intervention is not null || f.RecoveryInputs is not null || f.OperationKey is not null || f.RecoveryStateful);
+        f.Intervention is not null || f.RecoveryInputs is not null || f.InputEvaluation is not null || f.OperationKey is not null || f.RecoveryStateful);
     internal static bool RootShape(NativeState state, Frame frame) => Policy(state) >= 2 && frame.Parent is null && frame.Tag is null && frame.Scope is null && frame.LexicalScope is null &&
         !state.Frames.Values.Any(f => f.Id != frame.Id) && state.Agenda.Count == 0;
     internal static bool RootDescriptor(Frame frame) => frame.Parent is null && frame.Tag is null && frame.Scope is null && frame.LexicalScope is null && frame.RecoveryMaterial?["root"] is JsonValue value &&
@@ -97,12 +97,14 @@ internal static class NativeInterventions
         foreach (var f in state.Frames.Values)
         {
             NativeStatefulRecovery.Validate(state, f);
-            if ((f.RecoveryInputs is null) != (f.OperationKey is null) || f.OperationKey is { Length: 0 })
+            NativeInputEvaluation.Validate(f);
+            if ((f.RecoveryInputs is null && f.InputEvaluation is null) != (f.OperationKey is null) || f.OperationKey is { Length: 0 })
                 throw new InvalidOperationException("Invalid native pinned-input ownership.");
             if (f.Intervention is not { } incident) continue;
             ValidateIncident(incident);
             if (!ids.Add(incident.Id) ||
-                f.RecoveryInputs is null || (f.Parent is null ? !Root(state, f) : !state.Frames.TryGetValue(f.Parent, out var parent) || parent.Intervention is not null) ||
+                f.RecoveryInputs is null && f.InputEvaluation is null ||
+                (f.Parent is null ? !Root(state, f) : !state.Frames.TryGetValue(f.Parent, out var parent) || parent.Intervention is not null) ||
                 state.Waits.Values.Any(w => w.Frame == f.Id) || state.Frames.Values.Any(child => child.Parent == f.Id))
                 throw new InvalidOperationException("Invalid native intervention ownership.");
         }
@@ -171,19 +173,37 @@ internal sealed partial class Burst
         // Existing Snapshot/Create owns binding materialization. The bounded profile requires every input bound;
         // Unbound CLR defaults do not supply recovery material; policy5 handles activation only after this snapshot.
         if (!_s.InterventionEnabled || !(_wf.InterventionRequested || frame.SelectiveRetry) ||
-            !RecoverableKind(node) || node.Background && !frame.SelectiveRetry || !InterventionBoundary(frame) ||
+            !RecoverableKind(node) || node.Background && !frame.SelectiveRetry ||
+            !InterventionBoundary(frame, retryAlreadyPrepared: frame.RetrySource is not null) ||
             Hydrator.Of(node.Type).Any(p => !node.Inputs.ContainsKey(p.Name))) return null;
-        var snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
+        JsonObject snapshot;
+        try { snapshot = Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target))); }
+        catch (NativeExpressionException) when (CanRetainUnfinishedInputs(frame, node))
+        {
+            PinRecoveryIdentity(frame);
+            frame.InputEvaluation ??= NativeInputEvaluation.BeforeInputs(frame.OperationKey!);
+            throw;
+        }
         frame.RecoveryStateful = typeof(IStateful).IsAssignableFrom(node.Type);
-        frame.RecoveryMaterial = NativeRecoveryMaterial.Describe(_wf);
+        PinRecoveryIdentity(frame);
         frame.RecoveryInputs = (JsonObject)snapshot.DeepClone();
-        frame.OperationKey = turn.OperationOrigin + "/activity/" + frame.Id;
+        if (frame.InputEvaluation is { } evaluation) frame.InputEvaluation = evaluation with { Completed = true };
         return snapshot;
+    }
+
+    private bool CanRetainUnfinishedInputs(Frame frame, Node node) =>
+        options.RepeatableRegisteredInputs && frame.SelectiveRetry && frame.Parent is not null && node.Type == typeof(RegisteredLeaf);
+
+    private void PinRecoveryIdentity(Frame frame)
+    {
+        frame.RecoveryMaterial ??= NativeRecoveryMaterial.Describe(_wf);
+        frame.OperationKey ??= turn.OperationOrigin + "/activity/" + frame.Id;
     }
 
     private bool CaptureIntervention(Frame frame, ActivityFault fault)
     {
-        if (!_s.InterventionEnabled || frame.RecoveryInputs is null || !(frame.Parent is null ? NativeInterventions.Root(_s, frame) : InterventionParent(frame))) return false;
+        if (!_s.InterventionEnabled || frame.RecoveryInputs is null && frame.InputEvaluation is null ||
+            !(frame.Parent is null ? NativeInterventions.Root(_s, frame) : InterventionParent(frame))) return false;
         CloseInbox(frame.Id, "faulted");
         frame.Intervention = new(NewId("i"), fault);
         _s.Frames.Add(frame.Id, frame);

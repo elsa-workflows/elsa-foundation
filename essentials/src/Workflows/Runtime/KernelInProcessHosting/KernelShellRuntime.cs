@@ -109,6 +109,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             AssignmentCapture = assignmentCapture,
             ConsoleOutput = Console.Out,
             Expressions = expressions,
+            RepeatableRegisteredInputs = true, // Portable bindings admit the read-only, effect-free function contract.
             ValidateGraphOutput = ValidateGraphOutput,
             SelfSends = serving.Capabilities.SelfSends,
             MaxOutstandingJobs = 1, // The built-in SQLite and PostgreSQL root job protocols keep one outstanding job.
