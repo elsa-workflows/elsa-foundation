@@ -47,9 +47,8 @@ workflow can resume. The workflow run stays protected from deletion until the jo
 completion and the module acknowledges the matching wait receipt.
 
 Provision a separate, empty Actor store for the current host. Its default composition uses Actor
-protocol 41. Keep the stopped earlier store, including any SQLite companion files, for use by a
-matching earlier owner. The historical `UpgradeActorStoreFormat` setting targets protocol 40.
-An Actor store opened with that setting still needs a protocol-40 owner when it reopens.
+protocol 42. Keep the stopped earlier store, including any SQLite companion files, for use by a
+matching earlier owner. The current workflow host refuses `UpgradeActorStoreFormat=true`.
 See the [pre-GA store recreation policy](program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed).
 
 A workflow run can hold up to 64 live tracked waits and unacknowledged responses combined.

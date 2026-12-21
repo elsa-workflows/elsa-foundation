@@ -56,6 +56,7 @@ internal static partial class RootEventStarts
     internal const string Slots = "FoundationEventStartSlots";
     internal const string Registrations = "FoundationEventStartRegistrations";
     internal const string Targets = "FoundationEventStartTargets";
+    private const string OutsideEventIdPrefix = "~protected-public/1:";
     internal const string MatchIndex = "IX_FoundationEventStartRegistrations_Match";
     internal const string PendingIndex = "IX_FoundationEventStartTargets_Pending";
     internal const string SlotPendingIndex = "IX_FoundationEventStartTargets_SlotPending";
@@ -220,7 +221,7 @@ internal static partial class RootEventStarts
         RequireTransaction(db, bind);
         var rows = await StartTargetStatements.For(db).ListTargetsAsync(db, tenant, after, bind, token);
         if (!rows[0].SourceReady) throw SourceChanged();
-        return rows[0].Id is null ? [] : rows.Select(row => Project(tenant, row)).ToArray();
+        return rows[0].Id is null ? [] : rows.Select(row => Project(db, tenant, row)).ToArray();
     }
 
     internal static async Task<(EventStartTarget? Pending, string? Settled)> ReadWorkAsync(KernelDb db, string tenant, string target,
@@ -230,15 +231,29 @@ internal static partial class RootEventStarts
         var row = await StartTargetStatements.For(db).ReadTargetAsync(db, tenant, target, bind, token);
         if (!row.SourceReady || row.Reference is not null && !row.Birth) throw SourceChanged();
         if (row.Id is null) throw Refused();
-        return row.Reference is { } reference ? (null, reference) : (Project(tenant, row), null);
+        return row.Reference is { } reference ? (null, reference) : (Project(db, tenant, row), null);
     }
 
-    private static EventStartTarget Project(string tenant, TargetRow row)
+    private static EventStartTarget Project(KernelDb db, string tenant, TargetRow row)
     {
         var authority = ReadRegistration(row.Authority!);
-        if (Qualify(tenant, authority.Key) != row.Key || row.Id != TargetId(tenant, row.EventId!, row.Slot!, authority.Node))
+        var storedEventId = row.EventId!;
+        if (Qualify(tenant, authority.Key) != row.Key || row.Id != TargetId(tenant, storedEventId, row.Slot!, authority.Node))
             throw SourceChanged();
-        return new(tenant, row.Id!, row.Slot!, row.Revision!.Value, row.EventId!, authority.Key,
+        var eventId = storedEventId;
+        if (storedEventId.StartsWith(OutsideEventIdPrefix, StringComparison.Ordinal))
+        {
+            if (!db.UsesProtectedPublicEventStarts) throw SourceChanged();
+            string[] identity;
+            try { identity = DurableKeyJson.Read<string[]>(storedEventId[OutsideEventIdPrefix.Length..]); }
+            catch (JsonException) { throw SourceChanged(); }
+            if (identity is not [{ } occurrence, { Length: > 0 } publicId] ||
+                !FoundationRootCreator.IsGeneratedReference(occurrence) ||
+                publicId.StartsWith('~') || !FoundationMetadataLimits.FitsName(publicId))
+                throw SourceChanged();
+            eventId = publicId;
+        }
+        return new(tenant, row.Id!, row.Slot!, row.Revision!.Value, eventId, authority.Key,
             row.Payload is { } body ? DurableKeyJson.Read<string>(body) : null, authority);
     }
 
