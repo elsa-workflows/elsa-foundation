@@ -41,6 +41,13 @@ public static partial class PostgresPreviewHosting
         bool protectsStarts, Contract.BoundScope? publisherScope) =>
         KernelDb.ForPostgresFailedDeliveryRecovery(options, CreateEventHost(actorType, protectsStarts, publisherScope));
 
+    internal static KernelDb CreateParkedTimedJobsQualificationContext(DbContextOptions<KernelDb> options, string actorType) =>
+        KernelDb.ForPostgresParkedTimedJobsQualification(options, CreateEventHost(actorType, protectsStarts: true, publisherScope: null));
+
+    internal static Task InstallParkedTimedJobsQualificationAsync(DbContextOptions<KernelDb> options, string actorType,
+        CancellationToken cancellationToken) =>
+        InstallPreviewFormatAsync(() => CreateParkedTimedJobsQualificationContext(options, actorType), cancellationToken);
+
     private static RootPublicEventHost CreateEventHost(string actorType, bool protectsStarts, Contract.BoundScope? publisherScope)
     {
         if (publisherScope is { IsHostIsolated: true })
@@ -499,7 +506,8 @@ public static partial class PostgresPreviewHosting
         Action<string> endProcess, LoopOptions? options, CancellationToken cancellationToken,
         Action<Exception>? onFault, IReplyTransport? replies, bool? fenceInBatch = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, PostgresDirectRequests? localRequests = null)
+        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, PostgresDirectRequests? localRequests = null,
+        QualifiedWorkerResults? workerResults = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -528,6 +536,8 @@ public static partial class PostgresPreviewHosting
         int terminalOutputLimit;
         await using (var db = create())
         {
+            if (workerResults is not null && !db.UsesRootWorkerAssignments)
+                throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
             nativeJobs = db.UsesRootJobProtocol;
             publicEventMaintenance = db.UsesRootPublicEventStarts;
             liveReplyRelay = db.RequiredFormat == StoreFormat.RootShipped || db.UsesRootPlaybackDescendants;
@@ -606,6 +616,12 @@ public static partial class PostgresPreviewHosting
             await runtime.StartAsync(host, cancellationToken);
             inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
+            if (workerResults is not null)
+            {
+                var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
+                runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
+                workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
+            }
             return runtime;
         }
         catch

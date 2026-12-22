@@ -144,7 +144,7 @@ public sealed partial class EfStore
                 OR (OLD."Status" = 0 AND NEW."Status" = 2 AND NOT NEW."Retired" AND OLD."FoundationParkLiveJob" IS NULL
                     AND NEW."FoundationParkAt" IS NOT NULL AND NEW."FoundationParkRevision" = NEW."Revision"
                     AND NEW."Jobs" IS NOT NULL AND NEW."Jobs" = OLD."Jobs" AND NEW."NextJobGeneration" = OLD."NextJobGeneration"
-                    AND NEW."FoundationParkJobResult" IS NULL AND {LiveRootJobFootprint("NEW", journaling: true)})
+                    AND NEW."FoundationParkJobResult" IS NULL AND {LiveRootJobFootprint(db, "NEW", journaling: true)})
                 OR (OLD."Status" = 2 AND NEW."Status" = 0 AND NEW."FoundationParkLiveJob" IS NULL){ClearAttachedParkJobPin(db, "FoundationParkLiveJob")})
             """ : "", StringComparison.Ordinal)
         .Replace("/*root-park-recover*/", db.UsesRootParkRecovery ? """
@@ -233,7 +233,7 @@ public sealed partial class EfStore
                     AND {actor}."FoundationParkLiveJob" IS NULL AND {retained})
                 OR ({actor}."Jobs" IS NOT NULL AND {actor}."FoundationParkJobResult" IS NULL
                     AND {actor}."FoundationParkLiveJob" IS NOT NULL {preserved}
-                    AND {LiveRootJobFootprint(actor, journaling)}))
+                    AND {LiveRootJobFootprint(db, actor, journaling)}))
             """;
     }
 

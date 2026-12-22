@@ -2,6 +2,14 @@ import { expect, test } from "@playwright/test";
 
 const browseUrl = "/?mode=workflow-definition-browse&folderId=folder-operations&state=all&search=renewal";
 
+type BrowseWindow = Window & {
+  workflowBrowseTestControl?: {
+    deferNext(searchTerm: string): void;
+    resolvePending(searchTerm: string): void;
+    rejectPending(searchTerm: string, message: string): void;
+  };
+};
+
 async function recordedPageRequests(page: import("@playwright/test").Page) {
   return page.evaluate(() =>
     (window as Window & { workflowDefinitionPageRequests?: Record<string, string>[] })
@@ -340,17 +348,22 @@ test("definition header actions use the shared button recipe in the custom mater
   await page.getByRole("button", { name: "Close" }).click();
   const activityReadsBeforeRefresh = activityReads;
   holdActivityRefresh = true;
-  const activityRefresh = activityHeader.getByRole("button", { name: "Refresh" });
-  await activityRefresh.click();
-  await expect(activityRefresh).toBeDisabled();
-  const disabledStyle = await activityRefresh.evaluate(element => ({
-    cursor: getComputedStyle(element).cursor
-  }));
-  expect(disabledStyle.cursor).toBe("not-allowed");
-  await expect.poll(async () => Number(await activityRefresh.evaluate(element => getComputedStyle(element).opacity))).toBeLessThanOrEqual(0.55);
-  releaseActivityRefresh?.();
+  const activityRefresh = activityHeader.getByRole("button", { name: "Refresh activity definitions", exact: true });
+  // Activity definitions keeps the control focusable and guards repeated activation while busy.
+  await activityRefresh.focus();
+  const restingBounds = await activityRefresh.boundingBox();
+  await activityRefresh.press("Enter");
+  await expect.poll(() => activityReads).toBe(activityReadsBeforeRefresh + 1);
+  await expect(activityRefresh).toHaveAttribute("aria-busy", "true");
+  await expect(activityRefresh).toBeFocused();
   await expect(activityRefresh).toBeEnabled();
-  await expect.poll(() => activityReads).toBeGreaterThan(activityReadsBeforeRefresh);
+  await expect(activityRefresh).toHaveText("Refresh");
+  expect(await activityRefresh.boundingBox()).toEqual(restingBounds);
+  await activityRefresh.press("Enter");
+  releaseActivityRefresh?.();
+  await expect(activityRefresh).toHaveAttribute("aria-busy", "false");
+  await expect(activityRefresh).toBeEnabled();
+  expect(activityReads).toBe(activityReadsBeforeRefresh + 1);
 
   await page.goto(`${browseUrl}&theme=material`);
   const workflowCreate = page.getByRole("button", { name: "New workflow" });
@@ -359,9 +372,20 @@ test("definition header actions use the shared button recipe in the custom mater
   const workflowCreateDialog = page.getByRole("dialog", { name: "New workflow" });
   await expect(workflowCreateDialog).toBeVisible();
   await workflowCreateDialog.getByRole("button", { name: "Cancel" }).click();
+  // Workflow definitions uses the shared button's disabled treatment until refresh finishes.
+  const workflowRefresh = page.getByRole("button", { name: "Refresh workflow definitions", exact: true });
   const requestsBeforeRefresh = (await recordedPageRequests(page)).length;
-  await page.getByRole("button", { name: "Refresh workflow definitions", exact: true }).click();
-  await expect.poll(async () => (await recordedPageRequests(page)).length).toBeGreaterThan(requestsBeforeRefresh);
+  await page.evaluate(() => (window as BrowseWindow).workflowBrowseTestControl!.deferNext("renewal"));
+  await workflowRefresh.click();
+  await expect.poll(async () => (await recordedPageRequests(page)).length).toBe(requestsBeforeRefresh + 1);
+  await expect(workflowRefresh).toHaveAttribute("aria-busy", "true");
+  await expect(workflowRefresh).toBeDisabled();
+  await expect(workflowRefresh).toHaveCSS("cursor", "not-allowed");
+  await expect.poll(async () => Number(await workflowRefresh.evaluate(element => getComputedStyle(element).opacity))).toBeLessThanOrEqual(0.55);
+  await page.evaluate(() => (window as BrowseWindow).workflowBrowseTestControl!.resolvePending("renewal"));
+  await expect(workflowRefresh).toHaveAttribute("aria-busy", "false");
+  await expect(workflowRefresh).toBeEnabled();
+  await expect(page.getByText("First page renewal", { exact: true })).toBeVisible();
 });
 
 async function expectMaterialPrimaryRecipe(button: import("@playwright/test").Locator) {
@@ -434,8 +458,7 @@ for (const variant of searchStatusVariants) {
     await expect(page.locator(".studio-collection-footer")).toBeVisible();
     await page.clock.pauseAt(clockStart);
     await page.evaluate(() => {
-      (window as Window & { workflowBrowseTestControl?: { deferNext(searchTerm: string): void } })
-        .workflowBrowseTestControl?.deferNext("latest");
+      (window as BrowseWindow).workflowBrowseTestControl!.deferNext("latest");
     });
 
     const search = page.getByRole("searchbox", { name: "Search selected folder" });
@@ -462,8 +485,7 @@ for (const variant of searchStatusVariants) {
     await expectPriorPageIsDisplayOnly(page);
 
     await page.evaluate(() => {
-      (window as Window & { workflowBrowseTestControl?: { rejectPending(searchTerm: string, message: string): void } })
-        .workflowBrowseTestControl?.rejectPending("latest", "The latest search could not reach the workflow service.");
+      (window as BrowseWindow).workflowBrowseTestControl!.rejectPending("latest", "The latest search could not reach the workflow service.");
     });
     const failure = page.getByRole("alert");
     await expect(failure).toContainText("Couldn't load workflow definitions for “latest”");
@@ -506,6 +528,31 @@ for (const variant of searchStatusVariants) {
 
 for (const theme of ["light", "dark"]) {
   for (const width of [1280, 1920]) {
+    test(`minimal workspace fits the modified timestamp beside row actions (${theme}, ${width}px)`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${browseUrl}&theme=${theme}`);
+      await page.evaluate(() => document.documentElement.setAttribute("data-workspace-style", "minimal"));
+      const row = page.getByRole("row", { name: "Open workflow definition First page renewal", exact: true });
+      await expect(row.locator(".wf-definition-description")).toBeVisible();
+      const modified = row.locator(".wf-definition-modified");
+      const time = modified.locator("time");
+      await expect(time).toHaveAttribute("datetime", "2026-10-20T00:00:00Z");
+      await expect(time).toHaveText(/\d+:\d{2}:\d{2}.* UTC[+-]\d{2}:\d{2}$/);
+      const bounds = await time.evaluate(element => ({
+        lines: element.getClientRects().length,
+        right: element.getBoundingClientRect().right,
+        cellRight: element.parentElement!.getBoundingClientRect().right
+      }));
+      expect(bounds.lines).toBe(1);
+      expect(bounds.right).toBeLessThanOrEqual(bounds.cellRight);
+      const actions = row.getByRole("button", { name: "Actions for First page renewal", exact: true });
+      await expect(actions).toBeInViewport({ ratio: 1 });
+      expect(bounds.right).toBeLessThanOrEqual(await actions.evaluate(element => element.getBoundingClientRect().left));
+      await page.screenshot({ path: testInfo.outputPath(`minimal-definitions-${theme}-${width}.png`), fullPage: true });
+      await actions.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+    });
+
     for (const workspaceStyle of [false, true]) {
       test(`workflow definition timestamps stay on one line in compact rows (${theme}, ${width}px, workspace ${workspaceStyle})`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 900 });
@@ -514,11 +561,15 @@ for (const theme of ["light", "dark"]) {
         await expect(row).toBeVisible();
         if (workspaceStyle) await page.evaluate(() => document.documentElement.setAttribute("data-workspace-style", "browser-fixture"));
         await expect(row.locator(".wf-definition-description")).toBeHidden();
+        const timestamp = row.locator(".wf-definition-modified time");
+        await expect(timestamp).toHaveAttribute("datetime", "2026-10-20T00:00:00Z");
+        await expect(timestamp).toHaveText(/\d+:\d{2}:\d{2}.* UTC[+-]\d{2}:\d{2}$/);
         const geometry = await row.evaluate(element => {
-          const cells = element.querySelectorAll("[role=cell]");
-          const modified = cells[6];
+          const modified = element.querySelector<HTMLElement>(".wf-definition-modified")!;
+          const timestamp = modified.querySelector("time")!;
           const range = document.createRange();
-          range.selectNodeContents(modified);
+          // Count text lines, excluding the extra rectangle for the <time> wrapper.
+          range.selectNodeContents(timestamp);
           return {
             timestampLines: range.getClientRects().length,
             rowHeight: element.getBoundingClientRect().height,

@@ -98,6 +98,8 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat SqliteParkRecoveryQualification => Current with { MessageProtocol = 84 };
     internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
     internal static StoreFormat RootMultiTimedJobQualification => Current with { MessageProtocol = 146 };
+    internal static StoreFormat RootParkedTimedJobsQualification => Current with { MessageProtocol = 147 };
+    internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 148 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 
@@ -106,7 +108,9 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // A change to an engine's definitions advances its own StoreDefinitionsRevision.
     public static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
 
-    internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 41 };
+    // Protocol 42 admits protected outside Event targets in the accepting transaction. A protocol 41 owner
+    // would settle that ticket without delivering the staged authorities.
+    internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
 
     internal static StoreFormat RootShippedBeforeAssignmentCapture => Current with { MessageProtocol = 39 };
 
@@ -174,7 +178,8 @@ internal enum RootCapabilities : long
     PreparedWaitDelivery = 1L << 49,
     UserTaskWaits = 1L << 50,
     AssignmentCapture = 1L << 51,
-    FailedDeliveryRecovery = 1L << 52
+    FailedDeliveryRecovery = 1L << 52,
+    ProtectedPublicEventStarts = 1L << 53
 }
 
 internal static class RootProfiles
@@ -278,7 +283,7 @@ internal static class RootProfiles
         // Recover composes with the Park capabilities and admits only its own operator occurrence.
         [StoreFormat.RootParkRecovery] = ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol,
         [StoreFormat.RootShipped] = Shipped,
-        [StoreFormat.RootFailedDeliveryRecovery] = Shipped | RootCapabilities.FailedDeliveryRecovery
+        [StoreFormat.RootFailedDeliveryRecovery] = Shipped | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts
     };
 
     internal static RootCapabilities CapabilitiesOf(StoreFormat format) =>
@@ -289,6 +294,7 @@ internal static class RootProfiles
     internal static IReadOnlyDictionary<RootCapabilities, RootCapabilities> Prerequisites { get; } = new Dictionary<RootCapabilities, RootCapabilities>
     {
         [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
+        [RootCapabilities.ProtectedPublicEventStarts] = RootCapabilities.EventStarts | RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
         [RootCapabilities.Timers] = RootCapabilities.SelfProtocol,
         [RootCapabilities.Termination] = RootCapabilities.OperatorProtocol,
         [RootCapabilities.StableBody] = RootCapabilities.Termination,
@@ -706,6 +712,8 @@ internal static class StoreDefinitionsRevision
                     sqlite ? SqliteRetainedResponseRevision : PostgreSqlRetainedResponseRevision,
                 _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
                     sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
+                _ when db.UsesRootWorkerAssignments => sqlite ? 44 : 41,
+                _ when db.UsesRootParkedTimedJobs => sqlite ? 43 : 40,
                 _ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,
                 _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
                 _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ||

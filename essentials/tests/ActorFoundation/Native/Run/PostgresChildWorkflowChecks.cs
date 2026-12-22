@@ -61,6 +61,7 @@ internal static class PostgresChildWorkflowChecks
         if (shipped)
         {
             NativeChildOutcomeChecks.AddTo(aliases);
+            NativeTerminalJobRecallChecks.AddTo(aliases);
             NativeLeafCancelChecks.AddTo(aliases);
             NativeChildSettlementCancelChecks.AddTo(aliases);
         }
@@ -124,6 +125,7 @@ internal static class PostgresChildWorkflowChecks
         // The settlement shape starts two children in one turn, which the protected lane reserves for its own batch.
         var settlementCancel = shipped && protection is null
             ? await NativeChildSettlementCancelChecks.StartAsync(Open, scope, foundation, foundation, token) : null;
+        var terminalRecall = shipped ? await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, scope, foundation, foundation, token) : [];
         await service.StopAsync(token);
 
         const string nextNode = "child-workflow-successor";
@@ -137,6 +139,7 @@ internal static class PostgresChildWorkflowChecks
         {
             if (shipped)
             {
+                await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, scope, nextFoundation, nextFoundation, terminalRecall, token);
                 await NativeChildOutcomeChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, token);
                 await NativeLeafCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, leafCancel, token);
                 if (settlementCancel is not null)

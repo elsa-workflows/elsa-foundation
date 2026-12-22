@@ -17,6 +17,8 @@ internal interface IRootDispatchHeaders
     bool RecoversInlineInitialRoots => false;
     bool SupportsChildren => false;
     bool SupportsMultipleTimedJobs => false;
+    bool SettlesParkedTimedJobs => false;
+    bool UsesWorkerAssignments => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;
     bool RequiresCommittedTerminal { get; }
@@ -318,8 +320,13 @@ internal sealed partial class ActorAdapter
                 }
             }
             var registered = Durable.JobRegistry.Read(row.Jobs);
-            return registered.Count == 0 ? plan.Jobs.Count == 0 :
-                registered is [var job] && plan.Jobs is [var recipe] && job.Key == recipe.Key &&
+            if (registered.Count == 0) return plan.Jobs.Count == 0;
+            if (roots?.SettlesParkedTimedJobs == true)
+                return plan.Jobs.Count == registered.Count && plan.Jobs.Count <= Durable.InMemoryStore.MaxRestoreWaits &&
+                    Durable.InMemoryStore.FitsRegisteredParkJobRecipes(row, registered,
+                        plan.Jobs.Select(job => new Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline)),
+                        timerBytes + subscriptionBytes);
+            return registered is [var job] && plan.Jobs is [var recipe] && job.Key == recipe.Key &&
                 job.Generation >= 0 && job.Generation < (row.NextJobGeneration ?? 1) &&
                 Durable.InMemoryStore.FitsSingleParkJobRecipe(row, new(recipe.Key, recipe.Arguments, recipe.Deadline), timerBytes + subscriptionBytes);
         }
@@ -619,6 +626,23 @@ internal sealed partial class ActorAdapter
         Durable.ChildRegistry.Residual(previous?.Children,
                 outcome.Consumed.Where(delivery => delivery.Durable).Select(delivery => delivery.Message), next.Id, next.Creation)
             .SequenceEqual(outcome.FoundationCascade?.Entries.Children ?? []);
+
+    private bool CanSettleParkedTimedJob(Durable.InstanceRow row, Durable.Delivery delivery) =>
+        roots?.SettlesParkedTimedJobs == true && rootTimedJobSettlement && IsRootParked(row) &&
+        row is { Creation: 1, FoundationDispatchHeader: not null } &&
+        Durable.RootJobTicket.IsCompletion(delivery, row, timed: true);
+
+    private Durable.TurnOutcome SettleParkedTimedJob(Durable.TurnInput input, Durable.InstanceRow row, Durable.Delivery delivery)
+    {
+        var original = delivery.Original!;
+        var ticket = original.Read<Durable.JobTicket>();
+        return new(input.Actor)
+        {
+            Status = row.Status, Revision = row.Revision, Consumed = [delivery], Cancelled = [Durable.InboxKey.Issued(ticket.Timer!)],
+            FoundationParkedJob = new(row.Revision,
+                new((original with { }).AsKernelTicket(), (delivery.Message with { }).AsKernelTicket(), delivery.CompletedAt))
+        };
+    }
 
     private Durable.TurnOutcome? SettleRootTimedJob(Durable.TurnInput input)
     {

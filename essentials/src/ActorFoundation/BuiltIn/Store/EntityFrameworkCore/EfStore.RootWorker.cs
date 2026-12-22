@@ -41,6 +41,8 @@ public sealed partial class EfStore
         internal bool RecoversPark { get; set; }
         internal bool TakesLiveEventWaits { get; set; }
         internal bool SupportsMultipleTimedJobs { get; set; }
+        internal bool SettlesParkedTimedJobs { get; set; }
+        internal bool UsesWorkerAssignments { get; set; }
         internal bool EndsCancelled { get; set; }
         internal bool KeepsEventWaits { get; set; }
         internal bool SupportsPublicEventRequests { get; set; }
@@ -95,6 +97,8 @@ public sealed partial class EfStore
         public bool RecoversPark => roots.RecoversPark;
         public bool TakesLiveEventWaits => roots.TakesLiveEventWaits;
         public bool SupportsMultipleTimedJobs => roots.SupportsMultipleTimedJobs;
+        public bool SettlesParkedTimedJobs => roots.SettlesParkedTimedJobs;
+        public bool UsesWorkerAssignments => roots.UsesWorkerAssignments;
         public bool EndsCancelled => roots.EndsCancelled;
         public bool KeepsEventWaits => roots.KeepsEventWaits;
         public bool SupportsPublicEventRequests => roots.SupportsPublicEventRequests;
@@ -175,6 +179,8 @@ public sealed partial class EfStore
             scope.RecoversInlineInitialRoots = db.UsesRootInlinePromotion;
             scope.TakesLiveEventWaits = db.UsesRootLiveEventWaits;
             scope.SupportsMultipleTimedJobs = db.UsesRootMultiTimedJobs;
+            scope.SettlesParkedTimedJobs = db.UsesRootParkedTimedJobs;
+            scope.UsesWorkerAssignments = db.UsesRootWorkerAssignments;
             scope.EndsCancelled = db.RootStateFamily.EndsCancelled;
             scope.KeepsEventWaits = db.UsesRootPublicEventStarts;
             scope.SupportsPublicEventRequests = db.UsesRootPublicEventStarts;
@@ -932,6 +938,16 @@ public sealed partial class EfStore
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken cancellationToken, KernelDb? pinnedScope = null, PostgresCreatorWitness? observedCreator = null)
     {
+        if (turn.FoundationParkedJob is { } completion)
+        {
+            var parkedShape = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent,
+                turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held) { FoundationParkedJob = completion };
+            if (_ordinaryRoots?.SettlesParkedTimedJobs != true || turn != parkedShape || turn.Held is { Count: > 0 } ||
+                turn.Consumed.Count != 2 || turn.Done.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
+                turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn, jobs: true))
+                throw RootShape();
+            return new(null, new ParkedTimedJobCheckpoint(root, completion, turn.Consumed));
+        }
         if (turn.FoundationRootRefusedInput is { } refusal)
             return PrepareRootRefusal(root, turn, refusal);
         if (turn.FoundationRootTimerRearms is not null && turn.FoundationRootOperator?.Kind != Kinds.Recover)
@@ -1162,9 +1178,12 @@ public sealed partial class EfStore
         if (row.Suspended != current.Suspended || inputs.Any(input => input.Operator is not null)) throw RootShape();
         if (settledJobs is not null)
         {
-            // A step's Cancel (#6739) also recalls the timers its run waited on, in the commit that settles its jobs.
+            // An ordinary terminal end can recall its timers in the commit that settles its jobs.
+            var recallsAtFaultedEnd = timedFault && !turn.OpensPark && turn.FoundationKept is null &&
+                !turn.Consumed.Any(IsRootJobInput);
             if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 ||
-                recalls is not null && !cancelled || row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
+                recalls is not null && !cancelled && row.Status != InstanceStatus.Finished && !recallsAtFaultedEnd ||
+                row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
                 values is not null || inputs.Any(input => input.Kind == Kinds.Job)) throw RootShape();
             return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
                 row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
