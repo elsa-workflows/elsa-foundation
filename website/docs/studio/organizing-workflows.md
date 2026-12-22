@@ -65,3 +65,7 @@ unavailable organization filters**. This removes only unsupported constraints an
 association; supported filters and saved column choices remain. Other users and backends keep
 their own settings and permissions. If the host marks the setting as source-owned, ask the host
 administrator to change its configuration source.
+
+---
+
+[Edit this page on GitHub](https://github.com/elsa-workflows/elsa-foundation/edit/main/website/docs/studio/organizing-workflows.md).
