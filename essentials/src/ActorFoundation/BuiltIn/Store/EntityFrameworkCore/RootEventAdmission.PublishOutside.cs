@@ -37,7 +37,7 @@ internal static partial class RootEventAdmission
         RootAdmissionPressure.Attempt? attempt, Func<FormattableString, FormattableString>? bind, HeldRootRequest? caller,
         CancellationToken token)
     {
-        if (db.UsesRootPublicEventHost) await RootPublicEventHost.ReadAsync(db, bind, token);
+        var eventHost = await RootPublicEventHost.ReadAsync(db, bind, token);
         var qualified = tenant + "_" + key;
         var operation = FoundationRootCreator.OperationDigest(id);
         FormattableString BindPublic(FormattableString sql) => RootPublicEventStarts.Bind(sql, bind);
@@ -60,6 +60,15 @@ internal static partial class RootEventAdmission
             attempt?.Require(dispatch.Target.Partition);
             await RootPublicEventPublications.InsertAsync(db, tenant, qualified, id, operation, incarnation, occurrence,
                 payload, now, receiptThrough, keepThrough, BindPublic, token);
+            if (db.UsesProtectedPublicEventStarts && eventHost is { ProtectsStarts: true })
+            {
+                try
+                {
+                    await RootEventStarts.StageMatchesAsync(db, tenant, dispatch, FoundationMetadataLimits.MaxTurnSends,
+                        FoundationMetadataLimits.MessageContentBytes, bind, token);
+                }
+                catch (RootPublicEventStarts.FanoutExceeded) { throw FanoutFull(); }
+            }
             await RootPublicEventDispatch.AddAsync(db, occurrence, dispatch.Id, dispatch.Target.Id, dispatch.Target.Partition, bind, token);
             await dispatch.EnqueueAsync(db, bind, token);
             return (HeldRootAdmission.Accepted, new(key, id, incarnation, Contract.PublicationStatus.Pending));

@@ -19,7 +19,11 @@ public sealed partial class EfStore
         if (pinnedResult is not null)
             return pinnedLive is null && pinnedResult == await ReadConsumedRootJobAsync(db, actor, partition, registry, token)
                 ? new(ConsumedId: pinnedResult) : null;
-        if (pinnedLive is null || JobRegistry.Read(registry) is not [var job]) return null;
+        if (pinnedLive is null) return null;
+        if (db.UsesRootParkedTimedJobs)
+            return await ReadParkedTimedJobsAsync(db, actor, partition, registry, pinnedLive, token) is { } protectedJobs
+                ? new(Live: protectedJobs) : null;
+        if (JobRegistry.Read(registry) is not [var job]) return null;
 
         // Opening already authenticated the bodies. The reference rows protect them until timed settlement.
         var rows = await RootLiveJobStatements.For(db).ReadLiveMetadataAsync(db, actor, partition, job.Generation, token);
@@ -30,7 +34,9 @@ public sealed partial class EfStore
     internal static async Task<LiveRootJob?> ReadLiveRootJobAsync(KernelDb db, string actor, int partition, string model,
         string? registry, CancellationToken token)
     {
-        if (!RecordsConsumedRootJob(db) || JobRegistry.Read(registry) is not [{ Key.Length: > 0, Generation: >= 0 and < long.MaxValue } job])
+        if (!RecordsConsumedRootJob(db)) return null;
+        if (db.UsesRootParkedTimedJobs) return await PrepareParkedTimedJobsAsync(db, actor, partition, model, registry, token);
+        if (JobRegistry.Read(registry) is not [{ Key.Length: > 0, Generation: >= 0 and < long.MaxValue } job])
             return null;
         var rows = await RootLiveJobStatements.For(db).ReadLiveAsync(db, actor, partition, job.Generation, token);
         var live = DescribeLiveRootJob(rows.Select(row => new LiveRootJobRow(row.Id, row.Kind, row.Seq, row.Due)).ToArray());
@@ -76,7 +82,8 @@ public sealed partial class EfStore
         ("Partition", "Target", "JobGeneration", "Seq", "Id") WHERE {IsLiveRootJob()}
         """;
 
-    private static string LiveRootJobFootprint(string actor, bool journaling) => $"""
+    private static string LiveRootJobFootprint(KernelDb db, string actor, bool journaling) => db.UsesRootParkedTimedJobs
+        ? ParkedTimedJobsFootprint(db, actor, journaling) : $"""
         (SELECT (count(*) = 1 AND max(CASE WHEN "Valid" AND "Kind" = '{Kinds.JobFinished}' AND "Due" = 0 THEN "Proof" END)
                 = {actor}."FoundationParkLiveJob")
             OR (count(*) = 2 AND (max(CASE WHEN "Valid" AND "Kind" = '{Kinds.Job}' AND "Due" = 0 THEN "Proof" END)
@@ -121,10 +128,14 @@ public sealed partial class EfStore
         """;
 
     // The opener establishes membership only after validating and locking the timed envelopes.
-    internal static Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token) =>
-        RootLiveJobStatements.For(db).ProtectAsync(db, actor, partition, job.Ids, token);
+    internal static async Task ProtectLiveJobAsync(KernelDb db, string actor, int partition, LiveRootJob job, CancellationToken token)
+    {
+        foreach (var ids in job.Ids.Chunk(2))
+            await RootLiveJobStatements.For(db).ProtectAsync(db, actor, partition, ids, token);
+    }
 
-    private static string PostgresParkLiveJobGuards() => $"""
+    private static string PostgresParkLiveJobGuards(KernelDb db) => db.UsesRootParkedTimedJobs
+        ? PostgresParkedTimedJobsGuards() : $"""
         CREATE TABLE IF NOT EXISTS "FoundationProtectedTimedJobs" ({LiveJobReferencesColumns("bigint")});
         CREATE INDEX IF NOT EXISTS "IX_FoundationProtectedTimedJobs_Actor" ON "FoundationProtectedTimedJobs" ("Actor");
         CREATE OR REPLACE FUNCTION kernel_preserve_parked_live_job() RETURNS trigger LANGUAGE plpgsql AS $fn$
@@ -148,10 +159,15 @@ public sealed partial class EfStore
         FOR EACH ROW EXECUTE FUNCTION kernel_preserve_parked_live_job();
         """;
 
-    private static IEnumerable<SqliteDefinition> SqliteParkLiveJobGuards()
+    private static IEnumerable<SqliteDefinition> SqliteParkLiveJobGuards(KernelDb db)
     {
         yield return Table("FoundationProtectedTimedJobs", LiveJobReferencesColumns("INTEGER"));
         yield return Index("IX_FoundationProtectedTimedJobs_Actor", "FoundationProtectedTimedJobs", """("Actor")""");
+        if (db.UsesRootParkedTimedJobs)
+        {
+            foreach (var guard in SqliteParkedTimedJobsGuards()) yield return guard;
+            yield break;
+        }
         yield return Guard("insert", "INSERT", $"{ParkedLiveJob("NEW")} OR {ReferencesLiveJob("NEW")}");
         yield return Guard("delete", "DELETE", ParkedLiveJob("OLD"));
         yield return Guard("update", "UPDATE OF " + LiveJobEnvelopeColumns, $"""

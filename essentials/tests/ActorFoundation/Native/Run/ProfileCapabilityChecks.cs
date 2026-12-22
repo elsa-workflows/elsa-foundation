@@ -109,7 +109,7 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol),
             ("root-shipped", () => KernelDb.ForPostgresRootShipped(options), StoreFormat.RootShipped, shippedCapabilities),
             ("root-failed-delivery-recovery", () => KernelDb.ForPostgresFailedDeliveryRecovery(options),
-                StoreFormat.RootFailedDeliveryRecovery, shippedCapabilities | RootCapabilities.FailedDeliveryRecovery)
+                StoreFormat.RootFailedDeliveryRecovery, shippedCapabilities | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts)
         ];
         // The true accessors of each profile, taken from the pre-refactor subclass chains (UsesRootTimers is new),
         // so that a property bound to the wrong capability fails even when the capability set is right.
@@ -148,7 +148,7 @@ internal static class ProfileCapabilityChecks
                 "UsesRootSelfProtocol", "UsesRootSequencedJournal", "UsesRootStableBody", "UsesRootTerminalOutput", "UsesRootTerminalSelection", "UsesRootTerminateThenDelete", "UsesRootTermination",
                 "UsesRootTimedJobPreview", "UsesRootTimedJobSettlement", "UsesRootTimerRearm", "UsesRootTimers"],
         };
-        accessors["root-failed-delivery-recovery"] = accessors["root-shipped"].Append("UsesFailedDeliveryRecovery")
+        accessors["root-failed-delivery-recovery"] = accessors["root-shipped"].Append("UsesFailedDeliveryRecovery").Append("UsesProtectedPublicEventStarts")
             .Order(StringComparer.Ordinal).ToArray();
         // S3: each profile's root state family, the prefix bytes written before S3 and the statuses besides Finished that end it.
         const string family = "!kernel-state/";
@@ -237,6 +237,27 @@ internal static class ProfileCapabilityChecks
             !RootProfiles.Formats.ContainsKey(children.RequiredFormat),
             "the private PostgreSQL child profile keeps its full format, definition and capability sets");
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite("Data Source=:memory:").Options;
+        var parkedHost = new RootPublicEventHost("parked-job-qualification", false);
+        using var parkedPostgres = KernelDb.ForPostgresParkedTimedJobsQualification(options, parkedHost);
+        using var parkedSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
+            StoreFormat.RootParkedTimedJobsQualification, parkedHost);
+        using var productionJobs = KernelDb.ForPostgresFailedDeliveryRecovery(options);
+        using var existingMultiJobQualification = KernelDb.ForPostgresRootMultiTimedJobQualification(options);
+        Check(parkedPostgres.RequiredFormat == StoreFormat.RootParkedTimedJobsQualification &&
+              parkedSqlite.RequiredFormat == parkedPostgres.RequiredFormat &&
+              parkedPostgres.RequiredFormat.MessageProtocol == 147 &&
+              !RootProfiles.Formats.ContainsKey(parkedPostgres.RequiredFormat) &&
+              parkedPostgres.Capabilities == productionJobs.Capabilities && parkedSqlite.Capabilities == productionJobs.Capabilities &&
+              parkedPostgres.UsesRootParkedTimedJobs && parkedPostgres.UsesRootMultiTimedJobs &&
+              parkedSqlite.UsesRootParkedTimedJobs && parkedSqlite.UsesRootMultiTimedJobs &&
+              StoreDefinitionsRevision.Seed(parkedPostgres) is { MessageProtocol: 40 } && DefinitionsCodec(parkedPostgres) &&
+              StoreDefinitionsRevision.Seed(parkedSqlite) is { MessageProtocol: 43 } && DefinitionsCodec(parkedSqlite),
+            "parked timed-job exchange has a separate opt-in profile and provider definitions");
+        Check(productionJobs.RequiredFormat.MessageProtocol == 42 &&
+              !productionJobs.UsesRootParkedTimedJobs && !productionJobs.UsesRootMultiTimedJobs &&
+              existingMultiJobQualification.RequiredFormat.MessageProtocol == 146 &&
+              existingMultiJobQualification.UsesRootMultiTimedJobs && !existingMultiJobQualification.UsesRootParkedTimedJobs,
+            "the prior production and multi-job profiles retain their own job capabilities");
         using var sqliteBacklog = KernelDb.ForRootDueBacklogQualification(sqliteOptions, new SqliteAdmissionDefinitions());
         Check(StoreDefinitionsRevision.Seed(backlog) is { StoreSchema: 1, MessageProtocol: 5 } && DefinitionsCodec(backlog) &&
               StoreDefinitionsRevision.Seed(sqliteBacklog) is { StoreSchema: 2, MessageProtocol: 10 } && DefinitionsCodec(sqliteBacklog),
@@ -293,9 +314,14 @@ internal static class ProfileCapabilityChecks
             recoveryPostgres.UsesRootAssignmentCapture && recoverySqlite.UsesRootAssignmentCapture &&
             recoveryPostgres.UsesFailedDeliveryRecovery && recoverySqlite.UsesFailedDeliveryRecovery &&
             !sharedPostgres.UsesFailedDeliveryRecovery && !sharedSqlite.UsesFailedDeliveryRecovery &&
+            recoveryPostgres.RequiredFormat == (StoreFormat.Current with { MessageProtocol = 42 }) &&
+            recoverySqlite.RequiredFormat == recoveryPostgres.RequiredFormat &&
+            !RootProfiles.Formats.ContainsKey(StoreFormat.Current with { MessageProtocol = 41 }) &&
+            recoveryPostgres.UsesProtectedPublicEventStarts && recoverySqlite.UsesProtectedPublicEventStarts &&
+            !sharedPostgres.UsesProtectedPublicEventStarts && !sharedSqlite.UsesProtectedPublicEventStarts &&
             StoreDefinitionsRevision.Seed(recoveryPostgres) is { StoreSchema: 1, MessageProtocol: 39 } && DefinitionsCodec(recoveryPostgres) &&
             StoreDefinitionsRevision.Seed(recoverySqlite) is { StoreSchema: 2, MessageProtocol: 42 } && DefinitionsCodec(recoverySqlite),
-            "protocol 41 adds failed delivery recovery and leaves protocol 40's assignment-capture definitions intact");
+            "protocol 42 adds protected public Event starts without changing either provider's definition stamp");
         // Root reads (#6350): PostgreSQL and the SQLite root runtime have statements; every other store is refused before any SQL.
         using var readSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions());
         using var plainSqlite = new KernelDb(sqliteOptions);
@@ -645,6 +671,7 @@ internal static class ProfileCapabilityChecks
             [RootCapabilities.ScheduleLineage] = RootCapabilities.ScheduleSettlement | RootCapabilities.Children | RootCapabilities.Retirement,
             [RootCapabilities.AssignmentCapture] = RootCapabilities.SequencedJournal | RootCapabilities.Retention,
             [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
+            [RootCapabilities.ProtectedPublicEventStarts] = RootCapabilities.EventStarts | RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
             [RootCapabilities.InlinePromotion] = RootCapabilities.PreparedStarts | RootCapabilities.SequencedJournal
         };
         Check(RootProfiles.Prerequisites.Count == expectedEdges.Count &&

@@ -1,6 +1,7 @@
 namespace Kernel.Durable;
 
 internal sealed record RootJobCompletion(Message Original, Message Result, long? PublishedAt = null);
+internal sealed record ParkedRootJobCompletion(long Revision, RootJobCompletion Completion);
 
 /// <summary>Checks the private job envelopes against the exact generated root and job generation.</summary>
 internal static class RootJobTicket

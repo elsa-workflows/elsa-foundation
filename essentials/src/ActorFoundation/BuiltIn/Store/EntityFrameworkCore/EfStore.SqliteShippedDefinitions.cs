@@ -304,6 +304,11 @@ public sealed partial class EfStore
 
     private static IEnumerable<SqliteDefinition> SqliteRootDefinitions(KernelDb db)
     {
+        if (db.UsesRootWorkerAssignments)
+        {
+            yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true));
+            yield return Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true);
+        }
         yield return Table("FoundationRootIssuer", """
             "Singleton" INTEGER NOT NULL PRIMARY KEY CHECK ("Singleton" = 1),
             "Key" BLOB NOT NULL,
@@ -449,7 +454,7 @@ public sealed partial class EfStore
         {
             yield return Index("IX_FoundationRootInbox_RecordedJobResult", "Messages", RecordedJobResultIndex);
             yield return Index("IX_FoundationRootInbox_LiveJob", "Messages", LiveRootJobIndex);
-            foreach (var guard in SqliteParkLiveJobGuards()) yield return guard;
+            foreach (var guard in SqliteParkLiveJobGuards(db)) yield return guard;
         }
         if (db.UsesRootParkRecovery)
         {

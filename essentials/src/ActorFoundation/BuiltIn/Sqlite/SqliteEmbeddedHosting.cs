@@ -117,7 +117,8 @@ public static partial class SqliteEmbeddedHosting
         Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true,
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
+        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
+        QualifiedWorkerResults? workerResults = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         RequireFoundationActorType(actor.Type);
@@ -129,13 +130,14 @@ public static partial class SqliteEmbeddedHosting
                 rootTerminalOutputLimit: terminalOutputLimit, auxiliaryActor: auxiliaryActor,
                 local: requests is null ? null : (requests.Pending, node)),
             actor.Type, endProcess, options, fenceInBatch, cancellationToken, onFault, requests,
-            auxiliaryActorType: auxiliaryActor?.Type, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts);
+            auxiliaryActorType: auxiliaryActor?.Type, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts, workerResults: workerResults);
     }
 
     private static async Task<RuntimeNode> StartCoreAsync(string databasePath, string node, Func<EfStore, int, IActorType> createActor,
         string? rootType, Action<string> endProcess, LoopOptions? options, bool fenceInBatch, CancellationToken cancellationToken,
         Action<Exception>? onFault, SqliteDirectRequests? requests, string? auxiliaryActorType = null,
-        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
+        ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
+        QualifiedWorkerResults? workerResults = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -162,6 +164,8 @@ public static partial class SqliteEmbeddedHosting
             int terminalOutputLimit;
             await using (var db = Open())
             {
+                if (workerResults is not null && !db.UsesRootWorkerAssignments)
+                    throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
                 selfSends = db.UsesRootSelfProtocol;
                 publicEventMaintenance = db.UsesRootPublicEventStarts;
                 if (auxiliaryActorType is not null && (!db.UsesRootScheduleInventory || !db.UsesRootTimedJobSettlement))
@@ -218,6 +222,12 @@ public static partial class SqliteEmbeddedHosting
                 await runtime.StartAsync(host, cancellationToken);
                 inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                     runtime.WakeLocal, requests?.HeldEdge);
+                if (workerResults is not null)
+                {
+                    var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
+                    runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
+                    workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
+                }
                 return runtime;
             }
             catch

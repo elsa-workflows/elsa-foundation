@@ -76,6 +76,8 @@ internal sealed partial class PostgresRootAdmission
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
         var pin = await RootAdmissionStatements.For(db).PinAsync(db, loadIssuer: false, token) ??
             throw new StoreFormatException("Public events require the pinned PostgreSQL store.");
+        if (db.UsesProtectedPublicEventStarts)
+            await RootAdmissionStatements.For(db).LockEventStartSourcesAsync(db, token);
         await RootAdmissionStatements.For(db).LockPublicEventStartSourcesAsync(db, token);
         await RootAdmissionStatements.For(db).LockKeysAsync(db, [tenant + "_" + key], token);
         var now = await RootAdmissionStatements.For(db).ReadClockAsync(db, token);
@@ -85,9 +87,15 @@ internal sealed partial class PostgresRootAdmission
         if (result.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
         return result;
 
-        FormattableString Bind(FormattableString query) => query.Format.Contains(RootPublicEventStarts.Source, StringComparison.Ordinal)
-            ? RootAdmissionStatements.For(db).BindPublicEventStartSource(db, query, pin)
-            : RootAdmissionStatements.For(db).BindEventSource(query, pin);
+        FormattableString Bind(FormattableString query)
+        {
+            var statements = RootAdmissionStatements.For(db);
+            if (query.Format.Contains(RootEventStarts.Source, StringComparison.Ordinal))
+                return statements.BindEventStartSource(db, query, pin);
+            return query.Format.Contains(RootPublicEventStarts.Source, StringComparison.Ordinal)
+                ? statements.BindPublicEventStartSource(db, query, pin)
+                : statements.BindEventSource(query, pin);
+        }
     }
 
     internal async Task SetPublicEventStartAsync(string tenant, string key, string wait, Contract.StartSpec? spec, CancellationToken token)
