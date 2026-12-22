@@ -86,6 +86,19 @@ internal static class QualifiedParkedWorkerResultChecks
                 firstActor.Entries == 0 && firstActor.Applications == 0, "Park preserves both original generations, grants and four exact protected rows");
             Describe("parked", parked);
 
+            if (scenario == "renewal-refusal")
+            {
+                Check(await ClockAsync() < a.LeaseUntil &&
+                    await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token) is null,
+                    "an exact entered grant cannot renew while its workflow is parked");
+                var unchanged = await SnapshotAsync(a, b);
+                Check(SamePark(parked, unchanged) && unchanged.A == parked.A && unchanged.B == parked.B &&
+                    unchanged.Rows.SequenceEqual(parked.Rows) && unchanged.Protected.SequenceEqual(parked.Protected),
+                    "renewal refusal preserves both parked slots, grants and protected pairs");
+                await first.Node.StopAsync(token);
+                return 0;
+            }
+
             var value = new JobFinished(B, Json.Write("timely-B"), null);
             var retention = TimeSpan.FromSeconds(scenario == "receipt-expiry" ? 1 : 45);
 

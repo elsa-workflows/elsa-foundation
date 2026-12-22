@@ -29,7 +29,7 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -546,6 +546,14 @@ internal static class WorkerAssignmentAdmissionChecks
                 return await store.CommitAsync(batch, ct);
             }
 
+            if (renewal)
+            {
+                await using var renewOwner = await TakeAsync(store, store, "worker-grant-renewal");
+                await VerifyRenewalAsync(renewOwner);
+                if (postgres) await VerifySuspendedExpiryAsync(renewOwner, entered: true, verifyRenewal: true);
+                return 0;
+            }
+
             if (liveOwner)
             {
                 var elapsed = Stopwatch.StartNew();
@@ -986,7 +994,161 @@ internal static class WorkerAssignmentAdmissionChecks
                     $"settlement refuses before physical entry (reply={reply}, receipt={after.ReceiptUntil is not null}, rows={string.Join(",", rows)}, revision={revision})");
             }
 
-            async Task VerifySuspendedExpiryAsync(Worker owner, bool entered)
+            async Task VerifyRenewalAsync(Worker owner)
+            {
+                var jobs = await CreateRetiredOriginAsync(owner, "renewal");
+                var a = await OpenGrantAsync(jobs[0], TimeSpan.FromSeconds(10));
+                var b = await AssignAsync(jobs[1], "renewal-sibling") ?? throw new InvalidOperationException("Missing B.");
+                var extension = TimeSpan.FromSeconds(45);
+
+                Task<Grant?> RenewAsync(Grant grant, TimeSpan duration) => store.TryRenewWorkerGrantAsync(grant, duration, token);
+                async Task<AdmissionRow> RowAsync(Grant grant) => (await ReadAssignmentsAsync()).Single(row => row.Actor == grant.Job.Actor);
+                async Task WaitForLeaseAsync(Grant grant)
+                {
+                    while (await store.ReadRootTimedJobPublicationTimeAsync(token) < grant.LeaseUntil)
+                        await Task.Delay(20, token);
+                }
+
+                Check(await RenewAsync(a, extension) is null && (await RowAsync(a)).EnteredAt is null,
+                    "a grant must enter before it can renew");
+                Check(await store.TryEnterWorkerJobAsync(a, token) is not null &&
+                    await store.TryEnterWorkerJobAsync(b, token) is not null && await AssignAsync(jobs[2], "blocked") is null,
+                    "only the two entered grants occupy slots");
+                var before = await RowAsync(a);
+                var sibling = await RowAsync(b);
+                var pair = await ReadTimedJobAsync(a.Job);
+                Grant[] mismatches =
+                [
+                    a with { Worker = "different-worker" },
+                    a with { Attempt = "different-attempt" },
+                    a with { AttemptNumber = a.AttemptNumber + 1 },
+                    a with { Slot = b.Slot },
+                    a with { Deadline = a.Deadline + 1 },
+                    a with { LeaseUntil = a.LeaseUntil + 1 },
+                    a with { Origin = a.Origin with { Creation = a.Origin.Creation + 1 } },
+                    a with { Origin = a.Origin with { Actor = b.Job.Actor } },
+                    a with { Job = a.Job with { Creation = a.Job.Creation + 1 } },
+                    a with { Job = a.Job with { Actor = b.Job.Actor } },
+                    a with { Job = a.Job with { Generation = a.Job.Generation + 1 } },
+                    a with { Job = a.Job with { Tenant = "different-tenant" } }
+                ];
+                foreach (var mismatch in mismatches)
+                    Check(await RenewAsync(mismatch, extension) is null, "an altered grant cannot renew");
+                Check(await RenewAsync(a, TimeSpan.FromMilliseconds(1)) == a && await RowAsync(a) == before,
+                    "a shorter request acknowledges the existing horizon without moving it");
+
+                txProbe.AbortCommit = true;
+                await ExpectUnacknowledgedAsync(Injected);
+                Check(!txProbe.AbortCommit && await RowAsync(a) == before && await RowAsync(b) == sibling &&
+                    (await ReadTimedJobAsync(a.Job)).SequenceEqual(pair),
+                    "rollback leaves the previous horizon, exact pair and sibling unchanged");
+
+                txProbe.DropAcknowledgement = true;
+                await ExpectUnacknowledgedAsync(LostAcknowledgement);
+                var landed = await RowAsync(a);
+                Check(!txProbe.DropAcknowledgement && landed.LeaseUntil > a.LeaseUntil,
+                    "the extension is durable after its acknowledgement is lost");
+                var first = await RenewAsync(a, TimeSpan.FromMinutes(4));
+                Check(first == (a with { LeaseUntil = landed.LeaseUntil!.Value }) && await RowAsync(a) == landed,
+                    "a replay carrying the old horizon observes the committed extension without extending it again");
+                var capped = await RenewAsync(first!, TimeSpan.FromMinutes(4));
+                Check(capped == (a with { LeaseUntil = a.Deadline }) &&
+                    await RenewAsync(a, TimeSpan.FromMinutes(4)) == capped && await RenewAsync(first!, extension) == capped &&
+                    await RenewAsync(capped!, extension) == capped &&
+                    await RowAsync(a) == (before with { LeaseUntil = a.Deadline }) &&
+                    await RowAsync(b) == sibling && (await ReadTimedJobAsync(a.Job)).SequenceEqual(pair) &&
+                    await AssignAsync(jobs[2], "still-blocked") is null,
+                    "only the acknowledged horizon can extend, it clamps at the immutable deadline and preserves both slots and the durable pair");
+
+                var race = await CreateRetiredOriginAsync(owner, "renewal-expiration-race");
+                var winning = await OpenAndEnterAsync(race[0]);
+                observe.HoldRenewal = true;
+                var renewing = RenewAsync(winning, extension);
+                await observe.GrantWritten.Task.WaitAsync(token);
+                Task<bool> expiry;
+                try
+                {
+                    await WaitForLeaseAsync(winning);
+                    expiry = await ObserveBlockedAttemptAsync(() => store.TryExpireWorkerGrantAsync(winning, token));
+                    Check((await RowAsync(winning)).LeaseUntil == winning.LeaseUntil,
+                        "the uncommitted renewal remains invisible after the old horizon");
+                }
+                finally { observe.ReleaseGrant.TrySetResult(); }
+                var winner = await renewing;
+                Check(winner is not null && winner.LeaseUntil > winning.LeaseUntil &&
+                    !await expiry && (await RowAsync(winning)).LeaseUntil == winner.LeaseUntil,
+                    "expiry racing an earlier committed extension cannot release the old slot");
+
+                var losing = await OpenAndEnterAsync(race[1]);
+                Task<Grant?> delayed;
+                await using (var locked = Open())
+                await using (var lockTransaction = await locked.Database.BeginTransactionAsync(token))
+                {
+                    if (postgres)
+                        await locked.Database.SqlQuery<string>($"""
+                            SELECT "Actor" AS "Value" FROM "FoundationWorkerAssignments"
+                            WHERE "Tenant" = {losing.Job.Tenant} AND "Actor" = {losing.Job.Actor}
+                            FOR UPDATE
+                            """).ToArrayAsync(token);
+                    Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < losing.LeaseUntil,
+                        "the competing provider lock begins while the old assignment is still eligible");
+                    delayed = await ObserveBlockedAttemptAsync(() => RenewAsync(losing, extension));
+                    await WaitForLeaseAsync(losing);
+                }
+                Check(await delayed is null && await store.TryExpireWorkerGrantAsync(losing, token) &&
+                    !await store.TryExpireWorkerGrantAsync(losing, token), "a renewal reading the clock after its lock sees actual expiry");
+                var replacement = await AssignAsync(race[1], "replacement") ?? throw new InvalidOperationException("No replacement grant.");
+                Check(replacement.Job == losing.Job && replacement.Origin == losing.Origin && replacement.Slot == losing.Slot &&
+                    replacement.AttemptNumber == losing.AttemptNumber + 1 && await store.TryEnterWorkerJobAsync(replacement, token) is not null &&
+                    await RenewAsync(losing, extension) is null && (await RowAsync(replacement)).LeaseUntil == replacement.LeaseUntil,
+                    "an expired worker cannot extend the replacement's exact slot or execution deadline");
+
+                async Task<Grant> OpenGrantAsync(AdmissionRow row, TimeSpan duration)
+                {
+                    var job = new Identity(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
+                    return await store.TryGrantWorkerJobAsync(job, "renewing-worker", 2, duration, token) ??
+                        throw new InvalidOperationException("Missing renewal grant.");
+                }
+
+                async Task<Grant> OpenAndEnterAsync(AdmissionRow row)
+                {
+                    var grant = await OpenGrantAsync(row, TimeSpan.FromSeconds(5));
+                    Check(await store.TryEnterWorkerJobAsync(grant, token) is not null, "the race starts with an entered grant");
+                    return grant;
+                }
+
+                async Task ExpectUnacknowledgedAsync(string reason)
+                {
+                    try { await RenewAsync(a, extension); }
+                    catch (Exception error) when (error.ToString().Contains(reason, StringComparison.Ordinal)) { return; }
+                    throw new InvalidOperationException("Expected provider cut: " + reason);
+                }
+
+                async Task<Task<T>> ObserveBlockedAttemptAsync<T>(Func<Task<T>> operation)
+                {
+                    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var pending = Task.Run(async () =>
+                    {
+                        txProbe.Signal.Value = started;
+                        return await operation();
+                    }, token);
+                    await started.Task.WaitAsync(token);
+                    if (postgres)
+                    {
+                        await using var observeLock = Open();
+                        while (!await observeLock.Database.SqlQueryRaw<bool>("""
+                            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
+                                AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'SELECT a."OriginPartition", a."OriginActor",%') AS "Value"
+                            """).SingleAsync(token))
+                            await Task.Delay(20, token);
+                    }
+                    Check(!pending.IsCompleted, postgres ? "the competing operation waits on the PostgreSQL row lock" :
+                        "the SQLite writer has requested its transaction while another holds it");
+                    return pending;
+                }
+            }
+
+            async Task VerifySuspendedExpiryAsync(Worker owner, bool entered, bool verifyRenewal = false)
             {
                 var name = entered ? "suspend-entered" : "suspend-before-entry";
                 var jobs = await CreateRetiredOriginAsync(owner, name);
@@ -1017,6 +1179,11 @@ internal static class WorkerAssignmentAdmissionChecks
                 var suspended = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
                 var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
                 var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
+                if (verifyRenewal)
+                    Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil &&
+                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token) is null &&
+                        (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
+                        "an exact entered grant cannot renew while the workflow remains suspended");
                 Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.TryExpireWorkerGrantAsync(a, token) &&
                     await store.TryEnterWorkerJobAsync(a, token) is null && await SettleAsync(a) == ResultDisposition.Refused,
                     "suspension disallows entry and result delivery without expiring a valid worker lease early");
@@ -1456,6 +1623,7 @@ internal static class WorkerAssignmentAdmissionChecks
         internal bool AbortRemoval { get; set; }
         internal bool LoseResultAcknowledgement { get; set; }
         internal bool HoldGrant { get; set; }
+        internal bool HoldRenewal { get; set; }
         internal bool RollBackGrant { get; set; }
         internal TaskCompletionSource GrantWritten { get; private set; } = NewSignal();
         internal TaskCompletionSource ReleaseGrant { get; private set; } = NewSignal();
@@ -1490,6 +1658,13 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 LoseResultAcknowledgement = false;
                 transaction.DropAcknowledgement = true;
+            }
+            if (HoldRenewal && command.CommandText.StartsWith("UPDATE \"FoundationWorkerAssignments\" SET \"LeaseUntil\" =", StringComparison.Ordinal))
+            {
+                HoldRenewal = false;
+                Check(command.Transaction is not null && result == 1, "the renewal has staged its exact store row");
+                GrantWritten.SetResult();
+                await ReleaseGrant.Task.WaitAsync(cancellationToken);
             }
             if (HoldGrant && command.CommandText.StartsWith("UPDATE \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
                 command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, "first-contender")))
