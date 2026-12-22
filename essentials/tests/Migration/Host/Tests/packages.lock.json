@@ -627,7 +627,7 @@
       "elsa.activities.controlflow": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
@@ -676,7 +676,7 @@
       "elsa.activities.design.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
@@ -687,7 +687,7 @@
       "elsa.activities.design.reconciliation": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
@@ -701,7 +701,7 @@
       "elsa.activities.design.reconciliation.clr": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
@@ -712,7 +712,7 @@
       "elsa.activities.design.reconciliation.json": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
         }
@@ -720,7 +720,7 @@
       "elsa.activities.dispatchworkflow.design": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.DispatchWorkflow.Runtime": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
@@ -733,7 +733,7 @@
       "elsa.activities.dispatchworkflow.runtime": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
@@ -742,7 +742,7 @@
       "elsa.activities.flowchart": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
@@ -753,7 +753,7 @@
       "elsa.activities.graph.design": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
@@ -765,7 +765,7 @@
       "elsa.activities.graph.runtime": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -776,8 +776,8 @@
       "elsa.activities.http": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
@@ -794,7 +794,7 @@
       "elsa.activities.primitives": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Cluster.Core": "[4.0.0-dev, )",
@@ -814,7 +814,7 @@
       "elsa.activities.runtime.hosting": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
@@ -825,7 +825,7 @@
       "elsa.activities.scheduling": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Cronos": "[0.13.0, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
@@ -836,7 +836,7 @@
       "elsa.activities.scripting": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -846,7 +846,7 @@
       "elsa.activities.sequence": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Activities.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
@@ -924,8 +924,8 @@
       "elsa.api.capabilities": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
@@ -944,7 +944,7 @@
       "elsa.caching.memory": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Caching.Core": "[4.0.0-dev, )"
         }
       },
@@ -963,7 +963,7 @@
       "elsa.cluster.readability": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Cluster.Core": "[4.0.0-dev, )",
           "Elsa.Cluster.InProcess": "[4.0.0-dev, )",
           "Elsa.Persistence.Schema": "[4.0.0-dev, )",
@@ -973,7 +973,7 @@
       "elsa.events": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Events.Strategies": "[4.0.0-dev, )",
           "Elsa.Pipelines.Core": "[4.0.0-dev, )",
@@ -997,7 +997,7 @@
       "elsa.expressions": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
@@ -1007,8 +1007,8 @@
       "elsa.expressions.api": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -1027,7 +1027,7 @@
         "type": "Project",
         "dependencies": {
           "Acornima": "[1.6.1, )",
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
@@ -1042,7 +1042,7 @@
       "elsa.expressions.javascript.jint": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Expressions.JavaScript.Core": "[4.0.0-dev, )",
           "Jint": "[4.9.1, )"
         }
@@ -1066,8 +1066,8 @@
       "elsa.foundation.hosting": {
         "type": "Project",
         "dependencies": {
-          "CShells.AspNetCore": "[0.0.35, )",
-          "CShells.Nuplane": "[0.0.35, )",
+          "CShells.AspNetCore": "[0.0.36, )",
+          "CShells.Nuplane": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Schema": "[4.0.0-dev, )",
@@ -1080,8 +1080,8 @@
       "elsa.foundation.identity": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )"
         }
@@ -1089,8 +1089,8 @@
       "elsa.foundation.identity.api": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
@@ -1101,8 +1101,8 @@
       "elsa.foundation.identity.aspnetcoreidentity": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
@@ -1113,7 +1113,7 @@
       "elsa.foundation.identity.aspnetcoreidentity.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Foundation.Identity.AspNetCoreIdentity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore": "[10.0.10, )",
@@ -1126,7 +1126,7 @@
       "elsa.foundation.identity.openiddict": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.OpenIddict.Behavior": "[4.0.0-dev, )"
         }
@@ -1143,7 +1143,7 @@
       "elsa.foundation.identity.openiddict.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells": "[0.0.35, )",
+          "CShells": "[0.0.36, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore.InMemory": "[10.0.10, )",
@@ -1156,7 +1156,7 @@
       "elsa.foundation.identity.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
@@ -1168,7 +1168,7 @@
       "elsa.http": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Caching.Core": "[4.0.0-dev, )",
           "Elsa.Http.Core": "[4.0.0-dev, )",
@@ -1185,7 +1185,7 @@
       "elsa.http.javascript": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Rendering.Core": "[4.0.0-dev, )",
@@ -1198,7 +1198,7 @@
       "elsa.locking.filesystem": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "DistributedLock.FileSystem": "[1.0.3, )",
           "Elsa.Cluster.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )"
@@ -1207,7 +1207,7 @@
       "elsa.mediator": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Mediator.Core": "[4.0.0-dev, )"
         }
       },
@@ -1220,7 +1220,7 @@
       "elsa.migration.host": {
         "type": "Project",
         "dependencies": {
-          "CShells.AspNetCore": "[0.0.35, )",
+          "CShells.AspNetCore": "[0.0.36, )",
           "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Api": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
@@ -1297,8 +1297,8 @@
       "elsa.persistence.entityframework": {
         "type": "Project",
         "dependencies": {
-          "CShells": "[0.0.35, )",
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells": "[0.0.36, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Schema": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -1319,7 +1319,7 @@
       "elsa.primitives.hosting": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
@@ -1333,7 +1333,7 @@
       "elsa.serialization.systemtext": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -1344,7 +1344,7 @@
       "elsa.tasks": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Cluster.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -1365,8 +1365,8 @@
       "elsa.workflows.design.api": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
@@ -1399,7 +1399,7 @@
       "elsa.workflows.design.javascript": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Rendering.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )"
@@ -1418,7 +1418,7 @@
       "elsa.workflows.design.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
@@ -1435,7 +1435,7 @@
       "elsa.workflows.design.reconciliation": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
@@ -1448,7 +1448,7 @@
       "elsa.workflows.design.reconciliation.json": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Reconciliation": "[4.0.0-dev, )"
@@ -1457,7 +1457,7 @@
       "elsa.workflows.design.validations": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -1536,7 +1536,7 @@
       "elsa.workflows.publishing.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
@@ -1568,8 +1568,8 @@
       "elsa.workflows.runtime.api.http": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
@@ -1585,8 +1585,8 @@
       "elsa.workflows.runtime.api.standalonetriggers": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
@@ -1616,7 +1616,7 @@
       "elsa.workflows.runtime.http": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Http.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
@@ -1634,8 +1634,8 @@
       "elsa.workflows.runtime.javascript": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Core": "[4.0.0-dev, )",
@@ -1651,7 +1651,7 @@
       "elsa.workflows.runtime.kernelapi": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Workflows.Runtime.Api.Http": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.KernelHost": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence": "[4.0.0-dev, )"
@@ -1660,7 +1660,7 @@
       "elsa.workflows.runtime.kernelhost": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
@@ -1671,8 +1671,8 @@
       "elsa.workflows.runtime.kernelhosting": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
-          "CShells.AspNetCore.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
+          "CShells.AspNetCore.Abstractions": "[0.0.36, )",
           "Elsa.Workflows.Runtime.KernelApi": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.KernelInProcessHosting": "[4.0.0-dev, )"
         }
@@ -1680,7 +1680,7 @@
       "elsa.workflows.runtime.kernelinprocesshosting": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Cronos": "[0.13.0, )",
           "Elsa.ActorFoundation.BuiltIn.PostgreSql": "[4.0.0-dev, )",
           "Elsa.ActorFoundation.BuiltIn.Sqlite": "[4.0.0-dev, )",
@@ -1711,7 +1711,7 @@
       "elsa.workflows.runtime.persistence": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
@@ -1720,7 +1720,7 @@
       "elsa.workflows.runtime.persistence.artifacts.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
@@ -1743,7 +1743,7 @@
       "elsa.workflows.runtime.persistence.standalone.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence": "[4.0.0-dev, )",
@@ -1757,7 +1757,7 @@
       "elsa.workflows.runtime.preparedschedules": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Cronos": "[0.13.0, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Schedules": "[4.0.0-dev, )",
@@ -1767,7 +1767,7 @@
       "elsa.workflows.runtime.publications": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
@@ -1792,53 +1792,53 @@
       },
       "CShells": {
         "type": "CentralTransitive",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "/4f1d4iDnWe/F/4qdG8uc3n54QMp/n4TOEAz6tlcTgyG8TSw/q/+XKM192HZpIv3HkjD3bVeO3Lgh8YNBJo9nQ==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "pZ7r50kUi1CBHkP6UhhnsxCRBDGah5q6BQhlKUgd3BG0xCh+8AHnfalp15ihZTDfSlTn/da41s78MqTBCZFeFg==",
         "dependencies": {
-          "CShells.Abstractions": "0.0.35",
+          "CShells.Abstractions": "0.0.36",
           "JetBrains.Annotations": "2025.2.4",
           "Microsoft.Extensions.DependencyModel": "10.0.16"
         }
       },
       "CShells.Abstractions": {
         "type": "CentralTransitive",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "nmvovgTsoLuEc9CWA7qQagqOmoiI6Pcb4fnJOZuL4Fn2wcqK1xTIvEG1ZOyx1MaqJgG7X9P6Pw5FwVi20SNp6w==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "U8d78DO0ObxzoOfhzBQUCNQrxTTyO/dCc511ifX6RoiKzWETj7D2PNHqMnfZrpStsfjMdXSHXUIz1Kp2B8SgSQ==",
         "dependencies": {
           "JetBrains.Annotations": "2025.2.4"
         }
       },
       "CShells.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "pbMSIz1FrvBhIS1E3B2fPKkwftlHwAVdyabd1+gR9jaJ/sBX4z4s75ExWSVigMveorN1o7IMuaAFmRRZBiVbDw==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "qizs9ct11dBQw7+vpnvBMVk6Q56Dkc1B7UOqXNLRVgr5T4Qm8MK+uVH7Gqs5v7630w9I2/MqxKgi5EQ+/0wSrQ==",
         "dependencies": {
-          "CShells": "0.0.35",
-          "CShells.AspNetCore.Abstractions": "0.0.35",
+          "CShells": "0.0.36",
+          "CShells.AspNetCore.Abstractions": "0.0.36",
           "JetBrains.Annotations": "2025.2.4"
         }
       },
       "CShells.AspNetCore.Abstractions": {
         "type": "CentralTransitive",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "5vzWt00aXtHw/iFMBEAGxyUFLP19XKOdSRE6AVtzUCwb/sf7GqiLaugjXmSvC0sTwELilYzwFv9vfPmrZ8UUTg==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "oXORCThCSRULjjc73wOPQV9JDHRFFaStqeE6HoEEGMsK05Sl+73bDWSu31YVs3peUvK/9DrH/tOO3xvVkPjfTg==",
         "dependencies": {
-          "CShells.Abstractions": "0.0.35",
+          "CShells.Abstractions": "0.0.36",
           "JetBrains.Annotations": "2025.2.4"
         }
       },
       "CShells.Nuplane": {
         "type": "CentralTransitive",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "8vt/h33v9XaBrHk1DRBrEyMrHSYfiP5dqx7Fi7XObxHgjvGkFDY5cIDP8+Kp9Y7RGn8kRHaP0udg5/noOnzhRw==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "kSkS9uZAe6RM3L0HWtLEWiyijGfGE5Aynl6nSioDri92cMdENU1IyNBJRrG45bQ/db3amGAMIzYzN190wKW5fQ==",
         "dependencies": {
-          "CShells": "0.0.35",
-          "CShells.Abstractions": "0.0.35",
+          "CShells": "0.0.36",
+          "CShells.Abstractions": "0.0.36",
           "JetBrains.Annotations": "2025.2.4",
           "Nuplane.Abstractions": "0.0.12",
           "Nuplane.Loading.Abstractions": "0.0.12"

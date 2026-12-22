@@ -294,41 +294,21 @@ public static class EfModuleMigrationServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<EfSchemaBackfillOptions>, EfSchemaBackfillOptionsConfigurator>());
         if (services.Any(descriptor => descriptor.ServiceType == typeof(EfModuleMigrator<TContext>)))
             return services;
-        // CShells runs initializers by lifecycle phase, not registration order, and shell tasks and seeders
-        // run at Start. Schema has to exist before any of them touches a store, so migrations run at Prepare.
+        // The shell and plain host share one migrator. CShells preserves its singleton lifetime
+        // when the initialization scope ends, so the finalization gate keeps refreshing.
+        services.AddSingleton<EfModuleMigrator<TContext>>();
         if (onShellActivation)
         {
-            var exposed = Exposures(services).Length;
+            // The schema must exist before shell tasks and seeders run at Start.
             services.AddShellInitializer<EfModuleMigrator<TContext>>(LifecyclePhase.Prepare, 0);
-            // AddShellInitializer exposes the initializer through a transient factory, and a container disposes what a
-            // transient registration returns with the scope that resolved it. CShells runs initializers in a scope it
-            // disposes once they have run, so that disposed this migrator - and with it the gate's background evaluation
-            // and refresh - right after activation, leaving writers and dormancy stuck at what activation saw (#2143).
-            // Exposed as a singleton, it is the same instance and the shell's container alone owns it, as the Tasks
-            // feature keeps its task manager out of that scope.
-            var exposures = Exposures(services);
-            if (exposures.Length != exposed + 1)
-                throw new InvalidOperationException(
-                    $"AddShellInitializer<{typeof(EfModuleMigrator<TContext>).Name}> no longer adds exactly one {nameof(IShellInitializer)} " +
-                    "registration, so the migrator's exposure cannot be kept out of CShells' initializer scope. Revisit this registration.");
-            if (exposures[^1].Lifetime != ServiceLifetime.Singleton)
-                services[services.IndexOf(exposures[^1])] = ServiceDescriptor.Singleton<IShellInitializer>(provider => provider.GetRequiredService<EfModuleMigrator<TContext>>());
             // A shell has no IHostedService stop, and the container's disposal marks the provider disposed before it reaches
             // the migrator, so a round still running then fails on a dead provider (#2236). The drain stops the loops
             // first, while the shell's services are usable; Start, like the Tasks feature's terminator, is the first
             // teardown phase, ahead of anything that flushes or closes what a round reads.
             services.AddShellTerminator<StopEfModuleMigratorTerminator<TContext>>(LifecyclePhase.Start, 0);
         }
-        // AddShellInitializer registers the initializer transiently; this last-wins registration makes the
-        // shell and the hosted-service paths resolve one instance, exactly as AddEfProviderBindingValidation
-        // does for the validator above. Ordering matters: a singleton added *before* that call is shadowed by
-        // the transient descriptor it appends, which would hand each hook a migrator of its own.
-        services.AddSingleton<EfModuleMigrator<TContext>>();
         // Plain hosts have no shell lifecycle; there the hosted service is what applies the migrations.
         services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<EfModuleMigrator<TContext>>());
         return services;
     }
-
-    private static ServiceDescriptor[] Exposures(IServiceCollection services) =>
-        services.Where(descriptor => descriptor.ServiceType == typeof(IShellInitializer) && !descriptor.IsKeyedService).ToArray();
 }
