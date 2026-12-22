@@ -2621,7 +2621,7 @@ jobs:
           for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake; do
             for fence in checked in-batch; do
               scenarios=("")
-              if [ "$check" = worker-result-bound-wake ]; then scenarios=(normal kill-queued kill-before kill-after); fi
+              if [ "$check" = worker-result-bound-wake ]; then scenarios=(normal kill-queued kill-before kill-after dispose-held-turn); fi
               for scenario in "${scenarios[@]}"; do
                 db="qualified_${check//-/_}_${fence//-/_}${scenario:+_${scenario//-/_}}"
                 echo "::group::$check $fence ${scenario}"

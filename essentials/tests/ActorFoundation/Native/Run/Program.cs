@@ -216,7 +216,7 @@ if (args is ["parked-timed-provider-guards", var providerGuard and ("postgres" o
 if (args is ["worker-assignment-admission", var assignmentProvider and ("postgres" or "sqlite"), var assignmentFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(assignmentProvider == "postgres", assignmentFence == "in-batch");
 if (args is ["worker-result-bound-wake", var wakeProvider and ("postgres" or "sqlite"), var wakeFence and ("checked" or "in-batch"),
-    var wakeMode and ("normal" or "loss-before" or "loss-after" or "kill-queued" or "kill-before" or "kill-after")])
+    var wakeMode and ("normal" or "loss-before" or "loss-after" or "kill-queued" or "kill-before" or "kill-after" or "dispose-held-turn")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(wakeProvider == "postgres", wakeFence == "in-batch", hostMode: wakeMode);
 if (args is ["worker-result-owner-intake", var intakeProvider and ("postgres" or "sqlite"), var intakeFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(intakeProvider == "postgres", intakeFence == "in-batch", liveOwner: true);

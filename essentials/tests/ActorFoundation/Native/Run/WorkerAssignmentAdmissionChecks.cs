@@ -25,6 +25,7 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string LaterDeadlineFixture = "running-later-job-deadline";
     private const string SiblingJob = "sibling-job";
     private const string QueuedJob = "queued-job";
+    private const string HoldResultStop = "hold-result-stop";
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
@@ -83,6 +84,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 var retention = TimeSpan.FromSeconds(45);
                 var binding = new QualifiedWorkerResults();
                 var loopOptions = new Kernel.Runtime.Hosting.LoopOptions { PollInterval = TimeSpan.FromSeconds(6), BalanceEvery = TimeSpan.FromMilliseconds(350) };
+                if (hostMode == "dispose-held-turn") loopOptions = loopOptions with { DisposeDeadline = TimeSpan.FromMilliseconds(250) };
                 var hostType = typeof(Kernel.Runtime.Hosting.RuntimeNode);
                 await using var runtime = await StartHostAsync("qualified-first", binding);
                 await UntilAsync(runtime, () => Task.FromResult(runtime.Runtime.Owns(0) && runtime.Runtime.Owns(1)));
@@ -194,7 +196,11 @@ internal static class WorkerAssignmentAdmissionChecks
 
                 async Task VerifyHardStopAsync()
                 {
-                    if (hostMode == "kill-queued")
+                    if (hostMode == "dispose-held-turn")
+                    {
+                        await DisposeWithHeldTurnAsync();
+                    }
+                    else if (hostMode == "kill-queued")
                     {
                         var scheduler = (TaskScheduler)hostType.GetField("_scheduler", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
                         using var release = new ManualResetEventSlim();
@@ -277,6 +283,43 @@ internal static class WorkerAssignmentAdmissionChecks
                             : assignment.Slot == main.Slot && assignment.ReceiptUntil is null &&
                                 inbox.Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job])),
                         "the hard cut preserves the exact durable winner without applying it or leaving a watchdog registration");
+                }
+
+                async Task DisposeWithHeldTurnAsync()
+                {
+                    var attachment = typeof(QualifiedWorkerResults).GetField("_attachment", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(binding)!;
+                    var owner = (Worker)attachment.GetType().GetProperty("Owner")!.GetValue(attachment)!;
+                    var turnLock = typeof(Worker).GetField("_turnSync", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+                    using var release = new ManualResetEventSlim();
+                    var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    actor.HoldWithholds = () =>
+                    {
+                        if (!Monitor.IsEntered(turnLock)) return;
+                        entered.TrySetResult();
+                        release.Wait(token);
+                    };
+                    try
+                    {
+                        var admitted = postgres
+                            ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
+                                HoldResultStop, HoldResultStop, cancellationToken: token)
+                            : await sqlite.SendAsync(Tenant, primary, HoldResultStop, HoldResultStop, null, null, null, token);
+                        Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
+                        await runtime.WakeAsync(new InstanceRef(main.Job.Actor), token);
+                        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+                        await Task.Run(() => runtime.DisposeAsync().AsTask(), token).WaitAsync(TimeSpan.FromSeconds(4), token);
+                        Check(runtime.LastError is TimeoutException && !release.IsSet,
+                            "dispose reaches its existing deadline and grace while authored Withholds still holds the owner lock");
+                        Check(await Task.Run(() => binding.SubmitAsync(main, outcome, retention, token), token)
+                            .WaitAsync(TimeSpan.FromSeconds(1), token) == ResultDisposition.Refused && !release.IsSet,
+                            "a submission after closure refuses promptly without waiting for the authored Withholds callback");
+                    }
+                    finally
+                    {
+                        actor.HoldWithholds = null;
+                        release.Set();
+                    }
+                    await runtime.KillAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), token);
                 }
 
                 static bool IsWatchingResult(QualifiedWorkerResults endpoint) => WatchedResultCancellation(endpoint) is not null;
@@ -1380,11 +1423,17 @@ internal static class WorkerAssignmentAdmissionChecks
 
     private sealed class FixtureActor : Contract.IActorType
     {
+        private bool _holdWithholdsAfterTurn;
+        internal Action? HoldWithholds { get; set; }
         internal int Entries { get; private set; }
         internal Dictionary<string, JobFinished> Applied { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, JobFinished> AppliedDeadline { get; } = new(StringComparer.Ordinal);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(Contract.ActorHeader header)
+        {
+            if (_holdWithholdsAfterTurn) HoldWithholds?.Invoke();
+            return false;
+        }
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
@@ -1397,6 +1446,13 @@ internal static class WorkerAssignmentAdmissionChecks
 
         public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
         {
+            if (turn.Inbox is [{ Kind: HoldResultStop }])
+            {
+                _holdWithholdsAfterTurn = true;
+                turn.State = Json.Write(0L);
+                turn.Record(HoldResultStop);
+                return ValueTask.CompletedTask;
+            }
             if (turn.Inbox is [{ Kind: Contract.Kinds.Suspend or Contract.Kinds.Resume }]) return ValueTask.CompletedTask;
             if (turn.Inbox is [{ Kind: Contract.Kinds.Terminate }])
                 turn.End(Contract.ActorStatus.Cancelled);
