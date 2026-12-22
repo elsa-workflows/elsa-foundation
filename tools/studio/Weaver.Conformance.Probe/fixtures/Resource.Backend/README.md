@@ -1,4 +1,4 @@
-Materialize every `*.in` file outside the repository, removing the final `.in` suffix. Substitute `__PRODUCT_VERSION__` with the immutable producer version, `__CSHELLS_VERSION__` with `0.0.31`, and `__FIXTURE_VERSION__` with the independent module version. Restore from the retained product/package feeds; no product source/project reference is permitted.
+Materialize every `*.in` file outside the repository, removing the final `.in` suffix. Substitute `__PRODUCT_VERSION__` with the immutable producer version, `__CSHELLS_VERSION__` with `0.0.35`, and `__FIXTURE_VERSION__` with the independent module version. Restore from the retained product/package feeds; no product source/project reference is permitted.
 
 The native host provides Weaver.Core, Identity.Core, Preferences.Core and CShells contract identities and actual host-provided versions before baseline. Enable `AcmeHomeWidget` with `StudioHostId=weaver-conformance3438` only after normal package admission. The package contributes no provider, permission catalog, namespace, store or alternate authorization service. The host must compose the ordinary identity, personal preferences and persistent CAS store.
 

@@ -1,5 +1,6 @@
 using System.Reflection;
 using CShells.Configuration;
+using CShells.Features;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -128,7 +129,7 @@ public sealed class CommittedCompositionConnectionTests
         var configuration = WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).Build();
         var failures = Features(configuration)
             .Where(entry => EfFeatures.ContainsKey(entry.Key))
-            .Select(entry => (entry.Key, Provider: string.IsNullOrWhiteSpace(entry["Provider"]) ? EfFeatures[entry.Key].Provider : entry["Provider"]!))
+            .Select(entry => (entry.Key, Provider: ProviderFor(entry)))
             .Where(entry => EfRelationalProviderBinding.Normalize(entry.Provider) != "sqlite")
             .Select(entry => $"  {entry.Key} selects {entry.Provider}.")
             .Order(StringComparer.Ordinal)
@@ -194,8 +195,53 @@ public sealed class CommittedCompositionConnectionTests
             yield return (shellsJson, WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).Build());
     }
 
-    private static IEnumerable<IConfigurationSection> Features(IConfiguration configuration) =>
-        configuration.GetSection("CShells:Shells:default:Features").GetChildren();
+    [Fact]
+    public void Connection_checks_use_the_winning_shell_settings_before_applying_Elsa_defaults()
+    {
+        const string feature = "DiagnosticsOpenTelemetryEntityFrameworkCore";
+        const string shell = "CShells:Shells:default";
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile(Path.Join(RepoRoot, "docker/compose/elsa-workbench.shells.json"))
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"{shell}:Values:Engine"] = "PostgreSql",
+                [$"{shell}:Values:Store"] = "Telemetry",
+                [$"{shell}:Configuration:{feature}:Provider"] = "$value:Overridden",
+                [$"{shell}:Features:{feature}:Provider"] = "$value:Engine",
+                [$"{shell}:Features:{feature}:ConnectionName"] = "$value:Store"
+            }).Build();
+
+        var settings = Features(configuration).Single(entry => entry.Key == feature);
+        Assert.Equal("PostgreSql", settings.Provider);
+        Assert.Equal("Telemetry", settings.ConnectionName);
+
+        configuration[$"{shell}:Features:{feature}:Provider"] = "$value:Missing";
+        var error = Assert.Throws<InvalidOperationException>(() => Features(configuration));
+        Assert.Contains($"{feature}:Provider", error.Message);
+    }
+
+    private sealed record ConnectionSettings(string Key, string? Provider, string? ConnectionName, string? ConnectionString);
+
+    private static IReadOnlyList<ConnectionSettings> Features(IConfiguration configuration)
+    {
+        var shell = configuration.GetSection("CShells:Shells:default");
+        var inspection = ShellConfigurationInspector.Inspect(new ShellBuilder(shell.Key).FromConfiguration(shell),
+            EfFeatures.Keys.Select(name => new ShellFeatureDescriptor(name)), hostConfiguration: configuration);
+
+        // The catalog covers the EF features checked here. Keep every requested name for the coverage guard.
+        // A missing reference must fail before the resolver can mistake it for an omitted setting.
+        foreach (var diagnostic in inspection.Diagnostics.Where(d => !d.IsConditional && d.Code == "MissingValue"))
+            throw new InvalidOperationException($"Missing named value for {diagnostic.Path}.");
+
+        return inspection.RequestedFeatures.Select(name => new ConnectionSettings(name,
+            Setting(name, "Provider"), Setting(name, "ConnectionName"), Setting(name, "ConnectionString"))).ToArray();
+
+        string? Setting(string name, string key) =>
+            inspection.BindingPreview.GetValueOrDefault($"{name}:{key}")?.GetValue();
+    }
+
+    private static string ProviderFor(ConnectionSettings entry) =>
+        string.IsNullOrWhiteSpace(entry.Provider) ? EfFeatures[entry.Key].Provider : entry.Provider;
 
     private static void AssertEveryEfFeatureResolves(IConfiguration configuration, string composition)
     {
@@ -213,11 +259,11 @@ public sealed class CommittedCompositionConnectionTests
             Environment.NewLine + string.Join(Environment.NewLine, failures));
     }
 
-    private static string? Failure(IServiceProvider services, IConfigurationSection entry)
+    private static string? Failure(IServiceProvider services, ConnectionSettings entry)
     {
-        var provider = string.IsNullOrWhiteSpace(entry["Provider"]) ? EfFeatures[entry.Key].Provider : entry["Provider"]!;
-        var source = string.IsNullOrWhiteSpace(entry["ConnectionString"])
-            ? $"ConnectionStrings:{(string.IsNullOrWhiteSpace(entry["ConnectionName"]) ? ConnectionNameFor(entry.Key) : entry["ConnectionName"]!)}"
+        var provider = ProviderFor(entry);
+        var source = string.IsNullOrWhiteSpace(entry.ConnectionString)
+            ? $"ConnectionStrings:{(string.IsNullOrWhiteSpace(entry.ConnectionName) ? ConnectionNameFor(entry.Key) : entry.ConnectionName)}"
             : "its ConnectionString";
         try
         {
@@ -227,8 +273,8 @@ public sealed class CommittedCompositionConnectionTests
                 services,
                 entry.Key,
                 provider,
-                entry["ConnectionString"],
-                entry["ConnectionName"],
+                entry.ConnectionString,
+                entry.ConnectionName,
                 ConnectionNameFor(entry.Key));
 
             // Name the keyword Sqlite rejected rather than the connection string itself: these settings are
