@@ -88,7 +88,7 @@ See the [domain-owned API specification](specs/220-domain-owned-apis/spec.md),
 
 Workbench supports BPMN authoring and XML interchange. The [BPMN composite](extensions/Bpmn/src/Composite/README.md)
 registers providers for start triggers and recurring schedules. The current workflow kernel cannot run BPMN processes.
-To test an existing direct BPMN or `RunBpmn` deployment, set `compatibility_root` as shown at the
+To run the classic BPMN and `RunBpmn` compatibility tests, set `compatibility_root` as shown at the
 [start of the compatibility guide](docs/contributing/workbench-compatibility-tests.md) before following
 [Classic BPMN direct execution](docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
 
