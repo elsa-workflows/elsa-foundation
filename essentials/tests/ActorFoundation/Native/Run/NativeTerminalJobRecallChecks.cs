@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Microsoft.EntityFrameworkCore;
@@ -7,20 +8,25 @@ using WorkflowRuntime = Kernel.WorkflowActor.WorkflowRuntime;
 
 namespace Kernel.Native.Run;
 
-/// <summary>Ordinary native completion may recall a sibling timer while settling a live timed job.</summary>
-internal static class NativeFinishedJobRecallChecks
+/// <summary>An ordinary native end may recall a sibling timer while settling a live timed job.</summary>
+internal static class NativeTerminalJobRecallChecks
 {
+    private const string FaultCode = "expected.partner";
     private static readonly ConcurrentDictionary<string, int> JobEntries = new(StringComparer.Ordinal);
     private static readonly Shape[] Shapes =
     [
         new("finish-threshold", Timer: true, Job: true),
-        new("finish-explicit", Timer: true, Job: true, Explicit: true),
+        new("finish-explicit", Timer: true, Job: true, End.ExplicitFinish),
         new("finish-timer-only", Timer: true, Job: false),
-        new("finish-job-only", Timer: false, Job: true)
+        new("finish-job-only", Timer: false, Job: true),
+        new("fault-timer-only", Timer: true, Job: false, End.Fault),
+        new("fault-job-only", Timer: false, Job: true, End.Fault),
+        new("fault-job-and-timer", Timer: true, Job: true, End.Fault)
     ];
 
-    private sealed record Shape(string Name, bool Timer, bool Job, bool Explicit = false);
-    internal sealed record Ended(Contract.ActorRef Actor, string Case, string Event, long Revision);
+    private enum End { Threshold, ExplicitFinish, Fault }
+    private sealed record Shape(string Name, bool Timer, bool Job, End Outcome = End.Threshold);
+    internal sealed record Ended(Contract.ActorRef Actor, string Case, string Event, long Revision, bool Faulted);
     private sealed record Checkpoint(long Revision, long? TerminalRevision, int Pending, int Protected, int Waits);
 
     internal static void AddTo(WorkflowRegistry registry)
@@ -31,8 +37,15 @@ internal static class NativeFinishedJobRecallChecks
             var branches = new List<Node>();
             if (shape.Timer) branches.Add(TestWf.Delay("timer", 600_000));
             if (shape.Job) branches.Add(new Node("job", typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) });
-            branches.Add(shape.Explicit ? TestWf.Sequence("winner", winner, Wf.Finish("finish", "Done")) : winner);
-            registry.Add(Wf.Workflow(shape.Name, TestWf.Parallel("parallel", shape.Explicit ? null : 1, branches.ToArray())));
+            branches.Add(shape.Outcome switch
+            {
+                End.Threshold => winner,
+                End.ExplicitFinish => TestWf.Sequence("winner", winner, Wf.Finish("finish", "Done")),
+                End.Fault => TestWf.Sequence("winner", winner,
+                    TestWf.Fault("fault", Binding.Literal(FaultCode), Binding.Literal("Expected fault beside a timed wait"))),
+                _ => throw new InvalidOperationException("Unknown terminal path.")
+            });
+            registry.Add(Wf.Workflow(shape.Name, TestWf.Parallel("parallel", shape.Outcome == End.Threshold ? 1 : null, branches.ToArray())));
         }
     }
 
@@ -40,7 +53,7 @@ internal static class NativeFinishedJobRecallChecks
         Contract.IIngress ingress, Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
-        var finished = new List<Ended>();
+        var endedRuns = new List<Ended>();
         foreach (var mode in new[] { Modes.Balanced, Modes.Durable })
         foreach (var shape in Shapes)
         {
@@ -74,25 +87,25 @@ internal static class NativeFinishedJobRecallChecks
             } while (true);
 
             var after = await ReadAsync(open, scope, actor, token);
-            // Durable commits the Event before the separate intrinsic Finish; the threshold winner ends in its Event turn.
-            var terminalRevision = first.Revision + (mode == Modes.Durable && shape.Explicit ? 2 : 1);
-            if (view is not { Header.Status: Contract.ActorStatus.Finished, Park: null } ||
-                after != new Checkpoint(terminalRevision, terminalRevision, 0, 0, 0) || !ExpectedEntries())
-                throw new InvalidOperationException($"Expected {name} to finish once with no pending rows, protection, wait or repeated worker entry. " +
+            // Durable commits the Event before the explicit terminal step; the threshold winner ends in its Event turn.
+            var terminalRevision = first.Revision + (mode == Modes.Durable && shape.Outcome != End.Threshold ? 2 : 1);
+            var faulted = shape.Outcome == End.Fault;
+            if (!MatchesEnd(view, faulted) || after != new Checkpoint(terminalRevision, terminalRevision, 0, 0, 0) || !ExpectedEntries())
+                throw new InvalidOperationException($"Expected {name} to end once with no pending rows, protection, wait or repeated worker entry. " +
                     $"Got {view!.Header.Status}, parked={view.Park is not null}, {after} ({view.Header.Fault}).");
-            finished.Add(new(actor, name, shape.Name, after.Revision));
-            Console.WriteLine($"ok {name} finished at revision {after.Revision}, with no pending rows, wait, protection or job replay");
+            endedRuns.Add(new(actor, name, shape.Name, after.Revision, faulted));
+            Console.WriteLine($"ok {name} ended {view!.Header.Status} at revision {after.Revision}, with no pending rows, wait, protection or job replay");
 
             bool ExpectedEntries() => JobEntries.Count == prior + (shape.Job ? 1 : 0) && JobEntries.Values.All(count => count == 1);
         }
-        return [.. finished];
+        return [.. endedRuns];
     }
 
     internal static async Task VerifyReopenAsync(Func<KernelDb> open, Contract.BoundScope scope,
-        Contract.IIngress ingress, Contract.IActorReads reads, Ended[] finished, CancellationToken token)
+        Contract.IIngress ingress, Contract.IActorReads reads, Ended[] endedRuns, CancellationToken token)
     {
         var count = JobEntries.Count;
-        foreach (var end in finished)
+        foreach (var end in endedRuns)
         {
             // A new ingress operation can be admitted or refused for the terminated run. It cannot deliver again.
             _ = await SignalAsync(ingress, scope, end.Actor, "late-" + end.Case, end.Event, token);
@@ -108,15 +121,24 @@ internal static class NativeFinishedJobRecallChecks
         while ((await reads.GetAsync(scope, control, token))?.Header.Status == Contract.ActorStatus.Running) await Task.Delay(20, token);
         if ((await reads.GetAsync(scope, control, token))?.Header.Status != Contract.ActorStatus.Finished)
             throw new InvalidOperationException("The replacement did not complete its independent control.");
-        foreach (var end in finished)
+        foreach (var end in endedRuns)
         {
-            if (await reads.GetAsync(scope, end.Actor, token) is not { Header.Status: Contract.ActorStatus.Finished, Park: null } ||
+            if (!MatchesEnd(await reads.GetAsync(scope, end.Actor, token), end.Faulted) ||
                 await ReadAsync(open, scope, end.Actor, token) != new Checkpoint(end.Revision, end.Revision, 0, 0, 0))
-                throw new InvalidOperationException("A late delivery changed a Finished run on the replacement owner.");
+                throw new InvalidOperationException("A late delivery changed a terminal run on the replacement owner.");
         }
         if (JobEntries.Count != count || JobEntries.Values.Any(entries => entries != 1))
-            throw new InvalidOperationException("A finished run's job re-entered on the replacement owner.");
-        Console.WriteLine($"ok all {finished.Length} Finished runs survive late distinct events and an independent completion after reopen");
+            throw new InvalidOperationException("A terminal run's job re-entered on the replacement owner.");
+        Console.WriteLine($"ok all {endedRuns.Length} terminal runs survive late distinct events and an independent completion after reopen");
+    }
+
+    private static bool MatchesEnd(Contract.ActorView? view, bool faulted)
+    {
+        if (view is not { Park: null, Header.EndedAt: not null }) return false;
+        if (!faulted) return view.Header.Status == Contract.ActorStatus.Finished;
+        if (view.Header.Status != Contract.ActorStatus.Faulted) return false;
+        using var data = JsonDocument.Parse(view.Header.TypeData);
+        return data.RootElement.TryGetProperty("SubStatus", out var code) && code.GetString() == FaultCode;
     }
 
     private static ValueTask<Contract.Admission> SignalAsync(Contract.IIngress ingress, Contract.BoundScope scope,
