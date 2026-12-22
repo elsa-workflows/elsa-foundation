@@ -786,6 +786,8 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, session, home
 
   const showTagColumn = librarySupport?.tags === true && (browseLocation.columns?.includes("tags") ?? false);
   const showLocationColumn = folderCapability === "available" && (browseLocation.columns?.includes("location") ?? false);
+  // Keep the basic definitions list compact. Stack the timestamp in the richer library grid.
+  const modifiedFormat = librarySupport?.organization || showTagColumn || showLocationColumn ? "stacked" : "date-time";
   const hasLibrarySupport = librarySupport && (librarySupport.queryOptions || librarySupport.tags || librarySupport.folders || librarySupport.views);
   const folderManagementFallback = manageFoldersAction ? (
     <div className="wf-folder-management-fallback" role="group" aria-label="Workflow folder management">{manageFoldersAction}</div>
@@ -975,7 +977,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, session, home
                     </span>
                     <span className="wf-definition-version" role="cell"><LatestDefinitionVersion definition={definition} />{isDeleted ? <StatusChip tone="neutral">Deleted</StatusChip> : null}</span>
                     <span className="wf-definition-version" role="cell"><PublishedDefinitionVersion definition={definition} /></span>
-                    <span className="wf-definition-modified" role="cell"><StudioTimestamp value={definition.lastModifiedAt} fallback="—" /></span>
+                    <span className="wf-definition-modified" role="cell"><StudioTimestamp value={definition.lastModifiedAt} format={modifiedFormat} fallback="—" /></span>
                     {showTagColumn ? <span className="wf-library-tag-summary" role="cell" title={formatWorkflowTags(definition, tagCatalog)}>{formatWorkflowTags(definition, tagCatalog) || "—"}</span> : null}
                     {showLocationColumn ? <span className="wf-library-location" role="cell" title={definition.folderBreadcrumb?.map(folder => folder.name).join(" / ") || "Unfiled"}>{definition.folderBreadcrumb?.map(folder => folder.name).join(" / ") || "Unfiled"}</span> : null}
                     <span className="wf-row-actions" role="cell" onClick={isCurrentData ? event => event.stopPropagation() : undefined}>
