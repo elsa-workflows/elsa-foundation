@@ -7,16 +7,23 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal enum WorkerResultDisposition { Refused, Accepted, AlreadyAccepted }
-
     // The internal owner supplies its current fence. The worker's grant is independent of that fence.
     // Result recording, releasing the origin slot and remembering the acknowledgement are one commit.
     internal async Task<WorkerResultDisposition> CommitWorkerJobResultAsync(WorkerJobGrant grant, JobFinished outcome,
+        PartitionFence fence, TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token) =>
+        (await CommitQualifiedWorkerJobResultAsync(grant, outcome, fence, ownerLease, receiptRetention, token)).Disposition;
+
+    internal Task<WorkerResultDisposition> QueueWorkerJobResultAsync(Worker owner, WorkerJobGrant grant, JobFinished outcome,
+        TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token) =>
+        owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, RootSelfIssuer, (fence, ct) =>
+            CommitQualifiedWorkerJobResultAsync(grant, outcome, fence, ownerLease, receiptRetention, ct), token);
+
+    private async Task<QualifiedWorkerResult> CommitQualifiedWorkerJobResultAsync(WorkerJobGrant grant, JobFinished outcome,
         PartitionFence fence, TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token)
     {
         RequireQualifiedRootWriter();
         if (fence.Partition != grant.Job.Partition || outcome.Key != grant.Job.Key ||
-            (outcome.Result is null) == (outcome.Error is null)) return WorkerResultDisposition.Refused;
+            (outcome.Result is null) == (outcome.Error is null)) return new(WorkerResultDisposition.Refused);
         var receiptMs = checked((long)receiptRetention.TotalMilliseconds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(receiptMs, nameof(receiptRetention));
         var payload = JobResultEncoding.Payload(outcome);
@@ -24,16 +31,20 @@ public sealed partial class EfStore
         var settlement = new WorkerResultCheckpoint(grant, payload, digest, receiptMs);
         var committed = await CommitAsync(new CommitBatch(fence.Partition, fence.Epoch, fence.Position, ownerLease,
             false, [], [], []), settlement, Stopwatch.GetTimestamp(), token);
-        return committed.Landed ? settlement.Disposition : WorkerResultDisposition.Refused;
+        if (!committed.Landed) return new(WorkerResultDisposition.Refused, FenceRefused: !settlement.Checked);
+        var recorded = RootJobTicket.RecordedResult(grant.Job.Actor, grant.Job.Key, grant.Job.Generation, payload);
+        return new(settlement.Disposition, committed, recorded, grant.Deadline);
     }
 
     private sealed record WorkerResultCheckpoint(WorkerJobGrant Grant, string Payload, byte[] Digest, long ReceiptMs)
         : QualifiedRootCheckpoint(0)
     {
         internal WorkerResultDisposition Disposition { get; private set; }
+        internal bool Checked { get; private set; }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
+            Checked = true;
             if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker results require the qualification profile.");
             if (db.Database.IsNpgsql()) await RequirePostgresAssignmentSlotIndexAsync(db, token);
             var job = Grant.Job;

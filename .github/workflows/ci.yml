@@ -2618,16 +2618,18 @@ jobs:
           PG_ID: ${{ job.services.postgres.id }}
         run: |
           failed=()
-          for fence in checked in-batch; do
-            db="qualified_worker_assignments_${fence//-/_}"
-            echo "::group::worker assignments $fence"
-            docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-            export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-            if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" worker-assignment-admission postgres "$fence"; then
-              echo "::error::Qualified worker assignments failed: $fence"
-              failed+=("$fence")
-            fi
-            echo "::endgroup::"
+          for check in worker-assignment-admission worker-result-owner-intake; do
+            for fence in checked in-batch; do
+              db="qualified_${check//-/_}_${fence//-/_}"
+              echo "::group::$check $fence"
+              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
+              export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
+              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "$check" postgres "$fence"; then
+                echo "::error::Qualified $check failed: $fence"
+                failed+=("$check/$fence")
+              fi
+              echo "::endgroup::"
+            done
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
