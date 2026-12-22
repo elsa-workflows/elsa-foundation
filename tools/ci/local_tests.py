@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -621,13 +622,25 @@ def restore_command(target: str) -> list[str]:
     return ["dotnet", "restore", target, "--locked-mode", "-p:WarningsNotAsErrors=NU1603", "-nologo"]
 
 
-def architecture_restore_commands(projects: list[str], update_locks: bool) -> list[list[str]]:
+def architecture_restore_commands(projects: list[str], update_locks: bool, all_projects: bool) -> list[list[str]]:
     """EfCoreDependencyGuardTests needs both graphs regardless of the requested build configuration."""
-    if update_locks or ARCHITECTURE_TESTS not in projects:
+    if ARCHITECTURE_TESTS not in projects or (update_locks and not all_projects):
         return []
     # Match tools/architecture/restore-ci-project-graph.sh without requiring Bash on Windows.
     return [[*restore_command(SOLUTION), "-p:Configuration=Release"],
             [*restore_command(SOLUTION), "-p:Configuration=Debug", "-p:BaseIntermediateOutputPath=obj/ef-guard/Debug/"]]
+
+
+def lock_recovery_command(merge_base: str, architecture: bool, tier: str, only: list[str] | None) -> str:
+    """Recheck the same locked graphs, including the selected projects outside the solution."""
+    command = ["python" if sys.platform == "win32" else "python3", "tools/ci/local_tests.py", "--update-locks"]
+    if architecture:
+        command.append("--all")
+    command.extend(["--base", merge_base])
+    if tier == "full":
+        command.extend(["--tier", tier])
+    command.extend(f"--only={text}" for text in only or [])
+    return shlex.join(command)
 
 
 def build_command(target: str, configuration: str, workers: int) -> list[str]:
@@ -902,7 +915,7 @@ def run(args: argparse.Namespace) -> int:
     # The locked restore covers every affected project, also the ones this run leaves out (the integration tier,
     # --only): a stale lock file there would otherwise wait for CI.
     restore_commands = []
-    architecture_restores = architecture_restore_commands(projects, args.update_locks)
+    architecture_restores = architecture_restore_commands(projects, args.update_locks, args.all)
     if architecture_restores:
         # Restore outside projects first so their dependencies cannot overwrite the guard's Release assets.
         restore_commands = [restore_command(project) for project in outside] + architecture_restores
@@ -926,19 +939,14 @@ def run(args: argparse.Namespace) -> int:
             stale = _restore(restore_commands, out, root, build_slot)
             if args.update_locks:
                 if not stale:
-                    print("Every lock file is current; nothing to regenerate.")
+                    print("No stale lock files found in the checked projects.")
                     return 0
                 return update_locks(stale, out, build_slot)
             if stale:
-                recovery = "Regenerate exactly those with: python tools/ci/local_tests.py --update-locks"
-                if architecture_restores and not decision.everything:
-                    recovery = ("Regenerate affected locks with: python tools/ci/local_tests.py --update-locks\n"
-                                "Architecture checks the entire solution. If a listed project outside this change "
-                                "remains stale, verify its references before running:\n"
-                                '  dotnet restore "<project path from the list>" --force-evaluate -p:WarningsNotAsErrors=NU1603')
+                recovery = lock_recovery_command(merge_base, bool(architecture_restores), args.tier, args.only)
                 raise Refused("These projects' packages.lock.json no longer match their references:\n"
                               + "\n".join(f"  {project}" for project in stale)
-                              + "\n" + recovery
+                              + "\nRecheck the same projects and regenerate only stale locks with:\n  " + recovery
                               + "\nThen commit the lock files that changed and run this command again.")
             for index, target in enumerate(targets):
                 code, output, timed_out = _logged(build_command(target, args.configuration, workers),
@@ -1176,15 +1184,26 @@ def self_test() -> int:
 
     analyzer = "essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj"
     guard = Selection(False, "affected", run=[{"project": path, "suite": ""} for path in (analyzer, ARCHITECTURE_TESTS)])
-    check("Architecture restores Release and isolated Debug once each",
-          architecture_restore_commands([r["project"] for r in guard.run], False) == [
-              [*restore_command(SOLUTION), "-p:Configuration=Release"],
-              [*restore_command(SOLUTION), "-p:Configuration=Debug", "-p:BaseIntermediateOutputPath=obj/ef-guard/Debug/"]])
+    projects = [r["project"] for r in guard.run]
+    graphs = architecture_restore_commands(projects, update_locks=False, all_projects=False)
+    check("Architecture restores Release and isolated Debug once each", graphs == [
+        [*restore_command(SOLUTION), "-p:Configuration=Release"],
+        [*restore_command(SOLUTION), "-p:Configuration=Debug", "-p:BaseIntermediateOutputPath=obj/ef-guard/Debug/"]])
+    merge_base = "0123456789abcdef" * 2 + "01234567"
+    recovery = shlex.split(lock_recovery_command(merge_base, bool(graphs), "pr", None))
+    check("the Architecture repair rechecks the same graphs, including stale projects outside the affected set",
+          recovery[1:] == ["tools/ci/local_tests.py", "--update-locks", "--all", "--base", merge_base]
+          and architecture_restore_commands(projects, "--update-locks" in recovery, "--all" in recovery) == graphs)
+    check("ordinary --update-locks stays scoped to affected projects",
+          not architecture_restore_commands(projects, update_locks=True, all_projects=False))
+    check("repair preserves tier and repeated --only for projects outside the solution",
+          shlex.split(lock_recovery_command(merge_base, False, "full", ["Analyzers", "Other [native]"]))[2:] == [
+              "--update-locks", "--base", merge_base, "--tier", "full", "--only=Analyzers", "--only=Other [native]"])
     narrow(guard, ["Analyzers"])
-    check("Architecture narrowed out leaves the affected restore alone",
-          not architecture_restore_commands([r["project"] for r in guard.run], False))
-    check("no tests need no guard restores", not architecture_restore_commands([], False))
-    check("--update-locks never widens the affected restore", not architecture_restore_commands([ARCHITECTURE_TESTS], True))
+    for update in (False, True):
+        check("Architecture narrowed out leaves the affected restore alone even with --all",
+              not architecture_restore_commands([r["project"] for r in guard.run], update, all_projects=True))
+        check("no tests need no guard restores", not architecture_restore_commands([], update, all_projects=True))
 
     command = build_command("x.slnf", "Debug", 6)
     check("build does not restore and caps its workers", "--no-restore" in command and "-m:6" in command)
@@ -1425,7 +1444,8 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--base", help="the branch this work merges into (default: the open PR's base, else origin/main)")
     parser.add_argument("--tier", choices=["pr", "full"], default="pr")
-    parser.add_argument("--all", action="store_true", help="confirm a full run when the changes select everything")
+    parser.add_argument("--all", action="store_true", help="confirm a full run when the changes select everything; "
+                        "with --update-locks, recheck both solution graphs when Architecture is selected")
     parser.add_argument("--only", action="append", metavar="TEXT",
                         help="run only the selected projects whose name contains TEXT (repeatable); the others are "
                              "listed as affected and not run")
