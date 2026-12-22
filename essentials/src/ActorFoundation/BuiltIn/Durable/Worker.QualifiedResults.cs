@@ -7,7 +7,8 @@ internal readonly record struct QualifiedWorkerResult(WorkerResultDisposition Di
 
 public sealed partial class Worker
 {
-    private sealed record WorkerResultRequest(int Partition, long Epoch,
+    private readonly record struct QualifiedResultOwner(long Epoch, long Generation);
+    private sealed record WorkerResultRequest(int Partition, QualifiedResultOwner Owner,
         Func<PartitionFence, CancellationToken, Task<QualifiedWorkerResult>> Commit,
         TaskCompletionSource<WorkerResultDisposition> Reply, CancellationToken Caller);
 
@@ -15,8 +16,9 @@ public sealed partial class Worker
     // take the owner lock first and never run authored code or check the provider under this queue lock.
     private readonly object _workerResultsSync = new();
     private readonly Queue<WorkerResultRequest> _workerResults = new();
+    private Dictionary<int, QualifiedResultOwner>? _workerResultOwners;
     private WorkerResultRequest? _acceptingWorkerResult;
-    private volatile bool _workerResultsClosed;
+    private bool _workerResultsClosed;
 
     private bool HasWorkerResults
     {
@@ -32,24 +34,51 @@ public sealed partial class Worker
     {
         queued = false;
         cancellationToken.ThrowIfCancellationRequested();
-        if (_workerResultsClosed) return Task.FromResult(WorkerResultDisposition.Refused);
-        TaskCompletionSource<WorkerResultDisposition> reply;
-        lock (_turnSync)
-        {
-            if (_type is not ActorAdapter adapter || !adapter.OwnsQualifiedWorkerResults(issuer) || _releasing ||
-                _handingOver.Contains(partition) || !_held.TryGetValue(partition, out var held) || !CanStartWork)
+        if (_type is not ActorAdapter adapter || !adapter.OwnsQualifiedWorkerResults(issuer))
+            return Task.FromResult(WorkerResultDisposition.Refused);
+
+        QualifiedResultOwner owner;
+        lock (_workerResultsSync)
+            if (_workerResultsClosed || _workerResultOwners is null || !_workerResultOwners.TryGetValue(partition, out owner))
                 return Task.FromResult(WorkerResultDisposition.Refused);
-            lock (_workerResultsSync)
-            {
-                if (_workerResultsClosed || _workerResults.Count >= _options.MaxBatch)
-                    return Task.FromResult(WorkerResultDisposition.Refused);
-                reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                _workerResults.Enqueue(new(partition, held.Epoch, commit, reply, cancellationToken));
-                _woken = true;
-                queued = true;
-            }
+        if (!CanStartGeneration(owner.Generation, ownsAtAdmission: true))
+            return Task.FromResult(WorkerResultDisposition.Refused);
+
+        TaskCompletionSource<WorkerResultDisposition> reply;
+        lock (_workerResultsSync)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_workerResultsClosed || _workerResults.Count >= _options.MaxBatch || _workerResultOwners is null ||
+                !_workerResultOwners.TryGetValue(partition, out var current) || current != owner)
+                return Task.FromResult(WorkerResultDisposition.Refused);
+            reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _workerResults.Enqueue(new(partition, owner, commit, reply, cancellationToken));
+            _woken = true;
+            queued = true;
         }
         return reply.Task.WaitAsync(cancellationToken);
+    }
+
+    // Called with the owner lock. Only the epoch and worker generation are published to submitting threads.
+    private void PublishQualifiedResultOwner(int partition, long epoch)
+    {
+        if (_type is not ActorAdapter { UsesWorkerAssignments: true } || _releasing || _handingOver.Contains(partition)) return;
+        lock (_workerResultsSync)
+            if (!_workerResultsClosed)
+                (_workerResultOwners ??= [])[partition] = new(epoch, _generation);
+    }
+
+    private void WithdrawQualifiedResultOwners(IReadOnlyCollection<int>? partitions = null)
+    {
+        if (_type is not ActorAdapter { UsesWorkerAssignments: true }) return;
+        lock (_workerResultsSync) RemoveQualifiedResultOwners(partitions);
+    }
+
+    private void RemoveQualifiedResultOwners(IReadOnlyCollection<int>? partitions)
+    {
+        if (_workerResultOwners is null) return;
+        if (partitions is null) _workerResultOwners.Clear();
+        else foreach (var partition in partitions) _workerResultOwners.Remove(partition);
     }
 
     // The host can stop between passes. This closes only the submission queue, never the owner's state or fence.
@@ -58,6 +87,7 @@ public sealed partial class Worker
         lock (_workerResultsSync)
         {
             _workerResultsClosed = true;
+            RemoveQualifiedResultOwners(null);
             RefusePendingWorkerResults(null);
             if (killed) _acceptingWorkerResult?.Reply.TrySetException(UncertainWorkerResult());
         }
@@ -82,7 +112,7 @@ public sealed partial class Worker
                     return;
                 }
                 if (_releasing || _handingOver.Contains(request.Partition) || !_held.TryGetValue(request.Partition, out var held) ||
-                    held.Epoch != request.Epoch)
+                    held.Epoch != request.Owner.Epoch || _generation != request.Owner.Generation)
                 {
                     request.Reply.TrySetResult(WorkerResultDisposition.Refused);
                     return;
@@ -157,6 +187,7 @@ public sealed partial class Worker
     {
         lock (_workerResultsSync)
         {
+            RemoveQualifiedResultOwners(partitions);
             if (_acceptingWorkerResult is { } accepting && (partitions is null || partitions.Contains(accepting.Partition)))
             {
                 accepting.Reply.TrySetException(UncertainWorkerResult());

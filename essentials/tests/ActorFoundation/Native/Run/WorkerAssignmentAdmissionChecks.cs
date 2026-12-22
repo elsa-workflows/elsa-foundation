@@ -98,7 +98,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
                 if (!immediate)
                 {
-                    await VerifyHardStopAsync();
+                    if (hostMode == "contended-admission") await VerifyHeldTurnAsync(dispose: false);
+                    else await VerifyHardStopAsync();
                     return 0;
                 }
 
@@ -198,7 +199,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     if (hostMode == "dispose-held-turn")
                     {
-                        await DisposeWithHeldTurnAsync();
+                        await VerifyHeldTurnAsync(dispose: true);
                     }
                     else if (hostMode == "kill-queued")
                     {
@@ -285,12 +286,13 @@ internal static class WorkerAssignmentAdmissionChecks
                         "the hard cut preserves the exact durable winner without applying it or leaving a watchdog registration");
                 }
 
-                async Task DisposeWithHeldTurnAsync()
+                async Task VerifyHeldTurnAsync(bool dispose)
                 {
                     var attachment = typeof(QualifiedWorkerResults).GetField("_attachment", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(binding)!;
                     var owner = (Worker)attachment.GetType().GetProperty("Owner")!.GetValue(attachment)!;
                     var turnLock = typeof(Worker).GetField("_turnSync", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
                     using var release = new ManualResetEventSlim();
+                    using var caller = new CancellationTokenSource();
                     var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     actor.HoldWithholds = () =>
                     {
@@ -298,6 +300,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         entered.TrySetResult();
                         release.Wait(token);
                     };
+                    Task<ResultDisposition> pending;
                     try
                     {
                         var admitted = postgres
@@ -307,19 +310,49 @@ internal static class WorkerAssignmentAdmissionChecks
                         Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
                         await runtime.WakeAsync(new InstanceRef(main.Job.Actor), token);
                         await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
-                        await Task.Run(() => runtime.DisposeAsync().AsTask(), token).WaitAsync(TimeSpan.FromSeconds(4), token);
-                        Check(runtime.LastError is TimeoutException && !release.IsSet,
-                            "dispose reaches its existing deadline and grace while authored Withholds still holds the owner lock");
-                        Check(await Task.Run(() => binding.SubmitAsync(main, outcome, retention, token), token)
-                            .WaitAsync(TimeSpan.FromSeconds(1), token) == ResultDisposition.Refused && !release.IsSet,
-                            "a submission after closure refuses promptly without waiting for the authored Withholds callback");
+                        var canceled = await SubmitWhileHeldAsync(caller.Token);
+                        Check(!canceled.IsCompleted, "the submitted caller returns its pending Task while Withholds owns the turn lock");
+                        caller.Cancel();
+                        try
+                        {
+                            await canceled.WaitAsync(TimeSpan.FromSeconds(1), token);
+                            throw new InvalidOperationException("The queued caller's cancellation must be observed.");
+                        }
+                        catch (OperationCanceledException error) when (error.CancellationToken == caller.Token) { }
+                        pending = await SubmitWhileHeldAsync(token);
+                        Check(!pending.IsCompleted && !release.IsSet, "a healthy result queues during the held authored turn without entering settlement");
+                        if (dispose)
+                        {
+                            await Task.Run(() => runtime.DisposeAsync().AsTask(), token).WaitAsync(TimeSpan.FromSeconds(4), token);
+                            Check(runtime.LastError is TimeoutException && !release.IsSet &&
+                                await pending.WaitAsync(TimeSpan.FromSeconds(1), token) == ResultDisposition.Refused,
+                                "dispose keeps its bound and refuses the queued result while authored Withholds still holds the owner lock");
+                            var late = await SubmitWhileHeldAsync(token);
+                            Check(await late.WaitAsync(TimeSpan.FromSeconds(1), token) == ResultDisposition.Refused && !release.IsSet,
+                                "a submission after closure refuses promptly without waiting for the authored Withholds callback");
+                        }
                     }
                     finally
                     {
                         actor.HoldWithholds = null;
                         release.Set();
                     }
-                    await runtime.KillAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), token);
+                    if (dispose)
+                        await runtime.KillAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), token);
+                    else
+                    {
+                        Check(await pending.WaitAsync(TimeSpan.FromSeconds(5), token) == ResultDisposition.Accepted,
+                            "ordinary owner contention does not reject the eligible result");
+                        await UntilAsync(runtime, async () => await store.ReadFirstRootAsync(Tenant, primary.Id, token) is { Revision: 3 });
+                        Check(actor.AppliedDeadline[primary.Id] == outcome && actor.Entries == 0 &&
+                            (await ReadTimedJobAsync(main.Job)).Length == 0 && (await ReadEpochsAsync())[main.Job.Partition].Epoch == original[main.Job.Partition].Epoch,
+                            "only the uncanceled submission applies, once on the same live epoch");
+                        await runtime.StopAsync(token);
+                    }
+
+                    Task<Task<ResultDisposition>> SubmitWhileHeldAsync(CancellationToken callerToken) =>
+                        Task.Factory.StartNew(() => binding.SubmitAsync(main, outcome, retention, callerToken), token,
+                            TaskCreationOptions.DenyChildAttach, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(1), token);
                 }
 
                 static bool IsWatchingResult(QualifiedWorkerResults endpoint) => WatchedResultCancellation(endpoint) is not null;
@@ -663,7 +696,7 @@ internal static class WorkerAssignmentAdmissionChecks
 
             async Task VerifyLiveOwnerAsync(Worker owner, Func<long> monotonic, Action expireLocalLease)
             {
-                foreach (var scenario in new[] { "live-poll", "late-poll", "lost-reply", "idle-before-pass", "idle-at-cutoff", "leaving-owner" })
+                foreach (var scenario in new[] { "live-poll", "late-poll", "lost-reply", "idle-before-pass", "idle-at-cutoff", "same-worker-retake", "leaving-owner" })
                 {
                     var target = await StartAsync("live-owner-" + scenario, DeadlineFixture);
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
@@ -688,6 +721,26 @@ internal static class WorkerAssignmentAdmissionChecks
                     await owner.PollAsync(token);
                     Check(owner.Messages.Any(item => item.Id == ticketKey) && owner.Messages.Any(item => item.Id == timerKey) &&
                         owner.Messages.Any(item => item.Id == siblingTicket), $"{scenario}: the original pair and sibling are in the live owner cache");
+
+                    if (scenario == "same-worker-retake")
+                    {
+                        var stale = QueueAsync(owner, grant);
+                        Check(!stale.IsCompleted, "the first submission captures the original owner epoch before release");
+                        await owner.ReleaseAsync(token);
+                        Check(await QueueAsync(owner, grant) == ResultDisposition.Refused,
+                            "release withdraws admission while this Worker owns no scope");
+                        Check(await owner.GainAsync(job.Partition, token) && owner.Epoch > fence.Epoch &&
+                            await stale == ResultDisposition.Refused &&
+                            (await ReadTimedJobAsync(job)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
+                            "the same Worker takes a new epoch without accepting its previously queued result");
+                        var fresh = QueueAsync(owner, grant);
+                        await owner.RunAsync(token);
+                        Check(await fresh == ResultDisposition.Accepted, "a new submission can use the same durable attempt under the new owner epoch");
+                        await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 2 });
+                        Check(actor.AppliedDeadline[target.Id] == outcome && (await ReadTimedJobAsync(job)).Length == 0,
+                            "the new epoch applies exactly one result without re-entering the worker");
+                        continue;
+                    }
 
                     if (scenario == "leaving-owner")
                     {

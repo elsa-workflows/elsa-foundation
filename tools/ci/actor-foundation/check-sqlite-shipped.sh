@@ -29,7 +29,7 @@ for check in worker-assignment-admission worker-result-owner-intake; do
   done
 done
 for fence in checked in-batch; do
-  for scenario in normal kill-queued kill-before kill-after dispose-held-turn; do
+  for scenario in normal kill-queued kill-before kill-after dispose-held-turn contended-admission; do
     dotnet "$runner" worker-result-bound-wake sqlite "$fence" "$scenario"
   done
 done
