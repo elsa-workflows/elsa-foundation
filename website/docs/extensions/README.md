@@ -38,6 +38,35 @@ The [registration test](https://github.com/elsa-workflows/elsa-foundation/blob/9
 
 The Elsa packages bring in `Microsoft.Extensions.DependencyInjection.Abstractions`. To call `BuildServiceProvider` in a plain console project, reference the `Microsoft.Extensions.DependencyInjection` package and add `using Microsoft.Extensions.DependencyInjection;`.
 
+### Check event key ownership
+
+The invoice test sets `KeyPrefix` with `UsesKeys` but doesn't register the namespace. For a [waiting activity](https://github.com/elsa-workflows/elsa-foundation/blob/9390403b043603ecf15117eeb640aa8d2a188fda/essentials/tests/Workflows/Runtime/KernelHost/Tests/InstalledActivityTests.cs#L33-L44), call `AddActivityKeys` once for the module's prefix and `UsesKeys` on each activity that uses it.
+
+The conformance test's `SampleWait` is private. Use your own `SampleWait` class with `[Activity("Acme.SampleWait")]` and `Wait.On("sample:resume", "stamp")`.
+
+```csharp
+using System;
+using System.Linq;
+using Elsa.Activities;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddActivityKeys("sample");
+services.AddActivity<SampleWait>(activity => activity.UsesKeys("sample"));
+
+using var provider = services.BuildServiceProvider(validateScopes: true);
+using var scope = provider.CreateScope();
+var registry = scope.ServiceProvider.GetRequiredService<IActivityRegistry>();
+var registration = registry.All.Single(); // Only SampleWait is registered here.
+var keys = scope.ServiceProvider.GetRequiredService<ActivityKeyRegistry>();
+var owner = keys.FindOwned("sample:resume", registration.KeyPrefix);
+Console.WriteLine(owner?.Prefix ?? "unowned");
+```
+
+This prints `sample`. If you omit `AddActivityKeys`, leave out the `UsesKeys` callback or change the key to `Sample:resume`, [`FindOwned`](https://github.com/elsa-workflows/elsa-foundation/blob/9390403b043603ecf15117eeb640aa8d2a188fda/essentials/src/Activities/Contracts/ActivityKeyRegistry.cs#L36-L39) returns `null` and the program prints `unowned`.
+
+`sample:other` also passes. The check tells you which namespace the activity can use. It doesn't tell you which wait would receive the event.
+
 ---
 
 [Edit this page on GitHub](https://github.com/elsa-workflows/elsa-foundation/edit/main/website/docs/extensions/README.md).
