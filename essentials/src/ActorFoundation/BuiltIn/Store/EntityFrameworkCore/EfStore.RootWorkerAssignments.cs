@@ -90,14 +90,14 @@ public sealed partial class EfStore
                             AND "ReceiptUntil" IS NULL
                         """, token);
                 }
-                else if (checkpoint is { TimedJob: true, Inputs: [{ Kind: Kinds.JobDeadline } deadline, { Kind: Kinds.Job }] })
+                else if (checkpoint is { TimedJob: true, Inputs: [{ Kind: Kinds.JobDeadline }, { Kind: Kinds.Job } ticket] })
                 {
-                    // The checkpoint already validated and consumed the pair. Release capacity in its result commit.
-                    var expiredKey = DurableKeyJson.Write((deadline.Read<JobDeadline>() ?? throw RootShape()).Key);
+                    // The validated ticket carries the generation of the pair consumed by this checkpoint.
+                    var expiredKey = DurableKeyJson.Write((ticket.Read<JobTicket>() ?? throw RootShape()).Key);
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         DELETE FROM "FoundationWorkerAssignments"
                         WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
-                            AND "Generation" = {deadline.JobGeneration} AND "JobKey" = {expiredKey} AND "ReceiptUntil" IS NULL
+                            AND "Generation" = {ticket.JobGeneration} AND "JobKey" = {expiredKey} AND "ReceiptUntil" IS NULL
                         """, token);
                 }
             }

@@ -19,6 +19,7 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string Tenant = "worker-assignment";
     private const string JobKey = "fixture-job";
     private const string DeadlineFixture = "running-deadline";
+    private const string LaterDeadlineFixture = "running-later-job-deadline";
     private const string SiblingJob = "sibling-job";
     private const string QueuedJob = "queued-job";
     private const string Injected = "Rollback the assigned-work fixture transaction.";
@@ -321,18 +322,23 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 foreach (var scenario in new[] { "grant", "queued", "entered", "timely-result" })
                 {
-                    var target = await StartAsync(DeadlineFixture + "-" + scenario, DeadlineFixture);
+                    var laterJob = scenario == "grant";
+                    var target = await StartAsync(DeadlineFixture + "-" + scenario, laterJob ? LaterDeadlineFixture : DeadlineFixture);
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
                     var root = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
                     async Task<AdmissionRow[]> RowsAsync() => (await ReadAssignmentsAsync()).Where(job => job.Actor == root.Actor.Id).ToArray();
                     var queued = (await RowsAsync()).ToDictionary(job => job.Generation);
                     Identity Job(long generation, string key) => new(Tenant, queued[generation].Partition, root.Actor.Id, root.Actor.Creation, key, generation);
-                    var identity = Job(0, JobKey);
-                    var sibling = Job(1, SiblingJob);
+                    var identity = Job(laterJob ? 1 : 0, JobKey);
+                    var sibling = Job(laterJob ? 0 : 1, SiblingJob);
                     var refill = Job(2, QueuedJob);
                     Task<Grant?> GrantAsync(Identity job) => store.TryGrantWorkerJobAsync(job, "deadline-fixture", 2, TimeSpan.FromMinutes(1), token);
+                    var older = laterJob ? await GrantAsync(sibling) ?? throw new InvalidOperationException("Missing older grant.") : null;
                     var a = scenario == "queued" ? null : await GrantAsync(identity) ?? throw new InvalidOperationException("Missing deadline grant.");
-                    var b = await GrantAsync(sibling) ?? throw new InvalidOperationException("Missing sibling grant.");
+                    var b = older ?? await GrantAsync(sibling) ?? throw new InvalidOperationException("Missing sibling grant.");
+                    if (laterJob)
+                        Check(a is { Job.Generation: 1, Slot: 2 } && b is { Job.Generation: 0, Slot: 1 } && a.Deadline < b.Deadline,
+                            "the younger job has the earlier deadline and the older grant keeps the first slot");
                     var c = a is null ? await GrantAsync(refill) : null;
                     Check(await store.TryEnterWorkerJobAsync(b, token) is not null &&
                         (a is null ? c is { Slot: 2 } : await GrantAsync(refill) is null),
@@ -354,7 +360,7 @@ internal static class WorkerAssignmentAdmissionChecks
                                 await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running, Revision: 1 },
                                 "rollback restores the exact slots and timed pair before the fenced commit retries");
                         });
-                    var due = queued[0].Deadline;
+                    var due = queued[identity.Generation].Deadline;
                     while (await store.ReadRootTimedJobPublicationTimeAsync(token) < due) await Task.Delay(20, token);
                     if (!timely)
                         await DriveAsync(owner, async () => (await ReadTimedJobAsync(identity)) is [{ Kind: Kinds.JobFinished }]);
@@ -369,7 +375,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         timely ? "the deadline leaves the previously accepted receipt and sibling unchanged" :
                             $"{scenario}: the committed timeout removes only its own assignment");
                     if (c is null)
-                        Check(await GrantAsync(refill) is { Slot: 1 }, $"{scenario}: the committed conversion frees its slot before the workflow applies the result");
+                        Check(await GrantAsync(refill) is { } granted && granted.Slot == a!.Slot,
+                            $"{scenario}: the committed conversion frees its exact slot before workflow application");
                     if (a is not null)
                         Check(await store.TryEnterWorkerJobAsync(a, token) is null &&
                             await SettleAsync() == (timely ? ResultDisposition.AlreadyAccepted : ResultDisposition.Refused),
@@ -750,7 +757,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 for (var index = 0; index < 3; index++) turn.Start(new(Kind, "carrier"), detached: true);
                 turn.End(Contract.ActorStatus.Finished);
             }
-            else if (turn.Header.TypeData == DeadlineFixture)
+            else if (turn.Header.TypeData is DeadlineFixture or LaterDeadlineFixture)
             {
                 if (turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } result }])
                 {
@@ -759,8 +766,9 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
                 else
                 {
+                    if (turn.Header.TypeData == LaterDeadlineFixture) turn.StartJob(SiblingJob, timeout: TimeSpan.FromMinutes(2));
                     turn.StartJob(JobKey, timeout: TimeSpan.FromSeconds(4));
-                    turn.StartJob(SiblingJob, timeout: TimeSpan.FromMinutes(2));
+                    if (turn.Header.TypeData == DeadlineFixture) turn.StartJob(SiblingJob, timeout: TimeSpan.FromMinutes(2));
                     turn.StartJob(QueuedJob, timeout: TimeSpan.FromMinutes(2));
                     turn.State = Json.Write(checked(turn.Now + 4_000));
                 }
