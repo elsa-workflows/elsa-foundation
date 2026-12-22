@@ -33,9 +33,12 @@ threading.
 | 0 | 3 | 1 | `0, 1, 2` | `0, 1, 2, 3` |
 | 1 | 6 | 2 | `1, 3, 5` | `1, 3, 5` |
 
-> **Porting manually from Elsa 3 (#1117).** Keep `Start`, `End` and `Step` unchanged. Set
-> `EndInclusive` to the value the old loop used for `OuterBoundInclusive`. If it used the Elsa 3
-> default, set `EndInclusive` to `true`. Elsa 4 defaults to `false`.
+> **Porting manually from Elsa 3 (#1117).** For a nonzero step, keep `Start`, `End` and `Step`
+> unchanged and set `EndInclusive` to the value the old loop used for `OuterBoundInclusive`.
+> The Elsa 3 default is `true`. Elsa 4 defaults to `false`.
+>
+> Check any `Step` expression that can return zero. With a zero step, Elsa 3 could finish without
+> running the body if the range was already empty. Elsa 4 faults before checking the bounds.
 
 To check the range arithmetic in both examples, run
 [ForRangeTests](../../../../tests/Activities/ControlFlow/Tests/For/ForRangeTests.cs) from the repository root.

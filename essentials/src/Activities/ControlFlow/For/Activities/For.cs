@@ -81,9 +81,11 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
     /// When <see langword="true"/>, the loop visits <see cref="End"/> if the index lands exactly on it,
     /// whether counting up or down. The default is <see langword="false"/>, which excludes the end.
     /// <para>
-    /// When porting manually from Elsa 3 (#1117), keep <see cref="Start"/>, <see cref="End"/> and
-    /// <see cref="Step"/> unchanged. Set <see cref="EndInclusive"/> to the value the old loop used for
-    /// <c>OuterBoundInclusive</c>, which defaults to <see langword="true"/> in Elsa 3.
+    /// When manually porting an Elsa 3 loop with a nonzero step (#1117), keep <see cref="Start"/>,
+    /// <see cref="End"/> and <see cref="Step"/> unchanged and set <see cref="EndInclusive"/> to the old
+    /// loop's <c>OuterBoundInclusive</c> value (default <see langword="true"/>).
+    /// Check any <see cref="Step"/> expression that can return zero. With a zero step, Elsa 3 could
+    /// finish an empty range without running the body. Elsa 4 faults before checking the bounds.
     /// </para>
     /// </summary>
     [ActivityInput(Key = nameof(EndInclusive), Order = 30)]
