@@ -31,7 +31,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db"), ForeignKeys = true }.ToString());
             var observe = new TransactionProbe();
-            options.AddInterceptors(observe);
+            var txProbe = new BeginProbe();
+            options.AddInterceptors(observe, txProbe);
             var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, false);
             KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
@@ -89,6 +90,7 @@ internal static class WorkerAssignmentAdmissionChecks
             }
 
             Grant firstGrant;
+            long firstEntry;
             long firstEpoch;
             await using (var owner = await TakeAsync(store, proxy, "original"))
             {
@@ -99,6 +101,10 @@ internal static class WorkerAssignmentAdmissionChecks
                     "successful waiting-job admission queues the exact originating workflow without granting capacity");
                 var first = await CreateRetiredOriginAsync(owner, "origin-one");
                 firstGrant = await RaceAsync(first, rollbackWinner: false);
+                firstEntry = await store.TryEnterWorkerJobAsync(firstGrant, token) ??
+                    throw new InvalidOperationException("The committed final-slot winner must acquire its entry once.");
+                Check(await store.TryEnterWorkerJobAsync(firstGrant, token) is null && firstEntry < firstGrant.LeaseUntil,
+                    "the committed before-deadline grant authorizes only one entry");
                 var second = await CreateRetiredOriginAsync(owner, "origin-two");
                 await RaceAsync(second, rollbackWinner: true);
                 Check(actor.Entries == 0, "the workflow owner never starts a qualification job through the legacy local driver");
@@ -109,13 +115,39 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 var row = (await ReadAssignmentsAsync()).Single(job => job.Actor == firstGrant.Job.Actor);
                 Check(replacement.EpochOf(0) > firstEpoch && row.Attempt == firstGrant.Attempt && row.Worker == firstGrant.Worker &&
-                    row.Slot == firstGrant.Slot && row.LeaseUntil == firstGrant.LeaseUntil && row.Deadline == firstGrant.Deadline,
-                    "owner transfer preserves the committed worker assignment and admitted deadline");
+                    row.Slot == firstGrant.Slot && row.LeaseUntil == firstGrant.LeaseUntil && row.Deadline == firstGrant.Deadline &&
+                    row.AttemptNumber == 1 && row.EnteredAt == firstEntry &&
+                    await replacementStore.TryEnterWorkerJobAsync(firstGrant, token) is null,
+                    "owner transfer preserves the worker assignment, single entry and admitted deadline");
                 Check(await replacementStore.TryGrantWorkerJobAsync(firstGrant.Job with { Creation = firstGrant.Job.Creation + 1 },
                     "wrong-incarnation", 2, TimeSpan.FromMinutes(1), token) is null,
                     "a different creation at the same physical address cannot borrow the assignment");
+                await ReplaceExpiredAttemptAsync(replacementStore);
             }
             return 0;
+
+            async Task ReplaceExpiredAttemptAsync(EfStore backing)
+            {
+                var row = (await ReadAssignmentsAsync()).Single(job => job.Actor == job.OriginActor);
+                var identity = new Identity(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
+                var lost = await backing.TryGrantWorkerJobAsync(identity, "lost-worker", 2, TimeSpan.FromSeconds(3), token) ??
+                    throw new InvalidOperationException("Expected a real first grant for the loss control.");
+                Check((await ReadAssignmentsAsync()).Single(job => job.Actor == row.Actor).EnteredAt is null &&
+                    await backing.TryEnterWorkerJobAsync(lost with { Worker = "other-worker" }, token) is null,
+                    "an admitted grant exists before entry and a different worker cannot use it");
+                Check(await backing.TryEnterWorkerJobAsync(lost, token) is { } entered && entered < lost.LeaseUntil &&
+                    !await backing.TryExpireWorkerGrantAsync(lost, token), "a live entered worker's lease cannot be invalidated early");
+                while (await backing.ReadRootTimedJobPublicationTimeAsync(token) < lost.LeaseUntil) await Task.Delay(20, token);
+                Check(await backing.TryExpireWorkerGrantAsync(lost, token) && !await backing.TryExpireWorkerGrantAsync(lost, token) &&
+                    await backing.TryEnterWorkerJobAsync(lost, token) is null,
+                    "the provider lease invalidates the attempt and releases its slot once without replaying it");
+                var next = await backing.TryGrantWorkerJobAsync(identity, "replacement-worker", 2, TimeSpan.FromMinutes(1), token);
+                Check(next is not null && next.Job == lost.Job && next.Origin == lost.Origin && next.Deadline == lost.Deadline &&
+                    next.AttemptNumber == lost.AttemptNumber + 1 && next.Attempt != lost.Attempt && next.Slot == lost.Slot &&
+                    !await backing.TryExpireWorkerGrantAsync(lost, token) && await backing.TryEnterWorkerJobAsync(lost, token) is null &&
+                    await backing.TryEnterWorkerJobAsync(next, token) is not null,
+                    "worker loss replaces only the attempt while the same logical job and original deadline remain");
+            }
 
             async Task<Contract.ActorRef> StartAsync(string operation, string data)
             {
@@ -150,15 +182,37 @@ internal static class WorkerAssignmentAdmissionChecks
 
             async Task<Grant> RaceAsync(AdmissionRow[] jobs, bool rollbackWinner)
             {
+                Check(await AssignAsync(jobs[0] with { Creation = jobs[0].Creation + 1 }, "stale-creation") is null &&
+                    await AssignAsync(jobs[0] with { Generation = jobs[0].Generation + 1 }, "stale-generation") is null,
+                    "an unassigned job with free slots refuses the wrong incarnation and generation");
                 var first = await AssignAsync(jobs[0], "already-active");
                 Check(first is { Slot: 1 }, "the first committed assignment occupies slot one");
                 observe.HoldGrant = true;
                 observe.RollBackGrant = rollbackWinner;
                 var contender = AssignAsync(jobs[1], "first-contender");
                 await observe.GrantWritten.Task.WaitAsync(token);
-                var challenger = Task.Run(() => AssignAsync(jobs[2], "second-contender"), token);
+                var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var challenger = Task.Run(async () =>
+                {
+                    txProbe.Signal.Value = started;
+                    return await AssignAsync(jobs[2], "second-contender");
+                }, token);
                 try
                 {
+                    await started.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+                    if (postgres)
+                    {
+                        await using var verify = Open();
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        while (!await verify.Database.SqlQueryRaw<bool>("""
+                            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()
+                              AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0 AND query LIKE 'UPDATE "FoundationWorkerAssignments"%') AS "Value"
+                            """).SingleAsync(timeout.Token))
+                            await Task.Delay(10, timeout.Token);
+                    }
+                    Check(!contender.IsCompleted && !challenger.IsCompleted, postgres ?
+                        "PostgreSQL second assignment update is waiting on a database lock before first release" :
+                        "SQLite second assignment requests its transaction before first release");
                     var visible = (await ReadAssignmentsAsync()).Where(job => job.OriginActor == jobs[0].OriginActor).ToArray();
                     Check(!contender.IsCompleted && visible.Count(job => job.Slot is not null) == 1,
                         "the assignment is not published while its provider transaction is uncommitted");
@@ -197,7 +251,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var db = Open();
                 return await db.Database.SqlQuery<AdmissionRow>($"""
                     SELECT "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline", "OriginPartition", "OriginActor", "OriginCreation",
-                        "Slot", "Worker", "Attempt", "LeaseUntil" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {Tenant}
+                        "Slot", "Worker", "Attempt", "LeaseUntil", "AttemptNumber", "EnteredAt" FROM "FoundationWorkerAssignments" WHERE "Tenant" = {Tenant}
                     """).ToArrayAsync(token);
             }
 
@@ -230,7 +284,7 @@ internal static class WorkerAssignmentAdmissionChecks
     }
 
     private sealed record AdmissionRow(int Partition, string Actor, long Creation, long Generation, string JobKey, long Deadline,
-        int OriginPartition, string OriginActor, long OriginCreation, int? Slot, string? Worker, string? Attempt, long? LeaseUntil);
+        int OriginPartition, string OriginActor, long OriginCreation, int? Slot, string? Worker, string? Attempt, long? LeaseUntil, int AttemptNumber, long? EnteredAt);
 
     private static void Check(bool success, string witness)
     {
@@ -267,6 +321,17 @@ internal static class WorkerAssignmentAdmissionChecks
                 if (RollBackGrant) throw new InvalidOperationException(Injected);
             }
             return result;
+        }
+    }
+
+    private sealed class BeginProbe : DbTransactionInterceptor
+    {
+        internal AsyncLocal<TaskCompletionSource?> Signal { get; } = new();
+        public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
+            TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            Signal.Value?.TrySetResult();
+            return ValueTask.FromResult(result);
         }
     }
 
