@@ -10,6 +10,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Studio.Preferences.Api;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.studio-preferences")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("API")]
 [ShellFeature(

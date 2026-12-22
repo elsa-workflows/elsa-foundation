@@ -21,6 +21,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Decisions.Api;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ManifestFeatureCategory("API")]
 [ShellFeature(name: "DecisionsApi", DisplayName = "Decisions API", Description = "Authorized decision authoring, testing and evaluation API.", DependsOn = new object[] { "DecisionsDesign", typeof(ApiCapabilitiesFeature) })]

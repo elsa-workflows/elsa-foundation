@@ -10,6 +10,7 @@ namespace Elsa.Workflows.Publishing.Releases.Runtime;
 
 /// <summary>Opt-in Runtime artifact profile. Opaque activity/model/provider inspectors are separate mandatory owner capabilities.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-releases")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "WorkflowReleaseRuntime", DisplayName = "Workflow release Runtime bridge", Description = "Compiler-free Runtime artifact codecs, exact identities and mandatory owner inspection sites; no staging or serving authority.",
     DependsOn = new object[] { "WorkflowReleaseVerification" })]

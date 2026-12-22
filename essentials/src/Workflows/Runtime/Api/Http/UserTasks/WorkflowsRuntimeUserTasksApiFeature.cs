@@ -17,6 +17,7 @@ namespace Elsa.Workflows.Runtime.Api;
 
 /// <summary>Serves the retained task journal and reusable task forms on a kernel shell.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("API")]
 [ShellFeature(

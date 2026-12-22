@@ -8,6 +8,7 @@ namespace Elsa.Workflows.Publishing.Releases;
 
 /// <summary>Opt-in semantic orchestration. Resolving IReleaseSemanticVerifier validates exact-key adapter composition; no owner adapter is installed here.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-releases")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "WorkflowReleaseVerification", DisplayName = "Workflow release verification", Description = "Exact owner-codec dispatch and complete actual-fact comparison; owner adapters must be installed separately.",
     DependsOn = new object[] { "WorkflowReleaseTransport" })]

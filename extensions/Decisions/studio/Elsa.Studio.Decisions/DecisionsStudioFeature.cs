@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.Decisions;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Decisions")]
 [StudioModule("decisions", "Decisions", "navigation", "routes", "http", "property-editors")]

@@ -11,6 +11,7 @@ namespace Elsa.Expressions.Liquid;
 /// Registers the binding-pure Liquid evaluator and its authoring descriptor.
 /// </summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.liquid-templates")]
 [ManifestFeatureCategory("Expressions")]
 [ManifestFeatureCategory("Liquid")]
 [ShellFeature(
