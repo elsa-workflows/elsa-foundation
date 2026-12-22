@@ -5,9 +5,12 @@ Select `WorkflowsRuntimeKernelInProcessHosting` in the default shell for runtime
 The built-in SQLite composition uses the existing Runtime EF artifact and publication stores. Configure the Actor store and the workflow control stores through their existing settings, including the Runtime store's recovery continuation setting. The feature composes the Actor Prepare, publication startup, owner startup and stop lifecycle phases.
 
 The [web hosting package](../KernelHosting/README.md) composes the same runtime with the retained REST API and opt-in workflow HTTP ingress. Its existing feature identifiers and package remain the entry point for Workbench and Foundation web profiles.
+
 ## Run a code-first composite from a console
 
-A .NET Generic Host can run a workflow it authors at startup. Compose the in-process kernel, the design and publishing features, and the activity modules the workflow uses. For a `Sequence` containing `If` and `WriteLine`, enable `ActivitiesSequence`, `ActivitiesControlFlow`, and `ActivitiesPrimitives`. The shell runs their installed activity implementations.
+A .NET Generic Host can run a workflow it authors at startup. Reference the `Elsa.Workflows.Runtime.KernelInProcessHosting` package and import `Elsa.Workflows.Runtime.KernelHosting` for `WorkflowsRuntimeKernelInProcessHostingFeature`.
+
+Compose the in-process kernel, the design and publishing features, and the activity modules the workflow uses. For a `Sequence` containing `If` and `WriteLine`, enable `ActivitiesSequence`, `ActivitiesControlFlow`, and `ActivitiesPrimitives`. The shell runs their installed activity implementations.
 
 Resolve the installed activity version IDs through `IActivityDefinitionLookup`. Pass them to the authoring helpers. `WorkflowDefinitionCompiler.Compile` currently gives the root Sequence and implicit branch Sequences the placeholder version ID `elsa.sequence@1`. Bind those nodes to the installed Sequence version before invoking the executable compiler. Use the activity structure service to keep child placement and other authored data intact.
 
@@ -23,6 +26,12 @@ ActivityNode BindSequences(ActivityNode node)
 }
 ```
 
-Compile the resulting authored state with the shell's `IWorkflowExecutableCompiler`, save the executable with `IWorkflowExecutableStore`, and activate it with `IWorkflowActivationCoordinator`. Use the source reference returned by successful activation when verifying what serves. Dispatch the executable through `IWorkflowStartDispatcher` as a published run with `RequireLiveReference`, and read that execution through `KernelRuns` to observe completion. Dispose the shell after its drain completes.
+Compile the resulting authored state with the shell's `IWorkflowExecutableCompiler`, save the executable with `IWorkflowExecutableStore`, and activate it with `IWorkflowActivationCoordinator`. Use the source reference returned by successful activation when verifying what serves.
+
+Pass a `WorkflowExecutionStartDispatchRequest` from `Elsa.Workflows.Runtime.Core.Models` to `IWorkflowStartDispatcher.DispatchAsync`. Supply `executable.Identity.ArtifactId` as `artifactId` and the caller's identity as `requestedBy`. Set `runKind: WorkflowRunKind.PublishedRun` and `provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference` explicitly.
+
+An `Accepted` value for `receipt.CommandDispatch.Status` confirms dispatch. To check for completion, poll `KernelRuns.GetAsync` with `new ActorRef(receipt.WorkflowExecutionId)`. The [in-process hosting test](../../../../tests/Workflows/Runtime/KernelHost/Tests/KernelInProcessHostingTests.cs) shows the typed call and uses the same 30-second cancellation token for each read and the 50 ms delay between reads.
+
+Once `Run?.View.Header.EndedAt` is set, check that the header's status is `ActorStatus.Finished`. If polling times out, the workflow may still be waiting for an external event. Dispose the shell after its drain completes.
 
 This path replaces the direct Native composite builders from earlier previews. The direct-turn simulator builders are retained in the repository's test support.
