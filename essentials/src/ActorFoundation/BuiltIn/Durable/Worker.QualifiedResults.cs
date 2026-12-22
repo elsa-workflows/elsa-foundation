@@ -24,8 +24,9 @@ public sealed partial class Worker
     }
 
     internal Task<WorkerResultDisposition> QueueQualifiedWorkerResultAsync(int partition, FoundationSelfIssuer? issuer,
-        Func<PartitionFence, CancellationToken, Task<QualifiedWorkerResult>> commit, CancellationToken cancellationToken)
+        Func<PartitionFence, CancellationToken, Task<QualifiedWorkerResult>> commit, CancellationToken cancellationToken, out bool queued)
     {
+        queued = false;
         cancellationToken.ThrowIfCancellationRequested();
         lock (_turnSync)
         {
@@ -36,6 +37,7 @@ public sealed partial class Worker
             var reply = new TaskCompletionSource<WorkerResultDisposition>(TaskCreationOptions.RunContinuationsAsynchronously);
             _workerResults.Enqueue(new(partition, held.Epoch, commit, reply, cancellationToken));
             _woken = true;
+            queued = true;
             return reply.Task.WaitAsync(cancellationToken);
         }
     }

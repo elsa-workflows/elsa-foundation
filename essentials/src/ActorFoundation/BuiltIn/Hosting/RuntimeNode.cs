@@ -141,12 +141,30 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     public int ScopeOf(InstanceRef actor) => _runtime.ScopeOf(actor);
     public ValueTask WakeAsync(InstanceRef actor, CancellationToken cancellationToken = default) => _runtime.WakeAsync(actor, cancellationToken);
 
-    internal void WakeLocal(InstanceRef actor)
+    internal void WakeLocal(InstanceRef actor) => WakeLocalScope(ScopeOf(actor));
+
+    private void WakeLocalScope(int scope)
     {
-        var scope = ScopeOf(actor);
         if (_gone || (uint)scope >= (uint)_due.Length) return;
         Volatile.Write(ref _due[scope], 0);
         Signal();
+    }
+
+    private int _reportingQualifiedWakeError;
+
+    // A qualified submission needs only a local, coalescing hint. It must not depend on transport or error reporting.
+    internal void WakeQualifiedWorkerResult(int partition)
+    {
+        try { WakeLocalScope(partition); }
+        catch (Exception error)
+        {
+            if (Interlocked.CompareExchange(ref _reportingQualifiedWakeError, 1, 0) != 0) return;
+            _ = Task.Run(() =>
+            {
+                try { RecordLoopError(error); }
+                finally { Volatile.Write(ref _reportingQualifiedWakeError, 0); }
+            });
+        }
     }
 
     public async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)

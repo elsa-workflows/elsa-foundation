@@ -2618,13 +2618,15 @@ jobs:
           PG_ID: ${{ job.services.postgres.id }}
         run: |
           failed=()
-          for check in worker-assignment-admission worker-result-owner-intake; do
+          for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake; do
             for fence in checked in-batch; do
               db="qualified_${check//-/_}_${fence//-/_}"
               echo "::group::$check $fence"
               docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
               export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "$check" postgres "$fence"; then
+              arguments=("$check" postgres "$fence")
+              if [ "$check" = worker-result-bound-wake ]; then arguments+=(normal); fi
+              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
                 echo "::error::Qualified $check failed: $fence"
                 failed+=("$check/$fence")
               fi
