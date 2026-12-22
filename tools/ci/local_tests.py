@@ -45,6 +45,7 @@ import test_results  # noqa: E402
 
 MANIFEST = "tools/ci/test-tiers.json"
 SOLUTION = affected_tests.SOLUTION
+ARCHITECTURE_TESTS = "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj"
 WORK_DIR = "artifacts/local-tests"
 HANG_TIMEOUT = "10m"  # run_shard.py's value: one test that makes no progress
 DEFAULT_PROJECT_MINUTES = 15
@@ -620,6 +621,15 @@ def restore_command(target: str) -> list[str]:
     return ["dotnet", "restore", target, "--locked-mode", "-p:WarningsNotAsErrors=NU1603", "-nologo"]
 
 
+def architecture_restore_commands(projects: list[str], update_locks: bool) -> list[list[str]]:
+    """EfCoreDependencyGuardTests needs both graphs regardless of the requested build configuration."""
+    if update_locks or ARCHITECTURE_TESTS not in projects:
+        return []
+    # Match tools/architecture/restore-ci-project-graph.sh without requiring Bash on Windows.
+    return [[*restore_command(SOLUTION), "-p:Configuration=Release"],
+            [*restore_command(SOLUTION), "-p:Configuration=Debug", "-p:BaseIntermediateOutputPath=obj/ef-guard/Debug/"]]
+
+
 def build_command(target: str, configuration: str, workers: int) -> list[str]:
     return ["dotnet", "build", target, "--no-restore", "-c", configuration, f"-m:{workers}", "-nodeReuse:false",
             "-p:WarningsNotAsErrors=NU1603", "-clp:ErrorsOnly;Summary", "-nologo"]
@@ -780,20 +790,19 @@ def container_runtime() -> bool:
         return False
 
 
-def _restore(targets: list[str], out: str, root: str, slot: Slot) -> list[str]:
+def _restore(commands: list[list[str]], out: str, root: str, slot: Slot) -> list[str]:
     """Locked-mode restore of every target. Returns the projects whose lock files are stale; raises on another failure."""
     stale: list[str] = []
-    for index, target in enumerate(targets):
-        code, output, timed_out = _logged(restore_command(target), os.path.join(out, f"restore-{index}.log"),
-                                          timeout=RESTORE_TIMEOUT_SECONDS, slot=slot)
+    for index, command in enumerate(commands):
+        log = os.path.join(out, f"restore-{index}.log")
+        code, output, timed_out = _logged(command, log, timeout=RESTORE_TIMEOUT_SECONDS, slot=slot)
         if timed_out:
-            raise RuntimeError(f"restore was stopped after {RESTORE_TIMEOUT_SECONDS // 60} minutes; "
-                               f"see {os.path.join(out, f'restore-{index}.log')}")
+            raise RuntimeError(f"restore was stopped after {RESTORE_TIMEOUT_SECONDS // 60} minutes; see {log}")
         if code != 0:
             found = stale_lock_projects(output, root)
             if not found:
                 print(_tail(output), flush=True)
-                raise RuntimeError(f"restore failed; see {os.path.join(out, f'restore-{index}.log')}")
+                raise RuntimeError(f"restore failed; see {log}")
             stale += found
     return sorted(set(stale))
 
@@ -892,34 +901,44 @@ def run(args: argparse.Namespace) -> int:
         targets.insert(0, filters[-1])
     # The locked restore covers every affected project, also the ones this run leaves out (the integration tier,
     # --only): a stale lock file there would otherwise wait for CI.
-    restore_targets = []
-    if restore_needed or projects:
+    restore_commands = []
+    architecture_restores = architecture_restore_commands(projects, args.update_locks)
+    if architecture_restores:
+        # Restore outside projects first so their dependencies cannot overwrite the guard's Release assets.
+        restore_commands = [restore_command(project) for project in outside] + architecture_restores
+    elif restore_needed or projects:
         if decision.everything:
-            restore_targets = [SOLUTION]
+            restore_commands = [restore_command(SOLUTION)]
         else:
             restore_json, _ = solution_filter(sorted(decision.affected | set(projects)), graph.solution)
             if restore_json["solution"]["projects"]:
                 filters.append(os.path.join(WORK_DIR, f"restore-{os.getpid()}.slnf"))
                 with open(filters[-1], "w", encoding="utf-8") as handle:
                     json.dump(restore_json, handle, indent=2)
-                restore_targets = [filters[-1]]
-        restore_targets += outside
+                restore_commands = [restore_command(filters[-1])]
+        restore_commands.extend(restore_command(project) for project in outside)
 
     workers = _int_env("ELSA_LOCAL_TESTS_BUILD_WORKERS", max(1, (os.cpu_count() or 2) // 2))
     build_started = time.time()
     try:
         with Slot("build", _int_env("ELSA_LOCAL_TESTS_BUILD_SLOTS", 1), worktree=root) as build_slot:
             build_started = time.time()
-            stale = _restore(restore_targets, out, root, build_slot)
+            stale = _restore(restore_commands, out, root, build_slot)
             if args.update_locks:
                 if not stale:
                     print("Every lock file is current; nothing to regenerate.")
                     return 0
                 return update_locks(stale, out, build_slot)
             if stale:
+                recovery = "Regenerate exactly those with: python tools/ci/local_tests.py --update-locks"
+                if architecture_restores and not decision.everything:
+                    recovery = ("Regenerate affected locks with: python tools/ci/local_tests.py --update-locks\n"
+                                "Architecture checks the entire solution. If a listed project outside this change "
+                                "remains stale, verify its references before running:\n"
+                                '  dotnet restore "<project path from the list>" --force-evaluate -p:WarningsNotAsErrors=NU1603')
                 raise Refused("These projects' packages.lock.json no longer match their references:\n"
                               + "\n".join(f"  {project}" for project in stale)
-                              + "\nRegenerate exactly those with: python tools/ci/local_tests.py --update-locks"
+                              + "\n" + recovery
                               + "\nThen commit the lock files that changed and run this command again.")
             for index, target in enumerate(targets):
                 code, output, timed_out = _logged(build_command(target, args.configuration, workers),
@@ -1154,6 +1173,19 @@ def self_test() -> int:
               f"{absolute} : error NU1004: again\nsrc/D/D.csproj : error NU1101: Unable to find package\n")
     check("stale lock files are read from NU1004 only", stale_lock_projects(output, root) == ["src/A/A.csproj", "src/C/C.csproj"])
     check("restore is locked", "--locked-mode" in restore_command("x.slnf"))
+
+    analyzer = "essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj"
+    guard = Selection(False, "affected", run=[{"project": path, "suite": ""} for path in (analyzer, ARCHITECTURE_TESTS)])
+    check("Architecture restores Release and isolated Debug once each",
+          architecture_restore_commands([r["project"] for r in guard.run], False) == [
+              [*restore_command(SOLUTION), "-p:Configuration=Release"],
+              [*restore_command(SOLUTION), "-p:Configuration=Debug", "-p:BaseIntermediateOutputPath=obj/ef-guard/Debug/"]])
+    narrow(guard, ["Analyzers"])
+    check("Architecture narrowed out leaves the affected restore alone",
+          not architecture_restore_commands([r["project"] for r in guard.run], False))
+    check("no tests need no guard restores", not architecture_restore_commands([], False))
+    check("--update-locks never widens the affected restore", not architecture_restore_commands([ARCHITECTURE_TESTS], True))
+
     command = build_command("x.slnf", "Debug", 6)
     check("build does not restore and caps its workers", "--no-restore" in command and "-m:6" in command)
     command = test_command("tests/A/A.Tests.csproj", "Debug", "out/0")
