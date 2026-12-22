@@ -167,6 +167,14 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         }
     }
 
+    // Close admission when a graceful drain begins, and acknowledge uncertainty if the drain becomes a kill.
+    internal void ObserveQualifiedResultShutdown(Action<bool> close)
+    {
+        var kill = _kill.Token.UnsafeRegister(static callback => ((Action<bool>)callback!)(true), close);
+        _exit.Token.UnsafeRegister(static callback => ((Action<bool>)callback!)(false), close);
+        _besideEnd.Token.UnsafeRegister(static registration => ((CancellationTokenRegistration)registration!).Unregister(), kill);
+    }
+
     public async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)
     {
         var heartbeatEvery = host is INodeLeaseHost { NodeLease: { } lease } ? Cadence(lease, _options) : (TimeSpan?)null;

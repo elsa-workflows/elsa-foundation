@@ -616,8 +616,12 @@ public static partial class PostgresPreviewHosting
             await runtime.StartAsync(host, cancellationToken);
             inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
-            workerResults?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker."),
-                watchdog, runtime.WakeQualifiedWorkerResult);
+            if (workerResults is not null)
+            {
+                var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
+                runtime.ObserveQualifiedResultShutdown(owner.CloseQualifiedWorkerResults);
+                workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
+            }
             return runtime;
         }
         catch

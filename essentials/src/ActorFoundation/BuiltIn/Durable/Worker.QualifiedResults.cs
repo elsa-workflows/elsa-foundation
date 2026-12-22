@@ -13,6 +13,7 @@ public sealed partial class Worker
 
     private readonly Queue<WorkerResultRequest> _workerResults = new();
     private WorkerResultRequest? _acceptingWorkerResult;
+    private bool _workerResultsClosed;
 
     private bool HasWorkerResults
     {
@@ -30,7 +31,7 @@ public sealed partial class Worker
         cancellationToken.ThrowIfCancellationRequested();
         lock (_turnSync)
         {
-            if (_type is not ActorAdapter adapter || !adapter.OwnsQualifiedWorkerResults(issuer) || _releasing ||
+            if (_workerResultsClosed || _type is not ActorAdapter adapter || !adapter.OwnsQualifiedWorkerResults(issuer) || _releasing ||
                 _handingOver.Contains(partition) || !_held.TryGetValue(partition, out var held) || !CanStartWork ||
                 _workerResults.Count >= _options.MaxBatch)
                 return Task.FromResult(WorkerResultDisposition.Refused);
@@ -39,6 +40,17 @@ public sealed partial class Worker
             _woken = true;
             queued = true;
             return reply.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    // The host can stop between passes. This closes only the submission queue, never the owner's state or fence.
+    internal void CloseQualifiedWorkerResults(bool killed)
+    {
+        lock (_turnSync)
+        {
+            _workerResultsClosed = true;
+            RefusePendingWorkerResults(null);
+            if (killed) _acceptingWorkerResult?.Reply.TrySetException(UncertainWorkerResult());
         }
     }
 
@@ -134,6 +146,11 @@ public sealed partial class Worker
             accepting.Reply.TrySetException(UncertainWorkerResult());
             _acceptingWorkerResult = null;
         }
+        RefusePendingWorkerResults(partitions);
+    }
+
+    private void RefusePendingWorkerResults(IReadOnlySet<int>? partitions)
+    {
         for (var remaining = _workerResults.Count; remaining > 0; remaining--)
         {
             var pending = _workerResults.Dequeue();

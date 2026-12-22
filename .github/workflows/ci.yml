@@ -2620,17 +2620,21 @@ jobs:
           failed=()
           for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake; do
             for fence in checked in-batch; do
-              db="qualified_${check//-/_}_${fence//-/_}"
-              echo "::group::$check $fence"
-              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-              export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-              arguments=("$check" postgres "$fence")
-              if [ "$check" = worker-result-bound-wake ]; then arguments+=(normal); fi
-              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
-                echo "::error::Qualified $check failed: $fence"
-                failed+=("$check/$fence")
-              fi
-              echo "::endgroup::"
+              scenarios=("")
+              if [ "$check" = worker-result-bound-wake ]; then scenarios=(normal kill-queued kill-before kill-after); fi
+              for scenario in "${scenarios[@]}"; do
+                db="qualified_${check//-/_}_${fence//-/_}${scenario:+_${scenario//-/_}}"
+                echo "::group::$check $fence ${scenario}"
+                docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
+                export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
+                arguments=("$check" postgres "$fence")
+                if [ -n "$scenario" ]; then arguments+=("$scenario"); fi
+                if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+                  echo "::error::Qualified $check failed: $fence ${scenario}"
+                  failed+=("$check/$fence${scenario:+/$scenario}")
+                fi
+                echo "::endgroup::"
+              done
             done
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
