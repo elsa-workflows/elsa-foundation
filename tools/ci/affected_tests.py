@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Choose the test projects a pull request's changes can affect (issue #3787).
+"""Choose the server test projects affected by a change (issue #3787).
 
-On a pull request, test_tiers.py keeps only the shard units and EF container suites whose test project this script
-calls affected. A push to main, the nightly run, a manual dispatch and a merge-queue entry never get here: they run
-everything, and the merge queue is the full gate before a change lands.
+On a pull request to main, test_tiers.py uses the PR diff to narrow the PR-tier shards. The Plan tiers summary
+explains the selection. local_tests.py applies the same rules to changes since the merge base, including uncommitted
+and untracked files. It defaults to the PR tier.
 
-A test project is affected when it, or a project it reaches through ProjectReference, owns a changed path. A path is
-owned by every project whose directory encloses it, and also by every project that names it from outside its own
-directory: an MSBuild Import, a linked Compile, a None/Content item copied to the output, a property holding a path, or
-a repository-relative path a test's C# builds with Path.Combine (evidence under specs/, Studio fixtures, sibling apps).
+We look for projects that own or read a changed file, then follow ProjectReference links back to their dependents.
+We check project directories, MSBuild imports, linked sources, copied files and paths built with Path.Combine.
+For example, a Studio fixture can select a server test that reads it. A prototype script may trigger the Architecture
+tests locally even when CI selects no PR shard.
 
-Anything this script cannot place selects everything: a shared build input, CI or map tooling, a path outside every
-project that is not documentation, a deleted project, or a diff it cannot read. An isolated prototype path with no server consumer selects no shard. A path only the jobs that always run
-read (Markdown, a spec contract, a solution filter) and the separate Studio tree select no shard of their own. When
-unsure it widens a PR's tests: a false positive costs runner minutes, a false negative is caught only by the merge
-queue.
+Shared build inputs and CI tooling select the whole tier. So does an unreadable PR diff. If local_tests.py
+cannot read the local diff, it can stop before selection.
+
+The search for parent build settings in essentials/tests/Directory.Build.props starts in essentials/. We treat
+that whole tree as shared before checking for Markdown, so even a module README there can select every shard.
+We can skip this rule only when the entire diff consists of existing .cs files we can trace to one PR or integration
+test project under essentials/tests/ (#7055). Other readers and dependents still count.
+
+We can miss a dependency if a test builds a path from variables. With no merge queue, the failure may first show
+up after merge. A push to main runs all PR-tier shards without the PR diff filter. CI runs integration and EF
+container suites nightly or when requested manually.
 
 Usage:
   affected_tests.py --base <sha> --head <sha> [--rev <sha>]   explain the decision for one range
