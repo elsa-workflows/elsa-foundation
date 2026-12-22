@@ -28,7 +28,7 @@ internal static class WorkerAssignmentAdmissionChecks
         try
         {
             var options = new DbContextOptionsBuilder<KernelDb>();
-            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("QA_STOCK_PARK_POSTGRES") ??
+            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db"), ForeignKeys = true }.ToString());
             var observe = new TransactionProbe();
