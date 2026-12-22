@@ -25,9 +25,13 @@ public sealed partial class EfStore
             "OriginCreation" {integer} NOT NULL CHECK ("OriginCreation" > 0),
             "Slot" INTEGER CHECK ("Slot" > 0), "Worker" {text}, "Attempt" {text}, "LeaseUntil" {integer},
             "AttemptNumber" INTEGER NOT NULL DEFAULT 0 CHECK ("AttemptNumber" >= 0), "EnteredAt" {integer},
+            "ReceiptUntil" {integer}, "ReceiptResult" {(sqlite ? "BLOB" : "bytea")},
             PRIMARY KEY ("Tenant", "Partition", "Actor", "Creation", "Generation"),
-            CHECK (("Slot" IS NULL AND "Worker" IS NULL AND "Attempt" IS NULL AND "LeaseUntil" IS NULL AND "EnteredAt" IS NULL) OR
-                ("Slot" IS NOT NULL AND "Worker" IS NOT NULL AND "Attempt" IS NOT NULL AND "LeaseUntil" IS NOT NULL AND "AttemptNumber" > 0))
+            CHECK (("ReceiptUntil" IS NULL AND "ReceiptResult" IS NULL AND
+                    (("Slot" IS NULL AND "Worker" IS NULL AND "Attempt" IS NULL AND "LeaseUntil" IS NULL AND "EnteredAt" IS NULL) OR
+                     ("Slot" IS NOT NULL AND "Worker" IS NOT NULL AND "Attempt" IS NOT NULL AND "LeaseUntil" IS NOT NULL AND "AttemptNumber" > 0))) OR
+                ("ReceiptUntil" IS NOT NULL AND length("ReceiptResult") = 32 AND "ReceiptResult" IS NOT NULL AND "Slot" IS NULL AND
+                    "Worker" IS NOT NULL AND "Attempt" IS NOT NULL AND "LeaseUntil" IS NULL AND "EnteredAt" IS NOT NULL AND "AttemptNumber" > 0))
             """;
     }
 
@@ -68,9 +72,23 @@ public sealed partial class EfStore
     // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
     internal Func<string, string, bool>? SharesWorkerJobOrigin { get; init; }
 
-    private async Task<bool> BindWorkerJobAdmissionsAsync(KernelDb db, QualifiedRootCheckpoint? root,
+    private async Task<bool> BindWorkerJobChangesAsync(KernelDb db, QualifiedRootCheckpoint? root,
         IReadOnlyList<TurnCommit> turns, CancellationToken token)
     {
+        // A terminal checkpoint closes the executing actor's registrations, including any outstanding grants.
+        // Origin siblings belong to other executing actors. Accepted acknowledgements survive this cleanup.
+        if (root is RootCheckpoints terminal)
+            foreach (var checkpoint in terminal.Commands.OfType<RootTurnCheckpoint>())
+                if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null)
+                {
+                    var actor = checkpoint.Current.Actor;
+                    var partition = new InstanceRef(actor.Id).Partition;
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        DELETE FROM "FoundationWorkerAssignments"
+                        WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
+                            AND "ReceiptUntil" IS NULL
+                        """, token);
+                }
         foreach (var turn in turns)
         {
             var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
@@ -108,7 +126,7 @@ public sealed partial class EfStore
     }
 
     private sealed record StoredWorkerJob(int OriginPartition, string OriginActor, long OriginCreation, long Deadline, int AttemptNumber,
-        int? Slot, string? Worker, string? Attempt, long? LeaseUntil, long? EnteredAt, string? Jobs);
+        int? Slot, string? Worker, string? Attempt, long? LeaseUntil, long? EnteredAt, long? ReceiptUntil, string? Jobs);
 
     // Only the internal worker host may call this on an eligible job. Publishing an assignment is
     // deliberately after CommitAsync. No workflow-owner epoch is carried in the reservation.
@@ -123,18 +141,11 @@ public sealed partial class EfStore
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var queued = await LockWorkerJobAsync(db, job, token);
-        if (queued is null || queued.Slot is not null || queued.AttemptNumber == int.MaxValue) return null;
+        if (queued is null || queued.Slot is not null || queued.ReceiptUntil is not null || queued.AttemptNumber == int.MaxValue) return null;
 
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         if (now >= queued.Deadline) return null;
-        var live = await RootLiveJobStatements.For(db).ReadLiveAsync(db, job.Actor, job.Partition, job.Generation, token);
-        var deadline = RootJobTicket.Deadline(job.Actor, job.Key, job.Generation, queued.Deadline);
-        if (live is not [var beforeDeadline, var beforeTicket] || beforeDeadline.Seq >= beforeTicket.Seq ||
-            beforeDeadline.Id != StoredJobId(deadline.InboxKey) || beforeDeadline.Due != queued.Deadline ||
-            beforeTicket.Id != StoredJobId(InboxKey.Ticket(job.Actor, job.Key, job.Creation, job.Generation)) ||
-            DecodeRootTimedRow(beforeDeadline) != deadline ||
-            DecodeRootTimedRow(beforeTicket).Read<JobTicket>() is not { } ticket ||
-            ticket.Key != job.Key || ticket.Deadline != queued.Deadline) return null;
+        if (await LockOpenWorkerJobInputsAsync(db, job, queued.Deadline, token) is null) return null;
 
         var occupied = await db.Database.SqlQuery<int>($"""
             SELECT "Slot" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Slot" IS NOT NULL
@@ -220,7 +231,7 @@ public sealed partial class EfStore
         var running = (int)InstanceStatus.Running;
         FormattableString sql = $"""
             SELECT a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber",
-                a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", i."Jobs"
+                a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."ReceiptUntil", i."Jobs"
             FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
                 AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
             JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
@@ -232,6 +243,19 @@ public sealed partial class EfStore
         if (db.Database.IsNpgsql()) sql = FormattableStringFactory.Create(sql.Format + " FOR UPDATE OF i, a", sql.GetArguments());
         var row = (await db.Database.SqlQuery<StoredWorkerJob>(sql).ToArrayAsync(token)).SingleOrDefault();
         return row is not null && JobRegistry.Read(row.Jobs).Contains(new JobRegistration(job.Key, job.Generation)) ? row : null;
+    }
+
+    private static async Task<string[]?> LockOpenWorkerJobInputsAsync(KernelDb db, WorkerJobIdentity job, long due, CancellationToken token)
+    {
+        var live = await RootLiveJobStatements.For(db).ReadLiveAsync(db, job.Actor, job.Partition, job.Generation, token);
+        var deadline = RootJobTicket.Deadline(job.Actor, job.Key, job.Generation, due);
+        var ticketId = StoredJobId(InboxKey.Ticket(job.Actor, job.Key, job.Creation, job.Generation));
+        if (live is not [var beforeDeadline, var beforeTicket] || beforeDeadline.Seq >= beforeTicket.Seq ||
+            beforeDeadline.Id != StoredJobId(deadline.InboxKey) || beforeDeadline.Due != due || beforeTicket.Id != ticketId ||
+            DecodeRootTimedRow(beforeDeadline) != deadline ||
+            DecodeRootTimedRow(beforeTicket).Read<JobTicket>() is not { } ticket || ticket.Key != job.Key || ticket.Deadline != due)
+            return null;
+        return [beforeDeadline.Id, beforeTicket.Id];
     }
 
     private static async Task<IDbContextTransaction> OpenWorkerAssignmentTransactionAsync(KernelDb db, CancellationToken token)
