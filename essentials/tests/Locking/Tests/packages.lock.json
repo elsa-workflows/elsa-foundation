@@ -10,13 +10,13 @@
       },
       "CShells": {
         "type": "Direct",
-        "requested": "[0.0.31, )",
-        "resolved": "0.0.31",
-        "contentHash": "0BzVoyFzBjhs6GeyFkOlsNC/0708/M0eS86d3nuQ/iSCUAcd/qcCbbVCE/0cY+1Awyu/awYkHIjIPRT1PQ8mgQ==",
+        "requested": "[0.0.35, )",
+        "resolved": "0.0.35",
+        "contentHash": "/4f1d4iDnWe/F/4qdG8uc3n54QMp/n4TOEAz6tlcTgyG8TSw/q/+XKM192HZpIv3HkjD3bVeO3Lgh8YNBJo9nQ==",
         "dependencies": {
-          "CShells.Abstractions": "0.0.31",
+          "CShells.Abstractions": "0.0.35",
           "JetBrains.Annotations": "2025.2.4",
-          "Microsoft.Extensions.DependencyModel": "10.0.1"
+          "Microsoft.Extensions.DependencyModel": "10.0.16"
         }
       },
       "Microsoft.NET.Test.Sdk": {
@@ -81,8 +81,8 @@
       },
       "Microsoft.Extensions.DependencyModel": {
         "type": "Transitive",
-        "resolved": "10.0.1",
-        "contentHash": "IiWPd4j8JLNjSkyXl5hvJwX2ZENDVQVPDHYgZmYdw8+YkY2xp9iQt0vjdnAQZLpo/ipeW1xgOqfSBEnivKWPYQ=="
+        "resolved": "10.0.16",
+        "contentHash": "MTCvZDWqNy4bLfR2fHpndBnbBEz518Ptme0rpIZC1RFY1j5juGv8TLjk8JDlpF1s424bqza/50aGfPTOQqR/1g=="
       },
       "Microsoft.IdentityModel.Abstractions": {
         "type": "Transitive",
@@ -234,7 +234,7 @@
       "elsa.locking.database": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.31, )",
+          "CShells.Abstractions": "[0.0.35, )",
           "DistributedLock.MySql": "[1.0.2, )",
           "DistributedLock.Postgres": "[1.3.1, )",
           "DistributedLock.SqlServer": "[1.0.7, )",
@@ -244,7 +244,7 @@
       "elsa.locking.filesystem": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.31, )",
+          "CShells.Abstractions": "[0.0.35, )",
           "DistributedLock.FileSystem": "[1.0.3, )",
           "Elsa.Cluster.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )"
@@ -255,9 +255,9 @@
       },
       "CShells.Abstractions": {
         "type": "CentralTransitive",
-        "requested": "[0.0.31, )",
-        "resolved": "0.0.31",
-        "contentHash": "se7fS2KnM3mFQjIDvB+KfvZNGdKbc68ITzlSde5V16ZGEeVZdHkRgkTlnJnFalXqkipiIr1oUQdXmqtEV6AE0g==",
+        "requested": "[0.0.35, )",
+        "resolved": "0.0.35",
+        "contentHash": "nmvovgTsoLuEc9CWA7qQagqOmoiI6Pcb4fnJOZuL4Fn2wcqK1xTIvEG1ZOyx1MaqJgG7X9P6Pw5FwVi20SNp6w==",
         "dependencies": {
           "JetBrains.Annotations": "2025.2.4"
         }
