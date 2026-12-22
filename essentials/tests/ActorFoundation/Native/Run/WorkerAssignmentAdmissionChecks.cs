@@ -767,6 +767,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         await DriveAsync(successor, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: > 1 });
                         Check(actor.AppliedDeadline[target.Id] == outcome, "the successor applies the original worker value once");
                         await VerifyHeldPassExpiryAsync(successor, successorStore, successorControl, expireLocalLease);
+                        await successor.ReleaseAsync(token);
+                        await VerifySettlementEntryExpiryAsync();
                         return;
                     }
 
@@ -926,6 +928,62 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await pending == ResultDisposition.Refused && !owner.Owns &&
                     (await ReadTimedJobAsync(identity)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
                     "the writer resets after the held pass returns and completes the queued request without settlement");
+            }
+
+            async Task VerifySettlementEntryExpiryAsync()
+            {
+                const string node = "settlement-entry-lease";
+                var elapsed = Stopwatch.StartNew();
+                var accepting = typeof(Worker).GetField("_acceptingWorkerResult", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                Worker? writer = null;
+                long? shift = null;
+                // Move only the local clock at the first lease sample after dequeue, while the physical lease is still valid.
+                long Monotonic()
+                {
+                    if (writer is not null && accepting.GetValue(writer) is not null) shift ??= 36_000;
+                    return elapsed.ElapsedMilliseconds + (shift ?? 0);
+                }
+
+                var backing = Store();
+                await using var owner = await TakeAsync(backing, backing, node, Monotonic);
+                writer = owner;
+                var target = await StartAsync(node, BoundWakeLongFixture);
+                await DriveAsync(owner, async () => await backing.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
+                var root = (await backing.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == root.Actor.Id && row.Generation == 0);
+                var identity = new Identity(Tenant, before.Partition, before.Actor, before.Creation, JobKey, before.Generation);
+                var grant = await backing.TryGrantWorkerJobAsync(identity, node, 2, TimeSpan.FromMinutes(1), token) ??
+                    throw new InvalidOperationException("Missing grant for settlement-entry lease expiry.");
+                Check(await backing.TryEnterWorkerJobAsync(grant, token) is not null, "settlement-entry check starts with an entered worker grant");
+                before = (await ReadAssignmentsAsync()).Single(row => row.Actor == root.Actor.Id && row.Generation == 0);
+                var fence = owner.Fences.Single();
+                var pending = backing.QueueWorkerJobResultAsync(owner, grant, new JobFinished(JobKey, Json.Write("lease boundary"), null),
+                    TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
+                Check(!pending.IsCompleted && shift is null, "a live authority queues the result before the clock moves");
+                await owner.RunAsync(token);
+
+                await using var db = Open();
+                var partition = await db.Partitions.AsNoTracking().SingleAsync(row => row.Id == fence.Partition, token);
+                var lease = await db.Nodes.AsNoTracking().SingleAsync(row => row.Id == node, token);
+                var now = await backing.ReadRootTimedJobPublicationTimeAsync(token);
+                Check(shift is not null && partition.Owner == node && partition.Epoch == fence.Epoch &&
+                    now < lease.LeaseUntil && now < grant.Deadline,
+                    "the local lease expires after dequeue with the physical owner epoch and deadline still valid");
+                ResultDisposition? result = null;
+                string reply;
+                try
+                {
+                    result = await pending.WaitAsync(token);
+                    reply = result.ToString()!;
+                }
+                catch (StoreException error) { reply = error.Failure.ToString(); }
+
+                var after = (await ReadAssignmentsAsync()).Single(row => row.Actor == root.Actor.Id && row.Generation == 0);
+                var rows = (await ReadTimedJobAsync(identity)).Select(row => row.Kind).ToArray();
+                var revision = (await backing.ReadFirstRootAsync(Tenant, target.Id, token))?.Revision;
+                Check(result == ResultDisposition.Refused && after == before && rows.SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                    revision == 1 && !actor.AppliedDeadline.ContainsKey(target.Id),
+                    $"settlement refuses before physical entry (reply={reply}, receipt={after.ReceiptUntil is not null}, rows={string.Join(",", rows)}, revision={revision})");
             }
 
             async Task VerifySuspendedExpiryAsync(Worker owner, bool entered)

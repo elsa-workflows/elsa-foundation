@@ -646,17 +646,19 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     // stop at that conservative local deadline, even if the actual database lease has more time. No read is needed.
     private bool CanStartWork => CanStartGeneration(Volatile.Read(ref _generation));
 
+    private bool LeaseGenerationCurrent(long generation) =>
+        (Has(Flaw.IgnoreJobGeneration) || generation == Volatile.Read(ref _generation)) &&
+        (Has(Flaw.IgnoreLeaseDeadline) || Volatile.Read(ref _expiredGeneration) != generation);
+
     private bool CanStartGeneration(long generation, bool? ownsAtAdmission = null)
     {
-        if ((!Has(Flaw.IgnoreJobGeneration) && generation != Volatile.Read(ref _generation)) || !(ownsAtAdmission ?? Owns)) return false;
+        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
         if (Has(Flaw.IgnoreLeaseDeadline)) return true;
-        if (Volatile.Read(ref _expiredGeneration) == generation) return false;
         var now = _options.Monotonic();
         var deadline = Volatile.Read(ref _safeUntil);
         // Clock callbacks and scheduler delays can overlap a reset and retake of this same Worker. Never combine
         // an old generation with a deadline read from the replacement lease.
-        if ((!Has(Flaw.IgnoreJobGeneration) && generation != Volatile.Read(ref _generation)) || !(ownsAtAdmission ?? Owns) ||
-            Volatile.Read(ref _expiredGeneration) == generation) return false;
+        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
         if (now < deadline) return true;
         // A delayed renewal acknowledgement must not revive a generation whose job was already discarded. Off-turn
         // callbacks only latch a number; the worker's own loop performs Reset. Never overwrite a newer generation.

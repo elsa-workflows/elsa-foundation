@@ -48,8 +48,8 @@ public sealed partial class Worker
         lock (_workerResultsSync)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_workerResultsClosed || _workerResults.Count >= _options.MaxBatch || _workerResultOwners is null ||
-                !_workerResultOwners.TryGetValue(partition, out var current) || current != owner)
+            if (_workerResultsClosed || _workerResults.Count >= _options.MaxBatch || !LeaseGenerationCurrent(owner.Generation) ||
+                _workerResultOwners is null || !_workerResultOwners.TryGetValue(partition, out var current) || current != owner)
                 return Task.FromResult(WorkerResultDisposition.Refused);
             reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _workerResults.Enqueue(new(partition, owner, commit, reply, cancellationToken));
@@ -126,6 +126,11 @@ public sealed partial class Worker
 
         try
         {
+            if (cancellationToken.IsCancellationRequested || !CanStartGeneration(generation, ownsAtAdmission: true))
+            {
+                lock (_workerResultsSync) request.Reply.TrySetResult(WorkerResultDisposition.Refused);
+                return;
+            }
             var receipt = await request.Commit(fence, cancellationToken);
             if (receipt.FenceRefused)
             {
