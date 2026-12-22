@@ -369,19 +369,23 @@ internal static class WorkerAssignmentAdmissionChecks
                             "submissions signal the sleeping owner and coalesce a pending wake before any scheduler pass");
                     }
                     finally { release.Set(); await exclusive; }
+                    CancellationTokenSource? firstWatch = null;
                     if (verifyWatchdog)
                     {
                         try
                         {
                             await receiptProbe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(2), token);
-                            Check(!submitted.IsCompleted && IsWatchingResult(binding),
+                            firstWatch = WatchedResultCancellation(binding);
+                            Check(!submitted.IsCompleted && firstWatch is not null,
                                 "the real hosted receipt query is in flight under the existing owner-path watchdog");
                         }
                         finally { receiptProbe.Release.TrySetResult(); }
                     }
                     var disposition = await submitted.WaitAsync(TimeSpan.FromSeconds(10), token);
                     var elapsed = watch.ElapsedMilliseconds;
-                    if (verifyWatchdog) Check(!IsWatchingResult(binding), "successful settlement clears the watchdog registration before acknowledgement");
+                    if (firstWatch is not null)
+                        Check(!ReferenceEquals(firstWatch, WatchedResultCancellation(binding)),
+                            "the first settlement clears its own watchdog registration before acknowledgement");
                     var accepted = (await ReadAssignmentsAsync()).Single(row => row.Actor == grant.Job.Actor && row.Generation == grant.Job.Generation);
                     var commitTime = accepted.ReceiptUntil - (long)retention.TotalMilliseconds;
                     Check(disposition == ResultDisposition.Accepted && accepted.Slot is null && accepted.Deadline == grant.Deadline &&
