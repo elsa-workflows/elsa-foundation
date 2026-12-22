@@ -86,11 +86,11 @@ See the [domain-owned API specification](specs/220-domain-owned-apis/spec.md),
 [OpenAPI contract](specs/220-domain-owned-apis/contracts/management-api.openapi.yaml), and
 [validation quickstart](specs/220-domain-owned-apis/quickstart.md) for composition and compatibility details.
 
-Opt-in [direct BPMN hosting](extensions/Bpmn/src/Api/README.md) adds model publication,
-execution, human completion, cancellation and service-incident retry APIs. Native workflows can embed a
-published model with `RunBpmn`; the [host adapter](extensions/Bpmn/src/Elsa.Activities.Bpmn/README.md)
-describes its binding profiles, compatibility and recovery evidence. Existing Studio BPMN authoring is
-preserved; first-class direct-model Studio support remains tracked by the execution-model program.
+Workbench supports BPMN authoring and XML interchange. The [BPMN composite](extensions/Bpmn/src/Composite/README.md)
+registers providers for start triggers and recurring schedules. The current workflow kernel cannot run BPMN processes.
+To run the classic BPMN and `RunBpmn` compatibility tests, set `compatibility_root` as shown at the
+[start of the compatibility guide](docs/contributing/workbench-compatibility-tests.md) before following
+[Classic BPMN direct execution](docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
 
 Optional [managed external sign-in](extensions/Identity/src/Api/README.md)
 adds OIDC connections, explicit deployment overrides, prospective preview and guarded link/session administration.
