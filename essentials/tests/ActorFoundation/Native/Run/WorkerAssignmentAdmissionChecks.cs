@@ -18,6 +18,9 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string Kind = "assigned-work-fixture";
     private const string Tenant = "worker-assignment";
     private const string JobKey = "fixture-job";
+    private const string DeadlineFixture = "running-deadline";
+    private const string SiblingJob = "sibling-job";
+    private const string QueuedJob = "queued-job";
     private const string Injected = "Rollback the assigned-work fixture transaction.";
 
     internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
@@ -63,6 +66,7 @@ internal static class WorkerAssignmentAdmissionChecks
             var expectedRollback = false;
             Exception? commitError = null;
             (Grant Grant, Contract.ActorRef Target)? abortRetirement = null;
+            (Identity Job, Func<Task> CheckRollback)? abortDeadline = null;
             var proxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
             var control = (PostgresRootParkOpeningChecks.ObservedCommit)(object)proxy;
             control.Store = store;
@@ -107,6 +111,21 @@ internal static class WorkerAssignmentAdmissionChecks
                         abortRetirement = null;
                     }
                 }
+                if (abortDeadline is { } stopTimeout && batch.Turns.Any(turn => turn.Instance == stopTimeout.Job.Actor &&
+                    turn.Consumed.Count == 2 && turn.Sent is [{ Kind: Kinds.JobFinished }]))
+                {
+                    txProbe.AbortCommit = true;
+                    try
+                    {
+                        await store.CommitAsync(batch, ct);
+                        throw new InvalidOperationException("Expected the deadline conversion to roll back.");
+                    }
+                    catch (Exception error) when (!txProbe.AbortCommit && error.ToString().Contains(Injected, StringComparison.Ordinal))
+                    {
+                        await stopTimeout.CheckRollback();
+                        abortDeadline = null;
+                    }
+                }
                 return await store.CommitAsync(batch, ct);
             }
 
@@ -129,6 +148,12 @@ internal static class WorkerAssignmentAdmissionChecks
                 await RaceAsync(second, rollbackWinner: true);
                 await VerifyTerminationAsync(owner, entered: false);
                 await VerifyTerminationAsync(owner, entered: true);
+                await VerifyRunningDeadlinesAsync(owner);
+                if (postgres)
+                {
+                    await VerifySuspendedExpiryAsync(owner, entered: false);
+                    await VerifySuspendedExpiryAsync(owner, entered: true);
+                }
                 Check(actor.Entries == 0, "the workflow owner never starts a qualification job through the legacy local driver");
                 firstFence = owner.Fences.Single();
             }
@@ -236,9 +261,152 @@ internal static class WorkerAssignmentAdmissionChecks
                     "the queued sibling can refill the invalidated slot immediately and the old attempt cannot return");
             }
 
+            async Task VerifySuspendedExpiryAsync(Worker owner, bool entered)
+            {
+                var name = entered ? "suspend-entered" : "suspend-before-entry";
+                var jobs = await CreateRetiredOriginAsync(owner, name);
+                Identity Job(AdmissionRow row) => new(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
+                var a = await store.TryGrantWorkerJobAsync(Job(jobs[0]), "suspended-attempt", 2, TimeSpan.FromSeconds(5), token) ??
+                    throw new InvalidOperationException("Missing grant to suspend.");
+                var b = await AssignAsync(jobs[1], "live-sibling") ?? throw new InvalidOperationException("Missing live sibling.");
+                if (entered)
+                    Check(await store.TryEnterWorkerJobAsync(a, token) is not null, "A enters before the authorized suspend command");
+                Check(await store.TryEnterWorkerJobAsync(b, token) is not null && await AssignAsync(jobs[2], "queued-sibling") is null,
+                    "the other worker enters and the third job is queued at capacity");
+                var target = new Contract.ActorRef(await PhysicalReferenceAsync(a));
+                var api = await Kernel.Foundation.Postgres.PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, Kind,
+                    (tenant, actorRef, command) => ReferenceEquals(tenant, bound) && actorRef == target &&
+                        command is Contract.Kinds.Suspend or Contract.Kinds.Resume, cancellationToken: token);
+                async Task OperateAsync(string command, bool suspended)
+                {
+                    var reply = await api.SendAsync(bound, new Contract.Target.Ref(target), name + "-" + command, command, cancellationToken: token);
+                    Check(reply.Outcome == Contract.AdmissionOutcome.Accepted, "the operator admits the exact suspend or resume command");
+                    await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { } current &&
+                        (current.Suspended == suspended || current.ParkAt is not null));
+                    Check(await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running, ParkAt: null, Jobs: not null } image &&
+                        image.Suspended == suspended, "the operator commits the expected suspension while retaining the running job");
+                }
+                Task<ResultDisposition> SettleAsync(Grant attempt) => store.CommitWorkerJobResultAsync(attempt,
+                    new JobFinished(JobKey, Json.Write("resumed"), null), owner.Fences.Single(), TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
+                await OperateAsync(Contract.Kinds.Suspend, suspended: true);
+                var suspended = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
+                var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
+                Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.TryExpireWorkerGrantAsync(a, token) &&
+                    await store.TryEnterWorkerJobAsync(a, token) is null && await SettleAsync(a) == ResultDisposition.Refused,
+                    "suspension disallows entry and result delivery without expiring a valid worker lease early");
+                while (await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil) await Task.Delay(20, token);
+                Check(await store.TryExpireWorkerGrantAsync(a, token) && !await store.TryExpireWorkerGrantAsync(a, token),
+                    "the expired exact attempt releases its slot once while the executing actor remains suspended");
+                var refill = await store.TryGrantWorkerJobAsync(Job(jobs[2]), "refill-sibling", 2, TimeSpan.FromSeconds(2), token);
+                var after = await ReadAssignmentsAsync();
+                Check(refill is { Slot: 1 } && after.Single(row => row.Actor == b.Job.Actor) == sibling &&
+                    after.Single(row => row.Actor == a.Job.Actor) == (before with { Slot = null, Worker = null, Attempt = null, LeaseUntil = null, EnteredAt = null }) &&
+                    await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Suspended: true, ParkAt: null } unchanged &&
+                    unchanged.Revision == suspended.Revision && unchanged.Jobs == suspended.Jobs &&
+                    (await TimedRowsAsync(a)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                    await AssignAsync(jobs[0], "withheld") is null,
+                    "only the worker attempt changes, an independent sibling refills the slot, and new work stays withheld during suspension");
+                while (await store.ReadRootTimedJobPublicationTimeAsync(token) < refill!.LeaseUntil) await Task.Delay(20, token);
+                Check(await store.TryExpireWorkerGrantAsync(refill!, token), "the temporary sibling grant releases capacity before resume");
+                await OperateAsync(Contract.Kinds.Resume, suspended: false);
+                var replacement = await AssignAsync(jobs[0], "replacement-after-resume");
+                Check(replacement is { AttemptNumber: 2 } && replacement.Job == a.Job && replacement.Deadline == a.Deadline &&
+                    replacement.Attempt != a.Attempt && await store.TryEnterWorkerJobAsync(a, token) is null &&
+                    await SettleAsync(a) == ResultDisposition.Refused && await store.TryEnterWorkerJobAsync(replacement, token) is not null,
+                    "resume allows only the fresh attempt for the same job and original deadline");
+            }
+
+            async Task VerifyRunningDeadlinesAsync(Worker owner)
+            {
+                foreach (var scenario in new[] { "grant", "queued", "entered", "timely-result" })
+                {
+                    var target = await StartAsync(DeadlineFixture + "-" + scenario, DeadlineFixture);
+                    await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
+                    var root = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                    async Task<AdmissionRow[]> RowsAsync() => (await ReadAssignmentsAsync()).Where(job => job.Actor == root.Actor.Id).ToArray();
+                    var queued = (await RowsAsync()).ToDictionary(job => job.Generation);
+                    Identity Job(long generation, string key) => new(Tenant, queued[generation].Partition, root.Actor.Id, root.Actor.Creation, key, generation);
+                    var identity = Job(0, JobKey);
+                    var sibling = Job(1, SiblingJob);
+                    var refill = Job(2, QueuedJob);
+                    Task<Grant?> GrantAsync(Identity job) => store.TryGrantWorkerJobAsync(job, "deadline-fixture", 2, TimeSpan.FromMinutes(1), token);
+                    var a = scenario == "queued" ? null : await GrantAsync(identity) ?? throw new InvalidOperationException("Missing deadline grant.");
+                    var b = await GrantAsync(sibling) ?? throw new InvalidOperationException("Missing sibling grant.");
+                    var c = a is null ? await GrantAsync(refill) : null;
+                    Check(await store.TryEnterWorkerJobAsync(b, token) is not null &&
+                        (a is null ? c is { Slot: 2 } : await GrantAsync(refill) is null),
+                        $"{scenario}: the two active grants occupy capacity independently of entry");
+                    if (scenario is "entered" or "timely-result")
+                        Check(await store.TryEnterWorkerJobAsync(a!, token) is not null, $"{scenario}: the worker enters before the original deadline");
+                    var outcomes = new JobFinished(JobKey, Json.Write("on time"), null);
+                    Task<ResultDisposition> SettleAsync() => store.CommitWorkerJobResultAsync(a!, outcomes, owner.Fences.Single(),
+                        TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
+                    var timely = scenario == "timely-result";
+                    if (timely)
+                        Check(await SettleAsync() == ResultDisposition.Accepted, "a worker result can commit before the original deadline");
+                    var before = (await RowsAsync()).OrderBy(row => row.Generation).ToArray();
+                    if (scenario == "grant")
+                        abortDeadline = (identity, async () =>
+                        {
+                            Check((await RowsAsync()).OrderBy(row => row.Generation).SequenceEqual(before) &&
+                                (await ReadTimedJobAsync(identity)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                                await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running, Revision: 1 },
+                                "rollback restores the exact slots and timed pair before the fenced commit retries");
+                        });
+                    var due = queued[0].Deadline;
+                    while (await store.ReadRootTimedJobPublicationTimeAsync(token) < due) await Task.Delay(20, token);
+                    if (!timely)
+                        await DriveAsync(owner, async () => (await ReadTimedJobAsync(identity)) is [{ Kind: Kinds.JobFinished }]);
+                    var result = (await ReadTimedJobAsync(identity)).Single();
+                    var row = await store.ReadFirstRootAsync(Tenant, target.Id, token);
+                    Check(result.Kind == Kinds.JobFinished && Json.Read<JobFinished>(result.Payload) ==
+                            (timely ? outcomes : new JobFinished(JobKey, null, "timeout")) && abortDeadline is null &&
+                        row is { Status: InstanceStatus.Running } && !actor.AppliedDeadline.ContainsKey(target.Id),
+                        $"{scenario}: one exact durable result exists before workflow application");
+                    var after = (await RowsAsync()).OrderBy(entry => entry.Generation).ToArray();
+                    Check(timely ? after.SequenceEqual(before) : after.SequenceEqual(before.Where(entry => entry.Generation != identity.Generation)),
+                        timely ? "the deadline leaves the previously accepted receipt and sibling unchanged" :
+                            $"{scenario}: the committed timeout removes only its own assignment");
+                    if (c is null)
+                        Check(await GrantAsync(refill) is { Slot: 1 }, $"{scenario}: the committed conversion frees its slot before the workflow applies the result");
+                    if (a is not null)
+                        Check(await store.TryEnterWorkerJobAsync(a, token) is null &&
+                            await SettleAsync() == (timely ? ResultDisposition.AlreadyAccepted : ResultDisposition.Refused),
+                            $"{scenario}: the former worker cannot enter or replace the durable disposition");
+                    if (timely)
+                    {
+                        // This control qualifies recovery of a previously committed worker outcome after its original deadline.
+                        var epoch = owner.Epoch;
+                        await owner.ReleaseAsync(token);
+                        Check(!owner.Owns && await new DurableHost([owner]).ActivateAsync(0, token) == owner && owner.Epoch > epoch &&
+                            (await ReadTimedJobAsync(identity)).SequenceEqual([result]) &&
+                            (await RowsAsync()).Single(entry => entry.Generation == identity.Generation) == before[0],
+                            "a fresh activation retains the timely result and its receipt after the original deadline");
+                    }
+                    await DriveAsync(owner, async () =>
+                        await store.ReadFirstRootAsync(Tenant, target.Id, token) is { } current && current.Revision > row!.Revision);
+                    Check(await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running } applied &&
+                        JobRegistry.Read(applied.Jobs).Select(job => job.Key).SequenceEqual([SiblingJob, QueuedJob]) &&
+                        actor.AppliedDeadline[target.Id] == Json.Read<JobFinished>(result.Payload) && (await ReadTimedJobAsync(identity)).Length == 0,
+                        $"{scenario}: the running workflow applies exactly one disposition and retains both other jobs");
+                }
+            }
+
+            async Task<TimedObservation[]> ReadTimedJobAsync(Identity job)
+            {
+                await using var db = Open();
+                return await db.Database.SqlQuery<TimedObservation>($"""
+                    SELECT "Kind", "Payload" FROM "Messages" WHERE "Target" = {job.Actor} AND "Partition" = {job.Partition}
+                        AND "InboxScope" = {EfStore.RootTimedJobScope} AND "JobGeneration" = {job.Generation} AND NOT "Done"
+                    ORDER BY "Seq"
+                    """).ToArrayAsync(token);
+            }
+
             async Task<(Grant Expired, Grant Replacement)> ReplaceExpiredAttemptAsync(EfStore backing)
             {
-                var row = (await ReadAssignmentsAsync()).Single(job => job.Actor == job.OriginActor);
+                var root = (await backing.ReadFirstRootAsync(Tenant, rollback.Id, token))!;
+                var row = (await ReadAssignmentsAsync()).Single(job => job.Actor == root.Actor.Id);
                 var identity = new Identity(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
                 var lost = await backing.TryGrantWorkerJobAsync(identity, "lost-worker", 2, TimeSpan.FromSeconds(3), token) ??
                     throw new InvalidOperationException("Expected a real first grant for the loss control.");
@@ -474,6 +642,8 @@ internal static class WorkerAssignmentAdmissionChecks
         finally { directory?.Delete(recursive: true); }
     }
 
+    private sealed record TimedObservation(string Kind, string Payload);
+
     private sealed record AdmissionCounts(long Jobs, long Births, long Messages);
 
     private sealed record AdmissionRow(int Partition, string Actor, long Creation, long Generation, string JobKey, long Deadline,
@@ -535,6 +705,16 @@ internal static class WorkerAssignmentAdmissionChecks
     private sealed class BeginProbe : DbTransactionInterceptor
     {
         internal AsyncLocal<TaskCompletionSource?> Signal { get; } = new();
+        internal bool AbortCommit { get; set; }
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
+            InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!AbortCommit) return ValueTask.FromResult(result);
+            AbortCommit = false;
+            throw new InvalidOperationException(Injected);
+        }
+
         public override ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
             TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
         {
@@ -547,6 +727,7 @@ internal static class WorkerAssignmentAdmissionChecks
     {
         internal int Entries { get; private set; }
         internal Dictionary<string, JobFinished> Applied { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, JobFinished> AppliedDeadline { get; } = new(StringComparer.Ordinal);
         public string Type => Kind;
         public bool Withholds(Contract.ActorHeader header) => false;
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
@@ -561,12 +742,28 @@ internal static class WorkerAssignmentAdmissionChecks
 
         public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
         {
+            if (turn.Inbox is [{ Kind: Contract.Kinds.Suspend or Contract.Kinds.Resume }]) return ValueTask.CompletedTask;
             if (turn.Inbox is [{ Kind: Contract.Kinds.Terminate }])
                 turn.End(Contract.ActorStatus.Cancelled);
             else if (turn.Header.TypeData == "parent")
             {
                 for (var index = 0; index < 3; index++) turn.Start(new(Kind, "carrier"), detached: true);
                 turn.End(Contract.ActorStatus.Finished);
+            }
+            else if (turn.Header.TypeData == DeadlineFixture)
+            {
+                if (turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } result }])
+                {
+                    AppliedDeadline.Add(turn.Header.Ref.Id, Json.Read<JobFinished>(result));
+                    turn.State = result;
+                }
+                else
+                {
+                    turn.StartJob(JobKey, timeout: TimeSpan.FromSeconds(4));
+                    turn.StartJob(SiblingJob, timeout: TimeSpan.FromMinutes(2));
+                    turn.StartJob(QueuedJob, timeout: TimeSpan.FromMinutes(2));
+                    turn.State = Json.Write(checked(turn.Now + 4_000));
+                }
             }
             else if (turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } payload }])
             {

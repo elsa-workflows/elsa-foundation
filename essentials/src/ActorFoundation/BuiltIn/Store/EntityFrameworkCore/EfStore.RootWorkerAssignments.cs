@@ -77,18 +77,30 @@ public sealed partial class EfStore
     {
         // A terminal checkpoint closes the executing actor's registrations, including any outstanding grants.
         // Origin siblings belong to other executing actors. Accepted acknowledgements survive this cleanup.
-        if (root is RootCheckpoints terminal)
-            foreach (var checkpoint in terminal.Commands.OfType<RootTurnCheckpoint>())
+        if (root is RootCheckpoints checkpoints)
+            foreach (var checkpoint in checkpoints.Commands.OfType<RootTurnCheckpoint>())
+            {
+                var actor = checkpoint.Current.Actor;
+                var partition = new InstanceRef(actor.Id).Partition;
                 if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null)
                 {
-                    var actor = checkpoint.Current.Actor;
-                    var partition = new InstanceRef(actor.Id).Partition;
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         DELETE FROM "FoundationWorkerAssignments"
                         WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
                             AND "ReceiptUntil" IS NULL
                         """, token);
                 }
+                else if (checkpoint is { TimedJob: true, Inputs: [{ Kind: Kinds.JobDeadline } deadline, { Kind: Kinds.Job }] })
+                {
+                    // The checkpoint already validated and consumed the pair. Release capacity in its result commit.
+                    var expiredKey = DurableKeyJson.Write((deadline.Read<JobDeadline>() ?? throw RootShape()).Key);
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        DELETE FROM "FoundationWorkerAssignments"
+                        WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
+                            AND "Generation" = {deadline.JobGeneration} AND "JobKey" = {expiredKey} AND "ReceiptUntil" IS NULL
+                        """, token);
+                }
+            }
         foreach (var turn in turns)
         {
             var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
@@ -208,7 +220,7 @@ public sealed partial class EfStore
     {
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        var row = await LockWorkerJobAsync(db, grant.Job, token);
+        var row = await LockWorkerJobAsync(db, grant.Job, token, allowSuspended: true);
         if (!MatchesWorkerGrant(row, grant) || row!.LeaseUntil > await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token)) return false;
         var job = grant.Job;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -225,7 +237,7 @@ public sealed partial class EfStore
         row.Deadline == grant.Deadline && row.OriginPartition == grant.Origin.Partition && row.OriginActor == grant.Origin.Actor &&
         row.OriginCreation == grant.Origin.Creation && grant.Origin.Tenant == grant.Job.Tenant;
 
-    private static async Task<StoredWorkerJob?> LockWorkerJobAsync(KernelDb db, WorkerJobIdentity job, CancellationToken token)
+    private static async Task<StoredWorkerJob?> LockWorkerJobAsync(KernelDb db, WorkerJobIdentity job, CancellationToken token, bool allowSuspended = false)
     {
         var storedKey = DurableKeyJson.Write(job.Key);
         var running = (int)InstanceStatus.Running;
@@ -238,7 +250,8 @@ public sealed partial class EfStore
                 AND i."Partition" = b."Partition" AND i."Id" = b."Actor"
             WHERE a."Tenant" = {job.Tenant} AND a."Partition" = {job.Partition} AND a."Actor" = {job.Actor} AND a."Creation" = {job.Creation}
                 AND a."Generation" = {job.Generation} AND a."JobKey" = {storedKey}
-                AND i."Status" = {running} AND NOT i."Retired" AND NOT i."Suspended" AND i."FoundationParkAt" IS NULL
+                AND i."Status" = {running} AND NOT i."Retired" AND i."FoundationParkAt" IS NULL
+                AND ({allowSuspended} OR NOT i."Suspended")
             """;
         if (db.Database.IsNpgsql()) sql = FormattableStringFactory.Create(sql.Format + " FOR UPDATE OF i, a", sql.GetArguments());
         var row = (await db.Database.SqlQuery<StoredWorkerJob>(sql).ToArrayAsync(token)).SingleOrDefault();
