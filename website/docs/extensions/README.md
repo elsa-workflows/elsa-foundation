@@ -24,6 +24,20 @@ The record retains older entries, so a package's `commit` can differ from `last_
 
 For an example pinned to one preview commit, see the [`SampleLeaf` activity](https://github.com/elsa-workflows/elsa-foundation/blob/9390403b043603ecf15117eeb640aa8d2a188fda/essentials/tests/Activities/Contracts/Tests/ActivityConformanceTests.cs#L274-L279) and [the test that checks its result](https://github.com/elsa-workflows/elsa-foundation/blob/9390403b043603ecf15117eeb640aa8d2a188fda/essentials/tests/Activities/Contracts/Tests/ActivityConformanceTests.cs#L7-L22). If your package was built from a different commit, check the source at that commit.
 
+### Check a keyed wait
+
+[`SampleWait`](https://github.com/elsa-workflows/elsa-foundation/blob/9390403b043603ecf15117eeb640aa8d2a188fda/essentials/tests/Activities/Contracts/Tests/ActivityConformanceTests.cs#L281-L298) derives from `StatefulActivity<string, ResumeState, string>`. It keeps its starting value in state and suspends with `Wait.On("sample:resume", "stamp")`. The [wait test](https://github.com/elsa-workflows/elsa-foundation/blob/9390403b043603ecf15117eeb640aa8d2a188fda/essentials/tests/Activities/Contracts/Tests/ActivityConformanceTests.cs#L40-L53) uses `ActivityConformance.Check` to start the activity with `"first"`, check the event key and match stamp, then call `run.ResumeAsync` directly with `"second"`. The activity returns `"first:second"`.
+
+Because `SampleWait` uses state version 2, the check also requires a callback to use state migrated from version 1. The test migrates `"previous"`, resumes with `"next"` and expects `"previous:next"`.
+
+This checks the activity in isolation. It doesn't test how a host routes events, persists state or recovers after a restart.
+
+### Check registration in a service scope
+
+The [registration test](https://github.com/elsa-workflows/elsa-foundation/blob/9390403b043603ecf15117eeb640aa8d2a188fda/essentials/tests/Activities/Contracts/Tests/ActivityRegistryTests.cs#L56-L87) calls `AddActivity<Invoice>` and resolves `IActivityRegistry` from a service scope. It looks up the activity by type and version with `registry.Find("Acme.Invoice", "1.1.0")`. Here the lookup returns the `1.2.0` registration, which creates two distinct instances that share the scoped `InvoiceSequence`.
+
+The Elsa packages bring in `Microsoft.Extensions.DependencyInjection.Abstractions`. To call `BuildServiceProvider` in a plain console project, reference the `Microsoft.Extensions.DependencyInjection` package and add `using Microsoft.Extensions.DependencyInjection;`.
+
 ---
 
 [Edit this page on GitHub](https://github.com/elsa-workflows/elsa-foundation/edit/main/website/docs/extensions/README.md).
