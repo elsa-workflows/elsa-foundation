@@ -20,13 +20,16 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string Tenant = "worker-assignment";
     private const string JobKey = "fixture-job";
     private const string DeadlineFixture = "running-deadline";
+    private const string BoundWakeLongFixture = "bound-long-deadline";
+    private const string BoundWakeRouteFixture = "bound-route-deadline";
     private const string LaterDeadlineFixture = "running-later-job-deadline";
     private const string SiblingJob = "sibling-job";
     private const string QueuedJob = "queued-job";
+    private const string HoldResultStop = "hold-result-stop";
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -45,6 +48,7 @@ internal static class WorkerAssignmentAdmissionChecks
             KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootWorkerAssignmentsQualification, eventHost);
             var actor = new FixtureActor();
+            var partitions = hostMode is null ? 1 : 2;
             EfStore Store() => new(Open, postgres, fenceInBatch)
             {
                 CommitSql = CommitSql.Owned,
@@ -56,15 +60,424 @@ internal static class WorkerAssignmentAdmissionChecks
                 if (postgres)
                 {
                     Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
-                    await store.CreateAsync(1);
+                    await store.CreateAsync(partitions);
                     await store.InstallPreviewRootSchemaAsync(token);
                 }
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                else await EfStore.InstallSqliteShippedAsync(db, partitions, token);
             }
             await RequireIncompatibleRefusalAsync();
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
             var bound = EmbeddedTenant.Bind(Tenant);
+            if (hostMode is not null)
+            {
+                var immediate = hostMode == "normal";
+                var authorityLoss = hostMode is "loss-before" or "loss-after";
+                using var receiptProbe = new BoundReceiptProbe(token);
+                var rootType = immediate ? DeadlineFixture : BoundWakeLongFixture;
+                var primary = await StartAsync("bound-primary", rootType);
+                var routes = new List<Contract.ActorRef>();
+                if (immediate)
+                    for (var index = 0; index < 16; index++)
+                        routes.Add(await StartAsync($"bound-other-{index}", BoundWakeRouteFixture));
+                var outcome = new JobFinished(JobKey, Json.Write("worker-value"), null);
+                var retention = TimeSpan.FromSeconds(45);
+                var binding = new QualifiedWorkerResults();
+                var loopOptions = new Kernel.Runtime.Hosting.LoopOptions { PollInterval = TimeSpan.FromSeconds(6), BalanceEvery = TimeSpan.FromMilliseconds(350) };
+                if (hostMode == "dispose-held-turn") loopOptions = loopOptions with { DisposeDeadline = TimeSpan.FromMilliseconds(250) };
+                var hostType = typeof(Kernel.Runtime.Hosting.RuntimeNode);
+                await using var runtime = await StartHostAsync("qualified-first", binding);
+                await UntilAsync(runtime, () => Task.FromResult(runtime.Runtime.Owns(0) && runtime.Runtime.Owns(1)));
+                var original = await ReadEpochsAsync();
+                Check(original.Count == 2 && original.Values.All(value => value.Owner == "qualified-first"), "both physical scopes are on the actual provider host");
+                var main = await EnterAsync(runtime, primary);
+                if (authorityLoss)
+                {
+                    await VerifyAuthorityLossAsync();
+                    return 0;
+                }
+                if (!immediate)
+                {
+                    if (hostMode == "contended-admission") await VerifyHeldTurnAsync(dispose: false);
+                    else await VerifyHardStopAsync();
+                    return 0;
+                }
+
+                // Keep heartbeat pulses out of the signal assertion. The scheduler barrier excludes balance and polling.
+                var heartbeatEnd = (CancellationTokenSource)hostType.GetField("_heartbeatsExit", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
+                heartbeatEnd.Cancel();
+                if (hostType.GetField("_heartbeats", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime) is Task heartbeat)
+                    await heartbeat.WaitAsync(token);
+                receiptProbe.Arm();
+                var replay = await ConfirmAsync(runtime, binding, primary, main, verifyWatchdog: true);
+                var alternate = await FindOppositeAsync(runtime, main.Job.Partition);
+                var other = await EnterAsync(runtime, alternate);
+                Check(other.Job.Partition != main.Job.Partition, "the second real root is on the other physical partition");
+                await ConfirmAsync(runtime, binding, alternate, other);
+                var after = await ReadEpochsAsync();
+                Check(original.All(pair => after[pair.Key].Owner == pair.Value.Owner && after[pair.Key].Epoch == pair.Value.Epoch),
+                    "the same owner epoch persists through acceptance and application");
+                Check(actor.Entries == 0 && actor.AppliedDeadline[primary.Id] == outcome,
+                    "the local model never runs the qualified worker and applies the received value exactly once");
+                await runtime.StopAsync(token);
+                Check(await binding.SubmitAsync(main, outcome, retention, token) == ResultDisposition.Refused,
+                    "the stopped binding cannot return a durable acknowledgement");
+                var next = new QualifiedWorkerResults();
+                await using var reopened = await StartHostAsync("qualified-next", next);
+                await UntilAsync(reopened, () => Task.FromResult(reopened.Runtime.Owns(main.Job.Partition)));
+                var successor = (await ReadEpochsAsync())[main.Job.Partition];
+                var prior = original[main.Job.Partition];
+                Check(successor.Owner == "qualified-next" && successor.Epoch > prior.Epoch, "cold reopen uses a new owner and a higher fence");
+                Check(await next.SubmitAsync(main, outcome, retention, token) == ResultDisposition.AlreadyAccepted,
+                    "cold binding returns the exact receipt without applying the worker result again");
+                Check(await store.ReadFirstRootAsync(Tenant, primary.Id, token) is { } current && current.Revision == replay &&
+                    current.State is { } result && Json.Read<JobFinished>(result) == outcome && actor.Entries == 0,
+                    "cold replay preserves the same committed revision and output");
+                await reopened.StopAsync(token);
+                return 0;
+
+                async Task<Kernel.Runtime.Hosting.RuntimeNode> StartHostAsync(string node, QualifiedWorkerResults results)
+                {
+                    static void OwnerHung(string message) => throw new InvalidOperationException(message);
+                    if (postgres)
+                    {
+                        var edge = Kernel.Foundation.Postgres.PostgresPreviewHosting.CreateRequests(Open, node, Kind);
+                        return await Kernel.Foundation.Postgres.PostgresPreviewHosting.StartAsync(Open, node, actor, OwnerHung,
+                            loopOptions, token, onFault: null, replies: edge, fenceInBatch: fenceInBatch, workerResults: results);
+                    }
+                    var path = Path.Combine(directory!.FullName, "assignments.db");
+                    var requests = Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.CreateRequests(path, node, Kind,
+                        qualificationFormat: StoreFormat.RootWorkerAssignmentsQualification);
+                    return await Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, OwnerHung,
+                        loopOptions, fenceInBatch, token, onFault: null, requests, workerResults: results);
+                }
+
+                async Task VerifyAuthorityLossAsync()
+                {
+                    receiptProbe.Arm(hostMode);
+                    var reply = binding.SubmitAsync(main, outcome, retention, token);
+                    await receiptProbe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+                    Check(IsWatchingResult(binding) && !reply.IsCompleted, "the held physical settlement registered the owner-path watchdog");
+                    var stop = runtime.StopAsync(token).AsTask();
+                    receiptProbe.Release.TrySetResult();
+                    try
+                    {
+                        await reply.WaitAsync(TimeSpan.FromSeconds(5), token);
+                        throw new InvalidOperationException("The interrupted acknowledgement must be surfaced as uncertain.");
+                    }
+                    catch (StoreException error) when (error.Message.StartsWith("Injected loss ", StringComparison.Ordinal)) { }
+                    await stop;
+                    Check(!IsWatchingResult(binding), "the watchdog removes its registration after the failed call");
+                    var afterCommit = hostMode == "loss-after";
+                    var inbox = await ReadTimedJobAsync(main.Job);
+                    var assignment = (await ReadAssignmentsAsync()).Single(row => row.Actor == main.Job.Actor && row.Generation == main.Job.Generation);
+                    var prior = await store.ReadFirstRootAsync(Tenant, primary.Id, token);
+                    Check(prior is { Revision: 1 } && !actor.AppliedDeadline.ContainsKey(primary.Id) &&
+                        (afterCommit ? inbox is [{ Kind: Kinds.JobFinished }] && assignment.ReceiptUntil is not null && assignment.Slot is null :
+                            inbox.Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) && assignment.ReceiptUntil is null && assignment.Slot == main.Slot),
+                        "the stopped owner leaves exactly the protected pair or committed result for the cut reached");
+                    Check(await binding.SubmitAsync(main, outcome, retention, token) == ResultDisposition.Refused,
+                        "the former owner binding does not acknowledge the result after stopping");
+                    var next = new QualifiedWorkerResults();
+                    await using var successor = await StartHostAsync("qualified-successor", next);
+                    await UntilAsync(successor, () => Task.FromResult(successor.Runtime.Owns(main.Job.Partition)));
+                    var fence = (await ReadEpochsAsync())[main.Job.Partition];
+                    Check(fence.Owner == "qualified-successor" && fence.Epoch > original[main.Job.Partition].Epoch,
+                        "the replacement binds the currently owned higher epoch");
+                    var recovered = await next.SubmitAsync(main, outcome, retention, token).WaitAsync(TimeSpan.FromSeconds(5), token);
+                    Check(recovered == (afterCommit ? ResultDisposition.AlreadyAccepted : ResultDisposition.Accepted),
+                        "the same grant can settle after rollback or replay a committed receipt on the new owner");
+                    await UntilAsync(successor, async () => await store.ReadFirstRootAsync(Tenant, primary.Id, token) is { Revision: 2, State: { } state } && state.StartsWith('{'));
+                    Check(actor.AppliedDeadline.Count == 1 && actor.AppliedDeadline[primary.Id] == outcome && actor.Entries == 0 &&
+                        (await ReadTimedJobAsync(main.Job)).Length == 0 && !IsWatchingResult(next),
+                        "the surviving owner applied the result once, consumed the rows and cleared its watchdog registration");
+                    Console.WriteLine($"authority-loss cut={hostMode} scope={main.Job.Partition} replay={recovered}");
+                    await successor.StopAsync(token);
+                }
+
+                async Task VerifyHardStopAsync()
+                {
+                    if (hostMode == "dispose-held-turn")
+                    {
+                        await VerifyHeldTurnAsync(dispose: true);
+                    }
+                    else if (hostMode == "kill-queued")
+                    {
+                        var scheduler = (TaskScheduler)hostType.GetField("_scheduler", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
+                        using var release = new ManualResetEventSlim();
+                        using var caller = new CancellationTokenSource();
+                        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        var barrier = Task.Factory.StartNew(() => { held.TrySetResult(); release.Wait(token); }, token,
+                            TaskCreationOptions.DenyChildAttach, scheduler);
+                        Task kill;
+                        try
+                        {
+                            await held.Task.WaitAsync(token);
+                            var canceled = binding.SubmitAsync(main, outcome, retention, caller.Token);
+                            Check(!canceled.IsCompleted, "the submitted caller is queued behind the held owner scheduler");
+                            caller.Cancel();
+                            try
+                            {
+                                await canceled.WaitAsync(TimeSpan.FromSeconds(2), token);
+                                throw new InvalidOperationException("The queued caller's cancellation must be observed.");
+                            }
+                            catch (OperationCanceledException error) when (error.CancellationToken == caller.Token) { }
+                            var pending = binding.SubmitAsync(main, outcome, retention, token);
+                            Check(!pending.IsCompleted, "the second queued submission has not entered settlement");
+                            kill = runtime.KillAsync().AsTask();
+                            Check(await pending.WaitAsync(TimeSpan.FromSeconds(2), token) == ResultDisposition.Refused,
+                                "the never-dequeued submission is refused before the held scheduler can run");
+                        }
+                        finally { release.Set(); await barrier; }
+                        await kill.WaitAsync(TimeSpan.FromSeconds(5), token);
+                    }
+                    else
+                    {
+                        receiptProbe.Arm(hostMode);
+                        var reply = binding.SubmitAsync(main, outcome, retention, token);
+                        Task kill;
+                        try
+                        {
+                            await receiptProbe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+                            var watched = WatchedResultCancellation(binding);
+                            Check(watched is not null && !reply.IsCompleted, "the actual physical call is held under the owner watchdog");
+                            var cancelEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                            using var unblockCancellation = new ManualResetEventSlim();
+                            using var holdCancellation = watched!.Token.Register(() =>
+                            {
+                                cancelEntered.TrySetResult();
+                                unblockCancellation.Wait(token);
+                            });
+                            try
+                            {
+                                kill = Task.Run(() => runtime.KillAsync().AsTask(), token);
+                                await cancelEntered.Task.WaitAsync(TimeSpan.FromSeconds(2), token);
+                                try
+                                {
+                                    await reply.WaitAsync(TimeSpan.FromSeconds(2), token);
+                                    throw new InvalidOperationException("The in-flight submission must report uncertainty.");
+                                }
+                                catch (StoreException error) when (error.Failure == Failure.Unknown)
+                                {
+                                    Check(!receiptProbe.Release.Task.IsCompleted && !kill.IsCompleted,
+                                        "hard stop reports uncertainty before the physical call and its cancellation complete");
+                                }
+                            }
+                            finally { unblockCancellation.Set(); }
+                        }
+                        finally { receiptProbe.Release.TrySetResult(); }
+                        await kill.WaitAsync(TimeSpan.FromSeconds(5), token);
+                    }
+
+                    Check(await binding.SubmitAsync(main, outcome, retention, token).WaitAsync(TimeSpan.FromSeconds(2), token) == ResultDisposition.Refused,
+                        "the stopped endpoint promptly refuses a later submission");
+                    var fence = (await ReadEpochsAsync())[main.Job.Partition];
+                    Check(fence.Owner == original[main.Job.Partition].Owner && fence.Epoch == original[main.Job.Partition].Epoch,
+                        "hard stop never releases or changes the abandoned fence");
+                    var assignment = (await ReadAssignmentsAsync()).Single(row => row.Actor == main.Job.Actor && row.Generation == main.Job.Generation);
+                    var inbox = await ReadTimedJobAsync(main.Job);
+                    var image = await store.ReadFirstRootAsync(Tenant, primary.Id, token);
+                    Check(image is { Revision: 1 } && actor.AppliedDeadline.Count == 0 && actor.Entries == 0 && !IsWatchingResult(binding) &&
+                        (hostMode == "kill-after"
+                            ? assignment is { Slot: null, LeaseUntil: null, ReceiptUntil: not null } &&
+                                inbox is [{ Kind: Kinds.JobFinished, Payload: not null } recorded] && Json.Read<JobFinished>(recorded.Payload) == outcome
+                            : assignment.Slot == main.Slot && assignment.ReceiptUntil is null &&
+                                inbox.Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job])),
+                        "the hard cut preserves the exact durable winner without applying it or leaving a watchdog registration");
+                }
+
+                async Task VerifyHeldTurnAsync(bool dispose)
+                {
+                    var attachment = typeof(QualifiedWorkerResults).GetField("_attachment", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(binding)!;
+                    var owner = (Worker)attachment.GetType().GetProperty("Owner")!.GetValue(attachment)!;
+                    var turnLock = typeof(Worker).GetField("_turnSync", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+                    using var release = new ManualResetEventSlim();
+                    using var caller = new CancellationTokenSource();
+                    var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    actor.HoldWithholds = () =>
+                    {
+                        if (!Monitor.IsEntered(turnLock)) return;
+                        entered.TrySetResult();
+                        release.Wait(token);
+                    };
+                    Task<ResultDisposition> pending;
+                    try
+                    {
+                        var admitted = postgres
+                            ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
+                                HoldResultStop, HoldResultStop, cancellationToken: token)
+                            : await sqlite.SendAsync(Tenant, primary, HoldResultStop, HoldResultStop, null, null, null, token);
+                        Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
+                        await runtime.WakeAsync(new InstanceRef(main.Job.Actor), token);
+                        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
+                        var canceled = await SubmitWhileHeldAsync(caller.Token);
+                        Check(!canceled.IsCompleted, "the submitted caller returns its pending Task while Withholds owns the turn lock");
+                        caller.Cancel();
+                        try
+                        {
+                            await canceled.WaitAsync(TimeSpan.FromSeconds(1), token);
+                            throw new InvalidOperationException("The queued caller's cancellation must be observed.");
+                        }
+                        catch (OperationCanceledException error) when (error.CancellationToken == caller.Token) { }
+                        pending = await SubmitWhileHeldAsync(token);
+                        Check(!pending.IsCompleted && !release.IsSet, "a healthy result queues during the held authored turn without entering settlement");
+                        if (dispose)
+                        {
+                            await Task.Run(() => runtime.DisposeAsync().AsTask(), token).WaitAsync(TimeSpan.FromSeconds(4), token);
+                            Check(runtime.LastError is TimeoutException && !release.IsSet &&
+                                await pending.WaitAsync(TimeSpan.FromSeconds(1), token) == ResultDisposition.Refused,
+                                "dispose keeps its bound and refuses the queued result while authored Withholds still holds the owner lock");
+                            var late = await SubmitWhileHeldAsync(token);
+                            Check(await late.WaitAsync(TimeSpan.FromSeconds(1), token) == ResultDisposition.Refused && !release.IsSet,
+                                "a submission after closure refuses promptly without waiting for the authored Withholds callback");
+                        }
+                    }
+                    finally
+                    {
+                        actor.HoldWithholds = null;
+                        release.Set();
+                    }
+                    if (dispose)
+                        await runtime.KillAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), token);
+                    else
+                    {
+                        Check(await pending.WaitAsync(TimeSpan.FromSeconds(5), token) == ResultDisposition.Accepted,
+                            "ordinary owner contention does not reject the eligible result");
+                        await UntilAsync(runtime, async () => await store.ReadFirstRootAsync(Tenant, primary.Id, token) is { Revision: 3 });
+                        Check(actor.AppliedDeadline[primary.Id] == outcome && actor.Entries == 0 &&
+                            (await ReadTimedJobAsync(main.Job)).Length == 0 && (await ReadEpochsAsync())[main.Job.Partition].Epoch == original[main.Job.Partition].Epoch,
+                            "only the uncanceled submission applies, once on the same live epoch");
+                        await runtime.StopAsync(token);
+                    }
+
+                    Task<Task<ResultDisposition>> SubmitWhileHeldAsync(CancellationToken callerToken) =>
+                        Task.Factory.StartNew(() => binding.SubmitAsync(main, outcome, retention, callerToken), token,
+                            TaskCreationOptions.DenyChildAttach, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(1), token);
+                }
+
+                static bool IsWatchingResult(QualifiedWorkerResults endpoint) => WatchedResultCancellation(endpoint) is not null;
+
+                static CancellationTokenSource? WatchedResultCancellation(QualifiedWorkerResults endpoint)
+                {
+                    var attachment = typeof(QualifiedWorkerResults).GetField("_attachment", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(endpoint)!;
+                    var watchdog = attachment.GetType().GetProperty("Watchdog")!.GetValue(attachment)!;
+                    var calls = (System.Collections.IEnumerable)watchdog.GetType().GetField("_calls", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(watchdog)!;
+                    lock (calls)
+                    {
+                        var call = calls.Cast<object>().SingleOrDefault(item =>
+                            Equals(item.GetType().GetProperty("What")!.GetValue(item), "qualified worker result"));
+                        return (CancellationTokenSource?)call?.GetType().GetProperty("Close")!.GetValue(call);
+                    }
+                }
+
+                async Task<Dictionary<int, PartitionEntity>> ReadEpochsAsync()
+                {
+                    await using var db = Open();
+                    return await db.Partitions.AsNoTracking().ToDictionaryAsync(partition => partition.Id, token);
+                }
+
+                async Task UntilAsync(Kernel.Runtime.Hosting.RuntimeNode host, Func<Task<bool>> condition)
+                {
+                    while (!await condition())
+                    {
+                        if (host.LastError is Exception failure)
+                            throw new InvalidOperationException("The qualified provider host reported an error.", failure);
+                        await Task.Delay(20, token);
+                    }
+                }
+
+                async Task<Contract.ActorRef> FindOppositeAsync(Kernel.Runtime.Hosting.RuntimeNode host, int partition)
+                {
+                    foreach (var target in routes)
+                    {
+                        await UntilAsync(host, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
+                        var root = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                        if (host.ScopeOf(new InstanceRef(root.Actor.Id)) != partition) return target;
+                    }
+                    throw new InvalidOperationException("The bounded inputs did not populate both partitions.");
+                }
+
+                async Task<Grant> EnterAsync(Kernel.Runtime.Hosting.RuntimeNode host, Contract.ActorRef target)
+                {
+                    await UntilAsync(host, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
+                    var root = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                    var row = (await ReadAssignmentsAsync()).Single(candidate => candidate.Actor == root.Actor.Id &&
+                        candidate.Creation == root.Actor.Creation && candidate.Generation == 0);
+                    var identity = new Identity(Tenant, row.Partition, row.Actor, row.Creation, JobKey, row.Generation);
+                    var grant = await store.TryGrantWorkerJobAsync(identity, "external-fixture", 2, TimeSpan.FromSeconds(45), token) ??
+                        throw new InvalidOperationException("The admitted job needs a valid fixture grant.");
+                    Check(await store.TryEnterWorkerJobAsync(grant, token) is not null, "physical grant entered before submission");
+                    return grant;
+                }
+
+                async Task<long> ConfirmAsync(Kernel.Runtime.Hosting.RuntimeNode host, QualifiedWorkerResults binding,
+                    Contract.ActorRef target, Grant grant, bool verifyWatchdog = false)
+                {
+                    var type = typeof(Kernel.Runtime.Hosting.RuntimeNode);
+                    var scheduler = (TaskScheduler)type.GetField("_scheduler", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+                    var due = (long[])type.GetField("_due", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+                    var signal = (SemaphoreSlim)type.GetField("_signal", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+                    using var release = new ManualResetEventSlim();
+                    var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var watch = Stopwatch.StartNew();
+                    await Task.Delay(140, token);
+                    var exclusive = Task.Factory.StartNew(() => { entered.TrySetResult(); release.Wait(token); }, token,
+                        TaskCreationOptions.DenyChildAttach, scheduler);
+                    await entered.Task.WaitAsync(token);
+                    Task<ResultDisposition> submitted;
+                    Task<ResultDisposition> duplicate;
+                    try
+                    {
+                        var before = due.Select((_, index) => Volatile.Read(ref due[index])).ToArray();
+                        Check(before[grant.Job.Partition] > 0, "an observed idle scope has no pending immediate pass");
+                        signal.Wait(0); // Nothing on the held scheduler can replenish a previously buffered hint.
+                        Check(await binding.SubmitAsync(grant with { Job = grant.Job with { Partition = 1 - grant.Job.Partition } }, outcome, retention, token) == ResultDisposition.Refused &&
+                            await binding.SubmitAsync(grant with { Job = grant.Job with { Actor = "invalid-route" } }, outcome, retention, token) == ResultDisposition.Refused &&
+                            before.SequenceEqual(due.Select((_, index) => Volatile.Read(ref due[index]))) && signal.CurrentCount == 0,
+                            "wrong routed partition and malformed actor address refuse without changing due markers or signaling");
+                        watch.Restart();
+                        submitted = binding.SubmitAsync(grant, outcome, retention, token);
+                        var scope = grant.Job.Partition;
+                        Check(Volatile.Read(ref due[scope]) == 0 && Volatile.Read(ref due[1 - scope]) == before[1 - scope] && !submitted.IsCompleted,
+                            $"queue admission changes only its intended scope {scope}");
+                        duplicate = binding.SubmitAsync(grant, outcome, retention, token);
+                        Check(!duplicate.IsCompleted && signal.CurrentCount == 1,
+                            "submissions signal the sleeping owner and coalesce a pending wake before any scheduler pass");
+                    }
+                    finally { release.Set(); await exclusive; }
+                    CancellationTokenSource? firstWatch = null;
+                    if (verifyWatchdog)
+                    {
+                        try
+                        {
+                            await receiptProbe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(2), token);
+                            firstWatch = WatchedResultCancellation(binding);
+                            Check(!submitted.IsCompleted && firstWatch is not null,
+                                "the real hosted receipt query is in flight under the existing owner-path watchdog");
+                        }
+                        finally { receiptProbe.Release.TrySetResult(); }
+                    }
+                    var disposition = await submitted.WaitAsync(TimeSpan.FromSeconds(10), token);
+                    var elapsed = watch.ElapsedMilliseconds;
+                    if (firstWatch is not null)
+                        Check(!ReferenceEquals(firstWatch, WatchedResultCancellation(binding)),
+                            "the first settlement clears its own watchdog registration before acknowledgement");
+                    var accepted = (await ReadAssignmentsAsync()).Single(row => row.Actor == grant.Job.Actor && row.Generation == grant.Job.Generation);
+                    var commitTime = accepted.ReceiptUntil - (long)retention.TotalMilliseconds;
+                    Check(disposition == ResultDisposition.Accepted && accepted.Slot is null && accepted.Deadline == grant.Deadline &&
+                        commitTime is not null && commitTime < grant.Deadline && elapsed < 1_000,
+                        "original receipt commits before the unchanged deadline and releases its slot");
+                    Check(await duplicate.WaitAsync(TimeSpan.FromSeconds(5), token) == ResultDisposition.AlreadyAccepted,
+                        "the duplicate queued submission replays the exact committed receipt");
+                    await UntilAsync(host, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: >= 2, State: { } state } && state.StartsWith('{'));
+                    var applied = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                    Check(Json.Read<JobFinished>(applied.State!) == outcome && (await ReadTimedJobAsync(grant.Job)).Length == 0,
+                        "the current owner consumes the exact worker value once");
+                    Console.WriteLine($"timing {hostMode} scope={grant.Job.Partition} elapsed_ms={elapsed} before_deadline_ms={grant.Deadline - commitTime}");
+                    return applied.Revision;
+                }
+            }
+
             var rollback = await StartAsync("atomic-birth", "waiting");
             var expectedRollback = false;
             Exception? commitError = null;
@@ -283,7 +696,7 @@ internal static class WorkerAssignmentAdmissionChecks
 
             async Task VerifyLiveOwnerAsync(Worker owner, Func<long> monotonic, Action expireLocalLease)
             {
-                foreach (var scenario in new[] { "live-poll", "late-poll", "lost-reply", "idle-before-pass", "idle-at-cutoff", "leaving-owner" })
+                foreach (var scenario in new[] { "live-poll", "late-poll", "lost-reply", "idle-before-pass", "idle-at-cutoff", "same-worker-retake", "leaving-owner" })
                 {
                     var target = await StartAsync("live-owner-" + scenario, DeadlineFixture);
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
@@ -308,6 +721,26 @@ internal static class WorkerAssignmentAdmissionChecks
                     await owner.PollAsync(token);
                     Check(owner.Messages.Any(item => item.Id == ticketKey) && owner.Messages.Any(item => item.Id == timerKey) &&
                         owner.Messages.Any(item => item.Id == siblingTicket), $"{scenario}: the original pair and sibling are in the live owner cache");
+
+                    if (scenario == "same-worker-retake")
+                    {
+                        var stale = QueueAsync(owner, grant);
+                        Check(!stale.IsCompleted, "the first submission captures the original owner epoch before release");
+                        await owner.ReleaseAsync(token);
+                        Check(await QueueAsync(owner, grant) == ResultDisposition.Refused,
+                            "release withdraws admission while this Worker owns no scope");
+                        Check(await owner.GainAsync(job.Partition, token) && owner.Epoch > fence.Epoch &&
+                            await stale == ResultDisposition.Refused &&
+                            (await ReadTimedJobAsync(job)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
+                            "the same Worker takes a new epoch without accepting its previously queued result");
+                        var fresh = QueueAsync(owner, grant);
+                        await owner.RunAsync(token);
+                        Check(await fresh == ResultDisposition.Accepted, "a new submission can use the same durable attempt under the new owner epoch");
+                        await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 2 });
+                        Check(actor.AppliedDeadline[target.Id] == outcome && (await ReadTimedJobAsync(job)).Length == 0,
+                            "the new epoch applies exactly one result without re-entering the worker");
+                        continue;
+                    }
 
                     if (scenario == "leaving-owner")
                     {
@@ -334,6 +767,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         await DriveAsync(successor, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: > 1 });
                         Check(actor.AppliedDeadline[target.Id] == outcome, "the successor applies the original worker value once");
                         await VerifyHeldPassExpiryAsync(successor, successorStore, successorControl, expireLocalLease);
+                        await successor.ReleaseAsync(token);
+                        await VerifySettlementEntryExpiryAsync();
                         return;
                     }
 
@@ -493,6 +928,62 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await pending == ResultDisposition.Refused && !owner.Owns &&
                     (await ReadTimedJobAsync(identity)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
                     "the writer resets after the held pass returns and completes the queued request without settlement");
+            }
+
+            async Task VerifySettlementEntryExpiryAsync()
+            {
+                const string node = "settlement-entry-lease";
+                var elapsed = Stopwatch.StartNew();
+                var accepting = typeof(Worker).GetField("_acceptingWorkerResult", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                Worker? writer = null;
+                long? shift = null;
+                // Move only the local clock at the first lease sample after dequeue, while the physical lease is still valid.
+                long Monotonic()
+                {
+                    if (writer is not null && accepting.GetValue(writer) is not null) shift ??= 36_000;
+                    return elapsed.ElapsedMilliseconds + (shift ?? 0);
+                }
+
+                var backing = Store();
+                await using var owner = await TakeAsync(backing, backing, node, Monotonic);
+                writer = owner;
+                var target = await StartAsync(node, BoundWakeLongFixture);
+                await DriveAsync(owner, async () => await backing.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
+                var root = (await backing.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == root.Actor.Id && row.Generation == 0);
+                var identity = new Identity(Tenant, before.Partition, before.Actor, before.Creation, JobKey, before.Generation);
+                var grant = await backing.TryGrantWorkerJobAsync(identity, node, 2, TimeSpan.FromMinutes(1), token) ??
+                    throw new InvalidOperationException("Missing grant for settlement-entry lease expiry.");
+                Check(await backing.TryEnterWorkerJobAsync(grant, token) is not null, "settlement-entry check starts with an entered worker grant");
+                before = (await ReadAssignmentsAsync()).Single(row => row.Actor == root.Actor.Id && row.Generation == 0);
+                var fence = owner.Fences.Single();
+                var pending = backing.QueueWorkerJobResultAsync(owner, grant, new JobFinished(JobKey, Json.Write("lease boundary"), null),
+                    TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
+                Check(!pending.IsCompleted && shift is null, "a live authority queues the result before the clock moves");
+                await owner.RunAsync(token);
+
+                await using var db = Open();
+                var partition = await db.Partitions.AsNoTracking().SingleAsync(row => row.Id == fence.Partition, token);
+                var lease = await db.Nodes.AsNoTracking().SingleAsync(row => row.Id == node, token);
+                var now = await backing.ReadRootTimedJobPublicationTimeAsync(token);
+                Check(shift is not null && partition.Owner == node && partition.Epoch == fence.Epoch &&
+                    now < lease.LeaseUntil && now < grant.Deadline,
+                    "the local lease expires after dequeue with the physical owner epoch and deadline still valid");
+                ResultDisposition? result = null;
+                string reply;
+                try
+                {
+                    result = await pending.WaitAsync(token);
+                    reply = result.ToString()!;
+                }
+                catch (StoreException error) { reply = error.Failure.ToString(); }
+
+                var after = (await ReadAssignmentsAsync()).Single(row => row.Actor == root.Actor.Id && row.Generation == 0);
+                var rows = (await ReadTimedJobAsync(identity)).Select(row => row.Kind).ToArray();
+                var revision = (await backing.ReadFirstRootAsync(Tenant, target.Id, token))?.Revision;
+                Check(result == ResultDisposition.Refused && after == before && rows.SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                    revision == 1 && !actor.AppliedDeadline.ContainsKey(target.Id),
+                    $"settlement refuses before physical entry (reply={reply}, receipt={after.ReceiptUntil is not null}, rows={string.Join(",", rows)}, revision={revision})");
             }
 
             async Task VerifySuspendedExpiryAsync(Worker owner, bool entered)
@@ -888,6 +1379,67 @@ internal static class WorkerAssignmentAdmissionChecks
 
     private sealed record AdmissionCounts(long Jobs, long Births, long Messages);
 
+    private sealed class BoundReceiptProbe(CancellationToken token) : IObserver<DiagnosticListener>,
+        IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly List<IDisposable> _listeners = [];
+        private IDisposable? _all;
+        private string? _loss;
+        private int _armed;
+        private Guid? _transaction;
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal void Arm(string? loss = null)
+        {
+            _loss = loss;
+            Volatile.Write(ref _armed, 1);
+            _all = DiagnosticListener.AllListeners.Subscribe(this);
+        }
+
+        public void OnNext(DiagnosticListener listener)
+        {
+            if (listener.Name == "Microsoft.EntityFrameworkCore")
+                lock (_listeners)
+                    _listeners.Add(listener.Subscribe(this, name => name == RelationalEventId.CommandExecuting.Name ||
+                        name == RelationalEventId.TransactionCommitted.Name));
+        }
+
+        public void OnNext(KeyValuePair<string, object?> entry)
+        {
+            if (entry.Value is CommandEventData { Context: KernelDb { UsesRootWorkerAssignments: true } db } command &&
+                command.Command.CommandText.Contains("\"ReceiptResult\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) != 0)
+            {
+                _transaction = db.Database.CurrentTransaction?.TransactionId;
+                if (_loss != "kill-after") WaitAtCut();
+                if (_loss == "loss-before") throw new StoreException(Failure.Unknown, "Injected loss before the qualified settlement commit.");
+            }
+            else if (_loss is "loss-after" or "kill-after" && entry.Key == RelationalEventId.TransactionCommitted.Name &&
+                entry.Value is TransactionEndEventData committed && committed.TransactionId == _transaction)
+            {
+                if (_loss == "kill-after") WaitAtCut();
+                else throw new StoreException(Failure.Unknown, "Injected loss after the qualified settlement commit.");
+            }
+        }
+
+        private void WaitAtCut()
+        {
+            Entered.TrySetResult();
+            Release.Task.WaitAsync(token).GetAwaiter().GetResult();
+        }
+
+        public void OnError(Exception error) { }
+        public void OnCompleted() { }
+
+        public void Dispose()
+        {
+            Release.TrySetResult();
+            _all?.Dispose();
+            lock (_listeners)
+                foreach (var listener in _listeners) listener.Dispose();
+        }
+    }
+
     private sealed record AdmissionRow(int Partition, string Actor, long Creation, long Generation, string JobKey, long Deadline,
         int OriginPartition, string OriginActor, long OriginCreation, int? Slot, string? Worker, string? Attempt, long? LeaseUntil, int AttemptNumber, long? EnteredAt, long? ReceiptUntil);
 
@@ -982,11 +1534,17 @@ internal static class WorkerAssignmentAdmissionChecks
 
     private sealed class FixtureActor : Contract.IActorType
     {
+        private bool _holdWithholdsAfterTurn;
+        internal Action? HoldWithholds { get; set; }
         internal int Entries { get; private set; }
         internal Dictionary<string, JobFinished> Applied { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, JobFinished> AppliedDeadline { get; } = new(StringComparer.Ordinal);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(Contract.ActorHeader header)
+        {
+            if (_holdWithholdsAfterTurn) HoldWithholds?.Invoke();
+            return false;
+        }
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
@@ -999,6 +1557,13 @@ internal static class WorkerAssignmentAdmissionChecks
 
         public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
         {
+            if (turn.Inbox is [{ Kind: HoldResultStop }])
+            {
+                _holdWithholdsAfterTurn = true;
+                turn.State = Json.Write(0L);
+                turn.Record(HoldResultStop);
+                return ValueTask.CompletedTask;
+            }
             if (turn.Inbox is [{ Kind: Contract.Kinds.Suspend or Contract.Kinds.Resume }]) return ValueTask.CompletedTask;
             if (turn.Inbox is [{ Kind: Contract.Kinds.Terminate }])
                 turn.End(Contract.ActorStatus.Cancelled);
@@ -1009,7 +1574,7 @@ internal static class WorkerAssignmentAdmissionChecks
             }
             else if (turn.Header.TypeData == "live-owner-peer")
                 turn.End(Contract.ActorStatus.Finished);
-            else if (turn.Header.TypeData is DeadlineFixture or LaterDeadlineFixture)
+            else if (turn.Header.TypeData is DeadlineFixture or LaterDeadlineFixture or BoundWakeLongFixture or BoundWakeRouteFixture)
             {
                 if (turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } result }])
                 {
@@ -1019,10 +1584,11 @@ internal static class WorkerAssignmentAdmissionChecks
                 else
                 {
                     if (turn.Header.TypeData == LaterDeadlineFixture) turn.StartJob(SiblingJob, timeout: TimeSpan.FromMinutes(2));
-                    turn.StartJob(JobKey, timeout: TimeSpan.FromSeconds(4));
+                    var time = turn.Header.TypeData switch { BoundWakeLongFixture => 20_000, BoundWakeRouteFixture => 120_000, _ => 4_000 };
+                    turn.StartJob(JobKey, timeout: TimeSpan.FromMilliseconds(time));
                     if (turn.Header.TypeData == DeadlineFixture) turn.StartJob(SiblingJob, timeout: TimeSpan.FromMinutes(2));
                     turn.StartJob(QueuedJob, timeout: TimeSpan.FromMinutes(2));
-                    turn.State = Json.Write(checked(turn.Now + 4_000));
+                    turn.State = Json.Write(checked(turn.Now + time));
                 }
             }
             else if (turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } payload }])
