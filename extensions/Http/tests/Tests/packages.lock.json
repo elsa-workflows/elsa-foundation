@@ -143,7 +143,7 @@
       "elsa.http": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Caching.Core": "[4.0.0-dev, )",
           "Elsa.Http.Core": "[4.0.0-dev, )",
@@ -178,9 +178,9 @@
       },
       "CShells.Abstractions": {
         "type": "CentralTransitive",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "nmvovgTsoLuEc9CWA7qQagqOmoiI6Pcb4fnJOZuL4Fn2wcqK1xTIvEG1ZOyx1MaqJgG7X9P6Pw5FwVi20SNp6w==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "U8d78DO0ObxzoOfhzBQUCNQrxTTyO/dCc511ifX6RoiKzWETj7D2PNHqMnfZrpStsfjMdXSHXUIz1Kp2B8SgSQ==",
         "dependencies": {
           "JetBrains.Annotations": "2025.2.4"
         }

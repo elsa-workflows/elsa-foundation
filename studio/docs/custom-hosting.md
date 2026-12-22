@@ -89,7 +89,7 @@ Choose a free port if 5090 is already used. Open the printed URL: Home should lo
 
 The template uses exact package-version ranges. Pass `StudioVersion` on restore, build and publish commands; its placeholder deliberately cannot select an implicit latest version. Keep the resulting `packages.lock.json` with your application and use locked restore for repeatable builds.
 
-The supplied `NuGet.Config` clears inherited sources and maps candidate Elsa Studio/Modularity identities to `./packages`. It restores CShells 0.0.35 from NuGet.org and keeps the separate Nuplane and Elsa Specifications preview sources. If a maintainer gives you another trusted candidate source, replace that source's URL and retain deliberate identity/version mapping.
+The supplied `NuGet.Config` clears inherited sources and maps candidate Elsa Studio/Modularity identities to `./packages`. It restores CShells 0.0.36 from NuGet.org and keeps the separate Nuplane and Elsa Specifications preview sources. If a maintainer gives you another trusted candidate source, replace that source's URL and retain deliberate identity/version mapping.
 
 The sample has `Studio:Auth:Enabled=false` and no backend URL: it is a local browser-shell demo. It does not start a backend host or demonstrate a deployed backend journey.
 

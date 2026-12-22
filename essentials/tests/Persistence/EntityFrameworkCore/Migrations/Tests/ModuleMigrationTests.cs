@@ -199,8 +199,11 @@ public sealed class ModuleMigrationTests : IDisposable
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
 
         // The binding validator initializes alongside the migrator; repeat registration still keeps one migrator.
-        var initializer = Assert.Single(provider.GetServices<IShellInitializer>().OfType<EfModuleMigrator<ActivitiesDesignDbContext>>());
-        await initializer.InitializeAsync();
+        Assert.Single(provider.GetServices<ShellInitializerRegistration>(),
+            registration => registration.InitializerType == typeof(EfModuleMigrator<ActivitiesDesignDbContext>));
+        await using (var startup = provider.CreateAsyncScope())
+            foreach (var initializer in startup.ServiceProvider.GetServices<IShellInitializer>())
+                await initializer.InitializeAsync();
 
         await using var scope = provider.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<ActivitiesDesignDbContext>();

@@ -92,7 +92,8 @@ public sealed class ModuleFinalizationGateTests : IAsyncLifetime
         await _host.DisposeAsync();
         _host = Compose(services => services.Configure<EfSchemaFinalizationOptions>(options => options.RefreshInterval = TimeSpan.FromMilliseconds(50)));
         await using (var scope = _host.CreateAsyncScope())
-            await Assert.Single(scope.ServiceProvider.GetServices<IShellInitializer>().OfType<EfModuleMigrator<StudioPreferencesDbContext>>()).InitializeAsync();
+            foreach (var initializer in scope.ServiceProvider.GetServices<IShellInitializer>())
+                await initializer.InitializeAsync();
 
         await FinalizeNewerAsync();
 
