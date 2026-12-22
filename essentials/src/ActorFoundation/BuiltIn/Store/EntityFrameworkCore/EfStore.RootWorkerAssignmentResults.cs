@@ -15,8 +15,18 @@ public sealed partial class EfStore
 
     internal Task<WorkerResultDisposition> QueueWorkerJobResultAsync(Worker owner, WorkerJobGrant grant, JobFinished outcome,
         TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token) =>
-        owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, RootSelfIssuer, (fence, ct) =>
-            CommitQualifiedWorkerJobResultAsync(grant, outcome, fence, ownerLease, receiptRetention, ct), token);
+        QueueWorkerJobResultAsync(owner, grant, outcome, ownerLease, receiptRetention, token, out _);
+
+    internal Task<WorkerResultDisposition> QueueWorkerJobResultAsync(Worker owner, WorkerJobGrant grant, JobFinished outcome,
+        TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token, out bool queued, Watchdog? watchdog = null)
+    {
+        return owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, RootSelfIssuer, CommitAsync, token, out queued);
+
+        Task<QualifiedWorkerResult> CommitAsync(PartitionFence fence, CancellationToken ct) => watchdog is null
+            ? CommitQualifiedWorkerJobResultAsync(grant, outcome, fence, ownerLease, receiptRetention, ct)
+            : watchdog.RunAsync("qualified worker result", ct, watched => new ValueTask<QualifiedWorkerResult>(
+                CommitQualifiedWorkerJobResultAsync(grant, outcome, fence, ownerLease, receiptRetention, watched))).AsTask();
+    }
 
     private async Task<QualifiedWorkerResult> CommitQualifiedWorkerJobResultAsync(WorkerJobGrant grant, JobFinished outcome,
         PartitionFence fence, TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token)

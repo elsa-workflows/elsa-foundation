@@ -141,13 +141,34 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     public int ScopeOf(InstanceRef actor) => _runtime.ScopeOf(actor);
     public ValueTask WakeAsync(InstanceRef actor, CancellationToken cancellationToken = default) => _runtime.WakeAsync(actor, cancellationToken);
 
-    internal void WakeLocal(InstanceRef actor)
+    internal void WakeLocal(InstanceRef actor) => WakeLocalScope(ScopeOf(actor));
+
+    private void WakeLocalScope(int scope)
     {
-        var scope = ScopeOf(actor);
         if (_gone || (uint)scope >= (uint)_due.Length) return;
         Volatile.Write(ref _due[scope], 0);
         Signal();
     }
+
+    private int _reportingQualifiedWakeError;
+
+    // A qualified submission needs only a local, coalescing hint. It must not depend on transport or error reporting.
+    internal void WakeQualifiedWorkerResult(int partition)
+    {
+        try { WakeLocalScope(partition); }
+        catch (Exception error)
+        {
+            if (Interlocked.CompareExchange(ref _reportingQualifiedWakeError, 1, 0) != 0) return;
+            _ = Task.Run(() =>
+            {
+                try { RecordLoopError(error); }
+                finally { Volatile.Write(ref _reportingQualifiedWakeError, 0); }
+            });
+        }
+    }
+
+    // Installed by the qualification host before exposing its bound result endpoint.
+    internal Action<bool>? CloseQualifiedResults { private get; set; }
 
     public async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)
     {
@@ -283,7 +304,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         lock (_halting)
         {
             first = _halted is null;
-            if (first) deadline = cancellationToken.Register(_kill.Cancel);
+            if (first) deadline = cancellationToken.Register(RequestKill);
             halted = _halted ??= StartHalt();
         }
         // Its own outcome: the stop's fault, or a joined caller's own cancellation. A fault is recorded either way.
@@ -298,8 +319,15 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     /// </summary>
     public async ValueTask KillAsync()
     {
-        _kill.Cancel();
+        RequestKill();
         await HaltAsync();
+    }
+
+    private void RequestKill()
+    {
+        // A provider cancellation callback may block. Decide the submissions before canceling the physical call.
+        CloseQualifiedResults?.Invoke(true);
+        _kill.Cancel();
     }
 
     /// <summary>
@@ -315,7 +343,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         // An infinite dispose deadline is an infinite bound.
         using var bound = new CancellationTokenSource(WithGrace(_disposeDeadline, DisposeGrace));
         var halted = HaltAsync();
-        using (deadline.Token.Register(_kill.Cancel))
+        using (deadline.Token.Register(RequestKill))
             try { await halted.WaitAsync(bound.Token); }
             catch (Exception) { }     // a fault is recorded by the halt itself; the bound's cancellation is noted below
         if (!halted.IsCompleted)     // one instance, so a second dispose of the same stuck node records and logs nothing new
@@ -458,6 +486,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     {
         _stopPhase = StopPhase.SignalingLoopExit;
         _gone = true;
+        CloseQualifiedResults?.Invoke(false);
         _exit.Cancel();
 
         // The node lease keeps renewing through both drains: the entered actor turns here, then the host's entered jobs

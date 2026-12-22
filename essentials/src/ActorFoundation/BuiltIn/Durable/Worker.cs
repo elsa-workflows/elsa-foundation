@@ -179,7 +179,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private long _expiredGeneration = -1; // monotonically latched by an off-turn callback; only the owner resets state
     private bool _aliasesChangedDuringLoad, _retryAliases;
     private long _aliasRead, _aliasBirths = 1, _birthComparison, _previousBirths;
-    private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _woken, _releasing;
+    private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _releasing;
+    private volatile bool _woken;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
     // The turns a store refused as a shape it cannot persist (#6923): an actor, its creation and the revision its turn writes.
@@ -645,17 +646,19 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     // stop at that conservative local deadline, even if the actual database lease has more time. No read is needed.
     private bool CanStartWork => CanStartGeneration(Volatile.Read(ref _generation));
 
-    private bool CanStartGeneration(long generation)
+    private bool LeaseGenerationCurrent(long generation) =>
+        (Has(Flaw.IgnoreJobGeneration) || generation == Volatile.Read(ref _generation)) &&
+        (Has(Flaw.IgnoreLeaseDeadline) || Volatile.Read(ref _expiredGeneration) != generation);
+
+    private bool CanStartGeneration(long generation, bool? ownsAtAdmission = null)
     {
-        if ((!Has(Flaw.IgnoreJobGeneration) && generation != Volatile.Read(ref _generation)) || !Owns) return false;
+        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
         if (Has(Flaw.IgnoreLeaseDeadline)) return true;
-        if (Volatile.Read(ref _expiredGeneration) == generation) return false;
         var now = _options.Monotonic();
         var deadline = Volatile.Read(ref _safeUntil);
         // Clock callbacks and scheduler delays can overlap a reset and retake of this same Worker. Never combine
         // an old generation with a deadline read from the replacement lease.
-        if ((!Has(Flaw.IgnoreJobGeneration) && generation != Volatile.Read(ref _generation)) || !Owns ||
-            Volatile.Read(ref _expiredGeneration) == generation) return false;
+        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
         if (now < deadline) return true;
         // A delayed renewal acknowledgement must not revive a generation whose job was already discarded. Off-turn
         // callbacks only latch a number; the worker's own loop performs Reset. Never overwrite a newer generation.
@@ -861,6 +864,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     _mine.Add((partition, lease.Epoch));
                     Observe(lease.Now);
                     if (fresh) RenewGuard(started, fresh: true);
+                    PublishQualifiedResultOwner(partition, lease.Epoch);
                     _caughtUp = false;      // F1: until a poll has read the partition's inbox, nothing is handed over in memory
                     (_woken, installed) = (true, true);
                     if (byItself) _broughtBack.Add(partition);
@@ -1101,6 +1105,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _mine.Add((taken.Partition, taken.Epoch));
             }
             RenewGuard(started, fresh: true);
+            foreach (var taken in lease.Taken) PublishQualifiedResultOwner(taken.Partition, taken.Epoch);
             return true;
         }
     }
@@ -1146,6 +1151,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (!Owns || _releasing) return;
             generation = _generation;
             held = Fences;
+            WithdrawQualifiedResultOwners();
             _releasing = true;      // in the first critical section, with no await before it (CodeRabbit 4636228077)
         }
         // Collect genuine results for promotion after closing admission to retries uncovered by the same drain.
@@ -1276,6 +1282,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                             {
                                 _held[fence.Partition] = new(fence.Epoch, fence.Position);
                                 _mine.Add((fence.Partition, fence.Epoch));
+                                PublishQualifiedResultOwner(fence.Partition, fence.Epoch);
                             }
                             _caughtUp = false;
                             _woken = true;
@@ -1312,7 +1319,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     internal async Task<IReadOnlyList<int>> LoseAsync(IReadOnlyCollection<int> partitions, CancellationToken cancellationToken = default)
     {
         // K1b: a guard expiry during the hand-over keeps nothing of these partitions pending: the host gave them up.
-        lock (_turnSync) _handingOver.UnionWith(partitions);
+        lock (_turnSync)
+        {
+            WithdrawQualifiedResultOwners(partitions);
+            _handingOver.UnionWith(partitions);
+        }
         var (outer, freed) = (_freed, new List<int>());
         _freed = freed;
         try
@@ -1324,7 +1335,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         finally
         {
             _freed = outer;
-            lock (_turnSync) _handingOver.ExceptWith(partitions);
+            lock (_turnSync)
+            {
+                _handingOver.ExceptWith(partitions);
+                foreach (var partition in partitions)
+                    if (_held.TryGetValue(partition, out var held)) PublishQualifiedResultOwner(partition, held.Epoch);
+            }
         }
     }
 
