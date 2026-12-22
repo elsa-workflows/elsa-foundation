@@ -49,7 +49,6 @@ public sealed class ShellReloaderTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    [InlineData(0)] // during the pause between the first and second attempt
     public async Task LogsAndPropagatesACancellationAfterTheSave(int cancelledAttempt)
     {
         var registry = new QueuedReloadRegistry(ConfigurationChanged, null);
@@ -58,16 +57,39 @@ public sealed class ShellReloaderTests
         registry.BeforeReload = attempt =>
         {
             if (attempt == cancelledAttempt) cancellation.Cancel();
-            else if (cancelledAttempt == 0 && attempt == 1) cancellation.CancelAfter(TimeSpan.FromMilliseconds(50));
         };
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new ShellReloader(registry, new NuplaneHostTestComposition.StubShell("Authoring"), logger).ReloadAsync(cancellation.Token));
-        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("was cancelled", StringComparison.Ordinal));
+        await AssertCancellation(Reload(registry, logger, cancellation.Token), registry, logger, cancellation.Token, cancelledAttempt);
     }
 
-    private static Task<int> Reload(QueuedReloadRegistry registry) =>
-        new ShellReloader(registry, new NuplaneHostTestComposition.StubShell("Authoring")).ReloadAsync();
+    [Fact]
+    public async Task LogsAndPropagatesCancellationDuringTheRetryPause()
+    {
+        var registry = new QueuedReloadRegistry(ConfigurationChanged, null);
+        var logger = new RecordingLogger();
+        using var cancellation = new CancellationTokenSource();
+
+        // The fake registry completes synchronously. An incomplete reload after one call is awaiting the retry delay.
+        var reload = Reload(registry, logger, cancellation.Token);
+        Assert.False(reload.IsCompleted);
+        Assert.Equal(1, registry.Reloads);
+        cancellation.Cancel();
+
+        await AssertCancellation(reload, registry, logger, cancellation.Token, expectedCalls: 1);
+    }
+
+    private static async Task AssertCancellation(Task<int> reload, QueuedReloadRegistry registry, RecordingLogger logger,
+        CancellationToken token, int expectedCalls)
+    {
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reload);
+        Assert.Equal(token, error.CancellationToken);
+        Assert.Equal(expectedCalls, registry.Reloads);
+        var warning = Assert.Single(logger.Entries.Where(entry => entry.Level == LogLevel.Warning));
+        Assert.Contains("Reloading shell Authoring was cancelled", warning.Message, StringComparison.Ordinal);
+    }
+
+    private static Task<int> Reload(QueuedReloadRegistry registry, RecordingLogger? logger = null, CancellationToken cancellationToken = default) =>
+        new ShellReloader(registry, new NuplaneHostTestComposition.StubShell("Authoring"), logger).ReloadAsync(cancellationToken);
 
     private sealed class RecordingLogger : ILogger<ShellReloader>
     {

@@ -21,3 +21,10 @@ for fence in checked in-batch; do
     dotnet "$runner" "$check" "$fence"
   done
 done
+
+# These checks create separate opt-in stores and do not open the shipped-format fixtures above.
+for check in worker-assignment-admission worker-result-owner-intake; do
+  for fence in checked in-batch; do
+    dotnet "$runner" "$check" sqlite "$fence"
+  done
+done

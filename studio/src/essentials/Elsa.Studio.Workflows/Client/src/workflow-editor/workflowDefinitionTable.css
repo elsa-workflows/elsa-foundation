@@ -8,8 +8,7 @@
 html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-description { display: block; color: var(--studio-text-muted); font-size: var(--studio-label-size); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-grid > .wf-grid-row { border-bottom-style: var(--studio-row-boundary-style); }
 html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-grid > .wf-grid-row[aria-selected="true"] { background: var(--studio-row-selected); box-shadow: inset 3px 0 0 var(--studio-selection-mark); }
-html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-grid:not([data-library-columns]) { grid-template-columns: var(--wf-definition-selection-track) minmax(124px, 1fr) 104px 72px minmax(168px, .22fr) 104px 120px 60px; min-width: 936px; }
-html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-modified { white-space: normal; }
+html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-grid:not([data-library-columns]) { grid-template-columns: var(--wf-definition-selection-track) minmax(124px, 1fr) 104px 72px minmax(168px, .22fr) 104px max-content 60px; min-width: 936px; }
 /* Keep actions reachable while optional controls settle or overflowing columns scroll.
    Blend state tints over the surface so columns never show through the pinned cell. */
 .wf-definitions-list :is(.wf-definition-actions-header, .wf-row-actions) { position: sticky; right: 0; background: var(--studio-surface); }
@@ -146,7 +145,7 @@ html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-modifie
 
 .wf-definitions-list .wf-definition-modified {
   font-variant-numeric: tabular-nums;
-  white-space: normal;
+  white-space: nowrap;
 }
 
 .wf-definitions-list .wf-definition-name > * {

@@ -1996,6 +1996,7 @@ jobs:
           $SIM --park-kept-check
           $SIM --private-kinds-check
           $SIM --metadata-envelope-check
+          $SIM --same-turn-withdrawal-check
           $SIM --event-identity-check
           $SIM --contract-jobs --seed 1 --tree-stall
           expect_contract_failure() {
@@ -2606,6 +2607,29 @@ jobs:
               failed+=("$run")
             fi
             echo "::endgroup::"
+          done
+          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
+
+
+      - name: Qualified worker assignments
+        if: ${{ !cancelled() }}
+        env:
+          PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          PG_ID: ${{ job.services.postgres.id }}
+        run: |
+          failed=()
+          for check in worker-assignment-admission worker-result-owner-intake; do
+            for fence in checked in-batch; do
+              db="qualified_${check//-/_}_${fence//-/_}"
+              echo "::group::$check $fence"
+              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
+              export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
+              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "$check" postgres "$fence"; then
+                echo "::error::Qualified $check failed: $fence"
+                failed+=("$check/$fence")
+              fi
+              echo "::endgroup::"
+            done
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 

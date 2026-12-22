@@ -97,7 +97,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         Category = "Runtime")]
     public bool PreparedStandaloneStarts { get; set; }
 
-    /// <summary>Explicitly advances an existing, stopped Actor store to the current shipped format.</summary>
+    /// <summary>Retained for configuration compatibility. Workflow Runtime hosting refuses true.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool UpgradeActorStoreFormat { get; set; }
 
@@ -139,9 +139,13 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         if (!string.Equals(Foundation?.Trim(), "BuiltIn", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("This workflow host provides the BuiltIn Actor Foundation. Set Foundation to BuiltIn.");
 
+        if (UpgradeActorStoreFormat)
+            throw new InvalidOperationException(
+                "UpgradeActorStoreFormat is unavailable for Workflow Runtime hosting. Use a matching historical build " +
+                "for the stopped Actor store, or configure a separate empty Actor store for the current host.");
+
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
-        var storage = KernelShellStorage.CreateBuiltIn(Provider, SqlitePath, PostgresConnectionString, publisherScope,
-            UpgradeActorStoreFormat);
+        var storage = KernelShellStorage.CreateBuiltIn(Provider, SqlitePath, PostgresConnectionString, publisherScope);
         // The settings that contradict each other or the store are refused here; the rest is decided at start, once the kernel
         // knows whether it shares the Runtime store's connection (KernelShellStorage.ResolveAtomicModeAsync).
         if (AtomicAdmission == true && (!storage.SupportsAtomicAdmission || !storage.TakesPreparedStarts))
