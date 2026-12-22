@@ -62,10 +62,15 @@ MSBUILD_PATH = re.compile(r"(?:\$\(MSBuild(?:ThisFile|Project)Directory\)[/\\]?)
 MSBUILD_SIBLING = re.compile(r"\$\(MSBuildThisFileDirectory\)([^\"'<>;|\s$]+)")
 # Imports can also be plain paths relative to their containing MSBuild file, including a same-directory filename.
 MSBUILD_IMPORT = re.compile(r"<Import\b[^>]*\bProject\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
+# A property other than the two directory anchors understood by _resolve may point anywhere.
+MSBUILD_INDIRECT_SOURCE = re.compile(
+    r"""["'>;]\s*\$\((?!MSBuild(?:ThisFile|Project)Directory\))[\w.-]+\)[^"'<>;]*(?:\.cs(?:proj)?\b|[?*])""", re.I)
 TEST_DEFAULTS = "essentials/tests/Directory.Build.props"
 PARENT_PROPS_IMPORT = """<Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />"""
 CS_STRING = re.compile(r'(?<![$@\w])"((?:[^"\\\n]|\\.)*)"')
 CS_PATH_CALL = re.compile(r"\bPath\.(?:Combine|Join|GetFullPath)\s*\(")
+# A repository path following a root, or a source suffix after an interpolation.
+CS_INDIRECT_SOURCE = re.compile(r'(?:\}[/\\]*|"[/\\]+)essentials[/\\]+tests\b|\}[^"\n]*\.cs\b', re.I)
 
 
 class Tree:
@@ -259,6 +264,8 @@ def _known_test_imports(tree: Tree, projects: dict[str, str], directories: dict[
     """The graph does not follow ordinary imports. Decline the shortcut if they could add a source or reference."""
     imported = set()
     for path, text in (projects | directories).items():
+        if MSBUILD_INDIRECT_SOURCE.search(text):
+            return False
         if path == TEST_DEFAULTS:
             text = text.replace(PARENT_PROPS_IMPORT, "")
         for token in MSBUILD_IMPORT.findall(text):
@@ -270,7 +277,8 @@ def _known_test_imports(tree: Tree, projects: dict[str, str], directories: dict[
     files = tree.read_many(sorted(imported))
     for target in imported:
         text = files.get(target, "")
-        if not text.strip() or MSBUILD_PATH.search(text) or re.search(r"<(?:Import|Compile|ProjectReference)\b", text, re.I):
+        if (not text.strip() or MSBUILD_PATH.search(text) or MSBUILD_SIBLING.search(text)
+                or MSBUILD_INDIRECT_SOURCE.search(text) or re.search(r"<(?:Import|Compile|ProjectReference)\b", text, re.I)):
             return False
     return True
 
@@ -341,6 +349,8 @@ def build_graph(tree: Tree) -> Graph:
         if not consumers:
             continue
         targets = _cs_claims(text, posixpath.dirname(path), top_level, tree)
+        if CS_INDIRECT_SOURCE.search(text):
+            complete = False
         if '@"' in text:
             # The normal C# scan skips verbatim strings. Check them for missed readers without changing other claims.
             plain = re.sub(r'@"([^"\n]*)"', lambda m: '"' + m[1].replace("\\", "/") + '"', text)
@@ -752,14 +762,28 @@ def self_test() -> int:
         ("an unreadable manifest", {tier_file: "{"}),
         ("a linked file", {reader: _csproj(extra='<Compile Include="../A/One.cs" />')}),
         ("a linked directory", {reader: _csproj(extra='<Compile Include="../A/*.cs" />')}),
+        ("a property-rooted link", {reader: _csproj(extra='<Compile Include="$(Sibling)/A/One.cs" />')}),
+        ("a property-rooted glob", {reader: _csproj(extra=r'<Content Include="$(Sibling)\A\**\*" />')}),
+        ("a repository-rooted link", {reader: _csproj(extra=f'<None Include="$(_ElsaRepositoryRoot){first}" />')}),
+        ("a shared property-rooted link", {"Directory.Build.props": _csproj(extra='<AdditionalFiles Include="$(Tests)/A/One.cs" />')}),
         ("a runtime file reader", {"essentials/tests/B/Reader.cs": f'File.ReadAllText("{first}");'}),
         ("a verbatim path", {"essentials/tests/B/Reader.cs": f'File.ReadAllText(@"{first}");'}),
         ("a verbatim Path.Combine argument", {"essentials/tests/B/Reader.cs": f'Path.Combine(root, @"{first}");'}),
         ("a verbatim Windows path", {"essentials/tests/B/Reader.cs": r'File.ReadAllText(@"essentials\tests\A\One.cs");'}),
         ("a relative verbatim Windows path", {"essentials/tests/B/Reader.cs": r'File.ReadAllText(@"..\A\One.cs");'}),
+        ("an interpolated repository path", {"essentials/tests/B/Reader.cs": f'File.ReadAllText($"{{root}}/{first}");'}),
+        ("an interpolated directory", {"essentials/tests/B/Reader.cs": r'Path.Combine($@"{root}\essentials\tests", "A", "One.cs");'}),
+        ("an interpolated source path", {"essentials/tests/B/Reader.cs": 'File.ReadAllText($"{tests}/A/One.cs");'}),
+        ("an interpolated source name", {"essentials/tests/B/Reader.cs": 'File.ReadAllText($"essentials/tests/A/{name}.cs");'}),
         ("a separate shared wildcard", {"Directory.Build.props": '<Project><Import Project="essentials/tests/*.cs" /></Project>'}),
     ):
         check(f"parent props lookup stays broad for {name}", decide([first], build_graph(_tree(files | overrides))).everything)
+    for importer, prefix in ((reader, "../../../"), ("Directory.Build.props", "")):
+        for item, root in (("Content", "$(MSBuildThisFileDirectory)"), ("None", "$(_ElsaRepositoryRoot)")):
+            copied = _csproj(extra=f'<{item} Include="{root}{first}" CopyToOutputDirectory="Always" />')
+            imported = {importer: f'<Project><Import Project="{prefix}Links.props" /></Project>', "Links.props": copied}
+            check(f"an imported {item} from {importer} keeps every reader",
+                  decide([first], build_graph(_tree(files | imported))).everything)
     spaced = "essentials/tests/A/One Test.cs"
     for outside in ({reader: _csproj(extra='<Compile Include="../A/One Test.cs" />')},
                     {"Directory.Build.props": f'<Project><Compile Include="$(MSBuildThisFileDirectory){spaced}" /></Project>'}):
