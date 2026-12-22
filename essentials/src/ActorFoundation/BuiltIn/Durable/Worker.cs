@@ -130,7 +130,7 @@ public sealed record WorkerOptions
 /// decides when. Nothing here reads a clock but the one in <see cref="WorkerOptions.Monotonic"/>, starts a thread or
 /// picks at random.
 /// </summary>
-public sealed class Worker : IScopeActivation, ITurnServices
+public sealed partial class Worker : IScopeActivation, ITurnServices
 {
     private sealed record JobPublication(Delivery Ticket, Slot Slot, CancellationToken Attempt, Message? Result, long At, long Order, bool SchedulerRejected = false);
     // Each ownership generation has its own handoff. A callback that outlives reset can only post to its old queue.
@@ -564,6 +564,11 @@ public sealed class Worker : IScopeActivation, ITurnServices
         }
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
+        // A page already in flight is integrated before accepting the result and retiring its exact cached pair.
+        var processedWorkerResult = HasWorkerResults;
+        if (processedWorkerResult) await AcceptQualifiedWorkerResultAsync(cancellationToken);
+        if (!LeaseUsable()) return null;
+        if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         if (_backlog is not null)
         {
             await _backlog.ReadAsync(Fences, _options.Monotonic(), cancellationToken);
@@ -612,7 +617,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
         }
         if (!Owns) return null;
         Evict();
-        if (busy || turns > 0 || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
+        if (busy || turns > 0 || processedWorkerResult || HasWorkerResults || cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         var now = Now;
         var next = _items.Values.Where(i => !i.Taken && i.Message.Due is { } due && due > now).Select(i => i.Message.Due!.Value - now)
             .Concat(_slots.Values.Where(s => s.Unwritten && s.Until > now).Select(s => s.Until - now)).DefaultIfEmpty(long.MaxValue).Min();
@@ -1205,7 +1210,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
     internal long Monotonic => _options.Monotonic();
 
     /// <summary>A wake, a job result or a deferred job came since the last pass: the next call must run a pass.</summary>
-    internal bool PassWanted => _woken || AnswerWaiting || !_inlineStarts.IsEmpty || QueuedInlineRootCount != 0 ||
+    internal bool PassWanted => _woken || AnswerWaiting || !_inlineStarts.IsEmpty || HasWorkerResults || QueuedInlineRootCount != 0 ||
         !_jobPublications.IsEmpty || Volatile.Read(ref _jobsDeferredByCancellation) != 0 || _schedulerRetries.Count > 0;
 
     internal int QueuedInlineRootCount { get { lock (_turnSync) return _queuedInlineRoots.Count; } }
@@ -1437,6 +1442,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
         // Rows sent to these partitions that the poll would have read back: it no longer reads them, so they must not
         // keep the worker from catching up (F1).
         var gone = leaving.Select(f => f.Partition).ToHashSet();
+        RefuseLostWorkerResults(gone);
         for (var remaining = _queuedInlineRoots.Count; remaining > 0; remaining--)
         {
             var inline = _queuedInlineRoots.Dequeue();
@@ -1479,6 +1485,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
             _schedulerRetries.Clear();
             while (_inlineStarts.TryDequeue(out var inline)) LoseInlineStart(inline.Creator);
             _queuedInlineRoots.Clear();
+            RefuseLostWorkerResults();
             foreach (var pending in _pendingInlineRoots.Values)
                 pending.Receipt.TrySetResult(new(InlineRootDisposition.OwnershipLost));
             _pendingInlineRoots.Clear();
@@ -1518,7 +1525,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
 
     private async Task<PolledLookups?> PollAsync(bool includeLookups, CancellationToken cancellationToken)
     {
-        if (_polling || !LeaseUsable()) return null;
+        if (_polling || _acceptingWorkerResult is not null || !LeaseUsable()) return null;
         var generation = _generation;
         _polling = true;
         _consumed.Clear();
