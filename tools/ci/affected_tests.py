@@ -7,13 +7,16 @@ and untracked files. It defaults to the PR tier.
 
 We look for projects that own or read a changed file, then follow ProjectReference links back to their dependents.
 We check project directories, MSBuild imports, linked sources, copied files and paths built with Path.Combine.
-For example, a Studio fixture can select a server test that reads it. An isolated prototype script may select none.
+For example, a Studio fixture can select a server test that reads it. A prototype script may trigger the Architecture
+tests locally even when CI selects no PR shard.
 
-Shared build inputs, CI tooling and an unreadable diff select every project in the chosen tier. The search for
-parent build settings in essentials/tests/Directory.Build.props starts in essentials/. We treat that whole tree as
-shared before checking for Markdown, so even a module README there can select every shard. We can skip this rule
-only when the entire diff consists of existing .cs files we can trace to one PR or integration test project under
-essentials/tests/ (#7055). Other readers and dependents still count.
+Shared build inputs and CI tooling select the whole tier. So does an unreadable PR diff. If local_tests.py
+cannot read the local diff, it can stop before selection.
+
+The search for parent build settings in essentials/tests/Directory.Build.props starts in essentials/. We treat
+that whole tree as shared before checking for Markdown, so even a module README there can select every shard.
+We can skip this rule only when the entire diff consists of existing .cs files we can trace to one PR or integration
+test project under essentials/tests/ (#7055). Other readers and dependents still count.
 
 We can miss a dependency if a test builds a path from variables. With no merge queue, the failure may first show
 up after merge. A push to main runs all PR-tier shards without the PR diff filter. CI runs integration and EF
