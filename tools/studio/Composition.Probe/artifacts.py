@@ -80,8 +80,7 @@ class Artifacts:
         mapping = ET.SubElement(root, "packageSourceMapping")
         entries = [
             ("candidate", str(self.feed), list(self.packages) + [CUSTOM_ID]),
-            ("nuget.org", "https://api.nuget.org/v3/index.json", ["*", "Nuplane", "Nuplane.*"]),
-            ("CShells", "https://f.feedz.io/valence-works/cshells/nuget/index.json", ["CShells", "CShells.*"]),
+            ("nuget.org", "https://api.nuget.org/v3/index.json", ["*", "CShells", "CShells.*", "Nuplane", "Nuplane.*"]),
             ("Specifications", "https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json", ["Elsa.Specifications.*"]),
         ]
         for key, url, patterns in entries:
