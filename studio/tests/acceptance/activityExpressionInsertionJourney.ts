@@ -65,13 +65,18 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     await expect(chooser().getByRole("listbox", { name: "Members", exact: true })).toHaveCount(0);
     await expect(chooser().getByRole("textbox", { name: "Member name", exact: true })).toHaveCount(0);
   }
-  async function insert(alias: string, path: string[], action: () => Promise<void>, expectedSource: string) {
+  type VerifiedBinding = Awaited<ReturnType<typeof s.confirmExpressionEdit>>;
+  async function insert(alias: string, path: string[], action: () => Promise<VerifiedBinding | void>, expectedSource: string) {
     const before = await s.stored(created);
     await settleContext();
     const start = contexts.length;
-    await openChooser(); await action();
-    await expect(chooser()).toHaveCount(0); await expect(content()).toBeFocused(); await settled(expectedSource); await settleContext();
-    const after = await s.stored(created), definition = after!.value as Definition, bound = definition.parameters[alias];
+    await openChooser();
+    const verified = await action();
+    await expect(chooser()).toHaveCount(0); await expect(content()).toBeFocused();
+    if (verified) await waitForAutosave();
+    else await settled(expectedSource);
+    await settleContext();
+    const after = verified ?? await s.stored(created), definition = after!.value as Definition, bound = definition.parameters[alias];
     const admission = contexts.slice(start).find(item => item.request.definitionId === created.definition.id && item.request.nodeId === "consumer" && item.request.inputKey === "text" &&
       item.request.query?.expressionType === syntax && wireIdentity(item.request.query.memberPath ?? []) === wireIdentity(path) &&
       wireIdentity(item.request.query.parameterSource) === wireIdentity(bound) && ["supported", "empty"].includes(item.response.state) &&
@@ -149,7 +154,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
       // Member-reads-off has no member view to capture: this state is the whole variable offered with no way into "a.b".
       await noMemberNavigation(); await expect(payload).toBeVisible();
       await chooserClearOfSourceLine(); await capture(page, info, "expression-escaped-member");
-      await payload.press("Enter"); return;
+      return await s.confirmExpressionEdit(created, syntax, text, () => payload.press("Enter"));
     }
     await payload.press("Enter");
     const member = chooser().getByRole("textbox", { name: "Member name", exact: true });

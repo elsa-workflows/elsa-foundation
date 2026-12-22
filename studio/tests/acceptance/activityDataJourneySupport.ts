@@ -98,6 +98,7 @@ export async function confirmDraftExpressionEdit(page: Pick<Page, "waitForRespon
   expect(performance.now(), "The independent draft read completed within five seconds").toBeLessThan(deadline);
   expect(stored?.expressionType).toBe(syntax);
   expect(expressionSource(stored)).toBe(expected);
+  return stored;
 }
 
 /** Real composed-host support. Setup uses REST; every authored selection is made through Studio, from an observed offer. */
