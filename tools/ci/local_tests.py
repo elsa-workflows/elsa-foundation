@@ -149,11 +149,12 @@ def select(decision: affected_tests.Decision, manifest: dict, tier: str, contain
             continue
         if entry["tier"] == "pr":
             selection.run.append({"project": project, "tier": "pr", "suite": "", "env": {}})
-        elif tier != "full":
-            selection.skipped.append({"project": project, "tier": entry["tier"], "why": "integration tier; run with --tier full"})
         elif project == secrets.get("project"):
             selection.skipped.append({"project": project, "tier": entry["tier"],
-                                      "why": "needs the PostgreSQL service CI starts; run it in CI"})
+                                      "why": "This PostgreSQL suite is skipped in both local tiers. "
+                                             "Run the project directly with Docker or use full-tier CI."})
+        elif tier != "full":
+            selection.skipped.append({"project": project, "tier": entry["tier"], "why": "integration tier; run with --tier full"})
         elif project in suites and not containers:
             selection.skipped.append({"project": project, "tier": entry["tier"], "why": "container suite; no container runtime is reachable"})
         elif project in suites:
@@ -1052,6 +1053,20 @@ def self_test() -> int:
     affected = {"tests/A/A.Tests.csproj", "tests/B/B.Tests.csproj", "tests/C/C.ProviderTests.csproj", "tests/S/S.Tests.csproj",
                 "tests/New/New.Tests.csproj", "tests/Shared/Shared.csproj", "src/A/A.csproj"}
     decision = affected_tests.Decision(False, "affected projects only", set(), affected, [], set(), known)
+    integration = "integration tier; run with --tier full"
+    for tier, containers, other_reasons in (
+        ("pr", False, [integration, integration]),
+        ("pr", True, [integration, integration]),
+        ("full", False, ["container suite; no container runtime is reachable"]),
+        ("full", True, []),
+    ):
+        reasons = {s["project"]: s["why"] for s in select(decision, manifest, tier, containers).skipped}
+        why = reasons.pop(manifest["secretsCompositionSuite"]["project"], "")
+        case = f"{tier}, containers={containers}"
+        check(f"Secrets explains how to run outside the local runner ({case})",
+              "both local tiers" in why and "PostgreSQL" in why and "directly with Docker" in why
+              and "full-tier CI" in why and "--tier full" not in why)
+        check(f"other integration suites keep their usual skip advice ({case})", list(reasons.values()) == other_reasons)
     chosen = select(decision, manifest, "pr", containers=False)
     check("pr tier runs only the affected PR-tier project", [r["project"] for r in chosen.run] == ["tests/A/A.Tests.csproj"])
     check("pr tier names the integration projects it skips",
