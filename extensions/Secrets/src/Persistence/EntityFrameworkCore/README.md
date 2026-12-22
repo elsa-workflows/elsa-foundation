@@ -1,42 +1,36 @@
 # Elsa.Secrets.Persistence.EntityFrameworkCore
 
-EF Core persistence for Secrets, per accepted
-[ADR 0073](../../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md).
-Workbench catalogs this feature and the default `shells.json` files enable it.
+The [Workbench default shell](../../../../../server/apps/Elsa.Workbench.Host/shells.json),
+its Production overlay and the [Docker Compose reference host](../../../../../docker/compose/elsa-workbench.shells.json)
+already enable `SecretsEntityFrameworkCore`. Workbench uses SQLite by default. The Compose
+configuration selects PostgreSQL.
 
-CI proves it on the independent `Secrets EF composition` job (native PostgreSQL) plus the SQL
-Server and MySQL legs of the EF container-suite matrix.
+The full CI tier includes the PostgreSQL composition suite and the SQL Server and
+[MySQL tests](../../../tests/Persistence/EntityFrameworkCore/MySql/Tests) in its EF container
+shards for nightly and manual runs. MySQL has had its own migration chain since #1755.
 
 ## Governing decision
 
-This implementation began as the provider-derived `DbContext` pilot proposed in ADR 0072.
-Accepted ADR 0073 now makes EF Core the only first-party persistence implementation family
-and supersedes ADR 0042's opposite direction. The default remains unchanged until the
-Secrets migration issue records four-provider, migration-lifecycle, host-composition, and
-[#1653 production-shaped HTTP CRUD/restart](https://github.com/elsa-workflows/elsa-foundation/issues/1653)
-proof. The [completion ledger](../../../../../docs/reports/ef-core-persistence-completion-ledger.md)
-records evidence and dispositions for that gate. ADR 0073 and the active
-[EF Core Persistence goal](../../../../../docs/program-goals/ef-core-persistence.md) govern the
-decision and program scope; the point-in-time ledger cannot override them.
-
-The module package references `Microsoft.EntityFrameworkCore` and
-`Microsoft.EntityFrameworkCore.Relational` only. Sqlite / SqlServer / Npgsql / MySQL engines live
-in the host or in `Tooling/` (design-time).
+Accepted [ADR 0073](../../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md)
+makes EF Core the only first-party durable persistence family. The
+[completion ledger](../../../../../docs/reports/ef-core-persistence-completion-ledger.md)
+records the switch to EF Core by default (#1763) and removal of the Groundwork backend (#1764).
 
 ## Enable
 
-CShells feature `SecretsEntityFrameworkCore`. The host must reference this module (Workbench
-already does, via `WithHostAssemblies()`) and exactly one EF provider package. Workbench
-already references `Microsoft.EntityFrameworkCore.Sqlite` for OpenIddict, so Sqlite Secrets
-EF works without another provider package. SqlServer / PostgreSql / MySql require the host to
-add that engine.
+To add EF persistence to a custom host that uses `Elsa.Secrets`, reference
+`Elsa.Secrets.Persistence.EntityFrameworkCore` and the
+[provider package](../../../../../essentials/src/Persistence/EntityFramework/README.md#supported-providers)
+for your database. A host can reference several provider packages, as Workbench does with
+all four. The feature's `Provider` setting selects one derived `SecretsDbContext` for the shell.
 
-MySQL is production-owned like the other three providers: it has had its own migration chain since
-#1755, and its repository and migration proof is under
-`extensions/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests`.
+Use one Secrets repository backend per shell. EF registration replaces the default in-memory
+repository. If a different `SecretRepositoryBackend` is already registered, it throws an
+`InvalidOperationException` naming both backends.
 
-Enable `SecretsEntityFrameworkCore` in `shells.json` (or the docker compose overlay). Registering a
-second Secrets persistence backend throws an `InvalidOperationException` naming both backends.
+In a CShells host, include the module assembly in feature discovery and enable
+`SecretsEntityFrameworkCore` alongside `Secrets` in `shells.json`. This example also enables
+the Secrets API and uses a separate SQLite file.
 
 ```json
 {
@@ -57,16 +51,18 @@ second Secrets persistence backend throws an `InvalidOperationException` naming 
 }
 ```
 
-Package-feed shells make the same swap: load this package, enable the feature, and omit
-`SecretsEntityFrameworkCore`. The package-root `nuplane.json` declares `HostIntegrated`
-loading for its dependency closure because the feature contributes shell DI,
-hosted/initializer lifecycle services, EF contexts, and migrations. A host override must not
-downgrade this package to collectible loading. The current Nuplane-backed Foundation Host route
-still requires the unsigned-CShells identity fix tracked by foundation issue #1644; until that
-lands, use a host-integrated package-feed composition rather than treating Foundation Host
-readiness as proof that the requested feed features activated.
-
 `ConnectionName` looks up `ConnectionStrings:<name>` when `ConnectionString` is omitted.
+
+In a plain .NET host, call `AddSecrets()` and `AddSecretsEntityFrameworkCore(options)` on the
+service collection.
+
+For a package feed, load the module and keep `SecretsEntityFrameworkCore` enabled in the shell.
+Include the shell's provider in the [Nuplane provider selection](../../../../../docs/host-feeds/pinning-and-closures.md#selecting-the-ef-provider-engine).
+Preserve the `HostIntegrated` loading mode for the dependency closure declared in
+[`nuplane.json`](nuplane.json). A host override must not switch it to collectible loading.
+Configuration and host readiness alone do not establish activation. In the running shell,
+verify that `ISecretRepository` resolves to `EfSecretRepository` and that `SecretsDbContext`
+uses the intended provider.
 
 The migrate policy is the host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy`
 (`AutoMigrate` by default, or `Validate` to fail when migrations are pending), the same key every
@@ -207,10 +203,11 @@ application startup with `Elsa:Persistence:EntityFramework:Migrate:Policy=Valida
 
 For deployment boundaries, name the provider and the modules explicitly, point `--connection-env` at
 the variable carrying the target database's connection string, use a short-lived least-privilege
-migration identity, and a least-privilege runtime identity after verification. Keep `SecretsEntityFrameworkCore` disabled in the shell while this backend is
-enabled. Verify the `__EFMigrationsHistory_ElsaSecrets` history table and the `elsa_secrets` table
-shape before rollout; stop on any failure and inspect the database before retrying. Keep schema changes additive where
-possible and roll back application code only after compatibility is checked. Never blindly
-down-migrate: `WidenLookupKeys.Down` narrows SQL Server/PostgreSQL lookup columns to 64
+migration identity, and a least-privilege runtime identity after verification. Keep
+`SecretsEntityFrameworkCore` enabled as the shell's only Secrets persistence feature.
+Verify the `__EFMigrationsHistory_ElsaSecrets` history table and the `elsa_secrets` table
+shape before rollout. Stop on any failure and inspect the database before retrying. Keep schema
+changes additive where possible and roll back application code only after compatibility is checked.
+Never blindly down-migrate. `WidenLookupKeys.Down` narrows SQL Server/PostgreSQL lookup columns to 64
 characters, so longer values can make rollback fail or lose data. Restore a verified backup or
 ship a forward migration for schema recovery.

@@ -13,8 +13,9 @@ accumulate entity configuration. Module-owned derived contexts remain first-clas
 Accepted [ADR 0073](../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md)
 makes EF Core the only first-party persistence implementation family. It supersedes ADR 0042's
 single-storage-library policy, ADR 0065's proposed target/lane topology, and ADR 0072's bounded
-EF lane while preserving each record's distinct history. The Secrets implementation remains opt-in
-until its migration slice proves four-provider parity and performs the explicit default flip.
+EF lane while preserving each record's distinct history. Workbench and the Docker Compose reference
+host enable [Secrets EF Core persistence](../../../../extensions/Secrets/src/Persistence/EntityFrameworkCore/README.md#enable)
+by default. Custom hosts register it explicitly.
 
 ## Supported providers
 
@@ -552,8 +553,9 @@ Secrets-only `tools/ef/dual-migrate.sh` (FR-078), and
 
 ## Provider packages stay in the host
 
-This project has no `PackageReference` to SqlServer, Sqlite, Npgsql, or MySql.EntityFrameworkCore. The host (or a
-design-time tooling project) brings exactly one runtime provider package.
+This project has no `PackageReference` to SqlServer, Sqlite, Npgsql, or MySql.EntityFrameworkCore.
+The host or design-time tooling supplies the [provider packages](#supported-providers) it needs.
+Workbench and the shared EF tooling reference all four. Each module context uses one provider.
 
 Because the binding is reflective, a missing or mismatched provider package cannot fail at compile time. Two
 guards replace that compile check:
@@ -568,8 +570,8 @@ guards replace that compile check:
 
 ### Why no typed registration helper
 
-ADR 0073's [EF dependency guard](../../../tests/Architecture/Tests/EfCoreDependencyGuardTests.cs) admits engine
-packages in `Elsa.Workbench` only, and asserts each admitted module project's EF closure exactly. Adding a typed
+ADR 0073's [EF dependency guard](../../../tests/Architecture/Tests/EfCoreDependencyGuardTests.cs) checks
+the allowed EF packages for each host and module project. Adding a typed
 `UseSqlServer` call to a module project would therefore fail the guard as an unexpectedly resolved package, and
 splitting each module into four provider-specific projects would turn thirteen module projects into fifty-two and
 needs its own ADR. Reflection stays the binding; the two guards above cover what a typed call would have caught.
