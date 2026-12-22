@@ -213,6 +213,8 @@ if (args is ["root-timed-job-overlap", var overlapProvider and ("postgres" or "s
     return await RootTimedJobOverlapChecks.RunAsync(overlapProvider == "postgres", overlapFence == "in-batch", overlapCase);
 if (args is ["parked-timed-provider-guards", var providerGuard and ("postgres" or "sqlite"), var providerFence and ("checked" or "in-batch")])
     return await StockParkWorkerChecks.RunProviderGuardsAsync(providerGuard == "postgres", providerFence == "in-batch");
+if (args is ["worker-assignment-admission", var assignmentProvider and ("postgres" or "sqlite"), var assignmentFence and ("checked" or "in-batch")])
+    return await WorkerAssignmentAdmissionChecks.RunAsync(assignmentProvider == "postgres", assignmentFence == "in-batch");
 if (args is ["stock-park-worker", var parkedWorkerProvider, var parkedWorkerStage, var parkedWorkerScenario, var parkedWorkerReceipt])
     return await StockParkWorkerChecks.RunAsync(parkedWorkerProvider, parkedWorkerStage, parkedWorkerScenario, parkedWorkerReceipt);
 

@@ -1751,6 +1751,7 @@ public sealed class Worker : IScopeActivation, ITurnServices
     /// same process marked in an epoch it held earlier is not: the process is alive.
     /// </summary>
     private bool Suspect(Stored row, long now) => row.Message.Kind is not (Kinds.Meet or Kinds.Publish) && !row.Message.IsControl && row.Attempts < _options.MaxAttempts
+        && !UsesWorkerAssignment(row.Message)
         && (row.Trial > 0 || (row.Seen > 0 && !Mine(row.Message.Target.Partition, row.Seen) && (row.Message.Due is not { } due || due <= now)));
 
     private bool Mine(int partition, long epoch)
@@ -2766,8 +2767,14 @@ public sealed class Worker : IScopeActivation, ITurnServices
         }
     }
 
+    // A qualified raw job has a separate durable worker attempt. Reading its ticket in the workflow
+    // owner does not enter a callback or supply evidence for the workflow owner's poison trial.
+    private bool UsesWorkerAssignment(Message message) => _type is ActorAdapter { UsesWorkerAssignments: true } &&
+        message is { Kind: Kinds.Job, InboxScope: > 0 };
+
     private void StartJob(Delivery ticket, CancellationToken cancellationToken)
     {
+        if (UsesWorkerAssignment(ticket.Message)) return;
         if (!_slots.TryGetValue(Canonical(ticket.Message.Target.Id), out var loadedSlot) || !Loaded(loadedSlot) || loadedSlot.Busy) return;
         if (ObsoleteJobAt(ticket, loadedSlot.Row))
         {

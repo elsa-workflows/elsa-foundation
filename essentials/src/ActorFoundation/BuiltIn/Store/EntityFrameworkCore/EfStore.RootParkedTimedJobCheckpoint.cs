@@ -50,7 +50,7 @@ public sealed partial class EfStore
                 INSERT INTO "FoundationProtectedTimedJobs" ("Id", "InboxScope", "Actor")
                 VALUES ({result.Id}, {RootTimedJobScope}, {Root.Actor}) ON CONFLICT ("Id", "InboxScope") DO NOTHING
                 """, token) != 1) return false;
-            if (await InsertParkedResultAsync(db, Root, result, token) != 1) return false;
+            if (await InsertRecordedTimedResultAsync(db, Root.Partition, Root.Actor, result, token) != 1) return false;
             var committedRows = await statements.ReadLiveMetadataAsync(db, Root.Actor, Root.Partition, generation, token);
             return committedRows is [{ Kind: Kinds.JobFinished, Due: 0, Valid: true } recorded] && recorded.Id == result.Id;
         }
@@ -76,19 +76,19 @@ public sealed partial class EfStore
         return (await db.Database.SqlQuery<ParkedJobCheckpoint>(sql).ToArrayAsync(token)).SingleOrDefault();
     }
 
-    private static Task<int> InsertParkedResultAsync(KernelDb db, WorkerRoot root, Message result, CancellationToken token) =>
+    private static Task<int> InsertRecordedTimedResultAsync(KernelDb db, int partition, string actor, Message result, CancellationToken token) =>
         db.Database.IsNpgsql()
             ? db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
                     "Done", "Seen", "Attempts", "Trial", "JobGeneration")
-                VALUES ({result.Id}, {RootTimedJobScope}, {root.Partition}, {root.Actor}, {Kinds.JobFinished}, {result.Payload},
-                    {root.Actor}, 0, false, 0, 0, 0, {result.JobGeneration})
+                VALUES ({result.Id}, {RootTimedJobScope}, {partition}, {actor}, {Kinds.JobFinished}, {result.Payload},
+                    {actor}, 0, false, 0, 0, 0, {result.JobGeneration})
                 """, token)
             : db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "Messages" ("Id", "InboxScope", "Partition", "Target", "Kind", "Payload", "Sender", "Due",
                     "Seq", "Done", "Seen", "Attempts", "Trial", "JobGeneration")
-                SELECT {result.Id}, {RootTimedJobScope}, {root.Partition}, {root.Actor}, {Kinds.JobFinished}, {result.Payload},
-                    {root.Actor}, 0, high + 1, 0, 0, 0, 0, {result.JobGeneration}
+                SELECT {result.Id}, {RootTimedJobScope}, {partition}, {actor}, {Kinds.JobFinished}, {result.Payload},
+                    {actor}, 0, high + 1, 0, 0, 0, 0, {result.JobGeneration}
                 FROM (SELECT coalesce(MAX("Seq"), 0) AS high FROM "Messages")
                 WHERE high < {long.MaxValue}
                 """, token);
