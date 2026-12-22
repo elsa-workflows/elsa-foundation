@@ -43,7 +43,7 @@ Modules should stay opt-in. A shell composes only the capabilities it needs, and
 
 - The process entry point is [`server/apps/Elsa.Workbench.Host/Program.cs`](server/apps/Elsa.Workbench.Host/Program.cs); which features it composes is decided by [`server/apps/Elsa.Workbench.Host/shells.json`](server/apps/Elsa.Workbench.Host/shells.json).
 - Use `Elsa.Workbench.Host` for local development. Deployment [Docker profiles](docker/profiles/README.md) derive from `Elsa.Foundation.Host`.
-- [How a workflow executes](docs/how-a-workflow-executes.md) traces one request from that entry point to a durable checkpoint, file by file.
+- Follow [a workflow from API request to commit](docs/how-a-workflow-executes.md). If a run seems stuck, [compare the tests for activity waits, workflow suspension, and faults](docs/contributing/validation-matrix.md#where-can-i-find-a-focused-test).
 - [AGENTS.md](AGENTS.md) is the provider-neutral entrypoint for AI agents and engineers.
 - [docs/README.md](docs/README.md) routes to glossary, skills, maps, reports, and architecture orientation.
 - `.specify/memory/constitution-framework.md` and `.specify/memory/constitution.md` are the two-layer constitution and should be treated as quality gates, not as the primary learning path.
