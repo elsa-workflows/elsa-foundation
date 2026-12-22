@@ -4,12 +4,15 @@ EF Core implementation of `ISecretRepository`, per accepted
 [ADR 0073](../../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md).
 Workbench catalogs this feature and the default shells enable it.
 
-Proof is `extensions/Secrets/tests/Persistence/EntityFrameworkCore/` plus the `Secrets EF composition`
-CI job on a native PostgreSQL, and the SQL Server and MySQL legs of the EF container-suite matrix.
-
 ## Replacement contract
 
-- **`ISecretRepository`** (and `IRevisionAwareSecretRepository` / `IPagedSecretRepository` via the same instance): `EfSecretRepository` when `SecretsEntityFrameworkCore` is enabled. Registration records an EF-local `SecretRepositoryBackend` name and refuses any other prior backend — order-independent, not silent last-write-wins.
+Use one repository backend per shell. See the [host setup and verification guide](README.md#enable)
+for provider selection, registration conflicts and how to check the running shell.
+
+With `SecretsEntityFrameworkCore` enabled, inject `ISecretRepository` in a scope to get
+`EfSecretRepository`. Call `ListPageAsync` through the inherited `IPagedSecretRepository` contract
+and use the same instance as `IRevisionAwareSecretRepository` for revision checks. EF registers
+neither interface separately.
 
 ## Shell feature
 
@@ -30,9 +33,12 @@ CI job on a native PostgreSQL, and the SQL Server and MySQL legs of the EF conta
 migrations set.
 They are not a mandated application `DbContext` base (framework §2.9).
 
-## Gate ownership
+## Tests
 
-This module's tests and the `Secrets EF composition` CI job own the Secrets persistence proof.
+Start with the [feature registration tests](../../../tests/Persistence/EntityFrameworkCore/Tests/SecretsEntityFrameworkCoreFeatureTests.cs)
+for repository replacement, backend conflicts and scope. The [persistence test directory](../../../tests/Persistence/EntityFrameworkCore/)
+also contains shell reload tests and provider suites. The full CI tier runs the PostgreSQL,
+SQL Server and MySQL suites in EF container shards.
 
 ## Persisted names
 
