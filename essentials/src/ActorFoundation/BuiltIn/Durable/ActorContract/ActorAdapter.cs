@@ -22,6 +22,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     private readonly int rootTerminalOutputLimit;
     private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
     private bool rootTimedJobSettlement => rootTimedJobClock is not null;
+    internal bool UsesWorkerAssignments => roots?.UsesWorkerAssignments == true;
     private Durable.InMemoryStore store => inMemory ?? throw new NotSupportedException("This provider does not implement this foundation operation.");
 
     internal ActorAdapter(Durable.InMemoryStore store, Contract.IActorType actor,
