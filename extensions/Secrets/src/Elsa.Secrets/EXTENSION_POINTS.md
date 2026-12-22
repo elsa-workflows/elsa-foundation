@@ -55,11 +55,15 @@ The default `ISecretValueProtector` writes a versioned, key-id-tagged payload (`
 - `configuration`: resolves values from `IConfiguration` using a stored configuration key.
 
 `ISecretStore` handles secret payloads independently of the repository selection.
-Connection-owned field secrets and OAuth grant and PKCE secrets use the writable store named by
-`Elsa:Secrets:DefaultWritableStoreName`, which defaults to `encrypted`. In a plain .NET host, call
-`services.AddSecrets(configuration)` to bind this setting or set `SecretsOptions.DefaultWritableStoreName`
-in code. Register a custom writable store under its own name. Startup fails if the selected store is
-missing or read-only.
+The default writable store (`encrypted` unless configured) applies when creating secrets for
+connection-owned fields, OAuth grants and PKCE. Resolution and rotation use the store name saved
+with each secret.
+
+In a plain .NET host, call `services.AddSecrets(configuration)` to bind
+`Elsa:Secrets:DefaultWritableStoreName` or set `SecretsOptions.DefaultWritableStoreName` in code.
+In CShells, set `DefaultWritableStoreName` under `CShells:Shells:<shell>:Features:Secrets`.
+Register a custom writable store under its own name. Startup fails if the selected store is missing
+or read-only.
 
 ## Runtime Integration
 

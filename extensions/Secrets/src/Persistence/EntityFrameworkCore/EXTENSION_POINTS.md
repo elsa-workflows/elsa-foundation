@@ -9,10 +9,13 @@ Workbench catalogs this feature and the default shells enable it.
 Use one repository backend per shell. See the [host setup and verification guide](README.md#enable)
 for provider selection, registration conflicts and how to check the running shell.
 
-With `SecretsEntityFrameworkCore` enabled, inject `ISecretRepository` in a scope to get
-`EfSecretRepository`. Call `ListPageAsync` through the inherited `IPagedSecretRepository` contract
-and use the same instance as `IRevisionAwareSecretRepository` for revision checks. EF registers
-neither interface separately.
+`SecretsEntityFrameworkCore` registers `EfSecretRepository` as the scoped `ISecretRepository`.
+A later unkeyed `ISecretRepository` registration can override it without warning. Once all services
+are registered, verify that `ISecretRepository` resolves to `EfSecretRepository` in a shell scope.
+
+Inject `ISecretRepository` and call `ListPageAsync` through the inherited `IPagedSecretRepository`
+contract. Use the same EF instance as `IRevisionAwareSecretRepository` for revision checks.
+EF registers neither interface separately.
 
 ## Shell feature
 
