@@ -42,6 +42,7 @@ public sealed partial class EfStore
         internal bool TakesLiveEventWaits { get; set; }
         internal bool SupportsMultipleTimedJobs { get; set; }
         internal bool SettlesParkedTimedJobs { get; set; }
+        internal bool UsesWorkerAssignments { get; set; }
         internal bool EndsCancelled { get; set; }
         internal bool KeepsEventWaits { get; set; }
         internal bool SupportsPublicEventRequests { get; set; }
@@ -97,6 +98,7 @@ public sealed partial class EfStore
         public bool TakesLiveEventWaits => roots.TakesLiveEventWaits;
         public bool SupportsMultipleTimedJobs => roots.SupportsMultipleTimedJobs;
         public bool SettlesParkedTimedJobs => roots.SettlesParkedTimedJobs;
+        public bool UsesWorkerAssignments => roots.UsesWorkerAssignments;
         public bool EndsCancelled => roots.EndsCancelled;
         public bool KeepsEventWaits => roots.KeepsEventWaits;
         public bool SupportsPublicEventRequests => roots.SupportsPublicEventRequests;
@@ -178,6 +180,7 @@ public sealed partial class EfStore
             scope.TakesLiveEventWaits = db.UsesRootLiveEventWaits;
             scope.SupportsMultipleTimedJobs = db.UsesRootMultiTimedJobs;
             scope.SettlesParkedTimedJobs = db.UsesRootParkedTimedJobs;
+            scope.UsesWorkerAssignments = db.UsesRootWorkerAssignments;
             scope.EndsCancelled = db.RootStateFamily.EndsCancelled;
             scope.KeepsEventWaits = db.UsesRootPublicEventStarts;
             scope.SupportsPublicEventRequests = db.UsesRootPublicEventStarts;

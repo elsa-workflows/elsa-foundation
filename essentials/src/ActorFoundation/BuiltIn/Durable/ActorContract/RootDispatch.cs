@@ -18,6 +18,7 @@ internal interface IRootDispatchHeaders
     bool SupportsChildren => false;
     bool SupportsMultipleTimedJobs => false;
     bool SettlesParkedTimedJobs => false;
+    bool UsesWorkerAssignments => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Durable.CreationAddress address) => null;
     bool RequiresCommittedTerminal { get; }

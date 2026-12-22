@@ -1,0 +1,187 @@
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Kernel.EntityFramework;
+
+public sealed partial class EfStore
+{
+    private const string RootWorkerAssignmentsTable = "FoundationWorkerAssignments";
+    private const string RootWorkerAssignmentSlotIndex = "IX_FoundationWorkerAssignments_OriginSlot";
+    private const string WorkerAssignmentSlotColumns = """
+        ("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL
+        """;
+
+    private static string WorkerAssignmentColumns(bool sqlite)
+    {
+        var text = sqlite ? "TEXT" : "text COLLATE \"C\"";
+        var integer = sqlite ? "INTEGER" : "bigint";
+        return $"""
+            "Tenant" {text} NOT NULL, "Partition" INTEGER NOT NULL, "Actor" {text} NOT NULL,
+            "Creation" {integer} NOT NULL CHECK ("Creation" > 0), "Generation" {integer} NOT NULL CHECK ("Generation" >= 0),
+            "JobKey" {text} NOT NULL, "Deadline" {integer} NOT NULL CHECK ("Deadline" > 0),
+            "OriginPartition" INTEGER NOT NULL, "OriginActor" {text} NOT NULL,
+            "OriginCreation" {integer} NOT NULL CHECK ("OriginCreation" > 0),
+            "Slot" INTEGER CHECK ("Slot" > 0), "Worker" {text}, "Attempt" {text}, "LeaseUntil" {integer},
+            PRIMARY KEY ("Tenant", "Partition", "Actor", "Creation", "Generation"),
+            CHECK (("Slot" IS NULL AND "Worker" IS NULL AND "Attempt" IS NULL AND "LeaseUntil" IS NULL) OR
+                ("Slot" IS NOT NULL AND "Worker" IS NOT NULL AND "Attempt" IS NOT NULL AND "LeaseUntil" IS NOT NULL))
+            """;
+    }
+
+    internal static async Task InstallPostgresWorkerAssignmentsAsync(KernelDb db, CancellationToken token)
+    {
+        await db.Database.ExecuteSqlRawAsync($"""
+            CREATE TABLE IF NOT EXISTS "{RootWorkerAssignmentsTable}" ({WorkerAssignmentColumns(sqlite: false)});
+            CREATE UNIQUE INDEX IF NOT EXISTS "{RootWorkerAssignmentSlotIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerAssignmentSlotColumns};
+            """, token);
+        await RequirePostgresAssignmentSlotIndexAsync(db, token);
+    }
+
+    // The slot invariant depends on this unique partial index, even on an already initialized store.
+    private static async Task RequirePostgresAssignmentSlotIndexAsync(KernelDb db, CancellationToken token)
+    {
+        if (!await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+                WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass AND c.relname = {RootWorkerAssignmentSlotIndex}
+                    AND i.indisunique AND i.indisvalid AND i.indimmediate AND i.indnkeyatts = 5 AND i.indnatts = 5
+                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 1, true) = '"Tenant"'
+                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 2, true) = '"OriginPartition"'
+                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 3, true) = '"OriginActor"'
+                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 4, true) = '"OriginCreation"'
+                    AND pg_catalog.pg_get_indexdef(i.indexrelid, 5, true) = '"Slot"'
+                    AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"Slot" IS NOT NULL'
+            ) AS "Value"
+            """).SingleAsync(token))
+            throw new StoreFormatException("The PostgreSQL worker assignment slot constraint differs from this build.");
+    }
+
+    internal sealed record WorkerJobIdentity(string Tenant, int Partition, string Actor, long Creation, string Key, long Generation);
+    internal sealed record WorkerJobOrigin(string Tenant, int Partition, string Actor, long Creation);
+    internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Origin, string Worker, string Attempt,
+        int Slot, long LeaseUntil, long Deadline);
+
+    // The qualification host classifies its own work-carrier type. The provider takes its origin from
+    // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
+    internal Func<string, string, bool>? SharesWorkerJobOrigin { get; init; }
+
+    private async Task<bool> BindWorkerJobAdmissionsAsync(KernelDb db, QualifiedRootCheckpoint? root,
+        IReadOnlyList<TurnCommit> turns, CancellationToken token)
+    {
+        foreach (var turn in turns)
+        {
+            var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
+            if (tickets.Length == 0) continue;
+            if (root is not RootCheckpoints roots) return false;
+            var checkpoint = roots.Commands.SingleOrDefault(command => command is FirstRootCheckpoint first && first.Row.Id == turn.Instance ||
+                command is RootTurnCheckpoint next && next.Current.Actor.Id == turn.Instance);
+            if (checkpoint is null) return false;
+            var (tenant, actor, creator) = checkpoint switch
+            {
+                FirstRootCheckpoint first => (first.Tenant, new CreationAddress(first.Row.Id, first.Creator.TargetCreation ?? throw RootShape()), first.Creator),
+                RootTurnCheckpoint next => (next.Tenant, next.Current.Actor, null),
+                _ => throw RootShape()
+            };
+            var partition = new InstanceRef(actor.Id).Partition;
+            var origin = new WorkerJobOrigin(tenant, partition, actor.Id, actor.Creation);
+            if (creator?.Start is { } start && SharesWorkerJobOrigin?.Invoke(start.Model, start.Definition) == true)
+            {
+                if (creator is not { BindFoundationChild: true, Sender: { } sender, SenderCreation: > 0 } || start.Parent is not null)
+                    return false;
+                origin = new(tenant, new InstanceRef(sender).Partition, sender, creator.SenderCreation);
+            }
+            foreach (var message in tickets)
+            {
+                var ticket = message.Read<JobTicket>();
+                if (await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO "FoundationWorkerAssignments" ("Tenant", "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline",
+                        "OriginPartition", "OriginActor", "OriginCreation")
+                    VALUES ({tenant}, {partition}, {actor.Id}, {actor.Creation}, {message.JobGeneration}, {DurableKeyJson.Write(ticket.Key)}, {ticket.Deadline},
+                        {origin.Partition}, {origin.Actor}, {origin.Creation}) ON CONFLICT DO NOTHING
+                    """, token) != 1) return false;
+            }
+        }
+        return true;
+    }
+
+    private sealed record QueuedWorkerJob(int OriginPartition, string OriginActor, long OriginCreation, long Deadline);
+
+    // Only the internal worker host may call this on an eligible job. Publishing an assignment is
+    // deliberately after CommitAsync. No workflow-owner epoch is carried in the reservation.
+    internal async Task<WorkerJobGrant?> TryGrantWorkerJobAsync(WorkerJobIdentity job, string worker, int limit,
+        TimeSpan lease, CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(worker);
+        if (!FoundationMetadataLimits.FitsLiveWaitName(worker)) throw new ArgumentException("Invalid worker identity.", nameof(worker));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        var leaseMs = checked((long)lease.TotalMilliseconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(leaseMs, nameof(lease));
+        await using var db = create();
+        if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker assignments require the qualification profile.");
+        var pg = db.Database.IsNpgsql();
+        await using var tx = pg
+            ? await BeginPinnedRootOperationAsync(db, token) ?? throw RootShape()
+            : await db.Database.BeginTransactionAsync(token);
+        if (pg) await RequirePostgresAssignmentSlotIndexAsync(db, token);
+        else await RequireSqliteOperationalFormatAsync(db, token);
+
+        var storedKey = DurableKeyJson.Write(job.Key);
+        FormattableString sql = $"""
+            SELECT a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline"
+            FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
+                AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
+            JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
+                AND i."Partition" = b."Partition" AND i."Id" = b."Actor"
+            WHERE a."Tenant" = {job.Tenant} AND a."Partition" = {job.Partition} AND a."Actor" = {job.Actor} AND a."Creation" = {job.Creation}
+                AND a."Generation" = {job.Generation} AND a."JobKey" = {storedKey} AND a."Slot" IS NULL
+                AND i."Status" = 0 AND NOT i."Retired" AND NOT i."Suspended" AND i."FoundationParkAt" IS NULL
+            """;
+        if (pg) sql = FormattableStringFactory.Create(sql.Format + " FOR UPDATE OF i, a", sql.GetArguments());
+        var queued = (await db.Database.SqlQuery<QueuedWorkerJob>(sql).ToArrayAsync(token)).SingleOrDefault();
+        if (queued is null) return null;
+
+        var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        if (now >= queued.Deadline) return null;
+        var live = await RootLiveJobStatements.For(db).ReadLiveAsync(db, job.Actor, job.Partition, job.Generation, token);
+        var deadline = RootJobTicket.Deadline(job.Actor, job.Key, job.Generation, queued.Deadline);
+        if (live is not [var beforeDeadline, var beforeTicket] || beforeDeadline.Seq >= beforeTicket.Seq ||
+            beforeDeadline.Id != StoredJobId(deadline.InboxKey) || beforeDeadline.Due != queued.Deadline ||
+            beforeTicket.Id != StoredJobId(InboxKey.Ticket(job.Actor, job.Key, job.Creation, job.Generation)) ||
+            DecodeRootTimedRow(beforeDeadline) != deadline ||
+            DecodeRootTimedRow(beforeTicket).Read<JobTicket>() is not { } ticket ||
+            ticket.Key != job.Key || ticket.Deadline != queued.Deadline) return null;
+
+        var occupied = await db.Database.SqlQuery<int>($"""
+            SELECT "Slot" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Slot" IS NOT NULL
+                AND "Tenant" = {job.Tenant} AND "OriginPartition" = {queued.OriginPartition}
+                AND "OriginActor" = {queued.OriginActor} AND "OriginCreation" = {queued.OriginCreation}
+            ORDER BY "Slot" LIMIT {limit}
+            """).ToArrayAsync(token);
+        if (occupied.Length == limit) return null;
+        var slot = 1;
+        foreach (var taken in occupied)
+        {
+            if (taken != slot) break;
+            slot++;
+        }
+
+        var attempt = Guid.NewGuid().ToString("N");
+        var until = Math.Min(checked(now + leaseMs), queued.Deadline);
+        try
+        {
+            if (await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "FoundationWorkerAssignments" SET "Slot" = {slot}, "Worker" = {worker}, "Attempt" = {attempt}, "LeaseUntil" = {until}
+                WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
+                    AND "Generation" = {job.Generation} AND "JobKey" = {storedKey} AND "Slot" IS NULL
+                """, token) != 1) return null;
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation && error.ConstraintName == RootWorkerAssignmentSlotIndex)
+        {
+            // A different job acquired the same origin's final slot in a concurrent transaction.
+            return null;
+        }
+        await tx.CommitAsync(token);
+        return new(job, new(job.Tenant, queued.OriginPartition, queued.OriginActor, queued.OriginCreation), worker, attempt, slot, until, queued.Deadline);
+    }
+}
