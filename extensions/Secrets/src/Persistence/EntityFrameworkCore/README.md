@@ -60,9 +60,12 @@ For a package feed, load the module and keep `SecretsEntityFrameworkCore` enable
 Include the shell's provider in the [Nuplane provider selection](../../../../../docs/host-feeds/pinning-and-closures.md#selecting-the-ef-provider-engine).
 Preserve the `HostIntegrated` loading mode for the dependency closure declared in
 [`nuplane.json`](nuplane.json). A host override must not switch it to collectible loading.
-Configuration and host readiness alone do not establish activation. In the running shell,
-verify that `ISecretRepository` resolves to `EfSecretRepository` and that `SecretsDbContext`
-uses the intended provider.
+
+Configuration and host readiness alone do not establish activation. To verify activation in
+any running shell, create a scope from the shell's service provider. Check that
+`ISecretRepository` resolves to `EfSecretRepository` and that `SecretsDbContext` uses the
+intended provider. For a SQLite example, see `AssertSchemaAndRepositoryAsync` in
+[`SecretsEntityFrameworkCoreShellReloadTests.cs`](../../../tests/Persistence/EntityFrameworkCore/Tests/SecretsEntityFrameworkCoreShellReloadTests.cs).
 
 The migrate policy is the host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy`
 (`AutoMigrate` by default, or `Validate` to fail when migrations are pending), the same key every

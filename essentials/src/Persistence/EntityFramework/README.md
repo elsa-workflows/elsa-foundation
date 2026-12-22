@@ -14,7 +14,7 @@ Accepted [ADR 0073](../../../../docs/adr/0073-ef-core-is-the-only-first-party-pe
 makes EF Core the only first-party persistence implementation family. It supersedes ADR 0042's
 single-storage-library policy, ADR 0065's proposed target/lane topology, and ADR 0072's bounded
 EF lane while preserving each record's distinct history. Workbench and the Docker Compose reference
-host enable [Secrets EF Core persistence](../../../../extensions/Secrets/src/Persistence/EntityFrameworkCore/README.md#enable)
+host enable [Secrets EF Core persistence](../../../../extensions/Secrets/src/Persistence/EntityFrameworkCore/README.md)
 by default. Custom hosts register it explicitly.
 
 ## Supported providers
