@@ -7,7 +7,7 @@ Every run enters a Sequence at its first child, whichever trigger started it. So
 
 ## Child ordering
 
-A Sequence runs its children one at a time, in authored order, each once per run. That ordering (which children completed before a child, which earlier child's result a later child can read, and how two children relate in time) lives in [`Internal/SequenceStructureHandler.cs` lines 33-65](Internal/SequenceStructureHandler.cs#L33-L65).
+At runtime, [Sequence](Activities/Sequence.cs) schedules one child at a time in authored order. If a child completes with `Break`, the Sequence skips the remaining children and completes with `Break`. At design time, [`Internal/SequenceStructureHandler.cs` lines 33-65](Internal/SequenceStructureHandler.cs#L33-L65) uses that order to determine which children must have completed before a given child runs, which results it can read, and which of two children runs first.
 
 Run its focused tests from the repository root:
 
