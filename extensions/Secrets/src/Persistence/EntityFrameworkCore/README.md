@@ -24,13 +24,16 @@ To add EF persistence to a custom host that uses `Elsa.Secrets`, reference
 for your database. A host can reference several provider packages, as Workbench does with
 all four. The feature's `Provider` setting selects one derived `SecretsDbContext` for the shell.
 
-Use one Secrets repository backend per shell. EF registration replaces the default in-memory
-repository. If a different `SecretRepositoryBackend` is already registered, it throws an
-`InvalidOperationException` naming both backends.
+Use one Secrets repository backend per shell. EF registration checks the first
+`SecretRepositoryBackend` registered as an instance. It does not evaluate factories.
+If that instance names a different backend, registration throws an `InvalidOperationException`
+naming both backends. Otherwise, EF replaces all existing `ISecretRepository` registrations.
 
 In a CShells host, include the module assembly in feature discovery and enable
-`SecretsEntityFrameworkCore` alongside `Secrets` in `shells.json`. This example also enables
-the Secrets API and uses a separate SQLite file.
+`SecretsEntityFrameworkCore` alongside `Secrets` in `shells.json`. The example uses a separate
+SQLite file. For persistence alone, omit `SecretsApi`. To expose the API in a web host,
+reference `Elsa.Secrets.Api` and make sure feature discovery finds `SecretsApiFeature`
+and its dependency, `ApiCapabilitiesFeature`.
 
 ```json
 {
