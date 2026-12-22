@@ -10,11 +10,11 @@
       },
       "CShells": {
         "type": "Direct",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "/4f1d4iDnWe/F/4qdG8uc3n54QMp/n4TOEAz6tlcTgyG8TSw/q/+XKM192HZpIv3HkjD3bVeO3Lgh8YNBJo9nQ==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "pZ7r50kUi1CBHkP6UhhnsxCRBDGah5q6BQhlKUgd3BG0xCh+8AHnfalp15ihZTDfSlTn/da41s78MqTBCZFeFg==",
         "dependencies": {
-          "CShells.Abstractions": "0.0.35",
+          "CShells.Abstractions": "0.0.36",
           "JetBrains.Annotations": "2025.2.4",
           "Microsoft.Extensions.Configuration": "10.0.0",
           "Microsoft.Extensions.Configuration.Abstractions": "10.0.0",
@@ -383,7 +383,7 @@
       "elsa.activities.design.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
@@ -419,7 +419,7 @@
       "elsa.cluster.readability": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Cluster.Core": "[4.0.0-dev, )",
           "Elsa.Cluster.InProcess": "[4.0.0-dev, )",
           "Elsa.Persistence.Schema": "[4.0.0-dev, )",
@@ -461,8 +461,8 @@
       "elsa.persistence.entityframework": {
         "type": "Project",
         "dependencies": {
-          "CShells": "[0.0.35, )",
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells": "[0.0.36, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Schema": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -535,7 +535,7 @@
       "elsa.workflows.design.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
@@ -578,7 +578,7 @@
       "elsa.workflows.publishing.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
@@ -617,7 +617,7 @@
       "elsa.workflows.runtime.persistence": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
@@ -628,7 +628,7 @@
       "elsa.workflows.runtime.persistence.artifacts.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
@@ -652,7 +652,7 @@
       "elsa.workflows.runtime.publications": {
         "type": "Project",
         "dependencies": {
-          "CShells.Abstractions": "[0.0.35, )",
+          "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Options": "[10.0.10, )"
@@ -660,9 +660,9 @@
       },
       "CShells.Abstractions": {
         "type": "CentralTransitive",
-        "requested": "[0.0.35, )",
-        "resolved": "0.0.35",
-        "contentHash": "nmvovgTsoLuEc9CWA7qQagqOmoiI6Pcb4fnJOZuL4Fn2wcqK1xTIvEG1ZOyx1MaqJgG7X9P6Pw5FwVi20SNp6w==",
+        "requested": "[0.0.36, )",
+        "resolved": "0.0.36",
+        "contentHash": "U8d78DO0ObxzoOfhzBQUCNQrxTTyO/dCc511ifX6RoiKzWETj7D2PNHqMnfZrpStsfjMdXSHXUIz1Kp2B8SgSQ==",
         "dependencies": {
           "JetBrains.Annotations": "2025.2.4",
           "Microsoft.Extensions.Configuration": "10.0.0",

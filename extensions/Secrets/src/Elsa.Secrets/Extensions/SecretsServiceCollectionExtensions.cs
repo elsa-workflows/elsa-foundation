@@ -62,10 +62,8 @@ public static class SecretsServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretStore, ConfigurationSecretStore>());
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(DefaultWritableSecretStoreValidator)))
         {
-            services.AddShellInitializer<DefaultWritableSecretStoreValidator>(LifecyclePhase.Prepare, 0);
-            // AddShellInitializer registers the initializer transiently; this last-wins registration makes the shell and
-            // the hosted-service paths resolve one instance.
             services.AddSingleton<DefaultWritableSecretStoreValidator>();
+            services.AddShellInitializer<DefaultWritableSecretStoreValidator>(LifecyclePhase.Prepare, 0);
             services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<DefaultWritableSecretStoreValidator>());
         }
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ISecretTypeProvider, TextSecretTypeProvider>());
