@@ -86,11 +86,11 @@ See the [domain-owned API specification](specs/220-domain-owned-apis/spec.md),
 [OpenAPI contract](specs/220-domain-owned-apis/contracts/management-api.openapi.yaml), and
 [validation quickstart](specs/220-domain-owned-apis/quickstart.md) for composition and compatibility details.
 
-Workbench supports BPMN authoring and XML interchange. At publication, the
-[BPMN composite](extensions/Bpmn/src/Composite/README.md) supplies metadata for start triggers and
-recurring schedules. The current Workbench workflow kernel cannot run BPMN processes.
-For existing deployments that run BPMN directly or embed `RunBpmn`, see the
-[classic Workbench compatibility guide](docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
+Workbench supports BPMN authoring and XML interchange. The [BPMN composite](extensions/Bpmn/src/Composite/README.md)
+registers providers for start triggers and recurring schedules. The current workflow kernel cannot run BPMN processes.
+To test an existing direct BPMN or `RunBpmn` deployment, set `compatibility_root` as shown at the
+[start of the compatibility guide](docs/contributing/workbench-compatibility-tests.md) before following
+[Classic BPMN direct execution](docs/contributing/workbench-compatibility-tests.md#classic-bpmn-direct-execution).
 
 Optional [managed external sign-in](extensions/Identity/src/Api/README.md)
 adds OIDC connections, explicit deployment overrides, prospective preview and guarded link/session administration.
