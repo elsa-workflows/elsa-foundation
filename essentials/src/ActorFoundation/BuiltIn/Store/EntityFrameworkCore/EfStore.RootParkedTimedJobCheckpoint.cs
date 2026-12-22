@@ -43,17 +43,22 @@ public sealed partial class EfStore
 
             var outcome = RootJobTicket.RecordedResult(Root.Actor, ticket.Key, generation, completion.Result.Payload!);
             var result = EncodeRootTimedJob(outcome, generation);
-            if (result.Id != live.Result) return false;
-            // A reference without its message cannot commit. The provider trigger transfers protection and removes
-            // the two exact old messages as part of inserting the only accepted result.
-            if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationProtectedTimedJobs" ("Id", "InboxScope", "Actor")
-                VALUES ({result.Id}, {RootTimedJobScope}, {Root.Actor}) ON CONFLICT ("Id", "InboxScope") DO NOTHING
-                """, token) != 1) return false;
-            if (await InsertRecordedTimedResultAsync(db, Root.Partition, Root.Actor, result, token) != 1) return false;
-            var committedRows = await statements.ReadLiveMetadataAsync(db, Root.Actor, Root.Partition, generation, token);
-            return committedRows is [{ Kind: Kinds.JobFinished, Due: 0, Valid: true } recorded] && recorded.Id == result.Id;
+            return await ExchangeProtectedParkedResultAsync(db, Root.Partition, Root.Actor, live, result, token);
         }
+    }
+
+    private static async Task<bool> ExchangeProtectedParkedResultAsync(KernelDb db, int partition, string actor,
+        ParkedTimedJob member, Message result, CancellationToken token)
+    {
+        if (result.Id != member.Result) return false;
+        // A reference without its message cannot commit. Inserting the result transfers protection and removes the exact old pair.
+        if (await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "FoundationProtectedTimedJobs" ("Id", "InboxScope", "Actor")
+            VALUES ({result.Id}, {RootTimedJobScope}, {actor}) ON CONFLICT ("Id", "InboxScope") DO NOTHING
+            """, token) != 1) return false;
+        if (await InsertRecordedTimedResultAsync(db, partition, actor, result, token) != 1) return false;
+        var rows = await RootLiveJobStatements.For(db).ReadLiveMetadataAsync(db, actor, partition, member.Generation, token);
+        return rows is [{ Kind: Kinds.JobFinished, Due: 0, Valid: true } recorded] && recorded.Id == result.Id;
     }
 
     private static async Task<ParkedJobCheckpoint?> ReadParkedCheckpointAsync(KernelDb db, WorkerRoot root, long revision,
