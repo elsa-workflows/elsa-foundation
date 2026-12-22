@@ -9,6 +9,7 @@ namespace Elsa.Workflows.Publishing.SourceCapture;
 
 /// <summary>Optional original reusable-catalog acquisition; no compiler, staging or visibility grant.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-releases")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Publishing")]
 [ShellFeature(name: "WorkflowsPublishingReleaseCatalogCapture", DisplayName = "Native release catalog capture",

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.Dashboard;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.dashboards")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Dashboard")]
 [StudioModule("dashboard", "Dashboards", "navigation", "routes")]

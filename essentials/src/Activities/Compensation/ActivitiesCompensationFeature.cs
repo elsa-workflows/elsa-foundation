@@ -19,6 +19,7 @@ namespace Elsa.Activities.Compensation;
 /// Native compensation is separate from BPMN compensation (ADR 0086).
 /// </summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.compensation")]
 [ManifestFeatureCategory("Activities")]
 [ManifestFeatureCategory("Composition")]
 [ShellFeature(

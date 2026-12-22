@@ -21,6 +21,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Git;
 /// path; git is a source/sink over the catalog only.
 /// </summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.git-workflow-reconciliation")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Design")]
 [ManifestFeatureCategory("Reconciliation")]

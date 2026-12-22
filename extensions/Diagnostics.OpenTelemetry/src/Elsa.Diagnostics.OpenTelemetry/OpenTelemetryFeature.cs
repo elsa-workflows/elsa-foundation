@@ -25,6 +25,7 @@ namespace Elsa.Diagnostics.OpenTelemetry;
 /// option.
 /// </summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.opentelemetry")]
 [ManifestFeatureCategory("Diagnostics")]
 [ManifestFeatureCategory("Observability")]
 [ShellFeature(
