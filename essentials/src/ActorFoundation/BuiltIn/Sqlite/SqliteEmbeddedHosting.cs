@@ -225,7 +225,7 @@ public static partial class SqliteEmbeddedHosting
                 if (workerResults is not null)
                 {
                     var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
-                    runtime.ObserveQualifiedResultShutdown(owner.CloseQualifiedWorkerResults);
+                    runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
                     workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
                 }
                 return runtime;

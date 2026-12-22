@@ -167,13 +167,8 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         }
     }
 
-    // Close admission when a graceful drain begins, and acknowledge uncertainty if the drain becomes a kill.
-    internal void ObserveQualifiedResultShutdown(Action<bool> close)
-    {
-        var kill = _kill.Token.UnsafeRegister(static callback => ((Action<bool>)callback!)(true), close);
-        _exit.Token.UnsafeRegister(static callback => ((Action<bool>)callback!)(false), close);
-        _besideEnd.Token.UnsafeRegister(static registration => ((CancellationTokenRegistration)registration!).Unregister(), kill);
-    }
+    // Installed by the qualification host before exposing its bound result endpoint.
+    internal Action<bool>? CloseQualifiedResults { private get; set; }
 
     public async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)
     {
@@ -309,7 +304,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         lock (_halting)
         {
             first = _halted is null;
-            if (first) deadline = cancellationToken.Register(_kill.Cancel);
+            if (first) deadline = cancellationToken.Register(RequestKill);
             halted = _halted ??= StartHalt();
         }
         // Its own outcome: the stop's fault, or a joined caller's own cancellation. A fault is recorded either way.
@@ -324,8 +319,15 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     /// </summary>
     public async ValueTask KillAsync()
     {
-        _kill.Cancel();
+        RequestKill();
         await HaltAsync();
+    }
+
+    private void RequestKill()
+    {
+        // A provider cancellation callback may block. Decide the submissions before canceling the physical call.
+        CloseQualifiedResults?.Invoke(true);
+        _kill.Cancel();
     }
 
     /// <summary>
@@ -341,7 +343,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         // An infinite dispose deadline is an infinite bound.
         using var bound = new CancellationTokenSource(WithGrace(_disposeDeadline, DisposeGrace));
         var halted = HaltAsync();
-        using (deadline.Token.Register(_kill.Cancel))
+        using (deadline.Token.Register(RequestKill))
             try { await halted.WaitAsync(bound.Token); }
             catch (Exception) { }     // a fault is recorded by the halt itself; the bound's cancellation is noted below
         if (!halted.IsCompleted)     // one instance, so a second dispose of the same stuck node records and logs nothing new
@@ -484,6 +486,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     {
         _stopPhase = StopPhase.SignalingLoopExit;
         _gone = true;
+        CloseQualifiedResults?.Invoke(false);
         _exit.Cancel();
 
         // The node lease keeps renewing through both drains: the entered actor turns here, then the host's entered jobs

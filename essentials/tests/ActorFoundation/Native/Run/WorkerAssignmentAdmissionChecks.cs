@@ -232,17 +232,31 @@ internal static class WorkerAssignmentAdmissionChecks
                         try
                         {
                             await receiptProbe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
-                            Check(IsWatchingResult(binding) && !reply.IsCompleted, "the actual physical call is held under the owner watchdog");
-                            kill = runtime.KillAsync().AsTask();
+                            var watched = WatchedResultCancellation(binding);
+                            Check(watched is not null && !reply.IsCompleted, "the actual physical call is held under the owner watchdog");
+                            var cancelEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                            using var unblockCancellation = new ManualResetEventSlim();
+                            using var holdCancellation = watched!.Token.Register(() =>
+                            {
+                                cancelEntered.TrySetResult();
+                                unblockCancellation.Wait(token);
+                            });
                             try
                             {
-                                await reply.WaitAsync(TimeSpan.FromSeconds(2), token);
-                                throw new InvalidOperationException("The in-flight submission must report uncertainty.");
+                                kill = Task.Run(() => runtime.KillAsync().AsTask(), token);
+                                await cancelEntered.Task.WaitAsync(TimeSpan.FromSeconds(2), token);
+                                try
+                                {
+                                    await reply.WaitAsync(TimeSpan.FromSeconds(2), token);
+                                    throw new InvalidOperationException("The in-flight submission must report uncertainty.");
+                                }
+                                catch (StoreException error) when (error.Failure == Failure.Unknown)
+                                {
+                                    Check(!receiptProbe.Release.Task.IsCompleted && !kill.IsCompleted,
+                                        "hard stop reports uncertainty before the physical call and its cancellation complete");
+                                }
                             }
-                            catch (StoreException error) when (error.Failure == Failure.Unknown)
-                            {
-                                Check(!receiptProbe.Release.Task.IsCompleted, "hard stop reports uncertainty while the physical call is still held");
-                            }
+                            finally { unblockCancellation.Set(); }
                         }
                         finally { receiptProbe.Release.TrySetResult(); }
                         await kill.WaitAsync(TimeSpan.FromSeconds(5), token);
@@ -265,13 +279,19 @@ internal static class WorkerAssignmentAdmissionChecks
                         "the hard cut preserves the exact durable winner without applying it or leaving a watchdog registration");
                 }
 
-                static bool IsWatchingResult(QualifiedWorkerResults endpoint)
+                static bool IsWatchingResult(QualifiedWorkerResults endpoint) => WatchedResultCancellation(endpoint) is not null;
+
+                static CancellationTokenSource? WatchedResultCancellation(QualifiedWorkerResults endpoint)
                 {
                     var attachment = typeof(QualifiedWorkerResults).GetField("_attachment", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(endpoint)!;
                     var watchdog = attachment.GetType().GetProperty("Watchdog")!.GetValue(attachment)!;
                     var calls = (System.Collections.IEnumerable)watchdog.GetType().GetField("_calls", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(watchdog)!;
                     lock (calls)
-                        return calls.Cast<object>().Any(call => Equals(call.GetType().GetProperty("What")!.GetValue(call), "qualified worker result"));
+                    {
+                        var call = calls.Cast<object>().SingleOrDefault(item =>
+                            Equals(item.GetType().GetProperty("What")!.GetValue(item), "qualified worker result"));
+                        return (CancellationTokenSource?)call?.GetType().GetProperty("Close")!.GetValue(call);
+                    }
                 }
 
                 async Task<Dictionary<int, PartitionEntity>> ReadEpochsAsync()
