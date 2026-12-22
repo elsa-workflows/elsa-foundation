@@ -60,6 +60,7 @@ public static class ExternalAuthenticationEntityFrameworkCoreRegistration
 }
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.external-authentication")]
 [ManifestFeatureCategory("Identity")]
 [ManifestFeatureCategory("Persistence")]
 [ShellFeature(name: "FoundationIdentityExternalAuthenticationEntityFrameworkCore", DisplayName = "External authentication persistence",

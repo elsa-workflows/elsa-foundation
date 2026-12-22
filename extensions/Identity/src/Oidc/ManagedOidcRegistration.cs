@@ -44,6 +44,7 @@ internal sealed class ManagedOidcActivation(IOptions<ManagedOidcOptions> options
 }
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.external-authentication")]
 [ManifestFeatureCategory("Identity")]
 [ShellFeature(name: "FoundationIdentityExternalOidc", DisplayName = "Managed OpenID Connect",
     Description = "Authorization-code/PKCE protocol for managed external identity connections.")]

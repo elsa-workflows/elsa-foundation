@@ -14,6 +14,7 @@ public static class WorkflowDashboardQueryPermissions
 
 /// <summary>Contributes saved workflow questions backed by the retained Actor Foundation runs.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.dashboards")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Dashboard")]
 [ShellFeature(name: "KernelWorkflowDashboardQueries", DisplayName = "Kernel Workflow Dashboard Queries",

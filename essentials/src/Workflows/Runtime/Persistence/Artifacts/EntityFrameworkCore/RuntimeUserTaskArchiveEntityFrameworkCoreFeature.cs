@@ -12,6 +12,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
 /// <summary>Uses the shared runtime database for task journal reads and reusable task forms.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.user-tasks")]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Persistence")]
 [ShellFeature(

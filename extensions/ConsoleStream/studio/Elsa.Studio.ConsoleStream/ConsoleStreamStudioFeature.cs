@@ -16,6 +16,7 @@ namespace Elsa.Studio.ConsoleStream;
 /// enabling it only at runtime contributes the UI module but does not host the backend hub.
 /// </remarks>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.console-stream")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Diagnostics")]
 [ManifestFeatureCategory("Console")]

@@ -20,6 +20,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Studio.Dashboard.Api;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.dashboards")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("API")]
 [ShellFeature(name: "StudioDashboardApi", DisplayName = "Studio Dashboard API", Description = "Provides authorized native saved questions, dashboards and module queries.", DependsOn = ["StudioDashboardManagement", typeof(ApiCapabilitiesFeature), typeof(FoundationIdentityAbstractionsFeature)])]
