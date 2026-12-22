@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactFlowInstance } from "@xyflow/react";
-import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { rememberAcceptedPublishedRun, resetAcceptedPublishedRuns } from "../workflow-editor/acceptedPublishedRun";
 import { getIncidentRootCause, WorkflowInstanceDetailsWorkbench } from "../workflow-editor/WorkflowInstances";
 import type { ActivityExecutionBrowsePage } from "../api/runtime";
@@ -19,7 +19,7 @@ import type {
 } from "../workflowTypes";
 import { historyBookmark, historyCoverage, historyEvent, historyPage } from "./runtimeHistoryFixtures";
 import { readRunHistoryLocation } from "../workflow-editor/run-history/historyLocation";
-import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError, capabilityIds } from "../api/capabilities";
+import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError, capabilityIds, invalidateApiCapabilityCache } from "../api/capabilities";
 import { bpmnActivity, flowchartActivity, sequenceActivity, writeLine } from "./fixtures";
 
 const api = vi.hoisted(() => ({
@@ -2449,6 +2449,146 @@ it.each([false, true])("restores the exact later resume event without playback a
   expect(container.querySelector("[aria-label='History event details']")?.textContent).toContain("Resume skipped");
   expect(historyApi.getWorkflowHistoryEvent.mock.calls.slice(priorReads).length).toBeGreaterThanOrEqual(transient ? 2 : 1);
   expect(historyApi.getWorkflowHistoryEvent.mock.calls.slice(priorReads).every(([, , id]) => id === "later-resume")).toBe(true);
+});
+
+describe("returning to a loaded Timeline event", () => {
+  const pageRelation = { rel: "workflow-history-page", href: "runtime/workflows/instances/{workflowExecutionId}/history" };
+  const returningRow = () => container.querySelector<HTMLButtonElement>('.wf-run-history-view [data-history-event-id="completion"]');
+  const returnToTimeline = () => click(buttonByText(container, "Timeline"));
+
+  async function inspectOwnerThenLeaveEvents() {
+    const actual = await vi.importActual<typeof import("../api/runtimeHistory")>("../api/runtimeHistory");
+    historyApi.getWorkflowHistoryPage.mockImplementation(actual.getWorkflowHistoryPage);
+    historyApi.getWorkflowHistoryEvent.mockImplementation(actual.getWorkflowHistoryEvent);
+    const owner = activityExecution();
+    const otherOwner = { ...owner, activityExecutionId: "other-owner", executableNodeId: "other-node", authoredActivityId: "other" };
+    api.getWorkflowInstance.mockResolvedValue(workflowDetails({ activities: [owner, otherOwner], incidents: [] }));
+    const first = historyEvent(1, { workflowExecutionId: "run-1", historyEventId: "earlier", activityExecutionId: otherOwner.activityExecutionId, name: "ActivityCompleted", category: "ActivityLifecycle" });
+    const target = historyEvent(2, { workflowExecutionId: "run-1", historyEventId: "completion", activityExecutionId: owner.activityExecutionId, name: "ActivityCompleted", category: "ActivityLifecycle" });
+    const page = historyPage([target], { coverage: { ...historyCoverage, state: "partial" }, scopeComplete: false, scopeLimitation: "Partial projection" });
+    const readFreshPage = vi.fn<(request: URL) => Promise<typeof page>>().mockResolvedValue(page);
+    const readExact = vi.fn().mockRejectedValue({ status: 403 });
+    const links = [pageRelation];
+    const getJson = vi.fn(async (path: string, options?: RequestInit) => {
+      const url = new URL(path, "https://page-only.example");
+      if (url.pathname === "/capabilities")
+        return { capabilities: [{ id: capabilityIds.runtime, contractVersion: "1", links }] };
+      if (url.pathname === "/runtime/workflows/instances/run-1/history/events/completion") return readExact();
+      if (url.pathname !== "/runtime/workflows/instances/run-1/history") throw new Error("Unexpected read: " + url.pathname);
+      if (options?.cache === "no-store") return readFreshPage(url);
+      return url.searchParams.get("cursor") === "source-2"
+        ? page
+        : historyPage([first], { upperSequence: 2, nextContinuationToken: "source-2" });
+    });
+    const context = { baseUrl: "https://page-only.example", http: { getJson } } as unknown as StudioEndpointContext;
+    renderWorkbench("activity", null, "timeline", "?historyKind=ActivityCompleted&historyDetail=all", { context });
+    await switchToEventsMode();
+    const more = () => container.querySelector<HTMLButtonElement>(".wf-run-history-view .wf-history-more");
+    await vi.waitFor(() => expect(more()).toBeTruthy());
+    click(more());
+    await vi.waitFor(() => expect(returningRow()).toBeTruthy());
+    click(returningRow());
+    await vi.waitFor(() => expect(returningRow()?.getAttribute("aria-pressed")).toBe("true"));
+    const inspect = () => buttonByText(container, "Inspect owning execution →");
+    await vi.waitFor(() => expect(inspect()?.disabled).toBe(false));
+    click(inspect());
+    await vi.waitFor(() => expect(container.querySelector(".wf-activity-execution-details")?.textContent).toContain(owner.activityExecutionId));
+    click(buttonByText(container.querySelector("[aria-label='Timeline view']")!, "Activities"));
+    expect(returningRow()).toBeNull();
+    readFreshPage.mockClear();
+    return { context, getJson, readFreshPage, page, readExact, advertiseExact: () => {
+      links.push({ rel: "workflow-history-event", href: pageRelation.href + "/events/{historyEventId}" });
+      invalidateApiCapabilityCache(context);
+    } };
+  }
+
+  it.each([false, true])("reacquires the original page after unmount (transient failure: %s)", async transient => {
+    const { readFreshPage } = await inspectOwnerThenLeaveEvents();
+    if (transient) readFreshPage.mockRejectedValueOnce({ status: 503 });
+    returnToTimeline();
+    if (transient) {
+      await vi.waitFor(() => expect(container.textContent).toContain("The requested recorded event could not be loaded."));
+      expect(readFreshPage).toHaveBeenCalledOnce();
+      returnToTimeline();
+    }
+    await vi.waitFor(() => expect(container.querySelector(".wf-history-seq-pill")?.textContent).toBe("#2"));
+    expect(container.querySelector(".wf-history-coverage-disclosure")?.getAttribute("data-state")).toBe("partial");
+    // A selected event from a later page may be rendered in the confirmed selection area on return.
+    expect(container.querySelector('[data-history-event-id="completion"][aria-pressed="true"]')).toBeTruthy();
+    await vi.waitFor(() => expect(readFreshPage).toHaveBeenCalledTimes(transient ? 3 : 2));
+    for (const [url] of readFreshPage.mock.calls)
+      expect(Object.fromEntries(url.searchParams)).toEqual({ limit: "100", name: "ActivityCompleted", cursor: "source-2", includeDescendants: "false" });
+  });
+
+  it.each(["denied", "unlocatable"] as const)("retires a %s page instead of retrying another read", async result => {
+    const { readFreshPage, page } = await inspectOwnerThenLeaveEvents();
+    if (result === "denied") readFreshPage.mockRejectedValueOnce({ status: 403 });
+    else readFreshPage.mockResolvedValueOnce({ ...page, items: [] });
+    returnToTimeline();
+    await vi.waitFor(() => expect(readFreshPage).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(container.querySelector(".wf-history-title-count")).toBeTruthy());
+    const priorResolutions = historyApi.getWorkflowHistoryEvent.mock.calls.length;
+    returnToTimeline();
+    expect(historyApi.getWorkflowHistoryEvent).toHaveBeenCalledTimes(priorResolutions);
+    expect(container.querySelector(".wf-history-seq-pill")).toBeNull();
+    expect(readFreshPage).toHaveBeenCalledOnce();
+  });
+
+  it("does not substitute a loaded page after the exact relation denies the return", async () => {
+    const { advertiseExact, readExact, readFreshPage } = await inspectOwnerThenLeaveEvents();
+    advertiseExact();
+    returnToTimeline();
+    await vi.waitFor(() => expect(readExact).toHaveBeenCalledOnce());
+    await expect(historyApi.getWorkflowHistoryEvent.mock.results.at(-1)?.value).rejects.toMatchObject({ status: 403 });
+    returnToTimeline();
+    expect(readExact).toHaveBeenCalledOnce();
+    expect(readFreshPage).not.toHaveBeenCalled();
+    expect(container.querySelector(".wf-history-seq-pill")).toBeNull();
+  });
+
+  it("discards a return page that arrives after sign-out", async () => {
+    const { getJson, page, readFreshPage } = await inspectOwnerThenLeaveEvents();
+    const response = deferred<typeof page>();
+    readFreshPage.mockReturnValueOnce(response.promise);
+    returnToTimeline();
+    await vi.waitFor(() => expect(readFreshPage).toHaveBeenCalledOnce());
+    const resolution = historyApi.getWorkflowHistoryEvent.mock.results.at(-1)?.value;
+    const signal = getJson.mock.calls.filter(([, options]) => options?.cache === "no-store").at(-1)?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    flushSync(() => window.dispatchEvent(new Event(authSessionEndedEvent)));
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    response.resolve(page);
+    await expect(resolution).rejects.toMatchObject({ name: "AbortError" });
+    expect(container.querySelector(".wf-history-seq-pill")).toBeNull();
+  });
+
+  it.each(["filters", "owner", "context"] as const)("does not reacquire after changing %s", async change => {
+    const { context, getJson, readFreshPage } = await inspectOwnerThenLeaveEvents();
+    if (change === "owner") {
+      const other = container.querySelector<HTMLButtonElement>('.wf-activity-timeline-row[data-activity-execution-id="other-owner"]');
+      expect(other).toBeTruthy();
+      click(other);
+    } else if (change === "context") {
+      renderWorkbench("activity", null, "timeline", "?historyKind=ActivityCompleted&historyDetail=all", { context: { ...context } });
+    } else {
+      await switchToEventsMode();
+      click(container.querySelector<HTMLButtonElement>('button[aria-label="Filter events"]'));
+      const categoryFilter = () => document.querySelector<HTMLSelectElement>('select[aria-label="History category"]');
+      await vi.waitFor(() => expect(categoryFilter()).toBeTruthy());
+      const category = categoryFilter()!;
+      flushSync(() => {
+        category.value = "ActivityLifecycle";
+        category.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await vi.waitFor(() => expect(getJson.mock.calls.some(([path]) => path.includes("category=ActivityLifecycle"))).toBe(true));
+    }
+    await vi.waitFor(() => expect(buttonByText(container, "Timeline")).toBeTruthy());
+    const priorResolutions = historyApi.getWorkflowHistoryEvent.mock.calls.length;
+    returnToTimeline();
+    expect(historyApi.getWorkflowHistoryEvent).toHaveBeenCalledTimes(priorResolutions);
+    expect(readFreshPage).not.toHaveBeenCalled();
+    expect(container.querySelector(".wf-history-seq-pill")).toBeNull();
+  });
 });
 
 it.each(["unattributed", "admitted", "legacy"] as const)("keeps child authoring attribution truthful for %s source data", async mode => {
