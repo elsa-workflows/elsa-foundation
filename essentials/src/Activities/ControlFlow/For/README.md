@@ -21,22 +21,33 @@ threading.
 
 ## Range / step semantics
 
-The range is described by three integer inputs plus a flag:
+- **`Start`** is the first index of a nonempty range. It defaults to `0`.
+- **`End`** is the limit and defaults to `0`. The loop excludes it by default.
+- **`Step`** is added to the index after each pass. It defaults to `1`. A positive step counts up
+  and a negative step counts down.
+- Set **`EndInclusive`** to `true` to visit `End` if the index lands exactly on it. This applies
+  when counting up or down.
 
-- **`Start`** — the first index, **inclusive**. Defaults to `0` when unbound.
-- **`End`** — the end index, **exclusive by default** (the half-open `[Start, End)` convention of
-  `for (i = start; i < end; i += step)`). Set **`EndInclusive`** to walk the closed `[Start, End]`
-  range. Defaults to `0` when unbound.
-- **`Step`** — the amount each pass advances by. Defaults to `1` when the argument is not wired up. A
-  **positive** step counts up; a **negative** step counts down.
+| Start | End | Step | Indices with `EndInclusive = false` | Indices with `EndInclusive = true` |
+| --- | --- | --- | --- | --- |
+| 0 | 3 | 1 | `0, 1, 2` | `0, 1, 2, 3` |
+| 1 | 6 | 2 | `1, 3, 5` | `1, 3, 5` |
 
-> **Porting from Elsa 3 — this default is deliberately different (#1117).** Elsa 3's equivalent flag is
-> `OuterBoundInclusive` and it defaults to **`true`** (closed `[Start, End]`); Elsa 4's `EndInclusive`
-> defaults to **`false`** (half-open `[Start, End)`). A graph ported member-for-member therefore runs
-> **one fewer iteration** unless `EndInclusive` is explicitly set. The divergence is intentional: the
-> half-open convention is what the member name reads as, what the rest of the module assumes, and what
-> `for (i = start; i < end; i += step)` means. Set `EndInclusive` to `true` on a ported loop, or
-> subtract one from `End`.
+> **Porting manually from Elsa 3 (#1117).** For a nonzero step, keep `Start`, `End` and `Step`
+> unchanged and set `EndInclusive` to the value the old loop used for `OuterBoundInclusive`.
+> The Elsa 3 default is `true`. Elsa 4 defaults to `false`.
+>
+> Check any `Step` expression that can return zero. With a zero step, Elsa 3 could finish without
+> running the body if the range was already empty. Elsa 4 faults before checking the bounds.
+
+To check the range arithmetic in both examples, run
+[ForRangeTests](../../../../tests/Activities/ControlFlow/Tests/For/ForRangeTests.cs) from the repository root.
+
+```bash
+dotnet test essentials/tests/Activities/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj \
+  -c Release -p:RestoreLockedMode=true -m:1 \
+  --filter 'FullyQualifiedName~Elsa.Activities.For.Tests.ForRangeTests'
+```
 
 Boundary rules:
 
