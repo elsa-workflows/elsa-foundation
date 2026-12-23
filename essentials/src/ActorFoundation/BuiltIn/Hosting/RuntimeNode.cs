@@ -180,6 +180,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 
     // Installed by the qualification host before exposing its bound result endpoint.
     internal Action<bool>? CloseQualifiedResults { private get; set; }
+    internal bool IsStopping => Volatile.Read(ref _halted) is not null || _gone;
 
     public async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)
     {

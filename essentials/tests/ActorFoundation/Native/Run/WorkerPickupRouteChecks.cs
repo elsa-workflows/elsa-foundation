@@ -1,0 +1,283 @@
+using Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
+using Kernel.Foundation.Sqlite;
+using Kernel.Runtime.Hosting;
+using Microsoft.Data.Sqlite;
+using Contract = Kernel.Foundation.Contracts;
+
+namespace Kernel.Native.Run;
+
+internal static class WorkerPickupRouteChecks
+{
+    private const string Kind = "pickup-route-fixture";
+    private static StoreFormat Format => StoreFormat.RootWorkerPickupQualification;
+
+    internal static async Task<int> RunAsync(bool fenceInBatch, bool synchronous = false)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var token = budget.Token;
+        var folder = Directory.CreateTempSubdirectory(Kind);
+        try
+        {
+            var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "pickup.db"),
+                token, Format, new RootPublicEventHost(Kind, true));
+            var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind("default");
+            var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, qualificationFormat: Format, protectRootStart: Protect);
+            var starts = requests.BindProtectedRootStarts(scope);
+            var reads = SqliteEmbeddedHosting.CreateFoundationReads(path, qualificationFormat: Format);
+            var actor = new Probe();
+            var refusal = new InvalidOperationException("The selected handler is temporarily unavailable.");
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+            var permitA = 0;
+            var checksA = 0;
+            var stopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stopObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var discovered = new TaskCompletionSource<EfStore.QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stillQueued = new TaskCompletionSource<EfStore.QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resumeRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var entries = new System.Collections.Concurrent.ConcurrentDictionary<string, Contract.IJob>();
+            var cancellations = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+            using var finishHeld = new ManualResetEventSlim();
+            if (synchronous)
+                actor.Callback = (job, stop) =>
+                {
+                    if (!entries.TryAdd(job.Key, job)) throw new InvalidOperationException("The same callback entered twice.");
+                    try { finishHeld.Wait(stop); }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                    {
+                        cancellations.TryAdd(job.Key, true);
+                        throw;
+                    }
+                    return job.Key;
+                };
+            var pickup = new QualifiedWorkerPickup(scope.Tenant, RouteAsync, synchronous ? TimeSpan.FromSeconds(3) : null);
+            await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
+                message => throw new InvalidOperationException(message),
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, fenceInBatch, token, errors.Enqueue, requests,
+                workerPickup: pickup);
+
+            if (synchronous)
+            {
+                await VerifySynchronousRenewalAsync();
+                return 0;
+            }
+
+            var admitted = await starts.StartAsync("pair", Spec("pair"), token);
+            Check(admitted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the pair uses protected admission");
+            await actor.AppliedB.Task.WaitAsync(TimeSpan.FromSeconds(6), token);
+            Check(errors.Contains(refusal) && !actor.AppliedA.Task.IsCompleted && actor.Entries == 1,
+                "a throwing route leaves A queued while B enters and settles");
+            await UntilAsync(() => Volatile.Read(ref checksA) >= 2);
+            Check(!actor.AppliedA.Task.IsCompleted && actor.Entries == 1, "the route is reached again on a later pass without entering A");
+            Volatile.Write(ref permitA, 1);
+            await actor.AppliedA.Task.WaitAsync(TimeSpan.FromSeconds(6), token);
+            while ((await reads.GetAsync(scope, admitted.Actor!.Value, token))?.Header.Status != Contract.ActorStatus.Finished)
+                await Task.Delay(20, token);
+            Check(actor.Entries == 2, "one later successful route completes A without replaying B");
+
+            var onStop = await starts.StartAsync("stop", Spec("stop"), token);
+            Check(onStop is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the stopping control starts through the same edge");
+            await stopEntered.Task.WaitAsync(TimeSpan.FromSeconds(6), token);
+            using var stopBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
+            stopBudget.CancelAfter(TimeSpan.FromSeconds(5));
+            await runtime.StopAsync(stopBudget.Token);
+            Check(stopObserved.Task.IsCompletedSuccessfully && actor.Entries == 2 && errors.All(error => ReferenceEquals(error, refusal)),
+                "host stop cancels the pending route without entering its callback or reporting another route failure");
+            return 0;
+
+            async ValueTask<bool> RouteAsync(EfStore.QueuedWorkerDispatch dispatch, CancellationToken stop)
+            {
+                if (synchronous)
+                {
+                    if (dispatch.Queued.Job.Key == "retired")
+                    {
+                        discovered.TrySetResult(dispatch);
+                        await resumeRoute.Task.WaitAsync(stop);
+                        return true;
+                    }
+                    if (dispatch.Queued.Job.Key == "queued")
+                    {
+                        stillQueued.TrySetResult(dispatch);
+                        return false;
+                    }
+                    return true;
+                }
+                if (dispatch.Queued.Job.Key == "a")
+                {
+                    Interlocked.Increment(ref checksA);
+                    if (Volatile.Read(ref permitA) == 0) throw refusal;
+                }
+                if (dispatch.Queued.Job.Key != "stop") return true;
+                stopEntered.TrySetResult();
+                try { await Task.Delay(Timeout.InfiniteTimeSpan, stop); }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                {
+                    stopObserved.TrySetResult();
+                    throw;
+                }
+                return false;
+            }
+
+            async Task VerifySynchronousRenewalAsync()
+            {
+                var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, Kind, requests, token);
+                var held = await StartAsync("held");
+                await UntilAsync(() => entries.ContainsKey("held"));
+                var initial = await LeaseAsync(held, generation: 0);
+                Check(initial is { Number: 1, Slot: not null, EnteredAt: not null, Until: not null },
+                    "the synchronous callback starts after its exact entry commits");
+                do { await Task.Delay(20, token); } while (await requests.ReadClockAsync(token) <= initial.Until);
+                var renewed = await LeaseAsync(held, generation: 0);
+                Check(renewed with { Until = initial.Until } == initial && renewed.Until > initial.Until &&
+                    !cancellations.ContainsKey("held") && actor.Entries == 1,
+                    $"the held synchronous callback keeps its entered attempt and deadline across the original horizon (attempt {renewed.Number})");
+                finishHeld.Set();
+                await UntilFinishedAsync(held);
+                Check(actor.Entries == 1, "the renewed callback applies once");
+                finishHeld.Reset();
+
+                var retired = await StartAsync("retired");
+                var previous = await discovered.Task.WaitAsync(token);
+                Check(await LeaseAsync(retired, generation: 0) is { Number: 0, Slot: null, EnteredAt: null },
+                    "the discovered ticket has no grant while its route is held");
+                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(retired), "cancel", "cancel",
+                    cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the owner receives retirement of the discovered ticket");
+                await UntilFinishedAsync(retired);
+                var queued = await StartAsync("queued");
+                resumeRoute.TrySetResult();
+                var current = await stillQueued.Task.WaitAsync(token);
+                Check(actor.Entries == 1 && await LeaseAsync(retired, generation: 0) is { Slot: null, EnteredAt: null },
+                    "retirement between discovery and acquisition refuses the old ticket and the sweep continues");
+                Check(previous.TicketPayload != current.TicketPayload, "the two committed ticket bodies are distinct");
+                var refused = await SqliteEmbeddedHosting.RunRetentionPolicyAsync(path, Format,
+                    store => store.TryGrantDispatchedWorkerJobAsync(current with { TicketPayload = previous.TicketPayload },
+                        "route-control", 2, TimeSpan.FromSeconds(3), token), token);
+                Check(refused is null && await LeaseAsync(queued, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } &&
+                    actor.Entries == 1, "a body mismatch at the exact current identity leaves the ticket queued and ungranted");
+
+                var cancelled = await StartAsync("cancel");
+                await UntilAsync(() => entries.ContainsKey("cancel"));
+                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(cancelled), "cancel", "cancel",
+                    cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the owner receives the cancellation request");
+                await UntilFinishedAsync(cancelled);
+                await UntilAsync(() => cancellations.ContainsKey("cancel"));
+                Check(actor.Entries == 2, "cancelling the exact job reaches the held callback without a replacement");
+
+                var stopping = await StartAsync("stop");
+                await UntilAsync(() => entries.ContainsKey("stop"));
+                var stopLease = await LeaseAsync(stopping, generation: 0);
+                using var stopBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
+                stopBudget.CancelAfter(TimeSpan.FromSeconds(5));
+                await runtime.StopAsync(stopBudget.Token);
+                Check(cancellations.ContainsKey("stop") && await requests.ReadClockAsync(token) < stopLease.Until &&
+                    actor.Entries == 3 && errors.IsEmpty, "host stop cancels the synchronous callback before its lease expires");
+            }
+
+            async Task<Contract.ActorRef> StartAsync(string data)
+            {
+                var result = await starts.StartAsync(data, Spec(data), token);
+                return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actorRef }
+                    ? actorRef : throw new InvalidOperationException("The protected lifetime control did not start.");
+            }
+
+            async Task UntilFinishedAsync(Contract.ActorRef actorRef)
+            {
+                while ((await reads.GetAsync(scope, actorRef, token))?.Header.Status != Contract.ActorStatus.Finished)
+                    await Task.Delay(20, token);
+            }
+
+            async Task<LeaseSnapshot> LeaseAsync(Contract.ActorRef actorRef, long generation)
+            {
+                await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                    { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
+                await connection.OpenAsync(token);
+                await using var query = connection.CreateCommand();
+                query.CommandText = """
+                    SELECT a."AttemptNumber", a."Slot", a."EnteredAt", a."LeaseUntil", a."Deadline", a."Attempt"
+                    FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b
+                      ON a."Tenant" = b."Tenant" AND a."Partition" = b."Partition" AND a."Actor" = b."Actor" AND a."Creation" = b."Creation"
+                    WHERE b."Tenant" = $tenant AND b."Reference" = $actor AND a."Generation" = $generation
+                    """;
+                query.Parameters.AddWithValue("$tenant", scope.Tenant);
+                query.Parameters.AddWithValue("$actor", actorRef.Id);
+                query.Parameters.AddWithValue("$generation", generation);
+                await using var rows = await query.ExecuteReaderAsync(token);
+                return await rows.ReadAsync(token)
+                    ? new(rows.GetInt32(0), Optional(1), Optional(2), Optional(3), rows.GetInt64(4), rows.IsDBNull(5) ? null : rows.GetString(5))
+                    : new(-1, null, null, null, 0, null);
+
+                long? Optional(int index) => rows.IsDBNull(index) ? null : rows.GetInt64(index);
+            }
+
+            async Task UntilAsync(Func<bool> ready)
+            {
+                while (!ready()) await Task.Delay(20, token);
+            }
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    private sealed record LeaseSnapshot(int Number, long? Slot, long? EnteredAt, long? Until, long Deadline, string? Attempt);
+
+    private static Contract.StartSpec Spec(string data) => new(Kind, data, Labels: new Dictionary<string, string> { ["executable"] = Kind });
+
+    private static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken token) =>
+        ValueTask.FromResult(pending.Type == Kind && PendingRootStart.OwnsIssuance(pending.Issuance));
+
+    private static void Check(bool success, string witness)
+    {
+        if (!success) throw new InvalidOperationException(witness);
+        Console.WriteLine("ok " + witness);
+    }
+
+    private sealed class Probe : Contract.IActorType
+    {
+        private int _entries;
+        internal int Entries => Volatile.Read(ref _entries);
+        internal Func<Contract.IJob, CancellationToken, object?>? Callback { get; set; }
+        internal TaskCompletionSource AppliedA { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource AppliedB { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string Type => Kind;
+        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
+        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+
+        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        {
+            Interlocked.Increment(ref _entries);
+            return ValueTask.FromResult(Callback is { } callback ? callback(job, token) : job.Key);
+        }
+
+        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        {
+            foreach (var input in turn.Inbox)
+                if (input.Kind == Contract.Kinds.Start)
+                {
+                    turn.State = "waiting";
+                    if (turn.Header.TypeData == "pair")
+                    {
+                        turn.StartJob("a", timeout: TimeSpan.FromSeconds(20));
+                        turn.StartJob("b", timeout: TimeSpan.FromSeconds(20));
+                    }
+                    else turn.StartJob(turn.Header.TypeData, "initial", TimeSpan.FromSeconds(20));
+                }
+                else if (input.Kind == "cancel")
+                {
+                    turn.CancelJob(turn.Header.TypeData);
+                    turn.End(Contract.ActorStatus.Finished);
+                }
+                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                {
+                    var result = Kernel.Durable.Json.Read<Contract.JobFinished>(payload);
+                    Check(result.Error is null, "the qualified callback reports success");
+                    if (result.Key == "a") AppliedA.TrySetResult();
+                    else if (result.Key == "b") AppliedB.TrySetResult();
+                    else if (result.Key == "held") turn.End(Contract.ActorStatus.Finished);
+                    else throw new InvalidOperationException("An unexpected callback settled.");
+                    if (AppliedA.Task.IsCompleted && AppliedB.Task.IsCompleted) turn.End(Contract.ActorStatus.Finished);
+                }
+            return ValueTask.CompletedTask;
+        }
+    }
+}

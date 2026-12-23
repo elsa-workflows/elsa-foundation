@@ -118,7 +118,7 @@ public static partial class SqliteEmbeddedHosting
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
-        QualifiedWorkerResults? workerResults = null)
+        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         RequireFoundationActorType(actor.Type);
@@ -130,14 +130,15 @@ public static partial class SqliteEmbeddedHosting
                 rootTerminalOutputLimit: terminalOutputLimit, auxiliaryActor: auxiliaryActor,
                 local: requests is null ? null : (requests.Pending, node)),
             actor.Type, endProcess, options, fenceInBatch, cancellationToken, onFault, requests,
-            auxiliaryActorType: auxiliaryActor?.Type, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts, workerResults: workerResults);
+            auxiliaryActorType: auxiliaryActor?.Type, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
+            workerResults: workerResults, workerPickup: workerPickup);
     }
 
     private static async Task<RuntimeNode> StartCoreAsync(string databasePath, string node, Func<EfStore, int, IActorType> createActor,
         string? rootType, Action<string> endProcess, LoopOptions? options, bool fenceInBatch, CancellationToken cancellationToken,
         Action<Exception>? onFault, SqliteDirectRequests? requests, string? auxiliaryActorType = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
-        QualifiedWorkerResults? workerResults = null)
+        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -162,8 +163,11 @@ public static partial class SqliteEmbeddedHosting
             int partitions;
             bool selfSends, publicEventMaintenance;
             int terminalOutputLimit;
+            if (workerPickup is not null) workerResults ??= new();
             await using (var db = Open())
             {
+                if (workerPickup is not null && !db.UsesRootWorkerPickup)
+                    throw new NotSupportedException("Worker pickup requires the pickup qualification profile.");
                 if (workerResults is not null && !db.UsesRootWorkerAssignments)
                     throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
                 selfSends = db.UsesRootSelfProtocol;
@@ -209,9 +213,11 @@ public static partial class SqliteEmbeddedHosting
                 Transport = requests,
                 Backlog = pressure?.Backlog
             };
-            var host = DurableHost.ForNode(node, watched, createActor(store, terminalOutputLimit), partitions, workers);
+            var adapter = createActor(store, terminalOutputLimit);
+            var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
             await store.PrimeAdmissionPressureAsync(cancellationToken);
             var publicEvents = publicEventMaintenance ? new SqliteRootAdmission(OpenMaintenance, TimeSpan.Zero, file.AdmissionDefinitions) : null;
+            var pickupReady = workerPickup is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var runtime = new RuntimeNode(node, watched, partitions, options, beside: RunBesideAsync,
                 beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
             {
@@ -230,6 +236,7 @@ public static partial class SqliteEmbeddedHosting
                     runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
                     workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
                 }
+                pickupReady?.SetResult();
                 return runtime;
             }
             catch
@@ -244,6 +251,7 @@ public static partial class SqliteEmbeddedHosting
                 try
                 {
                     var watching = watchdog.RunAsync(stop);
+                    if (pickupReady is not null) watching = Task.WhenAll(watching, RunPickupAsync(stop));
                     if (publicEvents is null) await watching;
                     else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
                         error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
@@ -252,6 +260,14 @@ public static partial class SqliteEmbeddedHosting
                 {
                     if (Volatile.Read(ref reporter) is { } owner) requests?.DetachStartWake(owner);
                 }
+            }
+
+            async Task RunPickupAsync(CancellationToken stop)
+            {
+                await pickupReady!.Task.WaitAsync(stop);
+                await workerPickup!.RunAsync(store, (ActorAdapter)adapter, workerResults!, partitions,
+                    scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
+                    reporter!.RecordLoopError, options.PollInterval, stop);
             }
 
             KernelDb OpenMaintenance()

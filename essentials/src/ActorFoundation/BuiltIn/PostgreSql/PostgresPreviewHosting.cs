@@ -507,7 +507,7 @@ public static partial class PostgresPreviewHosting
         Action<Exception>? onFault, IReplyTransport? replies, bool? fenceInBatch = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, PostgresDirectRequests? localRequests = null,
-        QualifiedWorkerResults? workerResults = null)
+        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -534,8 +534,11 @@ public static partial class PostgresPreviewHosting
         bool nativeJobs, selfSends, liveReplyRelay, publicEventMaintenance;
         string? wakeConnection = null;
         int terminalOutputLimit;
+        if (workerPickup is not null) workerResults ??= new();
         await using (var db = create())
         {
+            if (workerPickup is not null && !db.UsesRootWorkerPickup)
+                throw new NotSupportedException("Worker pickup requires the pickup qualification profile.");
             if (workerResults is not null && !db.UsesRootWorkerAssignments)
                 throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
             nativeJobs = db.UsesRootJobProtocol;
@@ -595,6 +598,7 @@ public static partial class PostgresPreviewHosting
         var relayStop = relay is null ? null : new CancellationTokenSource();
         Task? relaying = null;
         var relayStopping = 0;
+        var pickupReady = workerPickup is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // One-way starts are committed by the request edge of whichever node receives the request. That node tells the
         // owner of the start's partition, on this node or another, through PostgreSQL notifications.
         var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions,
@@ -623,6 +627,7 @@ public static partial class PostgresPreviewHosting
                 runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
                 workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
             }
+            pickupReady?.SetResult();
             return runtime;
         }
         catch
@@ -641,6 +646,7 @@ public static partial class PostgresPreviewHosting
             try
             {
                 var watching = watchdog.RunAsync(stop);
+                if (pickupReady is not null) watching = Task.WhenAll(watching, RunPickupAsync(stop));
                 if (publicEvents is null) await watching;
                 else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
                     error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
@@ -653,6 +659,14 @@ public static partial class PostgresPreviewHosting
                 // is not held up by them.
                 if (stop.IsCancellationRequested) await waking;
             }
+        }
+
+        async Task RunPickupAsync(CancellationToken stop)
+        {
+            await pickupReady!.Task.WaitAsync(stop);
+            await workerPickup!.RunAsync(store, adapter, workerResults!, partitions,
+                scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
+                reporter!.RecordLoopError, options.PollInterval, stop);
         }
 
         async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)

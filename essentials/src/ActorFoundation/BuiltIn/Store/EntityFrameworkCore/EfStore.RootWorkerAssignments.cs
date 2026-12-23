@@ -49,6 +49,13 @@ public sealed partial class EfStore
             CREATE UNIQUE INDEX IF NOT EXISTS "{RootWorkerAssignmentSlotIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerAssignmentSlotColumns};
             CREATE INDEX IF NOT EXISTS "{WorkerCompletionPendingIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerCompletionPendingColumns};
             """, token);
+        if (db.UsesRootWorkerPickup)
+        {
+            await db.Database.ExecuteSqlRawAsync($"""
+                CREATE INDEX IF NOT EXISTS "{WorkerPickupIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerPickupIndexColumns};
+                """, token);
+            await RequirePostgresWorkerPickupIndexAsync(db, token);
+        }
         await RequirePostgresAssignmentSlotIndexAsync(db, token);
     }
 
@@ -165,7 +172,7 @@ public sealed partial class EfStore
     }
 
     private async Task<WorkerJobGrant?> GrantWorkerJobAsync(WorkerJobIdentity job, string worker, int limit,
-        TimeSpan lease, int? priorAttempt, CancellationToken token)
+        TimeSpan lease, int? priorAttempt, CancellationToken token, string? expectedPayload = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worker);
         if (!FoundationMetadataLimits.FitsLiveWaitName(worker)) throw new ArgumentException("Invalid worker identity.", nameof(worker));
@@ -180,7 +187,8 @@ public sealed partial class EfStore
 
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         if (now >= queued.Deadline) return null;
-        if (await LockOpenWorkerJobInputsAsync(db, job, queued.Deadline, token) is null) return null;
+        if (await LockOpenWorkerJobInputsAsync(db, job, queued.Deadline, token) is not { } inputs ||
+            expectedPayload is not null && inputs.Ticket.Payload != expectedPayload) return null;
 
         var occupied = await db.Database.SqlQuery<int>($"""
             SELECT "Slot" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Slot" IS NOT NULL
