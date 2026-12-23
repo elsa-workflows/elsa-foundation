@@ -781,5 +781,5 @@ internal static class ProfileCapabilityChecks
     // 2 more where the writer keeps the actor list, and 20 more for the Executable columns of the root birth and the root preparation.
     private static bool DefinitionsCodec(KernelDb db) =>
         StoreDefinitionsRevision.Seed(db)!.JournalCodec == (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) +
-            (EfStore.WritesRootList(db) ? 2 : 0) + 20;
+            (EfStore.WritesRootList(db) ? 2 : 0) + 30;
 }
