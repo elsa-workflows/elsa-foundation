@@ -215,6 +215,37 @@ public sealed partial class EfStore
         return now;
     }
 
+    // The returned horizon is the worker's next expected value. A replay of an older acknowledgement
+    // can observe the current horizon while the exact attempt is still live.
+    internal async Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token)
+    {
+        var leaseMs = checked((long)lease.TotalMilliseconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(leaseMs, nameof(lease));
+        await using var db = create();
+        await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        var job = grant.Job;
+        var row = await LockWorkerJobAsync(db, job, token);
+        if (!MatchesWorkerGrant(row, grant) || row is not { EnteredAt: not null, LeaseUntil: { } current, ReceiptUntil: null } ||
+            grant.LeaseUntil > current || await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is null)
+            return null;
+
+        var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        if (now >= current || now >= row.Deadline) return null;
+        if (grant.LeaseUntil < current) return grant with { LeaseUntil = current };
+
+        var until = now + Math.Min(leaseMs, row.Deadline - now);
+        if (until <= current) return grant;
+
+        if (await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "FoundationWorkerAssignments" SET "LeaseUntil" = {until}
+            WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
+                AND "Generation" = {job.Generation} AND "JobKey" = {DurableKeyJson.Write(job.Key)}
+                AND "Attempt" = {grant.Attempt} AND "LeaseUntil" = {current} AND "EnteredAt" IS NOT NULL AND "ReceiptUntil" IS NULL
+            """, token) != 1) return null;
+        await tx.CommitAsync(token);
+        return grant with { LeaseUntil = until };
+    }
+
     // Expiring an attempt releases its slot without removing the job admission or changing its due time.
     // A replacement competes for a new grant under the current capacity. The old attempt cannot be reused.
     internal async Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token)
