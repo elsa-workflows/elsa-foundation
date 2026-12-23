@@ -123,8 +123,13 @@ internal static partial class SqliteHostLifetimeChecks
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "the ready job-issuing input precedes the admitted compound operation");
 
             await using var successor = OpenHost();
-            await successor.StartAsync(token);
-            await WaitForRetirementAsync(before.Actor.Id, InstanceStatus.Cancelled);
+            using (var probed = new SqliteLeftoverProbe(before.Actor.Id, "i.\"Parent\" IS NULL OR", SqliteLeftoverProbe.RunningLeftovers))
+            {
+                await successor.StartAsync(token);
+                await WaitForRetirementAsync(before.Actor.Id, InstanceStatus.Cancelled);
+                Require(probed.Reads == SqliteLeftoverProbe.RunningLeftovers.Length + 1,
+                    $"a running run is not deleted with a parent or an undone internal message either, and is deleted once they are gone ({probed.Reads} reads)");
+            }
             Require(await held.WaitAsync(token) is { Error: "missing" }, "compound retirement answers the pending held caller once");
             Require(await db.Messages.AllAsync(row => row.Target != before.Actor.Id || row.Done && row.Start == null &&
                 row.Payload == null && row.ReplyTo == null, token), "compound retirement clears its entire pending receipt footprint");
