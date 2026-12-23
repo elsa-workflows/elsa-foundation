@@ -8,7 +8,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
 
-internal static class WorkerPickupRouteChecks
+internal static partial class WorkerPickupRouteChecks
 {
     private const string Kind = "pickup-route-fixture";
     private static StoreFormat Format => StoreFormat.RootWorkerPickupQualification;
@@ -88,6 +88,7 @@ internal static class WorkerPickupRouteChecks
             using var stopBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
             stopBudget.CancelAfter(TimeSpan.FromSeconds(5));
             await runtime.StopAsync(stopBudget.Token);
+            await stopObserved.Task.WaitAsync(stopBudget.Token);
             Check(stopObserved.Task.IsCompletedSuccessfully && actor.Entries == 3 && errors.All(error => ReferenceEquals(error, refusal)),
                 "host stop cancels the pending route without entering its callback or reporting another route failure");
             return 0;
@@ -237,28 +238,8 @@ internal static class WorkerPickupRouteChecks
                     await Task.Delay(20, token);
             }
 
-            async Task<LeaseSnapshot> LeaseAsync(Contract.ActorRef actorRef, long generation)
-            {
-                await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-                    { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
-                await connection.OpenAsync(token);
-                await using var query = connection.CreateCommand();
-                query.CommandText = """
-                    SELECT a."AttemptNumber", a."Slot", a."EnteredAt", a."LeaseUntil", a."Deadline", a."Attempt"
-                    FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b
-                      ON a."Tenant" = b."Tenant" AND a."Partition" = b."Partition" AND a."Actor" = b."Actor" AND a."Creation" = b."Creation"
-                    WHERE b."Tenant" = $tenant AND b."Reference" = $actor AND a."Generation" = $generation
-                    """;
-                query.Parameters.AddWithValue("$tenant", scope.Tenant);
-                query.Parameters.AddWithValue("$actor", actorRef.Id);
-                query.Parameters.AddWithValue("$generation", generation);
-                await using var rows = await query.ExecuteReaderAsync(token);
-                return await rows.ReadAsync(token)
-                    ? new(rows.GetInt32(0), Optional(1), Optional(2), Optional(3), rows.GetInt64(4), rows.IsDBNull(5) ? null : rows.GetString(5))
-                    : new(-1, null, null, null, 0, null);
-
-                long? Optional(int index) => rows.IsDBNull(index) ? null : rows.GetInt64(index);
-            }
+            Task<LeaseSnapshot> LeaseAsync(Contract.ActorRef actorRef, long generation) =>
+                ReadLeaseAsync(path, scope.Tenant, actorRef, generation, token);
 
             async Task UntilAsync(Func<bool> ready)
             {
@@ -266,6 +247,31 @@ internal static class WorkerPickupRouteChecks
             }
         }
         finally { folder.Delete(recursive: true); }
+    }
+
+    private static async Task<LeaseSnapshot> ReadLeaseAsync(string path, string tenant, Contract.ActorRef actorRef,
+        long generation, CancellationToken token, Func<Task>? holdRead = null)
+    {
+        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
+        await connection.OpenAsync(token);
+        await using var query = connection.CreateCommand();
+        query.CommandText = """
+            SELECT a."AttemptNumber", a."Slot", a."EnteredAt", a."LeaseUntil", a."Deadline", a."Attempt"
+            FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b
+              ON a."Tenant" = b."Tenant" AND a."Partition" = b."Partition" AND a."Actor" = b."Actor" AND a."Creation" = b."Creation"
+            WHERE b."Tenant" = $tenant AND b."Reference" = $actor AND a."Generation" = $generation
+            """;
+        query.Parameters.AddWithValue("$tenant", tenant);
+        query.Parameters.AddWithValue("$actor", actorRef.Id);
+        query.Parameters.AddWithValue("$generation", generation);
+        await using var rows = await query.ExecuteReaderAsync(token);
+        if (holdRead is not null) await holdRead();
+        return await rows.ReadAsync(token)
+            ? new(rows.GetInt32(0), Optional(1), Optional(2), Optional(3), rows.GetInt64(4), rows.IsDBNull(5) ? null : rows.GetString(5))
+            : new(-1, null, null, null, 0, null);
+
+        long? Optional(int index) => rows.IsDBNull(index) ? null : rows.GetInt64(index);
     }
 
     private sealed record LeaseSnapshot(int Number, long? Slot, long? EnteredAt, long? Until, long Deadline, string? Attempt);
@@ -285,6 +291,7 @@ internal static class WorkerPickupRouteChecks
     {
         private int _entries;
         private int _requireUpdatedHeader;
+        private readonly HashSet<string> _refillApplied = [];
         internal int Entries => Volatile.Read(ref _entries);
         internal Func<Contract.IJob, CancellationToken, object?>? Callback { get; set; }
         internal TaskCompletionSource AppliedA { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -309,7 +316,11 @@ internal static class WorkerPickupRouteChecks
                 if (input.Kind == Contract.Kinds.Start)
                 {
                     turn.State = "waiting";
-                    if (turn.Header.TypeData == "pair")
+                    if (turn.Header.TypeData == "refill")
+                    {
+                        foreach (var key in RefillKeys) turn.StartJob(key, timeout: TimeSpan.FromSeconds(20));
+                    }
+                    else if (turn.Header.TypeData == "pair")
                     {
                         turn.StartJob("a", timeout: TimeSpan.FromSeconds(20));
                         turn.StartJob("b", timeout: TimeSpan.FromSeconds(20));
@@ -332,6 +343,14 @@ internal static class WorkerPickupRouteChecks
                 {
                     var result = Kernel.Durable.Json.Read<Contract.JobFinished>(payload);
                     Check(result.Error is null, "the qualified callback reports success");
+                    if (turn.Header.TypeData == "refill")
+                    {
+                        Check(RefillKeys.Contains(result.Key) && _refillApplied.Add(result.Key),
+                            $"the refill run applies {result.Key} exactly once");
+                        if (result.Key == "b") AppliedB.TrySetResult();
+                        if (_refillApplied.Count == RefillKeys.Length) turn.End(Contract.ActorStatus.Finished);
+                        continue;
+                    }
                     if (result.Key == "a") AppliedA.TrySetResult();
                     else if (result.Key == "b") AppliedB.TrySetResult();
                     else if (result.Key == "stale-denial")
@@ -339,7 +358,7 @@ internal static class WorkerPickupRouteChecks
                         AppliedStaleDenial.TrySetResult();
                         turn.End(Contract.ActorStatus.Finished);
                     }
-                    else if (result.Key == "held") turn.End(Contract.ActorStatus.Finished);
+                    else if (result.Key is "held" or "next-read") turn.End(Contract.ActorStatus.Finished);
                     else throw new InvalidOperationException("An unexpected callback settled.");
                     if (turn.Header.TypeData == "pair" && AppliedA.Task.IsCompleted && AppliedB.Task.IsCompleted)
                         turn.End(Contract.ActorStatus.Finished);

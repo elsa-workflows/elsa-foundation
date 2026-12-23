@@ -31,6 +31,8 @@ for check in worker-assignment-admission worker-result-owner-intake worker-grant
 done
 for fence in checked in-batch; do
   dotnet "$runner" sqlite-worker-pickup-routes "$fence"
+  dotnet "$runner" sqlite-worker-pickup-held-reads "$fence"
+  dotnet "$runner" sqlite-worker-pickup-route-refill "$fence"
   dotnet "$runner" sqlite-worker-pickup-synchronous "$fence"
   for scenario in normal kill-queued kill-before kill-after dispose-held-turn contended-admission; do
     dotnet "$runner" worker-result-bound-wake sqlite "$fence" "$scenario"

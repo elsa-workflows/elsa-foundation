@@ -225,6 +225,10 @@ if (args is ["worker-receipt-cleanup", var receiptCleanupProvider and ("postgres
     return await WorkerReceiptCleanupChecks.RunAsync(receiptCleanupProvider == "postgres", receiptCleanupFence == "in-batch");
 if (args is ["sqlite-worker-pickup-routes", var pickupFence and ("checked" or "in-batch")])
     return await WorkerPickupRouteChecks.RunAsync(pickupFence == "in-batch");
+if (args is ["sqlite-worker-pickup-held-reads", var readFence and ("checked" or "in-batch")])
+    return await WorkerPickupRouteChecks.RunHeldReadsAsync(readFence == "in-batch");
+if (args is ["sqlite-worker-pickup-route-refill", var refillFence and ("checked" or "in-batch")])
+    return await WorkerPickupRouteChecks.RunHeldReadsAsync(refillFence == "in-batch", refill: true);
 if (args is ["sqlite-worker-pickup-synchronous", var synchronousFence and ("checked" or "in-batch")])
     return await WorkerPickupRouteChecks.RunAsync(synchronousFence == "in-batch", synchronous: true);
 if (args is ["worker-grant-renewal", var renewProvider and ("postgres" or "sqlite"), var renewFence and ("checked" or "in-batch")])
