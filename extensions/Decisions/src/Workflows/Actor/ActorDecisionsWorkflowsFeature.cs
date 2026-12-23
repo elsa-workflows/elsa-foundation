@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities;
 using Elsa.Decisions.Workflows.Api;
 using Elsa.Decisions.Workflows.Design;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -28,17 +28,8 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        var activity = typeof(EvaluateDecision);
-        services.AddSingleton(new RuntimeActivityRegistration(activity));
-        services.AddKeyedSingleton<ObjectFactory<Elsa.Activities.IActivity>>(activity,
-            static (invocation, _) => EvaluateDecision.CreateRegistered(invocation));
-        var options = new Elsa.Activities.ActivityRegistrationOptions
-        {
-            BeforeExecution = DecisionPreExecution.Registration,
-            UsesInvocationIdentity = true
-        };
-        options.BindInvocation<EvaluateDecision.RegisteredInvocation>();
-        services.AddKeyedSingleton<Elsa.Activities.ActivityRegistrationOptions>(activity, options);
+        services.AddScoped(static _ => EvaluateDecision.Register());
+        services.AddActivityRegistry();
 
         services.AddHttpContextAccessor();
         services.TryAddScoped<ActorDecisionRunner>();

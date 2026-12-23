@@ -1680,9 +1680,10 @@ public sealed class KernelInstalledEventStartsTests
                     }
                 }
                 RegisterFixtureActivities(services);
+                if (decisionRefusal is not null)
+                    new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
                 if (permission is not null)
                 {
-                    new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
                     services.AddSingleton(permission);
                     services.ReplaceCurrentSubjectPermissionAuthorizer<DecisionPermission>();
                     services.AddScoped<IDecisionEvaluator, UnreachableDecisionEvaluator>();
@@ -1700,13 +1701,12 @@ public sealed class KernelInstalledEventStartsTests
                             .Where(registration => registration.Descriptor.Type is Types.Event or Types.PublishEvent or Types.Flowchart)
                             .ToArray();
                         Assert.Equal(3, installed.Length);
+                        var decisions = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
+                            .Where(registration => registration.Descriptor.Type == EvaluateDecision.ActivityType);
                         return new KernelActivityRegistry(
                             FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities).All
                                 .Where(registration => registration.Descriptor.Type is not (Types.Event or Types.PublishEvent or Types.Flowchart))
-                                .Concat(installed)
-                                .Concat(decisionRefusal is null ? [] : [MappingDecisionBindingsTests.RegisteredDecision(permission is null
-                                    ? null : invocation => invocation.GetRequiredKeyedService<ObjectFactory<Elsa.Activities.IActivity>>(
-                                        typeof(EvaluateDecision))(invocation, null))]), [], sp);
+                                .Concat(installed).Concat(decisions), [], sp);
                     }));
                 }
                 if (moduleKey || verifyHistoricalModuleKey)

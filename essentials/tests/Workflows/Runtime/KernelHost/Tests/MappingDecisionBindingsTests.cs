@@ -1,6 +1,5 @@
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Decisions.Workflows.Actor;
-using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,26 +169,24 @@ public sealed class MappingDecisionBindingsTests
         Assert.Null(bound.Current);
     }
 
-    internal static Activities.ActivityRegistration RegisteredDecision(
-        Func<IServiceProvider, Activities.IActivityImplementation>? create = null, bool background = false)
+    private static Workflow Map(ExecutableNode decision, Func<IServiceProvider, Activities.IActivityImplementation>? create = null,
+        bool background = false)
     {
         var services = new ServiceCollection();
         new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredKeyedService<Activities.ActivityRegistrationOptions>(typeof(EvaluateDecision));
-        var descriptor = new Activities.ActivityDescriptor(DecisionType, "1.0.0",
-            Activities.ActivityKind.Leaf, [], [], ["Done", "NoMatch", "Refused"], [], null, false,
-            Activities.SideEffectProfile.ReplaySafe, false, false, background ? new(null, 0, null) : null, new("Evaluate Decision"));
-        return new(descriptor, create ?? (_ => throw new InvalidOperationException("The refused activity was activated.")))
+        using var scope = provider.CreateScope();
+        var installed = Assert.Single(scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);
+        // Only the invocation-identity test substitutes a callback to observe the scope directly.
+        var registration = create is null ? installed : new Activities.ActivityRegistration(
+            installed.Descriptor with { Background = background ? new(null, 0, null) : null }, create)
         {
-            BeforeExecution = options.BeforeExecution,
-            UsesInvocationIdentity = options.UsesInvocationIdentity
+            BeforeExecution = installed.BeforeExecution,
+            UsesInvocationIdentity = installed.UsesInvocationIdentity
         };
+        return NativeExecutableMapper.Map(Executable(decision), KernelHostCapabilities.All, definition: null,
+            activityRegistry: new Activities.ActivityRegistry([registration]));
     }
-
-    private static Workflow Map(ExecutableNode decision, Func<IServiceProvider, Activities.IActivityImplementation>? create = null,
-        bool background = false) => NativeExecutableMapper.Map(Executable(decision), KernelHostCapabilities.All, definition: null,
-        activityRegistry: new Activities.ActivityRegistry([RegisteredDecision(create, background)]));
 
     private sealed class DecisionLeaf(Activities.IActivityInvocationIdentity identity,
         Action<Activities.ActivityInvocationIdentity?> observe) : Activities.Activity<string>

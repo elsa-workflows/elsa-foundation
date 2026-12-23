@@ -19,13 +19,43 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredDecisionCallbackTests
 {
+    [Fact]
+    public void The_installed_decision_is_registered_once_without_the_legacy_bridge()
+    {
+        var services = new ServiceCollection();
+        new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, item => item.Descriptor.Type == EvaluateDecision.ActivityType);
+
+        Assert.Same(typeof(EvaluateDecision), registration.ImplementationType);
+        Assert.True(registration.FactoryBindsDeclaredImplementation);
+        Assert.True(registration.UsesInvocationIdentity);
+        Assert.NotNull(registration.BeforeExecution);
+        Assert.Same(registration, registry.Find(EvaluateDecision.ActivityType, "1.0.0"));
+        Assert.Null(registry.Find(EvaluateDecision.ActivityType, "2.0.0"));
+        Assert.Null(registration.Unavailable);
+        Assert.Null(LegacyActivitySource.BridgeFor(registration));
+        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(EvaluateDecision));
+        var legacy = Assert.Single(new LegacyActivitySource([new RuntimeActivityRegistration(typeof(EvaluateDecision))],
+            scope.ServiceProvider).Activities());
+        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
+        Assert.Null(RegisteredLeafInvocation.AdapterBindingRefusal(typeof(EvaluateDecision), registration.BindingImplementationType!));
+        Assert.Contains("registered more than once", Assert.Throws<ArgumentException>(() =>
+            new Activities.ActivityRegistry([legacy, registration])).Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Success", "Done", Native.TransitionKind.Complete)]
+    [InlineData("NullInputs", "Done", Native.TransitionKind.Complete)]
     [InlineData("NoMatch", "NoMatch", Native.TransitionKind.Complete)]
     [InlineData("InvalidInput", "Refused", Native.TransitionKind.Complete)]
     [InlineData("Cancelled", "Cancelled", Native.TransitionKind.Cancel)]
     [InlineData("Forbidden", null, Native.TransitionKind.Fault)]
     [InlineData("MalformedInput", null, Native.TransitionKind.Fault)]
+    [InlineData("WrongArtifact", null, Native.TransitionKind.Fault)]
     public async Task The_installed_callback_retains_the_legacy_decision_transition(string status, string? outcome, Native.TransitionKind kind)
     {
         const string tenant = "tenant";
@@ -43,23 +73,25 @@ public sealed class RegisteredDecisionCallbackTests
         new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         using var registry = provider.CreateScope();
-        var source = new LegacyActivitySource(registry.ServiceProvider.GetServices<RuntimeActivityRegistration>(), registry.ServiceProvider);
-        var registration = Assert.Single(source.Activities());
+        var registration = Assert.Single(registry.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);
         Assert.True(registration.UsesInvocationIdentity);
         Assert.NotNull(registration.BeforeExecution);
-        Assert.Equal(typeof(EvaluateDecision), LegacyActivitySource.BridgeFor(registration)?.ActivityType);
+        Assert.Same(typeof(EvaluateDecision), registration.ImplementationType);
 
         var runner = new RegisteredLeafInvocation();
         var authored = JsonNode.Parse(
             """{"Decision":"asset@1","Inputs":{"amount":{"kind":"number","value":"9007199254740993"}},"OperationBudget":37}""")!.AsObject();
-        if (status == "MalformedInput")
+        if (status is "Forbidden" or "MalformedInput")
             authored["Inputs"]!["amount"]!["undeclared"] = true;
+        if (status == "NullInputs")
+            authored["Inputs"] = null;
+        var identity = status == "WrongArtifact" ? executable.Identity with { ArtifactHash = "another-artifact-hash" } : executable.Identity;
         var call = new Native.NativeHostedCall(registration.Descriptor.Type, authored,
             "run", "frame", "decision", 1, "key")
         {
             UsesInvocationIdentity = registration.UsesInvocationIdentity,
             ActivationRegistration = registration,
-            ExactStart = new(executable.Identity.ArtifactId, JsonSerializer.Serialize(executable.Identity), tenant, "accepted")
+            ExactStart = new(executable.Identity.ArtifactId, JsonSerializer.Serialize(identity), tenant, "accepted")
         };
 
         var registered = await InvokeAsync(call);
@@ -86,8 +118,9 @@ public sealed class RegisteredDecisionCallbackTests
         }
         if (status == "Forbidden") Assert.Equal("decisions.forbidden", registered.Fault?.Code);
         if (status == "MalformedInput") Assert.Equal("decisions.inputs-invalid", registered.Fault?.Code);
-        Assert.Equal(status is "Forbidden" or "MalformedInput" ? 0 : 2, decision.Calls);
-        Assert.Equal(2, permission.Calls);
+        if (status == "WrongArtifact") Assert.Equal("decisions.invalid-pin", registered.Fault?.Code);
+        Assert.Equal(status is "Forbidden" or "MalformedInput" or "WrongArtifact" ? 0 : 2, decision.Calls);
+        Assert.Equal(status == "WrongArtifact" ? 0 : 2, permission.Calls);
 
         async ValueTask<Native.Transition> InvokeAsync(Native.NativeHostedCall invocation) =>
             await runner.RunInScopeAsync(await provider.GetRequiredService<IServiceScopeFactory>()
@@ -106,10 +139,10 @@ public sealed class RegisteredDecisionCallbackTests
         new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        var factory = scope.ServiceProvider.GetRequiredKeyedService<ObjectFactory<Activities.IActivity>>(typeof(EvaluateDecision));
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);
 
         await ActivityConformance.Check(new ActivityScenario<Activities.IActivity>(
-            () => factory(scope.ServiceProvider, null), async run =>
+            () => (Activities.IActivity)registration.Create(scope.ServiceProvider), async run =>
             {
                 var transition = await run.ExecuteAsync(new("run", "decision", "-", 0, "effect"));
                 Assert.Equal(Activities.ActivityTransitionKind.Fault, transition.Kind);
@@ -133,9 +166,13 @@ public sealed class RegisteredDecisionCallbackTests
             Assert.Equal("sha256:example", artifact.ContentHash);
             Assert.Equal(37, operationBudget);
             Assert.Equal(token, cancellationToken);
-            Assert.Equal(new DecisionValue("number", "9007199254740993"), inputs["amount"]);
+            if (status == "NullInputs")
+                Assert.Empty(inputs);
+            else
+                Assert.Equal(new DecisionValue("number", "9007199254740993"), inputs["amount"]);
             using var json = JsonDocument.Parse(status == "NoMatch" ? "null" : """{"ordered":[null,9007199254740993]}""");
-            return new(status, artifact.DecisionId, artifact.ContentHash, artifact.ProfileId, artifact.SemanticsId, json.RootElement, [], [], 4);
+            return new(status == "NullInputs" ? "Success" : status, artifact.DecisionId, artifact.ContentHash,
+                artifact.ProfileId, artifact.SemanticsId, json.RootElement, [], [], 4);
         }
     }
 
