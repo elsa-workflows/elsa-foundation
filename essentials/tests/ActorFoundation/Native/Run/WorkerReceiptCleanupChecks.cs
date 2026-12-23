@@ -59,6 +59,7 @@ internal static class WorkerReceiptCleanupChecks
                 await SeedReceiptsAsync(db, OtherTenant, "due", Due, 1, token);
                 await SeedReceiptsAsync(db, Tenant, "future", Future, 1, token);
                 await CheckIndexGuardsAsync(db, jobs, postgres, token);
+                if (postgres) await CheckPostgresStartupIndexGuardsAsync(Open, db, token);
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 64 &&
                     await CountReceiptsAsync(db, Tenant, Due, token) == 1, "one cleanup call removes at most one page");
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 1 &&
@@ -208,6 +209,71 @@ internal static class WorkerReceiptCleanupChecks
 
         Task ReplaceIndexAsync(string create) => db.Database.ExecuteSqlRawAsync(
             """DROP INDEX "IX_FoundationWorkerAssignments_ReceiptDue";""" + create, token);
+    }
+
+    private static async Task CheckPostgresStartupIndexGuardsAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
+    {
+        (string Name, string Shape, string Guard)[] indexes =
+        [
+            ("IX_FoundationWorkerAssignments_OriginSlot",
+                """("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL""",
+                "worker assignment slot constraint"),
+            ("IX_FoundationWorkerAssignments_Queued",
+                """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL""",
+                "worker pickup index"),
+            ("IX_FoundationWorkerAssignments_ReceiptDue",
+                """("Tenant", "ReceiptUntil" DESC) WHERE "ReceiptUntil" IS NOT NULL""",
+                "receipt expiry index")
+        ];
+
+        const string node = "receipt-startup";
+        var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(open, node, Kind, Protect);
+        foreach (var (name, shape, guard) in indexes)
+        {
+            // Fixed alternatives on the disposable qualification database. The slot replacement is deliberately non-unique.
+            var index = $"""
+                "{name}"
+                """;
+            var original = await ReadDefinitionAsync();
+            await db.Database.ExecuteSqlRawAsync($"""
+                DROP INDEX {index};
+                CREATE INDEX {index} ON "FoundationWorkerAssignments" {shape};
+                """, token);
+            try
+            {
+                var altered = await ReadDefinitionAsync();
+                Check(original != altered, $"the {guard} keeps its name with a different definition");
+                await RequireRefusalAsync(async () => { _ = await EfStore.VerifyInstalledShippedRootAsync(db, token); }, "cold install");
+                await using var hosted = new PostgresPreviewHostedService(open, node, new ProbeActor(),
+                    message => throw new InvalidOperationException(message), requests: requests)
+                {
+                    WorkerPickup = new QualifiedWorkerPickup(Tenant, (_, _) => ValueTask.FromResult(false))
+                };
+                await RequireRefusalAsync(() => hosted.StartAsync(token), "host startup");
+                Check(await ReadDefinitionAsync() == altered && !await db.Nodes.AnyAsync(token) &&
+                    !await db.Partitions.AnyAsync(partition => partition.Owner != null || partition.Epoch != 0, token),
+                    $"the {guard} is left unrepaired and no node or owner has started");
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync($"DROP INDEX {index};" + original, token);
+            }
+
+            Task<string> ReadDefinitionAsync() => db.Database.SqlQuery<string>($"""
+                SELECT pg_catalog.pg_get_indexdef(pg_catalog.to_regclass({index})) AS "Value"
+                """).SingleAsync(token);
+
+            async Task RequireRefusalAsync(Func<Task> start, string phase)
+            {
+                try { await start(); }
+                catch (StoreFormatException error) when (error.Message.Contains(guard, StringComparison.Ordinal))
+                {
+                    Check(true, $"{phase} refuses the altered {guard}");
+                    return;
+                }
+                Check(false, $"{phase} refuses the altered {guard}");
+            }
+        }
     }
 
     private sealed record Replacement(int AttemptNumber, int? Slot, long Deadline, long? EnteredAt, long? ReceiptUntil);

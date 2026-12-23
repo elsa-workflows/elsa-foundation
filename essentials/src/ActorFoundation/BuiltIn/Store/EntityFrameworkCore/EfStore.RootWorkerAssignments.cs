@@ -55,10 +55,17 @@ public sealed partial class EfStore
                 CREATE INDEX IF NOT EXISTS "{ReceiptDueIndex}" ON "{RootWorkerAssignmentsTable}" {ReceiptDueColumns};
                 CREATE INDEX IF NOT EXISTS "{WorkerPickupIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerPickupIndexColumns};
                 """, token);
-            await RequirePostgresWorkerPickupIndexAsync(db, token);
-            await RequireReceiptDueIndexAsync(db, token);
+            await RequirePostgresWorkerPickupIndexesAsync(db, token);
         }
+        else await RequirePostgresAssignmentSlotIndexAsync(db, token);
+    }
+
+    internal static async Task RequirePostgresWorkerPickupIndexesAsync(KernelDb db, CancellationToken token)
+    {
+        if (!db.UsesRootWorkerPickup) return;
         await RequirePostgresAssignmentSlotIndexAsync(db, token);
+        await RequirePostgresWorkerPickupIndexAsync(db, token);
+        await RequireReceiptDueIndexAsync(db, token);
     }
 
     // The slot invariant depends on this unique partial index, even on an already initialized store.
