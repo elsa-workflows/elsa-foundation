@@ -88,6 +88,12 @@ test("keeps review actions available on a narrow viewport when technical evidenc
 
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport();
   await expect(dialog.getByRole("button", { name: "Apply to this occurrence" })).toBeInViewport();
+  // Content that scrolls past must not show below the actions.
+  const gap = await dialog.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return box.top + element.clientTop + element.clientHeight - element.querySelector(".studio-dialog-footer")!.getBoundingClientRect().bottom;
+  });
+  expect(Math.abs(gap)).toBeLessThanOrEqual(1);
 });
 
 test("allows choosing an exact version from a later page", async ({ page }) => {
