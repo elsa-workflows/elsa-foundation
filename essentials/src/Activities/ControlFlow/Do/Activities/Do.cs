@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -54,12 +55,15 @@ namespace Elsa.Activities.Do.Activities;
 /// </para>
 /// </remarks>
 [Contracts.RepeatableCompositeInputs(onStart: false, onBodyCompleted: true)]
-[Activity("Elsa.Do", Icon = "RotateCcw")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.do.structure", "1.0.0")]
 [ActivityChildSlot("Do.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeRematerializeInputsOnChildCompletion
 {
+    private const string TypeKey = "Elsa.Do";
+    private const string Icon = "RotateCcw";
+
     public const string BodySlotName = "Do.Body";
     public const string StructureKind = "elsa.do.structure";
     public const string StructureSchemaVersion = "1.0.0";
@@ -70,6 +74,11 @@ public sealed class Do : Contracts.CompositeActivity, Contracts.ICompositePublic
     /// <summary>The boolean condition evaluated after each pass; the body repeats while it holds.</summary>
     [ActivityInput(Key = nameof(Condition))]
     public bool Condition { get; set; }
+
+    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<Do>(
+        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
+        [ControlFlowRegistration.Input<bool>(nameof(Condition))],
+        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("Do must be invoked through its structural callbacks.");

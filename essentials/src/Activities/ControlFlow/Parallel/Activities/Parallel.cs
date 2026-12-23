@@ -11,6 +11,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Parallel.Activities;
@@ -26,7 +27,7 @@ namespace Elsa.Activities.Parallel.Activities;
 /// those scheduled but not yet started. If the remaining branches cannot satisfy the threshold after
 /// a fault, the composite propagates the delivered child fault.
 /// </remarks>
-[Activity("Elsa.Parallel", Icon = "GitFork")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.parallel.structure", "1.0.0")]
 [ActivityChildSlot(
     "Parallel.Branch",
@@ -43,10 +44,34 @@ namespace Elsa.Activities.Parallel.Activities;
 // completion counts as that branch's success, so a rescheduled faulted branch can rejoin a deferred join (#3135).
 public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStateStore = null) : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeActivityChildFaultHandler, IRuntimeAcceptsRescheduledFaultedChild
 {
+    private const string TypeKey = "Elsa.Parallel";
+    private const string Icon = "GitFork";
+
     public const string BranchSlotPrefix = "Parallel.Branch[";
     public const string BranchSlotSuffix = "]";
     public const string StructureKind = "elsa.parallel.structure";
     public const string StructureSchemaVersion = "1.0.0";
+
+    internal static Contracts.ActivityRegistration Register()
+    {
+        var type = typeof(Parallel);
+        var unit = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
+        var branches = new Contracts.ActivitySlotDescriptor("Parallel.Branch", ActivityChildSlotCardinalities.Single, "branches", "Branches")
+        {
+            CollectionProperty = "branches",
+            ChildProperty = "activity",
+            LabelProperty = "name",
+            SlotNameTemplate = "Parallel.Branch[{name}]"
+        };
+        var descriptor = new Contracts.ActivityDescriptor(TypeKey, ActivityTypeMetadata.GetRegisteredVersion(type),
+            Contracts.ActivityKind.Composite, [], [], [], [branches], new(StructureKind, StructureSchemaVersion),
+            IsTrigger: false, Contracts.SideEffectProfile.ReplaySafe, EffectFree: true, WaitsOnTimerOnly: false, Background: null,
+            new Contracts.ActivityPresentation(nameof(Parallel), Icon: Icon))
+        {
+            Result = new Contracts.ActivityResultDescriptor(unit.Alias, unit.CollectionKind.ToString())
+        };
+        return new(type, descriptor, static scope => new Parallel(scope.GetService<IActivityExecutionStateStore>()));
+    }
 
     /// <summary>Builds the named child slot for a branch from its stable branch name.</summary>
     public static string BranchSlotName(string name) => $"{BranchSlotPrefix}{name}{BranchSlotSuffix}";

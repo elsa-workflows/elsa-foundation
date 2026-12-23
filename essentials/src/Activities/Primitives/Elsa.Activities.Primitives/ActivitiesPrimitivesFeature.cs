@@ -7,13 +7,16 @@ using Elsa.Activities.Primitives.Activation;
 using Elsa.Activities.Primitives.Services;
 using Elsa.Activities.Runtime.Contracts;
 using Elsa.Activities.Runtime.Core.Contracts;
+using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives;
 
@@ -45,12 +48,15 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         {
             KeyPrefix = EventTriggerIndex.Namespace
         });
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLine)));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.WriteLines)));
+        RegisterConsoleActivity<Activities.WriteLine, string>(services, Activities.WriteLine.TypeKey, "text", nameof(Activities.WriteLine.Text),
+            required: true, effectFree: true, outcomes: ["Done"]);
+        RegisterConsoleActivity<Activities.WriteLines, List<string>>(services, Activities.WriteLines.TypeKey, nameof(Activities.WriteLines.Lines),
+            nameof(Activities.WriteLines.Lines), required: false, effectFree: false, outcomes: []);
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Log)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Fault)));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Inline)));
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Break)));
+        services.AddScoped(static _ => Activities.Inline.Register());
+        services.AddScoped(static _ => Activities.Break.Register());
+        Registered.ActivityServiceCollectionExtensions.AddActivityRegistry(services);
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.ReadLine),
             _ => "This host has no interactive console for Read Line. Choose an input or a form instead."));
 
@@ -96,6 +102,29 @@ public class ActivitiesPrimitivesFeature : IShellFeature
             services.AddScoped(_ => new StandaloneTriggerSourceCapability(PublishStimulusIntentAdapter.SourceDescriptor, true)
                 { WorkflowIntentKind = PublishStimulusConstants.PublishStimulusIntentKind });
         }
+    }
+
+    private static void RegisterConsoleActivity<TActivity, TInput>(IServiceCollection services, string key,
+        string inputKey, string displayName, bool required, bool effectFree, string[] outcomes)
+        where TActivity : class, Registered.IActivity
+    {
+        var implementation = typeof(TActivity);
+        var input = TypeReferenceFactory.FromClrType(typeof(TInput), TypeAliasConvention.CanonicalAlias);
+        var unit = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
+        var descriptor = new Registered.ActivityDescriptor(key, ActivityTypeMetadata.GetRegisteredVersion(implementation),
+            Registered.ActivityKind.Leaf,
+            [new Registered.ActivityInputDescriptor(inputKey, input.Alias, required)
+            {
+                CollectionKind = input.CollectionKind.ToString(), DisplayName = displayName, IsNullable = true,
+                SecretBindingRefusal = Registered.SecretBindingRefusalReason.EchoedToOutput
+            }],
+            [], outcomes, [], Structure: null, IsTrigger: false, Registered.SideEffectProfile.ReplaySafe, effectFree,
+            WaitsOnTimerOnly: false, Background: null, new Registered.ActivityPresentation(implementation.Name, Icon: "Terminal"))
+        {
+            Result = new Registered.ActivityResultDescriptor(unit.Alias, unit.CollectionKind.ToString())
+        };
+        var create = ActivatorUtilities.CreateFactory<TActivity>(Type.EmptyTypes);
+        services.AddScoped(_ => new Registered.ActivityRegistration(implementation, descriptor, scope => create(scope, null)));
     }
 
     private sealed class WorkflowEventSourceRegistration;

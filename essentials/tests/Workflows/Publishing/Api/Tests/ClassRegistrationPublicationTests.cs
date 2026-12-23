@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Elsa.Activities.Bpmn;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Reconciliation.Clr;
 using Elsa.Activities.Design.Reconciliation.Clr.Contracts;
 using Elsa.Activities.Design.Reconciliation.Clr.Options;
@@ -11,9 +13,12 @@ using Elsa.Activities.Graph.Runtime.Activities;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,11 +26,128 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
+using Do = Elsa.Activities.Do.Activities.Do;
+using For = Elsa.Activities.For.Activities.For;
+using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
+using If = Elsa.Activities.If.Activities.If;
+using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
+using Switch = Elsa.Activities.Switch.Activities.Switch;
+using While = Elsa.Activities.While.Activities.While;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed class ClassRegistrationPublicationTests
 {
+    [Fact]
+    public async Task Class_owned_Parallel_preserves_the_CLR_catalog_row_and_hash()
+    {
+        var legacy = await CatalogRow(collection => collection.AddSingleton(new RuntimeActivityRegistration(typeof(Parallel))));
+        var current = await CatalogRow(collection => new ActivitiesControlFlowFeature().ConfigureServices(collection));
+
+        Assert.IsType<ClrActivityDescriptor>(current.Descriptor);
+        Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);
+        Assert.Equal(JsonSerializer.Serialize(legacy, JsonBaseline.Options), JsonSerializer.Serialize(current, JsonBaseline.Options));
+        Assert.Equal(CatalogHash(legacy), CatalogHash(current));
+
+        static async Task<ActivityVersionReconciliationModel> CatalogRow(Action<IServiceCollection> configure)
+        {
+            var services = new ServiceCollection().AddLogging();
+            configure(services);
+            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new ClrActivityReconciliationFeature().ConfigureServices(services);
+            using var provider = services.BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var catalog = scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
+            return Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == "Elsa.Parallel");
+        }
+
+        static string CatalogHash(ActivityVersionReconciliationModel row)
+        {
+            var definition = new ActivityDefinitionModel("parallel", row.ActivityTypeKey, row.Category ?? string.Empty,
+                row.DisplayName, row.Description);
+            var version = new ActivityDefinitionVersionModel("parallel-version", row.Version, definition.Id, row.ProviderKey,
+                row.ProviderSchemaVersion, row.ConsumerKey, row.ConsumerSchemaVersion,
+                JsonSerializer.SerializeToElement(row.Descriptor, JsonBaseline.Options), "CLR", "parallel-catalog",
+                definition, row.Inputs, row.Outputs, row.DesignFacets, row.ExecutionType, string.Empty);
+            return new DefaultActivityDefinitionHasher().Hash(definition, version);
+        }
+    }
+
+    [Theory]
+    [InlineData(typeof(If), "Elsa.If")]
+    [InlineData(typeof(While), "Elsa.While")]
+    [InlineData(typeof(Do), "Elsa.Do")]
+    [InlineData(typeof(For), "Elsa.For")]
+    [InlineData(typeof(Switch), "Elsa.Switch")]
+    [InlineData(typeof(ForEach), "Elsa.ForEach")]
+    public async Task Class_owned_control_flow_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
+    {
+        var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));
+        var current = await ReadCatalog(services => new ActivitiesControlFlowFeature().ConfigureServices(services));
+
+        Assert.IsType<ClrActivityDescriptor>(current.Descriptor);
+        Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);
+        Assert.Equal(JsonSerializer.Serialize(previous, JsonBaseline.Options), JsonSerializer.Serialize(current, JsonBaseline.Options));
+        Assert.Equal(Hash(previous), Hash(current));
+
+        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure)
+        {
+            var services = new ServiceCollection().AddLogging();
+            configure(services);
+            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new ClrActivityReconciliationFeature().ConfigureServices(services);
+            using var provider = services.BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var catalog = scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
+            return Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
+        }
+
+        static string Hash(ActivityVersionReconciliationModel row)
+        {
+            var definition = new ActivityDefinitionModel("control-flow", row.ActivityTypeKey, row.Category ?? string.Empty,
+                row.DisplayName, row.Description);
+            var version = new ActivityDefinitionVersionModel("control-flow-version", row.Version, definition.Id, row.ProviderKey,
+                row.ProviderSchemaVersion, row.ConsumerKey, row.ConsumerSchemaVersion,
+                JsonSerializer.SerializeToElement(row.Descriptor, JsonBaseline.Options), "CLR", "control-flow-catalog",
+                definition, row.Inputs, row.Outputs, row.DesignFacets, row.ExecutionType, string.Empty);
+            return new DefaultActivityDefinitionHasher().Hash(definition, version);
+        }
+    }
+
+    [Theory]
+    [InlineData(nameof(For.Start))]
+    [InlineData(nameof(For.End))]
+    [InlineData(nameof(For.Step))]
+    public async Task The_installed_For_refuses_secret_bindings_on_its_persisted_inputs(string input)
+    {
+        var services = new ServiceCollection().AddLogging();
+        new ActivitiesControlFlowFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var provider = scope.ServiceProvider;
+        var registry = provider.GetRequiredService<Activities.IActivityRegistry>();
+        var structures = new DefaultActivityStructureService(provider.GetServices<IActivityStructureHandler>());
+        var row = SecretBindingCompilerFixture.ClrActivityVersion(typeof(For), includeDeclaredInputDefaults: true);
+        row.Definition = new Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
+        {
+            Id = row.DefinitionId, ActivityTypeKey = "Elsa.For", Category = "Test"
+        };
+        var node = SecretBindingCompilerFixture.Node(typeof(For), SecretBindingCompilerFixture.Secret(input)) with
+        {
+            Structure = new(For.StructureKind, For.StructureSchemaVersion, JsonSerializer.SerializeToElement(new { }))
+        };
+        Assert.NotNull(registry.Find("Elsa.For", row.Version));
+
+        var refusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            SecretBindingCompilerFixture.CompileAsync(node, [], otherVersions: [row], structures: structures,
+                installedRegistry: registry));
+
+        Assert.Contains(SecretBindingDiagnostics.SecretBindingRefused(node.NodeId, input,
+            Elsa.Activities.Runtime.Core.Attributes.SecretBindingRefusalReason.PersistedByActivity).Message,
+            refusal.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_class_owned_catalog_preserves_Complete_and_the_two_disabled_BPMN_entries()
     {

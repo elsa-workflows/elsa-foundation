@@ -643,6 +643,7 @@ public sealed class InstalledActivityTests
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         var value = JsonNode.Parse(json);
         var workflow = MapRegisteredPrimitive<Elsa.Activities.Primitives.Activities.Inline>(provider,
@@ -669,6 +670,7 @@ public sealed class InstalledActivityTests
     {
         var services = new ServiceCollection();
         new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         var input = Literal("Lines", JsonNode.Parse(json));
         if (valid)
@@ -696,11 +698,12 @@ public sealed class InstalledActivityTests
     private static Native.Workflow MapRegisteredPrimitive<TActivity>(IServiceProvider services, RuntimeInputBinding input,
         Func<ExecutableNode, ExecutableNode> arrange)
     {
-        var declaration = services.GetServices<RuntimeActivityRegistration>().Single(candidate => candidate.ActivityType == typeof(TActivity));
-        var source = new LegacyActivitySource([declaration], services);
-        var registration = Assert.Single(source.Activities()).Descriptor;
+        using var scope = services.CreateScope();
+        var installed = scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>();
+        var activity = Assert.Single(installed.All, candidate => candidate.ImplementationType == typeof(TActivity));
+        var registration = activity.Descriptor;
         var registry = new KernelActivityRegistry(
-            FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != registration.Type), [source]);
+            FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => item.Descriptor.Type != registration.Type).Append(activity), []);
         var clrKind = typeof(ClrActivityDescriptor).FullName!;
         var descriptor = JsonSerializer.SerializeToElement(new { typeAlias = registration.Type });
         var contract = new ActivityContract(registration.Type, registration.Version, clrKind, descriptor,

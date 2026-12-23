@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.For.Internal;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -44,12 +45,15 @@ namespace Elsa.Activities.For.Activities;
 [RefusesSecretBinding(nameof(End), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Step), SecretBindingRefusalReason.PersistedByActivity)]
 [Contracts.RepeatableCompositeInputs]
-[Activity("Elsa.For", Icon = "Repeat1")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.for.structure", "1.0.0")]
 [ActivityChildSlot("For.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
 {
+    private const string TypeKey = "Elsa.For";
+    private const string Icon = "Repeat1";
+
     public const string BodySlotName = "For.Body";
     public const string StructureKind = "elsa.for.structure";
     public const string StructureSchemaVersion = "1.0.0";
@@ -85,6 +89,22 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
     /// </summary>
     [ActivityInput(Key = nameof(EndInclusive), Order = 30)]
     public bool EndInclusive { get; set; }
+
+    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<For>(
+        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
+        [
+            ControlFlowRegistration.Input<int>(nameof(Start)) with { SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity },
+            ControlFlowRegistration.Input<int>(nameof(End)) with { Order = 10, SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity },
+            ControlFlowRegistration.Input<int>(nameof(Step)) with
+            {
+                Order = 20,
+                DefaultValue = JsonSerializer.SerializeToElement(1),
+                DefaultSyntax = "Literal",
+                SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity
+            },
+            ControlFlowRegistration.Input<bool>(nameof(EndInclusive)) with { Order = 30 }
+        ],
+        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("For must be invoked through its structural callbacks.");

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
@@ -13,7 +14,11 @@ using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Activities = Elsa.Activities;
 using Native = Kernel.Native;
 using Contract = Kernel.Foundation.Contracts;
+using Do = Elsa.Activities.Do.Activities.Do;
+using For = Elsa.Activities.For.Activities.For;
+using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
 using If = Elsa.Activities.If.Activities.If;
+using While = Elsa.Activities.While.Activities.While;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 
@@ -21,6 +26,71 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredControlFlowTests
 {
+    [Theory]
+    [InlineData(typeof(If), "Elsa.If", "1.0.0", true, false)]
+    [InlineData(typeof(While), "Elsa.While", "1.0.0", true, true)]
+    [InlineData(typeof(Do), "Elsa.Do", "1.0.0", false, true)]
+    [InlineData(typeof(For), "Elsa.For", "1.0.0", true, false)]
+    [InlineData(typeof(Switch), "Elsa.Switch", "4.1.0", true, false)]
+    [InlineData(typeof(ForEach), "Elsa.ForEach", "1.0.0", true, false)]
+    public void The_installed_class_registration_preserves_the_composite_descriptor_and_retry_boundaries(
+        Type type, string key, string pin, bool retryOnStart, bool retryOnBodyCompleted)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        using var scope = services.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var current = Assert.Single(registry.All, registration => registration.Descriptor.Type == key);
+        var previous = Assert.Single(new LegacyActivitySource([new(type)], services).Activities());
+
+        Assert.Null(LegacyActivitySource.BridgeFor(current));
+        Assert.DoesNotContain(services.GetServices<RuntimeActivityRegistration>(), declaration => declaration.ActivityType == type);
+        Assert.Contains(current, services.GetServices<Activities.ActivityRegistration>());
+        Assert.Equal(type, current.ImplementationType);
+        Assert.Equal(type, current.BindingImplementationType);
+        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(current.Descriptor));
+        Assert.Equal(previous.Unavailable, current.Unavailable);
+        Assert.Equal((retryOnStart, retryOnBodyCompleted), current.CompositeInputRetry);
+        Assert.Equal(previous.CompositeInputRetry, current.CompositeInputRetry);
+        Assert.Same(current, registry.Find(key, pin));
+        Assert.Equal(type, current.Create(scope.ServiceProvider).GetType());
+    }
+
+    [Theory]
+    [InlineData(typeof(Switch), "Elsa.Switch")]
+    [InlineData(typeof(ForEach), "Elsa.ForEach")]
+    public void Historical_composite_facts_require_an_exact_class_binding(Type type, string key)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices();
+        var installed = Assert.Single(services.GetRequiredService<Activities.IActivityRegistry>().All,
+            registration => registration.Descriptor.Type == key);
+        var descriptor = installed.Descriptor;
+        var exact = new Activities.ActivityRegistration(type, descriptor, ForbiddenFactory);
+        var compatibility = Assert.IsType<LegacyActivitySource.CompositeCompatibility>(LegacyActivitySource.CompositeFor(exact));
+
+        if (type == typeof(Switch))
+        {
+            Assert.True(compatibility.ReadsVersion(Switch.LegacyStructureSchemaVersion));
+            Assert.False(compatibility.ReadsVersion("0.0.0"));
+        }
+        else
+        {
+            Assert.Equal(("currentIndex", "ExposeIndex"),
+                Assert.Single(compatibility.IterationVisibilityRules(["currentItem", "currentIndex"])));
+        }
+
+        Assert.Null(LegacyActivitySource.CompositeFor(new(descriptor, ForbiddenFactory)));
+        Assert.Null(LegacyActivitySource.CompositeFor(new(type, descriptor, ForbiddenFactory, hasOpaqueFactory: true)));
+        Assert.Null(LegacyActivitySource.CompositeFor(new(type, descriptor, ForbiddenFactory, invocationType: typeof(If))));
+        Assert.Null(LegacyActivitySource.CompositeFor(new(type, descriptor with { Kind = Activities.ActivityKind.Leaf }, ForbiddenFactory)));
+        Assert.Null(LegacyActivitySource.CompositeFor(new(typeof(InstalledCompositeTests.LeafActivity), descriptor, ForbiddenFactory)));
+
+        var fallback = Assert.Single(new LegacyActivitySource([new(type)], services).Activities());
+        Assert.IsType<LegacyActivitySource.CompositeCompatibility>(LegacyActivitySource.CompositeFor(fallback));
+
+        static Activities.IActivityImplementation ForbiddenFactory(IServiceProvider _) =>
+            throw new InvalidOperationException("Historical metadata must not activate a factory.");
+    }
+
     [Fact]
     public async Task Installed_sequence_and_if_keep_the_selected_wait_and_local_variable()
     {

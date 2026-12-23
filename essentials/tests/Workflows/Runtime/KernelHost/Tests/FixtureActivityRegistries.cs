@@ -51,6 +51,10 @@ internal static partial class Compiled
                 "Elsa.HttpEndpoint" when !capabilities.RequestEndpoints => "Select Kernel Activities HTTP on the shell to use HTTP Endpoint.",
                 _ => null
             }), pair.Value));
-        return new Activities.ActivityRegistry(registrations.Concat(PrimitiveRegistrations.Values).Concat(extra), sources);
+        // A composed host can already supply the same primitive. Keep its actual registrations intact.
+        var primitives = PrimitiveRegistrations.Values.Where(fixture => !extra.Any(item =>
+            item.Descriptor.Type == fixture.Descriptor.Type && item.Descriptor.Version == fixture.Descriptor.Version &&
+            item.ImplementationType == fixture.ImplementationType));
+        return new Activities.ActivityRegistry(registrations.Concat(primitives).Concat(extra), sources);
     }
 }

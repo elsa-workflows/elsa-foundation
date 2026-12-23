@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -28,13 +29,16 @@ namespace Elsa.Activities.ForEach.Activities;
 /// </remarks>
 [RefusesSecretBinding(nameof(Collection), SecretBindingRefusalReason.PersistedByActivity)]
 [Contracts.RepeatableCompositeInputs]
-[Activity("Elsa.ForEach", Icon = "ListRestart")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.foreach.structure", "1.0.0")]
 [ActivityChildSlot("ForEach.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [Contracts.LegacyIterationVisibility("currentIndex", nameof(ExposeIndex))]
 public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
 {
+    private const string TypeKey = "Elsa.ForEach";
+    private const string Icon = "ListRestart";
+
     public const string BodySlotName = "ForEach.Body";
     public const string StructureKind = "elsa.foreach.structure";
     public const string StructureSchemaVersion = "1.0.0";
@@ -60,6 +64,18 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
     /// <summary>When <c>true</c>, the zero-based iteration index is exposed to the body alongside the current item.</summary>
     [ActivityInput(Key = nameof(ExposeIndex), DefaultValue = "true")]
     public bool ExposeIndex { get; set; } = true;
+
+    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<ForEach>(
+        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
+        [
+            ControlFlowRegistration.Input<object>(nameof(Collection)) with
+            {
+                IsNullable = true,
+                SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity
+            },
+            ControlFlowRegistration.Input<bool>(nameof(ExposeIndex)) with { DefaultValue = JsonSerializer.SerializeToElement(true) }
+        ],
+        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("ForEach must be invoked through its structural callbacks.");

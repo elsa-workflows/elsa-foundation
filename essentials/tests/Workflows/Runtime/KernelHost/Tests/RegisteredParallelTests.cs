@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Sequence;
+using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,55 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredParallelTests
 {
+    [Fact]
+    public void Parallel_registers_its_exact_composite_class_without_the_legacy_bridge()
+    {
+        using var services = Host.BuildServices();
+        using var scope = services.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, entry => entry.Descriptor.Type == "Elsa.Parallel");
+        var previous = Assert.Single(new LegacyActivitySource([new(typeof(Parallel))], services).Activities());
+
+        Assert.Null(LegacyActivitySource.BridgeFor(registration));
+        Assert.Contains(registration, services.GetServices<Activities.ActivityRegistration>());
+        Assert.DoesNotContain(services.GetServices<RuntimeActivityRegistration>(), entry => entry.ActivityType == typeof(Parallel));
+        Assert.Equal(typeof(Parallel), registration.ImplementationType);
+        Assert.Equal(typeof(Parallel), registration.BindingImplementationType);
+        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
+        Assert.Equal(previous.Unavailable, registration.Unavailable);
+        Assert.IsType<Parallel>(registration.Create(scope.ServiceProvider));
+    }
+
+    [Fact]
+    public void The_parallel_fixture_still_refuses_two_installed_registrations_for_the_same_version()
+    {
+        using var services = Host.BuildServices();
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, entry => entry.Descriptor.Type == "Elsa.Parallel");
+        using var duplicate = Host.BuildServices(collection => collection.AddSingleton(registration));
+
+        var error = Assert.Throws<ArgumentException>(() => duplicate.GetRequiredService<Activities.IActivityRegistry>());
+        Assert.Contains("registered more than once", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_parallel_factory_resolves_the_optional_store_from_the_current_scope()
+    {
+        IServiceProvider? resolvedFrom = null;
+        var probe = new InvalidOperationException("Resolved scoped state store.");
+        using var services = Host.BuildServices(collection => collection.AddScoped<IActivityExecutionStateStore>(provider =>
+        {
+            resolvedFrom = provider;
+            throw probe;
+        }));
+        using var scope = services.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, entry => entry.Descriptor.Type == "Elsa.Parallel");
+
+        Assert.Same(probe, Assert.Throws<InvalidOperationException>(() => registration.Create(scope.ServiceProvider)));
+        Assert.Same(scope.ServiceProvider, resolvedFrom);
+    }
+
     [Theory]
     [InlineData(Native.NativeFlaw.None, 1)]
     [InlineData(Native.NativeFlaw.JoinWithoutGuard, 2)]
@@ -213,9 +263,16 @@ public sealed class RegisteredParallelTests
             {
                 var declarations = provider.GetServices<RuntimeActivityRegistration>().ToArray();
                 var registered = new LegacyActivitySource(declarations, provider).Activities().ToArray();
+                var installed = provider.GetServices<Activities.ActivityRegistration>().ToArray();
+                // The prototype supplies only activities missing from the installed fixture. A synthetic
+                // entry must not make an older version selectable for a real installed activity.
                 var keys = registered.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
+                keys.UnionWith(installed.Where(item => item.Descriptor.Kind == Activities.ActivityKind.Composite &&
+                    item is { FactoryBindsDeclaredImplementation: true, ImplementationType: { } impl } &&
+                    item.BindingImplementationType == impl && typeof(Activities.CompositeActivity).IsAssignableFrom(impl))
+                    .Select(item => item.Descriptor.Type));
                 var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
-                return new KernelActivityRegistry([.. registered, .. others, .. provider.GetServices<Activities.ActivityRegistration>()], [], provider);
+                return new KernelActivityRegistry([.. registered, .. others, .. installed], [], provider);
             });
             configure?.Invoke(services);
             return services.BuildServiceProvider();

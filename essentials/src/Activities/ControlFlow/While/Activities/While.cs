@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -47,12 +48,15 @@ namespace Elsa.Activities.While.Activities;
 /// </para>
 /// </remarks>
 [Contracts.RepeatableCompositeInputs(onBodyCompleted: true)]
-[Activity("Elsa.While", Icon = "Repeat")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.while.structure", "1.0.0")]
 [ActivityChildSlot("While.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class While : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeRematerializeInputsOnChildCompletion
 {
+    private const string TypeKey = "Elsa.While";
+    private const string Icon = "Repeat";
+
     public const string BodySlotName = "While.Body";
     public const string StructureKind = "elsa.while.structure";
     public const string StructureSchemaVersion = "1.0.0";
@@ -60,6 +64,11 @@ public sealed class While : Contracts.CompositeActivity, Contracts.ICompositePub
     /// <summary>The boolean condition evaluated before each pass; the body runs while it holds.</summary>
     [ActivityInput(Key = nameof(Condition))]
     public bool Condition { get; set; }
+
+    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<While>(
+        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
+        [ControlFlowRegistration.Input<bool>(nameof(Condition))],
+        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("While must be invoked through its structural callbacks.");

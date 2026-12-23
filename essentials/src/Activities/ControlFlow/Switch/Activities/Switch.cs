@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Exceptions;
 using Elsa.Activities.ControlFlow.Results;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -24,7 +25,7 @@ namespace Elsa.Activities.Switch.Activities;
 /// activation, evaluates cases in order (all cases for MatchAny), and treats an unbound predicate as false.
 /// </remarks>
 [Contracts.RepeatableCompositeInputs]
-[Activity("Elsa.Switch", Icon = "Split")]
+[Activity(TypeKey, Icon = Icon)]
 [Version("4.2.0")]
 [ActivityStructure("elsa.switch.structure", "2.0.0")]
 [Contracts.ReadsCompositeStructureVersion("1.0.0")]
@@ -34,7 +35,7 @@ namespace Elsa.Activities.Switch.Activities;
 // Spec 1256: one outcome per case, named after its label; in MatchAny mode every matching label.
 [ActivityCaseOutcomes("Switch.Case", ModeProperty = SwitchModes.ModeKey, EveryMatchMode = SwitchModes.MatchAny)]
 [ActivityChildSlot(
-    "Switch.Case",
+    CaseSlotKey,
     "cases",
     "Cases",
     ActivityChildSlotCardinalities.Single,
@@ -43,11 +44,17 @@ namespace Elsa.Activities.Switch.Activities;
     LabelProperty = "match",
     ItemIdProperty = "caseId",
     ConditionProperty = "condition",
-    SlotNameTemplate = "Switch.Case[{match}]")]
-[ActivityChildSlot("Switch.Default", "default", "Default", ActivityChildSlotCardinalities.Single)]
+    SlotNameTemplate = CaseSlotTemplate)]
+[ActivityChildSlot(DefaultSlotName, "default", "Default", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class Switch : Contracts.CompositeActivity, IActivity, IActivityResult<ActivityUnit>, Contracts.ICompositePublicationValidation
 {
+    private const string TypeKey = "Elsa.Switch";
+    private const string Icon = "Split";
+    private const string CaseSlotKey = "Switch.Case";
+    private const string CaseSlotTemplate = "Switch.Case[{match}]";
+    private const string ValueDescription = "Used by retained literal-match cases. Configure new cases with their own conditions.";
+
     public const string DefaultSlotName = "Switch.Default";
     public const string CaseSlotPrefix = "Switch.Case[";
     public const string CaseSlotSuffix = "]";
@@ -60,10 +67,34 @@ public sealed class Switch : Contracts.CompositeActivity, IActivity, IActivityRe
 
     /// <summary>The value matched against each case's declared match value to select the branch to run.</summary>
     [ActivityInput(Key = nameof(Value), Tier = InputTier.Optional,
-        Description = "Used by retained literal-match cases. Configure new cases with their own conditions.")]
+        Description = ValueDescription)]
     public string? Value { get; set; }
 
     public static string ConditionInputKey(string caseId) => $"Case:{caseId}:Condition";
+
+    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<Switch>(
+        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
+        [
+            ControlFlowRegistration.Input<string>(nameof(Value)) with
+            {
+                IsNullable = true,
+                Tier = Contracts.InputTier.Optional,
+                Description = ValueDescription
+            }
+        ],
+        [
+            new(CaseSlotKey, ActivityChildSlotCardinalities.Single, "cases", "Cases")
+            {
+                CollectionProperty = "cases",
+                ChildProperty = "activity",
+                LabelProperty = "match",
+                ItemIdProperty = "caseId",
+                ConditionProperty = "condition",
+                SlotNameTemplate = CaseSlotTemplate
+            },
+            new(DefaultSlotName, ActivityChildSlotCardinalities.Single, "default", "Default")
+        ],
+        [ActivityOutcomes.Default, ActivityOutcomes.Break]);
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("Switch must be invoked through its structural callbacks.");

@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.If.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -24,7 +25,7 @@ namespace Elsa.Activities.If.Activities;
 /// <c>If</c> with no condition wired up runs the <c>Else</c> branch and emits <see cref="ActivityOutcomes.False"/>.
 /// </remarks>
 [Contracts.RepeatableCompositeInputs]
-[Activity("Elsa.If", Icon = "GitBranch")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.if.structure", "1.0.0")]
 [ActivityOutcome(ActivityOutcomes.True)]
 [ActivityOutcome(ActivityOutcomes.False)]
@@ -35,6 +36,9 @@ namespace Elsa.Activities.If.Activities;
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
 {
+    private const string TypeKey = "Elsa.If";
+    private const string Icon = "GitBranch";
+
     public const string ThenSlotName = "If.Then";
     public const string ElseSlotName = "If.Else";
     public const string StructureKind = "elsa.if.structure";
@@ -43,6 +47,13 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
     /// <summary>The boolean condition that selects the branch to run.</summary>
     [ActivityInput(Key = nameof(Condition))]
     public bool Condition { get; set; }
+
+    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<If>(
+        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
+        [ControlFlowRegistration.Input<bool>(nameof(Condition))],
+        [new(ThenSlotName, ActivityChildSlotCardinalities.Single, "then", "Then"),
+         new(ElseSlotName, ActivityChildSlotCardinalities.Single, "else", "Else")],
+        [ActivityOutcomes.True, ActivityOutcomes.False, ActivityOutcomes.Break]);
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("If must be invoked through its structural callbacks.");

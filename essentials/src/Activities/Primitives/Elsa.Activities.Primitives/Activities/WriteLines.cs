@@ -26,10 +26,12 @@ namespace Elsa.Activities.Primitives.Activities;
 // ADR 0093 (spec 1230): meets C1-C10; C7/C8: a re-run writes the console lines again, no workflow state differs; synchronous.
 [BackgroundExecutionSafe]
 [RefusesSecretBinding(nameof(Lines), SecretBindingRefusalReason.EchoedToOutput)]
-[Activity("Elsa.WriteLines", Icon = "Terminal")]
+[Activity(TypeKey, Icon = "Terminal")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 public sealed class WriteLines : Activity<ActivityUnit>, Registered.IActivity
 {
+    internal const string TypeKey = "Elsa.WriteLines";
+
     /// <summary>The lines to write. Each element is written on its own line in order.</summary>
     [ActivityInput(Key = nameof(Lines))]
     [Registered.ActivityInput(Key = nameof(Lines))]
