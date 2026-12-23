@@ -148,9 +148,20 @@ internal static class WorkerReceiptCleanupChecks
             Check(probe.Canceled.Task.IsCompletedSuccessfully && errors.IsEmpty,
                 "stop cancels and joins the one held cleanup task");
             await CheckEnteredRecoveryAsync();
-            // The held-renewal case has its own budget after the cleanup and abandoned-entry cases.
+            // The held-renewal case has its own budget and starts with a fresh horizon on the same owner.
             using var reportCaseBudget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var ownerEpoch = owner.EpochOf(0);
+            var ownerHorizon = reader.Nodes.Where(node => node.Id == owner.Node).Select(node => node.LeaseUntil);
+            var previousHorizon = await ownerHorizon.SingleAsync(reportCaseBudget.Token);
+            var heartbeat = new NodeHeartbeat(owner.Node, store, [owner], workerOptions.Lease, workerOptions.Lease);
+            var beat = await heartbeat.BeatAsync(reportCaseBudget.Token);
+            var restoredHorizon = await ownerHorizon.SingleAsync(reportCaseBudget.Token);
+            Check(ownerEpoch > 0 && beat is { Owned: [{ Partition: 0, Epoch: var renewedEpoch }] } &&
+                renewedEpoch == ownerEpoch && owner.Holds(0) && owner.EpochOf(0) == ownerEpoch &&
+                restoredHorizon > previousHorizon && restoredHorizon == beat.Now + (long)workerOptions.Lease.TotalMilliseconds,
+                $"the ordinary heartbeat restores the owner horizon at epoch {ownerEpoch} ({previousHorizon} to {restoredHorizon})");
             await CheckReportDuringRenewalAsync(reportCaseBudget.Token);
+            Check(owner.Holds(0) && owner.EpochOf(0) == ownerEpoch, "the owner keeps the renewed epoch through application");
             return 0;
 
             async Task CheckEnteredRecoveryAsync()
