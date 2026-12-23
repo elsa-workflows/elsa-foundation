@@ -15,8 +15,9 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.Tests;
 /// owned this requirement.
 /// </summary>
 /// <remarks>
-/// The list has no exceptions. Secrets carried a named one until #1877 added its SQLite, SQL Server and
-/// PostgreSQL factory lines beside the MySQL line it already had.
+/// One named exception: the engine's schema has factory lines, so its migrations can be generated and checked, and gets its
+/// <c>[EfModule]</c> when the engine starts from those migrations (ADR 0102). Declared earlier, the operator commands
+/// would apply tables that the engine still installs itself.
 /// </remarks>
 public sealed class ModuleDesignTimeFactoryCoverageTests
 {
@@ -42,6 +43,9 @@ public sealed class ModuleDesignTimeFactoryCoverageTests
 
         return null;
     }
+
+    private static bool IsUndeclaredEngineContext(Type context) =>
+        context.Assembly.GetName().Name == "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore";
 
     private static IReadOnlyList<Type> DeclaredProviderContexts() => EfModuleCatalog.Discover(ModuleContextCatalog.Modules)
         .SelectMany(descriptor => ModuleContextCatalog.Providers.Select(descriptor.ProviderContext))
@@ -75,7 +79,8 @@ public sealed class ModuleDesignTimeFactoryCoverageTests
     public void Every_factory_line_corresponds_to_a_declared_provider_context()
     {
         var declared = DeclaredProviderContexts().ToHashSet();
-        var orphaned = FactoryContexts().Where(context => !declared.Contains(context)).ToArray();
+        Assert.DoesNotContain(declared, context => IsUndeclaredEngineContext(context));
+        var orphaned = FactoryContexts().Where(context => !declared.Contains(context) && !IsUndeclaredEngineContext(context)).ToArray();
 
         Assert.True(orphaned.Length == 0,
             $"Design-time factory lines with no [EfModule] provider context: {string.Join(", ", orphaned.Select(context => context.Name))}.");

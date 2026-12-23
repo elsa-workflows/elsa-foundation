@@ -4,6 +4,7 @@ Reports are point-in-time findings. They may become work units, but they are not
 
 ## Current reports
 
+- [Plain EF versus custom SQL in the engine's store](clean-slate-kernel/ef-versus-custom-sql-2026-12-23.md) - 23 December 2026 PostgreSQL measurement behind ADR 0102: similar database cost for one workflow, custom SQL 3 to 7 times faster in batches of 10 or more
 - [GA scope triage: Joey's open issues](ga-scope-triage-2026-11-25/joey-issues.md) - 25 November 2026 assessment of all 58 open issues by `j03y-nxxbz` against the trimmed release 1 scope: with Sipke's answers to its three owner questions (full Elsa 3 conversion in 4.0; complete value capture in and custom storage drivers refused; K7's join rules ship): 17 in scope for GA, 15 done or obsolete, 26 out of scope after a second pass on 30 November. The in-scope issues are on the 4.0 milestone. Program #4229.
 - [GA test drive: Core Preview map](ga-test-drive-2026-11-24/core-preview-map.md) - 24 November 2026 source reading: which steps of a seven-workflow HTTP test drive can run on the Core Preview, the milestone each waits on, and three gaps that had no acceptance case (designed workflows on the kernel, the release 1 activity list, the Native HTTP surface). Program #4229.
 - [Clean-slate execution kernel: design record](clean-slate-kernel/README.md) - design sketch draft 5 (12 November 2026) of the proposed actor kernel, with every owner decision taken so far, and the interactive walkthrough. Proposed, not approved; program #4229.
