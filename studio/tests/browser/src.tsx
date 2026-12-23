@@ -2092,6 +2092,9 @@ async function renderRequestedFixture() {
 
   if (activityDefinitionsFixture || activityGraphAuthoringFixture || searchParams.get("app-styles") === "1") {
     await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css");
+    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/workspaceStyles.css");
+    await import("../../src/essentials/Elsa.Studio.Workflows/Client/src/graph-authoring/workspaceAppearance.css");
+    await import("../../src/essentials/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css");
   }
 
   root.render(

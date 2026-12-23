@@ -160,6 +160,7 @@ for (const theme of ["light", "dark"]) {
       await createBrowserActivity(page, theme);
       state.validationMode = "valid";
       await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
+      await expect(page.getByRole("button", { name: "More activity actions", exact: true })).toBeFocused();
       const advancedDetails = page.locator("details.ad-authoring-advanced").first();
       const advancedSummary = advancedDetails.locator(":scope > summary");
       await advancedSummary.focus();
@@ -460,7 +461,24 @@ for (const width of [1440, 390]) {
         run: readStyle(run, true)
       };
     });
+    // Linen is the default workspace style, and it restyles these buttons.
+    const linenStyles = async () => {
+      await page.locator("html").evaluate(async element => {
+        element.setAttribute("data-workspace-style", "linen");
+        await Promise.allSettled(document.getAnimations().map(animation => animation.finished));
+      });
+      const { controlRadius: _radius, controlRadii: _radii, ...comparable } = await toolbarStyles();
+      return comparable;
+    };
     const activityStyles = await toolbarStyles();
+    if (width > 600) {
+      const centres = await Promise.all([activitySave, activityPublish, activityRun].map(async button => {
+        const box = (await button.boundingBox())!;
+        return box.y + box.height / 2;
+      }));
+      expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1);
+    }
+    const activityLinenStyles = await linenStyles();
 
     await page.goto(`/?mode=workflow-toolbar&theme=dark&app-styles=1&name=Browser%20graph%20activity`);
     const workflowTitle = page.locator(".wf-editor-title > strong");
@@ -471,6 +489,7 @@ for (const width of [1440, 390]) {
     expect(activityControlRadii).toEqual([activityControlRadius, activityControlRadius]);
     expect(workflowControlRadii).toEqual([workflowControlRadius, workflowControlRadius]);
     expect(activityComparableStyles).toEqual(workflowComparableStyles);
+    expect(activityLinenStyles).toEqual(await linenStyles());
   });
 }
 
@@ -499,7 +518,8 @@ test("Activity Definition recovers a failed provider editor asset on the same sa
   await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: "Designer", exact: true }).click();
   failEditorModule = false;
   await page.getByRole("button", { name: "Reload draft", exact: true }).click();
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  // The button reloads the whole page, including the editor module.
+  await expect(page.getByLabel("Activity Graph designer")).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/draft=activity-draft-browser/);
   expect(state.draftCreationRequests).toHaveLength(0);
 });
@@ -2216,12 +2236,14 @@ test("Activity Definition validation distinguishes valid, invalid, unavailable, 
   await expect(page.getByText("hidden-provider-subject-id")).toHaveCount(0);
 
   state.validationMode = "valid";
+  await openAdvancedDetails(page);
   await page.getByRole("button", { name: "Validate saved revision" }).click();
   await page.locator(".ad-diagnostics-panel > details > summary").click();
   await expect(page.getByText("Valid draft")).toBeVisible();
   await expect(page.getByText(/Revision 1 passed validation/)).toBeVisible();
 
   state.validationMode = "forbidden";
+  await openAdvancedDetails(page);
   await page.getByRole("button", { name: "Validate saved revision" }).click();
   await expect(page.getByText(/Draft validation is not authorized/)).toBeVisible();
   await expect(page.getByText("hidden validation identity")).toHaveCount(0);

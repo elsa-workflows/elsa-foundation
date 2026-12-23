@@ -1170,11 +1170,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
             event.preventDefault();
             event.currentTarget.open = false;
             event.currentTarget.querySelector<HTMLElement>(":scope > summary")?.focus();
-          }} onBlur={event => {
-            // An action that disables itself while it runs loses focus without the user leaving the menu.
-            if (event.target.matches(":disabled")) return;
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false;
-          }}>
+          }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false; }}>
             <summary ref={element => { moreActionsTriggerRef.current = element; }} role="button" aria-label="More activity actions" title="More activity actions"><MoreHorizontal size={18} aria-hidden="true" /></summary>
             <div className="ad-authoring-more-actions-panel">
               {onManage ? <details className="ad-authoring-history" onKeyDown={event => {
@@ -1207,7 +1203,11 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
                   <div className="ad-authoring-advanced-actions">
                     <button type="button" onClick={async event => { setActiveView("code"); event.currentTarget.closest("details")?.removeAttribute("open"); await waitForAuthoringView(); document.getElementById(tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId)?.focus(); }} disabled={!contractLocallyValid}>Edit code</button>
                     <button type="button" onClick={() => setMigrationOpen(true)} disabled={readOnly || !draftIsActive || revisionSensitiveActionsBlocked}>Migrate provider</button>
-                    <button type="button" onClick={() => void validateSavedRevision()} disabled={dependentActionsBlocked}><CheckCircle2 size={16} /> {validating ? "Saving & validating…" : "Validate saved revision"}</button>
+                    <button type="button" onClick={() => {
+                      // Validation disables this button, and a focused button that is disabled drops focus out of the menu.
+                      moreActionsTriggerRef.current?.focus();
+                      void validateSavedRevision();
+                    }} disabled={dependentActionsBlocked}><CheckCircle2 size={16} /> {validating ? "Saving & validating…" : "Validate saved revision"}</button>
                   </div>
                 </div>
               </details>
