@@ -48,6 +48,8 @@ for (const width of [390, 1440, 2400]) {
     await page.getByRole("button", { name: "Inspect workflow run run-01 · Billing workflow", exact: true }).click();
     const header = page.locator(".wf-detail-header");
     const canvas = page.getByRole("region", { name: "Workflow run canvas", exact: true });
+    // A narrow run page opens on the timeline and shows the canvas in its own tab.
+    if (width < 600) await page.getByRole("tab", { name: "Diagram", exact: true }).click();
     await expect(canvas).toBeVisible();
     const pageBox = (await page.locator(".golden-runs-page").boundingBox())!;
     await expect(page.locator(".studio-page-header")).toHaveCount(0);
@@ -73,7 +75,10 @@ for (const width of [390, 1440, 2400]) {
     expect(titleBox.y - pageBox.y).toBeGreaterThanOrEqual(8);
     expect(pageBox.x + pageBox.width - actionsBox.x - actionsBox.width).toBeGreaterThanOrEqual(12);
     expect(breadcrumbBox.y - (await header.boundingBox())!.y).toBeLessThanOrEqual(48);
-    expect(canvasBox.y - headerBox.y - headerBox.height).toBeLessThanOrEqual(1);
+    const aboveCanvasBox = width < 600
+      ? (await page.locator(".wf-run-primary-views").boundingBox())!
+      : headerBox;
+    expect(canvasBox.y - aboveCanvasBox.y - aboveCanvasBox.height).toBeLessThanOrEqual(1);
     expect(canvasBox.y - breadcrumbBox.y - breadcrumbBox.height).toBeLessThanOrEqual(width < 600 ? 180 : 24);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: test.info().outputPath("run-layout.png"), fullPage: true });
@@ -139,10 +144,10 @@ for (const width of [390, 1440]) {
       await details.getByRole("button", { name: "Collapse inspector panel", exact: true }).click();
       await canvas.locator(".react-flow__node").first().click();
       await expect(details.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
-      await expect(details.getByText("Activity details", { exact: true })).toBeVisible();
+      await expect(details.getByRole("heading", { name: "Write Line", exact: true })).toBeVisible();
     } else {
       await canvas.locator(".react-flow__node").first().click();
-      await expect(details.getByText("Activity details", { exact: true })).toBeVisible();
+      await expect(details.getByRole("heading", { name: "Write Line", exact: true })).toBeVisible();
     }
     const pageBox = (await pageRoot.boundingBox())!;
     const workbenchBox = (await workbench.boundingBox())!;
