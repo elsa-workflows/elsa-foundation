@@ -685,14 +685,23 @@ internal static class SqliteShippedInstallChecks
         await using (var lowered = new KernelDb(options))
         {
             await lowered.Database.OpenConnectionAsync(token);
-            await lowered.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL", token);
+            await lowered.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 731", token);
             Require(await SynchronousAsync(lowered) == 1, "the fixture lowers the pooled connection to synchronous NORMAL");
         }
         await using var reopened = new KernelDb(options);
         await reopened.Database.OpenConnectionAsync(token);
         Require(await SynchronousAsync(reopened) == 2, "the SQLite hosting options pin synchronous FULL on a reused pooled connection");
+        Require(await BusyTimeoutAsync(reopened) == 10, "an asynchronous open restores the short SQLite writer wait");
+        await reopened.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout = 731", token);
         await reopened.Database.CloseConnectionAsync();
+        reopened.Database.OpenConnection();
+        Require(await SynchronousAsync(reopened) == 2 && await BusyTimeoutAsync(reopened) == 10,
+            "a synchronous open restores both FULL synchronization and the short SQLite writer wait");
+        reopened.Database.CloseConnection();
         SqliteConnection.ClearPool((SqliteConnection)reopened.Database.GetDbConnection());
+
+        Task<long> BusyTimeoutAsync(KernelDb db) =>
+            db.Database.SqlQueryRaw<long>("""SELECT timeout AS "Value" FROM pragma_busy_timeout""").SingleAsync(token);
 
         Task<long> SynchronousAsync(KernelDb db) =>
             db.Database.SqlQueryRaw<long>("""SELECT synchronous AS "Value" FROM pragma_synchronous""").SingleAsync(token);
