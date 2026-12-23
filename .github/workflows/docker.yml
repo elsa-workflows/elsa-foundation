@@ -14,8 +14,8 @@ name: Docker Images
 #   - a standard manual publish from main produces latest + 4.0.0-preview.<run_number>
 # That tag is a build number and names no package version. The Elsa assemblies in every image
 # carry the versions the Packages workflow computes for the same commit (the versions job below).
-# Registry writers run only on a manual dispatch from main with an explicit publish option. A separate
-# manual Image Builder Core candidate builds from the selected workflow ref and does not publish.
+# Registry writers run only on a manual dispatch from main with an explicit publish option. The Core
+# pair builds artifacts only.
 # Docker's maintained builder fans the platforms out to native x64 and ARM64
 # GitHub-hosted runners, then assembles the multi-platform manifest.
 #
@@ -52,8 +52,8 @@ on:
       commit:
         description: >-
           Exact commit SHA at the selected ref. Standard builds require main and a successful Packages
-          run for that commit. The Image Builder Core candidate accepts any selected ref. The Core
-          pair accepts a main commit with a successful Packages run whose producer files match main.
+          run for that commit. The Core pair accepts a main commit with a successful Packages run
+          whose producer files match main.
         required: true
         type: string
       publish:
@@ -77,11 +77,6 @@ on:
         required: false
         type: boolean
         default: false
-      image_builder_core:
-        description: Verify a Core candidate with Nuplane Image Builder from this checkout.
-        required: false
-        type: boolean
-        default: false
       produce_core_pair:
         description: >-
           Build the Core Server and Studio pair natively for this commit, which must be on main with a successful
@@ -96,16 +91,16 @@ permissions:
 
 concurrency:
   # Profile, artifact-only and non-publishing dispatches cannot cancel a standard publisher.
-  group: docker-image-${{ inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core || inputs.produce_core_pair) && github.ref || format('manual-{0}', github.run_id) }}
+  group: docker-image-${{ inputs.publish == true && !(inputs.build_profiles || inputs.publish_profiles || inputs.produce_core_pair) && github.ref || format('manual-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
   admission:
     name: Admit an explicit manual publication
-    # The two artifact-only modes skip admission, and with it every job that pushes an image.
+    # The artifact-only Core pair skips admission, and with it every job that pushes an image.
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' &&
-      github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)
+      github.ref == 'refs/heads/main' && !inputs.produce_core_pair
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -120,61 +115,6 @@ jobs:
           PUBLISH_PROFILES: ${{ inputs.publish_profiles }}
         run: python3 tools/contributor-checkpoints/workflow_guards.py docker-admission
 
-  # Core needs no settings/ directory or add-on feed, which Image Builder does not carry. Essentials needs both.
-  image-builder-core:
-    name: Verify Image Builder Core (${{ matrix.arch }})
-    if: github.event_name == 'workflow_dispatch' && inputs.image_builder_core && !inputs.produce_core_pair
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    steps:
-      - name: Check the requested build
-        env:
-          REQUESTED_COMMIT: ${{ inputs.commit }}
-          OTHER_MODES: ${{ inputs.publish || inputs.build_profiles || inputs.publish_profiles }}
-        run: |
-          if [[ "$REQUESTED_COMMIT" != "$GITHUB_SHA" || "$OTHER_MODES" == true ]]; then
-            echo "::error::Select the workflow ref's exact commit and use Image Builder Core by itself."
-            exit 1
-          fi
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - uses: docker/setup-docker-action@v5
-        with:
-          version: v28.5.2
-      - name: Build and verify an offline Core image
-        env:
-          ELSA_IMAGE_BUILDER_TARGET: linux/${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/profile-build" "$RUNNER_TEMP/profile-evidence"
-          python3 tools/docker-profiles/local-server-profile.py --profile core --image-builder --platform "$ELSA_IMAGE_BUILDER_TARGET" \
-            --output-root "$RUNNER_TEMP/profile-build" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/build.log"
-          # shellcheck source=/dev/null
-          source "$RUNNER_TEMP"/profile-build/elsa-docker-profiles.*/demo.env
-          cp "$ELSA_PROFILE_DIR"/{recipe.json,recipe.lock.json,shells.json} "$RUNNER_TEMP/profile-evidence/"
-          python3 tools/docker-profiles/smoke.py "$ELSA_PROFILE_IMAGE" --variant core --timeout 300 \
-            --log "$RUNNER_TEMP/profile-evidence/container.log" 2>&1 | tee "$RUNNER_TEMP/profile-evidence/smoke.jsonl"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: image-builder-core-${{ matrix.arch }}
-          path: ${{ runner.temp }}/profile-evidence/
-          if-no-files-found: ignore
-          retention-days: 7
-
   # Artifact-only Core Server and Studio pair (#6619). The called workflow gets no secrets and pushes nothing.
   core-pair:
     name: Produce the Core pair as artifacts
@@ -185,7 +125,7 @@ jobs:
       actions: read
     with:
       commit: ${{ inputs.commit }}
-      exclusive: ${{ !(inputs.publish || inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core) }}
+      exclusive: ${{ !(inputs.publish || inputs.build_profiles || inputs.publish_profiles) }}
 
   versions:
     name: Compute package versions

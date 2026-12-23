@@ -239,28 +239,14 @@ class CorePairWorkflowTests(unittest.TestCase):
         jobs = blocks(self.docker, "jobs", 2)
         self.assertIn("if: >-\n"
                       "      github.event_name == 'workflow_dispatch' && github.repository == 'elsa-workflows/elsa-foundation' &&\n"
-                      "      github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)",
+                      "      github.ref == 'refs/heads/main' && !inputs.produce_core_pair",
                       jobs["admission"])
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.image_builder_core && "
-                      "!inputs.produce_core_pair", jobs["image-builder-core"])
+        self.assertNotIn("image_builder_core", inputs)
+        self.assertNotIn("image-builder-core", jobs)
         self.assertIn("exclusive: ${{ !(inputs.publish || inputs.build_profiles || "
-                      "inputs.publish_profiles || inputs.image_builder_core) }}", jobs["core-pair"])
-        check = steps(jobs["image-builder-core"])["Check the requested build"]
-        self.assertIn("OTHER_MODES: ${{ inputs.publish || inputs.build_profiles || inputs.publish_profiles }}", check)
-        self.assertIn('if [[ "$REQUESTED_COMMIT" != "$GITHUB_SHA" || "$OTHER_MODES" == true ]]; then', check)
+                      "inputs.publish_profiles) }}", jobs["core-pair"])
         concurrency = blocks(self.docker, "concurrency", 2)["group"]
         self.assertIn("inputs.produce_core_pair", concurrency)
-
-    def test_image_builder_verifies_core(self):
-        """Image Builder carries no settings/ directory or add-on feed, so it builds Core, which needs neither."""
-        inputs = blocks(self.docker, "on", 2)["workflow_dispatch"]
-        self.assertIn("image_builder_core:", inputs)
-        jobs = blocks(self.docker, "jobs", 2)
-        self.assertNotIn("image-builder-essentials", jobs)
-        build = steps(jobs["image-builder-core"])["Build and verify an offline Core image"]
-        self.assertIn("local-server-profile.py --profile core --image-builder", build)
-        self.assertIn('smoke.py "$ELSA_PROFILE_IMAGE" --variant core', build)
-        self.assertNotIn("image_builder_essentials", self.docker)
 
     def run_profile_selection(self, release):
         step = steps(blocks(self.docker, "jobs", 2)["versions"])["Select the server profile build and publication matrix"]

@@ -691,10 +691,7 @@ def read_image_file(image_id, path):
                   "--entrypoint", "cat", image_id, path)
 
 
-def verify_pinned_packages(image_id, allow_add_ons, image_builder=False, required_packages=()):
-    if image_builder:
-        return verify_manifest(image_id, "/app/profile/profile-desired.json", "/app/profile/nuplane.lock.json", required_packages)
-
+def verify_pinned_packages(image_id, allow_add_ons, required_packages=()):
     settings = json.loads(read_image_file(image_id, "/app/appsettings.json"))["Nuplane"]
     feed_name = "profile-packages"
     manifest_path = "/app/profile-desired.json"
@@ -769,7 +766,7 @@ def verify_profile(args):
     if args.variant == CORE:
         providers = CORE_REQUIRED_PACKAGES
     args.pinned_package_count = verify_pinned_packages(args.image_id, allow_add_ons=args.variant == ESSENTIALS,
-                                                       image_builder=args.image_builder, required_packages=providers)
+                                                       required_packages=providers)
     with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
         directory = Path(temporary)
         args.env_file = directory / "smoke.env"
@@ -832,8 +829,7 @@ def main():
     try:
         image = json.loads(docker("image", "inspect", "--format", "{{json .}}", args.image))
         args.image_id = image["Id"]
-        args.image_builder = "io.valenceworks.image-profile.base-id" in (image["Config"]["Labels"] or {})
-        args.shell_settings = "/app/profile/shells.json" if args.image_builder else "/app/shells.json"
+        args.shell_settings = "/app/shells.json"
         if args.variant:
             verify_profile(args)
         else:
