@@ -97,6 +97,10 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 - Startup goes through `EfDatabaseMigrator`. `AutoMigrate` applies migrations. `Validate` throws `EfPendingMigrationsException`,
   which names the module, the pending migrations and the command to run. Nothing new is needed for that.
 - The version marker keeps one job: stop an older application from running against data written by a newer one.
+- **Open decision: no version on each engine row.** [#2119](https://github.com/elsa-workflows/elsa-foundation/issues/2119) gives
+  every table of an EF module a version column with its own index. The engine's tables have none: the marker versions the whole
+  store. Adding the column costs an extra index write for every row in the tables the engine writes most. This design proposes to keep the marker
+  and exempt the engine's tables. Slice 1 holds that exemption in two tests, and the owner has not confirmed it.
 - The running application does not need permission to create or change tables under `Validate`.
 - SQLite's `STRICT` and `WITHOUT ROWID`, which EF cannot express, are dropped.
 
@@ -156,7 +160,7 @@ Each slice leaves `main` working and has its own pull request or pull requests.
 | # | Slice | Result | Overlap with other engine work |
 |---|---|---|---|
 | 1 | Full EF model and first migrations for PostgreSQL and SQLite, beside the current installer | A test proves that both routes give the same tables | None: only new files |
-| 2 | Startup uses the migrations. Remove the installer, the catalog comparison and the upgrades | Standard migration behaviour | Any change that adds a table |
+| 2 | Startup uses the migrations. Reorder the two writes. Remove the installer, the catalog comparison and the upgrades | Standard migration behaviour | Any change that adds a table |
 | 3 | Move the rules to C# and drop the triggers | No triggers | Changes to checkpoint or parking rules |
 | 4 | Remove unused formats, profiles and flags | One schema and one code path | High: private worker jobs ([#6993](https://github.com/elsa-workflows/elsa-foundation/issues/6993)) builds on qualification formats |
 | 5 | Introduce the contract, route every bypass through it, and replace the handwritten save with EF and the batch writer | Replaceable storage | High |

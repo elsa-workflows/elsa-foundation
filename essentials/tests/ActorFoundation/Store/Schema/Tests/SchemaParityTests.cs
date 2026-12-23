@@ -16,6 +16,8 @@ namespace Elsa.ActorFoundation.Store.Schema.Tests;
 /// <summary>
 /// The engine still installs its own tables. Until it uses the migrations, both routes must create the same schema.
 /// A change to the installer's tables fails here until the EF model has it too, with a new migration.
+/// Triggers are not compared: ADR 0102 removes them. SQLite's checks are not either, because it cannot list them:
+/// the migrations leave out a few that only SQLite's installer has.
 /// </summary>
 public sealed class SchemaParityTests
 {
