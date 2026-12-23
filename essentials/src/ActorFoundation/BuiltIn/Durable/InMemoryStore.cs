@@ -805,7 +805,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
 
     private EventWrite PrepareEventWrite(EventDelivery delivery, ref long serial)
     {
-        var message = delivery.Message.Start is null ? delivery.Message : delivery.At(checked(++serial));
+        var message = delivery.Message.Start is null ? delivery.Message : delivery.At(checked(++serial).ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (delivery.FoundationTenant is { } tenant && message.Start is { } start)
         {
             var address = new CreationAddress(message.Target.Id, 1);

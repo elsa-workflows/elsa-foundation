@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
-// One database call. The text retains the exact tuple including boundaries. A negative scope is its
-// physical row handle within one wire ID. An unequal tuple never deduplicates, even under a lock-key collision.
+// Accepts an event match once. The text retains the exact tuple including boundaries. A negative scope is its
+// physical row handle within one wire ID. An unequal tuple never deduplicates.
 internal static class EventInsert
 {
     internal static byte[]? Bytes(string? match) => match is null ? null : System.Text.Encoding.UTF8.GetBytes(match);
@@ -11,26 +11,6 @@ internal static class EventInsert
     private const string Columns = """
         "Id","InboxScope","EventMatch","Partition","Target","Kind","Payload","Start","Due","Seen","Attempts","Trial","KeepUntil","Done","ReplyTo"
         """;
-    internal const string InstallPostgres = """
-        CREATE SEQUENCE IF NOT EXISTS kernel_event_actor;
-        CREATE OR REPLACE FUNCTION kernel_insert_event(wire text, match bytea, part integer, target text, kind text,
-            payload text, spec text, keep bigint, reply text) RETURNS TABLE ("Added" integer, "Target" text) AS $$
-        DECLARE slot bigint; dest text;
-        BEGIN
-            -- Only concurrent inserts for this wire need to serialize. A hash collision merely shares the lock.
-            PERFORM pg_advisory_xact_lock(hashtextextended(wire, 0));
-            SELECT m."Target" INTO dest FROM "Messages" m WHERE m."Id" = wire AND m."EventMatch" = match;
-            IF FOUND THEN RETURN QUERY SELECT 0, dest; RETURN; END IF;
-            dest := CASE WHEN spec IS NULL THEN target ELSE 'e' || part || '/' || nextval('kernel_event_actor') END;
-            SELECT least(-1, coalesce(min("InboxScope"), -1)) - 1 INTO slot FROM "Messages" WHERE "Id" = wire;
-            INSERT INTO "Messages"
-        """ + " (" + Columns + ") " + """
-            VALUES (wire,slot,match,part,dest,kind,payload,spec,0,0,0,0,keep,false,reply);
-            RETURN QUERY SELECT 1, dest;
-        END;
-        $$ LANGUAGE plpgsql VOLATILE
-        """;
-
     internal const string InstallMySql = """
         CREATE PROCEDURE kernel_insert_event(IN wire VARCHAR(255), IN match_data LONGBLOB, IN part INT, IN target_id TEXT,
             IN kind_name TEXT, IN body_data LONGTEXT, IN spec_data LONGTEXT, IN keep_time BIGINT, IN reply_to TEXT)
@@ -51,10 +31,6 @@ internal static class EventInsert
             SELECT MAX(Target) INTO dest FROM Messages WHERE Id=wire AND EventMatch=match_data;
             IF dest IS NULL THEN
                 SET dest=target_id;
-                IF spec_data IS NOT NULL THEN
-                    UPDATE EventActorCounter SET LastIssued=LastIssued+1 WHERE CounterId=0;
-                    SELECT CONCAT('e',part,'/',LastIssued) INTO dest FROM EventActorCounter WHERE CounterId=0;
-                END IF;
                 INSERT INTO Messages
         """ + " (" + Columns + ") " + """
                 VALUES (wire,slot,match_data,part,dest,kind_name,body_data,spec_data,0,0,0,0,keep_time,0,reply_to);
@@ -79,11 +55,6 @@ internal static class EventInsert
         IF @target IS NULL
         BEGIN
             SET @target={3};
-            IF {6} IS NOT NULL
-            BEGIN
-                DECLARE @serial bigint = NEXT VALUE FOR kernel_event_actor;
-                SET @target=CONCAT('e',{2},'/',@serial);
-            END;
             INSERT INTO "Messages"
         """ + " (" + Columns + ") " + """
             VALUES ({0},@slot,{1},{2},@target,{4},{5},{6},0,0,0,0,{7},0,{8});
@@ -93,13 +64,14 @@ internal static class EventInsert
         SELECT @inserted AS "Added", @target AS "Target";
         """;
 
-    private const string Sqlite = "BEGIN IMMEDIATE; INSERT INTO \"Messages\" (" + Columns + ",\"Seq\") " + """
+    // PostgreSQL and SQLite. A concurrent insert that took the row handle, or accepted the same match, inserts nothing here.
+    private static string InsertUnlessPresent(bool sqlite) => $$"""
+        INSERT INTO "Messages" ({{Columns}}{{(sqlite ? ",\"Seq\"" : "")}})
         SELECT {0},COALESCE((SELECT MIN("InboxScope") FROM "Messages" WHERE "Id"={0} AND "InboxScope" <= -2),-1)-1,
-            {1},{2},CASE WHEN {6} IS NULL THEN {3} ELSE 'e' || {2} || '/' || (SELECT LastIssued+1 FROM EventActorCounter) END,
-            {4},{5},{6},0,0,0,0,{7},0,{8},(SELECT COALESCE(MAX("Seq"),0)+1 FROM "Messages")
-        WHERE NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Id"={0} AND "EventMatch"={1});
-        SELECT changes() AS "Added", "Target" FROM "Messages" WHERE "Id"={0} AND "EventMatch"={1};
-        COMMIT;
+            {1},{2},{3},{4},CAST({5} AS TEXT),CAST({6} AS TEXT),0,0,0,0,CAST({7} AS BIGINT),false,CAST({8} AS TEXT)
+            {{(sqlite ? """,(SELECT COALESCE(MAX("Seq"),0)+1 FROM "Messages")""" : "")}}
+        WHERE NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Id"={0} AND "EventMatch"={1})
+        ON CONFLICT ("Id", "InboxScope") DO NOTHING
         """;
 
     private sealed class Accepted { public int Added { get; set; } public string Target { get; set; } = ""; }
@@ -108,13 +80,19 @@ internal static class EventInsert
     {
         object[] args = [m.Id, m.EventMatch!, m.Partition, m.Target, m.Kind, m.Payload!, m.Start!, m.KeepUntil!, m.ReplyTo!];
 
-        var sql = engine switch
+        if (engine is null)
         {
-            MySqlEngine => "CALL kernel_insert_event({0},{1},{2},{3},{4},{5},{6},{7},{8})",
-            SqlServerEngine => SqlServer,
-            _ when postgres => """SELECT * FROM kernel_insert_event({0},{1},{2},{3},{4},{5}::text,{6}::text,{7}::bigint,{8}::text)""",
-            _ => Sqlite
-        };
+            var insert = InsertUnlessPresent(sqlite: !postgres);
+            while (true)
+            {
+                if (await db.Database.ExecuteSqlRawAsync(insert, args, token) == 1) return new(true, new(m.Target));
+                if (await db.Messages.Where(row => row.Id == m.Id && row.EventMatch == m.EventMatch).Select(row => row.Target)
+                        .SingleOrDefaultAsync(token) is { } target) return new(false, new(target));
+                // Another match for this wire ID took the row handle first. Each such round accepts one of them.
+            }
+        }
+
+        var sql = engine is MySqlEngine ? "CALL kernel_insert_event({0},{1},{2},{3},{4},{5},{6},{7},{8})" : SqlServer;
         var result = (await db.Database.SqlQueryRaw<Accepted>(sql, args).ToListAsync(token)).Single();
         return new EventAcceptance(result.Added == 1, new(result.Target));
     }

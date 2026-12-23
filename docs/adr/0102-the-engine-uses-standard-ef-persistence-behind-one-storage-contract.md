@@ -136,7 +136,7 @@ PostgreSQL also has four objects that are not triggers. They go in the same slic
 | Object | What it does | What replaces it |
 |---|---|---|
 | View `FoundationRootMessages` | Joins the two parts that `kernel_root_self_insert` splits a message into | Nothing. The message is no longer split |
-| Function `kernel_insert_event` | Adds an event unless it exists, and picks its actor | The "insert unless it exists" operation in section 4 |
+| Function `kernel_insert_event` | Adds an event unless it exists, and picks its actor | One "insert unless it exists" statement, repeated when another event took its place |
 | Sequence `kernel_event_actor` | Numbers new event actors | An identifier made in C# |
 | Function `kernel_actor_list_filter` | Turns a header into the JSON that lists filter on | The C# writer |
 

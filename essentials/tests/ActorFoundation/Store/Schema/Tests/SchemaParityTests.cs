@@ -107,7 +107,7 @@ public sealed class SchemaParityTests
                 // The version of one group of tables. Migrations record versions.
                 "FoundationWorkflowHistoryFormat",
                 // Objects the engine's SQL still needs. ADR 0102 section 3 says what replaces each.
-                "sequence kernel_event_actor", "function kernel_insert_event", "function kernel_actor_list_filter",
+                "function kernel_actor_list_filter",
                 // Numbered by the database either way. The installer's columns also refuse a number from the writer.
                 "column FoundationEventStartTargets.Ordinal bigint not null always numbered",
                 "column FoundationPublicEventPublications.Ordinal bigint not null always numbered",

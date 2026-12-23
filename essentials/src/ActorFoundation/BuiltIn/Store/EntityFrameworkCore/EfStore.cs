@@ -745,28 +745,14 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         else
             await db.Database.EnsureCreatedAsync();
         await RequireStoreVersionsAsync(db, CancellationToken.None);
-        if (postgres && Engine is null) await db.Database.ExecuteSqlRawAsync(EventInsert.InstallPostgres);
         if (enableCommitWindow)
         {
             if (!postgres || Engine is not null || !FenceInBatch) throw new NotSupportedException("Commit windows require PostgreSQL and the fence in the batch.");
             await db.Database.ExecuteSqlRawAsync(PgCommitWindow.Install);
             _windowInstalled = true;
         }
-        if (!postgres && Engine is null)
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE IF NOT EXISTS EventActorCounter (CounterId INTEGER PRIMARY KEY, LastIssued INTEGER NOT NULL CHECK(typeof(LastIssued)='integer'));
-                INSERT OR IGNORE INTO EventActorCounter VALUES(0,0);
-                CREATE TRIGGER IF NOT EXISTS increment_event_actor AFTER INSERT ON Messages
-                WHEN NEW.EventMatch IS NOT NULL AND NEW.Start IS NOT NULL BEGIN
-                    UPDATE EventActorCounter SET LastIssued=LastIssued+1 WHERE CounterId=0;
-                END;
-                """);
-        if (Engine is SqlServerEngine)
-            await db.Database.ExecuteSqlRawAsync("IF OBJECT_ID('kernel_event_actor','SO') IS NULL EXEC('CREATE SEQUENCE kernel_event_actor AS BIGINT START WITH 1 NO CYCLE')");
         if (Engine is MySqlEngine mysql)
         {
-            await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS EventActorCounter (CounterId INT PRIMARY KEY, LastIssued BIGINT NOT NULL)");
-            await db.Database.ExecuteSqlRawAsync("INSERT IGNORE INTO EventActorCounter VALUES(0,0)");
             await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS EventInsertLocks (Bucket INT PRIMARY KEY)");
             await db.Database.ExecuteSqlRawAsync(
                 "INSERT IGNORE INTO EventInsertLocks (Bucket) WITH RECURSIVE n AS (SELECT 0 AS i UNION ALL SELECT i+1 FROM n WHERE i<63) SELECT i FROM n");
@@ -1438,7 +1424,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         CreationProtocol.RejectUnsupported(delivery.Message);
         await using var db = create();
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        return await EventInsert.Run(db, Engine, postgres, ToEntity(delivery.Message, 0, 0), cancellationToken);
+        return await EventInsert.Run(db, Engine, postgres, ToEntity(delivery.At(Guid.CreateVersion7().ToString("N")), 0, 0), cancellationToken);
     }
 
     private async ValueTask<bool> InsertAsync(Message message, CancellationToken cancellationToken)
