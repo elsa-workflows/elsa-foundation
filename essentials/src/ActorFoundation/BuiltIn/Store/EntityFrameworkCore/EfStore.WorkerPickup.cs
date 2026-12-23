@@ -15,6 +15,36 @@ public sealed partial class EfStore
     private sealed record ActiveWorkerRow(string OriginActor, long OriginCreation, int Slot, int Partition, string Actor, long Creation,
         long Generation, string JobKey, string Worker, string Attempt, int AttemptNumber, long LeaseUntil, long Deadline, bool HasPendingCompletion);
 
+    bool IWorkerJobStore.SupportsWorkerScopeHints => postgres;
+
+    async Task<int[]> IWorkerJobStore.ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(scopes.Length, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(scopes.Length, QualifiedWorkerPickup.ScopeBatchSize);
+
+        await using var db = create();
+        if (!db.UsesRootWorkerPickup || !db.Database.IsNpgsql())
+            throw new StoreFormatException("Worker scope hints require PostgreSQL's pickup qualification profile.");
+        await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        if (scan == WorkerScan.Queued) await RequirePostgresWorkerPickupIndexAsync(db, token);
+
+        var predicate = scan switch
+        {
+            WorkerScan.Queued => """a."Partition" = s.id AND a."Slot" IS NULL AND a."ReceiptUntil" IS NULL /* worker-scope-queued */""",
+            WorkerScan.Staged => """a."Partition" = s.id AND a."PendingResult" IS NOT NULL /* worker-scope-staged */""",
+            WorkerScan.Assigned => """a."OriginPartition" = s.id AND a."Slot" IS NOT NULL /* worker-scope-assigned */""",
+            _ => throw new ArgumentOutOfRangeException(nameof(scan))
+        };
+        var query = $$"""
+            SELECT s.id AS "Value" FROM unnest({0}::integer[]) AS s(id)
+            CROSS JOIN LATERAL (
+                SELECT 1 FROM "FoundationWorkerAssignments" a
+                WHERE a."Tenant" = {1} AND {{predicate}} LIMIT 1
+            ) present
+            """;
+        return await db.Database.SqlQueryRaw<int>(query, scopes, tenant).ToArrayAsync(token);
+    }
+
     // This is a discovery read. The grant still verifies the exact job, prior attempt, deadline and origin capacity.
     async Task<QueuedWorkerJobPage> IWorkerJobStore.ReadQueuedWorkerJobsAsync(string tenant, int partition,
         WorkerJobIdentity? after, int limit, CancellationToken token)

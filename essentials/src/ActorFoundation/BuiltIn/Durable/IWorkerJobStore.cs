@@ -3,6 +3,8 @@ namespace Kernel.Durable;
 // An optional store capability for durable jobs. Workflow state still changes on the owner loop.
 internal interface IWorkerJobStore
 {
+    bool SupportsWorkerScopeHints { get; }
+    Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token);
     Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
     Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token);
     Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token);
@@ -17,6 +19,8 @@ internal interface IWorkerJobStore
     Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int originPartition, ActiveWorkerCursor? after, int limit, CancellationToken token);
     Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token);
 }
+
+internal enum WorkerScan { Queued, Staged, Assigned }
 
 internal delegate Task<WorkerResultDisposition> AcceptStagedResult(WorkerJobGrant grant, TimeSpan receiptRetention, CancellationToken token);
 

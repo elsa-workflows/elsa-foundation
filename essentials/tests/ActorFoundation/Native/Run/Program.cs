@@ -219,6 +219,8 @@ if (args is ["qualified-job-cascade", var pagedJobs, var pagedChildren, var page
         authoredCascade: pagedEnd == "authored", cascadeCut: pagedCut);
 if (args is ["worker-completion-staging", var stagingProvider and ("postgres" or "sqlite"), var stagingFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(stagingProvider == "postgres", stagingFence == "in-batch", stagedCompletion: true);
+if (args is ["worker-discovery-boundaries", "postgres", var boundaryFence and ("checked" or "in-batch")])
+    return await WorkerDiscoveryBoundaries.RunAsync(boundaryFence == "in-batch");
 if (args is ["sqlite-worker-pickup-routes", var pickupFence and ("checked" or "in-batch")])
     return await WorkerPickupRouteChecks.RunAsync(pickupFence == "in-batch");
 if (args is ["sqlite-worker-pickup-synchronous", var synchronousFence and ("checked" or "in-batch")])
