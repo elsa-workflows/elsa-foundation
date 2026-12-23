@@ -1,7 +1,7 @@
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The single row with the event settings of the host.</summary>
-public sealed class PublicEventHostEntity
+internal sealed class PublicEventHostEntity
 {
     public bool Singleton { get; set; }
     public string ActorType { get; set; } = "";
@@ -9,7 +9,7 @@ public sealed class PublicEventHostEntity
 }
 
 /// <summary>A published event and how long it is kept.</summary>
-public sealed class EventPublicationEntity
+internal sealed class EventPublicationEntity
 {
     public string Tenant { get; set; } = "";
     public string Key { get; set; } = "";
@@ -26,7 +26,7 @@ public sealed class EventPublicationEntity
 }
 
 /// <summary>How far delivery of a published event has progressed.</summary>
-public sealed class EventDispatchEntity
+internal sealed class EventDispatchEntity
 {
     public string Occurrence { get; set; } = "";
     public string Ticket { get; set; } = "";
@@ -41,7 +41,7 @@ public sealed class EventDispatchEntity
 }
 
 /// <summary>A start registration that also takes earlier events.</summary>
-public sealed class EventStartWaitEntity
+internal sealed class EventStartWaitEntity
 {
     public string Tenant { get; set; } = "";
     public string Key { get; set; } = "";
@@ -54,7 +54,7 @@ public sealed class EventStartWaitEntity
 }
 
 /// <summary>One start for one published event.</summary>
-public sealed class EventTargetEntity
+internal sealed class EventTargetEntity
 {
     public string Tenant { get; set; } = "";
     public string Publication { get; set; } = "";
@@ -69,7 +69,7 @@ public sealed class EventTargetEntity
 }
 
 /// <summary>A waiting actor that also takes earlier events.</summary>
-public sealed class EventLiveWaitEntity
+internal sealed class EventLiveWaitEntity
 {
     public string Tenant { get; set; } = "";
     public string Key { get; set; } = "";
@@ -82,28 +82,28 @@ public sealed class EventLiveWaitEntity
 }
 
 /// <summary>A delivery of a published event to a waiting actor.</summary>
-public sealed class EventLiveReceiptEntity
+internal sealed class EventLiveReceiptEntity
 {
     public string Occurrence { get; set; } = "";
     public string Delivery { get; set; } = "";
 }
 
 /// <summary>Up to which event a tenant's events have been removed.</summary>
-public sealed class EventHorizonEntity
+internal sealed class EventHorizonEntity
 {
     public string Tenant { get; set; } = "";
     public long Through { get; set; }
 }
 
 /// <summary>The single row that says which tenant may publish events from a workflow.</summary>
-public sealed class AuthoredEventHostEntity
+internal sealed class AuthoredEventHostEntity
 {
     public bool Singleton { get; set; }
     public string? Tenant { get; set; }
 }
 
 /// <summary>An event a workflow published, waiting to be handed over.</summary>
-public sealed class AuthoredEventTransferEntity
+internal sealed class AuthoredEventTransferEntity
 {
     public string Occurrence { get; set; } = "";
     public string Publisher { get; set; } = "";

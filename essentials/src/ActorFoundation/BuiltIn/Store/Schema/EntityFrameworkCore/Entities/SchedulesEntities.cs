@@ -1,14 +1,14 @@
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The single row that names the actor owning all schedules.</summary>
-public sealed class ScheduleOwnerModeEntity
+internal sealed class ScheduleOwnerModeEntity
 {
     public int Singleton { get; set; }
     public string? ScheduleActor { get; set; }
 }
 
 /// <summary>The actor that runs one schedule.</summary>
-public sealed class ScheduleRootEntity
+internal sealed class ScheduleRootEntity
 {
     public string Tenant { get; set; } = "";
     public string Key { get; set; } = "";
@@ -18,7 +18,7 @@ public sealed class ScheduleRootEntity
 }
 
 /// <summary>The latest accepted definition of one schedule.</summary>
-public sealed class ScheduleControlEntity
+internal sealed class ScheduleControlEntity
 {
     public string Tenant { get; set; } = "";
     public string Key { get; set; } = "";
@@ -31,7 +31,7 @@ public sealed class ScheduleControlEntity
 }
 
 /// <summary>Which schedule actor a started actor came from.</summary>
-public sealed class ScheduleLineageEntity
+internal sealed class ScheduleLineageEntity
 {
     public string Tenant { get; set; } = "";
     public string Reference { get; set; } = "";

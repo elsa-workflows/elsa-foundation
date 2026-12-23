@@ -1,7 +1,7 @@
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>A published workflow whose start waits for events.</summary>
-public sealed class EventStartSlotEntity
+internal sealed class EventStartSlotEntity
 {
     public string Tenant { get; set; } = "";
     public string Slot { get; set; } = "";
@@ -10,7 +10,7 @@ public sealed class EventStartSlotEntity
 }
 
 /// <summary>One event key that starts a slot.</summary>
-public sealed class EventStartRegistrationEntity
+internal sealed class EventStartRegistrationEntity
 {
     public string Tenant { get; set; } = "";
     public string Slot { get; set; } = "";
@@ -20,7 +20,7 @@ public sealed class EventStartRegistrationEntity
 }
 
 /// <summary>One start that an event caused, pending or accepted.</summary>
-public sealed class EventStartTargetEntity
+internal sealed class EventStartTargetEntity
 {
     public string Tenant { get; set; } = "";
     public string Id { get; set; } = "";
@@ -39,7 +39,7 @@ public sealed class EventStartTargetEntity
 }
 
 /// <summary>A start registration captured for an event that is delivered in pages.</summary>
-public sealed class PagedEventStartEntity
+internal sealed class PagedEventStartEntity
 {
     public string Occurrence { get; set; } = "";
     public string Tenant { get; set; } = "";

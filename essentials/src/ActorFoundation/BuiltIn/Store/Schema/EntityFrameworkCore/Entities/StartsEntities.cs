@@ -1,7 +1,7 @@
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The single row that holds the key for signing actor references.</summary>
-public sealed class ReferenceIssuerEntity
+internal sealed class ReferenceIssuerEntity
 {
     public bool Singleton { get; set; }
     public byte[] Key { get; set; } = [];
@@ -9,7 +9,7 @@ public sealed class ReferenceIssuerEntity
 }
 
 /// <summary>The start of one top-level or child actor. Its reference never changes.</summary>
-public sealed class RootBirthEntity
+internal sealed class RootBirthEntity
 {
     public string Reference { get; set; } = "";
     public string Tenant { get; set; } = "";
@@ -23,7 +23,7 @@ public sealed class RootBirthEntity
 }
 
 /// <summary>The answer given to a start, so that a repeated start gets the same answer.</summary>
-public sealed class StartReceiptEntity
+internal sealed class StartReceiptEntity
 {
     public string Tenant { get; set; } = "";
     public string Operation { get; set; } = "";
@@ -32,7 +32,7 @@ public sealed class StartReceiptEntity
 }
 
 /// <summary>A message sent directly to an actor, kept to recognise a duplicate.</summary>
-public sealed class DirectReceiptEntity
+internal sealed class DirectReceiptEntity
 {
     public string Reference { get; set; } = "";
     public string Operation { get; set; } = "";
@@ -40,7 +40,7 @@ public sealed class DirectReceiptEntity
 }
 
 /// <summary>The actor that currently holds a caller's key.</summary>
-public sealed class KeyBindingEntity
+internal sealed class KeyBindingEntity
 {
     public string Tenant { get; set; } = "";
     public string KeyDigest { get; set; } = "";
@@ -53,7 +53,7 @@ public sealed class KeyBindingEntity
 }
 
 /// <summary>The answer given to a start by key.</summary>
-public sealed class KeyReceiptEntity
+internal sealed class KeyReceiptEntity
 {
     public string Actor { get; set; } = "";
     public string Operation { get; set; } = "";
@@ -63,7 +63,7 @@ public sealed class KeyReceiptEntity
 }
 
 /// <summary>A start that is reserved and waits for its executable to be protected.</summary>
-public sealed class PreparedStartEntity
+internal sealed class PreparedStartEntity
 {
     public string Reference { get; set; } = "";
     public string Tenant { get; set; } = "";
@@ -77,7 +77,7 @@ public sealed class PreparedStartEntity
 }
 
 /// <summary>The answer given to a request to wait for a group of prepared starts.</summary>
-public sealed class PreparedWaitReceiptEntity
+internal sealed class PreparedWaitReceiptEntity
 {
     public string Tenant { get; set; } = "";
     public string Operation { get; set; } = "";
@@ -87,7 +87,7 @@ public sealed class PreparedWaitReceiptEntity
 }
 
 /// <summary>The response an actor captured for the caller that is waiting for it.</summary>
-public sealed class RootResponseEntity
+internal sealed class RootResponseEntity
 {
     public string Reference { get; set; } = "";
     public string ResponseKey { get; set; } = "";
@@ -97,7 +97,7 @@ public sealed class RootResponseEntity
 }
 
 /// <summary>How far ending an actor's children has progressed.</summary>
-public sealed class ChildCascadeEntity
+internal sealed class ChildCascadeEntity
 {
     public string Reference { get; set; } = "";
     public long Revision { get; set; }
