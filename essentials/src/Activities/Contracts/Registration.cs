@@ -105,6 +105,16 @@ public sealed record ActivityDescriptor(
     public bool AccessesWorkflowState { get; init; }
 }
 
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+internal sealed class LegacyWaitCheckpointAttribute(
+    string activityType, string? keyPrefix, string frameType, bool readsVersionZeroState) : Attribute
+{
+    internal string ActivityType { get; } = activityType;
+    internal string? KeyPrefix { get; } = keyPrefix;
+    internal string FrameType { get; } = frameType;
+    internal bool ReadsVersionZeroState { get; } = readsVersionZeroState;
+}
+
 /// <summary>An activity descriptor and the factory called in the current turn's service scope.</summary>
 public sealed class ActivityRegistration(
     ActivityDescriptor descriptor,
@@ -139,7 +149,15 @@ public sealed class ActivityRegistration(
         if (FactoryBindsDeclaredImplementation && invocationType is null && descriptor.Kind == ActivityKind.Composite &&
             implementationType.GetCustomAttribute<RepeatableCompositeInputsAttribute>(inherit: false) is { } retry)
             CompositeInputRetry = (retry.OnStart, retry.OnBodyCompleted);
+        if (!hasOpaqueFactory && invocationType is null && descriptor.Kind == ActivityKind.Waiting &&
+            typeof(IStatefulActivity).IsAssignableFrom(implementationType) &&
+            implementationType.GetCustomAttribute<LegacyWaitCheckpointAttribute>(inherit: false) is { } wait &&
+            wait.ActivityType == descriptor.Type && wait.KeyPrefix == keyPrefix)
+            LegacyWaitCheckpoint = (wait.FrameType, wait.ReadsVersionZeroState);
     }
+
+    /// <summary>The historical frame name and state compatibility declared by the exact waiting implementation.</summary>
+    public (string? FrameType, bool ReadsVersionZeroState) LegacyWaitCheckpoint { get; }
 
     /// <summary>The module-declared callback boundaries for retrying unfinished input evaluation.</summary>
     public (bool OnStart, bool OnBodyCompleted) CompositeInputRetry { get; }

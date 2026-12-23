@@ -275,6 +275,7 @@ Elsa.Activities.ActivityRegistration.ActivityRegistration(System.Type! implement
 Elsa.Activities.ActivityRegistration.BindingImplementationType.get -> System.Type?
 Elsa.Activities.ActivityRegistration.FactoryBindsDeclaredImplementation.get -> bool
 Elsa.Activities.ActivityRegistration.CompositeInputRetry.get -> (bool OnStart, bool OnBodyCompleted)
+Elsa.Activities.ActivityRegistration.LegacyWaitCheckpoint.get -> (string? FrameType, bool ReadsVersionZeroState)
 Elsa.Activities.ActivityRegistration.FindInputMember(string! key) -> System.Reflection.PropertyInfo?
 Elsa.Activities.ActivityRegistration.ImplementationType.get -> System.Type?
 Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services) -> Elsa.Activities.IActivityImplementation!

@@ -845,13 +845,16 @@ public static partial class NativeExecutableMapper
             if (nullPolicyClass is null && registration is
                 {
                     FactoryBindsDeclaredImplementation: true,
-                    ImplementationType: { IsClass: true, IsAbstract: false } implementation,
-                    Descriptor.Kind: Elsa.Activities.ActivityKind.Leaf
+                    ImplementationType: { IsClass: true, IsAbstract: false } implementation
                 } && registration.BindingImplementationType == implementation &&
-                typeof(Elsa.Activities.IActivity).IsAssignableFrom(implementation) &&
-                !typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(implementation) &&
                 !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
-                nullPolicyClass = implementation;
+            {
+                var waiting = typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(implementation);
+                if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting && waiting ||
+                    registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf && !waiting &&
+                    typeof(Elsa.Activities.IActivity).IsAssignableFrom(implementation))
+                    nullPolicyClass = implementation;
+            }
 
             var leaf = descriptor is not null
                 ? new Native.HostedActivityRef(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
@@ -870,8 +873,9 @@ public static partial class NativeExecutableMapper
 
             return leaf with
             {
-                PersistedFrameType = bridge?.Declaration?.PersistedFrameType,
-                ReadsVersionZeroWaitState = bridge?.Declaration?.ReadsVersionZeroWaitState == true,
+                PersistedFrameType = bridge is null ? registration?.LegacyWaitCheckpoint.FrameType : bridge.Declaration?.PersistedFrameType,
+                ReadsVersionZeroWaitState = bridge is null ? registration?.LegacyWaitCheckpoint.ReadsVersionZeroState == true
+                    : bridge.Declaration?.ReadsVersionZeroWaitState == true,
                 PublishStart = registration is not null && kernelRegistry?.OwnsPublishStart(registration) == true,
                 PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
