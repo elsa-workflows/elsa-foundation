@@ -99,9 +99,10 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
     internal static StoreFormat RootMultiTimedJobQualification => Current with { MessageProtocol = 146 };
     internal static StoreFormat RootParkedTimedJobsQualification => Current with { MessageProtocol = 147 };
-    // The private assignment qualification persists pending worker completions in the assignment row.
-    internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 150 };
-    internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 152 };
+    // 154 and 155 preserve a staged completion across lease expiry until its original deadline.
+    // Owners on 150 or 152 could discard the body and grant a replacement before that deadline.
+    internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 154 };
+    internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 155 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 

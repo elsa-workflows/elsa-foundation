@@ -13,7 +13,7 @@ public sealed partial class EfStore
     private sealed record QueuedWorkerRow(string Actor, long Creation, long Generation, string JobKey, int AttemptNumber, long Deadline);
     private sealed record DispatchBirth(string Header, string Executable, string Reference, string? Fault);
     private sealed record ActiveWorkerRow(string OriginActor, long OriginCreation, int Slot, int Partition, string Actor, long Creation,
-        long Generation, string JobKey, string Worker, string Attempt, int AttemptNumber, long LeaseUntil, long Deadline);
+        long Generation, string JobKey, string Worker, string Attempt, int AttemptNumber, long LeaseUntil, long Deadline, bool HasPendingCompletion);
 
     // This is a discovery read. The grant still verifies the exact job, prior attempt, deadline and origin capacity.
     async Task<QueuedWorkerJobPage> IWorkerJobStore.ReadQueuedWorkerJobsAsync(string tenant, int partition,
@@ -112,13 +112,13 @@ public sealed partial class EfStore
         {
             var rows = await db.Database.SqlQuery<ActiveWorkerRow>($"""
                 SELECT "OriginActor", "OriginCreation", "Slot", "Partition", "Actor", "Creation", "Generation", "JobKey",
-                    "Worker", "Attempt", "AttemptNumber", "LeaseUntil", "Deadline"
+                    "Worker", "Attempt", "AttemptNumber", "LeaseUntil", "Deadline", "PendingResult" IS NOT NULL AS "HasPendingCompletion"
                 FROM "FoundationWorkerAssignments"
                 WHERE "Tenant" = {tenant} AND "OriginPartition" = {originPartition} AND "Slot" IS NOT NULL
                     AND ("OriginActor", "OriginCreation", "Slot") > ({after?.Origin ?? ""}, {after?.Creation ?? 0}, {after?.Slot ?? 0})
                 ORDER BY "OriginActor", "OriginCreation", "Slot" LIMIT {limit}
                 """).ToArrayAsync(token);
-            var grants = rows.Where(row => row.LeaseUntil <= now && now < row.Deadline)
+            var grants = rows.Where(row => WorkerJobGrant.MayRelease(now, row.Deadline, row.LeaseUntil, row.HasPendingCompletion))
                 .Select(row => new WorkerJobGrant(
                     new(tenant, row.Partition, row.Actor, row.Creation, DurableKeyJson.Read<string>(row.JobKey), row.Generation),
                     new(tenant, originPartition, row.OriginActor, row.OriginCreation),

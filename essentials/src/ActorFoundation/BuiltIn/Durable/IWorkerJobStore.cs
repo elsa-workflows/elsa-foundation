@@ -38,7 +38,18 @@ internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Kernel.Runtime
 internal sealed record WorkerJobIdentity(string Tenant, int Partition, string Actor, long Creation, string Key, long Generation);
 internal sealed record WorkerJobOrigin(string Tenant, int Partition, string Actor, long Creation);
 internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Origin, string Worker, string Attempt,
-    int Slot, int AttemptNumber, long LeaseUntil, long Deadline);
+    int Slot, int AttemptNumber, long LeaseUntil, long Deadline)
+{
+    // A worker can report only while its lease is valid. The owner can recover a body already staged
+    // under that lease until the original deadline. This never renews the worker.
+    internal static bool MaySettle(long now, long deadline, long? leaseUntil, bool fromStoredResult) =>
+        now < deadline && (fromStoredResult || now < leaseUntil);
+
+    // Once the original deadline passes only the owner can issue timeout. A held workflow
+    // must not continue charging that worker slot while waiting for Resume or Recover.
+    internal static bool MayRelease(long now, long deadline, long? leaseUntil, bool hasStoredResult) =>
+        now >= leaseUntil && (!hasStoredResult || now >= deadline);
+}
 internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt);
 internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
 internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string Executable,
