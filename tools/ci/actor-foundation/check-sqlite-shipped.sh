@@ -23,7 +23,7 @@ for fence in checked in-batch; do
 done
 
 # These checks create separate opt-in stores and do not open the shipped-format fixtures above.
-for check in worker-assignment-admission worker-result-owner-intake; do
+for check in worker-assignment-admission worker-result-owner-intake worker-grant-renewal; do
   for fence in checked in-batch; do
     dotnet "$runner" "$check" sqlite "$fence"
   done
@@ -32,5 +32,7 @@ for fence in checked in-batch; do
   for scenario in normal kill-queued kill-before kill-after dispose-held-turn contended-admission; do
     dotnet "$runner" worker-result-bound-wake sqlite "$fence" "$scenario"
   done
-  dotnet "$runner" qualified-parked-worker-result sqlite "$fence" timely
+  for scenario in timely renewal-refusal; do
+    dotnet "$runner" qualified-parked-worker-result sqlite "$fence" "$scenario"
+  done
 done
