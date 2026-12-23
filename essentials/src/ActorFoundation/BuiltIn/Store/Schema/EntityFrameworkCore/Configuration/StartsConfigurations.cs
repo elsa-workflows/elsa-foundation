@@ -11,7 +11,7 @@ internal sealed class ReferenceIssuerConfiguration : IEntityTypeConfiguration<Re
         b.ToTable("FoundationRootIssuer", t =>
         {
             t.HasCheckConstraint("CK_FoundationRootIssuer_Partitions", "\"Partitions\" > 0");
-            t.HasCheckConstraint("CK_FoundationRootIssuer_Singleton", "\"Singleton\"");
+            t.HasCheckConstraint("CK_FoundationRootIssuer_Singleton", "\"Singleton\" = true");
         });
         b.HasKey(x => x.Singleton);
     }
@@ -111,7 +111,7 @@ internal sealed class PreparedWaitReceiptConfiguration : IEntityTypeConfiguratio
         b.ToTable("FoundationPreparedWaitReceipts", t =>
         {
             t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Cohort", "length(\"Cohort\") = 64");
-            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Count", "\"Count\" >= 0 AND \"Count\" <= 10000");
+            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Count", "\"Count\" BETWEEN 0 AND 10000");
             t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Operation", "length(\"Operation\") = 64");
             t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Request", "length(\"Request\") = 64");
         });

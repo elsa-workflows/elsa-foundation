@@ -49,7 +49,7 @@ internal sealed class AssignmentOccurrenceConfiguration : IEntityTypeConfigurati
     {
         b.ToTable("FoundationAssignmentOccurrences", t =>
         {
-            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" >= 0 AND \"Disposition\" <= 3");
+            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" BETWEEN 0 AND 3");
             t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Ordinal", "\"Ordinal\" > 0");
             t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Revision", "\"Revision\" > 0");
         });
@@ -88,7 +88,7 @@ internal sealed class SequencedJournalEntryConfiguration : IEntityTypeConfigurat
         {
             t.HasCheckConstraint("CK_FoundationSequencedJournal_EntryBytes", "\"EntryBytes\" > 0");
             t.HasCheckConstraint("CK_FoundationSequencedJournal_FirstSequence", "\"FirstSequence\" > 0");
-            t.HasCheckConstraint("CK_FoundationSequencedJournal_LastSequence", "(\"LastSequence\" >= \"FirstSequence\" AND \"LastSequence\" <= 9007199254740991) AND (\"LastSequence\" - \"FirstSequence\" < 2147483647)");
+            t.HasCheckConstraint("CK_FoundationSequencedJournal_LastSequence", "\"LastSequence\" BETWEEN \"FirstSequence\" AND 9007199254740991 AND \"LastSequence\" - \"FirstSequence\" < 2147483647");
             t.HasCheckConstraint("CK_FoundationSequencedJournal_Revision", "\"Revision\" > 0");
         });
         b.HasKey(x => new { x.Partition, x.Actor, x.LastSequence });

@@ -17,7 +17,6 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
         modelBuilder.Entity<EventStartTargetEntity>().Property(x => x.Ordinal).HasColumnType("bigserial");
         modelBuilder.Entity<EventPublicationEntity>().Property(x => x.Ordinal).HasColumnType("bigserial");
 
-
         modelBuilder.Entity<RootBirthEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootBirths_Tenant", Tenant));
         modelBuilder.Entity<RetentionPolicyEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRetentionPolicies_Tenant", Tenant));
         modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "\"Cursor\" < jsonb_array_length(\"Children\")"));

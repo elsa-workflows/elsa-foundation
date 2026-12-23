@@ -116,7 +116,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.ToTable("FoundationAssignmentOccurrences", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" >= 0 AND \"Disposition\" <= 3");
+                            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" BETWEEN 0 AND 3");
 
                             t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Ordinal", "\"Ordinal\" > 0");
 
@@ -201,9 +201,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.ToTable("FoundationAuthoredStandaloneEventHost", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\"");
+                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\" = true");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") >= 1 AND length(\"Tenant\") <= 64");
+                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
                         });
                 });
 
@@ -244,7 +244,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         {
                             t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_CommittedAt", "\"CommittedAt\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") >= 1 AND octet_length(\"EventName\") <= 1024");
+                            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 1024");
 
                             t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Fingerprint", "length(\"Fingerprint\") = 64");
 
@@ -834,7 +834,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.ToTable("Instances", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Instances_ParkClearing", "((\"FoundationParkClearing\" IS NULL) = (\"FoundationParkCleared\" IS NULL)) AND ((\"FoundationParkClearing\" IS NULL) = (\"FoundationParkClearingKind\" IS NULL)) AND (\"FoundationParkClearing\" IS NULL OR (\"Status\" = 2 AND \"FoundationParkAt\" IS NOT NULL AND \"FoundationParkCleared\" > 0 AND \"FoundationParkClearingKind\" IN ('kernel.terminate', 'kernel.delete')))");
+                            t.HasCheckConstraint("CK_Instances_ParkClearing", "(\"FoundationParkClearing\" IS NULL) = (\"FoundationParkCleared\" IS NULL) AND (\"FoundationParkClearing\" IS NULL) = (\"FoundationParkClearingKind\" IS NULL) AND (\"FoundationParkClearing\" IS NULL OR \"Status\" = 2 AND \"FoundationParkAt\" IS NOT NULL AND \"FoundationParkCleared\" > 0 AND \"FoundationParkClearingKind\" IN ('kernel.terminate', 'kernel.delete'))");
 
                             t.HasCheckConstraint("CK_Instances_ParkGeneration", "\"FoundationParkGeneration\" >= 0");
 
@@ -1404,7 +1404,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         {
                             t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Cohort", "length(\"Cohort\") = 64");
 
-                            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Count", "\"Count\" >= 0 AND \"Count\" <= 10000");
+                            t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Count", "\"Count\" BETWEEN 0 AND 10000");
 
                             t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Operation", "length(\"Operation\") = 64");
 
@@ -1460,7 +1460,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.ToTable("FoundationPublicEventHost", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\"");
+                            t.HasCheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\" = true");
                         });
                 });
 
@@ -1482,7 +1482,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         {
                             t.HasCheckConstraint("CK_FoundationRootIssuer_Partitions", "\"Partitions\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationRootIssuer_Singleton", "\"Singleton\"");
+                            t.HasCheckConstraint("CK_FoundationRootIssuer_Singleton", "\"Singleton\" = true");
                         });
                 });
 
@@ -1515,7 +1515,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.ToTable("FoundationRetentionPolicies", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_ActorType", "length(\"ActorType\") >= 1 AND length(\"ActorType\") <= 6146");
+                            t.HasCheckConstraint("CK_FoundationRetentionPolicies_ActorType", "length(\"ActorType\") BETWEEN 1 AND 6146");
 
                             t.HasCheckConstraint("CK_FoundationRetentionPolicies_Authentication", "length(\"Authentication\") = 32");
 
@@ -1747,7 +1747,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                             t.HasCheckConstraint("CK_FoundationSequencedJournal_FirstSequence", "\"FirstSequence\" > 0");
 
-                            t.HasCheckConstraint("CK_FoundationSequencedJournal_LastSequence", "(\"LastSequence\" >= \"FirstSequence\" AND \"LastSequence\" <= 9007199254740991) AND (\"LastSequence\" - \"FirstSequence\" < 2147483647)");
+                            t.HasCheckConstraint("CK_FoundationSequencedJournal_LastSequence", "\"LastSequence\" BETWEEN \"FirstSequence\" AND 9007199254740991 AND \"LastSequence\" - \"FirstSequence\" < 2147483647");
 
                             t.HasCheckConstraint("CK_FoundationSequencedJournal_Revision", "\"Revision\" > 0");
                         });

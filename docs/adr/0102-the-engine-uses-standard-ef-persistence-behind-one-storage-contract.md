@@ -55,13 +55,17 @@ and fires each at its time (`BuiltIn/Durable/Worker.cs`). This design keeps that
 
 The [measurement report](../reports/clean-slate-kernel/ef-versus-custom-sql-2026-12-23.md) has the method, numbers and limits.
 
-- **EF can describe the whole schema.** One model and one migration per database create the engine's tables, columns, indexes and
-  keys on PostgreSQL and SQLite. EF cannot model foreign keys that are checked only when the transaction commits.
-- **Two writes depend on those delayed checks.** With ordinary foreign keys, 30 of 35 PostgreSQL checks pass. The others show that
-  a start receipt is written before its start, and a timed job message is removed before the record that protects it. Slice 2 changes that order.
+- **EF can describe every table.** One model and one migration per database create the engine's tables, columns, indexes and
+  keys on PostgreSQL and SQLite. EF cannot model foreign keys that are checked only when the transaction commits, nor the view, the sequence
+  and the two functions in [section 3](#3-no-triggers).
+- **A few writes depend on those delayed checks.** With ordinary foreign keys, 30 of 35 PostgreSQL checks pass. The others show that
+  a start receipt is written before its start, and a timed job message is removed before the record that protects it.
+- **The triggers go before the delayed foreign keys.** When a parked job's result replaces its message, `kernel_preserve_parked_live_job` requires the
+  protecting record first and an ordinary foreign key requires the message first. No order satisfies both.
 - **The triggers are a second line of defence.** 35 of the engine's PostgreSQL checks ran with all nine triggers on and off. The
   failures came from tests that corrupt rows on purpose or inspect the triggers. SQLite and rare timing were not covered.
-- **For one workflow, plain EF costs the database about the same as SQL.** It uses about 0.8 ms more application CPU per new workflow.
+- **For one workflow, plain EF costs the database no more than SQL.** With one writer both use about the same database CPU. With four writers SQL used
+  45 to 50% more. EF uses 0.5 to 1.2 ms more application CPU.
 - **In batches of 10 or more, SQL is 3 to 7 times faster.** The engine saves in batches under load, so this matters.
 - **That SQL can come from the EF model.** The benchmark's inserts were generated from it, without handwritten SQL per table.
 - **The save is a small part of today's single-workflow cost.** The engine uses 2.6 to 3.8 ms of database CPU and about 50 statements; saving the same rows takes about 0.5 ms.
@@ -95,8 +99,11 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 
 - One EF model describes every engine table, key, index and check constraint. Each relational provider has a context class and
   a migrations folder, as `RuntimeDbContext` has.
-- The engine registers as an EF module (`[EfModule]`). `dotnet elsa persistence` and `dotnet ef` then handle it like any other
-  module, including generating a SQL script for a deployment pipeline.
+- The engine registers as an EF module (`[EfModule]`) in the change that makes startup use the migrations. `dotnet elsa persistence` then handles
+  it like any other module, including generating a SQL script for a deployment pipeline. Registered earlier, the command would create
+  tables that the engine still installs itself.
+- `dotnet elsa persistence ... --all` fails today when a module lacks the chosen provider. Until slice 6 adds SQL Server and MySQL, it skips
+  the engine on those two and says so. A host that selects the engine there still refuses to start.
 - Startup goes through `EfDatabaseMigrator`. `AutoMigrate` applies migrations. `Validate` throws `EfPendingMigrationsException`,
   which names the module, the pending migrations and the command to run. Nothing new is needed for that.
 - The version marker keeps one job: stop an older application from running against data written by a newer one.
@@ -123,6 +130,15 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 
 SQLite's extra triggers repeat these rules or delete settled child notices and pending outcomes. The C# writer does that work,
 as it already does on PostgreSQL for notices.
+
+PostgreSQL also has four objects that are not triggers. They go in the same slice as the triggers:
+
+| Object | What it does | What replaces it |
+|---|---|---|
+| View `FoundationRootMessages` | Joins the two parts that `kernel_root_self_insert` splits a message into | The C# reader |
+| Function `kernel_insert_event` | Adds an event unless it exists, and picks its actor | The "insert unless it exists" operation in section 4 |
+| Sequence `kernel_event_actor` | Numbers new event actors | An identifier made in C# |
+| Function `kernel_actor_list_filter` | Turns a header into the JSON that lists filter on | The C# writer |
 
 A trigger is removed only in a change that also:
 
@@ -162,14 +178,14 @@ Each slice leaves `main` working and has its own pull request or pull requests.
 
 | # | Slice | Result | Overlap with other engine work |
 |---|---|---|---|
-| 1 | Full EF model and first migrations for PostgreSQL and SQLite, beside the current installer | A test proves that both routes give the same tables | None: only new files |
-| 2 | Startup uses the migrations. Reorder the two writes. Remove the installer, the catalog comparison and the upgrades | Standard migration behaviour | Any change that adds a table |
-| 3 | Move the rules to C# and drop the triggers | No triggers | Changes to checkpoint or parking rules |
+| 1 | Full EF model and first migrations for PostgreSQL and SQLite, beside the current installer | A test compares the tables both routes create and lists every accepted difference | A change to an engine table also changes the model |
+| 2 | Move the rules to C#. Drop the triggers, the view, the sequence and the functions | No triggers | Changes to checkpoint or parking rules |
+| 3 | Reorder the writes that need delayed foreign keys. Startup uses the migrations. Remove the installer, the catalog comparison and the upgrades | Standard migration behaviour | Any change that adds a table |
 | 4 | Remove unused formats, profiles and flags | One schema and one code path | High: private worker jobs ([#6993](https://github.com/elsa-workflows/elsa-foundation/issues/6993)) builds on qualification formats |
 | 5 | Introduce the contract, route every bypass through it, and replace the handwritten save with EF and the batch writer | Replaceable storage | High |
 | 6 | SQL Server and MySQL. MongoDB proof | Four relational providers, one contract | Low |
 
-**What needs to pause.** Slice 1 can run beside everything. From slice 2, a pull request that adds an engine table or column adds it to the
+**What needs to pause.** Slice 1 can run beside everything. From slice 1, a pull request that adds an engine table or column adds it to the
 EF model and generates a migration. Before slice 4, #6993 finishes. This design asks that no new store format is added meanwhile.
 
 [#6906](https://github.com/elsa-workflows/elsa-foundation/issues/6906) reviews the schema before the 4.0 freeze. It should review the schema after slice 3.

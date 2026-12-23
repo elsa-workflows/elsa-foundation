@@ -63,12 +63,13 @@ public sealed class EfSchemaVersionStampGuardTests
     }
 
     /// <summary>
-    /// The engine's own tables carry no stamp. One row in <c>KernelStoreVersions</c> versions the whole store, and the engine
-    /// checks it. The owner approved this exception in ADR 0102. The module's finalization tables stay
+    /// The engine's own tables carry no stamp. The marker table <c>KernelStoreVersions</c> versions the whole store, and the
+    /// engine checks it. The owner approved this exception in ADR 0102. The module's finalization tables stay
     /// under the rule.
     /// </summary>
     private static bool IsEngineTable(string violation) =>
-        violation.Contains("/ActorFoundation", StringComparison.Ordinal) && violation.Contains("DbContextModelSnapshot.cs: ", StringComparison.Ordinal)
+        (violation.Contains("ActorFoundationPostgreSqlDbContextModelSnapshot.cs: ", StringComparison.Ordinal)
+            || violation.Contains("ActorFoundationSqliteDbContextModelSnapshot.cs: ", StringComparison.Ordinal))
         && !violation.Contains(": __", StringComparison.Ordinal);
 
     [Fact]

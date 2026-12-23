@@ -5,7 +5,7 @@ PostgreSQL only.
 
 ## Findings
 
-1. **For one workflow at a time, the database does about the same work either way.** The difference is application CPU: about 0.8 ms more per new workflow with EF.
+1. **For one workflow at a time, EF costs the database no more than SQL.** With one writer the database CPU is about the same. With four writers SQL used 45 to 50% more. EF uses more application CPU: 0.8 to 1.2 ms per new workflow.
 2. **In batches of 10 or more, SQL is 3 to 7 times faster** and uses 5 to 13 times less application CPU.
 3. **That SQL does not have to be handwritten per table.** The SQL side of this test builds its inserts from the EF model.
 4. **The shipped engine spends far more on a single workflow than the save itself costs.** It sends 48 to 53 statements and uses 2.6 to 3.8 ms of database CPU; saving the same rows takes about 0.5 ms. Under load it shares work well: about 10 statements and 0.9 ms.

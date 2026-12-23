@@ -16,8 +16,8 @@ namespace Elsa.ActorFoundation.Store.Schema.Tests;
 /// <summary>
 /// The engine still installs its own tables. Until it uses the migrations, both routes must create the same schema.
 /// A change to the installer's tables fails here until the EF model has it too, with a new migration.
-/// Triggers are not compared: ADR 0102 removes them. SQLite's checks are not either, because it cannot list them:
-/// the migrations leave out a few that only SQLite's installer has.
+/// Every accepted difference is listed in the test. Two kinds are left out of the comparison: triggers, which ADR 0102
+/// removes, and SQLite's STRICT and WITHOUT ROWID, which EF cannot express.
 /// </summary>
 public sealed class SchemaParityTests
 {
@@ -38,11 +38,43 @@ public sealed class SchemaParityTests
             await using var other = new SqliteConnection(migrated);
             await one.OpenAsync();
             await other.OpenAsync();
+            // Tables that only the triggers use.
+            string[] triggerTables = ["FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes"];
             AssertSame(await SchemaDescription.OfSqliteAsync(one), await SchemaDescription.OfSqliteAsync(other),
-                // Tables that only the triggers use.
-                onlyInstalled: ["FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes"],
+                onlyInstalled: triggerTables,
                 // Written on PostgreSQL only. Both databases get the same tables.
                 onlyMigrated: ["column Messages.FoundationSelfContent BLOB"]);
+            AssertSame(await SchemaDescription.SqliteChecksAsync(one), await SchemaDescription.SqliteChecksAsync(other),
+                onlyInstalled:
+                [
+                    .. triggerTables,
+                    // EF writes a yes or no as 1 or 0. The installer checks it as well.
+                    """check FoundationPublicEventHost "ProtectsStarts" IN (0, 1)""",
+                    """check FoundationRootResponses "Present" IN (0, 1)""",
+                    """check FoundationScheduleLineage "Retired" IN (0, 1)""",
+                    """check Instances "Retired" IN (0, 1) AND "Suspended" IN (0, 1)""",
+                    """check Messages "Done" IN (0, 1)""",
+                    """check Partitions "Died" IN (0, 1)""",
+                    // PostgreSQL never had this one.
+                    """check FoundationWorkflowHistory "UpdatedAt" > 0""",
+                    // The same limits, counted in characters or through a cast.
+                    """check FoundationRootResponses length("Payload") <= 16728064 AND ("Present" OR "Payload" IS NULL)""",
+                    """check FoundationWorkflowTerminalOutputs length("Output") <= 16752640""",
+                    """check FoundationWorkflowTerminalOutputs length(CAST("Names" AS BLOB)) <= 16752640"""
+                ],
+                onlyMigrated:
+                [
+                    // As on PostgreSQL.
+                    """check FoundationEventStartTargets "Ordinal" > 0""",
+                    """check FoundationRootResponses octet_length("Payload") <= 16728064 AND ("Present" OR "Payload" IS NULL)""",
+                    """check FoundationWorkflowTerminalOutputs octet_length("Names") <= 16752640""",
+                    """check FoundationWorkflowTerminalOutputs octet_length("Output") <= 16752640"""
+                ], tables: 0);
+            // EF has no foreign key that waits for the commit. One of the six belongs to a trigger's table.
+            Assert.Equal(6, await SchemaDescription.SqliteDeferredReferencesAsync(one));
+            // Two queries name the index to use.
+            foreach (var name in new[] { "IX_FoundationRootInbox_CohortGroups", "IX_FoundationRootInbox_CohortSequence" })
+                Assert.True(await HasIndexAsync(other, name), $"A query names the index {name}.");
         }
         finally
         {
@@ -69,22 +101,46 @@ public sealed class SchemaParityTests
         var expected = await SchemaDescription.OfPostgreSqlAsync(one);
         // EF has no foreign key that waits for the commit. ADR 0102 names the two writes to reorder before these tables are used.
         Assert.Equal(4, expected.Count(line => line.EndsWith(deferred, StringComparison.Ordinal)));
-        AssertSame(expected.Select(line => line.Replace(deferred, "", StringComparison.Ordinal)
-                    .Replace("CHECK \"Singleton\" = true", "CHECK \"Singleton\"", StringComparison.Ordinal)).ToHashSet(),
-            await SchemaDescription.OfPostgreSqlAsync(other),
-            // The version of one group of tables. Migrations record versions.
-            onlyInstalled: ["FoundationWorkflowHistoryFormat"],
-            onlyMigrated: []);
+        AssertSame(expected.Select(line => line.Replace(deferred, "", StringComparison.Ordinal)), await SchemaDescription.OfPostgreSqlAsync(other),
+            onlyInstalled:
+            [
+                // The version of one group of tables. Migrations record versions.
+                "FoundationWorkflowHistoryFormat",
+                // Objects the engine's SQL still needs. ADR 0102 section 3 says what replaces each.
+                "view FoundationRootMessages", "sequence kernel_event_actor", "function kernel_insert_event", "function kernel_actor_list_filter",
+                // Numbered by the database either way. The installer's columns also refuse a number from the writer.
+                "column FoundationEventStartTargets.Ordinal bigint not null always numbered",
+                "column FoundationPublicEventPublications.Ordinal bigint not null always numbered",
+                // Both keys stay unique. The model has the same primary key on every database.
+                """primary FoundationEventStartTargets btree ("Tenant", "Id")""",
+                """unique FoundationEventStartTargets btree ("Ordinal")"""
+            ],
+            onlyMigrated:
+            [
+                "column FoundationEventStartTargets.Ordinal bigint not null numbered",
+                "column FoundationPublicEventPublications.Ordinal bigint not null numbered",
+                """primary FoundationEventStartTargets btree ("Ordinal")""",
+                """unique FoundationEventStartTargets btree ("Tenant", "Id")"""
+            ]);
+        // The installer leaves about 40 text columns to the language of the database. The migrations order all by their bytes.
         Assert.Empty(await SchemaDescription.LanguageOrderedAsync(other));
     }
 
-    /// <summary>Compares two schemas, apart from the named tables or whole lines.</summary>
-    private static void AssertSame(IEnumerable<string> installed, IEnumerable<string> migrated, string[] onlyInstalled, string[] onlyMigrated)
+    private static async Task<bool> HasIndexAsync(SqliteConnection connection, string name)
     {
-        var left = installed.Where(line => !onlyInstalled.Any(table => line.Split(' ', 3)[1].Split('.')[0] == table)).ToHashSet();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = $name)";
+        command.Parameters.AddWithValue("$name", name);
+        return (long)(await command.ExecuteScalarAsync())! == 1;
+    }
+
+    /// <summary>Compares two schemas, apart from the named tables or whole lines.</summary>
+    private static void AssertSame(IEnumerable<string> installed, IEnumerable<string> migrated, string[] onlyInstalled, string[] onlyMigrated, int tables = 52)
+    {
+        var left = installed.Where(line => !onlyInstalled.Any(accepted => accepted == line || line.Split(' ', 3)[1].Split('.')[0] == accepted)).ToHashSet();
         // Every EF module keeps its migration history and version records beside its own tables.
         var right = migrated.Where(line => !line.Split(' ', 3)[1].StartsWith("__", StringComparison.Ordinal) && !onlyMigrated.Contains(line)).ToHashSet();
-        Assert.True(left.Count(line => line.StartsWith("table ", StringComparison.Ordinal)) == 52, "The engine has 52 tables. Was one added or removed?");
+        Assert.Equal(tables, left.Count(line => line.StartsWith("table ", StringComparison.Ordinal)));
         var missing = left.Except(right).Order(StringComparer.Ordinal).Select(line => "only installed: " + line);
         var extra = right.Except(left).Order(StringComparer.Ordinal).Select(line => "only migrated:  " + line);
         var differences = missing.Concat(extra).ToArray();

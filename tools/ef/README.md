@@ -9,7 +9,8 @@ Every first-party EF module ships one migration set per provider (Sqlite, SqlSer
 compiled into the module assembly under `Migrations/<Context>/<Provider>/`, with its own history table.
 `tools/ef/Elsa.EntityFrameworkCore.Tooling` is the shared design-time startup project: it holds the provider
 engines and one `ModuleDesignTimeFactory` line per provider-derived context. Add a line there when a module
-gains a context. `module-migrate.sh` also builds this same project as the `--host` it points the
+gains a context. One exception: the engine's schema (`ActorFoundation`) has PostgreSQL and SQLite only, and is not a module yet
+(ADR 0102). `module-migrate.sh` also builds this same project as the `--host` it points the
 `dotnet elsa persistence` CLI at (#1878) — every first-party module and every provider engine, in one place.
 
 ```bash

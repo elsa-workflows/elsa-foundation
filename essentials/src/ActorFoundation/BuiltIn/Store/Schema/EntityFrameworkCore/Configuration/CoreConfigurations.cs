@@ -46,7 +46,7 @@ internal sealed class InstanceConfiguration : IEntityTypeConfiguration<InstanceE
     {
         b.ToTable("Instances", t =>
         {
-            t.HasCheckConstraint("CK_Instances_ParkClearing", "((\"FoundationParkClearing\" IS NULL) = (\"FoundationParkCleared\" IS NULL)) AND ((\"FoundationParkClearing\" IS NULL) = (\"FoundationParkClearingKind\" IS NULL)) AND (\"FoundationParkClearing\" IS NULL OR (\"Status\" = 2 AND \"FoundationParkAt\" IS NOT NULL AND \"FoundationParkCleared\" > 0 AND \"FoundationParkClearingKind\" IN ('kernel.terminate', 'kernel.delete')))");
+            t.HasCheckConstraint("CK_Instances_ParkClearing", "(\"FoundationParkClearing\" IS NULL) = (\"FoundationParkCleared\" IS NULL) AND (\"FoundationParkClearing\" IS NULL) = (\"FoundationParkClearingKind\" IS NULL) AND (\"FoundationParkClearing\" IS NULL OR \"Status\" = 2 AND \"FoundationParkAt\" IS NOT NULL AND \"FoundationParkCleared\" > 0 AND \"FoundationParkClearingKind\" IN ('kernel.terminate', 'kernel.delete'))");
             t.HasCheckConstraint("CK_Instances_ParkGeneration", "\"FoundationParkGeneration\" >= 0");
             t.HasCheckConstraint("CK_Instances_ParkRevision", "\"FoundationParkRevision\" > 0");
         });

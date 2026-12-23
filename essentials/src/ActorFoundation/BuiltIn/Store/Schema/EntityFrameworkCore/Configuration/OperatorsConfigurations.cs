@@ -42,7 +42,7 @@ internal sealed class RetentionPolicyConfiguration : IEntityTypeConfiguration<Re
     {
         b.ToTable("FoundationRetentionPolicies", t =>
         {
-            t.HasCheckConstraint("CK_FoundationRetentionPolicies_ActorType", "length(\"ActorType\") >= 1 AND length(\"ActorType\") <= 6146");
+            t.HasCheckConstraint("CK_FoundationRetentionPolicies_ActorType", "length(\"ActorType\") BETWEEN 1 AND 6146");
             t.HasCheckConstraint("CK_FoundationRetentionPolicies_Authentication", "length(\"Authentication\") = 32");
             t.HasCheckConstraint("CK_FoundationRetentionPolicies_CancelledTicks", "\"CancelledTicks\" >= 0");
             t.HasCheckConstraint("CK_FoundationRetentionPolicies_FaultedTicks", "\"FaultedTicks\" >= 0");

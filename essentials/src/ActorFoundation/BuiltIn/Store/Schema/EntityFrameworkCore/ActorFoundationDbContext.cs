@@ -10,7 +10,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// </summary>
 /// <remarks>
 /// Slice 1 of ADR 0102: the engine still creates and uses its tables through its own installer. A test compares the
-/// tables both create.
+/// tables both create. The assembly declares no <c>[EfModule]</c> until startup uses the migrations: the operator commands
+/// apply every declared module, and would create these tables beside or before the installer's.
 /// </remarks>
 public abstract class ActorFoundationDbContext(DbContextOptions options) : DbContext(options)
 {

@@ -1,4 +1,3 @@
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using System.Text.Json;
 using CShells.Lifecycle;
 using Elsa.Persistence.EntityFramework;
@@ -144,8 +143,7 @@ public sealed class ModuleFinalizationGateTests : IAsyncLifetime
     [MemberData(nameof(Providers))]
     public void Every_stamped_table_of_every_module_belongs_to_exactly_one_family_of_its_module_and_every_family_stamps_one(string provider)
     {
-        // The engine versions its messages, state and journal as a whole, in KernelStoreVersions, and stamps no row.
-        foreach (var type in ModuleContextCatalog.Contexts(provider).Where(type => type.BaseType != typeof(ActorFoundationDbContext)))
+        foreach (var type in ModuleContextCatalog.Contexts(provider))
         {
             using var context = ModuleContextCatalog.Create(type, ModuleContextCatalog.PlaceholderConnection(provider));
             var families = EfSchemaModuleFamilies.ForContext(type) ?? throw new InvalidOperationException($"{type.Name} belongs to no EF module.");

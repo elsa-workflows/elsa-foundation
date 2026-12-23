@@ -126,7 +126,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     table.PrimaryKey("PK_FoundationPreparedWaitReceipts", x => new { x.Tenant, x.Operation });
                     table.CheckConstraint("CK_FoundationPreparedWaitReceipts_Cohort", "length(\"Cohort\") = 64");
-                    table.CheckConstraint("CK_FoundationPreparedWaitReceipts_Count", "\"Count\" >= 0 AND \"Count\" <= 10000");
+                    table.CheckConstraint("CK_FoundationPreparedWaitReceipts_Count", "\"Count\" BETWEEN 0 AND 10000");
                     table.CheckConstraint("CK_FoundationPreparedWaitReceipts_Operation", "length(\"Operation\") = 64");
                     table.CheckConstraint("CK_FoundationPreparedWaitReceipts_Request", "length(\"Request\") = 64");
                 });
@@ -203,7 +203,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_FoundationRetentionPolicies", x => x.Tenant);
-                    table.CheckConstraint("CK_FoundationRetentionPolicies_ActorType", "length(\"ActorType\") >= 1 AND length(\"ActorType\") <= 6146");
+                    table.CheckConstraint("CK_FoundationRetentionPolicies_ActorType", "length(\"ActorType\") BETWEEN 1 AND 6146");
                     table.CheckConstraint("CK_FoundationRetentionPolicies_Authentication", "length(\"Authentication\") = 32");
                     table.CheckConstraint("CK_FoundationRetentionPolicies_CancelledTicks", "\"CancelledTicks\" >= 0");
                     table.CheckConstraint("CK_FoundationRetentionPolicies_FaultedTicks", "\"FaultedTicks\" >= 0");
@@ -224,7 +224,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     table.PrimaryKey("PK_FoundationRootIssuer", x => x.Singleton);
                     table.CheckConstraint("CK_FoundationRootIssuer_Partitions", "\"Partitions\" > 0");
-                    table.CheckConstraint("CK_FoundationRootIssuer_Singleton", "\"Singleton\"");
+                    table.CheckConstraint("CK_FoundationRootIssuer_Singleton", "\"Singleton\" = true");
                 });
 
             migrationBuilder.CreateTable(
@@ -476,8 +476,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_FoundationAuthoredStandaloneEventHost", x => x.Singleton);
-                    table.CheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\"");
-                    table.CheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") >= 1 AND length(\"Tenant\") <= 64");
+                    table.CheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\" = true");
+                    table.CheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
                     table.ForeignKey(
                         name: "FK_FoundationAuthoredStandaloneEventHost_FoundationRootIssuer_Singleton",
                         column: x => x.Singleton,
@@ -496,7 +496,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_FoundationPublicEventHost", x => x.Singleton);
-                    table.CheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\"");
+                    table.CheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\" = true");
                     table.ForeignKey(
                         name: "FK_FoundationPublicEventHost_FoundationRootIssuer_Singleton",
                         column: x => x.Singleton,
@@ -523,7 +523,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     table.UniqueConstraint("AK_FoundationSequencedJournal_Partition_Position", x => new { x.Partition, x.Position });
                     table.CheckConstraint("CK_FoundationSequencedJournal_EntryBytes", "\"EntryBytes\" > 0");
                     table.CheckConstraint("CK_FoundationSequencedJournal_FirstSequence", "\"FirstSequence\" > 0");
-                    table.CheckConstraint("CK_FoundationSequencedJournal_LastSequence", "(\"LastSequence\" >= \"FirstSequence\" AND \"LastSequence\" <= 9007199254740991) AND (\"LastSequence\" - \"FirstSequence\" < 2147483647)");
+                    table.CheckConstraint("CK_FoundationSequencedJournal_LastSequence", "\"LastSequence\" BETWEEN \"FirstSequence\" AND 9007199254740991 AND \"LastSequence\" - \"FirstSequence\" < 2147483647");
                     table.CheckConstraint("CK_FoundationSequencedJournal_Revision", "\"Revision\" > 0");
                     table.ForeignKey(
                         name: "FK_FoundationSequencedJournal_Journal_Partition_Position",
@@ -647,7 +647,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_FoundationAssignmentOccurrences", x => new { x.Tenant, x.Reference, x.Revision, x.Ordinal });
-                    table.CheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" >= 0 AND \"Disposition\" <= 3");
+                    table.CheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" BETWEEN 0 AND 3");
                     table.CheckConstraint("CK_FoundationAssignmentOccurrences_Ordinal", "\"Ordinal\" > 0");
                     table.CheckConstraint("CK_FoundationAssignmentOccurrences_Revision", "\"Revision\" > 0");
                     table.ForeignKey(
@@ -752,7 +752,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 {
                     table.PrimaryKey("PK_FoundationAuthoredStandaloneEventTransfers", x => x.Occurrence);
                     table.CheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_CommittedAt", "\"CommittedAt\" > 0");
-                    table.CheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") >= 1 AND octet_length(\"EventName\") <= 1024");
+                    table.CheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 1024");
                     table.CheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Fingerprint", "length(\"Fingerprint\") = 64");
                     table.CheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Occurrence", "length(\"Occurrence\") = 64");
                     table.CheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Partition", "\"Partition\" >= 0");
@@ -1059,7 +1059,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Instances", x => x.Id);
-                    table.CheckConstraint("CK_Instances_ParkClearing", "((\"FoundationParkClearing\" IS NULL) = (\"FoundationParkCleared\" IS NULL)) AND ((\"FoundationParkClearing\" IS NULL) = (\"FoundationParkClearingKind\" IS NULL)) AND (\"FoundationParkClearing\" IS NULL OR (\"Status\" = 2 AND \"FoundationParkAt\" IS NOT NULL AND \"FoundationParkCleared\" > 0 AND \"FoundationParkClearingKind\" IN ('kernel.terminate', 'kernel.delete')))");
+                    table.CheckConstraint("CK_Instances_ParkClearing", "(\"FoundationParkClearing\" IS NULL) = (\"FoundationParkCleared\" IS NULL) AND (\"FoundationParkClearing\" IS NULL) = (\"FoundationParkClearingKind\" IS NULL) AND (\"FoundationParkClearing\" IS NULL OR \"Status\" = 2 AND \"FoundationParkAt\" IS NOT NULL AND \"FoundationParkCleared\" > 0 AND \"FoundationParkClearingKind\" IN ('kernel.terminate', 'kernel.delete'))");
                     table.CheckConstraint("CK_Instances_ParkGeneration", "\"FoundationParkGeneration\" >= 0");
                     table.CheckConstraint("CK_Instances_ParkRevision", "\"FoundationParkRevision\" > 0");
                     table.ForeignKey(

@@ -10,7 +10,7 @@ internal sealed class PublicEventHostConfiguration : IEntityTypeConfiguration<Pu
     {
         b.ToTable("FoundationPublicEventHost", t =>
         {
-            t.HasCheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\"");
+            t.HasCheckConstraint("CK_FoundationPublicEventHost_Singleton", "\"Singleton\" = true");
         });
         b.HasKey(x => x.Singleton);
         b.HasOne<ReferenceIssuerEntity>().WithMany().HasForeignKey(x => x.Singleton).OnDelete(DeleteBehavior.NoAction);
@@ -126,8 +126,8 @@ internal sealed class AuthoredEventHostConfiguration : IEntityTypeConfiguration<
     {
         b.ToTable("FoundationAuthoredStandaloneEventHost", t =>
         {
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\"");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") >= 1 AND length(\"Tenant\") <= 64");
+            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Singleton", "\"Singleton\" = true");
+            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventHost_Tenant", "length(\"Tenant\") BETWEEN 1 AND 64");
         });
         b.HasKey(x => x.Singleton);
         b.HasOne<ReferenceIssuerEntity>().WithMany().HasForeignKey(x => x.Singleton).OnDelete(DeleteBehavior.NoAction);
@@ -141,7 +141,7 @@ internal sealed class AuthoredEventTransferConfiguration : IEntityTypeConfigurat
         b.ToTable("FoundationAuthoredStandaloneEventTransfers", t =>
         {
             t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_CommittedAt", "\"CommittedAt\" > 0");
-            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") >= 1 AND octet_length(\"EventName\") <= 1024");
+            t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_EventName", "octet_length(\"EventName\") BETWEEN 1 AND 1024");
             t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Fingerprint", "length(\"Fingerprint\") = 64");
             t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Occurrence", "length(\"Occurrence\") = 64");
             t.HasCheckConstraint("CK_FoundationAuthoredStandaloneEventTransfers_Partition", "\"Partition\" >= 0");

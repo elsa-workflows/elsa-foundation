@@ -5,7 +5,6 @@ using System.Reflection.Emit;
 using System.Text.Json;
 using System.Xml.Linq;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Cluster.EntityFrameworkCore;
 using Elsa.Decisions.Persistence.EntityFrameworkCore;
 using Elsa.Connections.Persistence.EntityFrameworkCore;
@@ -48,7 +47,6 @@ public sealed class EfModuleDescriptorTests
     // guard catches the exact drift the descriptor exists to prevent.
     private static readonly (string Name, Type Context, string HistoryModule)[] Expected =
     [
-        ("ActorFoundation", typeof(ActorFoundationDbContext), ActorFoundationEfModule.HistoryModuleName),
         ("Weaver", typeof(WeaverDbContext), WeaverEfModule.HistoryModuleName),
         ("Agent", typeof(AgentDbContext), AgentEfModule.HistoryModuleName),
         ("Decisions", typeof(DecisionsEfModule).Assembly.GetType("Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext", throwOnError: true)!, DecisionsEfModule.HistoryModuleName),
@@ -169,7 +167,6 @@ public sealed class EfModuleDescriptorTests
     // layout: it is the source, not the build output, that a guard test must hold to account.
     private static readonly (Assembly Assembly, string ProjectDirectory)[] ModuleProjectDirectories =
     [
-        (typeof(ActorFoundationDbContext).Assembly, "essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore"),
         (typeof(ActivitiesDesignDbContext).Assembly, "essentials/src/Activities/Design/Persistence/EntityFrameworkCore"),
         (typeof(WeaverDbContext).Assembly, "extensions/Weaver/src/Persistence/EntityFrameworkCore"),
         (typeof(ClusterMembershipDbContext).Assembly, "essentials/src/Cluster/EntityFrameworkCore"),
@@ -302,7 +299,7 @@ public sealed class EfModuleDescriptorTests
     {
         foreach (var descriptor in Discover())
         {
-            foreach (var provider in ModuleContextCatalog.ProvidersOf(descriptor.ContextType))
+            foreach (var provider in ModuleContextCatalog.Providers)
             {
                 var context = descriptor.RequireProviderContext(provider);
                 Assert.True(
@@ -317,7 +314,7 @@ public sealed class EfModuleDescriptorTests
     public void Every_provider_derived_context_is_covered_by_exactly_one_module()
     {
         var declared = Discover()
-            .SelectMany(descriptor => ModuleContextCatalog.ProvidersOf(descriptor.ContextType).Select(descriptor.RequireProviderContext))
+            .SelectMany(descriptor => ModuleContextCatalog.Providers.Select(descriptor.RequireProviderContext))
             .ToArray();
 
         Assert.Equal(declared.Length, declared.Distinct().Count());
