@@ -30,6 +30,7 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
+using CronActivity = Elsa.Activities.Scheduling.Activities.Cron;
 using Do = Elsa.Activities.Do.Activities.Do;
 using DelayActivity = Elsa.Activities.Scheduling.Activities.Delay;
 using EventActivity = Elsa.Activities.Primitives.Activities.Event;
@@ -41,6 +42,7 @@ using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
 using Publisher = Elsa.Activities.Primitives.Activities.PublishEvent;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
+using TimerActivity = Elsa.Activities.Scheduling.Activities.Timer;
 using While = Elsa.Activities.While.Activities.While;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
@@ -94,6 +96,8 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(Publisher), "Elsa.PublishEvent")]
     [InlineData(typeof(EventActivity), "Elsa.Event")]
     [InlineData(typeof(DelayActivity), "Elsa.Delay")]
+    [InlineData(typeof(TimerActivity), "Elsa.Timer")]
+    [InlineData(typeof(CronActivity), "Elsa.Cron")]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
         var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));

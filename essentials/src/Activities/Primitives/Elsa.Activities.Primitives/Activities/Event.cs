@@ -42,7 +42,7 @@ namespace Elsa.Activities.Primitives.Activities;
 [RefusesSecretBinding(nameof(CanStartWorkflow), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity(ActivityType, Icon = Icon)]
 [TriggerActivity]
-[Contracts.LegacyWaitCheckpoint(Event.ActivityType, EventTriggerIndex.Namespace, "Kernel.Native.Event", readsVersionZeroState: true)]
+[Contracts.LegacyActivityCheckpoint(Event.ActivityType, Contracts.ActivityKind.Waiting, EventTriggerIndex.Namespace, "Kernel.Native.Event", readsVersionZeroState: true)]
 public sealed class Event : StatefulTriggerActivity<EventResult, EventWaitState, EventReceived>, Contracts.IStatefulActivity
 {
     /// <summary>The stable activity type key the trigger extractor's provider matches on.</summary>

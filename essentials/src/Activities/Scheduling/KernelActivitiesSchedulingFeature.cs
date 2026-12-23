@@ -1,7 +1,6 @@
 extern alias ActivityContracts;
 
 using CShells.Features;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling.Activities;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -24,14 +23,8 @@ public sealed class KernelActivitiesSchedulingFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Timer),
-            Availability: capabilities => capabilities is { Schedules: false }
-                ? "Timer triggers are unavailable on this host. Choose another workflow start."
-                : null) { PersistedFrameType = "Kernel.Native.Timer" });
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Cron),
-            Availability: capabilities => capabilities is { Schedules: false }
-                ? "Cron triggers are unavailable on this host. Choose another workflow start."
-                : null) { PersistedFrameType = "Kernel.Native.Cron" });
+        services.AddScoped(Activities.Timer.Register);
+        services.AddScoped(Activities.Cron.Register);
         services.AddScoped(Activities.Delay.Register);
 
         services.TryAddEnumerable(ServiceDescriptor.KeyedSingleton<Contracts.ITriggerIndex, SchedulingTriggerIndex>(Contracts.TriggerReach.Recurrence));

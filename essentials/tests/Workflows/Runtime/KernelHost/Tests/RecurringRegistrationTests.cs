@@ -17,15 +17,26 @@ public sealed class RecurringRegistrationTests
     [Theory]
     [InlineData(Types.Timer, "Interval", "PT5S", "interval", "Kernel.Native.Timer")]
     [InlineData("Elsa.Cron", "Expression", "*/2 * * * * *", "expression", "Kernel.Native.Cron")]
-    public async Task Removing_the_legacy_declaration_without_frame_metadata_refuses_a_saved_incident(
+    public async Task The_direct_registration_can_retry_the_exact_legacy_frame(
         string type, string input, string literal, string result, string historicalFrameType)
     {
         using var provider = Services(KernelHostCapabilities.All);
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
         var installed = Assert.Single(registry.All, item => item.Descriptor.Type == type);
+        var exactType = type == Types.Timer ? typeof(TimerActivity) : typeof(CronActivity);
+        var legacy = Assert.Single(new LegacyActivitySource(
+            [new RuntimeActivityRegistration(exactType) { PersistedFrameType = historicalFrameType }],
+            scope.ServiceProvider).Activities());
+        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(installed.Descriptor));
+        Assert.Null(installed.KeyPrefix);
+        Assert.Equal(exactType, installed.BindingImplementationType);
+        Assert.True(installed.FactoryBindsDeclaredImplementation);
+        Assert.Null(LegacyActivitySource.BridgeFor(installed));
+        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == exactType);
         var executable = Executable(Node("trigger", type, [Literal(input, literal, "String")]));
-        var previous = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var previous = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+            activityRegistry: new Activities.ActivityRegistry([legacy]));
         previous.InterventionRequested = true;
         var oldHost = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(previous), new Native.NativeExecutionOptions
         {
@@ -54,23 +65,28 @@ public sealed class RecurringRegistrationTests
                 }
             });
 
-        var oldReopened = Reopen(previous);
-        var accepted = await committed.DeliverAsync(oldReopened, message);
+        var direct = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        Assert.Equal(historicalFrameType, direct.Root.Hosted!.PersistedFrameType);
+        Assert.False(direct.Root.Hosted.ReadsVersionZeroWaitState);
+        Assert.False(direct.Root.Hosted.Waiting);
+        Assert.False(direct.Root.Hosted.PublishStart);
+        var reopened = Reopen(direct);
+        var accepted = await committed.DeliverAsync(reopened, message);
         Assert.Equal(Contract.ActorStatus.Running, accepted.Status);
         Assert.Equal(frame.Id, Assert.Single(accepted.Native.Retries!).Value.Source.Id);
         Assert.Empty(calls);
-        var ordinary = await accepted.ResumeAsync(oldReopened);
-        Assert.Equal(Contract.ActorStatus.Finished, ordinary.Status);
-        Assert.Equal(literal, ordinary.Native.Results["trigger"]![result]!.GetValue<string>());
+        var finished = await accepted.ResumeAsync(reopened);
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Equal(literal, finished.Native.Results["trigger"]![result]!.GetValue<string>());
+        Assert.Empty(finished.Native.Waits);
+        Assert.Empty(finished.Sent);
         Assert.Null(Assert.Single(calls).WaitCallback);
 
         calls.Clear();
-        var exactType = type == Types.Timer ? typeof(TimerActivity) : typeof(CronActivity);
-        var plain = new Activities.ActivityRegistration(exactType, installed.Descriptor, installed.Create);
-        var directRegistry = new Activities.ActivityRegistry([plain]);
-        var direct = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: directRegistry);
-        direct.InterventionRequested = true;
-        var refused = await committed.DeliverAsync(Reopen(direct), message);
+        var wrongPrefix = new Activities.ActivityRegistration(exactType, installed.Descriptor, installed.Create, keyPrefix: "tests");
+        var wrongRegistry = new Activities.ActivityRegistry([wrongPrefix]);
+        var wrong = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: wrongRegistry);
+        var refused = await committed.DeliverAsync(Reopen(wrong), message);
         Assert.Equal(Contract.ActorStatus.Faulted, refused.Status);
         Assert.Equal("native.recovery-material-changed", refused.SubStatus);
         Assert.Empty(calls);

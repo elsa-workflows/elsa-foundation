@@ -26,7 +26,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 [ActivityOutcome("Done")]
 [Activity(ActivityType, Icon = Icon)]
 [Contracts.WaitsOnTimerOnly]
-[Contracts.LegacyWaitCheckpoint(Delay.ActivityType, null, "Kernel.Native.Delay", readsVersionZeroState: true)]
+[Contracts.LegacyActivityCheckpoint(Delay.ActivityType, Contracts.ActivityKind.Waiting, null, "Kernel.Native.Delay", readsVersionZeroState: true)]
 public sealed class Delay(IDurableTimerScheduler? scheduler = null, TimeProvider? timeProvider = null) :
     StatefulActivity<ActivityUnit, DelayState, DurableTimerElapsed>, Contracts.IStatefulActivity
 {
@@ -60,10 +60,7 @@ public sealed class Delay(IDurableTimerScheduler? scheduler = null, TimeProvider
         {
             Result = new Contracts.ActivityResultDescriptor(result.Alias, result.CollectionKind.ToString())
         };
-        var capabilities = services.GetService<IRuntimeActivityCapabilities>();
-        var composition = new Contracts.ActivityRuntimeCapabilities(capabilities?.Schedules ?? true, capabilities?.Timers ?? true,
-            capabilities?.Children ?? true, capabilities?.RequestEndpoints ?? true);
-        return new(type, descriptor, composition,
+        return new(type, descriptor, SchedulingRegistration.ReadCapabilities(services),
             static selected => selected.Timers ? null : "Delay is unavailable on this host. Wait for an event or an HTTP request instead.",
             static scope => new Delay(scope.GetService<IDurableTimerScheduler>(), scope.GetService<TimeProvider>()));
     }

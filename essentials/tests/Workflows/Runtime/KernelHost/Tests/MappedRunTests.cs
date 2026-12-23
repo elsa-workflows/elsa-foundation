@@ -442,31 +442,39 @@ public sealed class MappedRunTests
         Assert.Equal(entry.Unavailable, refusal.Reason);
     }
 
-    [Fact]
-    public void Run_mapping_uses_the_installed_timer_factory_and_only_rechecks_its_capability()
+    [Theory]
+    [InlineData(Types.Timer, "Interval", "PT1M", "Timer", false)]
+    [InlineData(Types.Timer, "Interval", "PT1M", "Timer", true)]
+    [InlineData("Elsa.Cron", "Expression", "*/2 * * * * *", "Cron", false)]
+    [InlineData("Elsa.Cron", "Expression", "*/2 * * * * *", "Cron", true)]
+    public void Run_mapping_uses_the_installed_recurrence_factory_and_only_rechecks_schedule_capability(
+        string type, string input, string value, string name, bool canSchedule)
     {
         var services = new ServiceCollection();
         new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
         new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
-        var shell = KernelHostCapabilities.All with { Schedules = false };
+        var shell = KernelHostCapabilities.All with { Schedules = canSchedule, Timers = false };
         services.AddSingleton<IRuntimeActivityCapabilities>(shell);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
-        var installed = Assert.Single(registry.All, entry => entry.Descriptor.Type == Types.Timer);
-        var executable = Executable(Node("timer", Types.Timer, [Literal("Interval", "PT1M")]));
+        var installed = Assert.Single(registry.All, entry => entry.Descriptor.Type == type);
+        var executable = Executable(Node("trigger", type, [Literal(input, value)]));
+        var reason = $"{name} triggers are unavailable on this host. Choose another workflow start.";
+        Assert.Equal(canSchedule ? null : reason, installed.Unavailable);
+        if (canSchedule)
+            Assert.Same(installed, NativeExecutableMapper.Map(executable, shell, null, activityRegistry: registry).Root.Hosted!.ActivationRegistration);
+        else
+            Assert.Equal(reason, Assert.Throws<NativeMappingRefusedException>(() =>
+                NativeExecutableMapper.Map(executable, shell, null, activityRegistry: registry)).Reason);
 
-        var publication = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(executable, shell, null, activityRegistry: registry));
-        Assert.Equal(installed.Unavailable, publication.Reason);
-        Assert.Contains("Timer triggers are unavailable", publication.Reason);
         var unavailableRun = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.MapForRun(executable, shell, null, registry));
-        Assert.Equal(publication.Reason, unavailableRun.Reason);
+            NativeExecutableMapper.MapForRun(executable, shell with { Schedules = false }, null, registry));
+        Assert.Equal(reason, unavailableRun.Reason);
 
         var fireOnce = NativeExecutableMapper.MapForRun(executable, shell with { Schedules = true }, null, registry);
         Assert.Same(installed, fireOnce.Root.Hosted!.ActivationRegistration);
-        Assert.Equal(installed.Unavailable, publication.Reason);
+        Assert.Equal(canSchedule ? null : reason, installed.Unavailable);
         var missing = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.MapForRun(executable, shell with { Schedules = true }, null, new Activities.ActivityRegistry([])));
         Assert.True(missing.IsRegistrationRefusal);

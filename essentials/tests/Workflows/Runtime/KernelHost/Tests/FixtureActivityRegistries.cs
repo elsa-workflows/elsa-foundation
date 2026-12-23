@@ -21,8 +21,9 @@ internal static partial class Compiled
             var serving = provider.GetService<KernelServing>();
             if (projectPrototypeRequests) serving?.WithPrototypeHttp();
             var capabilities = serving?.Capabilities ?? KernelHostCapabilities.All;
-            var installedSchedules = scope.ServiceProvider.GetServices<Activities.IActivitySource>().OfType<LegacyActivitySource>()
-                .SelectMany(source => source.Activities())
+            var installedSchedules = scope.ServiceProvider.GetServices<Activities.ActivityRegistration>()
+                .Concat(scope.ServiceProvider.GetServices<Activities.IActivitySource>().OfType<LegacyActivitySource>()
+                    .SelectMany(source => source.Activities()))
                 .Where(registration => serving?.OwnsRecurringTrigger(registration.Descriptor.Type) == true);
             var installed = ScriptSource(scope.ServiceProvider).Activities().Concat(installedSchedules).ToArray();
             return FixtureActivityRegistry(capabilities, additional: installed);
