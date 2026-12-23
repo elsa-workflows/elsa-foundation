@@ -14,7 +14,7 @@ internal static partial class Compiled
 
     public static void RegisterFixtureActivities(IServiceCollection services, bool projectPrototypeRequests = true)
     {
-        AddFixtureScripting(services);
+        new Elsa.Activities.Scripting.ActivitiesScriptingFeature().ConfigureServices(services);
         services.AddSingleton<Activities.IActivityRegistry>(provider =>
         {
             using var scope = provider.CreateScope();
@@ -25,7 +25,7 @@ internal static partial class Compiled
                 .Concat(scope.ServiceProvider.GetServices<Activities.IActivitySource>().OfType<LegacyActivitySource>()
                     .SelectMany(source => source.Activities()))
                 .Where(registration => serving?.OwnsRecurringTrigger(registration.Descriptor.Type) == true);
-            var installed = ScriptSource(scope.ServiceProvider).Activities().Concat(installedSchedules).ToArray();
+            Activities.ActivityRegistration[] installed = [ScriptRegistration(scope.ServiceProvider), .. installedSchedules];
             return FixtureActivityRegistry(capabilities, additional: installed);
         });
     }

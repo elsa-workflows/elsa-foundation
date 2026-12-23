@@ -27,9 +27,9 @@ public sealed class RunJavaScriptConformanceTests
         new ActivitiesScriptingFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
-        var factory = scope.ServiceProvider.GetRequiredKeyedService<ObjectFactory<Contract.IActivity>>(typeof(RunJavaScript));
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Contract.IActivityRegistry>().All);
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<Contract.IActivity>(
-            () => factory(scope.ServiceProvider, null), async run =>
+            () => (Contract.IActivity)registration.Create(scope.ServiceProvider), async run =>
             {
                 var transition = await run.ExecuteAsync(new("run", "script", "-", 0, "effect"));
                 if (expected is { } value)

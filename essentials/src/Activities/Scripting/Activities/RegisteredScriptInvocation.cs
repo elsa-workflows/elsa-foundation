@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scripting.Activities;
@@ -12,6 +13,11 @@ namespace Elsa.Activities.Scripting.Activities;
 internal sealed class RegisteredScriptInvocation(IJavaScriptScriptEvaluator evaluator, Registered.IActivityExecutionSettings settings,
     Registered.IActivityVariables? variables = null, Registered.IActivityWorkflowState? workflowState = null) : Registered.IActivity
 {
+    private static readonly Lazy<ObjectFactory<RegisteredScriptInvocation>> Factory =
+        new(() => ActivatorUtilities.CreateFactory<RegisteredScriptInvocation>(Type.EmptyTypes));
+
+    internal static RegisteredScriptInvocation Create(IServiceProvider scope) => Factory.Value(scope, null);
+
     private const string VariableRefusedCode = "javascript.variable.refused";
     private static readonly JsonSerializerOptions ResultJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 

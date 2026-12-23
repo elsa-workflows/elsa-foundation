@@ -1,5 +1,9 @@
-using Elsa.Persistence.Core.Extensions;
+using System.Text.Json;
+using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows.Actor;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +34,7 @@ public sealed class MappingDecisionBindingsTests
     [InlineData(ExecutableDecisionPinMetadata.BehavioralKey, "{" + PinFields + ",\"inputProtectionVersion\":1}", "asset@1", true)]
     public void A_decision_only_materializes_workflow_inputs_verified_by_its_behavioral_pin(string key, string pin, string selection, bool verified)
     {
-        var decision = Node("decision", DecisionType,
+        var decision = Decision(
         [
             Literal(SelectionKey, selection, "String"),
             Request(InputsKey, "PolicyInput"),
@@ -59,7 +63,7 @@ public sealed class MappingDecisionBindingsTests
     [InlineData("""{"selection":"asset@1","tenantId":"tenant","assetId":"asset","versionId":"1","artifact":{}}""", "asset@1")]
     public async Task An_all_literal_decision_refuses_an_invalid_pin_before_starting(string pin, string selection)
     {
-        var decision = Node("decision", DecisionType,
+        var decision = Decision(
             [Literal(SelectionKey, selection, "String"), Literal(InputsKey, new { }, "JsonObject")],
             metadata: new Dictionary<string, string> { [ExecutableDecisionPinMetadata.HistoricalKey] = pin });
         var mapped = Map(decision);
@@ -92,7 +96,7 @@ public sealed class MappingDecisionBindingsTests
         var protection = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.External);
         var protectedSelector = new RuntimeInputBinding(selector.InputKey, selector.TargetType, protection,
             selector.Source, literal: selector.Literal);
-        return Node("decision", DecisionType,
+        return Decision(
         [
             protectedSelector,
             Request(InputsKey, "PolicyInput")
@@ -103,10 +107,10 @@ public sealed class MappingDecisionBindingsTests
     }
 
     internal static ExecutableNode AuthorizedDecision(string tenant) =>
-        Node("decision", DecisionType, [Literal(SelectionKey, "asset@1", "String")],
+        Decision([Literal(SelectionKey, "asset@1", "String")],
             metadata: new Dictionary<string, string>
             {
-                [ExecutableDecisionPinMetadata.HistoricalKey] = System.Text.Json.JsonSerializer.Serialize(new
+                [ExecutableDecisionPinMetadata.HistoricalKey] = JsonSerializer.Serialize(new
                 {
                     selection = "asset@1", tenantId = tenant, assetId = "asset", versionId = "1",
                     artifact = new
@@ -126,7 +130,7 @@ public sealed class MappingDecisionBindingsTests
     public async Task A_registered_invocation_exposes_only_its_host_identity(
         string partition, string? subjectTenant, bool background, bool allowed)
     {
-        var decision = Node("decision", DecisionType, [Literal(SelectionKey, "asset@1", "String")],
+        var decision = Decision([Literal(SelectionKey, "asset@1", "String")],
             metadata: new Dictionary<string, string> { [ExecutableDecisionPinMetadata.BehavioralKey] = "{" + PinFields + "}" });
         Activities.IActivityInvocationIdentity? bound = null;
         Activities.ActivityInvocationIdentity? observed = null;
@@ -167,6 +171,21 @@ public sealed class MappingDecisionBindingsTests
         }
         Assert.NotNull(bound);
         Assert.Null(bound.Current);
+    }
+
+    private static ExecutableNode Decision(RuntimeInputBinding[] inputs, IReadOnlyDictionary<string, string> metadata)
+    {
+        const string version = "1.0.0";
+        var kind = typeof(ClrActivityDescriptor).FullName!;
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = DecisionType });
+        var result = new ActivityResultContract(new(TypeAliasConvention.CanonicalAlias(typeof(DecisionEvaluation))),
+            false, ActivityValuePolicy.Default, []);
+        var contract = new ActivityContract(DecisionType, version, kind, payload, [], result, ["Done", "NoMatch", "Refused"],
+            new ActivityActivationRequirement(kind, DecisionType), SideEffectProfile.ReplaySafe);
+        return new("decision", "decision", DecisionType, version,
+            new RuntimeActivityDescriptor(WellKnownRuntimeActivityConsumers.ClrActivity, "1", payload),
+            inputs.ToDictionary(input => input.InputKey, StringComparer.Ordinal), new Dictionary<string, RuntimeOutputCapture>(),
+            metadata, activityContract: contract);
     }
 
     private static Workflow Map(ExecutableNode decision, Func<IServiceProvider, Activities.IActivityImplementation>? create = null,

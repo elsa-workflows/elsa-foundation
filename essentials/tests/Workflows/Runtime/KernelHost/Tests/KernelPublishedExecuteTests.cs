@@ -288,7 +288,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         var usesHttp = heldEphemeralTests || verifiesRecovery;
         if (recordEphemeralTestCompletion.HasValue && !heldEphemeralTests && !attachedTests && !shippedTestRuns)
         {
-            AddFixtureScripting(builder.Services);
+            new Elsa.Activities.Scripting.ActivitiesScriptingFeature().ConfigureServices(builder.Services);
             // This Test Run profile cannot start attached children. Re-evaluate the installed Dispatch
             // declaration against that profile rather than carrying the simulator's shell-wide availability.
             new DispatchWorkflowDesignFeature().ConfigureServices(builder.Services);
@@ -297,8 +297,8 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 var installed = services.GetServices<Elsa.Activities.IActivitySource>()
                     .OfType<LegacyActivitySource>().SelectMany(source => source.Activities())
                     .Single(registration => registration.Descriptor.Type == Types.Dispatch);
-                var scripts = ScriptSource(services).Activities();
-                var fixtures = FixtureActivityRegistry(services.GetRequiredService<KernelServing>().Capabilities, additional: scripts).All
+                var fixtures = FixtureActivityRegistry(services.GetRequiredService<KernelServing>().Capabilities,
+                    additional: [ScriptRegistration(services)]).All
                     .Where(registration => registration.Descriptor.Type != Types.Dispatch);
                 return new KernelActivityRegistry(fixtures.Append(installed), [], services);
             });

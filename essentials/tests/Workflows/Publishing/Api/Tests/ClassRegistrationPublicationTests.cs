@@ -15,6 +15,8 @@ using Elsa.Activities.Graph.Runtime;
 using Elsa.Activities.Graph.Runtime.Activities;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling;
+using Elsa.Activities.Scripting;
+using Elsa.Activities.Scripting.Activities;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -100,6 +102,7 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(TimerActivity), "Elsa.Timer")]
     [InlineData(typeof(CronActivity), "Elsa.Cron")]
     [InlineData(typeof(ReadLineActivity), "Elsa.ReadLine")]
+    [InlineData(typeof(RunJavaScript), RunJavaScript.ActivityType)]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
         var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));
@@ -122,6 +125,7 @@ public sealed class ClassRegistrationPublicationTests
             new ActivitiesFlowchartFeature().ConfigureServices(services);
             new ActivitiesPrimitivesFeature().ConfigureServices(services);
             new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+            new ActivitiesScriptingFeature().ConfigureServices(services);
         }
 
         async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure, KernelHostCapabilities? capabilities = null)

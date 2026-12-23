@@ -149,14 +149,15 @@ public sealed class MappedRunTests
     }
 
     [Theory]
-    [InlineData(false, false, null)]
-    [InlineData(true, false, null)]
-    [InlineData(false, true, null)]
-    [InlineData(true, true, null)]
-    [InlineData(true, true, "Retired")]
-    [InlineData(true, true, "Unmatched")]
+    [InlineData(false, false, null, false)]
+    [InlineData(true, false, null, false)]
+    [InlineData(false, true, null, false)]
+    [InlineData(true, true, null, false)]
+    [InlineData(true, true, "Retired", false)]
+    [InlineData(true, true, "Unmatched", false)]
+    [InlineData(true, false, null, true)]
     public void The_installed_script_registration_preserves_declared_optional_outcomes(
-        bool configured, bool earlierPin, string? missingOutcome)
+        bool configured, bool earlierPin, string? missingOutcome, bool wrongClrCarrier)
     {
         const string key = Types.RunJavaScript;
         const string scriptInput = "script";
@@ -170,7 +171,7 @@ public sealed class MappedRunTests
         var descriptor = Assert.Single(registry.All, registration => registration.Descriptor.Type == key).Descriptor;
         Assert.True(Elsa.Primitives.Versioning.SemVer.TryParse(descriptor.Version, out var installed));
         var pin = earlierPin ? $"{installed.Major}.0.0-rc.1" : descriptor.Version;
-        var payload = JsonSerializer.SerializeToElement(new { typeAlias = key });
+        var payload = JsonSerializer.SerializeToElement(new { typeAlias = wrongClrCarrier ? "Foreign.Carrier" : key });
         var activation = new ActivityActivationRequirement(typeof(ClrActivityDescriptor).FullName!, key);
         var bindings = new Dictionary<string, RuntimeInputBinding> { [scriptInput] = Literal(scriptInput, "return 1;") };
         if (configured)
@@ -185,6 +186,14 @@ public sealed class MappedRunTests
         var executable = Executable(node);
 
         Native.Workflow Map() => NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+
+        if (wrongClrCarrier)
+        {
+            var refusal = Assert.Throws<NativeMappingRefusedException>(() => Map());
+            Assert.Equal("script", refusal.Node);
+            Assert.True(refusal.IsRegistrationRefusal);
+            return;
+        }
 
         if (missingOutcome is not null)
         {

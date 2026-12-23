@@ -1,9 +1,9 @@
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scripting;
 using Elsa.Activities.Scripting.Activities;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Activities = Elsa.Activities;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
@@ -13,23 +13,20 @@ internal static partial class Compiled
     internal static ServiceProvider ScriptFixtureServices(IJavaScriptScriptEvaluator evaluator)
     {
         var services = new ServiceCollection().AddSingleton(evaluator);
-        AddFixtureScripting(services);
+        new ActivitiesScriptingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }
 
-    internal static void AddFixtureScripting(IServiceCollection services)
+    internal static Activities.ActivityRegistration ScriptRegistration(IServiceProvider services) =>
+        services.GetServices<Activities.ActivityRegistration>().Single(registration =>
+            registration.Descriptor.Type == RunJavaScript.ActivityType && registration.ImplementationType == typeof(RunJavaScript));
+
+    internal static Native.Workflow MapRegisteredScript(WorkflowExecutable executable, IServiceProvider services)
     {
-        if (!services.Any(entry => entry.ImplementationInstance is RuntimeActivityRegistration registration &&
-                registration.ActivityType == typeof(RunJavaScript)))
-            new ActivitiesScriptingFeature().ConfigureServices(services);
+        using var scope = services.CreateScope();
+        var registry = FixtureActivityRegistry(KernelHostCapabilities.All, additional: [ScriptRegistration(scope.ServiceProvider)]);
+        return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
     }
-
-    internal static LegacyActivitySource ScriptSource(IServiceProvider services) =>
-        new(services.GetServices<RuntimeActivityRegistration>().Where(registration => registration.ActivityType == typeof(RunJavaScript)), services);
-
-    internal static Native.Workflow MapRegisteredScript(WorkflowExecutable executable, IServiceProvider services) =>
-        NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null,
-            activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, [ScriptSource(services)]));
 
     internal static Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> ScriptFixtureRunner(IServiceProvider services)
     {

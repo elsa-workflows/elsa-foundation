@@ -10,8 +10,7 @@ namespace Elsa.Activities.Scripting.Tests;
 
 /// <summary>
 /// Feature-registration coverage for <see cref="ActivitiesScriptingFeature"/>. The
-/// <c>RunJavaScript</c> activity has one declaration, with invocation options and a factory that receives the
-/// evaluator supplied by the JavaScript Jint engine.
+/// Run JavaScript uses one direct declaration and the evaluator supplied by the JavaScript Jint engine.
 /// </summary>
 public sealed class ActivitiesScriptingFeatureTests
 {
@@ -22,15 +21,13 @@ public sealed class ActivitiesScriptingFeatureTests
 
         new ActivitiesScriptingFeature().ConfigureServices(services);
 
-        var activity = typeof(Activities.RunJavaScript);
-        Assert.Equal(3, services.Count);
-        var declaration = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(RuntimeActivityRegistration));
-        var registration = Assert.IsType<RuntimeActivityRegistration>(declaration.ImplementationInstance);
-        Assert.Equal(activity, registration.ActivityType);
-
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(RuntimeActivityRegistration));
         using var provider = services.BuildServiceProvider();
-        Assert.True(provider.GetRequiredKeyedService<Contract.ActivityRegistrationOptions>(activity).UsesInvocationVariables);
-        Assert.NotNull(provider.GetRequiredKeyedService<ObjectFactory<Contract.IActivity>>(activity));
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Contract.IActivityRegistry>().All);
+        Assert.Same(typeof(Activities.RunJavaScript), registration.ImplementationType);
+        Assert.True(registration.UsesInvocationVariables);
+        Assert.NotNull(registration.BindingImplementationType);
     }
 
     [Fact]

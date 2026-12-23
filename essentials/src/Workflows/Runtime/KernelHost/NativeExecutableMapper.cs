@@ -319,7 +319,19 @@ public static partial class NativeExecutableMapper
 
     private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration) =>
         ProjectOutcomes(node, registration.Descriptor, node.DescriptorType == Elsa.Activities.ActivityRegistry.CatalogConsumer ||
-            LegacyActivitySource.BridgeFor(registration)?.Declaration is not null);
+            LegacyActivitySource.BridgeFor(registration)?.Declaration is not null || UsesClrAuthoredAdapter(registration));
+
+    // A module may retain its authored CLR activity and bind a separate, exact invocation class.
+    // These registrations still serve the same CLR publications and use their pinned leaf shape.
+    private static bool UsesClrAuthoredAdapter(Registration registration) => registration is
+        {
+            FactoryBindsDeclaredImplementation: true,
+            ImplementationType: { IsClass: true, IsAbstract: false } declaration,
+            BindingImplementationType: not null,
+            Descriptor.Kind: Elsa.Activities.ActivityKind.Leaf
+        } &&
+        typeof(Elsa.Activities.Runtime.Core.Contracts.IActivity).IsAssignableFrom(declaration) &&
+        !typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(declaration);
 
     private static HashSet<string> ProjectOutcomes(ExecutableNode node, Elsa.Activities.ActivityDescriptor descriptor,
         bool hasDeclaredValueOutcomes)
@@ -552,6 +564,11 @@ public static partial class NativeExecutableMapper
                     if (bridge.Composite is not null)
                         return typeof(Native.HostedComposite);
                     if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
+                        return typeof(Native.RegisteredLeaf);
+                }
+                else if (UsesClrAuthoredAdapter(registration))
+                {
+                    if (ClrAlias(node) is not null)
                         return typeof(Native.RegisteredLeaf);
                 }
                 else
@@ -846,8 +863,10 @@ public static partial class NativeExecutableMapper
         {
             RequireHostedShape(source);
             var bridge = registration is null ? null : LegacyActivitySource.BridgeFor(registration);
-            var descriptor = bridge is null || typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType)
-                ? registration?.Descriptor : null;
+            var descriptor = registration?.Descriptor;
+            if (bridge is not null ? !typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType)
+                : registration is not null && UsesClrAuthoredAdapter(registration))
+                descriptor = null;
             if (descriptor is not null && source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
             var nullPolicyClass = bridge?.ActivityType;
