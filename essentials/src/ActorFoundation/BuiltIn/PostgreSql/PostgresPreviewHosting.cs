@@ -439,6 +439,7 @@ public static partial class PostgresPreviewHosting
                 await PostgresRootAdmission.RequirePublicEventHostAsync(db,
                     new(actorType, requests?.ProtectsRootStarts ?? db.PublicEventHost?.ProtectsStarts ?? false),
                     cancellationToken);
+            await EfStore.RequirePostgresWorkerPickupIndexesAsync(db, cancellationToken);
             usesPressure = db.UsesRootDueBacklog;
         }
         if (usesPressure && pressure is null)

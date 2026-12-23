@@ -228,6 +228,7 @@ internal static class WorkerReceiptCleanupChecks
 
         const string node = "receipt-startup";
         var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(open, node, Kind, Protect);
+        await PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token);
         foreach (var (name, shape, guard) in indexes)
         {
             // Fixed alternatives on the disposable qualification database. The slot replacement is deliberately non-unique.
@@ -244,6 +245,8 @@ internal static class WorkerReceiptCleanupChecks
                 var altered = await ReadDefinitionAsync();
                 Check(original != altered, $"the {guard} keeps its name with a different definition");
                 await RequireRefusalAsync(async () => { _ = await EfStore.VerifyInstalledShippedRootAsync(db, token); }, "cold install");
+                await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token),
+                    "standalone ingress");
                 await using var hosted = new PostgresPreviewHostedService(open, node, new ProbeActor(),
                     message => throw new InvalidOperationException(message), requests: requests)
                 {
