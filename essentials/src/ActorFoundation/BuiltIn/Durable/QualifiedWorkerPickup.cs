@@ -7,6 +7,7 @@ namespace Kernel.Durable;
 internal sealed class QualifiedWorkerPickup(string tenant,
     Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> canExecute, TimeSpan? workerLease = null)
 {
+    internal const int ScopeBatchSize = 64;
     private const int PageSize = 24;
     private const int LocalConcurrency = 2;
     private const int OriginLimit = 2;
@@ -51,6 +52,36 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         }
     }
 
+    // A negative applies only within this sweep. The normal authoritative page handles positive
+    // and unknown scopes. Keep the requested set so an ownership change cannot make an omission authoritative.
+    private sealed class ScopeHints(IWorkerJobStore store, string tenant, int partitions, WorkerScan scan,
+        Func<int, bool>? owns, Action<Exception> reportError)
+    {
+        private int _first = -1;
+        private int[] _scopes = [];
+        private int[]? _present;
+
+        internal void Reset() => _first = -1;
+
+        internal async ValueTask<bool> MayHaveWorkAsync(int scope, CancellationToken stop)
+        {
+            var first = scope / ScopeBatchSize * ScopeBatchSize;
+            if (first != _first)
+            {
+                _first = first;
+                var count = Math.Min(ScopeBatchSize, partitions - first);
+                var scopes = Enumerable.Range(first, count);
+                _scopes = owns is null ? scopes.ToArray() : scopes.Where(owns).ToArray();
+                _present = null;
+                if (_scopes.Length < 2) return true;
+                try { _present = await store.ReadWorkerScopesAsync(tenant, _scopes, scan, stop); }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+                catch (Exception error) { reportError(error); }
+            }
+            return _present is null || Array.IndexOf(_scopes, scope) < 0 || Array.IndexOf(_present, scope) >= 0;
+        }
+    }
+
     private static TimeSpan ValidateLease(TimeSpan lease)
     {
         if (lease < TimeSpan.FromMilliseconds(3) || lease > TimeSpan.FromMilliseconds(int.MaxValue))
@@ -86,10 +117,13 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         var after = new WorkerJobIdentity?[partitions];
         var executing = new List<Task>(LocalConcurrency);
         var partition = 0;
+        var hints = partitions > 1 && store.SupportsWorkerScopeHints
+            ? new ScopeHints(store, tenant, partitions, WorkerScan.Queued, owns, reportError) : null;
         try
         {
             do
             {
+                hints?.Reset();
                 executing.RemoveAll(task => task.IsCompleted);
                 for (var visited = 0; visited < partitions && executing.Count < LocalConcurrency; visited++)
                 {
@@ -98,6 +132,11 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                     if (!owns(scope) || stopping()) continue;
                     try
                     {
+                        if (hints is not null && !await hints.MayHaveWorkAsync(scope, stop))
+                        {
+                            after[scope] = null;
+                            continue;
+                        }
                         var page = await store.ReadQueuedWorkerJobsAsync(tenant, scope, after[scope], PageSize, stop);
                         foreach (var queued in page.Jobs)
                         {
@@ -126,15 +165,23 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         Func<bool> stopping, Action<Exception> reportError, SweepWake staged, SweepWake pickup, CancellationToken stop)
     {
         var after = new WorkerJobIdentity?[partitions];
+        var hints = partitions > 1 && store.SupportsWorkerScopeHints
+            ? new ScopeHints(store, tenant, partitions, WorkerScan.Staged, owns, reportError) : null;
         try
         {
             do
             {
+                hints?.Reset();
                 for (var scope = 0; scope < partitions && !stopping(); scope++)
                 {
                     if (!owns(scope)) { after[scope] = null; continue; }
                     try
                     {
+                        if (hints is not null && !await hints.MayHaveWorkAsync(scope, stop))
+                        {
+                            after[scope] = null;
+                            continue;
+                        }
                         var page = await store.ReadStagedWorkerCompletionsAsync(tenant, scope, after[scope], PageSize, stop);
                         foreach (var grant in page.Grants)
                         {
@@ -160,14 +207,22 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     {
         var after = new ActiveWorkerCursor?[partitions];
         using var timer = new PeriodicTimer(poll);
+        var hints = partitions > 1 && store.SupportsWorkerScopeHints
+            ? new ScopeHints(store, tenant, partitions, WorkerScan.Assigned, null, reportError) : null;
         try
         {
             do
             {
+                hints?.Reset();
                 for (var scope = 0; scope < partitions && !stopping(); scope++)
                 {
                     try
                     {
+                        if (hints is not null && !await hints.MayHaveWorkAsync(scope, stop))
+                        {
+                            after[scope] = null;
+                            continue;
+                        }
                         var page = await store.ReadExpiredWorkerGrantsAsync(tenant, scope, after[scope], PageSize, stop);
                         foreach (var grant in page.Grants)
                         {

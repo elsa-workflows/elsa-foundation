@@ -1,0 +1,291 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using Kernel.Durable;
+using Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
+using Kernel.Runtime;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Contract = Kernel.Foundation.Contracts;
+
+namespace Kernel.Native.Run;
+
+internal static class WorkerDiscoveryBoundaries
+{
+    private const int Partitions = 66;
+    private const string Kind = "worker-discovery-boundaries";
+    private const string Tenant = "bench-boundary";
+
+    internal static async Task<int> RunAsync(bool inBatch)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        var token = budget.Token;
+        var probe = new ScopeProbe();
+        var binding = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+            throw new InvalidOperationException("Set a fresh private PostgreSQL database.");
+        var dbOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(binding).AddInterceptors(probe).Options;
+        var eventHost = new RootPublicEventHost(Kind, true);
+        KernelDb Open() => KernelDb.ForPostgresWorkerPickupQualification(dbOptions, eventHost);
+        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        await using (var db = Open())
+        {
+            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "fresh PostgreSQL store");
+            await store.CreateAsync(Partitions);
+            await store.InstallPreviewRootSchemaAsync(token);
+        }
+        await store.EnableRootSelfSendsAsync(token);
+        await store.EnableRootJobsAsync(token);
+        await store.EnableRootChildrenAsync(token);
+        var actor = new ProbeActor();
+        var roots = store.BindWorkerNode(actor.Withholds);
+        var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
+            rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+        var options = new WorkerOptions { Partitions = Partitions, Lease = TimeSpan.FromSeconds(45) };
+        await using var owner = Worker.ForNode("boundary-owner", store, adapter, options);
+        await using var successor = Worker.ForNode("boundary-successor", store, adapter, options);
+        await owner.GainSetAsync([0, 1, 2, 5, 64, 65], token);
+        Check(owner.Fences.Select(fence => fence.Partition).SequenceEqual([0, 1, 2, 5, 64, 65]),
+            "the initial owner takes six of the 66 physical scopes");
+        var oldLostEpoch = owner.EpochOf(1);
+        var oldGainEpoch = owner.EpochOf(2);
+        foreach (var (scope, data) in new (int, string)[] { (0, "page"), (1, "lost"), (2, "gained"), (5, "expiry"), (64, "tail-a"), (65, "tail-b") })
+            await StartAsync(scope, data);
+        await DriveAsync(async () => (await ReadAssignmentsAsync()).Length == 30);
+        var seeded = await ReadAssignmentsAsync();
+        Check(seeded.Count(row => row.Partition == 0) == 25 && seeded.All(row => row is { Number: 0, Slot: null, EnteredAt: null }),
+            "all 30 jobs were authored through protected roots, including a raw full page plus one");
+
+        var pickupStore = (IWorkerJobStore)store;
+        var expiringJob = (await pickupStore.ReadQueuedWorkerJobsAsync(Tenant, 5, null, 24, token)).Jobs.Single();
+        var expiringRoute = await pickupStore.ReadQueuedWorkerDispatchAsync(expiringJob, token) ??
+            throw new InvalidOperationException("The expiry route is missing.");
+        var expired = await pickupStore.TryGrantDispatchedWorkerJobAsync(expiringRoute,
+            "local-11111111111111111111111111111111", 2, TimeSpan.FromSeconds(1), token);
+        Check(expired is { AttemptNumber: 1, Slot: 1 } && expired.Job.Partition == 5 && expired.Origin.Partition == 5,
+            "the exact rooted expiry control holds a real local-worker grant");
+        Check((await owner.LoseAsync([2, 5], token)).SequenceEqual([2, 5]) &&
+            await ReadOwnerAsync(2) is null && await ReadOwnerAsync(5) is null,
+            "acquisition and expiry controls begin with physically unowned scopes");
+        Check(owner.Fences.Select(fence => fence.Partition).SequenceEqual([0, 1, 64, 65]),
+            "only four executor scopes are visible to the initial pickup");
+
+        var errors = new ConcurrentQueue<Exception>();
+        var routes = new ConcurrentQueue<Route>();
+        var resultEndpoint = new QualifiedWorkerResults();
+        resultEndpoint.Attach(store, owner, new Watchdog(TimeSpan.FromSeconds(20),
+            message => errors.Enqueue(new InvalidOperationException(message))), _ => { });
+        var pickup = new QualifiedWorkerPickup(Tenant, RouteAsync, TimeSpan.FromSeconds(5));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        probe.Arm();
+        var workerLoop = pickup.RunAsync(pickupStore, adapter, resultEndpoint.AcceptStagedAsync, Partitions,
+            owner.Holds, () => stop.IsCancellationRequested, errors.Enqueue, TimeSpan.FromMilliseconds(150), stop.Token);
+        try
+        {
+            Check((await probe.Held.Task.WaitAsync(TimeSpan.FromSeconds(5), token)).SequenceEqual([0, 1]),
+                "the first live query returns an outstanding hint for only the two originally owned executor scopes");
+            Check((await owner.LoseAsync([1], token)).SequenceEqual([1]) && await successor.GainAsync(1, token) &&
+                successor.EpochOf(1) > oldLostEpoch && await owner.GainAsync(2, token) && owner.EpochOf(2) > oldGainEpoch &&
+                !owner.Holds(1) && owner.Holds(2),
+                "the store commits an owner change and acquisition while the original hint remains outstanding");
+            Check(await ReadOwnerAsync(1) == "boundary-successor" && await ReadOwnerAsync(2) == "boundary-owner",
+                "independent database read confirms both ownership changes");
+            probe.Release.TrySetResult();
+
+            await DriveAsync(async () =>
+            {
+                var rows = await ReadAssignmentsAsync();
+                return actor.Applied.Count >= 4 &&
+                    rows.Single(row => row.Partition == 0 && row.Generation == 24).HasReceipt &&
+                    new[] { 2, 64, 65 }.All(scope => rows.Single(row => row.Partition == scope).HasReceipt) &&
+                    rows.Single(row => row.Partition == 5) is { Number: 1, Slot: null, Attempt: null };
+            });
+
+            var seen = routes.ToArray();
+            var acquired = seen.First(route => route.Partition == 2);
+            Check(acquired.FirstBlock == 1 && seen.All(route => route.Partition != 1),
+                "the acquired scope uses the authoritative page in the same sweep and the lost scope never routes");
+            Check(probe.Queries.Any(query => query is { Scan: "queued", Scopes: [64, 65] }) &&
+                probe.Queries.Any(query => query is { Scan: "staged", Scopes: [64, 65] }) &&
+                probe.Queries.Any(query => query is { Scan: "assigned", Scopes.Length: 64 } && query.Scopes[0] == 0 && query.Scopes[^1] == 63) &&
+                probe.Queries.Any(query => query is { Scan: "assigned", Scopes: [64, 65] }),
+                "the scope boundary reads 64 then two origins and preserves the tail for queued and staged discovery");
+            Check(probe.Failed == 1 && errors.ToArray() is [ScopeProbe.ControlledHintFailure] &&
+                seen.Any(route => route.Partition is 64 or 65 && route.TailBlock == 1),
+                "the failed tail hint reports once and falls back to the authoritative read in the failed sweep");
+            Check(seen.Where(route => route.Partition == 0).Take(25).Select(route => route.Generation)
+                    .SequenceEqual(Enumerable.Range(0, 25).Select(i => (long)i)),
+                "all 24 raw records precede the next-page job even though every first-page route refuses");
+
+            var final = await ReadAssignmentsAsync();
+            Check(final.Single(row => row.Partition == 1) is { Number: 0, Slot: null, Attempt: null, EnteredAt: null } &&
+                final.Count(row => row is { Partition: 0, Generation: < 24, Number: 0, Slot: null, HasReceipt: false }) == 24,
+                "lost scope and refused first page retain their original unentered assignments");
+            var freed = final.Single(row => row.Partition == 5);
+            Check(await ReadOwnerAsync(5) is null && freed is { Slot: null, Number: 1, HasReceipt: false, Attempt: null } &&
+                freed.Deadline == expired!.Deadline && freed.OriginPartition == 5 &&
+                !await pickupStore.TryExpireWorkerGrantAsync(expired, token),
+                "expiry releases the exact unowned origin without altering its job deadline or reviving the stale grant");
+            Check(actor.Entries.Count == 4 && actor.Applied.Count == 4 &&
+                final.Count(row => row is { HasReceipt: true, Number: 1, Slot: null }) == 4,
+                "four permitted callbacks entered and applied exactly once with four first-attempt receipts");
+        }
+        finally
+        {
+            probe.Release.TrySetResult();
+            stop.Cancel();
+            await workerLoop;
+        }
+        return 0;
+
+        ValueTask<bool> RouteAsync(QueuedWorkerDispatch dispatch, CancellationToken _)
+        {
+            var job = dispatch.Queued.Job;
+            routes.Enqueue(new(job.Partition, job.Generation, probe.FirstBlock, probe.TailBlock));
+            return ValueTask.FromResult(dispatch.Model == Kind && dispatch.Executable == Kind && job.Tenant == Tenant &&
+                (job.Partition != 0 || job.Generation == 24));
+        }
+
+        async Task StartAsync(int target, string data)
+        {
+            var pressure = RootAdmissionPressure.CreateDefault();
+            pressure.Refresh(Enumerable.Range(0, Partitions).Where(scope => scope != target)
+                .ToDictionary(scope => scope, _ => pressure.Backlog.HighWater + 1), nodes: 1);
+            var ingress = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(10), lockOrdinaryWrites: true, pressure);
+            InstanceRef? enqueued = null;
+            var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
+            var started = await ingress.AdmitProtectedRootStartAsync(Tenant, data, spec, Protect, token, token, actor => enqueued = actor);
+            if (started is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } ||
+                enqueued is not { } exact || exact.Partition != target)
+                throw new InvalidOperationException($"Protected fixture placement failed for scope {target}.");
+        }
+
+        async Task DriveAsync(Func<Task<bool>> condition)
+        {
+            using var until = CancellationTokenSource.CreateLinkedTokenSource(token);
+            until.CancelAfter(TimeSpan.FromSeconds(12));
+            while (!await condition())
+            {
+                await owner.WokenAsync(null, until.Token);
+                await owner.RunAsync(until.Token);
+                if (!owner.Holds(0)) throw new InvalidOperationException("Fixture lost its stable scope.");
+                await Task.Delay(20, until.Token);
+            }
+        }
+
+        async Task<Row[]> ReadAssignmentsAsync()
+        {
+            await using var db = Open();
+            return await db.Database.SqlQuery<Row>($"""
+                SELECT "Partition", "OriginPartition", "Generation", "AttemptNumber" AS "Number", "Slot", "Attempt", "EnteredAt",
+                  "Deadline", "ReceiptUntil" IS NOT NULL AS "HasReceipt"
+                FROM "FoundationWorkerAssignments" WHERE "Tenant" = {Tenant}
+                """).ToArrayAsync(token);
+        }
+
+        async Task<string?> ReadOwnerAsync(int partition)
+        {
+            await using var db = Open();
+            return await db.Database.SqlQuery<string?>($"""SELECT "Owner" AS "Value" FROM "Partitions" WHERE "Id" = {partition}""").SingleAsync(token);
+        }
+
+        static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken _) =>
+            ValueTask.FromResult(pending.Type == Kind && PendingRootStart.OwnsIssuance(pending.Issuance));
+    }
+
+    private sealed record Route(int Partition, long Generation, int FirstBlock, int TailBlock);
+    private sealed record Row(int Partition, int OriginPartition, long Generation, int Number, int? Slot, string? Attempt,
+        long? EnteredAt, long Deadline, bool HasReceipt);
+
+    private sealed class ScopeProbe : DbCommandInterceptor
+    {
+        private int _armed;
+        private int _firstBlock;
+        private int _tailBlock;
+        private int _failed;
+        internal readonly TaskCompletionSource<int[]> Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly ConcurrentQueue<Query> Queries = new();
+        internal int FirstBlock => Volatile.Read(ref _firstBlock);
+        internal int TailBlock => Volatile.Read(ref _tailBlock);
+        internal int Failed => Volatile.Read(ref _failed);
+
+        internal void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (Volatile.Read(ref _armed) == 0 || ReadQuery(command) is not { } query) return ValueTask.FromResult(result);
+            Queries.Enqueue(query);
+            if (query.Scan == "queued" && query.Scopes[0] < 64) Interlocked.Increment(ref _firstBlock);
+            if (query is { Scan: "queued", Scopes: [64, 65] } && Interlocked.Increment(ref _tailBlock) == 1)
+            {
+                Interlocked.Increment(ref _failed);
+                throw new ControlledHintFailure();
+            }
+            return ValueTask.FromResult(result);
+        }
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command,
+            CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (Volatile.Read(ref _armed) != 0 && ReadQuery(command) is { Scan: "queued", Scopes: [0, 1] } query &&
+                Held.TrySetResult(query.Scopes))
+                await Release.Task.WaitAsync(cancellationToken);
+            return result;
+        }
+
+        private static Query? ReadQuery(DbCommand command)
+        {
+            if (!command.CommandText.Contains("worker-scope-", StringComparison.Ordinal)) return null;
+            var scan = command.CommandText.Contains("worker-scope-queued", StringComparison.Ordinal) ? "queued"
+                : command.CommandText.Contains("worker-scope-staged", StringComparison.Ordinal) ? "staged" : "assigned";
+            var scopes = command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).OfType<int[]>().Single();
+            return new(scan, scopes);
+        }
+
+        internal sealed record Query(string Scan, int[] Scopes);
+        internal sealed class ControlledHintFailure : Exception;
+    }
+
+    private sealed class ProbeActor : Contract.IActorType
+    {
+        internal readonly ConcurrentDictionary<string, bool> Entries = new();
+        internal readonly ConcurrentDictionary<string, bool> Applied = new();
+        public string Type => Kind;
+        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
+        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+
+        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        {
+            if (!Entries.TryAdd(job.Arguments + "/" + job.Key, true)) throw new InvalidOperationException("Duplicate entry.");
+            return ValueTask.FromResult<object?>(job.Key);
+        }
+
+        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        {
+            foreach (var input in turn.Inbox)
+                if (input.Kind == Contract.Kinds.Start)
+                {
+                    turn.State = "waiting";
+                    for (var index = 0; index < (turn.Header.TypeData == "page" ? 25 : 1); index++)
+                        turn.StartJob("job-" + index, turn.Header.TypeData, TimeSpan.FromSeconds(35));
+                }
+                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                {
+                    var result = Json.Read<Contract.JobFinished>(payload);
+                    if (result.Error is not null || !Applied.TryAdd(turn.Header.TypeData + "/" + result.Key, true))
+                        throw new InvalidOperationException("Duplicate or unsuccessful application.");
+                    if (turn.Header.TypeData != "page") turn.End(Contract.ActorStatus.Finished);
+                }
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private static void Check(bool success, string message)
+    {
+        if (!success) throw new InvalidOperationException(message);
+        Console.WriteLine("ok " + message);
+    }
+}
