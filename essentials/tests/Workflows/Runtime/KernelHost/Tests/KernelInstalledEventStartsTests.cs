@@ -1711,6 +1711,8 @@ public sealed class KernelInstalledEventStartsTests
                 }
                 if (moduleKey || verifyHistoricalModuleKey)
                 {
+                    if (moduleKey)
+                        new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<ModuleKeyProducer>(
                         services, options => options.UsesKeys("qa-module"));
                     if (verifyHistoricalModuleKey)
@@ -1721,7 +1723,7 @@ public sealed class KernelInstalledEventStartsTests
                         using var scope = sp.CreateScope();
                         var registrations = FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities,
                             additional: scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>());
-                        return verifyHistoricalModuleKey ? new KernelActivityRegistry(registrations.All, [], sp) : registrations;
+                        return new KernelActivityRegistry(registrations.All, [], sp);
                     }));
                 }
                 if (removedActivity is not null)
