@@ -1103,7 +1103,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     </section>
   </>;
 
-  return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : ""}${graphWorkbenchActive && !graphDesignerViewActive ? " is-interface-workspace" : ""}`} aria-labelledby="activity-draft-title">
+  return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : " wf-tokens"}${graphWorkbenchActive && !graphDesignerViewActive ? " is-interface-workspace" : ""}`} aria-labelledby="activity-draft-title">
     <div className={`ad-draft-editor-body${workspaceContribution ? " has-workspace-contribution" : ""}${hasWorkspaceTestHost ? " has-workspace-test-host" : ""}`} data-active-panel={workspaceTestHostPanel}>
     {hasWorkspaceTestHost ? <div className="ad-workspace-test-tabs" role="tablist" aria-label="Agent workspace panels">
       <button type="button" role="tab" aria-selected={workspaceTestHostPanel === "editor"} aria-controls="agent-workspace-editor-panel" onClick={() => setWorkspaceTestHostPanel("editor")}>Instructions</button>

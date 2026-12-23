@@ -493,6 +493,18 @@ for (const width of [1440, 390]) {
   });
 }
 
+test("Activity Definition Save keeps its border and disabled style without the graph editor", async ({ page }) => {
+  await mockActivityDefinitions(page);
+  await page.goto("/?mode=activity-definitions&definition=definition-1&section=editor&draft=draft-1");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await expect(page.locator("main.ad-draft-editor")).not.toHaveClass(/is-graph-designer/);
+  await expect(save).toHaveCSS("border-top-width", "1px");
+  await expect(save).toHaveCSS("border-top-style", "solid");
+  // The workflow editor toolbar uses the same opacity for disabled buttons.
+  await expect(save).toHaveCSS("opacity", "0.75");
+});
+
 test("Activity Definition recovers a failed provider editor asset on the same saved draft", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await mockEditorEntry(page, state);
