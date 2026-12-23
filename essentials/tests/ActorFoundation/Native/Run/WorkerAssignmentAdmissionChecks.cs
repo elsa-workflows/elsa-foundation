@@ -10,6 +10,7 @@ using Contract = Kernel.Foundation.Contracts;
 using Grant = Kernel.EntityFramework.EfStore.WorkerJobGrant;
 using Identity = Kernel.EntityFramework.EfStore.WorkerJobIdentity;
 using ResultDisposition = Kernel.Durable.WorkerResultDisposition;
+using Stage = Kernel.EntityFramework.EfStore.StageWorkerCompletion;
 using Origin = Kernel.EntityFramework.EfStore.WorkerJobOrigin;
 
 namespace Kernel.Native.Run;
@@ -26,11 +27,12 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string SiblingJob = "sibling-job";
     private const string QueuedJob = "queued-job";
     private const string HoldResultStop = "hold-result-stop";
+    private const string CallbackArguments = "{\"proof\":\"committed body\"}";
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
     internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
-        int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal")
+        int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal", bool stagedCompletion = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -49,7 +51,7 @@ internal static class WorkerAssignmentAdmissionChecks
             var eventHost = new RootPublicEventHost(Kind, false);
             KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootWorkerAssignmentsQualification, eventHost);
-            var actor = new FixtureActor();
+            var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;
             EfStore Store() => new(Open, postgres, fenceInBatch)
             {
@@ -494,9 +496,233 @@ internal static class WorkerAssignmentAdmissionChecks
                 catch (Exception error) { commitError = error; throw; }
             };
 
+            if (stagedCompletion)
+                return await VerifyCompletionStagingAsync();
             if (cascadeJobs is { } count)
                 return await VerifyCascadePageAsync(count);
             var rollback = await StartAsync("atomic-birth", "waiting");
+
+            async Task<int> VerifyCompletionStagingAsync()
+            {
+                var receipt = TimeSpan.FromMinutes(2);
+                var success = new JobFinished(JobKey, Json.Write("staged value"), null);
+                var failure = new JobFinished(JobKey, null, "staged error");
+                await using var first = await TakeAsync(store, store, "before-staging");
+                var jobs = await CreateRetiredOriginAsync(first, "completion-origin");
+                var workerStore = Store();
+                var workerRoots = await BindCallbackStoreAsync(workerStore);
+                var headers = workerStore.WorkerHeaders(workerRoots);
+                var adapter = new ActorAdapter(headers, actor, workerStore.RootSelfIssuer,
+                    rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                var queued = jobs.Select(job => new Identity(Tenant, job.Partition, job.Actor, job.Creation, JobKey, job.Generation)).ToArray();
+                Task<Grant?> AssignAsync(Identity job, int priorAttempt, TimeSpan? lease = null) =>
+                    workerStore.TryGrantDispatchedWorkerJobAsync(job, priorAttempt, "completion-worker", 2, lease ?? TimeSpan.FromMinutes(1), token);
+                var a = await AssignAsync(queued[0], 0) ?? throw new InvalidOperationException("Missing first grant.");
+                var b = await AssignAsync(queued[1], 0) ?? throw new InvalidOperationException("Missing sibling grant.");
+                Check(a.Origin == b.Origin && a.Slot != b.Slot && await AssignAsync(queued[2], 0) is null,
+                    "exact siblings fill capacity before either offers a completion");
+                Check(await workerStore.StageWorkerCompletionAsync(a, success, token) == Stage.Refused,
+                    "a grant without committed entry cannot stage a completion");
+                var aReference = await PhysicalReferenceAsync(a);
+                var bReference = await PhysicalReferenceAsync(b);
+                actor.QualifiedCallback = async (job, _) =>
+                {
+                    var attempted = job.Actor.Id == aReference ? a : b;
+                    var entry = (await ReadAssignmentsAsync()).Single(row => row.Actor == attempted.Job.Actor);
+                    Check(job.Tenant == Tenant && job.Actor.Id == await PhysicalReferenceAsync(attempted) &&
+                        job.Arguments == CallbackArguments && job.Key == attempted.Job.Key &&
+                        job.AttemptId == attempted.Attempt && job.AttemptNumber == attempted.AttemptNumber &&
+                        job.Deadline == attempted.Deadline && entry.EnteredAt is not null && entry.Attempt == job.AttemptId,
+                        "the registered callback sees only its committed body, binding, attempt and deadline after entry commits");
+                    if (job.Actor.Id == bReference) throw new InvalidOperationException(failure.Error);
+                    Check(await ExecuteAsync(a) is null && actor.Entries == 1,
+                        "redelivery is refused while the original callback is still running");
+                    return "staged value";
+                };
+                var foreign = new ActorAdapter(headers, actor, store.RootSelfIssuer,
+                    rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                var wrongModel = new ActorAdapter(headers, new FixtureActor(type: "another-model"), workerStore.RootSelfIssuer,
+                    rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                Check(await workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, foreign, token) is null &&
+                    await workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, wrongModel, token) is null &&
+                    await workerStore.TryExecuteQualifiedWorkerJobAsync(a, "another-worker", adapter, token) is null &&
+                    await ExecuteAsync(a with { Attempt = b.Attempt }) is null &&
+                    await ExecuteAsync(a with { Origin = b.Origin with { Creation = b.Origin.Creation + 1 } }) is null &&
+                    await ExecuteAsync(a with { Job = a.Job with { Creation = a.Job.Creation + 1 } }) is null &&
+                    await ExecuteAsync(a with { Job = a.Job with { Generation = a.Job.Generation + 1 } }) is null &&
+                    (await ReadAssignmentsAsync()).Where(row => row.Actor == a.Job.Actor || row.Actor == b.Job.Actor)
+                        .All(row => row.EnteredAt is null) && actor.Entries == 0,
+                    "wrong store binding, actor model, worker, grant, origin, actor creation and job generation do not spend a delivery");
+                txProbe.AbortCommit = true;
+                try
+                {
+                    await ExecuteAsync(a);
+                    throw new InvalidOperationException("The callback entry transaction did not roll back.");
+                }
+                catch (Exception error) when (!txProbe.AbortCommit && error.ToString().Contains(Injected, StringComparison.Ordinal)) { }
+                Check((await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor).EnteredAt is null && actor.Entries == 0,
+                    "precommit rollback leaves the grant unspent and never calls the handler");
+                var callbackSuccess = await ExecuteAsync(a);
+                var callbackFailure = await ExecuteAsync(b);
+                Check(callbackSuccess == success && callbackFailure == failure && actor.Entries == 2 &&
+                    await ExecuteAsync(a) is null && await ExecuteAsync(b) is null,
+                    "each committed entry invokes its callback once and returns the original success or error");
+                Check(await workerStore.StageWorkerCompletionAsync(a with { Attempt = b.Attempt }, success, token) == Stage.Refused &&
+                    await workerStore.StageWorkerCompletionAsync(a with { Origin = a.Origin with { Creation = 2 } }, success, token) == Stage.Refused,
+                    "the entered grant must match both attempt and origin");
+                txProbe.AbortCommit = true;
+                try
+                {
+                    await workerStore.StageWorkerCompletionAsync(a, success, token);
+                    throw new InvalidOperationException("The fixture's staging write did not roll back.");
+                }
+                catch (Exception error) when (!txProbe.AbortCommit && error.ToString().Contains(Injected, StringComparison.Ordinal)) { }
+                var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
+                Check(await PendingAsync(a.Job) is null && before.Slot == a.Slot && before.ReceiptUntil is null &&
+                    (await TimedRowsAsync(a)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
+                    "staging rollback preserves the pair and slot with no body or receipt");
+                Check(await workerStore.StageWorkerCompletionAsync(a, callbackSuccess!, token) == Stage.Staged &&
+                    await workerStore.StageWorkerCompletionAsync(b, callbackFailure!, token) == Stage.Staged &&
+                    await workerStore.StageWorkerCompletionAsync(a, success, token) == Stage.AlreadyStaged &&
+                    await workerStore.StageWorkerCompletionAsync(a, failure, token) == Stage.Refused &&
+                    await AssignAsync(queued[2], 0) is null && actor.Applied.Count == 0,
+                    "staging retains exact success and error without accepting either or releasing capacity");
+                var epoch = first.EpochOf(0);
+                var liveBinding = Bind(store, first);
+                var page = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                var second = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, page.Next, 1, token);
+                var end = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, second.Next, 1, token);
+                Check(page.Grants.SequenceEqual([a]) && page.Next == a.Job && second.Grants.SequenceEqual([b]) && second.Next == b.Job &&
+                    end is { Grants.Length: 0, Next: null } &&
+                    (await store.ReadStagedWorkerCompletionsAsync("other-tenant", 0, null, 1, token)).Grants.Length == 0,
+                    "one-row pages recover both exact grants in scope without returning result bodies");
+                Check(await AcceptAsync(first, liveBinding, a with { Attempt = b.Attempt }) == ResultDisposition.Refused &&
+                    await AcceptAsync(first, liveBinding, a) == ResultDisposition.Accepted &&
+                    (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) is { Slot: null, ReceiptUntil: not null } &&
+                    await PendingAsync(a.Job) is null && await PendingAsync(b.Job) is not null &&
+                    (await TimedRowsAsync(b)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
+                    "fenced acceptance clears only the matched pending body, releases slot and preserves the sibling");
+                await DriveAsync(first, () => Task.FromResult(actor.Applied.ContainsKey(aReference)));
+                Check(first.EpochOf(0) == epoch && actor.Applied.Count == 1 && actor.Applied[aReference] == callbackSuccess,
+                    "the same live owner accepts and applies the callback success through its original fence");
+                await first.ReleaseAsync(token);
+
+                var successorStore = Store();
+                await using var successor = await TakeAsync(successorStore, successorStore, "after-staging");
+                Check(successor.EpochOf(0) > epoch, "a fresh owner on the same store takes the next fence");
+                var binding = Bind(successorStore, successor);
+                var spare = await AssignAsync(queued[2], 0, TimeSpan.FromSeconds(6)) ?? throw new InvalidOperationException("Missing refill.");
+                Check(spare.Slot == a.Slot && spare.Slot != b.Slot &&
+                    await AcceptAsync(successor, binding, b) == ResultDisposition.Accepted,
+                    "the queued sibling can use only the slot actually released");
+                await DriveAsync(successor, () => Task.FromResult(actor.Applied.Count == 2));
+                Check(actor.Applied[aReference] == callbackSuccess && actor.Applied[bReference] == callbackFailure &&
+                    await AcceptAsync(successor, binding, a) == ResultDisposition.AlreadyAccepted &&
+                    await workerStore.StageWorkerCompletionAsync(a, success, token) == Stage.AlreadyAccepted &&
+                    await workerStore.StageWorkerCompletionAsync(a, failure, token) == Stage.Refused &&
+                    await ExecuteAsync(a) is null && await ExecuteAsync(b) is null && actor.Entries == 2,
+                    "the exact success and error each apply once and receipt replay cannot change the disposition");
+
+                Check(await workerStore.TryEnterWorkerJobAsync(spare, token) is not null &&
+                    await workerStore.StageWorkerCompletionAsync(spare, success, token) == Stage.Staged, "the refilled worker stages on entry");
+                while (await successorStore.ReadRootTimedJobPublicationTimeAsync(token) <= spare.LeaseUntil) await Task.Delay(20, token);
+                var expired = await successorStore.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                Check(expired.Grants.Length == 0 && expired.Next == spare.Job && await PendingAsync(spare.Job) is not null &&
+                    await AcceptAsync(successor, binding, spare) == ResultDisposition.Refused &&
+                    (await TimedRowsAsync(spare)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
+                    "an entirely expired page still advances, but acceptance cannot settle an expired grant");
+                Check(await workerStore.TryExpireWorkerGrantAsync(spare, token) && await PendingAsync(spare.Job) is null &&
+                    await AssignAsync(spare.Job, 0) is null, "expiry clears staged content and old delivery cannot acquire a replacement");
+                var replacement = await AssignAsync(spare.Job, 1) ?? throw new InvalidOperationException("Missing authorized replacement.");
+                Check(replacement.AttemptNumber == 2 && replacement.Attempt != spare.Attempt && replacement.Deadline == spare.Deadline &&
+                    replacement.Job == spare.Job && await workerStore.TryEnterWorkerJobAsync(replacement, token) is not null &&
+                    await workerStore.StageWorkerCompletionAsync(spare, success, token) == Stage.Refused &&
+                    await workerStore.StageWorkerCompletionAsync(replacement, success, token) == Stage.Staged,
+                    "the exact next occurrence keeps the logical job and deadline while the spent attempt stays refused");
+                var target = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
+                await using var cursorDb = Open();
+                var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
+                var selection = PostgresRootSelection.SealRunning(cursor, Tenant, target.Id);
+                var terminate = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
+                    new Contract.Target.Ref(target), "terminate-staged", Contract.Kinds.Terminate,
+                    Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                    : await sqlite.OperateAsync(Tenant, target, "terminate-staged", Contract.Kinds.Terminate, selection, null, null, token);
+                Check(terminate.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
+                await DriveAsync(successor, async () => await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { TerminalRevision: 2 });
+                Check(await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled, Revision: 2 } &&
+                    (await ReadAssignmentsAsync()).All(row => row.Actor != replacement.Job.Actor) && (await TimedRowsAsync(replacement)).Length == 0 &&
+                    await AcceptAsync(successor, binding, replacement) == ResultDisposition.Refused && actor.Applied.Count == 2,
+                    "cancelled work leaves no body, grant, receipt or applied result");
+                await successor.ReleaseAsync(token);
+
+                var coldStore = Store();
+                await using var cold = await TakeAsync(coldStore, coldStore, "after-completion");
+                var coldBinding = Bind(coldStore, cold);
+                var coldWorker = Store();
+                var coldRoots = await BindCallbackStoreAsync(coldWorker);
+                var coldAdapter = new ActorAdapter(coldWorker.WorkerHeaders(coldRoots), actor, coldWorker.RootSelfIssuer,
+                    rootJobHandle: coldWorker.RootJobHandle, rootTimedJobClock: coldWorker.ReadRootTimedJobPublicationTimeAsync);
+                Check(await AcceptAsync(cold, coldBinding, a) == ResultDisposition.AlreadyAccepted &&
+                    await AcceptAsync(cold, coldBinding, b) == ResultDisposition.AlreadyAccepted &&
+                    await AcceptAsync(cold, coldBinding, replacement) == ResultDisposition.Refused && actor.Applied.Count == 2 &&
+                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, coldAdapter, token) is null &&
+                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(b, b.Worker, coldAdapter, token) is null &&
+                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(spare, spare.Worker, coldAdapter, token) is null &&
+                    await coldWorker.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, coldAdapter, token) is null &&
+                    actor.Entries == 2,
+                    "cold receipt replay leaves both committed results and the cancellation unchanged");
+                Check(await IsCommittedOutcomeAsync(a, aReference, callbackSuccess!) &&
+                    await IsCommittedOutcomeAsync(b, bReference, callbackFailure!),
+                    "both callback outcomes and terminal revision remain exact after cold receipt and delivery replay");
+                await RequireIncompatibleRefusalAsync();
+                return 0;
+
+                async Task<bool> IsCommittedOutcomeAsync(Grant grant, string reference, JobFinished outcome) =>
+                    await coldStore.ReadFirstRootAsync(Tenant, reference, token) is
+                        { Status: InstanceStatus.Finished, Revision: 2, TerminalRevision: 2, State: { } state } root &&
+                    root.Actor.Id == grant.Job.Actor && root.Actor.Creation == grant.Job.Creation &&
+                    Json.Read<JobFinished>(state) == outcome && (await TimedRowsAsync(grant)).Length == 0;
+
+                async Task<EfStore.WorkerRoots> BindCallbackStoreAsync(EfStore backing)
+                {
+                    await backing.EnableRootSelfSendsAsync(token);
+                    await backing.EnableRootJobsAsync(token);
+                    await backing.EnableRootChildrenAsync(token);
+                    return postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
+                }
+
+                Task<JobFinished?> ExecuteAsync(Grant grant) =>
+                    workerStore.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token);
+
+                async Task<string?> PendingAsync(Identity job)
+                {
+                    await using var db = Open();
+                    return await db.Database.SqlQuery<string?>($"""
+                        SELECT "PendingResult" AS "Value" FROM "FoundationWorkerAssignments"
+                        WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor}
+                            AND "Creation" = {job.Creation} AND "Generation" = {job.Generation}
+                        """).SingleOrDefaultAsync(token);
+                }
+
+                static QualifiedWorkerResults Bind(EfStore backing, Worker owner)
+                {
+                    var results = new QualifiedWorkerResults();
+                    var watchdog = new Watchdog(owner.Lease, message => throw new InvalidOperationException(message));
+                    results.Attach(backing, owner, watchdog, scope => Check(scope == 0, "staged result signals the owning partition"));
+                    return results;
+                }
+
+                async Task<ResultDisposition> AcceptAsync(Worker owner, QualifiedWorkerResults sink, Grant grant)
+                {
+                    var reply = sink.AcceptStagedAsync(grant, receipt, token);
+                    if (!reply.IsCompleted)
+                    {
+                        await owner.WokenAsync(null, token);
+                        await owner.RunAsync(token);
+                    }
+                    return await reply.WaitAsync(token);
+                }
+            }
 
             async Task<int> VerifyCascadePageAsync(int count)
             {
@@ -2328,14 +2554,15 @@ internal static class WorkerAssignmentAdmissionChecks
         }
     }
 
-    private sealed class FixtureActor : Contract.IActorType
+    private sealed class FixtureActor(bool callbackArguments = false, string type = Kind) : Contract.IActorType
     {
         private bool _holdWithholdsAfterTurn;
         internal Action? HoldWithholds { get; set; }
+        internal Func<Contract.IJob, CancellationToken, ValueTask<object?>>? QualifiedCallback { get; set; }
         internal int Entries { get; private set; }
         internal Dictionary<string, JobFinished> Applied { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, JobFinished> AppliedDeadline { get; } = new(StringComparer.Ordinal);
-        public string Type => Kind;
+        public string Type => type;
         public bool Withholds(Contract.ActorHeader header)
         {
             if (_holdWithholdsAfterTurn) HoldWithholds?.Invoke();
@@ -2348,6 +2575,7 @@ internal static class WorkerAssignmentAdmissionChecks
         public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
         {
             Entries++;
+            if (QualifiedCallback is { } execute) return execute(job, token);
             throw new InvalidOperationException("An unassigned driver must not enter this actor.");
         }
 
@@ -2420,7 +2648,7 @@ internal static class WorkerAssignmentAdmissionChecks
             else
             {
                 var timeout = TimeSpan.FromMinutes(2);
-                turn.StartJob(JobKey, null, timeout);
+                turn.StartJob(JobKey, callbackArguments && turn.Header.TypeData == "carrier" ? CallbackArguments : null, timeout);
                 turn.State = Json.Write(checked(turn.Now + (long)timeout.TotalMilliseconds));
             }
             return ValueTask.CompletedTask;

@@ -51,8 +51,8 @@ internal static class QualifiedParkedWorkerResultChecks
                 else await EfStore.InstallSqliteShippedAsync(db, 1, token);
 
                 Check(await db.Database.SqlQueryRaw<int>(
-                        """SELECT "MessageProtocol" AS "Value" FROM "KernelStoreVersions" WHERE "Id" = 1""").SingleAsync(token) == 149,
-                    "the physical store uses private profile 149");
+                        """SELECT "MessageProtocol" AS "Value" FROM "KernelStoreVersions" WHERE "Id" = 1""").SingleAsync(token) == 150,
+                    "the physical store uses private profile 150");
             }
 
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));

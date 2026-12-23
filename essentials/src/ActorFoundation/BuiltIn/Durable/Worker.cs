@@ -4527,6 +4527,7 @@ internal sealed class JobContext(InstanceRef instance, string key, string? argum
 {
     internal string? FoundationInlineTenant { get; init; }
     internal FoundationDispatchHeader? FoundationRoot { get; init; }
+    internal string? QualifiedAttemptId { get; init; }
     public InstanceRef Instance { get; } = instance;
     public string Key { get; } = key;
     public string? Arguments { get; } = arguments;
@@ -4535,5 +4536,6 @@ internal sealed class JobContext(InstanceRef instance, string key, string? argum
     public long? Deadline { get; } = deadline;
 
     private string? _attemptId;
-    public string AttemptId => LazyInitializer.EnsureInitialized(ref _attemptId, static () => Guid.NewGuid().ToString("N"));
+    public string AttemptId => QualifiedAttemptId ??
+        LazyInitializer.EnsureInitialized(ref _attemptId, static () => Guid.NewGuid().ToString("N"));
 }

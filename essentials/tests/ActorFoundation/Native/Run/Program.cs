@@ -213,10 +213,12 @@ if (args is ["root-timed-job-overlap", var overlapProvider and ("postgres" or "s
     return await RootTimedJobOverlapChecks.RunAsync(overlapProvider == "postgres", overlapFence == "in-batch", overlapCase);
 if (args is ["parked-timed-provider-guards", var providerGuard and ("postgres" or "sqlite"), var providerFence and ("checked" or "in-batch")])
     return await StockParkWorkerChecks.RunProviderGuardsAsync(providerGuard == "postgres", providerFence == "in-batch");
-if (args is ["profile-149-cascade", var pagedJobs, var pagedChildren, var pagedEnd and ("operator" or "authored"), var pagedCut and ("normal" or "before" or "after" or "missing" or "miskeyed" or "retained" or "expired" or "park-attached" or "park-attached-rollback" or "park-attached-receipt" or "park-attached-stale-ledger" or "park-attached-wrong-ledger" or "park-attached-missing-ledger" or "park-attached-wrong-control" or "park-attached-missing-control" or "park-attached-missing-protection"), var pagedFence and ("checked" or "in-batch")])
+if (args is ["qualified-job-cascade", var pagedJobs, var pagedChildren, var pagedEnd and ("operator" or "authored"), var pagedCut and ("normal" or "before" or "after" or "missing" or "miskeyed" or "retained" or "expired" or "park-attached" or "park-attached-rollback" or "park-attached-receipt" or "park-attached-stale-ledger" or "park-attached-wrong-ledger" or "park-attached-missing-ledger" or "park-attached-wrong-control" or "park-attached-missing-control" or "park-attached-missing-protection"), var pagedFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") is not null,
         pagedFence == "in-batch", cascadeJobs: int.Parse(pagedJobs), cascadeChildren: int.Parse(pagedChildren),
         authoredCascade: pagedEnd == "authored", cascadeCut: pagedCut);
+if (args is ["worker-completion-staging", var stagingProvider and ("postgres" or "sqlite"), var stagingFence and ("checked" or "in-batch")])
+    return await WorkerAssignmentAdmissionChecks.RunAsync(stagingProvider == "postgres", stagingFence == "in-batch", stagedCompletion: true);
 if (args is ["worker-grant-renewal", var renewProvider and ("postgres" or "sqlite"), var renewFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(renewProvider == "postgres", renewFence == "in-batch", renewal: true);
 if (args is ["worker-assignment-admission", var assignmentProvider and ("postgres" or "sqlite"), var assignmentFence and ("checked" or "in-batch")])
