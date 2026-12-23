@@ -308,6 +308,7 @@ public sealed partial class EfStore
         {
             yield return Table(RootWorkerAssignmentsTable, WorkerAssignmentColumns(sqlite: true));
             yield return Index(RootWorkerAssignmentSlotIndex, RootWorkerAssignmentsTable, WorkerAssignmentSlotColumns, unique: true);
+            yield return Index(WorkerCompletionPendingIndex, RootWorkerAssignmentsTable, WorkerCompletionPendingColumns);
         }
         yield return Table("FoundationRootIssuer", """
             "Singleton" INTEGER NOT NULL PRIMARY KEY CHECK ("Singleton" = 1),

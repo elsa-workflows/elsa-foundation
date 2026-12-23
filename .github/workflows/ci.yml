@@ -2619,12 +2619,12 @@ jobs:
         run: |
           failed=()
           for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake \
-              worker-grant-renewal qualified-parked-worker-result profile-149-cascade; do
+              worker-grant-renewal worker-completion-staging qualified-parked-worker-result qualified-job-cascade; do
             for fence in checked in-batch; do
               case "$check" in
                 worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
-                qualified-parked-worker-result) scenarios=(timely renewal-refusal) ;;
-                profile-149-cascade) scenarios=(authored-boundary operator-retained attached-park) ;;
+                qualified-parked-worker-result) scenarios=(timely staged renewal-refusal) ;;
+                qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park) ;;
                 *) scenarios=("") ;;
               esac
               for scenario in "${scenarios[@]}"; do
@@ -2633,9 +2633,9 @@ jobs:
                 docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
                 export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
                 case "$check/$scenario" in
-                  profile-149-cascade/authored-boundary) arguments=("$check" 1000 1 authored normal "$fence") ;;
-                  profile-149-cascade/operator-retained) arguments=("$check" 1001 1 operator retained "$fence") ;;
-                  profile-149-cascade/attached-park) arguments=("$check" 1001 1 operator park-attached "$fence") ;;
+                  qualified-job-cascade/authored-boundary) arguments=("$check" 1000 1 authored normal "$fence") ;;
+                  qualified-job-cascade/operator-retained) arguments=("$check" 1001 1 operator retained "$fence") ;;
+                  qualified-job-cascade/attached-park) arguments=("$check" 1001 1 operator park-attached "$fence") ;;
                   *)
                     arguments=("$check" postgres "$fence")
                     if [ -n "$scenario" ]; then arguments+=("$scenario"); fi

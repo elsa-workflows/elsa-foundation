@@ -28,29 +28,36 @@ public sealed partial class EfStore
                 CommitQualifiedWorkerJobResultAsync(grant, outcome, fence, ownerLease, receiptRetention, watched))).AsTask();
     }
 
-    private async Task<QualifiedWorkerResult> CommitQualifiedWorkerJobResultAsync(WorkerJobGrant grant, JobFinished outcome,
+    internal Task<WorkerResultDisposition> QueueStagedWorkerCompletionAsync(Worker owner, WorkerJobGrant grant,
+        TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token, out bool queued, Watchdog watchdog) =>
+        owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, RootSelfIssuer, (fence, ct) =>
+            watchdog.RunAsync("qualified staged worker result", ct, watched => new ValueTask<QualifiedWorkerResult>(
+                CommitQualifiedWorkerJobResultAsync(grant, null, fence, ownerLease, receiptRetention, watched))).AsTask(), token, out queued);
+
+    private async Task<QualifiedWorkerResult> CommitQualifiedWorkerJobResultAsync(WorkerJobGrant grant, JobFinished? outcome,
         PartitionFence fence, TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token)
     {
         RequireQualifiedRootWriter();
-        if (fence.Partition != grant.Job.Partition || outcome.Key != grant.Job.Key ||
-            (outcome.Result is null) == (outcome.Error is null)) return new(WorkerResultDisposition.Refused);
+        if (fence.Partition != grant.Job.Partition || outcome is not null && !MatchesWorkerOutcome(grant, outcome))
+            return new(WorkerResultDisposition.Refused);
         var receiptMs = checked((long)receiptRetention.TotalMilliseconds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(receiptMs, nameof(receiptRetention));
-        var payload = JobResultEncoding.Payload(outcome);
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
-        var settlement = new WorkerResultCheckpoint(grant, payload, digest, receiptMs);
+        var payload = outcome is null ? null : JobResultEncoding.Payload(outcome);
+        var settlement = new WorkerResultCheckpoint(grant, payload, payload is null ? null : WorkerOutcomeDigest(payload), receiptMs);
         var committed = await CommitAsync(new CommitBatch(fence.Partition, fence.Epoch, fence.Position, ownerLease,
             false, [], [], []), settlement, Stopwatch.GetTimestamp(), token);
         if (!committed.Landed) return new(WorkerResultDisposition.Refused, FenceRefused: !settlement.Checked);
-        var recorded = RootJobTicket.RecordedResult(grant.Job.Actor, grant.Job.Key, grant.Job.Generation, payload);
+        var recorded = settlement.AcceptedPayload is { } accepted
+            ? RootJobTicket.RecordedResult(grant.Job.Actor, grant.Job.Key, grant.Job.Generation, accepted) : null;
         return new(settlement.Disposition, committed, recorded, grant.Deadline);
     }
 
-    private sealed record WorkerResultCheckpoint(WorkerJobGrant Grant, string Payload, byte[] Digest, long ReceiptMs)
+    private sealed record WorkerResultCheckpoint(WorkerJobGrant Grant, string? SubmittedPayload, byte[]? SubmittedDigest, long ReceiptMs)
         : QualifiedRootCheckpoint(0)
     {
         internal WorkerResultDisposition Disposition { get; private set; }
         internal bool Checked { get; private set; }
+        internal string? AcceptedPayload { get; private set; }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
@@ -60,49 +67,67 @@ public sealed partial class EfStore
             var job = Grant.Job;
             var key = DurableKeyJson.Write(job.Key);
             var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
-            var receipt = await db.Database.SqlQuery<WorkerResultReceipt>($"""
-                SELECT "Worker", "Attempt", "AttemptNumber", "Deadline", "OriginPartition", "OriginActor", "OriginCreation", "ReceiptUntil", "ReceiptResult"
-                FROM "FoundationWorkerAssignments"
-                WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
-                    AND "Generation" = {job.Generation} AND "JobKey" = {key} AND "ReceiptUntil" IS NOT NULL
-                """).SingleOrDefaultAsync(token);
+            var receipt = await ReadWorkerResultReceiptAsync(db, job, token);
             if (receipt is not null)
             {
-                if (now >= receipt.ReceiptUntil || receipt.Worker != Grant.Worker || receipt.Attempt != Grant.Attempt ||
-                    receipt.AttemptNumber != Grant.AttemptNumber || receipt.Deadline != Grant.Deadline ||
-                    Grant.Origin != new WorkerJobOrigin(job.Tenant, receipt.OriginPartition, receipt.OriginActor, receipt.OriginCreation) ||
-                    !receipt.ReceiptResult.AsSpan().SequenceEqual(Digest)) return false;
+                if (!MatchesWorkerReceipt(receipt, Grant, now, SubmittedDigest)) return false;
                 Disposition = WorkerResultDisposition.AlreadyAccepted;
+                AcceptedPayload = SubmittedPayload;
                 return true;
             }
 
             var row = await LockWorkerJobAsync(db, job, token, allowParked: true);
-            if (!MatchesWorkerGrant(row, Grant) || row!.EnteredAt is null) return false;
+            if (!MatchesWorkerGrant(row, Grant) || row!.EnteredAt is null || SubmittedPayload is null && !row.HasPendingCompletion)
+                return false;
             var inputs = row.ParkProof is null ? await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) : null;
             var parked = row.ParkProof is null ? null : await LockParkedWorkerJobInputsAsync(db, job, row, token);
             if (inputs is null && parked is null) return false;
             now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
             if (now >= row.Deadline || now >= row.LeaseUntil) return false;
-            var result = EncodeRootTimedJob(RootJobTicket.RecordedResult(job.Actor, job.Key, job.Generation, Payload), job.Generation);
+            var pending = row.HasPendingCompletion ? await ReadStagedCompletionPayloadAsync(db, job, token) : null;
+            var payload = SubmittedPayload ?? pending;
+            if (payload is null || pending is not null && pending != payload) return false;
+            var digest = SubmittedDigest ?? WorkerOutcomeDigest(payload);
+            var result = EncodeRootTimedJob(RootJobTicket.RecordedResult(job.Actor, job.Key, job.Generation, payload), job.Generation);
             if (parked is not null)
             {
-                if (!FoundationMetadataLimits.FitsContent(Payload) ||
+                if (!FoundationMetadataLimits.FitsContent(payload) ||
                     !await ExchangeProtectedParkedResultAsync(db, job.Partition, job.Actor, parked, result, token)) return false;
             }
-            else if (!await DeleteRootTimedRowsAsync(db, new(job.Actor, job.Creation), inputs!, token) ||
+            else if (!await DeleteRootTimedRowsAsync(db, new(job.Actor, job.Creation), inputs!.Ids, token) ||
                 await InsertRecordedTimedResultAsync(db, job.Partition, job.Actor, result, token) != 1)
                 return false;
 
             var until = checked(now + ReceiptMs);
             if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationWorkerAssignments" SET "Slot" = NULL, "LeaseUntil" = NULL, "ReceiptUntil" = {until}, "ReceiptResult" = {Digest}
+                UPDATE "FoundationWorkerAssignments" SET "Slot" = NULL, "LeaseUntil" = NULL, "PendingResult" = NULL, "ReceiptUntil" = {until}, "ReceiptResult" = {digest}
                 WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                     AND "Generation" = {job.Generation} AND "Attempt" = {Grant.Attempt} AND "ReceiptUntil" IS NULL
                 """, token) != 1) return false;
             Disposition = WorkerResultDisposition.Accepted;
+            AcceptedPayload = payload;
             return true;
         }
     }
+
+    private static bool MatchesWorkerOutcome(WorkerJobGrant grant, JobFinished outcome) =>
+        outcome.Key == grant.Job.Key && (outcome.Result is null) != (outcome.Error is null);
+
+    private static byte[] WorkerOutcomeDigest(string payload) => SHA256.HashData(Encoding.UTF8.GetBytes(payload));
+
+    private static bool MatchesWorkerReceipt(WorkerResultReceipt receipt, WorkerJobGrant grant, long now, byte[]? digest) =>
+        now < receipt.ReceiptUntil && receipt.Worker == grant.Worker && receipt.Attempt == grant.Attempt &&
+        receipt.AttemptNumber == grant.AttemptNumber && receipt.Deadline == grant.Deadline &&
+        grant.Origin == new WorkerJobOrigin(grant.Job.Tenant, receipt.OriginPartition, receipt.OriginActor, receipt.OriginCreation) &&
+        (digest is null || receipt.ReceiptResult.AsSpan().SequenceEqual(digest));
+
+    private static Task<WorkerResultReceipt?> ReadWorkerResultReceiptAsync(KernelDb db, WorkerJobIdentity job, CancellationToken token) =>
+        db.Database.SqlQuery<WorkerResultReceipt>($"""
+            SELECT "Worker", "Attempt", "AttemptNumber", "Deadline", "OriginPartition", "OriginActor", "OriginCreation", "ReceiptUntil", "ReceiptResult"
+            FROM "FoundationWorkerAssignments"
+            WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
+                AND "Generation" = {job.Generation} AND "JobKey" = {DurableKeyJson.Write(job.Key)} AND "ReceiptUntil" IS NOT NULL
+            """).SingleOrDefaultAsync(token);
 
     private sealed record WorkerResultReceipt(string Worker, string Attempt, int AttemptNumber, long Deadline, int OriginPartition,
         string OriginActor, long OriginCreation, long ReceiptUntil, byte[] ReceiptResult);

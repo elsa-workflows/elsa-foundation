@@ -26,6 +26,18 @@ internal sealed class QualifiedWorkerResults
         return disposition;
     }
 
+    internal Task<WorkerResultDisposition> AcceptStagedAsync(EfStore.WorkerJobGrant grant,
+        TimeSpan receiptRetention, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (Volatile.Read(ref _attachment) is not { } binding || !MatchesScope(grant.Job))
+            return Task.FromResult(WorkerResultDisposition.Refused);
+        var reply = binding.Store.QueueStagedWorkerCompletionAsync(binding.Owner, grant, binding.Owner.Lease,
+            receiptRetention, token, out var queued, binding.Watchdog);
+        if (queued) binding.WakeLocal(grant.Job.Partition);
+        return reply;
+    }
+
     private static bool MatchesScope(EfStore.WorkerJobIdentity job)
     {
         try { return new InstanceRef(job.Actor).Partition == job.Partition; }

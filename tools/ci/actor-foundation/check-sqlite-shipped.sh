@@ -23,7 +23,7 @@ for fence in checked in-batch; do
 done
 
 # These checks create separate opt-in stores and do not open the shipped-format fixtures above.
-for check in worker-assignment-admission worker-result-owner-intake worker-grant-renewal; do
+for check in worker-assignment-admission worker-result-owner-intake worker-grant-renewal worker-completion-staging; do
   for fence in checked in-batch; do
     dotnet "$runner" "$check" sqlite "$fence"
   done
@@ -32,10 +32,10 @@ for fence in checked in-batch; do
   for scenario in normal kill-queued kill-before kill-after dispose-held-turn contended-admission; do
     dotnet "$runner" worker-result-bound-wake sqlite "$fence" "$scenario"
   done
-  for scenario in timely renewal-refusal; do
+  for scenario in timely staged renewal-refusal; do
     dotnet "$runner" qualified-parked-worker-result sqlite "$fence" "$scenario"
   done
-  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" profile-149-cascade 1000 1 authored normal "$fence"
-  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" profile-149-cascade 1001 1 operator retained "$fence"
-  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" profile-149-cascade 1001 1 operator park-attached "$fence"
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1000 1 authored normal "$fence"
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator retained "$fence"
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" qualified-job-cascade 1001 1 operator park-attached "$fence"
 done

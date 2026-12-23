@@ -25,6 +25,9 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     internal bool UsesWorkerAssignments => roots?.UsesWorkerAssignments == true;
     internal bool OwnsQualifiedWorkerResults(Durable.FoundationSelfIssuer? issuer) =>
         UsesWorkerAssignments && issuer is not null && ReferenceEquals(issueSelf, issuer);
+    internal bool AcceptsQualifiedWorkerCallback(Contract.ActorHeader header, string? parent) =>
+        rootJobHandle is not null && rootTimedJobSettlement && RootActor(header.Type) is { } handler &&
+        !handler.Withholds(header with { Parent = RootParent(header.Tenant, parent, 1) });
     private Durable.InMemoryStore store => inMemory ?? throw new NotSupportedException("This provider does not implement this foundation operation.");
 
     internal ActorAdapter(Durable.InMemoryStore store, Contract.IActorType actor,
