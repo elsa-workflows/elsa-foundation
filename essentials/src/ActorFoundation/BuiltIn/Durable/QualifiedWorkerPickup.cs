@@ -281,27 +281,38 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             var invocationGrant = grant;
             var invocation = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
                 invocationGrant, _worker, adapter, deadline.Token, dispatch.TicketPayload, dispatch.Binding), deadline.Token);
-            using var renew = new PeriodicTimer(_workerLease / 3);
-            while (!invocation.IsCompleted && !deadline.IsCancellationRequested)
+            // Staging checks the current lease in the store. A slow renewal must not
+            // keep a finished callback from reporting under its still-live attempt.
+            var renewal = RenewAsync(grant);
+            try
             {
-                var tick = renew.WaitForNextTickAsync().AsTask();
-                if (await Task.WhenAny(invocation, tick) == invocation) break;
-                try
-                {
-                    if (await store.TryRenewWorkerGrantAsync(grant, _workerLease, deadline.Token) is { } renewed &&
-                        renewed.LeaseUntil > grant.LeaseUntil)
-                    {
-                        grant = renewed;
-                        now = await store.ReadWorkerTimeAsync(deadline.Token);
-                        deadline.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, grant.LeaseUntil - now)));
-                    }
-                }
-                catch (OperationCanceledException) when (deadline.IsCancellationRequested) { break; }
-                catch (Exception error) { reportError(error); }
+                if (await invocation is { } result &&
+                    await store.StageWorkerCompletionAsync(invocationGrant, result, deadline.Token) == StageWorkerCompletion.Staged)
+                    staged.Signal();
             }
-            if (await invocation is { } result &&
-                await store.StageWorkerCompletionAsync(grant, result, deadline.Token) == StageWorkerCompletion.Staged)
-                staged.Signal();
+            finally { await renewal; }
+
+            async Task RenewAsync(WorkerJobGrant current)
+            {
+                using var renew = new PeriodicTimer(_workerLease / 3);
+                while (!invocation.IsCompleted && !deadline.IsCancellationRequested)
+                {
+                    var tick = renew.WaitForNextTickAsync().AsTask();
+                    if (await Task.WhenAny(invocation, tick) == invocation) break;
+                    try
+                    {
+                        if (await store.TryRenewWorkerGrantAsync(current, _workerLease, deadline.Token) is { } renewed &&
+                            renewed.LeaseUntil > current.LeaseUntil)
+                        {
+                            current = renewed;
+                            var sampled = await store.ReadWorkerTimeAsync(deadline.Token);
+                            deadline.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, current.LeaseUntil - sampled)));
+                        }
+                    }
+                    catch (OperationCanceledException) when (deadline.IsCancellationRequested) { break; }
+                    catch (Exception error) { reportError(error); }
+                }
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { reportError(error); }
