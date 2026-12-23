@@ -88,7 +88,8 @@ public sealed partial class EfStore
             var parked = row.ParkProof is null ? null : await LockParkedWorkerJobInputsAsync(db, job, row, token);
             if (inputs is null && parked is null) return false;
             now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
-            if (now >= row.Deadline || now >= row.LeaseUntil) return false;
+            if (!WorkerJobGrant.MaySettle(now, row.Deadline, row.LeaseUntil,
+                    SubmittedPayload is null && row.HasPendingCompletion)) return false;
             var pending = row.HasPendingCompletion ? await ReadStagedCompletionPayloadAsync(db, job, token) : null;
             var payload = SubmittedPayload ?? pending;
             if (payload is null || pending is not null && pending != payload) return false;

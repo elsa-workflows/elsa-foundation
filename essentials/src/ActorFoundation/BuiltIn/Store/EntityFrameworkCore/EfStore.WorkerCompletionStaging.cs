@@ -93,7 +93,7 @@ public sealed partial class EfStore
                 )
                 SELECT a."Actor", a."Creation", a."Generation", a."JobKey", a."OriginPartition", a."OriginActor", a."OriginCreation",
                     a."Worker", a."Attempt", a."Slot", a."AttemptNumber", a."LeaseUntil", a."Deadline",
-                    (i."Id" IS NOT NULL AND a."LeaseUntil" > {now} AND a."Deadline" > {now} AND NOT i."Retired" AND NOT i."Suspended"
+                    (i."Id" IS NOT NULL AND a."Deadline" > {now} AND NOT i."Retired" AND NOT i."Suspended"
                         AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
                             OR (i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
                                 AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL

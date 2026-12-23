@@ -256,7 +256,7 @@ public sealed partial class EfStore
         var job = grant.Job;
         var row = await LockWorkerJobAsync(db, job, token);
         if (!MatchesWorkerGrant(row, grant) || row is not { EnteredAt: not null, LeaseUntil: { } current, ReceiptUntil: null } ||
-            grant.LeaseUntil > current || await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is null)
+            row.HasPendingCompletion || grant.LeaseUntil > current || await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is null)
             return null;
 
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
@@ -283,7 +283,8 @@ public sealed partial class EfStore
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var row = await LockWorkerJobAsync(db, grant.Job, token, allowSuspended: true, allowParked: true);
-        if (!MatchesWorkerGrant(row, grant) || row!.LeaseUntil > await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token) ||
+        if (!MatchesWorkerGrant(row, grant) || !WorkerJobGrant.MayRelease(
+                await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token), row!.Deadline, row.LeaseUntil, row.HasPendingCompletion) ||
             row.ParkProof is not null && await LockParkedWorkerJobInputsAsync(db, grant.Job, row, token) is null) return false;
         var job = grant.Job;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""

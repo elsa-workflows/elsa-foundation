@@ -519,7 +519,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Task<Grant?> AssignAsync(Identity job, int priorAttempt, TimeSpan? lease = null) =>
                     workerStore.TryGrantDispatchedWorkerJobAsync(job, priorAttempt, "completion-worker", 2, lease ?? TimeSpan.FromMinutes(1), token);
                 var a = await AssignAsync(queued[0], 0) ?? throw new InvalidOperationException("Missing first grant.");
-                var b = await AssignAsync(queued[1], 0) ?? throw new InvalidOperationException("Missing sibling grant.");
+                var b = await AssignAsync(queued[1], 0, TimeSpan.FromSeconds(6)) ?? throw new InvalidOperationException("Missing sibling grant.");
                 Check(a.Origin == b.Origin && a.Slot != b.Slot && await AssignAsync(queued[2], 0) is null,
                     "exact siblings fill capacity before either offers a completion");
                 Check(await workerStore.StageWorkerCompletionAsync(a, success, token) == Stage.Refused,
@@ -662,6 +662,26 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var successor = await TakeAsync(successorStore, successorStore, "after-staging");
                 Check(successor.EpochOf(0) > epoch, "a fresh owner on the same store takes the next fence");
                 var binding = Bind(successorStore, successor);
+                while (await successorStore.ReadRootTimedJobPublicationTimeAsync(token) <= b.LeaseUntil) await Task.Delay(20, token);
+                var heldResult = await PendingAsync(b.Job);
+                var latePage = await successorStore.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                Check(await successorStore.ReadRootTimedJobPublicationTimeAsync(token) < b.Deadline &&
+                    heldResult == JobResultEncoding.Payload(callbackFailure!) && latePage.Grants.SequenceEqual([b]) && latePage.Next == b.Job &&
+                    !await workerStore.TryExpireWorkerGrantAsync(b, token) &&
+                    await workerStore.TryRenewWorkerGrantAsync(b, TimeSpan.FromSeconds(30), token) is null &&
+                    await workerStore.StageWorkerCompletionAsync(b, callbackFailure!, token) == Stage.Refused &&
+                    await workerStore.StageWorkerCompletionAsync(b, success, token) == Stage.Refused &&
+                    await AssignAsync(b.Job, 1) is null, "saved result remains discoverable without allowing a new grant, renewal or restaging");
+                var staleReport = binding.SubmitAsync(b, callbackFailure!, receipt, token);
+                if (!staleReport.IsCompleted)
+                {
+                    await successor.WokenAsync(null, token);
+                    await successor.RunAsync(token);
+                }
+                Check(await staleReport == ResultDisposition.Refused &&
+                    await AcceptAsync(successor, binding, b with { Attempt = a.Attempt }) == ResultDisposition.Refused &&
+                    await PendingAsync(b.Job) == heldResult && (await TimedRowsAsync(b)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
+                    "an expired worker and a mismatched owner request cannot settle or change the saved result");
                 var spare = await AssignAsync(queued[2], 0, TimeSpan.FromSeconds(6)) ?? throw new InvalidOperationException("Missing refill.");
                 Check(spare.Slot == a.Slot && spare.Slot != b.Slot &&
                     await AcceptAsync(successor, binding, b) == ResultDisposition.Accepted,
@@ -675,15 +695,15 @@ internal static class WorkerAssignmentAdmissionChecks
                     "the exact success and error each apply once and receipt replay cannot change the disposition");
 
                 Check(await workerStore.TryEnterWorkerJobAsync(spare, token) is not null &&
-                    await workerStore.StageWorkerCompletionAsync(spare, success, token) == Stage.Staged, "the refilled worker stages on entry");
+                    await PendingAsync(spare.Job) is null, "the refilled worker entered and died before writing a result");
                 while (await successorStore.ReadRootTimedJobPublicationTimeAsync(token) <= spare.LeaseUntil) await Task.Delay(20, token);
                 var expired = await successorStore.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
-                Check(expired.Grants.Length == 0 && expired.Next == spare.Job && await PendingAsync(spare.Job) is not null &&
+                Check(expired.Grants.Length == 0 && expired.Next is null && await PendingAsync(spare.Job) is null &&
                     await AcceptAsync(successor, binding, spare) == ResultDisposition.Refused &&
                     (await TimedRowsAsync(spare)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
-                    "an entirely expired page still advances, but acceptance cannot settle an expired grant");
+                    "a worker without a stored result cannot settle after expiry");
                 Check(await workerStore.TryExpireWorkerGrantAsync(spare, token) && await PendingAsync(spare.Job) is null &&
-                    await AssignAsync(spare.Job, 0) is null, "expiry clears staged content and old delivery cannot acquire a replacement");
+                    await AssignAsync(spare.Job, 0) is null, "expiry releases only unfinished work and old delivery cannot acquire a replacement");
                 var replacement = await AssignAsync(spare.Job, 1) ?? throw new InvalidOperationException("Missing authorized replacement.");
                 // Do not let module code stall the provider writer. Termination must win while
                 // the worker is inspecting eligibility, before it spends the new attempt.
@@ -751,8 +771,48 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await IsCommittedOutcomeAsync(a, aReference, callbackSuccess!, revision: 5) &&
                     await IsCommittedOutcomeAsync(b, bReference, callbackFailure!, revision: 2),
                     "both callback outcomes and terminal revision remain exact after cold receipt and delivery replay");
+
+                var cutoffTarget = await StartAsync("staged-after-deadline", DeadlineFixture);
+                await DriveAsync(cold, async () => await coldStore.ReadFirstRootAsync(Tenant, cutoffTarget.Id, token) is { Revision: 1 });
+                var cutoffRoot = (await coldStore.ReadFirstRootAsync(Tenant, cutoffTarget.Id, token))!;
+                var cutoffJob = new Identity(Tenant, 0, cutoffRoot.Actor.Id, cutoffRoot.Actor.Creation, JobKey, 0);
+                var cutoff = await AssignAsync(cutoffJob, 0) ?? throw new InvalidOperationException("Missing cutoff grant.");
+                var cutoffPair = await ReadCutoffPairAsync();
+                Check(cutoffPair.SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                    await workerStore.TryEnterWorkerJobAsync(cutoff, token) is not null &&
+                    await workerStore.StageWorkerCompletionAsync(cutoff, success, token) == Stage.Staged,
+                    "the cutoff control saves a valid result before its original deadline");
+                while (await coldStore.ReadRootTimedJobPublicationTimeAsync(token) < cutoff.Deadline)
+                    await Task.Delay(20, token);
+                var cutoffPage = await coldStore.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                Check(cutoff.LeaseUntil == cutoff.Deadline && cutoffPage.Grants.Length == 0 &&
+                    cutoffPage.Next == cutoff.Job && await PendingAsync(cutoff.Job) == JobResultEncoding.Payload(success),
+                    "a page containing only a staged result past its deadline advances without returning the result");
+                Check(await workerStore.TryExpireWorkerGrantAsync(cutoff, token) &&
+                    !await workerStore.TryExpireWorkerGrantAsync(cutoff, token) &&
+                    await PendingAsync(cutoff.Job) is null && (await ReadCutoffPairAsync()).SequenceEqual(cutoffPair) &&
+                    await AssignAsync(cutoff.Job, 1) is null,
+                    "cutoff releases the saved attempt once, leaves the ordered timeout pair and refuses replacement");
+                Check(await AcceptAsync(cold, coldBinding, cutoff) == ResultDisposition.Refused,
+                    "the expired saved completion cannot acquire a result receipt");
+                await DriveAsync(cold, () => Task.FromResult(actor.AppliedDeadline.ContainsKey(cutoffTarget.Id)));
+                Check(actor.AppliedDeadline[cutoffTarget.Id] is { Result: null, Error: JobResultEncoding.DeadlineError } &&
+                    (await ReadAssignmentsAsync()).Where(row => row.Actor == cutoff.Job.Actor).Select(row => row.Generation)
+                        .Order().SequenceEqual([1L, 2L]),
+                    "the original deadline still records and applies the runtime timeout and deletes only its assignment");
                 await RequireIncompatibleRefusalAsync();
                 return 0;
+
+                async Task<string[]> ReadCutoffPairAsync()
+                {
+                    await using var db = Open();
+                    return await db.Database.SqlQuery<string>($"""
+                        SELECT "Kind" AS "Value" FROM "Messages" WHERE "Target" = {cutoffJob.Actor}
+                            AND "Partition" = {cutoffJob.Partition} AND "InboxScope" = {EfStore.RootTimedJobScope}
+                            AND "JobGeneration" = {cutoffJob.Generation} AND NOT "Done"
+                        ORDER BY "Seq"
+                        """).ToArrayAsync(token);
+                }
 
                 async Task<bool> IsCommittedOutcomeAsync(Grant grant, string reference, JobFinished outcome, long revision) =>
                     await coldStore.ReadFirstRootAsync(Tenant, reference, token) is
