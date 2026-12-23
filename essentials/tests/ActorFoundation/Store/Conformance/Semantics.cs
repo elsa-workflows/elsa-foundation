@@ -782,6 +782,14 @@ public static class Semantics
                 Context.That(await c.S.AddEventAsync(large) && !await c.S.AddEventAsync(large), "maximum wire ID event did not deduplicate");
                 var got = (await c.All(0)).Single(m => m.Message.EventMatch == large.Message.EventMatch);
                 Context.Equal(large.Message.Id, got.Message.Id, "maximum event ID round trip");
+                var before = (await c.All(0)).Count;
+                var longer = Events.Route(new(key, suffix + "x", null, now + 60_000), new(key, "0/a", "w"));
+                foreach (var add in new Func<Task>[] { async () => await c.S.AddEventAsync(longer), async () => await c.S.AddAsync(new Message(max + "x", new("0/a"), "k")) })
+                {
+                    var refused = false;
+                    try { await add(); } catch (Exception) { refused = true; }
+                    Context.That(refused && (await c.All(0)).Count == before, "a longer ID is refused, not cut");
+                }
             }
         }),
 

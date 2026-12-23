@@ -135,8 +135,9 @@ internal static class PostgresRootSelfChecks
         }
         await using (var db = Open())
         {
-            var alias = await db.Messages.SingleAsync(m => m.InboxScope == EfStore.RootSelfScope && m.EventMatch != null, stop);
-            Check(alias.Payload == eventPayload, "a matched event keeps its original representation");
+            var events = await db.Messages.Where(m => m.EventMatch != null).Select(m => new { m.InboxScope, m.Payload }).ToListAsync(stop);
+            Check(events.Count == 4 && events.All(m => m.InboxScope <= -1000 && m.Payload == eventPayload),
+                "matched events keep their representation, apart from the scopes of private inputs");
         }
         Check((await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 10, stop)).Messages.All(m => m.Message.EventMatch is null),
             "a scoped root poll leaves generic event matches outside its inbox");

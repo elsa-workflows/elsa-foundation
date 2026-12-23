@@ -202,14 +202,16 @@ public sealed class SqlServerEngine : Engine
 
     public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
     {
-        // There is no ON CONFLICT DO NOTHING. A plain insert whose key violation is the answer "it exists already":
-        // outside a transaction error 2627 ends the statement and nothing else.
+        // There is no ON CONFLICT DO NOTHING. The check keeps an ordinary duplicate from being logged as a failed command.
+        // Two inserts at one moment can both pass it. The key violation then also means "it exists already": outside a
+        // transaction error 2627 ends the statement and nothing else.
         try
         {
             return await db.Database.ExecuteSqlRawAsync(
                 """
                 INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
-                VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match)
+                SELECT @scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match
+                WHERE NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Id" = @id AND "InboxScope" = @scope AND "IssuedWire" = 0x)
                 """,
                 [
                     new SqlParameter("@scope", m.InboxScope), new SqlParameter("@id", m.Id), new SqlParameter("@partition", m.Partition), new SqlParameter("@target", m.Target), new SqlParameter("@kind", m.Kind),
@@ -316,12 +318,12 @@ public sealed class MySqlEngine : Engine
 
     public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
     {
-        // Not INSERT IGNORE: IGNORE also cuts a value that is too long, and another message would get its key.
-        try
-        {
-            return await db.Database.ExecuteSqlRawAsync(Sql(
+        // INSERT IGNORE: a duplicate key is not an error and changes no row. It would also cut an ID that is too long, and
+        // another message would get that key.
+        if (m.Id.EnumerateRunes().Count() > 255) throw new StoreException(Failure.Definite, "The message ID is longer than 255 characters.");
+        return await db.Database.ExecuteSqlRawAsync(Sql(
             """
-            INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
+            INSERT IGNORE INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
             VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match)
             """),
             [
@@ -329,8 +331,6 @@ public sealed class MySqlEngine : Engine
                 new MySqlParameter("@payload", Value(m.Payload)), new MySqlParameter("@sender", Value(m.Sender)), new MySqlParameter("@start", Value(m.Start)),
                 new MySqlParameter("@due", m.Due), new MySqlParameter("@keep", Value(m.KeepUntil)), new MySqlParameter("@reply", Value(m.ReplyTo)), new MySqlParameter("@match", Value(m.EventMatch)),
             ], cancellationToken) == 1;
-        }
-        catch (MySqlException e) when (e.Number is 1062) { return false; }
     }
 
     public override async ValueTask PublishAsync(KernelDb db, EventRow e, CancellationToken cancellationToken) =>
