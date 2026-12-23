@@ -125,7 +125,7 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 | `kernel_job_generation` | Refuses moving the job counter backwards | Commit validation |
 | `kernel_physical_retirement` | Refuses clearing a run that has not ended, and refuses undoing it | The retirement operation, in its transaction |
 | `kernel_keep_root_first_revision` | Refuses changing a run's first revision | The property is read-only after insert in the EF model |
-| `kernel_preserve_parked_live_job` | Refuses changing the stored job message of a parked run. Also locks the run on insert | Every writer of that row takes the partition's ownership check first |
+| `kernel_preserve_parked_live_job` | Refuses changing the stored job message of a parked run. Also locks the run on insert | Commit validation. Every writer of that row takes the partition's ownership check first. An insert also locks the run's row, as the trigger does, before it checks whether the run is parked |
 | `kernel_root_self_insert` | Unpacks a value on insert | The C# writer |
 
 SQLite's extra triggers repeat these rules or delete settled child notices and pending outcomes. The C# writer does that work,
