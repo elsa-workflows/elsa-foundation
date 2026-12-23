@@ -1,7 +1,7 @@
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The row the actor list shows.</summary>
-public sealed class ActorListItemEntity
+internal sealed class ActorListItemEntity
 {
     public string Tenant { get; set; } = "";
     public string Reference { get; set; } = "";
@@ -18,7 +18,7 @@ public sealed class ActorListItemEntity
 }
 
 /// <summary>When an actor's history last changed.</summary>
-public sealed class WorkflowHistoryEntity
+internal sealed class WorkflowHistoryEntity
 {
     public string Tenant { get; set; } = "";
     public string Reference { get; set; } = "";
@@ -27,7 +27,7 @@ public sealed class WorkflowHistoryEntity
 }
 
 /// <summary>The outputs of an ended workflow.</summary>
-public sealed class TerminalOutputEntity
+internal sealed class TerminalOutputEntity
 {
     public string Tenant { get; set; } = "";
     public string Reference { get; set; } = "";
@@ -38,7 +38,7 @@ public sealed class TerminalOutputEntity
 }
 
 /// <summary>A variable that a workflow assigned.</summary>
-public sealed class AssignmentOccurrenceEntity
+internal sealed class AssignmentOccurrenceEntity
 {
     public string Tenant { get; set; } = "";
     public string Reference { get; set; } = "";
@@ -51,7 +51,7 @@ public sealed class AssignmentOccurrenceEntity
 }
 
 /// <summary>The captured value of an assignment.</summary>
-public sealed class AssignmentPayloadEntity
+internal sealed class AssignmentPayloadEntity
 {
     public string Tenant { get; set; } = "";
     public string Reference { get; set; } = "";
@@ -62,7 +62,7 @@ public sealed class AssignmentPayloadEntity
 }
 
 /// <summary>Who read a captured value.</summary>
-public sealed class AssignmentPayloadReadEntity
+internal sealed class AssignmentPayloadReadEntity
 {
     public string Id { get; set; } = "";
     public string Tenant { get; set; } = "";
@@ -75,7 +75,7 @@ public sealed class AssignmentPayloadReadEntity
 }
 
 /// <summary>The numbered journal entry that history reads.</summary>
-public sealed class SequencedJournalEntryEntity
+internal sealed class SequencedJournalEntryEntity
 {
     public int Partition { get; set; }
     public long Position { get; set; }
@@ -88,7 +88,7 @@ public sealed class SequencedJournalEntryEntity
 }
 
 /// <summary>The first observation of one activity.</summary>
-public sealed class PlaybackActivityEntity
+internal sealed class PlaybackActivityEntity
 {
     public int Partition { get; set; }
     public string Actor { get; set; } = "";
@@ -104,7 +104,7 @@ public sealed class PlaybackActivityEntity
 }
 
 /// <summary>The activities inside one composite activity.</summary>
-public sealed class PlaybackScopeEntity
+internal sealed class PlaybackScopeEntity
 {
     public int Partition { get; set; }
     public string Actor { get; set; } = "";
@@ -116,7 +116,7 @@ public sealed class PlaybackScopeEntity
 }
 
 /// <summary>A journal entry that playback could not read.</summary>
-public sealed class PlaybackGapEntity
+internal sealed class PlaybackGapEntity
 {
     public int Partition { get; set; }
     public string Actor { get; set; } = "";

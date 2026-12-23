@@ -1,7 +1,7 @@
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 /// <summary>The format of the stored messages, state and journal.</summary>
-public sealed class StoreVersionEntity
+internal sealed class StoreVersionEntity
 {
     public int Id { get; set; }
     public int StoreSchema { get; set; }
@@ -10,7 +10,7 @@ public sealed class StoreVersionEntity
 }
 
 /// <summary>One share of the actors, with the node that owns it and the number that rejects writes by a previous owner.</summary>
-public sealed class PartitionEntity
+internal sealed class PartitionEntity
 {
     public int Id { get; set; }
     public string? Owner { get; set; }
@@ -23,7 +23,7 @@ public sealed class PartitionEntity
 }
 
 /// <summary>A running node and its lease.</summary>
-public sealed class NodeEntity
+internal sealed class NodeEntity
 {
     public string Id { get; set; } = "";
     public string ReadableStoreSchema { get; set; } = "";
@@ -34,7 +34,7 @@ public sealed class NodeEntity
 }
 
 /// <summary>The current state of one actor.</summary>
-public sealed class InstanceEntity
+internal sealed class InstanceEntity
 {
     public string Id { get; set; } = "";
     public int Partition { get; set; }
@@ -71,7 +71,7 @@ public sealed class InstanceEntity
 }
 
 /// <summary>A message waiting for an actor, or kept until a duplicate can no longer arrive.</summary>
-public sealed class MessageEntity
+internal sealed class MessageEntity
 {
     public long InboxScope { get; set; }
     public string Id { get; set; } = "";
@@ -97,7 +97,7 @@ public sealed class MessageEntity
 }
 
 /// <summary>An actor waiting for an event key.</summary>
-public sealed class SubscriptionEntity
+internal sealed class SubscriptionEntity
 {
     public string Key { get; set; } = "";
     public string Instance { get; set; } = "";
@@ -107,7 +107,7 @@ public sealed class SubscriptionEntity
 }
 
 /// <summary>An event kept for an actor that starts waiting later.</summary>
-public sealed class EventEntity
+internal sealed class EventEntity
 {
     public string Key { get; set; } = "";
     public string Id { get; set; } = "";
@@ -116,7 +116,7 @@ public sealed class EventEntity
 }
 
 /// <summary>What one revision of an actor recorded.</summary>
-public sealed class JournalEntryEntity
+internal sealed class JournalEntryEntity
 {
     public int Partition { get; set; }
     public long Position { get; set; }
@@ -126,14 +126,14 @@ public sealed class JournalEntryEntity
 }
 
 /// <summary>How far the view projection has read a partition's journal.</summary>
-public sealed class ProjectionEntity
+internal sealed class ProjectionEntity
 {
     public int Partition { get; set; }
     public long Position { get; set; }
 }
 
 /// <summary>The projected view of one actor.</summary>
-public sealed class ActorViewEntity
+internal sealed class ActorViewEntity
 {
     public string Instance { get; set; } = "";
     public int Partition { get; set; }
