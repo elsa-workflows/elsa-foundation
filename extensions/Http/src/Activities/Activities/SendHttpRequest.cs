@@ -145,7 +145,7 @@ public sealed partial class SendHttpRequest(
 
         try
         {
-            using var first = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: false, context, timeoutCts.Token);
+            using var first = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: false, timeoutCts.Token);
             var canRetry = first.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable) && refreshable;
             if (canRetry && first.Content is not null)
                 await first.Content.LoadIntoBufferAsync(timeoutCts.Token);
@@ -154,7 +154,7 @@ public sealed partial class SendHttpRequest(
             if ((int)response.StatusCode == 401 && canRetry)
             {
                 response.Dispose();
-                using var retry = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: true, context, timeoutCts.Token);
+                using var retry = await CreateRequestAsync(url, method, requestBody, mediaType, encoding, refreshCredentials: true, timeoutCts.Token);
                 response = await client.SendAsync(retry, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
             }
 
@@ -191,7 +191,6 @@ public sealed partial class SendHttpRequest(
         MediaTypeHeaderValue? mediaType,
         Encoding encoding,
         bool refreshCredentials,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), url);
@@ -203,7 +202,7 @@ public sealed partial class SendHttpRequest(
         }
         if (refreshCredentials)
             request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
-        await connectionApplicator.ApplyAsync(request, Connection, context, cancellationToken);
+        await connectionApplicator.ApplyAsync(request, Connection, cancellationToken);
         return request;
     }
 

@@ -7,13 +7,17 @@ using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Connections.Core.Contracts;
+using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Extensions;
 using Elsa.Connections.Workflows.Features;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Secrets.Extensions;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
+using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
@@ -83,30 +87,7 @@ public sealed class KernelShellInstalledConnectionTests
         {
             var tenant = new PersistenceScope(PersistenceScope.DefaultValue);
             var scope = EmbeddedTenant.Bind(tenant.Value);
-            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Elsa:Secrets:EncryptionKey"] = "kernel-installed-connection-testing-key"
-            }).Build();
-            var services = new ServiceCollection();
-            services.AddSingleton<IConfiguration>(config);
-            services.AddLogging();
-            services.AddSecrets(config);
-            services.AddConnections(config);
-            // The kernel's HTTP activities register the named client a connector activity creates, as a shell composing them does.
-            new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(services);
-            new ActorHttpConnectionsFeature().ConfigureServices(services);
-            var runtime = new SqliteConnectionStringBuilder
-            {
-                DataSource = Path.Combine(directory.FullName, "runtime.db"), Pooling = false
-            }.ToString();
-            KernelRuntimeFixture.Add(services, "Sqlite", runtime);
-            var hosting = new WorkflowsRuntimeKernelHostingFeature { Provider = "Sqlite", SqlitePath = Path.Combine(directory.FullName, "foundation.db") };
-            hosting.ConfigureServices(services);
-            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
-            Compiled.RegisterFixtureActivities(services);
-            new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
-            hosting.PostConfigureServices(services);
-            await using var host = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+            await using var host = BuildHost(directory);
             await using (var setup = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant))
             {
                 await setup.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
@@ -189,6 +170,172 @@ public sealed class KernelShellInstalledConnectionTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task Connection_admission_is_isolated_across_overlapping_invocations_and_lives_through_disposal()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        var directory = Directory.CreateTempSubdirectory("kernel-installed-connection-scope");
+        try
+        {
+            await using var host = BuildHost(directory, services => services.AddScoped<InvocationProbe>());
+            var tenant = new PersistenceScope(PersistenceScope.DefaultValue);
+            var scopes = host.GetRequiredService<IServiceScopeFactory>();
+            await using (var setup = await scopes.CreateAsyncScopeAsync(tenant))
+            {
+                await setup.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+                await setup.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(tenant.Value, new()
+                {
+                    Name = "partner",
+                    AuthScheme = HttpAuthSchemes.Bearer,
+                    Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" },
+                    SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
+                    {
+                        [HttpConnectionSecretFields.Token] = new() { Value = Token }
+                    }
+                }, token);
+            }
+
+            var runner = host.GetRequiredService<RegisteredLeafInvocation>();
+            await using var outer = await scopes.CreateAsyncScopeAsync(tenant);
+            await using var inner = await scopes.CreateAsyncScopeAsync(tenant);
+            var a = outer.ServiceProvider.GetRequiredService<InvocationProbe>();
+            var b = inner.ServiceProvider.GetRequiredService<InvocationProbe>();
+            Assert.Null(a.InvocationId);
+            Assert.Null(b.InvocationId);
+            var absent = await Assert.ThrowsAsync<ConnectionUnavailableException>(() => a.ApplyAsync(token));
+            Assert.Equal(WorkflowConnectionAdmission.NotAdmittedCode, absent.Code);
+            a.Hold = true;
+            b.ThrowOnDispose = true;
+
+            var outerRun = runner.RunInScopeAsync(outer, ProbeCall("1/0"), token, appliesConnections: true).AsTask();
+            try
+            {
+                await a.Entered.Task.WaitAsync(token);
+                Assert.Equal("ping@1/0", a.InvocationId);
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    runner.RunAsync(outer.ServiceProvider, ProbeCall("1/1"), token).AsTask());
+                Assert.Equal("ping@1/0", a.InvocationId);
+                Assert.Null(a.ReadInvocation(b.Admission));
+
+                var result = await runner.RunInScopeAsync(inner, ProbeCall("1/1"), token, appliesConnections: true);
+                Assert.Equal(TransitionKind.Fault, result.Kind);
+                Assert.DoesNotContain(Token, result.Fault!.Message, StringComparison.Ordinal);
+                Assert.Contains("[secret:partner:authorization]", result.Fault.Message, StringComparison.Ordinal);
+                Assert.Equal("ping@1/1", b.AtDisposal);
+                Assert.Null(b.InvocationId);
+                Assert.True(a.Mask.HasRegistrations("ping@1/0"));
+                Assert.False(a.Mask.HasRegistrations("ping@1/1"));
+                Assert.Equal("ping@1/0", a.InvocationId);
+            }
+            finally
+            {
+                a.Release.TrySetResult();
+                await outerRun;
+            }
+
+            Assert.Equal(TransitionKind.Complete, (await outerRun).Kind);
+            Assert.Equal("ping@1/0", a.AtDisposal);
+            Assert.Null(a.InvocationId);
+            await Assert.ThrowsAsync<ConnectionUnavailableException>(() => a.ApplyAsync(token));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static NativeHostedCall ProbeCall(string iterationPath) =>
+        new(Alias, [], "instance", "frame", "ping", 0, "effect", iterationPath)
+        {
+            CreateActivity = services => ActivatorUtilities.CreateInstance<InvocationProbeActivity>(services)
+        };
+
+    private static ServiceProvider BuildHost(DirectoryInfo directory, Action<IServiceCollection>? configure = null)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Elsa:Secrets:EncryptionKey"] = "kernel-installed-connection-testing-key"
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddLogging();
+        services.AddSecrets(config);
+        services.AddConnections(config);
+        new Elsa.Activities.Http.KernelActivitiesHttpFeature().ConfigureServices(services);
+        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        var runtime = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(directory.FullName, "runtime.db"), Pooling = false
+        }.ToString();
+        KernelRuntimeFixture.Add(services, "Sqlite", runtime);
+        var hosting = new WorkflowsRuntimeKernelHostingFeature
+        {
+            Provider = "Sqlite", SqlitePath = Path.Combine(directory.FullName, "foundation.db")
+        };
+        hosting.ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        Compiled.RegisterFixtureActivities(services);
+        new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
+        hosting.PostConfigureServices(services);
+        configure?.Invoke(services);
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    public sealed class InvocationProbe(
+        IHttpConnectionApplicator applicator,
+        IRuntimeSecretMask mask,
+        WorkflowConnectionAdmission admission,
+        [FromKeyedServices(typeof(WorkflowConnectionAdmission))] Func<WorkflowConnectionAdmission, string?> readInvocation)
+        : IAsyncDisposable
+    {
+        public IRuntimeSecretMask Mask => mask;
+        public WorkflowConnectionAdmission Admission => admission;
+        public Func<WorkflowConnectionAdmission, string?> ReadInvocation => readInvocation;
+        public string? InvocationId => readInvocation(admission);
+        public string? AtDisposal { get; private set; }
+        public string? Authorization { get; private set; }
+        public bool Hold { get; set; }
+        public bool ThrowOnDispose { get; set; }
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task ApplyAsync(CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/ping");
+            await applicator.ApplyAsync(request, new ConnectionReference("partner", "http"), cancellationToken);
+            Authorization = request.Headers.Authorization?.ToString();
+            Assert.Equal("Bearer " + Token, Authorization);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            AtDisposal = InvocationId;
+            if (ThrowOnDispose)
+                throw new HttpRequestException($"Disposal failed after applying {Authorization}.");
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    public sealed class InvocationProbeActivity(InvocationProbe probe) : Elsa.Activities.Runtime.Core.Models.Activity<int>
+    {
+        protected override async ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context)
+        {
+            try
+            {
+                await probe.ApplyAsync(context.CancellationToken);
+                Assert.True(probe.Mask.HasRegistrations(context.InvocationId));
+                probe.Entered.SetResult();
+            }
+            catch (Exception error)
+            {
+                probe.Entered.TrySetException(error);
+                throw;
+            }
+
+            if (probe.Hold)
+                await probe.Release.Task.WaitAsync(context.CancellationToken);
+            return Elsa.Activities.Runtime.Core.Models.ActivityTransition.Complete(204);
+        }
+    }
+
     /// <summary>A connector activity: it applies its bound connection to a request and answers the status code.</summary>
     [Activity(Alias)]
     [Version("1.0.0")]
@@ -204,7 +351,7 @@ public sealed class KernelShellInstalledConnectionTests
         protected override async ValueTask<Elsa.Activities.Runtime.Core.Models.ActivityTransition<int>> ExecuteAsync(ActivityExecutionContext context)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, Url);
-            await connections.ApplyAsync(request, Connection, context, context.CancellationToken);
+            await connections.ApplyAsync(request, Connection, context.CancellationToken);
             // The named client a connector activity creates, as the Integrations SDK's ConnectorActivity does.
             using var client = clients.CreateClient(Elsa.Activities.Http.Constants.HttpActivityConstants.HttpClientName);
             using var response = await client.SendAsync(request, context.CancellationToken);

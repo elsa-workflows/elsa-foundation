@@ -224,7 +224,12 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.TryAddScoped<IRuntimeSecretMask, Elsa.Workflows.Runtime.Services.Values.DefaultRuntimeSecretMask>();
         // #6396: the installed-activity runner closes it for a run of another tenant; connection applicators read it. A direct
         // Test Run of this shell belongs to its tenant and keeps it open (spec 1261).
-        services.TryAddScoped<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>();
+        services.TryAddScoped<WorkflowConnectionAdmission>();
+        services.TryAddKeyedScoped<Func<WorkflowConnectionAdmission, string?>>(typeof(WorkflowConnectionAdmission), (provider, _) =>
+        {
+            var admission = provider.GetRequiredService<WorkflowConnectionAdmission>();
+            return current => ReferenceEquals(current, admission) ? admission.InvocationId : null;
+        });
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
         var schedules = storage.TakesManagedSchedules;

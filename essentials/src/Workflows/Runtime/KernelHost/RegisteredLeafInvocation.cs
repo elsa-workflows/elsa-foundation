@@ -120,7 +120,9 @@ internal sealed class RegisteredLeafInvocation
         var mask = services.GetService<IRuntimeSecretMask>();
         // Closed before the activity is created, so a connection applicator in this scope refuses every connection,
         // whether the reference came from a bound input or the activity built it itself.
-        if (!appliesConnections) services.GetService<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>()?.Close();
+        var admission = services.GetService<Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission>();
+        admission?.BeginInvocation(invocation);
+        if (!appliesConnections) admission?.Close();
         var scopeEnded = false;
         try
         {
@@ -162,8 +164,15 @@ internal sealed class RegisteredLeafInvocation
         }
         finally
         {
-            // A scope that ended released the values with it, and a mask it disposed is not used again.
-            if (!scopeEnded) mask?.Release(invocation);
+            try
+            {
+                // A scope that ended released the values with it, and a mask it disposed is not used again.
+                if (!scopeEnded) mask?.Release(invocation);
+            }
+            finally
+            {
+                admission?.EndInvocation();
+            }
         }
     }
 
