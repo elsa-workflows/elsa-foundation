@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.Flowchart.Internal;
 using Elsa.Activities.Flowchart.Internal.Policies;
 using Elsa.Activities.Flowchart.Models;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -28,12 +27,13 @@ public sealed class FlowchartConformanceTests
         var services = new ServiceCollection();
         new ActivitiesFlowchartFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>());
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>());
         var prepared = Assert.IsType<StructuralPreparation>(provider.GetRequiredService<IStructuralStartEntryProvider>().Prepare(executable));
         var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
             { [FlowchartActivity.ActivitiesSlotName] = children }, new Dictionary<string, JsonElement>(), prepared.Structure);
         var context = new Contract.ActivityExecutionContext("run", "flowchart", "", 0, "effect");
-        FlowchartActivity Create() => (FlowchartActivity)ActivatorUtilities.CreateInstance(provider, registration.ActivityType);
+        FlowchartActivity Create() => Assert.IsType<FlowchartActivity>(registration.Create(scope.ServiceProvider));
 
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<FlowchartActivity>(Create, run =>
         {
@@ -89,13 +89,14 @@ public sealed class FlowchartConformanceTests
         var services = new ServiceCollection();
         new ActivitiesFlowchartFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>());
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetServices<Contract.ActivityRegistration>());
         var prepared = Assert.IsType<StructuralPreparation>(provider.GetRequiredService<IStructuralStartEntryProvider>().Prepare(executable));
         var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
             { [FlowchartActivity.ActivitiesSlotName] = children }, new Dictionary<string, JsonElement>(), prepared.Structure);
         var context = new Contract.ActivityExecutionContext("run", "flowchart", "", 0, "effect");
 
-        FlowchartActivity Create() => (FlowchartActivity)ActivatorUtilities.CreateInstance(provider, registration.ActivityType);
+        FlowchartActivity Create() => Assert.IsType<FlowchartActivity>(registration.Create(scope.ServiceProvider));
 
         Assert.Equal(1, Create().StateVersion);
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<FlowchartActivity>(Create, run =>

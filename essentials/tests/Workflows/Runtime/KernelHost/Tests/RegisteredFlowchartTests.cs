@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Flowchart;
+using Elsa.Activities.Flowchart.Internal;
+using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,12 +10,57 @@ using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
+using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class RegisteredFlowchartTests
 {
+    [Fact]
+    public void The_installed_flowchart_keeps_its_descriptor_and_historical_frame_identity()
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+            new ActivitiesFlowchartFeature().ConfigureServices(collection));
+        using var scope = services.CreateScope();
+        var provider = scope.ServiceProvider;
+        var registration = Assert.Single(provider.GetRequiredService<Activities.IActivityRegistry>().All,
+            entry => entry.Descriptor.Type == Types.Flowchart);
+        var previous = Assert.Single(new LegacyActivitySource([new(typeof(FlowchartActivity))], provider).Activities());
+
+        Assert.Null(LegacyActivitySource.BridgeFor(registration));
+        Assert.DoesNotContain(provider.GetServices<RuntimeActivityRegistration>(), declaration => declaration.ActivityType == typeof(FlowchartActivity));
+        Assert.Contains(registration, provider.GetServices<Activities.ActivityRegistration>());
+        Assert.Equal(typeof(FlowchartActivity), registration.ImplementationType);
+        Assert.Equal(typeof(FlowchartActivity), registration.BindingImplementationType);
+        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
+        Assert.Equal(previous.Unavailable, registration.Unavailable);
+        Assert.Equal("Kernel.Native.Flowchart", LegacyActivitySource.CompositeFor(registration)?.PersistedFrameType);
+        Assert.IsType<FlowchartActivity>(registration.Create(provider));
+    }
+
+    [Fact]
+    public void The_flowchart_factory_uses_the_current_invocation_scope_for_its_engine()
+    {
+        IServiceProvider? resolvedFrom = null;
+        var probe = new InvalidOperationException("Resolved the Flowchart engine.");
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+        {
+            new ActivitiesFlowchartFeature().ConfigureServices(collection);
+            collection.AddScoped<FlowchartExecutionEngine>(provider =>
+            {
+                resolvedFrom = provider;
+                throw probe;
+            });
+        });
+        using var scope = services.CreateScope();
+        var provider = scope.ServiceProvider;
+        var registration = provider.GetRequiredService<Activities.IActivityRegistry>().Find(Types.Flowchart, "1.0.0");
+        Assert.NotNull(registration);
+        Assert.Same(probe, Assert.Throws<InvalidOperationException>(() => registration.Create(provider)));
+        Assert.Same(provider, resolvedFrom);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
@@ -182,15 +229,18 @@ public sealed class RegisteredFlowchartTests
         using var services = RegisteredParallelTests.Host.BuildServices(serviceCollection =>
             new ActivitiesFlowchartFeature().ConfigureServices(serviceCollection));
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
         var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
-        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
             ConsoleOutput = TextWriter.Null,
+            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
 
-        var joined = await predecessor.DeliverAsync(model, Resume("left"), Resume("right"));
+        var joined = await predecessor.DeliverAsync(Reopen(), Resume("left"), Resume("right"));
 
         Assert.Equal(Contract.ActorStatus.Running, joined.Status);
         Assert.Equal(predecessor.Instance, joined.Instance);
@@ -206,7 +256,7 @@ public sealed class RegisteredFlowchartTests
         Assert.Equal(priorFrame.Id, joinFrame.Parent);
         Assert.EndsWith($"|^join#{expectedOrdinal}", joinFrame.Tag, StringComparison.Ordinal);
 
-        var finished = await joined.DeliverAsync(model, Resume("join"));
+        var finished = await joined.DeliverAsync(Reopen(), Resume("join"));
 
         Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
         Assert.Empty(finished.Native.Waits);
