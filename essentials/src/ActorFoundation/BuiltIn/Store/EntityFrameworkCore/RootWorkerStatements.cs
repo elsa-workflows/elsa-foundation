@@ -62,7 +62,7 @@ internal abstract class RootWorkerStatements
     /// <summary>
     /// Settles an ended root's inputs where the store carries child workflows, and drains its child cascade.
     /// </summary>
-    internal abstract Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token);
+    internal abstract Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, long terminalRevision, CancellationToken token);
 
     /// <summary>
     /// The nodes whose lease is live at the statement's start, which admission pressure divides its budget by. One on an
@@ -203,8 +203,8 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
         return await PostgresRootAdmission.ReadPendingCreatorAsync(db, tenant, reference, token);
     }
 
-    internal override Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, CancellationToken token) =>
-        inputs.SettleAsync(db, token);
+    internal override Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs, long terminalRevision, CancellationToken token) =>
+        inputs.SettleAsync(db, terminalRevision, token);
 
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<int>("""
@@ -283,10 +283,10 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
         ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
 
     internal override async Task<bool> SettleEndedRootWithChildrenAsync(KernelDb db, TerminalRootInputs inputs,
-        CancellationToken token) =>
+        long terminalRevision, CancellationToken token) =>
         await SettleSqliteRootInputsAsync(db, inputs.Root.Reference, new(inputs.Root.Actor, 1), inputs.Keys,
             inputs.HeldOperator is null ? null : [inputs.HeldOperator], false, token, issue: inputs.Issue, ended: inputs.Root) &&
-            await DrainRootChildCascadeAsync(db, inputs.Root, inputs.Keys, inputs.ChildReference, inputs.ChildHandle, token);
+            await DrainRootChildCascadeAsync(db, inputs.Root, inputs.Keys, inputs.ChildReference, inputs.ChildHandle, terminalRevision, token);
 
     // The SQLite runtime runs one node.
     internal override Task<int> CountLiveNodesAsync(KernelDb db, CancellationToken token) => Task.FromResult(1);

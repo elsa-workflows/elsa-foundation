@@ -58,9 +58,12 @@ internal abstract class CommonRootChildStatements : RootChildStatements
     }
 
     internal override Task<int> OpenCascadeAsync(KernelDb db, string reference, long revision, int cursor, string children,
-        CancellationToken token)
+        string? jobs, CancellationToken token)
     {
-        FormattableString insert = $"""
+        FormattableString insert = db.UsesRootWorkerAssignments ? (FormattableString)$"""
+            INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children", "Jobs")
+            VALUES ({reference}, {revision}, {cursor}, {children}/*json-cast*/, {jobs}/*json-cast*/)
+            """ : $"""
             INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children")
             VALUES ({reference}, {revision}, {cursor}, {children}/*json-cast*/)
             """;
@@ -79,10 +82,11 @@ internal abstract class CommonRootChildStatements : RootChildStatements
 
     internal override Task<StoredCascade?> ReadCascadeAsync(KernelDb db, string reference, CancellationToken token)
     {
-        FormattableString select = $"""
-            SELECT "Revision", "Cursor", "Children"/*text-cast*/ AS "Children" FROM "FoundationRootChildCascades"
-            WHERE "Reference" = {reference}/*lock*/
-            """;
+        var jobs = db.UsesRootWorkerAssignments ? "\"Jobs\"/*text-cast*/" : "NULL";
+        var select = FormattableStringFactory.Create("""
+            SELECT "Revision", "Cursor", "Children"/*text-cast*/ AS "Children", /*jobs*/ AS "Jobs"
+            FROM "FoundationRootChildCascades" WHERE "Reference" = {0}/*lock*/
+            """.Replace("/*jobs*/", jobs, StringComparison.Ordinal), reference);
         return db.Database.SqlQuery<StoredCascade>(Dialect(select)).SingleOrDefaultAsync(token);
     }
 

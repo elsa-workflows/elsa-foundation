@@ -29,7 +29,8 @@ internal static class WorkerAssignmentAdmissionChecks
     private const string Injected = "Rollback the assigned-work fixture transaction.";
     private const string LostAcknowledgement = "Lose only the committed worker result acknowledgement.";
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool liveOwner = false, string? hostMode = null, bool renewal = false, int? cascadeJobs = null,
+        int cascadeChildren = 1, bool authoredCascade = false, string cascadeCut = "normal")
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -42,7 +43,8 @@ internal static class WorkerAssignmentAdmissionChecks
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db"), ForeignKeys = true }.ToString());
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
-            options.AddInterceptors(observe, txProbe);
+            var parkProbe = new ParkCascadeProbe(cascadeCut);
+            options.AddInterceptors(observe, txProbe, parkProbe);
             var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, false);
             KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
@@ -478,7 +480,6 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
             }
 
-            var rollback = await StartAsync("atomic-birth", "waiting");
             var expectedRollback = false;
             Exception? commitError = null;
             (Grant Grant, Contract.ActorRef Target)? abortRetirement = null;
@@ -492,6 +493,539 @@ internal static class WorkerAssignmentAdmissionChecks
                 try { return await ObserveCommitAsync(batch, ct); }
                 catch (Exception error) { commitError = error; throw; }
             };
+
+            if (cascadeJobs is { } count)
+                return await VerifyCascadePageAsync(count);
+            var rollback = await StartAsync("atomic-birth", "waiting");
+
+            async Task<int> VerifyCascadePageAsync(int count)
+            {
+                const string operation = "terminate-cascade";
+                control.Write = (batch, ct) => store.CommitAsync(batch, ct);
+                await using var owner = await TakeAsync(store, proxy, "cascade-owner");
+                await using var read = Open();
+                var parkAttached = cascadeCut?.StartsWith("park-attached", StringComparison.Ordinal) == true;
+                Contract.ActorRef target;
+                if (parkAttached)
+                {
+                    var outer = await StartAsync("outer-cascade", "cascade-outer");
+                    await DriveAsync(owner, async () =>
+                        ChildRegistry.Read((await store.ReadFirstRootAsync(Tenant, outer.Id, token))?.Children).Count == 1);
+                    var outerRoot = (await store.ReadFirstRootAsync(Tenant, outer.Id, token))!;
+                    var attachment = ChildRegistry.Read(outerRoot.Children).Single();
+                    target = new(await read.Database.SqlQuery<string>($"""
+                        SELECT "Reference" AS "Value" FROM "FoundationRootBirths"
+                        WHERE "Actor" = {attachment.Id} AND "Tenant" = {Tenant} AND "Creation" = {attachment.Creation}
+                        """).SingleAsync(token));
+                    await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running });
+                    var attached = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                    Check(attached.Parent == outerRoot.Actor.Id && attached.Actor == attachment, "ordinary attached child start produced its exact live identity");
+                }
+                else
+                    target = await StartAsync("running-cascade", "cascade-parent");
+                await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is not null);
+                var stored = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                Check(stored is { Status: InstanceStatus.Running, Revision: 1, Children: null, Jobs: null, ParkAt: null },
+                    "the parent was running before the ordinary loading turn");
+                var loaded = await SendAsync("load-cascade", "load-cascade", Json.Write(new CascadeLoad(count, cascadeChildren, parkAttached)));
+                Check(loaded.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary load admitted");
+                await DriveAsync(owner, async () => (await store.ReadFirstRootAsync(Tenant, target.Id, token))!.Revision > 1);
+                var parent = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                var jobs = JobRegistry.Read(parent.Jobs);
+                var children = ChildRegistry.Read(parent.Children);
+                Check(parent is { Status: InstanceStatus.Running, ParkAt: null, Revision: 2 } &&
+                    jobs.SequenceEqual(Enumerable.Range(0, count).Select(i => new JobRegistration($"page-job-{i:D4}", i))) &&
+                    children.Count == cascadeChildren, "exact ordered job and child registries committed");
+                List<Contract.ActorRef> childRefs = [];
+                foreach (var child in children)
+                {
+                    childRefs.Add(new(await read.Database.SqlQuery<string>($"""
+                        SELECT "Reference" AS "Value" FROM "FoundationRootBirths"
+                        WHERE "Actor" = {child.Id} AND "Tenant" = {Tenant} AND "Creation" = {child.Creation}
+                        """).SingleAsync(token)));
+                    var childRef = childRefs[^1];
+                    await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, childRef.Id, token) is { Status: InstanceStatus.Running });
+                    var live = (await store.ReadFirstRootAsync(Tenant, childRef.Id, token))!;
+                    Check(live.Parent == parent.Actor.Id && live.Actor == child, "exact child birth is running and bound to the parent");
+                }
+                var queued = await ReadOwnAssignmentsAsync();
+                var rows = await TimedAsync(read);
+                Check(queued.Length == count && queued.All(row => row.Actor == parent.Actor.Id && row.OriginActor == parent.Actor.Id && row.Slot is null) &&
+                    rows.Length == 2 * count && rows.Chunk(2).Select((pair, i) =>
+                        pair[0].Kind == Kinds.JobDeadline && pair[1].Kind == Kinds.Job && pair.All(row => row.JobGeneration == i)).All(matches => matches),
+                    "actual provider has an exact queued assignment and ordered pair for each generation");
+                var last = queued[^1];
+                var grant = await store.TryGrantWorkerJobAsync(new(Tenant, last.Partition, last.Actor, last.Creation, jobs[^1].Key, last.Generation),
+                    "tail-worker", 2, TimeSpan.FromMinutes(2), token);
+                Check(grant is not null && await store.TryEnterWorkerJobAsync(grant, token) is not null,
+                    "the final generation has actually entered before the parent ends");
+                var entered = await ReadOwnAssignmentsAsync();
+
+                if (parkAttached)
+                    return await VerifyAttachedParkAsync();
+
+                Contract.Admission admitted;
+                if (authoredCascade)
+                    admitted = await SendAsync(operation, "author-end", null);
+                else
+                {
+                    var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(read, token);
+                    var selection = PostgresRootSelection.SealRunning(cursor, Tenant, target.Id);
+                    admitted = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                        operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                        : await sqlite.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
+                }
+                Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "selected end input was admitted");
+                var acknowledged = new JobFinished(jobs[^1].Key, Json.Write("terminal-receipt"), null);
+                if (cascadeCut is "retained" or "expired")
+                {
+                    var lifetime = TimeSpan.FromSeconds(cascadeCut == "retained" ? 45 : 1);
+                    Check(await store.CommitWorkerJobResultAsync(grant!, acknowledged, owner.Fences.Single(), TimeSpan.FromSeconds(35),
+                        lifetime, token) == ResultDisposition.Accepted, "the owner durably accepted the tail result after the end input was admitted");
+                    var receipt = (await ReadAssignmentsAsync()).Single(row => row.Generation == last.Generation);
+                    Check(receipt is { Slot: null, ReceiptUntil: not null }, "accepted result released its slot and retained the exact receipt");
+                    if (cascadeCut == "expired")
+                    {
+                        while (await store.ReadRootTimedJobPublicationTimeAsync(token) < receipt.ReceiptUntil!.Value)
+                            await Task.Delay(TimeSpan.FromMilliseconds(20), token);
+                        Check(await store.ForgetExpiredWorkerResultAsync(grant!.Job, token), "only the expired receipt was removed");
+                    }
+                    rows = await TimedAsync(read);
+                    entered = (await ReadAssignmentsAsync()).OrderBy(row => row.Generation).ToArray();
+                    Check(rows.Single(row => row.JobGeneration == last.Generation).Kind == Kinds.JobFinished,
+                        "the declared tail result remains physically pending before termination");
+                }
+                var firstJobs = Math.Min(1_000, count);
+                var firstChildren = Math.Min(cascadeChildren, 1_000 - firstJobs);
+                var hasNext = firstJobs + firstChildren < count + cascadeChildren;
+                var firstFence = owner.Fences.Single();
+                var reachedEnd = false;
+                control.Write = async (batch, ct) =>
+                {
+                    try
+                    {
+                        var result = await store.CommitAsync(batch, ct);
+                        if (!result.Landed || !batch.Turns.Any(turn => turn.Instance == parent.Actor.Id && turn.Row?.Status == InstanceStatus.Cancelled))
+                            return result;
+                        reachedEnd = true;
+                        await CheckPhysicalPageAsync(firstJobs, firstChildren, hasNext);
+                        return result;
+                    }
+                    catch (Exception error) { commitError = error; throw; }
+                };
+                await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled });
+                Check(reachedEnd && owner.Owns, "the terminal page committed under the original workflow owner");
+                await owner.ReleaseAsync(token);
+                var resumeStore = Store();
+                var resumeProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                var resumeControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)resumeProxy;
+                resumeControl.Store = resumeStore;
+                resumeControl.Write = (batch, ct) => resumeStore.CommitAsync(batch, ct);
+                var controls = new List<InboxKey>();
+                var lost = false;
+                var cutCommit = cascadeCut is "before" or "after";
+                var corrupt = cascadeCut is "missing" or "miskeyed";
+                if (corrupt)
+                {
+                    var affected = cascadeCut == "missing"
+                        ? await read.Database.ExecuteSqlInterpolatedAsync($"""
+                          DELETE FROM "FoundationWorkerAssignments"
+                          WHERE "Tenant" = {Tenant} AND "Actor" = {parent.Actor.Id} AND "Generation" = {last.Generation}
+                          """, token)
+                        : await read.Database.ExecuteSqlInterpolatedAsync($"""
+                          UPDATE "FoundationWorkerAssignments" SET "JobKey" = {DurableKeyJson.Write("unrelated")}
+                          WHERE "Tenant" = {Tenant} AND "Actor" = {parent.Actor.Id} AND "Generation" = {last.Generation}
+                          """, token);
+                    Check(affected == 1, "negative fixture perturbed only the committed tail assignment");
+                    entered = (await ReadAssignmentsAsync()).OrderBy(row => row.Generation).ToArray();
+                }
+                if (hasNext)
+                {
+                    var originalControl = await ControlAsync();
+                    resumeControl.Write = async (batch, ct) =>
+                    {
+                        var continuation = batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done))
+                            .SingleOrDefault(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(target.Id), StringComparison.Ordinal));
+                        if (continuation == default) return await resumeStore.CommitAsync(batch, ct);
+                        controls.Add(continuation);
+                        if (corrupt)
+                        {
+                            var refused = await resumeStore.CommitAsync(batch, ct);
+                            Check(!refused.Landed, "the malformed assignment prevents cursor advance");
+                            await CheckPhysicalPageAsync(firstJobs, firstChildren, true);
+                            Check(await ControlAsync() == originalControl, "refusal leaves the exact original continuation");
+                            return refused;
+                        }
+                        if (controls.Count != 1 || !cutCommit) return await resumeStore.CommitAsync(batch, ct);
+                        if (cascadeCut == "before") txProbe.AbortCommit = true;
+                        else txProbe.DropAcknowledgement = true;
+                        try
+                        {
+                            _ = await resumeStore.CommitAsync(batch, ct);
+                            throw new InvalidOperationException("The selected physical cut did not fire.");
+                        }
+                        catch (Exception error) when (error.ToString().Contains(cascadeCut == "before" ? Injected : LostAcknowledgement, StringComparison.Ordinal))
+                        {
+                            lost = true;
+                            if (cascadeCut == "before")
+                            {
+                                await CheckPhysicalPageAsync(firstJobs, firstChildren, true);
+                                Check(await ControlAsync() == originalControl, "rollback preserves the exact original continuation");
+                            }
+                            else
+                                await CheckPhysicalPageAsync(count, cascadeChildren, false);
+                            throw new StoreException(Failure.Unknown, "The fixture lost the continuation acknowledgement.");
+                        }
+                    };
+                }
+                long successorEpoch;
+                await using (var resumed = await TakeAsync(resumeStore, resumeProxy, "cascade-successor",
+                    lease: cutCommit ? TimeSpan.FromSeconds(5) : null))
+                {
+                    successorEpoch = resumed.EpochOf(0);
+                    Check(successorEpoch > firstFence.Epoch, "new owner acquired a higher physical fence");
+                    if (!cutCommit && !corrupt)
+                        await DriveAsync(resumed, FinishedAsync);
+                    else
+                    {
+                        while (resumed.Owns && !lost && (!corrupt || controls.Count == 0) && !await FinishedAsync())
+                        {
+                            await resumed.WokenAsync(null, token);
+                            await resumed.RunAsync(token);
+                            if (!lost) await Task.Delay(TimeSpan.FromMilliseconds(20), token);
+                        }
+                    }
+                    if (cascadeCut is "retained" or "expired")
+                        Check(await resumeStore.CommitWorkerJobResultAsync(grant!, acknowledged, resumed.Fences.Single(), TimeSpan.FromSeconds(35),
+                            TimeSpan.FromSeconds(45), token) == (cascadeCut == "retained" ? ResultDisposition.AlreadyAccepted : ResultDisposition.Refused),
+                            "the terminal receipt replay follows the original retention and never reapplies the result");
+                }
+                if (corrupt)
+                {
+                    Check(controls.Count == 1, "the exact protected continuation was attempted once");
+                    await CheckPhysicalPageAsync(firstJobs, firstChildren, true);
+                    return 0;
+                }
+                if (cutCommit)
+                {
+                    Check(lost && controls.Count == 1, "the physical continuation cut ran once");
+                    var heldUntil = await read.Database.SqlQuery<long>($"""
+                        SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "Partitions" p
+                        LEFT JOIN "Nodes" n ON n."Id" = p."Owner" WHERE p."Id" = 0
+                        """).SingleAsync(token);
+                    while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
+                        await Task.Delay(TimeSpan.FromMilliseconds(20), token);
+                    var replayStore = Store();
+                    var replayProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                    var replayControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)replayProxy;
+                    replayControl.Store = replayStore;
+                    replayControl.Write = async (batch, ct) =>
+                    {
+                        controls.AddRange(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done))
+                            .Where(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(target.Id), StringComparison.Ordinal)));
+                        return await replayStore.CommitAsync(batch, ct);
+                    };
+                    await using var reopened = await TakeAsync(replayStore, replayProxy, "cascade-reopened");
+                    Check(reopened.EpochOf(0) > successorEpoch, "recovery took a higher fence after the physical lease expired");
+                    await DriveAsync(reopened, FinishedAsync);
+                    Check(cascadeCut == "before" ? controls.Count == 2 && controls[0] == controls[1] : controls.Count == 1,
+                        "the recovered owner retries only an unlanded control using its original identity");
+                }
+                Check(await FinishedAsync(), "the cascade ledger, grant rows and timed footprint are gone after durable completion");
+                foreach (var child in childRefs)
+                {
+                    var image = await store.ReadFirstRootAsync(Tenant, child.Id, token);
+                    Check(image is { Status: InstanceStatus.Cancelled, Revision: 2, TerminalRevision: 2 },
+                        "each real child applied its exact terminate once");
+                }
+                var terminal = await store.ReadFirstRootAsync(Tenant, target.Id, token);
+                Check(terminal is { Status: InstanceStatus.Cancelled, Revision: 3, TerminalRevision: 3, Jobs: null, Children: null, ParkAt: null },
+                    "continuation does not reopen or revise the terminal parent");
+                return 0;
+
+                async Task<int> VerifyAttachedParkAsync()
+                {
+                    var firstFence = owner.Fences.Single();
+                    var rollback = cascadeCut == "park-attached-rollback";
+                    var retainReceipt = cascadeCut == "park-attached-receipt";
+                    await DriveAsync(owner, async () => (await ReadAssignmentsAsync()).Any(row =>
+                        row.OriginActor == parent.Actor.Id && row.OriginCreation == parent.Actor.Creation && row.Actor != parent.Actor.Id));
+                    var carrier = (await ReadAssignmentsAsync()).Single(row => row.OriginActor == parent.Actor.Id && row.Actor != parent.Actor.Id);
+                    var carrierIdentity = new Identity(Tenant, carrier.Partition, carrier.Actor, carrier.Creation, JobKey, carrier.Generation);
+                    Check(carrier.Slot is null && await store.TryGrantWorkerJobAsync(carrierIdentity, "free-slot-probe", 1,
+                        TimeSpan.FromMinutes(2), token) is null, "the entered job holds the final slot for the exact shared origin");
+
+                    Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        "ordinary unrelated input was admitted to the attached actor");
+                    await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { ParkAt: not null });
+                    var parked = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
+                    var protectedRows = await ProtectedAsync();
+                    Check(parked is { Status: InstanceStatus.Faulted, TerminalRevision: null, Revision: 3 } &&
+                        parked.Jobs == parent.Jobs && parked.Children == parent.Children && (await TimedAsync(read)).SequenceEqual(rows) &&
+                        (await ReadOwnAssignmentsAsync()).SequenceEqual(entered) && protectedRows.SequenceEqual(rows.Select(row => row.Id).Order(StringComparer.Ordinal)),
+                        "ordinary Park keeps exact timed rows, protections and the entered grant");
+                    var outcome = new JobFinished(jobs[^1].Key, "{\"ok\":true}", null);
+                    if (retainReceipt)
+                    {
+                        var receipt = store.QueueWorkerJobResultAsync(owner, grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
+                        await DriveAsync(owner, () => Task.FromResult(receipt.IsCompleted));
+                        Check(await receipt == ResultDisposition.Accepted, "timely result exchanged while Park stays selected");
+                        rows = await TimedAsync(read);
+                        entered = await ReadOwnAssignmentsAsync();
+                        protectedRows = await ProtectedAsync();
+                        Check(rows.Count(row => row.JobGeneration == last.Generation && row.Kind == Kinds.JobFinished) == 1 &&
+                            entered[^1] is { Slot: null, ReceiptUntil: not null } &&
+                            protectedRows.SequenceEqual(rows.Select(row => row.Id).Order(StringComparer.Ordinal)),
+                            "the result replaced its pair, transferred protection and kept the exact receipt");
+                    }
+
+                    var parkRevision = await read.Database.SqlQuery<long>($"""
+                        SELECT "FoundationParkRevision" AS "Value" FROM "Instances" WHERE "Id" = {parent.Actor.Id}
+                        """).SingleAsync(token);
+                    var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(read, token);
+                    var selection = PostgresRootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
+                    var request = postgres
+                        ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                            operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                        : await sqlite.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
+                    Check(request.Outcome == Contract.AdmissionOutcome.Accepted, "selected parked Terminate was ordinarily admitted");
+
+                    var firstJobs = Math.Min(count, CascadeProtocol.PageLimit);
+                    var firstChildren = Math.Min(cascadeChildren, CascadeProtocol.PageLimit - firstJobs);
+                    var hasNext = firstJobs + firstChildren < count + cascadeChildren;
+                    var terminalRevision = parked.Revision + 1;
+                    var rolledBack = false;
+                    var opened = false;
+                    var guardRefused = false;
+                    if (parkProbe.Enabled)
+                    {
+                        Check(count == CascadeProtocol.PageLimit + 1 && hasNext, "guard perturbations use a single protected job after the first page");
+                        parkProbe.Arm(target.Id, terminalRevision, parent.Actor.Id, rows.First(row => row.JobGeneration == last.Generation).Id);
+                    }
+                    Grant? refill = null;
+                    control.Write = (batch, ct) => ObserveParkEndAsync(store, owner, batch, ct);
+                    async ValueTask<Committed> ObserveParkEndAsync(EfStore backing, Worker writer, CommitBatch batch, CancellationToken ct)
+                    {
+                        if (!batch.Turns.Any(turn => turn.Instance == parent.Actor.Id &&
+                            turn.FoundationRootOperator is not null && turn.Row?.Status == InstanceStatus.Cancelled))
+                            return await backing.CommitAsync(batch, ct);
+                        if (rollback && !rolledBack)
+                        {
+                            txProbe.AbortCommit = true;
+                            try
+                            {
+                                await backing.CommitAsync(batch, ct);
+                                throw new InvalidOperationException("The selected Parked terminal rollback did not fire.");
+                            }
+                            catch (Exception error) when (!txProbe.AbortCommit && error.ToString().Contains(Injected, StringComparison.Ordinal))
+                            {
+                                var restored = await store.ReadFirstRootAsync(Tenant, target.Id, token);
+                                Check(restored is { TerminalRevision: null, Status: InstanceStatus.Faulted } && restored.ParkAt == parked.ParkAt &&
+                                    restored.Revision == parked.Revision && restored.Jobs == parked.Jobs && restored.Children == parked.Children,
+                                    "rollback keeps the original Park and both registries");
+                                await CheckParkedPageAsync(0, 0, pending: false);
+                                rolledBack = true;
+                                throw;
+                            }
+                        }
+
+                        Committed result;
+                        try { result = await backing.CommitAsync(batch, ct); }
+                        catch (StoreException error) when (parkProbe.Applied && IsOutcomeConstraint(error))
+                        {
+                            // Stop after the rejected physical transaction so a clean retry cannot hide the refusal.
+                            guardRefused = true;
+                            return new Committed(false, 0, []);
+                        }
+                        if (!result.Landed) return result;
+                        opened = true;
+                        Check(await store.ReadFirstRootAsync(Tenant, target.Id, token) is
+                            { Status: InstanceStatus.Cancelled, ParkAt: null, Children: null, Jobs: null } terminal &&
+                            terminal.Revision == terminalRevision && terminal.TerminalRevision == terminalRevision,
+                            "the first bounded page commits exact terminal status");
+                        await CheckParkedPageAsync(firstJobs, firstChildren, hasNext);
+                        if (!retainReceipt)
+                        {
+                            var currentFence = await read.Database.SqlQuery<PartitionFence>($"""
+                                SELECT "Id" AS "Partition", "Epoch", "Position" FROM "Partitions" WHERE "Id" = {grant!.Job.Partition}
+                                """).SingleAsync(token);
+                            Check(currentFence.Epoch == writer.EpochOf(currentFence.Partition) &&
+                                await backing.CommitWorkerJobResultAsync(grant, outcome, currentFence, TimeSpan.FromSeconds(35),
+                                    TimeSpan.FromMinutes(2), token) == ResultDisposition.Refused,
+                                "late success with the current physical fence cannot resurrect the run");
+                        }
+                        Check(await store.TryRenewWorkerGrantAsync(grant!, TimeSpan.FromMinutes(2), token) is null,
+                            "the terminal grant cannot renew");
+                        await CheckParkedPageAsync(firstJobs, firstChildren, hasNext);
+                        if (!retainReceipt && firstJobs == count)
+                        {
+                            refill = await store.TryGrantWorkerJobAsync(carrierIdentity, "free-slot-probe", 1, TimeSpan.FromMinutes(2), token);
+                            Check(refill is { Slot: 1 } && refill.Origin == grant!.Origin, "a shared-origin peer refills the slot before descendant application");
+                        }
+                        else if (!retainReceipt)
+                            Check(await store.TryGrantWorkerJobAsync(carrierIdentity, "free-slot-probe", 1, TimeSpan.FromMinutes(2), token) is null,
+                                "the protected tail still holds the exact slot until its continuation discharges it");
+                        return result;
+                    }
+                    if (parkProbe.Enabled)
+                    {
+                        try { await DriveAsync(owner, () => Task.FromResult(guardRefused || opened)); }
+                        catch (InvalidOperationException) when (guardRefused && !opened && !owner.Owns) { }
+                        Check(guardRefused && !opened, "the physical deferred outcome guard refused the perturbed commit");
+                        var restored = await store.ReadFirstRootAsync(Tenant, target.Id, token);
+                        Check(restored is { TerminalRevision: null, Status: InstanceStatus.Faulted } && restored.ParkAt == parked.ParkAt &&
+                            restored.Revision == parked.Revision && restored.Jobs == parked.Jobs && restored.Children == parked.Children,
+                            "guard rollback preserves the Park, revision, and both registries");
+                        await CheckParkedPageAsync(0, 0, pending: false);
+                        Check(await store.ReadFirstRootAsync(Tenant, childRefs.Single().Id, token) is { Status: InstanceStatus.Running, TerminalRevision: null },
+                            "guard rollback leaves the exact descendant running");
+                        return 0;
+                    }
+                    if (rollback)
+                    {
+                        try { await DriveAsync(owner, () => Task.FromResult(opened)); }
+                        catch (StoreException error) when (rolledBack && !opened &&
+                            error.ToString().Contains(Injected, StringComparison.Ordinal)) { }
+                        catch (InvalidOperationException) when (rolledBack && !opened && !owner.Owns) { }
+                        Check(rolledBack && !opened, "the operator transaction rolled back before a terminal checkpoint");
+                        var heldUntil = await read.Database.SqlQuery<long>($"""
+                            SELECT coalesce(n."LeaseUntil", 0) AS "Value" FROM "Partitions" p
+                            LEFT JOIN "Nodes" n ON n."Id" = p."Owner" WHERE p."Id" = 0
+                            """).SingleAsync(token);
+                        while (await store.ReadRootTimedJobPublicationTimeAsync(token) <= heldUntil)
+                            await Task.Delay(TimeSpan.FromMilliseconds(20), token);
+                        var recovered = Store();
+                        var recoveryProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                        var recoveryControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)recoveryProxy;
+                        recoveryControl.Store = recovered;
+                        await using var restoring = await TakeAsync(recovered, recoveryProxy, "parked-end-after-rollback");
+                        recoveryControl.Write = (batch, ct) => ObserveParkEndAsync(recovered, restoring, batch, ct);
+                        Check(restoring.EpochOf(0) > firstFence.Epoch, "fresh owner can replay the selected operator after rollback");
+                        await DriveAsync(restoring, () => Task.FromResult(opened));
+                    }
+                    else
+                    {
+                        await DriveAsync(owner, () => Task.FromResult(opened));
+                        await owner.ReleaseAsync(token);
+                    }
+                    await CheckParkedPageAsync(firstJobs, firstChildren, hasNext);
+
+                    var successor = Store();
+                    var successorProxy = DispatchProxy.Create<IKernelStore, PostgresRootParkOpeningChecks.ObservedCommit>();
+                    var successorControl = (PostgresRootParkOpeningChecks.ObservedCommit)(object)successorProxy;
+                    successorControl.Store = successor;
+                    var finalPageCount = 0;
+                    successorControl.Write = async (batch, ct) =>
+                    {
+                        var landed = await successor.CommitAsync(batch, ct);
+                        if (landed.Landed && batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done))
+                            .Any(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(target.Id), StringComparison.Ordinal)))
+                        {
+                            Check(++finalPageCount == 1, "the one pending continuation commits once");
+                            await CheckParkedPageAsync(count, cascadeChildren, pending: false);
+                        }
+                        return landed;
+                    };
+                    await using var reopened = await TakeAsync(successor, successorProxy, "parked-cascade-successor");
+                    Check(reopened.EpochOf(0) > firstFence.Epoch, "fresh store binding took a higher fence before completing the cascade");
+                    await DriveAsync(reopened, async () => (await LedgerAsync()).Length == 0 &&
+                        await successor.ReadFirstRootAsync(Tenant, childRefs.Single().Id, token) is { Status: InstanceStatus.Cancelled });
+                    await CheckParkedPageAsync(count, null, pending: false);
+                    Check(finalPageCount == (hasNext ? 1 : 0), "cold owner applies only the pending continuation");
+                    Check(await successor.ReadFirstRootAsync(Tenant, childRefs.Single().Id, token) is { Revision: 2, TerminalRevision: 2 } &&
+                        await successor.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled } final &&
+                        final.Revision == terminalRevision && final.TerminalRevision == terminalRevision,
+                        "the actual descendant cancels once and the terminal parent never advances again");
+                    if (!retainReceipt && refill is null)
+                    {
+                        refill = await successor.TryGrantWorkerJobAsync(carrierIdentity, "free-slot-probe", 1, TimeSpan.FromMinutes(2), token);
+                        Check(refill is { Slot: 1 } && refill.Origin == grant!.Origin, "tail discharge made the original slot reusable");
+                    }
+                    if (retainReceipt)
+                    {
+                        var replay = successor.QueueWorkerJobResultAsync(reopened, grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
+                        await DriveAsync(reopened, () => Task.FromResult(replay.IsCompleted));
+                        Check(await replay == ResultDisposition.AlreadyAccepted, "cold replay uses the same accepted receipt without application");
+                    }
+                    return 0;
+
+                    async Task CheckParkedPageAsync(int settledJobs, int? sentChildren, bool pending)
+                    {
+                        var page = await LedgerAsync();
+                        Check(page.Length == (pending ? 1 : 0) && (!pending || page[0] == new CascadeLedger(terminalRevision, CascadeProtocol.PageLimit)),
+                            "exact jobs-first continuation and cursor");
+                        var live = rows.Where(row => row.JobGeneration >= settledJobs).ToArray();
+                        Check((await TimedAsync(read)).SequenceEqual(live) &&
+                            (await ProtectedAsync()).SequenceEqual(live.Select(row => row.Id).Order(StringComparer.Ordinal)) &&
+                            (await ReadOwnAssignmentsAsync()).SequenceEqual(entered.Where(row => row.Generation >= settledJobs || row.ReceiptUntil is not null)),
+                            $"exact protected timed and assignment suffix after {settledJobs} logical jobs");
+                        if (sentChildren is { } sent)
+                        {
+                            var dispatched = await read.Database.SqlQuery<string>($"""
+                                SELECT "Target" AS "Value" FROM "Messages"
+                                WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate} ORDER BY "Seq"
+                                """).ToArrayAsync(token);
+                            Check(dispatched.SequenceEqual(children.Take(sent).Select(child => child.Id)), "exact ordered descendant commands");
+                        }
+                    }
+
+                    async Task<string[]> ProtectedAsync() => (await read.Database.SqlQuery<string>($"""
+                        SELECT "Id" AS "Value" FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {parent.Actor.Id}
+                        """).ToArrayAsync(token)).Order(StringComparer.Ordinal).ToArray();
+                }
+
+                async Task<AdmissionRow[]> ReadOwnAssignmentsAsync() => (await ReadAssignmentsAsync()).Where(row => !parkAttached || row.Actor == parent.Actor.Id)
+                    .OrderBy(row => row.Generation).ToArray();
+
+                Task<Contract.Admission> SendAsync(string id, string kind, string? payload) => postgres
+                    ? new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
+                    : sqlite.SendAsync(Tenant, target, id, kind, payload, null, null, token);
+
+                async Task<bool> FinishedAsync()
+                {
+                    if ((await LedgerAsync()).Length != 0 || (await TimedAsync(read)).Length != 0 || (await ReadAssignmentsAsync()).Any(row => row.ReceiptUntil is null)) return false;
+                    foreach (var child in childRefs)
+                        if (await store.ReadFirstRootAsync(Tenant, child.Id, token) is not { Status: InstanceStatus.Cancelled }) return false;
+                    return true;
+                }
+
+                async Task CheckPhysicalPageAsync(int settledJobs, int sentChildren, bool pending)
+                {
+                    await using var independent = Open();
+                    var ledger = await LedgerAsync();
+                    Check(ledger.Length == (pending ? 1 : 0) &&
+                        (!pending || ledger[0] is { Revision: 3, Cursor: 1000 }),
+                        "exact durable page boundary and continuation ledger");
+                    var live = await TimedAsync(independent);
+                    Check(live.SequenceEqual(rows.Where(row => row.JobGeneration >= settledJobs)) &&
+                        (await ReadAssignmentsAsync()).OrderBy(row => row.Generation)
+                            .SequenceEqual(entered.Where(row => row.Generation >= settledJobs || row.ReceiptUntil is not null)),
+                        $"exact timed pair and assignment suffix retained after {settledJobs} jobs");
+                    var dispatched = await independent.Database.SqlQuery<string>($"""
+                        SELECT "Target" AS "Value" FROM "Messages"
+                        WHERE "Sender" = {parent.Actor.Id} AND "Kind" = {Kinds.Terminate} ORDER BY "Seq"
+                        """).ToArrayAsync(token);
+                    Check(dispatched.SequenceEqual(children.Take(sentChildren).Select(child => child.Id)),
+                        $"exact {sentChildren} ordered child commands, after the current page's job discharges");
+                    if (pending)
+                    {
+                        var control = await ControlAsync();
+                        Check(control.EndsWith("/child/cascade/3.1000", StringComparison.Ordinal), "one exact private successor control");
+                    }
+                }
+
+                Task<TimedRow[]> TimedAsync(KernelDb db) => db.Database.SqlQuery<TimedRow>($"""
+                    SELECT "Id", "Kind", "Seq", "Due", "JobGeneration", "Payload" FROM "Messages"
+                    WHERE "Target" = {parent.Actor.Id} AND "InboxScope" = {EfStore.RootTimedJobScope} AND NOT "Done" ORDER BY "Seq"
+                    """).ToArrayAsync(token);
+                Task<CascadeLedger[]> LedgerAsync() => read.Database.SqlQuery<CascadeLedger>($"""
+                    SELECT "Revision", "Cursor" FROM "FoundationRootChildCascades" WHERE "Reference" = {target.Id}
+                    """).ToArrayAsync(token);
+                Task<string> ControlAsync() => read.Database.SqlQuery<string>($"""
+                    SELECT "Id" AS "Value" FROM "Messages"
+                    WHERE "Target" = {parent.Actor.Id} AND "Kind" = {Kinds.Cascade} AND NOT "Done"
+                    """).SingleAsync(token);
+            }
 
             async ValueTask<Committed> ObserveCommitAsync(CommitBatch batch, CancellationToken ct)
             {
@@ -1512,7 +2046,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     """).ToArrayAsync(token);
             }
 
-            async Task<Worker> TakeAsync(EfStore backing, IKernelStore writer, string node, Func<long>? monotonic = null, Action? afterCutoff = null)
+            async Task<Worker> TakeAsync(EfStore backing, IKernelStore writer, string node, Func<long>? monotonic = null, Action? afterCutoff = null,
+                TimeSpan? lease = null)
             {
                 await backing.EnableRootSelfSendsAsync(token);
                 await backing.EnableRootJobsAsync(token);
@@ -1520,7 +2055,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 var roots = postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
                     rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
-                var settings = new WorkerOptions { Lease = TimeSpan.FromSeconds(35), PassTurnBudget = 1, AfterTimedJobCutoff = afterCutoff };
+                var settings = new WorkerOptions { Lease = lease ?? TimeSpan.FromSeconds(35), PassTurnBudget = 1, AfterTimedJobCutoff = afterCutoff };
                 if (monotonic is not null) settings = settings with { Monotonic = monotonic };
                 var worker = new Worker(node, 0, writer, adapter, settings);
                 if (await new DurableHost([worker]).ActivateAsync(0, token) == worker) return worker;
@@ -1541,6 +2076,11 @@ internal static class WorkerAssignmentAdmissionChecks
         }
         finally { directory?.Delete(recursive: true); }
     }
+
+    private sealed record CascadeLoad(int Jobs, int Children, bool StartsCarrier = false);
+    private sealed record CascadeLedger(long Revision, int Cursor);
+
+    private sealed record TimedRow(string Id, string Kind, long Seq, long Due, long JobGeneration, string Payload);
 
     private sealed record TimedObservation(string Kind, string Payload);
 
@@ -1614,6 +2154,87 @@ internal static class WorkerAssignmentAdmissionChecks
     {
         if (!success) throw new InvalidOperationException(witness);
         Console.WriteLine("ok " + witness);
+    }
+
+    private static bool IsOutcomeConstraint(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is SqliteException { SqliteExtendedErrorCode: 787 } ||
+                current is Npgsql.PostgresException { SqlState: "23514" } postgres &&
+                postgres.MessageText == "A recover outcome entry requires the checkpoint write at its revision") return true;
+        }
+        return false;
+    }
+
+    private sealed class ParkCascadeProbe(string cut) : DbCommandInterceptor
+    {
+        private string? _control;
+        private string? _reference;
+        private string? _actor;
+        private string? _tail;
+
+        internal bool Applied { get; private set; }
+        internal bool Enabled => cut is "park-attached-stale-ledger" or "park-attached-wrong-ledger" or
+            "park-attached-missing-ledger" or "park-attached-wrong-control" or "park-attached-missing-control" or "park-attached-missing-protection";
+
+        internal void Arm(string reference, long revision, string actor, string tail)
+        {
+            _control = EfStore.ChildCascadePrefix(reference) + FormattableString.Invariant($"{revision}.{CascadeProtocol.PageLimit}");
+            _reference = reference;
+            _actor = actor;
+            _tail = tail;
+        }
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (_control is null || !command.CommandText.StartsWith("INSERT INTO \"Messages\"", StringComparison.Ordinal)) return result;
+            var parameters = command.Parameters.Cast<DbParameter>();
+            var id = parameters.SingleOrDefault(parameter => Equals(parameter.Value, _control));
+            if (id is null || !parameters.Any(parameter => Equals(parameter.Value, EfStore.RootChildCascadeWire))) return result;
+            Check(command.Transaction is not null, "the selected continuation is being inserted in the real terminal transaction");
+            _control = null;
+            if (cut == "park-attached-missing-control")
+            {
+                Applied = true;
+                return InterceptionResult<int>.SuppressWithResult(1);
+            }
+            if (cut == "park-attached-wrong-control")
+            {
+                id.Value = (string)id.Value! + "-wrong";
+                Applied = true;
+                return result;
+            }
+
+            await using var mutation = command.Connection!.CreateCommand();
+            mutation.Transaction = command.Transaction;
+            mutation.CommandText = cut switch
+            {
+                "park-attached-stale-ledger" => """UPDATE "FoundationRootChildCascades" SET "Revision" = "Revision" - 1 WHERE "Reference" = @reference""",
+                "park-attached-wrong-ledger" => """UPDATE "FoundationRootChildCascades" SET "Cursor" = "Cursor" - 1 WHERE "Reference" = @reference""",
+                "park-attached-missing-ledger" => """DELETE FROM "FoundationRootChildCascades" WHERE "Reference" = @reference""",
+                "park-attached-missing-protection" => """DELETE FROM "FoundationProtectedTimedJobs" WHERE "Actor" = @actor AND "Id" = @tail""",
+                _ => throw new InvalidOperationException("Expected a known guard perturbation.")
+            };
+            if (cut == "park-attached-missing-protection")
+            {
+                AddParameter("actor", _actor!);
+                AddParameter("tail", _tail!);
+            }
+            else AddParameter("reference", _reference!);
+            Check(await mutation.ExecuteNonQueryAsync(cancellationToken) == 1, "the probe changed exactly one row before the deferred guard");
+            Applied = true;
+            return result;
+
+            void AddParameter(string name, string value)
+            {
+                var parameter = mutation.CreateParameter();
+                parameter.ParameterName = name;
+                parameter.Value = value;
+                mutation.Parameters.Add(parameter);
+            }
+        }
     }
 
     private sealed class TransactionProbe(BeginProbe transaction) : DbCommandInterceptor
@@ -1742,6 +2363,29 @@ internal static class WorkerAssignmentAdmissionChecks
             if (turn.Inbox is [{ Kind: Contract.Kinds.Suspend or Contract.Kinds.Resume }]) return ValueTask.CompletedTask;
             if (turn.Inbox is [{ Kind: Contract.Kinds.Terminate }])
                 turn.End(Contract.ActorStatus.Cancelled);
+            else if (turn.Header.TypeData == "cascade-outer")
+            {
+                if (turn.Inbox is [{ Kind: Contract.Kinds.Start }])
+                {
+                    turn.Start(new(Kind, "cascade-parent"));
+                    turn.State = "0";
+                }
+            }
+            else if (turn.Header.TypeData == "cascade-parent")
+            {
+                if (turn.Inbox is [{ Kind: "load-cascade", Payload: { } payload }])
+                {
+                    var load = Json.Read<CascadeLoad>(payload);
+                    for (var i = 0; i < load.Jobs; i++) turn.StartJob($"page-job-{i:D4}", timeout: TimeSpan.FromMinutes(10));
+                    for (var i = 0; i < load.Children; i++) turn.Start(new(Kind, "cascade-child"));
+                    if (load.StartsCarrier) turn.Start(new(Kind, "carrier"), detached: true);
+                    turn.State = Json.Write(load.Jobs);
+                }
+                else if (turn.Inbox is [{ Kind: "park-cascade" }]) throw new InvalidOperationException("Diagnostic attached Park.");
+                else if (turn.Inbox is [{ Kind: "author-end" }]) turn.End(Contract.ActorStatus.Cancelled);
+                else if (turn.Inbox is [{ Kind: Contract.Kinds.Start }]) turn.State = "0";
+            }
+            else if (turn.Header.TypeData == "cascade-child") turn.State = "0";
             else if (turn.Header.TypeData == "parent")
             {
                 for (var index = 0; index < 3; index++) turn.Start(new(Kind, "carrier"), detached: true);

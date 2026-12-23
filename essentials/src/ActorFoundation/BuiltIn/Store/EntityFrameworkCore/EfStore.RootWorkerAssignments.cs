@@ -82,7 +82,8 @@ public sealed partial class EfStore
             {
                 var actor = checkpoint.Current.Actor;
                 var partition = new InstanceRef(actor.Id).Partition;
-                if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null)
+                if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null &&
+                    checkpoint.ChildEffects?.JobPage is null)
                 {
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         DELETE FROM "FoundationWorkerAssignments"

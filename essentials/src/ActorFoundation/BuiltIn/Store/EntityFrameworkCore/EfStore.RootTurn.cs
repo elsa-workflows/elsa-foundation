@@ -26,7 +26,7 @@ public sealed partial class EfStore
             !OperatorTermination && (Values is null or { Count: 0 }) &&
             // A store that takes children attaches their descriptor to every turn. One with no child work only carries the
             // registry, which the update writes as the separate statement does.
-            ChildEffects is null or { Starts.Length: 0, Inputs.Length: 0, Notice: null, Cascade: null, PendingBirths: null };
+            ChildEffects is null or { Starts.Length: 0, Inputs.Length: 0, Notice: null, Cascade: null, JobPage: null, PendingBirths: null };
 
     }
 

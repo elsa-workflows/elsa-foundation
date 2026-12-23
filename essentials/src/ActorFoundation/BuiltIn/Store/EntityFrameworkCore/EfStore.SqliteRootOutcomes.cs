@@ -62,6 +62,23 @@ public sealed partial class EfStore
                 """);
         }
 
+        if (db.UsesRootWorkerAssignments)
+        {
+            // The first page frees its protected rows before publishing the durable continuation control.
+            var cascadeSettled = SqliteParkedOutcomeCheckpoint(db, "\"FoundationRootPendingOutcomes\".", firstCheckpoint: false, checkpoint: "i.");
+            yield return new("trigger", "kernel_resolve_parked_child_cascade_outcome", "Messages", $$"""
+                CREATE TRIGGER kernel_resolve_parked_child_cascade_outcome AFTER INSERT ON "Messages"
+                WHEN {{RootChildCascadeRow.Replace("m.", "NEW.", StringComparison.Ordinal)}}
+                BEGIN
+                    DELETE FROM "FoundationRootPendingOutcomes"
+                    WHERE "Instance" = NEW."Target" AND "Partition" = NEW."Partition"
+                        AND EXISTS (SELECT 1 FROM "Instances" i
+                            WHERE i."Id" = NEW."Target" AND i."Partition" = NEW."Partition"
+                            AND i."Revision" = "FoundationRootPendingOutcomes"."Revision" AND ({{cascadeSettled}}) IS TRUE);
+                END
+                """);
+        }
+
         // The first turn journals before its root is bound, just as an ordinary turn can journal before a row exists.
         // Once a row becomes qualified, check those outcomes against the new checkpoint as PostgreSQL does at commit.
         const string unpaired = """
@@ -86,7 +103,7 @@ public sealed partial class EfStore
     // The shared predicate refers to the checkpoint as i and the journal entry as NEW.
     private static string SqliteParkedOutcomeCheckpoint(KernelDb db, string journalAlias, bool firstCheckpoint, string checkpoint = "NEW.") =>
         RenderSqliteOutcomePrefixes(RootParkedOutcomeCheckpoint + StoppedParkOutcomeCheckpoint +
-            (db.UsesRootChildren ? SettledParkedChildJob : "") +
+            (db.UsesRootChildren ? SettledParkedChildJob(db) : "") +
             (!db.UsesRootParkRecovery ? "" : firstCheckpoint ? """ AND NEW."Entries" NOT LIKE '{{"Outcome":"recovered",%' """ : """
                 AND (NEW."Entries" NOT LIKE '{{"Outcome":"recovered",%' OR (i."Status" = 0 AND NOT i."Retired"
                     AND i."FoundationParkAt" IS NULL AND i."FoundationParkRevision" IS NULL AND i."FoundationParkClearing" IS NULL))

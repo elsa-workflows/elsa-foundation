@@ -79,7 +79,7 @@ public sealed partial class EfStore
                 """ : "", StringComparison.Ordinal)
             .Replace("/*parked-operator-outcomes*/",
                 db.UsesRootComposedParkRecovery ? "AND " + RootParkedOutcomeCheckpoint + StoppedParkOutcomeCheckpoint +
-                    (db.UsesRootChildren ? SettledParkedChildJob : "") : "",
+                    (db.UsesRootChildren ? SettledParkedChildJob(db) : "") : "",
                 StringComparison.Ordinal), token);
 
     // Operator outcome entries, the only journal entries that are JSON objects. The checkpoint trigger reads them
