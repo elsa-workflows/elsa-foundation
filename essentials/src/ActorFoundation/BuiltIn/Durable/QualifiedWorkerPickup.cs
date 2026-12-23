@@ -1,11 +1,11 @@
 using System.Threading.Channels;
 
-namespace Kernel.EntityFramework;
+namespace Kernel.Durable;
 
 // The private host enrolls one tenant and its local default pool. Route selection may inspect the
 // committed arguments and executable, but it does not enter the callback or hold a database lock.
 internal sealed class QualifiedWorkerPickup(string tenant,
-    Func<EfStore.QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> canExecute, TimeSpan? workerLease = null)
+    Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> canExecute, TimeSpan? workerLease = null)
 {
     private const int PageSize = 24;
     private const int LocalConcurrency = 2;
@@ -58,20 +58,20 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         return lease;
     }
 
-    internal async Task RunAsync(EfStore store, ActorAdapter adapter, QualifiedWorkerResults results, int partitions,
+    internal async Task RunAsync(IWorkerJobStore store, ActorAdapter adapter, AcceptStagedResult acceptStaged, int partitions,
         Func<int, bool> owns, Func<bool> stopping, Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
     {
         using var pickup = new SweepWake(poll);
         using var staged = new SweepWake(poll);
         await Task.WhenAll(RunPickupAsync(store, adapter, partitions, owns, stopping, reportError, pickup, staged, stop),
-            RunAcceptanceAsync(store, results, partitions, owns, stopping, reportError, staged, pickup, stop),
+            RunAcceptanceAsync(store, acceptStaged, partitions, owns, stopping, reportError, staged, pickup, stop),
             RunExpiryAsync(store, partitions, stopping, reportError, poll, stop));
     }
 
-    private async Task RunPickupAsync(EfStore store, ActorAdapter adapter, int partitions, Func<int, bool> owns,
+    private async Task RunPickupAsync(IWorkerJobStore store, ActorAdapter adapter, int partitions, Func<int, bool> owns,
         Func<bool> stopping, Action<Exception> reportError, SweepWake pickup, SweepWake staged, CancellationToken stop)
     {
-        async ValueTask<bool> CanRouteAsync(EfStore.QueuedWorkerDispatch dispatch)
+        async ValueTask<bool> CanRouteAsync(QueuedWorkerDispatch dispatch)
         {
             try { return await canExecute(dispatch, stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
@@ -83,7 +83,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             }
         }
 
-        var after = new EfStore.WorkerJobIdentity?[partitions];
+        var after = new WorkerJobIdentity?[partitions];
         var executing = new List<Task>(LocalConcurrency);
         var partition = 0;
         try
@@ -122,10 +122,10 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         finally { await Task.WhenAll(executing); }
     }
 
-    private async Task RunAcceptanceAsync(EfStore store, QualifiedWorkerResults results, int partitions, Func<int, bool> owns,
+    private async Task RunAcceptanceAsync(IWorkerJobStore store, AcceptStagedResult acceptStaged, int partitions, Func<int, bool> owns,
         Func<bool> stopping, Action<Exception> reportError, SweepWake staged, SweepWake pickup, CancellationToken stop)
     {
-        var after = new EfStore.WorkerJobIdentity?[partitions];
+        var after = new WorkerJobIdentity?[partitions];
         try
         {
             do
@@ -141,7 +141,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                             if (!owns(scope) || stopping()) break;
                             // Accepted and AlreadyAccepted require no second application. A refusal leaves
                             // any eligible staged row discoverable on a later pass or by the successor.
-                            if (await results.AcceptStagedAsync(grant, ReceiptRetention, stop) == WorkerResultDisposition.Accepted)
+                            if (await acceptStaged(grant, ReceiptRetention, stop) == WorkerResultDisposition.Accepted)
                                 pickup.Signal();
                         }
                         after[scope] = page.Next;
@@ -155,10 +155,10 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
 
-    private async Task RunExpiryAsync(EfStore store, int partitions, Func<bool> stopping,
+    private async Task RunExpiryAsync(IWorkerJobStore store, int partitions, Func<bool> stopping,
         Action<Exception> reportError, TimeSpan poll, CancellationToken stop)
     {
-        var after = new EfStore.ActiveWorkerCursor?[partitions];
+        var after = new ActiveWorkerCursor?[partitions];
         using var timer = new PeriodicTimer(poll);
         try
         {
@@ -187,21 +187,21 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
 
-    private async Task ExecuteAsync(EfStore store, ActorAdapter adapter, EfStore.QueuedWorkerDispatch dispatch,
-        EfStore.WorkerJobGrant grant, Func<bool> stopping, Action<Exception> reportError, SweepWake staged, CancellationToken stop)
+    private async Task ExecuteAsync(IWorkerJobStore store, ActorAdapter adapter, QueuedWorkerDispatch dispatch,
+        WorkerJobGrant grant, Func<bool> stopping, Action<Exception> reportError, SweepWake staged, CancellationToken stop)
     {
         try
         {
             if (stopping()) return;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            var now = await store.ReadRootTimedJobPublicationTimeAsync(stop);
+            var now = await store.ReadWorkerTimeAsync(stop);
             if (grant.LeaseUntil <= now) return;
             deadline.CancelAfter(TimeSpan.FromMilliseconds(grant.LeaseUntil - now));
 
             // A synchronous handler can run before the entry call returns its task.
             var invocationGrant = grant;
             var invocation = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
-                invocationGrant, _worker, adapter, deadline.Token, dispatch.TicketPayload), deadline.Token);
+                invocationGrant, _worker, adapter, deadline.Token, dispatch.TicketPayload, dispatch.Binding), deadline.Token);
             using var renew = new PeriodicTimer(_workerLease / 3);
             while (!invocation.IsCompleted && !deadline.IsCancellationRequested)
             {
@@ -213,7 +213,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                         renewed.LeaseUntil > grant.LeaseUntil)
                     {
                         grant = renewed;
-                        now = await store.ReadRootTimedJobPublicationTimeAsync(deadline.Token);
+                        now = await store.ReadWorkerTimeAsync(deadline.Token);
                         deadline.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, grant.LeaseUntil - now)));
                     }
                 }
@@ -221,7 +221,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                 catch (Exception error) { reportError(error); }
             }
             if (await invocation is { } result &&
-                await store.StageWorkerCompletionAsync(grant, result, deadline.Token) == EfStore.StageWorkerCompletion.Staged)
+                await store.StageWorkerCompletionAsync(grant, result, deadline.Token) == StageWorkerCompletion.Staged)
                 staged.Signal();
         }
         catch (OperationCanceledException) { }

@@ -664,7 +664,7 @@ public static partial class PostgresPreviewHosting
         async Task RunPickupAsync(CancellationToken stop)
         {
             await pickupReady!.Task.WaitAsync(stop);
-            await workerPickup!.RunAsync(store, adapter, workerResults!, partitions,
+            await workerPickup!.RunAsync(store, adapter, workerResults!.AcceptStagedAsync, partitions,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                 reporter!.RecordLoopError, options.PollInterval, stop);
         }

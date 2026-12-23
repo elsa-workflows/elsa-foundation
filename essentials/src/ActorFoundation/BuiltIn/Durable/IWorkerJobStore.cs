@@ -1,0 +1,49 @@
+namespace Kernel.Durable;
+
+// An optional store capability for durable jobs. Workflow state still changes on the owner loop.
+internal interface IWorkerJobStore
+{
+    Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
+    Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token);
+    Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token);
+    ValueTask<long> ReadWorkerTimeAsync(CancellationToken token);
+    FoundationSelfIssuer? WorkerIssuer { get; }
+    Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
+        WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null);
+    Task<WorkerEntryResult> TryEnterAsync(WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload, CancellationToken token);
+    Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token);
+    Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token);
+    Task<StagedWorkerCompletionPage> ReadStagedWorkerCompletionsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
+    Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int originPartition, ActiveWorkerCursor? after, int limit, CancellationToken token);
+    Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token);
+}
+
+internal delegate Task<WorkerResultDisposition> AcceptStagedResult(WorkerJobGrant grant, TimeSpan receiptRetention, CancellationToken token);
+
+internal sealed record WorkerCallbackBinding(string Reference, string Model, string TypeData,
+    KeyValuePair<string, string>[] Labels, string? Parent, string? Fault)
+{
+    internal bool MatchesRoute(WorkerCallbackBinding other) =>
+        Reference == other.Reference && Model == other.Model && Parent == other.Parent;
+
+    internal bool Matches(WorkerCallbackBinding other) =>
+        MatchesRoute(other) && TypeData == other.TypeData && Fault == other.Fault && Labels.AsSpan().SequenceEqual(other.Labels);
+}
+
+// Only a change to the same live job's header permits another eligibility check.
+internal readonly record struct WorkerEntryResult(WorkerEntry? Entered = null, WorkerCallbackBinding? Changed = null);
+
+internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Kernel.Runtime.InstanceRef Target, JobTicket Ticket);
+
+internal sealed record WorkerJobIdentity(string Tenant, int Partition, string Actor, long Creation, string Key, long Generation);
+internal sealed record WorkerJobOrigin(string Tenant, int Partition, string Actor, long Creation);
+internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Origin, string Worker, string Attempt,
+    int Slot, int AttemptNumber, long LeaseUntil, long Deadline);
+internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt);
+internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
+internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string Executable,
+    string? Arguments, string TicketPayload, WorkerCallbackBinding Binding);
+internal sealed record ActiveWorkerCursor(string Origin, long Creation, int Slot);
+internal sealed record ExpiredWorkerGrantPage(WorkerJobGrant[] Grants, ActiveWorkerCursor? Next);
+internal enum StageWorkerCompletion { Refused, Staged, AlreadyStaged, AlreadyAccepted }
+internal sealed record StagedWorkerCompletionPage(WorkerJobGrant[] Grants, WorkerJobIdentity? Next);

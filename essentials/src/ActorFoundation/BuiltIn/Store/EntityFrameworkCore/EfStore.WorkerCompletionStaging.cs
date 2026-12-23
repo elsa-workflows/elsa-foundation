@@ -5,7 +5,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal enum StageWorkerCompletion { Refused, Staged, AlreadyStaged, AlreadyAccepted }
 
     // Staging is authorized by the exact worker grant. Only the serialized workflow owner can accept it.
     internal async Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
@@ -58,7 +57,6 @@ public sealed partial class EfStore
                 AND "ReceiptUntil" IS NULL
             """).SingleOrDefaultAsync(token);
 
-    internal sealed record StagedWorkerCompletionPage(WorkerJobGrant[] Grants, WorkerJobIdentity? Next);
     private sealed record StagedWorkerReference(string Actor, long Creation, long Generation, string JobKey,
         int OriginPartition, string OriginActor, long OriginCreation, string Worker, string Attempt, int Slot,
         int AttemptNumber, long LeaseUntil, long Deadline, bool Eligible);

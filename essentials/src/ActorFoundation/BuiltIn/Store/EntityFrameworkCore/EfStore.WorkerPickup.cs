@@ -10,19 +10,13 @@ public sealed partial class EfStore
         ("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL AND "ReceiptUntil" IS NULL
         """;
 
-    internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt);
-    internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
-    internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string Executable,
-        string? Arguments, string TicketPayload);
-    internal sealed record ActiveWorkerCursor(string Origin, long Creation, int Slot);
-    internal sealed record ExpiredWorkerGrantPage(WorkerJobGrant[] Grants, ActiveWorkerCursor? Next);
     private sealed record QueuedWorkerRow(string Actor, long Creation, long Generation, string JobKey, int AttemptNumber, long Deadline);
-    private sealed record DispatchBirth(string Header, string Executable);
+    private sealed record DispatchBirth(string Header, string Executable, string Reference, string? Fault);
     private sealed record ActiveWorkerRow(string OriginActor, long OriginCreation, int Slot, int Partition, string Actor, long Creation,
         long Generation, string JobKey, string Worker, string Attempt, int AttemptNumber, long LeaseUntil, long Deadline);
 
     // This is a discovery read. The grant still verifies the exact job, prior attempt, deadline and origin capacity.
-    internal async Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition,
+    async Task<QueuedWorkerJobPage> IWorkerJobStore.ReadQueuedWorkerJobsAsync(string tenant, int partition,
         WorkerJobIdentity? after, int limit, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
@@ -55,7 +49,7 @@ public sealed partial class EfStore
             new(tenant, partition, row.Actor, row.Creation, DurableKeyJson.Read<string>(row.JobKey), row.Generation);
     }
 
-    internal async Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token)
+    async Task<QueuedWorkerDispatch?> IWorkerJobStore.ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token)
     {
         await using var db = create();
         if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Worker pickup requires the pickup qualification profile.");
@@ -69,7 +63,7 @@ public sealed partial class EfStore
             if (job.Creation != 1) return null;
             // This qualification routes published roots. A detached work carrier needs its own route.
             var birth = await db.Database.SqlQuery<DispatchBirth>($"""
-                SELECT i."FoundationHeader" AS "Header", b."Executable"
+                SELECT i."FoundationHeader" AS "Header", b."Executable", b."Reference", i."Fault"
                 FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
                     AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
                 JOIN "Instances" i ON i."Id" = {job.Actor} AND i."Partition" = a."Partition"
@@ -92,7 +86,8 @@ public sealed partial class EfStore
             var message = DecodeRootTimedRow(stored);
             var header = DurableKeyJson.Read<RootHeader>(birth.Header);
             return RootJobTicket.Read(message, job.Actor, header.Model, timed: true) is { } ticket
-                ? new(candidate, header.Model, birth.Executable, ticket.Arguments, message.Payload!)
+                ? new(candidate, header.Model, birth.Executable, ticket.Arguments, message.Payload!,
+                    new(birth.Reference, header.Model, header.TypeData, header.Labels, null, birth.Fault))
                 : null;
         }
     }
@@ -102,7 +97,7 @@ public sealed partial class EfStore
         GrantWorkerJobAsync(dispatch.Queued.Job, worker, limit, lease, dispatch.Queued.PriorAttempt, token, dispatch.TicketPayload);
 
     // Page over active origin slots. Receipts never occur in this index, and a live-only page still advances.
-    internal async Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int originPartition,
+    async Task<ExpiredWorkerGrantPage> IWorkerJobStore.ReadExpiredWorkerGrantsAsync(string tenant, int originPartition,
         ActiveWorkerCursor? after, int limit, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);

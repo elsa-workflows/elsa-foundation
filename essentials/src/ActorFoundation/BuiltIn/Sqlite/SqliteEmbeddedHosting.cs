@@ -265,7 +265,7 @@ public static partial class SqliteEmbeddedHosting
             async Task RunPickupAsync(CancellationToken stop)
             {
                 await pickupReady!.Task.WaitAsync(stop);
-                await workerPickup!.RunAsync(store, (ActorAdapter)adapter, workerResults!, partitions,
+                await workerPickup!.RunAsync(store, (ActorAdapter)adapter, workerResults!.AcceptStagedAsync, partitions,
                     scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                     reporter!.RecordLoopError, options.PollInterval, stop);
             }
