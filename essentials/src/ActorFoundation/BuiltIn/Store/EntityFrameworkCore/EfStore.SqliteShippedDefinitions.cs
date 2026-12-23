@@ -342,8 +342,6 @@ public sealed partial class EfStore
             yield return Table(RootKeyedAdmission.BindingTable, RootKeyedAdmission.BindingColumns(sqlite: true));
             yield return Table(RootKeyedAdmission.ReceiptTable, RootKeyedAdmission.ReceiptColumns(sqlite: true));
         }
-        if (db.UsesRootInlinePromotion)
-            yield return new("trigger", RootInlineBirthRevision.Guard, "FoundationRootBirths", RootInlineBirthRevision.SqliteGuard);
         if (db.UsesRootScheduleInventory)
         {
             yield return Table(RootScheduleInventory.Table, RootScheduleInventory.Columns(sqlite: true));
@@ -487,8 +485,6 @@ public sealed partial class EfStore
         yield return Index("IX_FoundationActorList_Parked", "FoundationActorList", """
             ("Tenant", "Reference") WHERE "ParkAt" IS NOT NULL
             """);
-        yield return new("trigger", "kernel_physical_retirement", "Instances", PhysicalRetirement.SqliteRootGuard(db));
-        yield return new("trigger", "kernel_job_generation", "Instances", "CREATE TRIGGER " + SqliteGenerationClause);
         foreach (var guard in SqliteFirstRootGuards(db)) yield return guard;
         // Where the writer keeps the list and history (EfStore.RootListWriter.cs), no trigger on Instances projects them.
         if (!WritesRootList(db))

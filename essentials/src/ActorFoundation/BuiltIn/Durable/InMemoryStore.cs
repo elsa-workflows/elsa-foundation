@@ -339,10 +339,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     }
                     earlier?.UnionWith(turn.Consumed);
                     earlier?.UnionWith(turn.Done);
-                    if (turn.Row is { Retired: false } owner && previous?.Creation == owner.Creation &&
-                        previous.NextJobGeneration is { } oldGeneration &&
-                        (owner.NextJobGeneration is null || owner.NextJobGeneration.Value < oldGeneration))
-                        throw new StoreException(Failure.Definite, "A job generation counter cannot move backwards within its creation.");
+                    CreationProtocol.ValidateProgress(turn, previous);
                     StoreBatchRules.ValidateActorSends(turn, previous);
                     ValidateFoundationHeader(turn);
                     if (ValidateParkDrain(turn, previous, epochs, now) is { } expiryWindow)

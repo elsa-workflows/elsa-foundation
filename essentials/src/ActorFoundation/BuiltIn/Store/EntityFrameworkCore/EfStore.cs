@@ -746,8 +746,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         else
             await db.Database.EnsureCreatedAsync();
         await RequireStoreVersionsAsync(db, CancellationToken.None);
-        await PhysicalRetirement.InstallAsync(db, Engine, postgres);
-        await InstallJobGenerationGuard(db, CancellationToken.None);
         if (postgres && Engine is null) await db.Database.ExecuteSqlRawAsync(EventInsert.InstallPostgres);
         if (enableCommitWindow)
         {
@@ -1016,6 +1014,10 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         var sends = batch.Turns.Sum(s => s.Sent.Count);
         var seq = postgres || sends == 0 ? 0 : await db.Database.SqlQueryRaw<long>("""SELECT COALESCE(MAX("Seq"), 0) AS "Value" FROM "Messages" """).SingleAsync(cancellationToken);
 
+        var replaced = batch.Turns.Where(turn => turn is { Row: not null, Expected: not null }).Select(turn => turn.Row!.Id).ToList();
+        var stored = replaced.Count == 0 ? [] : (await db.Instances.AsNoTracking().Where(i => replaced.Contains(i.Id))
+            .Select(i => new { i.Id, i.Revision, i.Retired, i.Status, i.NextJobGeneration }).ToListAsync(cancellationToken))
+            .ToDictionary(i => i.Id, i => new StoredProgress(i.Revision, i.Retired, i.Status, i.NextJobGeneration), StringComparer.Ordinal);
         var (position, sent) = (batch.Position, new List<MessageEntity>());
         foreach (var turn in batch.Turns)
         {
@@ -1033,7 +1035,10 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 else
                 {
                     var entry = db.Update(entity);
-                    entry.Property(i => i.Revision).OriginalValue = expected;
+                    // The revision in the UPDATE's WHERE proves that the row read above is the row replaced. A row that may not be
+                    // replaced gets a revision no stored row has: a count that does not match, judged with the fence as any other.
+                    var refused = stored.TryGetValue(row.Id, out var old) && old.Revision == expected && !Replaces(old, row);
+                    entry.Property(i => i.Revision).OriginalValue = refused ? long.MinValue : expected;
                 }
             }
             foreach (var id in turn.Consumed) db.Remove(MailKey(id));
@@ -1484,6 +1489,13 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return rows.Select(Snapshot).ToList();
     }
 
+    internal readonly record struct StoredProgress(long Revision, bool Retired, InstanceStatus Status, long? NextJobGeneration);
+
+    /// <summary>Whether <paramref name="row"/> may replace the stored row; the owned commit states it in its WHERE (RowGroups.Allowed).</summary>
+    internal static bool Replaces(StoredProgress stored, InstanceRow row) => !stored.Retired && (row.Retired
+        ? stored.Status != InstanceStatus.Running && row.Status == stored.Status
+        : stored.NextJobGeneration is null || row.NextJobGeneration >= stored.NextJobGeneration);
+
     private static InstanceRow Snapshot(InstanceEntity i)
     {
         return StoredState.Restore(new(i.Id,i.Model,i.Definition,i.Status,i.State,i.Revision,i.Parent,i.Fault,i.Jobs,i.History,
@@ -1734,7 +1746,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             if (inner is StoreException classified) return classified;
             if (Engine?.Classify(inner) is { } failure) return new StoreException(failure, inner.Message, e);
             if (inner is PostgresException pg)
-                return new StoreException(pg.SqlState is "40001" or "40P01" or "55P03" ? Failure.Transient : pg.SqlState == "KJG01" || pg.SqlState.StartsWith("22") || pg.SqlState.StartsWith("23") ? Failure.Definite : Failure.Unknown, pg.MessageText, e);
+                return new StoreException(pg.SqlState is "40001" or "40P01" or "55P03" ? Failure.Transient : pg.SqlState.StartsWith("22") || pg.SqlState.StartsWith("23") ? Failure.Definite : Failure.Unknown, pg.MessageText, e);
             if (inner is SqliteException lite)
                 return new StoreException(lite.SqliteErrorCode is 5 or 6 ? Failure.Transient : lite.SqliteErrorCode == 19 ? Failure.Definite : Failure.Unknown, lite.Message, e);     // BUSY is retry, not reset
         }

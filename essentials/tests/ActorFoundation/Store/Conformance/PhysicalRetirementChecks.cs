@@ -34,6 +34,7 @@ internal static class PhysicalRetirementChecks
         await c.Lands(() => c.Commit(0, lease.Epoch, 3, [Make.Turn("0/x", consumed: [ordinary.InboxKey], done: [creator.InboxKey])]));
         Context.That(await c.S.AddAsync(ordinary), "ordinary twin was not consumed");
         Context.That((await c.All(0)).Count(m => m.Message.Id == wire) == 1, "retained creator unexpectedly polled");
+        await RaceAsync(c);
         // The explicit raw delete remains separate from owner retirement; ordinary legacy controls stay valid.
         await c.Lands(() => c.Commit(0, lease.Epoch, 4, [Make.New("0/named")]));
         await c.Lands(() => c.Commit(0, lease.Epoch, 5, [Make.Delete("0/named",1)]));
@@ -47,5 +48,30 @@ internal static class PhysicalRetirementChecks
         Context.Equal(marker,(await c.S.LoadAsync([id])).Single(),"normal supplied Worker start resurrected marker");
         Context.That(!(await c.All(0)).Any(m=>m.Message.Id=="supplied-resurrection"),"supplied start not consumed");
         Context.That(!c.S.CreationIdentityAvailable || c.S is InMemoryStore, "physical marker accidentally enabled positive generation capability");
+    }
+
+    /// <summary>Retirements and live checkpoints of one run race from the same revision: one lands, and a retired run is never live again.</summary>
+    private static async Task RaceAsync(Context c)
+    {
+        var lease = await c.Take(1);
+        long position = 0;
+        for (var round = 0; round < 10; round++)
+        {
+            var row = Make.Row("g1/key/" + (100 + round), 1, status: InstanceStatus.Finished);
+            await c.Lands(() => c.Commit(1, lease.Epoch, position, [Make.Turn(row.Id, row)]));
+            position++;
+            var retire = new TurnCommit(row.Id, CreationProtocol.Retire(row), 1, [], [], [], [], [], "[]", Delete: true);
+            var update = Make.Turn(row.Id, row with { Revision = 2 }, expected: 1);
+            var landed = await Task.WhenAll(Enumerable.Range(0, 6).Select(writer => Task.Run(async () =>
+            {
+                try { return (await c.Commit(1, lease.Epoch, position, [(writer + round) % 2 == 0 ? retire : update])).Landed; }
+                catch (StoreException) { return false; }
+            })));
+            Context.Equal(1, landed.Count(won => won), "writers that landed from one revision");
+            position++;
+            if (!(await c.S.LoadAsync([row.Id])).Single().Retired) continue;
+            await c.Refused(() => c.Commit(1, lease.Epoch, position, [Make.Turn(row.Id, row with { Revision = 3 }, expected: 2)]), "a live checkpoint after the race");
+        }
+        await c.S.ReleaseAsync(1, lease.Epoch);
     }
 }

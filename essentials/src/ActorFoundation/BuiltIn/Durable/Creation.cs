@@ -222,6 +222,19 @@ public static class CreationProtocol
             RefuseWrite("new actor must begin at creation one");
     }
 
+    /// <summary>
+    /// The rules between a checkpoint and the row its owner loaded, for a store of any kind: a run's job counter never moves
+    /// backwards, and a retired run stays retired. The commit replaces exactly the loaded revision, so the loaded row is the stored one.
+    /// </summary>
+    internal static void ValidateProgress(TurnCommit turn, InstanceRow? previous)
+    {
+        if (turn.Row is not { } row || previous is null || row.Creation != previous.Creation) return;
+        if (previous.Retired && !row.Retired) RefuseWrite("physical run identity is retired");
+        if (!row.Retired && previous.NextJobGeneration is { } old && (row.NextJobGeneration is not { } next || next < old))
+            throw new StoreException(Failure.Definite, "A job generation counter cannot move backwards within its creation.");
+        if (row.Retired && !previous.Retired && !turn.Delete) RefuseWrite("invalid lifecycle retirement");
+    }
+
     private static void ValidateRetirementObligation(InstanceRow previous, CascadeRegistry? held)
     {
         var mustKeep = previous is { Creation: > 0, Parent: not null, Cascade: null } &&

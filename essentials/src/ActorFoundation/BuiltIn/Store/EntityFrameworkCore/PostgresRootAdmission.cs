@@ -134,7 +134,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             """;
         await db.Database.ExecuteSqlRawAsync(db.UsesRootInlinePromotion
             ? RootInlineBirthRevision.Columns(definitions, sqlite: false) : definitions, cancellationToken);
-        if (db.UsesRootInlinePromotion) await RootInlineBirthRevision.InstallPostgresAsync(db, cancellationToken);
         if (db.UsesRootKeyedStarts) await RootKeyedAdmission.InstallPostgresAsync(db, createKeyedAuthority, cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
