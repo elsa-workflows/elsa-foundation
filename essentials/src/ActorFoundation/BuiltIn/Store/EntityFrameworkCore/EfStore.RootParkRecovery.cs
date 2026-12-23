@@ -209,7 +209,7 @@ public sealed partial class EfStore
     // digest leaves out KeepUntil, which a restore sets to the ordinary window from now.
     internal static string KeptDigestOf(KernelDb db, string keepUntil, string keptBy) => $"""
         encode(sha256(convert_to(ROW(k."Seq", k."Kind", k."Start", k."Payload", k."Due", k."ReplyTo", {keepUntil}, {keptBy}
-            {(db.UsesRootPrivateParkInputs ? """, k."InboxScope", k."Sender", k."JobGeneration", encode(k."FoundationSelfContent", 'base64')""" : "")}
+            {(db.UsesRootPrivateParkInputs ? """, k."InboxScope", k."Sender", k."JobGeneration" """ : "")}
             )::text, 'UTF8')), 'hex')
         """;
     internal static string KeptDigest(KernelDb db) => KeptDigestOf(db, """k."KeepUntil" """, """k."FoundationKeptBy" """);
@@ -217,8 +217,7 @@ public sealed partial class EfStore
 
     // Each row's stored size, measured as the inbox inspection measures it: metadata plus payload in the stored encoding.
     internal static string KeptBytes(KernelDb db) => $"""
-        (CAST(octet_length(k."Id") AS bigint) + octet_length(k."Kind") + coalesce(octet_length(k."Start"), 0) + coalesce(octet_length(k."Payload"), 0)
-            {(db.UsesRootPrivateParkInputs ? ParkCheckpointStatements.For(db).SelfContentBytes : "")})
+        (CAST(octet_length(k."Id") AS bigint) + octet_length(k."Kind") + coalesce(octet_length(k."Start"), 0) + coalesce(octet_length(k."Payload"), 0))
         """;
 
     internal sealed record KeptRow(string Id, long Scope, short KeptBy, string Digest, string Envelope, long Bytes);
@@ -275,9 +274,8 @@ public sealed partial class EfStore
         var retained = kept.SingleOrDefault(row => row.Id == key.Id && row.Scope == RootSelfScope);
         if (retained is null) return default;
         if (retained.KeptBy != (short)ParkKeepReason.Arrived) return (true, null);
-        var relation = ParkCheckpointStatements.For(db).PrivateInbox;
         var row = await db.Messages.FromSqlRaw($$"""
-            SELECT * FROM {{relation}} WHERE "Target" = {0} AND "Partition" = {1} AND "Id" = {2}
+            SELECT * FROM "Messages" WHERE "Target" = {0} AND "Partition" = {1} AND "Id" = {2}
                 AND "InboxScope" = {3} AND "EventMatch" IS NULL AND "Done" AND "FoundationKeptBy" = {4}
             """, actor, partition, key.Id, RootSelfScope, (short)ParkKeepReason.Arrived).AsNoTracking().SingleOrDefaultAsync(token);
         return (true, row is null ? null : DecodeRootSelf(row, issuer));

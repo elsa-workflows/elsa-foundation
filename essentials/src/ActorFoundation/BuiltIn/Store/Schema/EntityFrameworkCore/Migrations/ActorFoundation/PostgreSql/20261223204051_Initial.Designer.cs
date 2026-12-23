@@ -1081,9 +1081,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("FoundationReleasedBy")
                         .HasColumnType("bigint");
 
-                    b.Property<byte[]>("FoundationSelfContent")
-                        .HasColumnType("bytea");
-
                     b.Property<long>("JobGeneration")
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);

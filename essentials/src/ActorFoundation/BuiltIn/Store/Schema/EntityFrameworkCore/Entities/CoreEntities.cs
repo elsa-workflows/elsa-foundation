@@ -93,7 +93,6 @@ internal sealed class MessageEntity
     public string? ReplyTo { get; set; }
     public short? FoundationKeptBy { get; set; }
     public long? FoundationReleasedBy { get; set; }
-    public byte[]? FoundationSelfContent { get; set; }
 }
 
 /// <summary>An actor waiting for an event key.</summary>

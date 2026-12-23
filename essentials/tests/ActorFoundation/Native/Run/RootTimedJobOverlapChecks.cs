@@ -94,10 +94,15 @@ internal static class RootTimedJobOverlapChecks
                     await RejectAsync([deadline with { Due = deadline.Due + 1 }, ticket], "mismatched deadline");
                     await RejectAsync([deadline, ticket, deadline, ticket], "duplicate ticket");
                     await RejectAsync([.. old, deadline, ticket], "reused committed generation");
+                    var row = secondStart.Row!;
+                    foreach (var counter in new long?[] { row.NextJobGeneration - 1, 0, null })
+                        await RejectAsync([deadline, ticket], $"job counter {counter?.ToString() ?? "none"} after {row.NextJobGeneration}",
+                            row with { NextJobGeneration = counter });
 
-                    async Task RejectAsync(Message[] sends, string label)
+                    async Task RejectAsync(Message[] sends, string label, InstanceRow? row = null)
                     {
-                        var changed = batch with { Turns = [.. batch.Turns.Select(turn => turn == secondStart ? turn with { Sent = sends } : turn)] };
+                        var changed = batch with { Turns = [.. batch.Turns.Select(turn =>
+                            turn == secondStart ? turn with { Sent = sends, Row = row ?? turn.Row } : turn)] };
                         try
                         {
                             Check(!(await store.CommitAsync(changed, ct)).Landed, $"the writer refuses {label}");

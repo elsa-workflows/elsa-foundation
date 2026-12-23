@@ -157,9 +157,9 @@ internal static class SqliteShippedInstallChecks
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still refuses an attachment");
             await db.Database.ExecuteSqlRawAsync("DETACH DATABASE unexpected", token);
-            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_physical_retirement", token);
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_require_root_journal_revision", token);
             await db.Database.ExecuteSqlRawAsync("""
-                CREATE TRIGGER kernel_physical_retirement BEFORE UPDATE ON Instances BEGIN SELECT 1; END
+                CREATE TRIGGER kernel_require_root_journal_revision BEFORE INSERT ON Journal BEGIN SELECT 1; END
                 """, token);
             await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
                 "SQLite refuses a trigger whose name is intact and whose body changed");
@@ -180,13 +180,6 @@ internal static class SqliteShippedInstallChecks
         await SeedAsync("direct", InstanceStatus.Running, qualified: false);
         await SeedAsync("atomic", InstanceStatus.Running);
         await SeedAsync("parked", InstanceStatus.Faulted);
-        await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-            UPDATE "Instances" SET "Retired" = 1 WHERE "Id" = 'direct'
-            """, token), "a direct retirement refuses a running instance");
-        await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-            UPDATE "Instances" SET "NextJobGeneration" = 0 WHERE "Id" = 'direct'
-            """, token), "the job generation trigger refuses a rewind");
-
         await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
             UPDATE "Instances" SET "Retired" = 2 WHERE "Id" = 'direct'
             """, token), "SQLite keeps the retirement flag in the Boolean domain", CheckConstraint);

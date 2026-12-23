@@ -110,8 +110,8 @@ class CorePreviewCompositionTests(unittest.TestCase):
         ):
             with self.subTest(declarations=declarations), patch.object(acceptance, "STORE_VERSIONS") as source:
                 source.read_text.return_value = self.marker_source(declarations)
-                self.assertEqual([(1, 3, 34, 1), (2, 2, 17, 24)], acceptance.shipped_markers('sqlite'))
-                self.assertEqual([(1, 3, 34, 1), (2, 1, 19, 24)], acceptance.shipped_markers('postgres'))
+                self.assertEqual([(1, 3, 34, 1), (2, 2, 17, 34)], acceptance.shipped_markers('sqlite'))
+                self.assertEqual([(1, 3, 34, 1), (2, 1, 19, 34)], acceptance.shipped_markers('postgres'))
 
     def test_assignment_capture_uses_the_current_provider_revisions(self):
         declarations = self.marker_source("""
@@ -121,8 +121,8 @@ class CorePreviewCompositionTests(unittest.TestCase):
         arm = '_ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,\n'
         with patch.object(acceptance, "STORE_VERSIONS") as source:
             source.read_text.return_value = declarations + arm
-            self.assertEqual([(1, 3, 40, 1), (2, 2, 41, 24)], acceptance.shipped_markers('sqlite'))
-            self.assertEqual([(1, 3, 40, 1), (2, 1, 38, 24)], acceptance.shipped_markers('postgres'))
+            self.assertEqual([(1, 3, 40, 1), (2, 2, 41, 34)], acceptance.shipped_markers('sqlite'))
+            self.assertEqual([(1, 3, 40, 1), (2, 1, 38, 34)], acceptance.shipped_markers('postgres'))
             for invalid in (declarations, declarations + arm + arm):
                 source.read_text.return_value = invalid
                 with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
@@ -137,8 +137,8 @@ class CorePreviewCompositionTests(unittest.TestCase):
         arm = '_ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,\n'
         with patch.object(acceptance, "STORE_VERSIONS") as source:
             source.read_text.return_value = declarations + arm
-            self.assertEqual([(1, 3, 41, 1), (2, 2, 42, 24)], acceptance.shipped_markers('sqlite'))
-            self.assertEqual([(1, 3, 41, 1), (2, 1, 39, 24)], acceptance.shipped_markers('postgres'))
+            self.assertEqual([(1, 3, 41, 1), (2, 2, 42, 34)], acceptance.shipped_markers('sqlite'))
+            self.assertEqual([(1, 3, 41, 1), (2, 1, 39, 34)], acceptance.shipped_markers('postgres'))
             for invalid in (declarations, declarations + arm + arm, declarations.replace('= 41 };', '= unknown };') + arm):
                 source.read_text.return_value = invalid
                 with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):

@@ -4,7 +4,7 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    // The bounded terminal handle is canonical ASCII, so a SQLite trigger can derive its exact occurrence key.
+    // The bounded terminal handle is canonical ASCII, so SQLite can derive its exact occurrence key.
     private const string SqliteChildNoticePath = "/child/notice/";
 
     private const string SqliteRemovedChild = """
@@ -37,19 +37,6 @@ public sealed partial class EfStore
 
         string Row(string scope) => string.Join(", ", unchanged.Select(column => $"""{scope}."{column}" """));
     }
-
-    // SQLite has no deferred trigger. Couple the only allowed terminal registry mutation to settlement.
-    private static SqliteDefinition SqliteTerminalChildSettlement() => new("trigger", "kernel_settle_terminal_child_notice", "Instances", $"""
-        CREATE TRIGGER kernel_settle_terminal_child_notice AFTER UPDATE OF "Children" ON "Instances"
-        WHEN OLD."FoundationReference" IS NOT NULL AND OLD."FoundationTerminalRevision" = OLD."Revision"
-            AND NOT OLD."Retired" AND NEW."Revision" = OLD."Revision" AND NEW."Children" IS NOT OLD."Children"
-        BEGIN
-            DELETE FROM "Messages"
-            WHERE "InboxScope" = {InboxKey.FoundationOccurrenceScope} AND "Target" = OLD."Id" AND "Partition" = OLD."Partition"
-                AND EXISTS (SELECT 1 FROM json_each(OLD."Children") removed WHERE {SqliteRemovedChild}
-                    AND "Messages"."Id" IN ({SqlitePendingFinalChildNotice}));
-        END
-        """);
 
     private static readonly string SqlitePendingFinalChildNotice = RenderSqlitePendingFinalChildNotice();
 
@@ -85,31 +72,28 @@ public sealed partial class EfStore
 
     private sealed record SqliteEndedChildRegistry(long Revision, string? Children);
 
-    private static async Task<string[]?> CloseSqliteEndedChildRegistryAsync(KernelDb db, WorkerRoot root, Message[] selected,
+    // Removes the children whose final notice is among the selected inputs. The caller deletes exactly those inputs in the same
+    // transaction or rolls back, so a removed child never leaves its notice behind.
+    private static async Task<bool> CloseSqliteEndedChildRegistryAsync(KernelDb db, WorkerRoot root, Message[] selected,
         CancellationToken token)
     {
         var notices = selected.Where(input => input.FoundationRootChildNotice && input.Read<FoundationChildNotice>().Final).ToArray();
-        if (notices.Length == 0) return [];
+        if (notices.Length == 0) return true;
         var actor = await db.Database.SqlQuery<SqliteEndedChildRegistry>($"""
             SELECT "Revision", "Children" FROM "Instances" WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition}
                 AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
                 AND NOT "Retired" AND "FoundationTerminalRevision" = "Revision"
             """).SingleOrDefaultAsync(token);
-        if (actor is null) return null;
+        if (actor is null) return false;
 
         var registry = ChildRegistry.Read(actor.Children);
-        var consumed = notices.Where(notice => registry.Remove(new(notice.Sender!, notice.SenderCreation)))
-            .Select(notice => notice.InboxKey.Id).ToArray();
-        if (consumed.Length == 0) return consumed;
-        var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var removed = notices.Count(notice => registry.Remove(new(notice.Sender!, notice.SenderCreation)));
+        return removed == 0 || await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Instances" SET "Children" = {ChildRegistry.Write(registry)}
             WHERE "Id" = {root.Actor} AND "Partition" = {root.Partition} AND "Revision" = {actor.Revision}
                 AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
                 AND "Children" IS {actor.Children} AND NOT "Retired" AND "FoundationTerminalRevision" = "Revision"
-            """, token);
-        if (updated != 1 || await db.Messages.AnyAsync(m => m.InboxScope == InboxKey.FoundationOccurrenceScope &&
-            consumed.Contains(m.Id), token)) return null;
-        return consumed;
+            """, token) == 1;
     }
 
     private static async Task<bool> DeleteSqliteRootChildInputsAsync(KernelDb db, CreationAddress actor, int home, string[] ids,

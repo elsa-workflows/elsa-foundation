@@ -46,7 +46,7 @@ public sealed partial class EfStore
             await RequireSqliteUpgradeForeignKeysAsync(db, token);
 
             var targetDefinitions = StoreDefinitionsRevision.Seed(db)!;
-            if (db.RequiredFormat != new StoreFormat(3, 39, 1) || targetDefinitions is not { StoreSchema: 2, MessageProtocol: 40, JournalCodec: 24 })
+            if (db.RequiredFormat != new StoreFormat(3, 39, 1) || targetDefinitions is not { StoreSchema: 2, MessageProtocol: 40, JournalCodec: 34 })
                 throw new StoreFormatException("This SQLite upgrade requires the first shipped user-task layout as its destination.");
             var expected = SqliteBaseDefinitions(db).Concat(SqliteRootDefinitions(db)).ToArray();
             await RebuildReleasedSqliteDefinitionsAsync(db, installed, expected, token);

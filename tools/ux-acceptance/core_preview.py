@@ -96,8 +96,8 @@ def installed_packages(backend, provider, log):
 
 
 # The shipped SQLite and PostgreSQL definitions stamp includes executable columns (20),
-# playback rows (2) and writer-maintained list/history rows (2). Row 1 has its own journal codec.
-SHIPPED_DEFINITIONS_CODEC = 24
+# playback rows (2), writer-maintained list/history rows (2) and rules held by C# instead of triggers (10). Row 1 has its own journal codec.
+SHIPPED_DEFINITIONS_CODEC = 34
 
 
 def shipped_markers(provider):

@@ -183,7 +183,7 @@ public sealed class SqlServerEngine : Engine
 
     public override string Poll =>
         $"""
-         SELECT TOP ({"{3}"}) t.now AS "Now", m."Id", m."IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", CAST(0 AS bit) AS "SplitEventPayload"
+         SELECT TOP ({"{3}"}) t.now AS "Now", m."Id", m."IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration"
          FROM (SELECT {Now} AS now) t
          LEFT JOIN "Messages" m{(ReadPast ? " WITH (READPAST)" : "")} ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
          ORDER BY m."Seq"
@@ -202,19 +202,22 @@ public sealed class SqlServerEngine : Engine
 
     public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
     {
-        // There is no ON CONFLICT DO NOTHING. A plain insert whose key violation is the answer "it exists already":
-        // outside a transaction error 2627 ends the statement and nothing else.
+        // There is no ON CONFLICT DO NOTHING. The check keeps an ordinary duplicate from being logged as a failed command.
+        // Two inserts at one moment can both pass it. The key violation then also means "it exists already": outside a
+        // transaction error 2627 ends the statement and nothing else.
         try
         {
             return await db.Database.ExecuteSqlRawAsync(
                 """
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo")
-                VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply)
+                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
+                SELECT @scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match
+                WHERE NOT EXISTS (SELECT 1 FROM "Messages" WHERE "Id" = @id AND "InboxScope" = @scope AND "IssuedWire" = 0x)
                 """,
                 [
                     new SqlParameter("@scope", m.InboxScope), new SqlParameter("@id", m.Id), new SqlParameter("@partition", m.Partition), new SqlParameter("@target", m.Target), new SqlParameter("@kind", m.Kind),
                     Text("@payload", m.Payload), Text("@sender", m.Sender), Text("@start", m.Start), new SqlParameter("@due", m.Due),
                     new SqlParameter("@keep", System.Data.SqlDbType.BigInt) { Value = Value(m.KeepUntil) }, Text("@reply", m.ReplyTo),
+                    new SqlParameter("@match", System.Data.SqlDbType.VarBinary, -1) { Value = Value(m.EventMatch) },
                 ], cancellationToken) == 1;
         }
         catch (SqlException e) when (e.Number is 2627 or 2601) { return false; }
@@ -274,7 +277,6 @@ public sealed class SqlServerEngine : Engine
     {
         1205 => Failure.Transient,                                  // deadlock victim: the whole transaction was rolled back
         1222 => Failure.Transient,                                  // lock request time-out: the statement did not happen, and the store rolls back
-        51003 => Failure.Definite,                                  // kernel job generation rewind
         2627 or 2601 or 547 or 515 or 8152 or 2628 => Failure.Definite,    // key violation, constraint, null, value too long
         _ => Failure.Unknown,                                       // a killed session, a broken connection, a time-out
     };
@@ -289,7 +291,7 @@ public sealed class MySqlEngine : Engine
 
     public override string Poll => Sql(
         $"""
-         SELECT t.now AS "Now", m."Id", m."IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", FALSE AS "SplitEventPayload"
+         SELECT t.now AS "Now", m."Id", m."IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration"
          FROM (SELECT {Now} AS now) t
          LEFT JOIN "Messages" m ON m."Partition" = {"{0}"} AND m."Seen" < {"{1}"} AND m."Done" = 0 AND m."Due" <= t.now + {"{2}"}
          ORDER BY m."Seq" LIMIT {"{3}"}
@@ -314,18 +316,22 @@ public sealed class MySqlEngine : Engine
         return rows.Count == 1 && rows[0].Matched == 1 ? rows[0].Now : null;
     }
 
-    public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken) =>
-        // INSERT IGNORE: a duplicate key is not an error and changes no row.
-        await db.Database.ExecuteSqlRawAsync(Sql(
+    public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
+    {
+        // INSERT IGNORE: a duplicate key is not an error and changes no row. It would also cut an ID that is too long, and
+        // another message would get that key.
+        if (m.Id.EnumerateRunes().Count() > 255) throw new StoreException(Failure.Definite, "The message ID is longer than 255 characters.");
+        return await db.Database.ExecuteSqlRawAsync(Sql(
             """
-            INSERT IGNORE INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo")
-            VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply)
+            INSERT IGNORE INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
+            VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match)
             """),
             [
                 new MySqlParameter("@scope", m.InboxScope), new MySqlParameter("@id", m.Id), new MySqlParameter("@partition", m.Partition), new MySqlParameter("@target", m.Target), new MySqlParameter("@kind", m.Kind),
                 new MySqlParameter("@payload", Value(m.Payload)), new MySqlParameter("@sender", Value(m.Sender)), new MySqlParameter("@start", Value(m.Start)),
-                new MySqlParameter("@due", m.Due), new MySqlParameter("@keep", Value(m.KeepUntil)), new MySqlParameter("@reply", Value(m.ReplyTo)),
+                new MySqlParameter("@due", m.Due), new MySqlParameter("@keep", Value(m.KeepUntil)), new MySqlParameter("@reply", Value(m.ReplyTo)), new MySqlParameter("@match", Value(m.EventMatch)),
             ], cancellationToken) == 1;
+    }
 
     public override async ValueTask PublishAsync(KernelDb db, EventRow e, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlRawAsync(Sql("""INSERT IGNORE INTO "Events" ("Key", "Id", "Payload", "KeepUntil") VALUES (@key, @id, @payload, @keep)"""),
@@ -360,7 +366,6 @@ public sealed class MySqlEngine : Engine
     {
         1213 => Failure.Transient,                          // deadlock victim: InnoDB rolled the whole transaction back
         1205 => Failure.Transient,                          // lock wait time-out: the statement did not happen, and the store rolls back
-        51003 => Failure.Definite,                          // kernel job generation rewind
         1062 or 1406 or 1048 or 1264 => Failure.Definite,   // duplicate key, data too long, null, out of range
         _ => Failure.Unknown,                               // a killed connection, a lost connection
     };

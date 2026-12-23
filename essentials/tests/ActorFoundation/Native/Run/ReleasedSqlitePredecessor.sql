@@ -232,6 +232,48 @@ WHEN NEW."FoundationReference" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM main.sq
     WHERE type = 'trigger' AND name = 'kernel_project_root_actor_list' AND tbl_name = 'Instances')
 BEGIN SELECT RAISE(ABORT, 'Required actor projection is absent'); END;
 
+CREATE TRIGGER kernel_job_generation BEFORE UPDATE ON Instances
+WHEN NEW.Retired = 0 AND OLD.NextJobGeneration IS NOT NULL AND
+     (NEW.NextJobGeneration IS NULL OR NEW.NextJobGeneration < OLD.NextJobGeneration)
+BEGIN SELECT RAISE(ABORT, 'Job generation counter cannot rewind.'); END;
+
+CREATE TRIGGER kernel_physical_retirement BEFORE UPDATE ON Instances
+WHEN OLD.Retired = 1 OR NEW.Retired = 1 AND (OLD.Status = 0 OR NEW.Status <> OLD.Status) AND NOT ((OLD."Status" = 0 AND NEW."Status" = 3
+    AND OLD."FoundationReference" IS NOT NULL AND NEW."FoundationReference" = OLD."FoundationReference"
+    AND NEW."FoundationWriteRevision" = OLD."Revision" + 1 AND NEW."Revision" = NEW."FoundationWriteRevision"
+    AND NEW."FoundationTerminalRevision" = NEW."Revision" AND NEW."FoundationTerminalAt" IS NOT NULL) IS TRUE)AND NOT ((OLD."Status" = 2 AND OLD."FoundationParkAt" IS NOT NULL
+    AND NEW."Status" = 3
+    AND OLD."FoundationReference" IS NOT NULL AND NEW."FoundationReference" = OLD."FoundationReference"
+    AND NEW."FoundationWriteRevision" = OLD."Revision" + 1 AND NEW."Revision" = NEW."FoundationWriteRevision"
+    AND NEW."FoundationTerminalRevision" = NEW."Revision" AND NEW."FoundationTerminalAt" IS NOT NULL) IS TRUE)
+BEGIN SELECT RAISE(ABORT, 'Physical retirement is irreversible and requires an ended run.'); END;
+
+CREATE TRIGGER kernel_settle_terminal_child_notice AFTER UPDATE OF "Children" ON "Instances"
+WHEN OLD."FoundationReference" IS NOT NULL AND OLD."FoundationTerminalRevision" = OLD."Revision"
+    AND NOT OLD."Retired" AND NEW."Revision" = OLD."Revision" AND NEW."Children" IS NOT OLD."Children"
+BEGIN
+    DELETE FROM "Messages"
+    WHERE "InboxScope" = -4 AND "Target" = OLD."Id" AND "Partition" = OLD."Partition"
+        AND EXISTS (SELECT 1 FROM json_each(OLD."Children") removed WHERE NOT EXISTS (SELECT 1 FROM json_each(coalesce(NEW."Children", '[]')) kept WHERE kept.value = removed.value)
+            AND "Messages"."Id" IN (SELECT m."Id" FROM "Messages" m JOIN "FoundationRootBirths" b ON b."Actor" = m."Sender"
+    AND b."Partition" = m."Partition" AND b."Tenant" = OLD."FoundationTenant" AND b."Creation" = 1
+JOIN "Instances" child ON child."Id" = b."Actor" AND child."Partition" = b."Partition"
+    AND child."FoundationReference" = b."Reference" AND child."FoundationTenant" = b."Tenant"
+WHERE m."Target" = OLD."Id" AND m."Partition" = OLD."Partition" AND m."InboxScope" = -4
+    AND m."Kind" = 'child-finished' AND m."Due" = 0 AND m."EventMatch" IS NULL AND NOT m."Done"
+    AND m."ReplyTo" IS NULL AND m."KeepUntil" IS NULL AND m."Payload" IS NULL AND m."JobGeneration" = 0
+    AND m."Start" GLOB '!kernel-child-notice/1:*' AND m."Id" = OLD."FoundationReference" || '/child/notice/' || ('c' || length(b."Actor") || '_' || b."Actor" || '_' || b."Creation" || '#' || child."FoundationTerminalRevision" || '.end')
+    AND b."Actor" = json_extract(removed.value, '$.Id') AND b."Creation" = json_extract(removed.value, '$.Creation')
+    AND child."FoundationTerminalRevision" > 0 AND child."FoundationTerminalAt" IS NOT NULL
+    AND (child."Parent" = OLD."Id" OR child."Retired")
+    AND json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Final') = 'true' AND json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Id') = ('c' || length(b."Actor") || '_' || b."Actor" || '_' || b."Creation" || '#' || child."FoundationTerminalRevision" || '.end')
+    AND json_extract((CASE WHEN json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') = 'text' AND json_valid(json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload')) THEN json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') END), '$.Child') = b."Actor" AND json_extract((CASE WHEN json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') = 'text' AND json_valid(json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload')) THEN json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') END), '$.Creation') = b."Creation"
+    AND json_type((CASE WHEN json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') = 'text' AND json_valid(json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload')) THEN json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') END), '$.Creation') = 'integer' AND json_type((CASE WHEN json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') = 'text' AND json_valid(json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload')) THEN json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') END), '$.Final') = 'true'
+    AND json_extract((CASE WHEN json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') = 'text' AND json_valid(json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload')) THEN json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') END), '$.Status') = child."Status" AND json_type((CASE WHEN json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') = 'text' AND json_valid(json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload')) THEN json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') END), '$.Status') = 'integer'
+    AND coalesce(json_type((CASE WHEN json_type((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') = 'text' AND json_valid(json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload')) THEN json_extract((CASE WHEN json_valid(substr(m."Start", 24)) THEN substr(m."Start", 24) END), '$.Payload') END), '$.Output'), 'null') IN ('text', 'null')
+    AND child."Status" IN (1, 2, 3)));
+END;
+
 UPDATE "KernelStoreVersions" SET "JournalCodec" = 0 WHERE "Id" = 2;
 
 PRAGMA foreign_keys = ON;

@@ -350,17 +350,9 @@ internal static class InlineRootPromotionChecks
 
                     await using (var db = Open())
                     {
-                        var changed = false;
-                        try
-                        {
-                            changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                                UPDATE "FoundationRootBirths" SET "FirstRevision" = 2 WHERE "Reference" = {reference}
-                                """, token) != 0;
-                        }
-                        catch (System.Data.Common.DbException error) when (error.Message.Contains("first revision is immutable", StringComparison.Ordinal)) { }
-                        Check(!changed && await db.Database.SqlQuery<long>($"""
+                        Check(await db.Database.SqlQuery<long>($"""
                             SELECT "FirstRevision" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
-                            """).SingleAsync(token) == 3, "the physical birth protects the authenticated first revision from update");
+                            """).SingleAsync(token) == 3, "the birth keeps the authenticated first revision");
                     }
                     var beforeMixed = owner.PositionOf(0);
                     var refused = Queue("refused-inline-timer", longTimer);

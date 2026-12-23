@@ -32,14 +32,6 @@ public sealed partial class EfStore
         string? reference, FoundationParkMark mark, CancellationToken token, string? actor = null)
     {
         if (!db.UsesFailedDeliveryRecovery) return null;
-        var postgres = db.Database.IsNpgsql();
-        var body = postgres
-            ? """
-              CASE WHEN m."FoundationSelfContent" IS NULL THEN m."Payload"
-                  ELSE m."Payload" || chr(10) || encode(m."FoundationSelfContent", 'base64') END
-              """
-            : """m."Payload" """;
-        var binaryBytes = postgres ? """ + COALESCE(octet_length(m."FoundationSelfContent"), 0)""" : "";
         FormattableString query = $"""
             WITH parked AS (
                 SELECT b."Actor", b."Partition", b."Reference"
@@ -52,22 +44,20 @@ public sealed partial class EfStore
             ), sample AS MATERIALIZED (
                 SELECT m."Id", m."InboxScope", m."Seq", m."Target", m."Partition", p."Reference",
                     CAST(octet_length(m."Id") AS bigint) + octet_length(m."Kind") + COALESCE(octet_length(m."Start"), 0)
-                    + COALESCE(octet_length(m."Payload"), 0) /*binary-bytes*/ AS "Bytes"
+                    + COALESCE(octet_length(m."Payload"), 0) AS "Bytes"
                 FROM "Messages" m JOIN parked p ON m."Target" = p."Actor" AND m."Partition" = p."Partition"
                 WHERE m."Done" AND m."EventMatch" IS NULL AND m."FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
                 LIMIT 2
             )
             SELECT m."Id", m."InboxScope" AS "Scope", m."Seq" AS "Sequence", sample."Bytes", m."Kind",
-                m."Start" AS "Header", /*body*/ AS "Payload", m."Sender", m."Due", m."KeepUntil", m."Target", m."Partition", sample."Reference"
+                m."Start" AS "Header", m."Payload", m."Sender", m."Due", m."KeepUntil", m."Target", m."Partition", sample."Reference"
             FROM sample JOIN "Messages" m ON m."Id" = sample."Id" AND m."InboxScope" = sample."InboxScope"
                 AND m."Target" = sample."Target" AND m."Partition" = sample."Partition" AND m."EventMatch" IS NULL
             WHERE (SELECT COUNT(*) FROM sample) = 1 AND sample."Bytes" <= {RootContentBytes}
                 AND m."ReplyTo" IS NULL AND m."JobGeneration" = 0
                 AND m."InboxScope" IN ({InboxKey.FoundationOccurrenceScope}, {RootSelfScope})
             """;
-        var sql = query.Format.Replace("/*body*/", body, StringComparison.Ordinal)
-            .Replace("/*binary-bytes*/", binaryBytes, StringComparison.Ordinal);
-        var row = await db.Database.SqlQuery<FailedDeliveryRow>(FormattableStringFactory.Create(sql, query.GetArguments()))
+        var row = await db.Database.SqlQuery<FailedDeliveryRow>(query)
             .SingleOrDefaultAsync(token);
         if (row is null) return null;
 

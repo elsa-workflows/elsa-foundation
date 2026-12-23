@@ -207,6 +207,9 @@ internal static class PostgresChildWorkflowChecks
                 "the other branch wins the parent's authored race");
             var cancelledChild = await WaitForAsync(new(cancelChild), image => image.Status == InstanceStatus.Cancelled, successor);
             var afterCancel = await WaitForAsync(cancelParent, image => image.Children is null, successor);
+            Check(await db.Database.SqlQuery<int>($"""
+                SELECT CAST(count(*) AS integer) AS "Value" FROM "Messages" WHERE "Target" = {afterCancel.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
+                """).SingleAsync(token) == 0, "an ended parent settles each final notice in the commit that removes its child");
             Check(cancelledChild.Revision == 2 && afterCancel.Revision == 2 && afterCancel.Status == InstanceStatus.Finished,
                 "the losing Dispatch cancels its exact child and the ended parent settles the final notice without a new model turn");
 

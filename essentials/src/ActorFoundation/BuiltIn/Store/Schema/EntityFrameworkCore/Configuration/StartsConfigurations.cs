@@ -1,5 +1,6 @@
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Configuration;
@@ -27,6 +28,8 @@ internal sealed class RootBirthConfiguration : IEntityTypeConfiguration<RootBirt
         });
         b.HasKey(x => x.Reference);
         b.Property(x => x.FirstRevision).HasDefaultValue(1L).ValueGeneratedNever();
+        // The run was admitted at this revision. A save that changes it throws.
+        b.Property(x => x.FirstRevision).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
         b.HasIndex(x => new { x.Actor, x.Creation }).IsUnique();
         b.HasIndex(x => new { x.Tenant, x.Executable }, "IX_FoundationRootBirths_Executable")
             .HasFilter("\"Executable\" IS NOT NULL");

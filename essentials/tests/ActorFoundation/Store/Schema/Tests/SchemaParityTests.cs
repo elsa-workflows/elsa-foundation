@@ -40,9 +40,7 @@ public sealed class SchemaParityTests
             await other.OpenAsync();
             AssertSame(await SchemaDescription.OfSqliteAsync(one), await SchemaDescription.OfSqliteAsync(other),
                 // Tables that only the triggers use.
-                onlyInstalled: ["FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes"],
-                // Written on PostgreSQL only. Both databases get the same tables.
-                onlyMigrated: ["column Messages.FoundationSelfContent BLOB"]);
+                onlyInstalled: ["FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes"], onlyMigrated: []);
             AssertSame(await SchemaDescription.SqliteChecksAsync(one), await SchemaDescription.SqliteChecksAsync(other),
                 onlyInstalled:
                 [
@@ -110,7 +108,7 @@ public sealed class SchemaParityTests
                 // The version of one group of tables. Migrations record versions.
                 "FoundationWorkflowHistoryFormat",
                 // Objects the engine's SQL still needs. ADR 0102 section 3 says what replaces each.
-                "view FoundationRootMessages", "sequence kernel_event_actor", "function kernel_insert_event", "function kernel_actor_list_filter",
+                "function kernel_actor_list_filter",
                 // Numbered by the database either way. The installer's columns also refuse a number from the writer.
                 "column FoundationEventStartTargets.Ordinal bigint not null always numbered",
                 "column FoundationPublicEventPublications.Ordinal bigint not null always numbered",
