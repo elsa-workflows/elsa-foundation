@@ -687,7 +687,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 case Kind.JournalInsert:
                 {
                     var columns = Of<JournalEntity>(["Partition", "Position", "Instance", "Revision", "Entries"]);
-                    // In send order: a journal row of an actor follows its earlier ones (the Root journal triggers check it).
+                    // In send order: a journal row of an actor follows its earlier ones.
                     dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
                     // Then their sequenced journal ranges, from the entry counts the host counted (row value 5).
                     if (SequencedJournal is { } statements)

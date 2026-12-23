@@ -1471,8 +1471,10 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// Whether the store holds tenants' runs. Their checkpoint writer alone changes such a run: an ordinary turn that updates or
     /// deletes one is a count that does not match, and an ordinary journal entry needs the row write that proves its revision.
     /// The default format can hold generated roots of the preview installation too; it is a qualification profile and has no such rule.
+    /// The SQL Server and MySQL definitions have no tenant column yet.
     /// </summary>
-    internal static bool KeepsTenantRuns(KernelDb db) => db.RequiredFormat != StoreFormat.Current;
+    internal static bool KeepsTenantRuns(KernelDb db) => db.RequiredFormat != StoreFormat.Current &&
+        db.RequiredFormat != StoreFormat.SqlServerMySqlDefinitionsQualification;
 
     private static void RequireOrdinaryJournals(KernelDb db, CommitBatch batch, QualifiedRootCheckpoint? root)
     {
