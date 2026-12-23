@@ -116,10 +116,10 @@ internal static class PostgresRootSelfChecks
         await using (var db = Open())
         {
             var bytes = await db.Database.SqlQuery<int>($"""
-                SELECT octet_length("FoundationSelfContent") AS "Value" FROM "Messages" WHERE "Id" = {key.Id} AND "InboxScope" = {EfStore.RootSelfScope}
+                SELECT octet_length(split_part("Payload", chr(10), 2)) AS "Value" FROM "Messages" WHERE "Id" = {key.Id} AND "InboxScope" = {EfStore.RootSelfScope}
                 """).SingleAsync(stop);
-            Check(bytes == FoundationMetadataLimits.MessageContentBytes && await db.Journal.CountAsync(stop) == 1,
-                "physical content occupies its exact application-byte budget, with one journal position");
+            Check(bytes == (FoundationMetadataLimits.MessageContentBytes + 2) / 3 * 4 && await db.Journal.CountAsync(stop) == 1,
+                "content that text cannot hold is stored once as base64, with one journal position");
         }
         row = (await cold.LoadAsync([actor], stop)).Single();
         Check(row.Revision == 2 && (await cold.CommitAsync(Batch() with { Seen = [key] }, stop)).Landed,
@@ -136,7 +136,7 @@ internal static class PostgresRootSelfChecks
         await using (var db = Open())
         {
             var alias = await db.Messages.SingleAsync(m => m.InboxScope == EfStore.RootSelfScope && m.EventMatch != null, stop);
-            Check(alias.Payload == eventPayload, "the private trigger leaves a matched event in its original representation");
+            Check(alias.Payload == eventPayload, "a matched event keeps its original representation");
         }
         Check((await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 10, stop)).Messages.All(m => m.Message.EventMatch is null),
             "a scoped root poll leaves generic event matches outside its inbox");
@@ -145,7 +145,7 @@ internal static class PostgresRootSelfChecks
         {
             Check((await cold.CommitAsync(Batch() with { Seen = [sibling.InboxKey] }, stop)).Landed,
                 "the qualified owner marks its direct sibling before generic event polling");
-            return await CheckHistoricalEventsAsync();
+            return 0;
         }
         var ready = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop)).Messages.Select(m => m.Message).ToArray();
         Check(ready.SequenceEqual([zero, sibling]) && ready[0].Due == 0 && zero.Id != FoundationSelfSend.Issue(
@@ -243,50 +243,7 @@ internal static class PostgresRootSelfChecks
         Check((await cold.CommitAsync(Batch(matched) with { Position = 2 }, stop)).Landed &&
             !await PendingTimer(siblingTimer) && await PendingTimer(peerTimer) && (await cold.LoadAsync([actor], stop)).Single().Revision == recallRevision + 3,
             "the same commit with this root's timer lands and leaves the second root's timer pending");
-        return await CheckHistoricalEventsAsync();
-
-        async Task<int> CheckHistoricalEventsAsync()
-        {
-            await using var db = Open();
-            const string oldTrigger = """
-                CREATE OR REPLACE FUNCTION kernel_root_self_insert_v2() RETURNS trigger LANGUAGE plpgsql AS $fn$
-                DECLARE head text := split_part(NEW."Payload", chr(10), 1);
-                BEGIN
-                    IF left(head, 1) = 'B' THEN
-                        NEW."FoundationSelfContent" := decode(substr(NEW."Payload", length(head) + 2), 'base64');
-                        NEW."Payload" := head;
-                    END IF;
-                    RETURN NEW;
-                END $fn$;
-                CREATE OR REPLACE TRIGGER kernel_root_self_insert BEFORE INSERT ON "Messages" FOR EACH ROW
-                WHEN (NEW."InboxScope" = -5) EXECUTE FUNCTION kernel_root_self_insert_v2();
-                """;
-            await db.Database.ExecuteSqlRawAsync(oldTrigger, stop);
-            await Client().EnableRootSelfSendsAsync(stop);
-            Check(await db.Database.SqlQueryRaw<string>("""
-                SELECT attname::text AS "Value" FROM pg_attribute
-                WHERE attrelid = '"FoundationRootMessages"'::regclass AND attnum > 0 AND NOT attisdropped
-                ORDER BY attnum DESC LIMIT 1
-                """).SingleAsync(stop) == "JobGeneration", "the installed view retains the predecessor's column signature");
-            Check(await db.Database.SqlQueryRaw<bool>("""
-                SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = '"Messages"'::regclass AND tgname = 'kernel_root_self_insert'
-                    AND tgfoid = to_regprocedure('kernel_root_self_insert_v3()')) AS "Value"
-                """).SingleAsync(stop), "reopening upgrades the active trigger even when the latest function is already present");
-
-            await db.Database.ExecuteSqlRawAsync(oldTrigger, stop);
-            foreach (var eventKey in new[] { "event-a", "event-b", "event-c", "event-d" })
-            {
-                var match = Events.Route(new(eventKey, "previous", eventPayload, long.MaxValue), new(eventKey, actor, "wait"));
-                Check(await bare.AddEventAsync(match, stop), "the previous store records each matched event");
-            }
-            await RequireFormatRefusal(() => Client().EnableRootSelfSendsAsync(stop), "split payload");
-            await RequireFormatRefusal(() => bare.PollAsync(0, lease.Epoch, TimeSpan.Zero, 20, stop).AsTask(), "split payload");
-            Check(await db.Database.SqlQueryRaw<int>("""
-                SELECT count(*)::int AS "Value" FROM "Messages" WHERE "EventMatch" IS NOT NULL
-                    AND "Payload" = 'Body' AND "FoundationSelfContent" = convert_to('a', 'UTF8')
-                """).SingleAsync(stop) == 1, "reopening and generic delivery refuse the ambiguous predecessor payload and preserve its stored bytes");
-            return 0;
-        }
+        return 0;
 
         async Task<bool> PendingTimer(Message timer)
         {

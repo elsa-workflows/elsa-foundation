@@ -293,7 +293,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     ReplyTo = table.Column<string>(type: "TEXT", nullable: true),
                     FoundationKeptBy = table.Column<short>(type: "INTEGER", nullable: true),
                     FoundationReleasedBy = table.Column<long>(type: "INTEGER", nullable: true),
-                    FoundationSelfContent = table.Column<byte[]>(type: "BLOB", nullable: true)
                 },
                 constraints: table =>
                 {

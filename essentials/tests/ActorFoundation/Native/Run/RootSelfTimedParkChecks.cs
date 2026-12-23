@@ -144,8 +144,8 @@ internal static class RootSelfTimedParkChecks
                     var source = await db.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_schema() AS "Value" """).SingleAsync(token);
                     await db.Database.ExecuteSqlRawAsync("""
                         CREATE SCHEMA timer_rearm_shadow;
-                        CREATE VIEW timer_rearm_shadow."FoundationRootMessages" AS
-                            SELECT * FROM "FoundationRootMessages" WHERE false;
+                        CREATE VIEW timer_rearm_shadow."Messages" AS
+                            SELECT * FROM "Messages" WHERE false;
                         """, token);
                     var connection = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
                     {
@@ -157,7 +157,7 @@ internal static class RootSelfTimedParkChecks
                         var timer = DurableKeyJson.Read<Contract.TimerSpec[]>(parked.State!)[4];
                         var recipe = new ParkTimerRecipe(timer.Id, timer.Kind, "changed", timer.Due);
                         Check(!await store.RootSelfIssuer!.CheckTimerRearms!(parked.Actor.Id, 0, [recipe], token),
-                            "the recovery preflight checks the Done body in the marker schema despite a shadow private view");
+                            "the recovery preflight checks the Done body in the marker schema despite a shadow inbox");
                     }
                     finally
                     {

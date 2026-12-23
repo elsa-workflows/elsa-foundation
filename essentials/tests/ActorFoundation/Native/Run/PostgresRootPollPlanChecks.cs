@@ -189,7 +189,7 @@ internal static class PostgresRootPollPlanChecks
             await using var session = new NpgsqlConnection(connection);
             await session.OpenAsync(stop);
             await using (var prepare = new NpgsqlCommand("""
-                PREPARE settle(text, integer, integer, integer, boolean) AS SELECT * FROM "FoundationRootMessages" m
+                PREPARE settle(text, integer, integer, integer, boolean) AS SELECT * FROM "Messages" m
                 WHERE "Target" = $1 AND "Partition" = $2 AND ("InboxScope" = $3 OR $5 AND "InboxScope" = $4) AND "EventMatch" IS NULL
                     AND NOT "Done" AND "Due" <= floor(extract(epoch from clock_timestamp()) * 1000)::bigint
                 ORDER BY "Seq" LIMIT 1 FOR UPDATE OF m

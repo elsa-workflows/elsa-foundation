@@ -9,7 +9,6 @@ internal sealed partial class PostgresRootCheckpointStatements
         IReadOnlyList<InboxKey> expected, FoundationSelfIssuer? issue, bool suspended, bool includePrivateInputs, bool parked,
         CancellationToken cancellationToken)
     {
-        var source = issue is null ? "\"Messages\"" : EfStore.PostgresPrivateInboxView;
         var includePrivate = includePrivateInputs || db.UsesRootPrivateParkInputs && parked && !suspended;
         var cascadeOnly = db.UsesRootChildren && expected.Any(key => key.Id.StartsWith(EfStore.ChildCascadePrefix(reference), StringComparison.Ordinal))
             ? "AND " + EfStore.RootChildCascadeRow : "";
@@ -26,7 +25,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         var cohort = db.UsesRootParkRecovery && !(db.UsesRootComposedParkRecovery && (parked || suspended))
             ? $"""AND EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" {EfStore.RootReleasedCohortFilter(db)})""" : "";
         return await db.Messages.FromSqlRaw($$"""
-            SELECT * FROM {{source}} m WHERE "Target" = {0} AND "Partition" = {1}
+            SELECT * FROM "Messages" m WHERE "Target" = {0} AND "Partition" = {1}
                 AND ("InboxScope" = {2} OR {5} AND "InboxScope" = {3}) AND "EventMatch" IS NULL
                 AND NOT "Done" AND "Due" <= {{EfStore.RootClockMilliseconds}} {{operatorOnly}} {{parkArrivals}} {{childPark}} {{cohort}} {{cascadeOnly}}
             ORDER BY "Seq" LIMIT {4} FOR UPDATE OF m

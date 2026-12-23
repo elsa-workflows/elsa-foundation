@@ -121,12 +121,12 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 | `kernel_require_root_checkpoint_writer` | Refuses changing or deleting a run except through a valid checkpoint | Commit validation, against the row the owner loaded |
 | `kernel_require_root_journal_revision` | Refuses a journal entry that does not follow the current checkpoint | Commit validation |
 | `kernel_require_root_outcome_checkpoint` | Refuses an outcome entry unless the run was saved at the same revision | Commit validation |
-| `kernel_require_terminal_child_notice_settlement` | Refuses removing a child from the list before its final notice is settled | Commit validation |
-| `kernel_job_generation` | Refuses moving the job counter backwards | Commit validation |
-| `kernel_physical_retirement` | Refuses clearing a run that has not ended, and refuses undoing it | The retirement operation, in its transaction |
+| `kernel_require_terminal_child_notice_settlement` | Refuses removing a child from the list before its final notice is settled | The commit deletes the notice it selected, counts the deleted rows, and rolls back when the count differs |
+| `kernel_job_generation` | Refuses moving the job counter backwards | Commit validation, and the condition of the update itself |
+| `kernel_physical_retirement` | Refuses clearing a run that has not ended, and refuses undoing it | Commit validation, and the condition of the update itself |
 | `kernel_keep_root_first_revision` | Refuses changing a run's first revision | The property is read-only after insert in the EF model |
 | `kernel_preserve_parked_live_job` | Refuses changing the stored job message of a parked run. Also locks the run on insert | Every writer of that row takes the partition's ownership check first |
-| `kernel_root_self_insert` | Unpacks a value on insert | The C# writer |
+| `kernel_root_self_insert` | Unpacks a base64 value into a binary column on insert | Nothing. PostgreSQL keeps the base64 text, as SQLite does |
 
 SQLite's extra triggers repeat these rules or delete settled child notices and pending outcomes. The C# writer does that work,
 as it already does on PostgreSQL for notices.
@@ -135,10 +135,17 @@ PostgreSQL also has four objects that are not triggers. They go in the same slic
 
 | Object | What it does | What replaces it |
 |---|---|---|
-| View `FoundationRootMessages` | Joins the two parts that `kernel_root_self_insert` splits a message into | The C# reader |
+| View `FoundationRootMessages` | Joins the two parts that `kernel_root_self_insert` splits a message into | Nothing. The message is no longer split |
 | Function `kernel_insert_event` | Adds an event unless it exists, and picks its actor | The "insert unless it exists" operation in section 4 |
 | Sequence `kernel_event_actor` | Numbers new event actors | An identifier made in C# |
 | Function `kernel_actor_list_filter` | Turns a header into the JSON that lists filter on | The C# writer |
+
+The base64 text takes a third more space than the binary column did. It is used only for a message with characters that a text column
+cannot hold. PostgreSQL now also counts that text against the size limits, as SQLite does. A failed message of this kind larger than
+about 12 MB can no longer be retried after a park.
+
+The triggers that fill the run list and the workflow history, and `kernel_commit_window`, are installed only by old test profiles. The
+shipped setup never has them. They leave with the installer.
 
 A trigger is removed only in a change that also:
 

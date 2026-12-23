@@ -215,7 +215,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
         await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
         await RootScheduleLineage.RequirePostgresDefinitionsAsync(db, token);
-        await EfStore.VerifyInstalledRootSelfAsync(db, token);
 
         var references = new PostgresDefinitionReferences();
         await references.CreateAsync(db, token);

@@ -690,7 +690,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     private class PollRow
     {
-        public bool SplitEventPayload { get; set; }
         public long? JobGeneration { get; set; }
         public long? InboxScope { get; set; }
         public byte[]? IssuedWire { get; set; }
@@ -1313,11 +1312,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         : "";
     private string PollMessages(KernelDb db) => _ordinaryRoots is { Discover: true }
         ? $"""
-           ({RootInboxSource(db)} m {(db.UsesRootPagedPublicEvents ? "LEFT " : "")}JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
+           ("Messages" m {(db.UsesRootPagedPublicEvents ? "LEFT " : "")}JOIN "FoundationRootBirths" b ON b."Actor" = m."Target" AND b."Partition" = m."Partition"
               AND b."Creation" = 1 AND m."EventMatch" IS NULL
               AND ((m."InboxScope" = 0 AND m."Id" = b."Creator") OR m."InboxScope" IN ({RootInputScopes})))
            """
-        : RootInboxSource(db) + " m";
+        : "\"Messages\" m";
 
     private string PollQualifiedInputs(KernelDb db)
     {
@@ -1330,12 +1329,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             : rootInputs;
     }
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
-    // Only a store without ordinary roots can have split historical event payloads (RootWorkerStatements.SplitEventPayload).
-    private string PollSplitEventPayload(KernelDb db)
-    {
-        var statements = RootWorkerStatements.For(db);
-        return _ordinaryRoots is null ? statements.SplitEventPayload : statements.NoSplitEventPayload;
-    }
     // The poll's clock (RootWorkerStatements.PollClock): in whole milliseconds where the store compares it with
     // whole-millisecond times.
     private string PollClock(KernelDb db) =>
@@ -1343,7 +1336,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             ? RootWorkerStatements.For(db).StatementClock
             : RootWorkerStatements.For(db).PollClock;
     private string PollColumns(KernelDb db) => $"""
-        m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration", {PollSplitEventPayload(db)} AS "SplitEventPayload"{PollBirthColumns(db)}
+        m."Id", NULL AS "IssuedWire", m."InboxScope", m."EventMatch", m."Seq", m."Target", m."Kind", m."Payload", m."Sender", m."Start", m."Due", m."Seen", m."Attempts", m."Trial", m."KeepUntil", m."ReplyTo", m."JobGeneration"{PollBirthColumns(db)}
         """;
 
     private bool PostgresSetPoll(KernelDb db) => Engine is null && postgres && db.UsesRootDueBacklog;
@@ -1367,14 +1360,12 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
          ORDER BY m."Seq" LIMIT {"{3}"}
          """);
 
-    // The page's columns over the lateral page: an empty poll still answers one row with the time, and its event
-    // payload flag is false as in the plain poll.
+    // The page's columns over the lateral page: an empty poll still answers one row with the time.
     private string PageColumns => string.Join(", ",
         new[] { "Id", "IssuedWire", "InboxScope", "EventMatch", "Seq", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen",
                 "Attempts", "Trial", "KeepUntil", "ReplyTo", "JobGeneration" }
             .Concat(_ordinaryRoots is { Discover: true } ? ["BirthPartition", "BirthTenant", "BirthReference", "BirthFingerprint", "BirthTableOid"] : [])
-            .Select(column => $"page.\"{column}\"")
-            .Append("""COALESCE(page."SplitEventPayload", FALSE) AS "SplitEventPayload" """));
+            .Select(column => $"page.\"{column}\""));
 
     private Polled ToGeneratedPoll(IReadOnlyList<GeneratedPollRow> page, WorkerRoots scope, KernelDb db)
     {
@@ -1390,7 +1381,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         var messages = rows.Where(r => r.Id is not null).Select(r =>
         {
-            if (r.SplitEventPayload) throw SplitEventPayload();
             if (bindings is not null && IsRootPublicationPollRow(db, r))
             {
                 var address = new InstanceRef(r.Target!);
