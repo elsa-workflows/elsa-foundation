@@ -178,6 +178,32 @@ describe("Activity Definition authoring", () => {
     expect(window.localStorage.length).toBe(0);
   });
 
+  it("keeps the more actions menu open when its focused action disables itself, and closes it when focus leaves", async () => {
+    const initial = fullDraft();
+    const rendered = renderPage({
+      editor: { draftId: initial.draftId, onManage: vi.fn() },
+      getJson: async url => {
+        if (url === "/capabilities") return capabilities();
+        if (url === `/design/activities/drafts/${initial.draftId}`) return initial;
+        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
+        throw new Error(`Unexpected GET ${url}`);
+      }
+    });
+    await waitForText(rendered.container, "Validate saved revision");
+    const menu = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-more-actions")!;
+    const validate = buttonByText(rendered.container, "Validate saved revision");
+    menu.open = true;
+
+    // Current Chromium reports a blur without a new target when the focused button becomes disabled.
+    validate.disabled = true;
+    validate.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    expect(menu.open).toBe(true);
+
+    validate.disabled = false;
+    validate.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    expect(menu.open).toBe(false);
+  });
+
   it("clones once on a real edit, retains edits across the route replacement and preserves undisclosed source layout", async () => {
     let resolveClone!: (draft: ActivityDefinitionDraftView) => void;
     const clone = { ...fullDraft({ payload: { edit: 0 } }), sourceVersionId: "activity-version-1", layout: [{ nodeId: "root", data: { x: 120, y: 80 } }] };

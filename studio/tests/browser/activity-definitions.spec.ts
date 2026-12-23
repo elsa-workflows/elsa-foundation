@@ -462,7 +462,7 @@ for (const width of [1440, 390]) {
     });
     const activityStyles = await toolbarStyles();
 
-    await page.goto(`/?mode=workflow-toolbar&theme=dark&name=Browser%20graph%20activity`);
+    await page.goto(`/?mode=workflow-toolbar&theme=dark&app-styles=1&name=Browser%20graph%20activity`);
     const workflowTitle = page.locator(".wf-editor-title > strong");
     await expect(workflowTitle).toHaveText("Browser graph activity");
     const workflowStyles = await toolbarStyles();

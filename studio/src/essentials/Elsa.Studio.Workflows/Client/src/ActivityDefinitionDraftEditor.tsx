@@ -1170,7 +1170,11 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
             event.preventDefault();
             event.currentTarget.open = false;
             event.currentTarget.querySelector<HTMLElement>(":scope > summary")?.focus();
-          }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false; }}>
+          }} onBlur={event => {
+            // An action that disables itself while it runs loses focus without the user leaving the menu.
+            if (event.target.matches(":disabled")) return;
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false;
+          }}>
             <summary ref={element => { moreActionsTriggerRef.current = element; }} role="button" aria-label="More activity actions" title="More activity actions"><MoreHorizontal size={18} aria-hidden="true" /></summary>
             <div className="ad-authoring-more-actions-panel">
               {onManage ? <details className="ad-authoring-history" onKeyDown={event => {

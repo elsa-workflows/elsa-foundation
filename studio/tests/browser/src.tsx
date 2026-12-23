@@ -2087,7 +2087,7 @@ async function renderRequestedFixture() {
     return;
   }
 
-  if (activityDefinitionsFixture || activityGraphAuthoringFixture) {
+  if (activityDefinitionsFixture || activityGraphAuthoringFixture || searchParams.get("app-styles") === "1") {
     await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css");
   }
 

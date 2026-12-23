@@ -81,14 +81,6 @@
   background: var(--wf-panel);
 }
 
-.ad-draft-editor .ad-authoring-toolbar-actions > .wf-run-button {
-  height: 32px;
-  min-height: 32px;
-  padding: 0 10px;
-  border-color: color-mix(in srgb, var(--studio-accent) 35%, var(--studio-border));
-  border-radius: var(--wf-radius);
-}
-
 .ad-authoring-toolbar-actions .studio-split-button-primary { flex: 1 1 auto; }
 
 .ad-authoring-more-actions { position: relative; }
@@ -229,6 +221,7 @@
   .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > button,
   .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > details > summary { min-width: 0; padding: .45rem .35rem; gap: .25rem; font-size: var(--studio-label-size); }
   .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > .wf-icon-button { padding: 0; }
+  .ad-draft-editor .ad-authoring-toolbar-actions > .studio-button.wf-run-button { padding-block: 0; }
 }
 
 @media (max-width: 560px) {
