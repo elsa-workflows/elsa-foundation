@@ -863,7 +863,6 @@ public static partial class NativeExecutableMapper
                 PublishStart = registration is not null && kernelRegistry?.OwnsPublishStart(registration) == true,
                 PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
-                CreateActivity = registration is null ? null : registration.Create,
                 ActivationRegistration = registration,
                 Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
                 KeyPrefix = registration?.KeyPrefix,

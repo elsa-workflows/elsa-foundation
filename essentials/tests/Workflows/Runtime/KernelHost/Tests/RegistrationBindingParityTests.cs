@@ -36,6 +36,39 @@ public sealed class RegistrationBindingParityTests
     }
 
     [Theory]
+    [InlineData(true, false, null)]
+    [InlineData(true, true, null)]
+    [InlineData(false, true, "hosted.unavailable")]
+    public async Task A_pinned_leaf_activates_only_through_its_selected_registration(bool selected, bool otherFactory, string? failure)
+    {
+        var registeredCalls = 0;
+        var otherCalls = 0;
+        var registration = new Activities.ActivityRegistration(typeof(RenamedInput), Descriptor("1.1.0"), _ =>
+        {
+            registeredCalls++;
+            return new RenamedInput();
+        });
+        var call = new Native.NativeHostedCall(ActivityKey, new JsonObject { [Key] = JsonNode.Parse(Renamed) },
+            "run", "f1", "body", 1, "effect")
+        {
+            PinnedVersion = "1.0.0",
+            ActivationRegistration = selected ? registration : null,
+            CreateActivity = otherFactory ? _ =>
+            {
+                otherCalls++;
+                return new RenamedInput();
+            } : null
+        };
+
+        var receipt = await new RegisteredLeafInvocation().RunAsync(Empty, call, CancellationToken.None);
+
+        Assert.Equal(failure, receipt.Fault?.Code);
+        if (selected) Assert.Equal("retained", receipt.Result?.GetValue<string>());
+        Assert.Equal(selected ? 1 : 0, registeredCalls);
+        Assert.Equal(0, otherCalls);
+    }
+
+    [Theory]
     [InlineData(nameof(RenamedInput.Unannotated))]
     [InlineData("legacy-only")]
     public async Task An_unregistered_wire_key_cannot_hydrate_a_CLR_property(string missingKey)
@@ -194,6 +227,7 @@ public sealed class RegistrationBindingParityTests
             RunRegisteredLeaf = async (call, token) =>
             {
                 Assert.Same(selected, call.ActivationRegistration);
+                Assert.Null(call.CreateActivity);
                 try { return result = await runner.RunAsync(provider, call, token); }
                 catch (InvalidOperationException exception)
                 {

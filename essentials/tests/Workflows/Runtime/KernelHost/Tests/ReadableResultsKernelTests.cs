@@ -214,7 +214,7 @@ public sealed class ReadableResultsKernelTests
         var call = new Native.NativeHostedCall(Types.SendHttpRequest, new JsonObject { ["Url"] = url, [input] = 42 },
             "run", "f1", "send", 0, "effect")
         {
-            CreateActivity = workflow.Nodes["send"].Hosted!.CreateActivity
+            ActivationRegistration = workflow.Nodes["send"].Hosted!.ActivationRegistration
         };
         using var handler = new Answers(true);
         using var services = HttpServices(handler);

@@ -465,7 +465,7 @@ public sealed class MappedRunTests
         Assert.Equal(publication.Reason, unavailableRun.Reason);
 
         var fireOnce = NativeExecutableMapper.MapForRun(executable, shell with { Schedules = true }, null, registry);
-        Assert.Same(installed, fireOnce.Root.Hosted!.CreateActivity!.Target);
+        Assert.Same(installed, fireOnce.Root.Hosted!.ActivationRegistration);
         Assert.Equal(installed.Unavailable, publication.Reason);
         var missing = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.MapForRun(executable, shell with { Schedules = true }, null, new Activities.ActivityRegistry([])));

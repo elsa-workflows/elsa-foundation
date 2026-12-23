@@ -33,7 +33,7 @@ internal sealed class FixtureClrLeafInvocation(IWellKnownTypeRegistry types)
 
     private Native.Transition? Bind(ref Native.NativeHostedCall call)
     {
-        if (call.CreateActivity is not null || call.PinnedVersion is not null) return null;
+        if (call.ActivationRegistration is not null || call.CreateActivity is not null || call.PinnedVersion is not null) return null;
         if (Refusal(call.Activity) is { } reason)
             return new(Native.TransitionKind.Fault, Fault: new Native.ActivityFault("hosted.unavailable", reason));
 

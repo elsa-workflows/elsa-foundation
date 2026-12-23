@@ -117,7 +117,7 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Null(NativeExecutableMapper.FindPrototype(registration));
         var leaf = new Native.HostedActivityRef(registration.Descriptor.Type)
         {
-            CreateActivity = registration.Create,
+            ActivationRegistration = registration,
             UsesScripts = true,
             PinnedVersion = registration.Descriptor.Version,
             Outcomes = ["Done", "Audit", "Approved", "7"]

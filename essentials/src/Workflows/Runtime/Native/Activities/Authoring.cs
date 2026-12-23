@@ -311,7 +311,6 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
     internal static IReadOnlyDictionary<string, string> NoRequiredNullRefusals { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
     internal object? ActivationRegistration { get; init; }
     internal bool Waiting { get; init; }
     internal bool ReadsVersionZeroWaitState { get; init; }
@@ -394,7 +393,6 @@ internal static class RegisteredLeaf
                 context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
             {
                 PinnedVersion = leaf.PinnedVersion,
-                CreateActivity = leaf.CreateActivity,
                 ActivationRegistration = leaf.ActivationRegistration,
                 KeyPrefix = leaf.KeyPrefix,
                 WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,

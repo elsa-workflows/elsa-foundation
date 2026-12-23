@@ -127,7 +127,7 @@ public sealed class KernelShellInstalledConnectionTests
                     {
                         Outcomes = ["Done"],
                         PinnedVersion = registration.Descriptor.Version,
-                        CreateActivity = registration.Create
+                        ActivationRegistration = registration
                     }
                 };
                 ping.Inputs["connection"] = Binding.Literal(new JsonObject { ["connection"] = "partner", ["type"] = "http" });

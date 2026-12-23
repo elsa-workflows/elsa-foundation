@@ -59,8 +59,7 @@ public sealed class RegisteredDecisionCallbackTests
         {
             UsesInvocationIdentity = registration.UsesInvocationIdentity,
             ActivationRegistration = registration,
-            ExactStart = new(executable.Identity.ArtifactId, JsonSerializer.Serialize(executable.Identity), tenant, "accepted"),
-            CreateActivity = scope => Assert.IsAssignableFrom<Activities.IActivity>(registration.Create(scope))
+            ExactStart = new(executable.Identity.ArtifactId, JsonSerializer.Serialize(executable.Identity), tenant, "accepted")
         };
 
         var registered = await InvokeAsync(call);
@@ -78,6 +77,7 @@ public sealed class RegisteredDecisionCallbackTests
         Assert.Equal(legacy.Result?.ToJsonString(), registered.Result?.ToJsonString());
         Assert.True(registration.FactoryBindsDeclaredImplementation);
         Assert.NotNull(registration.BindingImplementationType);
+        Assert.True(typeof(Activities.IActivity).IsAssignableFrom(registration.BindingImplementationType));
         Assert.Same(registration.BindingImplementationType, registration.FindInputMember(nameof(EvaluateDecision.Inputs))?.DeclaringType);
         if (status == "NoMatch")
         {
