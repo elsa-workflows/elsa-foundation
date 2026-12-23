@@ -30,6 +30,7 @@ using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using Do = Elsa.Activities.Do.Activities.Do;
+using EventActivity = Elsa.Activities.Primitives.Activities.Event;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
@@ -89,6 +90,7 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(SequenceActivity), "Elsa.Sequence")]
     [InlineData(typeof(FlowchartActivity), "Elsa.Flowchart")]
     [InlineData(typeof(Publisher), "Elsa.PublishEvent")]
+    [InlineData(typeof(EventActivity), "Elsa.Event")]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
         var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));
