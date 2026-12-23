@@ -39,6 +39,7 @@ public sealed partial class EfStore
         IReadOnlyList<PendingChildBirth>? PendingBirths)
     {
         internal RootChildCascade? Cascade { get; init; }
+        internal RootCascadeJobPage? JobPage { get; init; }
         internal bool BirthsProtected { private get; set; }
 
         internal async Task<bool> BindAsync(KernelDb db, string tenant, CancellationToken token)
@@ -50,6 +51,7 @@ public sealed partial class EfStore
                 if (db.UsesRootScheduleLineage && !await RootScheduleLineage.BindChildrenAsync(db, tenant, ParentReference,
                     Starts.Select(start => start.Reference).ToArray(), token)) return false;
             }
+            if (JobPage is { } jobs && !await DischargeRootJobPageAsync(db, jobs, token)) return false;
             await BindRootChildInputsAsync(db, tenant, Inputs, token);
             if (Cascade is { } cascade && !await OpenRootChildCascadeAsync(db, cascade, token)) return false;
             if (Notice is not { } notice) return true;

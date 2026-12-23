@@ -553,7 +553,10 @@ internal sealed partial class ActorAdapter
         var childCascade = roots?.SupportsChildren == true &&
             outcome.Row is { Status: Durable.InstanceStatus.Cancelled, Jobs: null, Children: null } &&
             outcome.FoundationCascade is { Entries.Children.IsEmpty: false, Input: null };
-        if (childCascade && outcome.Row is { Cascade: not null } opening)
+        var workerCascade = roots?.UsesWorkerAssignments == true && !outcome.OpensPark &&
+            outcome.Row is { Status: Durable.InstanceStatus.Finished or Durable.InstanceStatus.Faulted or Durable.InstanceStatus.Cancelled, Jobs: null } &&
+            outcome.FoundationCascade is { Input: null, Entries.Jobs.IsEmpty: false };
+        if ((childCascade || workerCascade) && outcome.Row is { Cascade: not null } opening)
         {
             // This store persists the remaining registry and paging cursor beside the ended checkpoint.
             outcome.Sent.RemoveAll(message => message.Kind == Durable.Kinds.Cascade);
@@ -584,7 +587,7 @@ internal sealed partial class ActorAdapter
             if (outcome.Sent.Count == 0) outcome.Row = ended with { Jobs = null, NextJobGeneration = previous?.NextJobGeneration ?? 0 };
         }
         // A Terminate, or any end of the model's own, settles the root's outstanding timed jobs in its terminal commit: its
-        // cascade names only jobs and ends in one page, and the store removes the jobs' ticket and deadline rows there.
+        // Older profiles only settle job-only ends in one page. The qualified assignment store can resume a cascade.
         var finished = !outcome.OpensPark && outcome.Row is { Status: Durable.InstanceStatus.Finished };
         var settlesJobs = (terminated || cancelled || faulted || finished) && rootTimedJobSettlement && previous is { Jobs: not null } &&
             outcome.Row is { Jobs: null, Cascade: null, Children: null } &&

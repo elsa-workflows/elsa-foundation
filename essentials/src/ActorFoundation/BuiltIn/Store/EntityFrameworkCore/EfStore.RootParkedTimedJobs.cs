@@ -7,7 +7,7 @@ public sealed partial class EfStore
 {
     // One immutable proof per live registry entry. A current pair can become just its declared result without
     // rewriting the Park or checkpoint. References still pin the exact physical envelopes in either state.
-    private sealed record ParkedTimedJob(long Generation, string Result, string? Ticket, string? Deadline);
+    internal sealed record ParkedTimedJob(long Generation, string Result, string? Ticket, string? Deadline);
 
     private static ParkedTimedJob JobMembership(string actor, JobRegistration job, bool paired) => new(job.Generation,
         StoredJobId(InboxKey.JobResult(actor, job.Key, 1, job.Generation)),

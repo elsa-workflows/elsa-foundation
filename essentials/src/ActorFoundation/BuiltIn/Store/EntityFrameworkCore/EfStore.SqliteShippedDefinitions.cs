@@ -405,7 +405,7 @@ public sealed partial class EfStore
             PRIMARY KEY ("Reference", "Operation")
             """);
         if (db.UsesRootChildren)
-            yield return Table("FoundationRootChildCascades", """
+            yield return Table("FoundationRootChildCascades", db.UsesRootWorkerAssignments ? SqliteWorkerChildCascadeColumns : """
                 "Reference" TEXT NOT NULL PRIMARY KEY REFERENCES "FoundationRootBirths" ("Reference"),
                 "Revision" INTEGER NOT NULL CHECK ("Revision" > 0),
                 "Cursor" INTEGER NOT NULL CHECK ("Cursor" > 0),

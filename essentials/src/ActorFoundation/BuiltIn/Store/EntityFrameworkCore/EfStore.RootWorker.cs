@@ -359,16 +359,16 @@ public sealed partial class EfStore
             if (SettledJobs.Length > 0 && await db.Messages.AnyAsync(m => m.Target == Root.Actor && m.Partition == Root.Partition &&
                     m.InboxScope == RootTimedJobScope && SettledJobs.Contains(m.Id) && !m.Done, cancellationToken)) return false;
             if (db.UsesRootChildren)
-                return await RootWorkerStatements.For(db).SettleEndedRootWithChildrenAsync(db, this, cancellationToken);
-            return await SettleAsync(db, cancellationToken);
+                return await RootWorkerStatements.For(db).SettleEndedRootWithChildrenAsync(db, this, terminal[0], cancellationToken);
+            return await SettleAsync(db, terminal[0], cancellationToken);
         }
 
         // The settle every engine shares. PostgreSQL also takes it for a root with children (RootWorkerStatements).
-        internal async Task<bool> SettleAsync(KernelDb db, CancellationToken cancellationToken) =>
+        internal async Task<bool> SettleAsync(KernelDb db, long terminalRevision, CancellationToken cancellationToken) =>
             (!db.UsesRootChildren || await CloseEndedChildRegistryAsync(db, Root, Keys, cancellationToken)) &&
                 await SettleRootInputsAsync(db, Root.Reference, new(Root.Actor, 1), Keys,
                     HeldOperator is null ? null : [HeldOperator], Issue, false, cancellationToken) &&
-                (!db.UsesRootChildren || await DrainRootChildCascadeAsync(db, Root, Keys, ChildReference, ChildHandle, cancellationToken));
+                (!db.UsesRootChildren || await DrainRootChildCascadeAsync(db, Root, Keys, ChildReference, ChildHandle, terminalRevision, cancellationToken));
     }
 
     private sealed record PreparedRoot(TurnCommit? JournalTurn, QualifiedRootCheckpoint Checkpoint);
@@ -1118,29 +1118,37 @@ public sealed partial class EfStore
         current ??= await ReadCurrentRootAsync();
         if (current?.Revision != turn.Expected || row.Parent != current.Parent) return null;
         // A Terminate, or a Faulted or Finished end, of a root with outstanding timed jobs settles them: its cascade names exactly the root's
-        // jobs, and their ticket and deadline rows leave in its terminal commit.
+        // jobs. The assignment qualification discharges them by page; older profiles settle every timed row here.
         IReadOnlyList<InboxKey> inputKeys = turn.Consumed;
         string[]? settledJobs = null;
+        var jobCascade = supported.FoundationCascade is { Entries.Jobs.IsEmpty: false } jobs ? jobs : null;
+        var pagesJobs = jobCascade is not null && _ordinaryRoots?.UsesWorkerAssignments == true;
         // The model's own Cancelled end cascades over the children its final notices have not closed, whether any remains.
         if (cancelled)
             childEffects = WithSettledChildCascade(root, row, current.Children, childInputs, supported.FoundationCascade, childEffects,
-                _rootChildMessageHandle);
+                _rootChildMessageHandle, pagesJobs);
         else if (supported.FoundationCascade is { Entries.Children.IsEmpty: false } childCascade)
-            childEffects = WithPendingChildCascade(root, row, current, childCascade, childEffects);
+            childEffects = WithPendingChildCascade(root, row, current, childCascade, childEffects, pagesJobs);
         // A terminal result can settle its own recorded input and abandon other registered jobs in one commit.
         var endsFromTimedResult = RootMultiTimedJobsEnabled && turn.Consumed is [var input] && IsRootJobInput(input);
-        if (!endsFromTimedResult && supported.FoundationCascade is { Entries.Jobs.IsEmpty: false } jobCascade)
+        var settlesJobs = !endsFromTimedResult && jobCascade is not null;
+        if (settlesJobs)
         {
-            if (current.Jobs is null || !JobRegistry.Read(current.Jobs).SequenceEqual(jobCascade.Entries.Jobs)) throw RootShape();
-            await using var jobsDb = create();
-            settledJobs = [.. await jobsDb.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
-                m.InboxScope == RootTimedJobScope && !m.Done).Select(m => m.Id).ToListAsync(cancellationToken)];
-            if (settledJobs.Length == 0) throw RootShape();
+            if (current.Jobs is null || !JobRegistry.Read(current.Jobs).SequenceEqual(jobCascade!.Entries.Jobs)) throw RootShape();
+            if (!pagesJobs)
+            {
+                await using var jobsDb = create();
+                settledJobs = [.. await jobsDb.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
+                    m.InboxScope == RootTimedJobScope && !m.Done).Select(m => m.Id).ToListAsync(cancellationToken)];
+                if (settledJobs.Length == 0) throw RootShape();
+            }
         }
+        if (pagesJobs)
+            childEffects = WithPagedRootJobs(root, row, jobCascade!.Entries, childEffects);
         if (row.Model != current.Model || row.Definition != current.Definition || row.History != current.History ||
             change is null && (header.Header.TypeData != current.TypeData || header.Header.Labels.Count != current.Labels.Count ||
                 current.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value))) throw RootShape();
-        if (settledJobs is null && RootTimedJobSettlementEnabled &&
+        if (!settlesJobs && RootTimedJobSettlementEnabled &&
             (!RootTimedJobPreviewEnabled || turn.Consumed.Any(IsRootJobInput)))
         {
             var timed = await PrepareRootTimedTurnAsync(root, turn, row, state, current, fence, wires, pinnedScope, cancellationToken);
@@ -1161,11 +1169,11 @@ public sealed partial class EfStore
             if (command.Kind == Kinds.Terminate)
             {
                 if (!db.UsesRootTermination || !terminated || row.Suspended != current.Suspended ||
-                    turn.Sent.Count != 0 || recalls is not null || (current.Jobs is not null) != (settledJobs is not null) || row.Jobs is not null ||
+                    turn.Sent.Count != 0 || recalls is not null || (current.Jobs is not null) != settlesJobs || row.Jobs is not null ||
                     row.StateVersion != current.StateVersion || turn.Journal is null) throw RootShape();
                 return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
                     row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, operatorTermination: true,
-                    jobState: settledJobs is null ? null : new(null, current.NextJobGeneration), settledJobs: settledJobs,
+                    jobState: settlesJobs ? new(null, current.NextJobGeneration) : null, settledJobs: settledJobs,
                     withheldInputs: AuthoredWithholding(root, current)), childEffects, row.Parent);
             }
             if (!db.UsesRootOperatorProtocol || row.Status != InstanceStatus.Running ||
@@ -1176,7 +1184,7 @@ public sealed partial class EfStore
                 terminalGrowth: header.TerminalGrowth, withheldInputs: AuthoredWithholding(root, current));
         }
         if (row.Suspended != current.Suspended || inputs.Any(input => input.Operator is not null)) throw RootShape();
-        if (settledJobs is not null)
+        if (settlesJobs)
         {
             // An ordinary terminal end can recall its timers in the commit that settles its jobs.
             var recallsAtFaultedEnd = timedFault && !turn.OpensPark && turn.FoundationKept is null &&

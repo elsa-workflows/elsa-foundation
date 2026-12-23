@@ -82,12 +82,15 @@ public sealed partial class EfStore
                     !jobs.SequenceEqual(cascade.Entries.Jobs) || row.Jobs is not null || wires.Length != 0 ||
                     row.NextJobGeneration != current.NextJobGeneration) throw RootShape();
 
-                // The normal timed-input write consumes the authenticated result. The terminal checkpoint also
-                // removes every other live timed row belonging to this root under the same fence.
-                settledJobs = await db.Messages.AsNoTracking().Where(message => message.Target == root.Actor &&
-                    message.Partition == root.Partition && message.InboxScope == RootTimedJobScope && !message.Done &&
-                    !ids.Contains(message.Id)).Select(message => message.Id).ToArrayAsync(token);
-                if (settledJobs.Length == 0) throw RootShape();
+                // The normal timed-input write consumes the authenticated result. The assignment qualification
+                // discharges the other jobs through its bounded cascade. Older profiles remove them here.
+                if (!db.UsesRootWorkerAssignments)
+                {
+                    settledJobs = await db.Messages.AsNoTracking().Where(message => message.Target == root.Actor &&
+                        message.Partition == root.Partition && message.InboxScope == RootTimedJobScope && !message.Done &&
+                        !ids.Contains(message.Id)).Select(message => message.Id).ToArrayAsync(token);
+                    if (settledJobs.Length == 0) throw RootShape();
+                }
             }
             else if (RootTimedJobPreviewEnabled && turn.Sent.Count != 0)
             {

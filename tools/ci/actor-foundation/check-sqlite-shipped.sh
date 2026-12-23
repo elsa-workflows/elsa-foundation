@@ -35,4 +35,7 @@ for fence in checked in-batch; do
   for scenario in timely renewal-refusal; do
     dotnet "$runner" qualified-parked-worker-result sqlite "$fence" "$scenario"
   done
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" profile-149-cascade 1000 1 authored normal "$fence"
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" profile-149-cascade 1001 1 operator retained "$fence"
+  env -u KERNEL_PREVIEW_POSTGRES dotnet "$runner" profile-149-cascade 1001 1 operator park-attached "$fence"
 done

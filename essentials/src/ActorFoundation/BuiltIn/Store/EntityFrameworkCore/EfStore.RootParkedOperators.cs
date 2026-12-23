@@ -193,9 +193,12 @@ public sealed partial class EfStore
         {
             if (turn.FoundationCascade is not { Input: null } cascade ||
                 !JobRegistry.Read(current.Jobs).SequenceEqual(cascade.Entries.Jobs)) throw RootShape();
+            var pagesJobs = !cascade.Entries.Jobs.IsEmpty && _ordinaryRoots?.UsesWorkerAssignments == true;
             if (!cascade.Entries.Children.IsEmpty)
-                effects = WithPendingChildCascade(root, row, current, cascade, effects);
+                effects = WithPendingChildCascade(root, row, current, cascade, effects, pagesJobs);
             else if (current.Children is not null) throw RootShape();
+            if (pagesJobs)
+                effects = WithPagedRootJobs(root, row, cascade.Entries, effects);
         }
         else if (turn.FoundationCascade is not null) throw RootShape();
         if (row != WorkerRow(root, current) with
@@ -404,13 +407,19 @@ public sealed partial class EfStore
             AND NEW."FoundationParkAt" IS NULL AND NEW."{column}" IS NULL AND NEW."Jobs" IS NULL)
         """ : "";
 
-    private static readonly string SettledParkedChildJob = $$$"""
-         AND (NEW."Entries" NOT LIKE '{{"Outcome":"terminated",%' OR i."Parent" IS NULL OR
-            (i."FoundationParkJobResult" IS NULL AND i."FoundationParkLiveJob" IS NULL
-                AND NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
-                    AND m."InboxScope" = {{{RootTimedJobScope}}})
-                AND NOT EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" p WHERE p."Actor" = i."Id")))
-        """;
+    private static string SettledParkedChildJob(KernelDb db)
+    {
+        // SQLite compares the installed definition text when reopening an existing profile.
+        var grouping = db.UsesRootWorkerAssignments ? "((" : "";
+        var alternative = db.UsesRootWorkerAssignments ? ") OR " + ProtectedParkCascadeSuffix(db) + ")" : "";
+        return $$$"""
+             AND (NEW."Entries" NOT LIKE '{{"Outcome":"terminated",%' OR i."Parent" IS NULL OR
+                (i."FoundationParkJobResult" IS NULL AND i."FoundationParkLiveJob" IS NULL
+                    AND {{{grouping}}}NOT EXISTS (SELECT 1 FROM "Messages" m WHERE m."Target" = i."Id" AND m."Partition" = i."Partition"
+                        AND m."InboxScope" = {{{RootTimedJobScope}}})
+                    AND NOT EXISTS (SELECT 1 FROM "FoundationProtectedTimedJobs" p WHERE p."Actor" = i."Id"){{{alternative}}}))
+            """;
+    }
 
     private const string StoppedParkOutcomeCheckpoint = """
         AND (NEW."Entries" NOT LIKE '{{"Outcome":"clearing-stopped",%' OR
@@ -463,6 +472,26 @@ public sealed partial class EfStore
         internal string? Children { get; init; }
         internal string? Jobs { get; init; }
         internal FoundationSelfIssuer? SelfIssuer { get; init; }
+
+        internal bool BindParkJobPage(RecoverableRootJob? pinnedJob, out RootChildEffects? effects)
+        {
+            effects = ChildEffects;
+            if (effects is not { JobPage: { } page }) return true;
+            if (pinnedJob?.ConsumedId is not null)
+            {
+                // The Park writer settles a consumed pin. It still takes one logical position in the first cascade page.
+                effects = effects with { JobPage = null };
+                return true;
+            }
+            var entries = effects.Cascade?.Jobs?.Entries ?? page.Jobs;
+            if (pinnedJob?.Live is not { } live || ReadParkedMembership(live.Proof, Root.Actor, entries.ToList()) is not { } members)
+                return false;
+            if (effects.Cascade is { Jobs: { } jobs } cascade && members.Length > page.Jobs.Length)
+                effects = effects with { Cascade = cascade with { Jobs = jobs with
+                    { ParkedSuffix = Json.Write(members[page.Jobs.Length..]) } } };
+            effects = effects with { JobPage = page with { ProtectedMembers = members[..page.Jobs.Length] } };
+            return true;
+        }
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
