@@ -44,10 +44,7 @@ public class ActivitiesPrimitivesFeature : IShellFeature
             PersistedFrameType = "Kernel.Native.Event",
             ReadsVersionZeroWaitState = true
         });
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.PublishEvent))
-        {
-            KeyPrefix = EventTriggerIndex.Namespace
-        });
+        services.AddScoped(static _ => Activities.PublishEvent.Register());
         RegisterConsoleActivity<Activities.WriteLine, string>(services, Activities.WriteLine.TypeKey, "text", nameof(Activities.WriteLine.Text),
             required: true, effectFree: true, outcomes: ["Done"]);
         RegisterConsoleActivity<Activities.WriteLines, List<string>>(services, Activities.WriteLines.TypeKey, nameof(Activities.WriteLines.Lines),

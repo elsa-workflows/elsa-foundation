@@ -3,6 +3,7 @@ using Elsa.Activities.Bpmn;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Flowchart;
 using Elsa.Activities.Sequence;
+using Elsa.Activities.Primitives;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Services;
@@ -34,6 +35,7 @@ using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
 using If = Elsa.Activities.If.Activities.If;
 using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
+using Publisher = Elsa.Activities.Primitives.Activities.PublishEvent;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
 using While = Elsa.Activities.While.Activities.While;
@@ -86,7 +88,8 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(ForEach), "Elsa.ForEach")]
     [InlineData(typeof(SequenceActivity), "Elsa.Sequence")]
     [InlineData(typeof(FlowchartActivity), "Elsa.Flowchart")]
-    public async Task Class_owned_control_flow_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
+    [InlineData(typeof(Publisher), "Elsa.PublishEvent")]
+    public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
         var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));
         var current = await ReadCatalog(services =>
@@ -94,6 +97,7 @@ public sealed class ClassRegistrationPublicationTests
             new ActivitiesControlFlowFeature().ConfigureServices(services);
             new ActivitiesSequenceFeature().ConfigureServices(services);
             new ActivitiesFlowchartFeature().ConfigureServices(services);
+            new ActivitiesPrimitivesFeature().ConfigureServices(services);
         });
 
         Assert.IsType<ClrActivityDescriptor>(current.Descriptor);

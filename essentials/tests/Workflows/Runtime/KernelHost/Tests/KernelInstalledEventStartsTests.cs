@@ -1696,6 +1696,7 @@ public sealed class KernelInstalledEventStartsTests
                         using var scope = sp.CreateScope();
                         var installed = scope.ServiceProvider.GetServices<Elsa.Activities.IActivitySource>()
                             .OfType<LegacyActivitySource>().SelectMany(source => source.Activities())
+                            .Concat(scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>())
                             .Where(registration => registration.Descriptor.Type is Types.Event or Types.PublishEvent or Types.Flowchart)
                             .ToArray();
                         Assert.Equal(3, installed.Length);

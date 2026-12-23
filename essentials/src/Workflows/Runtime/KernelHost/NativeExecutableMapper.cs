@@ -841,6 +841,18 @@ public static partial class NativeExecutableMapper
                 ? registration?.Descriptor : null;
             if (descriptor is not null && source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
+            var nullPolicyClass = bridge?.ActivityType;
+            if (nullPolicyClass is null && registration is
+                {
+                    FactoryBindsDeclaredImplementation: true,
+                    ImplementationType: { IsClass: true, IsAbstract: false } implementation,
+                    Descriptor.Kind: Elsa.Activities.ActivityKind.Leaf
+                } && registration.BindingImplementationType == implementation &&
+                typeof(Elsa.Activities.IActivity).IsAssignableFrom(implementation) &&
+                !typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(implementation) &&
+                !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
+                nullPolicyClass = implementation;
+
             var leaf = descriptor is not null
                 ? new Native.HostedActivityRef(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
                 {
@@ -849,8 +861,8 @@ public static partial class NativeExecutableMapper
                     RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                         .OrderBy(output => output.Key, StringComparer.Ordinal)
                         .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
-                    RequiredNullRefusals = bridge is null ? Native.HostedActivityRef.NoRequiredNullRefusals
-                        : RegisteredLeafInvocation.RequiredNullRefusals(bridge.ActivityType, descriptor, defaultOnNull),
+                    RequiredNullRefusals = nullPolicyClass is null ? Native.HostedActivityRef.NoRequiredNullRefusals
+                        : RegisteredLeafInvocation.RequiredNullRefusals(nullPolicyClass, descriptor, defaultOnNull),
                     ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                         .Order(StringComparer.Ordinal).ToArray()
                 }
