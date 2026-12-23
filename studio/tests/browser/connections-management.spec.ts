@@ -1,4 +1,5 @@
 import { holdToastForPlacement } from "../acceptance/toastPlacementControl";
+import { expectDialogInsets } from "./dialogInsets";
 import { expect, test } from "@playwright/test";
 import axe from "axe-core";
 
@@ -29,7 +30,7 @@ for (const width of [320, 768, 1024, 1440]) {
     await opener.press("Enter");
     const details = page.getByRole("dialog", { name: "Customer API", exact: true });
     await expect(details).toBeVisible();
-    await expect(details.locator("details")).not.toHaveAttribute("open");
+    await expect(details.getByRole("button", { name: "Technical details", exact: true })).toHaveAttribute("aria-expanded", "false");
     await details.getByRole("button", { name: "Close connection details", exact: true }).press("Shift+Tab");
     await expect(details.getByRole("button", { name: "Test", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
@@ -158,13 +159,7 @@ for (const width of [320, 1440]) for (const theme of ["light", "dark"]) {
     const more = dialog.getByRole("button", { name: /^More options/ });
     const create = dialog.getByRole("button", { name: "Create", exact: true });
     await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused();
-    for (const selector of [".connections-create-header", ".connections-create-content", ".connections-create-actions"]) {
-      const insets = await dialog.locator(selector).evaluate(element => {
-        const style = getComputedStyle(element);
-        return [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
-      });
-      expect(insets.every(inset => inset >= 16)).toBe(true);
-    }
+    await expectDialogInsets(dialog, [".studio-dialog-title", ".connections-create-fields", ".studio-dialog-footer"]);
     await expect(more).toHaveAttribute("aria-expanded", "false");
     const bodyId = await more.getAttribute("aria-controls");
     expect(bodyId).toBeTruthy();
