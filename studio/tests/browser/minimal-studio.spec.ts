@@ -93,7 +93,7 @@ for (const width of [320, 1440]) test(`six real screen types retain containment 
     await view(page, screen, screen === "inspection" ? "&composition=sequence&host=instance&run-canvas=unique" : "");
     if (screen === "list") await expect(page.getByRole("table", { name: "Workflow definitions", exact: true })).toBeVisible();
     if (screen === "runs") await expect(page.getByRole("table").first()).toBeVisible();
-    if (screen === "templates") await expect(page.getByRole("heading", { name: "Built-in starters", exact: true })).toBeVisible();
+    if (screen === "templates") await expect(page.getByRole("heading", { name: /^Built-in starters \(\d+\)$/ })).toBeVisible();
     if (screen === "logs") {
       await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
       await expect(page.getByRole("row", { name: /Select Information structured log/ }).first()).toBeVisible();
@@ -252,12 +252,12 @@ test("Classic dark keeps library fields and buttons aligned beside folders", asy
     const sort = await controls.getByLabel("Sort workflows", { exact: true }).boundingBox();
     for (const button of ["Favorites", "Filters"].map(name => controls.getByRole("button", { name, exact: true }))) {
       const bounds = await button.boundingBox();
-      expect(Math.abs(bounds!.y + bounds!.height - sort!.y - sort!.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(bounds!.y + bounds!.height / 2 - sort!.y - sort!.height / 2)).toBeLessThanOrEqual(1);
     }
     const view = await controls.getByLabel("Saved workflow view", { exact: true }).boundingBox();
     for (const name of ["Save view", "Manage tags"]) {
       const bounds = await controls.getByRole(name === "Manage tags" ? "link" : "button", { name, exact: true }).boundingBox();
-      expect(Math.abs(bounds!.y + bounds!.height - view!.y - view!.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(bounds!.y + bounds!.height / 2 - view!.y - view!.height / 2)).toBeLessThanOrEqual(1);
     }
     const navigation = await page.getByRole("complementary", { name: "Workflow folders", exact: true }).boundingBox();
     expect((await table.boundingBox())!.x).toBeGreaterThanOrEqual(navigation!.x + navigation!.width);

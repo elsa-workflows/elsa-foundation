@@ -1125,7 +1125,7 @@
   outline-offset: 2px;
 }
 
-.wf-run-inspect:hover {
+.studio-button.wf-run-inspect:hover:not(:disabled) {
   background: transparent;
   text-decoration: underline;
   text-underline-offset: 2px;

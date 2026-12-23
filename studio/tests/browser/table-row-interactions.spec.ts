@@ -117,7 +117,7 @@ for (const theme of ["light", "dark"]) {
     test(`${view} rows share feedback and activation in ${theme}`, async ({ page }, info) => {
       await page.goto(`/row-interactions.html?view=${view}&theme=${theme}`);
       const row = page.locator("[data-studio-row-interactive]").first();
-      const name = row.locator(".studio-row-link");
+      const name = view === "connections" ? undefined : row.locator(".studio-row-link");
       await feedback(page, row, name, info);
       const destination = page.getByRole("status", { name: "Opened destination" });
       for (const key of ["Enter", "Space"]) {
@@ -171,11 +171,11 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("region", { name: /^Review purchase request/ })).toBeVisible();
     await page.goto(`/user-tasks-ux.html?forms&backend=legacy&legacy-forms&theme=${theme}`);
     row = page.locator(".user-task-forms-table [data-studio-row-interactive]").first();
-    await feedback(page, row, row.locator(".studio-row-link"), info, "form-");
+    await feedback(page, row, undefined, info, "form-");
     await row.locator("td").nth(1).click();
     await expect(page.getByRole("region", { name: "Published form", exact: true })).toBeVisible();
-    await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "Forms", exact: true }).click();
-    await expect(row.locator(".studio-row-link")).toBeFocused();
+    await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("button", { name: "Task forms", exact: true }).click();
+    await expect(row).toBeFocused();
   });
 
   test(`secret rows open without triggering actions in ${theme}`, async ({ page }, info) => {

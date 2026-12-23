@@ -196,6 +196,7 @@ label.wf-move-folder-row:has(input:focus-visible) {
 .wf-folder-tree-folder .wf-folder-tree-row { flex: 1; min-width: 0; }
 .wf-folder-expand,
 .wf-folder-tree-row > svg { flex-shrink: 0; }
+.wf-folder-expand { min-height: 30px; }
 .wf-folder-tree-label {
   min-width: 0;
   overflow: hidden;

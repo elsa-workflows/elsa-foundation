@@ -26,7 +26,7 @@ const detail = { artifactId: "artifact-pinned", references: [] } as unknown as W
 function Fixture() {
   const [frames, setFrames] = useState<ScopeFrame[]>([]);
   const [selected, select] = useState<string | null>(null);
-  return <ThemeProvider><output aria-label="Selected activity">{selected ?? "None"}</output><main style={{ height: "90vh", display: "flex" }}><WorkflowExecutableCanvas
+  return <ThemeProvider><output aria-label="Selected activity">{selected ?? "None"}</output><main style={{ height: "90vh", display: "grid", gridTemplateColumns: "0 0 minmax(0, 1fr)" }}><WorkflowExecutableCanvas
     detail={detail} activityCatalog={catalog} graph={graph} chosenReference={null} displayName="Pinned workflow" frames={frames} onNavigateToScope={setFrames}
     selectedNodeId={selected} onSelectNode={select} /></main></ThemeProvider>;
 }
