@@ -56,6 +56,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     private readonly long[] _due;        // when each held scope's next pass is due, on the node's clock; long.MaxValue: when woken
     private readonly long?[] _oldestWaiting; // when the waiting work was first known ready, on the node's clock
     private readonly IScopeActivation?[] _seen;     // the activation each scope had at the last look: a new one gets a pass at once
+    private readonly string?[] _localInboxWakes;     // one address per scope, since the owner reads the whole scope's inbox
     private readonly SemaphoreSlim _signal = new(0, 1);
     private readonly CancellationTokenSource _exit = new(), _kill = new();     // leave the loop between passes; stop a pass where it is
     private readonly CancellationTokenSource _heartbeatsExit;
@@ -134,6 +135,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         _due = new long[partitions];
         _oldestWaiting = new long?[partitions];
         _seen = new IScopeActivation?[partitions];
+        _localInboxWakes = new string?[partitions];
     }
 
     public string Node => _runtime.Node;
@@ -143,11 +145,20 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 
     internal void WakeLocal(InstanceRef actor) => WakeLocalScope(ScopeOf(actor));
 
-    private void WakeLocalScope(int scope)
+    internal void WakeLocalScope(int scope)
     {
         if (_gone || (uint)scope >= (uint)_due.Length) return;
         Volatile.Write(ref _due[scope], 0);
         Signal();
+    }
+
+    // The address and partition come from the same committed admission. This only records the hint.
+    // The node's loop delivers it to the current activation without calling the wake transport.
+    internal void WakeLocalInbox(int scope, string actor)
+    {
+        if (_gone || (uint)scope >= (uint)_due.Length) return;
+        Volatile.Write(ref _localInboxWakes[scope], actor);
+        WakeLocalScope(scope);
     }
 
     private int _reportingQualifiedWakeError;
@@ -685,7 +696,12 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                     if (_runtime.Activation(scope) != activation) continue;
                     Interlocked.Exchange(ref _due[scope], long.MaxValue);
                     ScopePass next = new(TimeSpan.FromMilliseconds(100)); // retry a throwing pass before the next periodic poll
-                    try { next = await _runtime.PassWithAgeAsync(scope, kill); }
+                    try
+                    {
+                        if (Interlocked.Exchange(ref _localInboxWakes[scope], null) is { } actor)
+                            await activation.WokenAsync(new(actor), kill);
+                        next = await _runtime.PassWithAgeAsync(scope, kill);
+                    }
                     finally
                     {
                         var sampledAt = Now;

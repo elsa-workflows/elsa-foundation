@@ -254,6 +254,8 @@ if (args is ["root-authored-standalone-events", var optionalBridgeProvider and (
         optionalBridgeFence == "in-batch", relayEnabled: optionalRelay == "enabled");
 if (args is ["sqlite-prepared-starts", var preparedFence and ("checked" or "in-batch")])
     return await SqlitePreparedStartChecks.RunAsync(preparedFence == "in-batch");
+if (args is ["sqlite-local-job-wakes", var localJobWakeFence and ("checked" or "in-batch")])
+    return await SqliteLocalJobWakeChecks.RunAsync(localJobWakeFence == "in-batch");
 if (args is ["sqlite-prepared-starts", var shippedPreparedFence and ("checked" or "in-batch"), "shipped"])
     return await SqlitePreparedStartChecks.RunAsync(shippedPreparedFence == "in-batch", shipped: true);
 if (args is ["sqlite-held-reply-peer", var sqliteReplyPath, var sqlitePeerFence and ("checked" or "in-batch")])

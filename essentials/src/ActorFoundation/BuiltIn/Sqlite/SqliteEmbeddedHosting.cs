@@ -204,6 +204,7 @@ public static partial class SqliteEmbeddedHosting
                 Partitions = partitions,
                 // A synchronous job callback must not occupy the shipped SQLite node scheduler.
                 JobScheduler = shipped ? TaskScheduler.Default : null,
+                WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
                 OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error),
                 Transport = requests,
                 Backlog = pressure?.Backlog
@@ -217,6 +218,7 @@ public static partial class SqliteEmbeddedHosting
                 AfterCleanStop = file.Dispose
             };
             Volatile.Write(ref reporter, runtime);
+            requests?.AttachStartWake(runtime);
             try
             {
                 await runtime.StartAsync(host, cancellationToken);
@@ -232,16 +234,24 @@ public static partial class SqliteEmbeddedHosting
             }
             catch
             {
+                requests?.DetachStartWake(runtime);
                 await runtime.KillAsync();
                 throw;
             }
 
-            Task RunBesideAsync(CancellationToken stop)
+            async Task RunBesideAsync(CancellationToken stop)
             {
-                var watching = watchdog.RunAsync(stop);
-                return publicEvents is null ? watching : Task.WhenAll(watching,
-                    RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
+                try
+                {
+                    var watching = watchdog.RunAsync(stop);
+                    if (publicEvents is null) await watching;
+                    else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
                         error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
+                }
+                finally
+                {
+                    if (Volatile.Read(ref reporter) is { } owner) requests?.DetachStartWake(owner);
+                }
             }
 
             KernelDb OpenMaintenance()

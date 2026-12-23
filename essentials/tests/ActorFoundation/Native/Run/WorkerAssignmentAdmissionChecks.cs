@@ -506,7 +506,8 @@ internal static class WorkerAssignmentAdmissionChecks
             {
                 var receipt = TimeSpan.FromMinutes(2);
                 var success = new JobFinished(JobKey, Json.Write("staged value"), null);
-                var failure = new JobFinished(JobKey, null, "staged error");
+                var reportedDeadline = new JobFinished(JobKey, null, "timeout");
+                var failure = new JobFinished(JobKey, null, "The background job failed: timeout");
                 await using var first = await TakeAsync(store, store, "before-staging");
                 var jobs = await CreateRetiredOriginAsync(first, "completion-origin");
                 var workerStore = Store();
@@ -560,7 +561,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         job.AttemptId == attempted.Attempt && job.AttemptNumber == attempted.AttemptNumber &&
                         job.Deadline == attempted.Deadline && entry.EnteredAt is not null && entry.Attempt == job.AttemptId,
                         "the registered callback sees only its committed body, binding, attempt and deadline after entry commits");
-                    if (job.Actor.Id == bReference) throw new InvalidOperationException(failure.Error);
+                    if (job.Actor.Id == bReference) throw new InvalidOperationException(reportedDeadline.Error);
                     Check(await ExecuteAsync(a) is null && actor.Entries == 1,
                         "redelivery is refused while the original callback is still running");
                     return "staged value";
@@ -592,7 +593,29 @@ internal static class WorkerAssignmentAdmissionChecks
                 var callbackFailure = await ExecuteAsync(b);
                 Check(callbackSuccess == success && callbackFailure == failure && actor.Entries == 2 &&
                     await ExecuteAsync(a) is null && await ExecuteAsync(b) is null,
-                    "each committed entry invokes its callback once and returns the original success or error");
+                    $"each committed entry runs once and preserves the timeout text as a handler failure (actual error: {callbackFailure?.Error})");
+                var liveBinding = Bind(store, first);
+                var rejectedReport = liveBinding.SubmitAsync(b, reportedDeadline, receipt, token);
+                if (!rejectedReport.IsCompleted)
+                {
+                    await first.WokenAsync(null, token);
+                    await first.RunAsync(token);
+                }
+                Check(await rejectedReport == ResultDisposition.Refused &&
+                    await workerStore.StageWorkerCompletionAsync(b, reportedDeadline, token) == Stage.Refused &&
+                    await PendingAsync(b.Job) is null && (await TimedRowsAsync(b)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                    (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor) is { ReceiptUntil: null, Slot: { } blockedSlot } &&
+                    blockedSlot == b.Slot, "a reported deadline cannot stage, settle or release the matching entered grant");
+                var legacyReport = JobResultEncoding.Payload(reportedDeadline);
+                var beforeLegacyReport = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
+                Check(await SetLegacyReportAsync(b, null, legacyReport) == 1, "an older worker's unaccepted report is present");
+                var legacyDisposition = await AcceptAsync(first, liveBinding, b);
+                Check(legacyDisposition == ResultDisposition.Refused &&
+                    (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor) == beforeLegacyReport &&
+                    await PendingAsync(b.Job) == legacyReport && (await TimedRowsAsync(b)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]) &&
+                    await AssignAsync(queued[2], 0) is null && actor.Applied.Count == 0,
+                    $"a staged report cannot claim the deadline or release the grant (actual disposition: {legacyDisposition})");
+                Check(await SetLegacyReportAsync(b, legacyReport, null) == 1, "remove only the test-seeded legacy report");
                 Check(await workerStore.StageWorkerCompletionAsync(a with { Attempt = b.Attempt }, success, token) == Stage.Refused &&
                     await workerStore.StageWorkerCompletionAsync(a with { Origin = a.Origin with { Creation = 2 } }, success, token) == Stage.Refused,
                     "the entered grant must match both attempt and origin");
@@ -614,7 +637,6 @@ internal static class WorkerAssignmentAdmissionChecks
                     await AssignAsync(queued[2], 0) is null && actor.Applied.Count == 0,
                     "staging retains exact success and error without accepting either or releasing capacity");
                 var epoch = first.EpochOf(0);
-                var liveBinding = Bind(store, first);
                 var page = postgres ? await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token) :
                     await ReadWhileWriterHeldAsync() ?? throw new InvalidOperationException("The populated SQLite page waited for the writer.");
                 var second = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, page.Next, 1, token);
@@ -749,6 +771,19 @@ internal static class WorkerAssignmentAdmissionChecks
                         WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor}
                             AND "Creation" = {job.Creation} AND "Generation" = {job.Generation}
                         """).SingleOrDefaultAsync(token);
+                }
+
+                async Task<int> SetLegacyReportAsync(Grant grant, string? before, string? after)
+                {
+                    var job = grant.Job;
+                    await using var db = Open();
+                    return await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        UPDATE "FoundationWorkerAssignments" SET "PendingResult" = {after}
+                        WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor}
+                            AND "Creation" = {job.Creation} AND "Generation" = {job.Generation}
+                            AND "Attempt" = {grant.Attempt} AND "ReceiptUntil" IS NULL
+                            AND "PendingResult" IS NOT DISTINCT FROM {before}
+                        """, token);
                 }
 
                 static QualifiedWorkerResults Bind(EfStore backing, Worker owner)
