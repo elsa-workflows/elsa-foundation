@@ -8,6 +8,7 @@ async function feedback(page: Page, row: Locator, name: Locator | undefined, inf
     await page.setViewportSize({ width, height: 900 });
     await page.mouse.move(0, 0);
     const resting = await row.evaluate(element => getComputedStyle(element).backgroundColor);
+    if (name) await expect(name).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const cell = row.locator(':scope > [role="cell"]:visible, :scope > td:visible').nth(1);
     await cell.hover();
     await expect.poll(() => row.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(resting);

@@ -168,6 +168,7 @@ for (const item of presets) test(`${item.name} keeps long folder trees beside th
       }
       for (const row of [folder.locator(":scope > .wf-folder-tree-folder"), child.locator(":scope > .wf-folder-tree-folder")]) {
         expect((await row.boundingBox())!.height).toBeLessThanOrEqual(34);
+        await expect(row.locator(".wf-folder-expand")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       }
       const folderBounds = await navigation.boundingBox();
       for (const row of await navigation.locator(".wf-folder-tree-row").all()) {
