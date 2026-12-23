@@ -108,6 +108,8 @@ public sealed record WorkerOptions
     /// <summary>Called inside the scheduler just before the job's generation/deadline check; for deterministic witnesses.</summary>
     public Action? BeforeScheduledJobCheck { get; init; }
     internal Action? AfterJobPublication { get; init; }
+    /// <summary>Marks an in-memory result's partition due. The host supplies a nonblocking local scheduler hint.</summary>
+    internal Action<int>? WakePublishedJob { get; init; }
     /// <summary>A store error a drain round retried (transient, unknown or an expired commit window), for the host to
     /// report: a drain that keeps failing so and then runs into its deadline shows its cause. It runs inline and must not block.</summary>
     internal Action<StoreException>? OnDrainStoreError { get; init; }
@@ -2933,7 +2935,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     result = unbounded ? Json.Write(value) : JobResultEncoding.Value(value);
                 }
                 catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }
-                catch (Exception e) { error = e.Message; }
+                catch (Exception e) { error = JobResultEncoding.HandlerFailure(e); }
                 if (!MayReturn() || token.IsCancellationRequested) return;
                 var outcome = new JobFinished(job.Key, result, error);
                 var completed = entered ? original with { Kind = Kinds.JobFinished,
@@ -2953,7 +2955,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     if (ticket.WithdrawingJob || ticket.JobDeadlineClosed || job.Deadline is { } deadline && at >= deadline) return;
                     publications.Enqueue(new(ticket, slot, token, completed, at, Interlocked.Increment(ref _observed)));
                 }
-                if (completed is not null) _options.AfterJobPublication?.Invoke();
+                if (completed is not null)
+                {
+                    _options.WakePublishedJob?.Invoke(original.Target.Partition);
+                    _options.AfterJobPublication?.Invoke();
+                }
             }
             finally { if (entered) ExitJob(source); }
         }

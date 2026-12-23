@@ -43,7 +43,8 @@ public sealed partial class EfStore
         var receiptMs = checked((long)receiptRetention.TotalMilliseconds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(receiptMs, nameof(receiptRetention));
         var payload = outcome is null ? null : JobResultEncoding.Payload(outcome);
-        var settlement = new WorkerResultCheckpoint(grant, payload, payload is null ? null : WorkerOutcomeDigest(payload), receiptMs);
+        var settlement = new WorkerResultCheckpoint(grant, payload, payload is null ? null : WorkerOutcomeDigest(payload), receiptMs,
+            ReportedDeadline: outcome?.Error == JobResultEncoding.DeadlineError);
         var committed = await CommitAsync(new CommitBatch(fence.Partition, fence.Epoch, fence.Position, ownerLease,
             false, [], [], []), settlement, Stopwatch.GetTimestamp(), token);
         if (!committed.Landed) return new(WorkerResultDisposition.Refused, FenceRefused: !settlement.Checked);
@@ -52,7 +53,8 @@ public sealed partial class EfStore
         return new(settlement.Disposition, committed, recorded, grant.Deadline);
     }
 
-    private sealed record WorkerResultCheckpoint(WorkerJobGrant Grant, string? SubmittedPayload, byte[]? SubmittedDigest, long ReceiptMs)
+    private sealed record WorkerResultCheckpoint(WorkerJobGrant Grant, string? SubmittedPayload, byte[]? SubmittedDigest, long ReceiptMs,
+        bool ReportedDeadline)
         : QualifiedRootCheckpoint(0)
     {
         internal WorkerResultDisposition Disposition { get; private set; }
@@ -76,6 +78,9 @@ public sealed partial class EfStore
                 return true;
             }
 
+            // An exact acknowledgement can replay an already committed result. Only the deadline writer
+            // can record a new timeout, so a report cannot introduce the reserved value.
+            if (ReportedDeadline) return false;
             var row = await LockWorkerJobAsync(db, job, token, allowParked: true);
             if (!MatchesWorkerGrant(row, Grant) || row!.EnteredAt is null || SubmittedPayload is null && !row.HasPendingCompletion)
                 return false;
@@ -87,6 +92,9 @@ public sealed partial class EfStore
             var pending = row.HasPendingCompletion ? await ReadStagedCompletionPayloadAsync(db, job, token) : null;
             var payload = SubmittedPayload ?? pending;
             if (payload is null || pending is not null && pending != payload) return false;
+            // Staging uses the canonical encoder. Compare the small reserved envelope without decoding a success.
+            if (SubmittedPayload is null && payload == JobResultEncoding.Payload(new(job.Key, null, JobResultEncoding.DeadlineError)))
+                return false;
             var digest = SubmittedDigest ?? WorkerOutcomeDigest(payload);
             var result = EncodeRootTimedJob(RootJobTicket.RecordedResult(job.Actor, job.Key, job.Generation, payload), job.Generation);
             if (parked is not null)

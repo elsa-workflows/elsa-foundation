@@ -39,6 +39,7 @@ public sealed partial class EfStore
                 """).SingleAsync(token) ? StageWorkerCompletion.AlreadyStaged : StageWorkerCompletion.Refused;
         }
 
+        if (outcome.Error == JobResultEncoding.DeadlineError) return StageWorkerCompletion.Refused;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "FoundationWorkerAssignments" SET "PendingResult" = {payload}
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
+using Kernel.Runtime.Hosting;
 using Microsoft.Data.Sqlite;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -39,6 +40,7 @@ public static partial class SqliteEmbeddedHosting
         private readonly Admission admission;
         private readonly HeldRootRequests edge;
         private readonly ProtectRootStartAsync? protectRootStart;
+        private RuntimeNode? startWake;
         private readonly ConcurrentDictionary<Task, byte> abandonedWrites = new();
 
         internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, bool supportsPublicEvents,
@@ -60,6 +62,10 @@ public static partial class SqliteEmbeddedHosting
         internal RootPublicEventHost? PublicEventHost { get; }
         internal Requests Pending => edge.Pending;
         internal HeldRootRequests HeldEdge => edge;
+
+        internal void AttachStartWake(RuntimeNode runtime) => Interlocked.CompareExchange(ref startWake, runtime, null);
+
+        internal void DetachStartWake(RuntimeNode runtime) => Interlocked.CompareExchange(ref startWake, null, runtime);
 
         internal void RequireBinding(string databasePath, string configuredType, string? owner = null)
         {
@@ -270,8 +276,11 @@ public static partial class SqliteEmbeddedHosting
                     throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
                 }
                 token.ThrowIfCancellationRequested();
-                return await WriteWithFileAsync(RootAdmissionKind.Start, attempt,
+                var accepted = await WriteWithFileAsync(RootAdmissionKind.Start, attempt,
                     (admission, ct) => admission.StartProtectedAsync(tenant, operation, spec, request, ct, attempt, stage, eventTarget), token);
+                if (accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor } && actor.Id == stage.Reference)
+                    Volatile.Read(ref owner.startWake)?.WakeLocalInbox(stage.Partition, stage.Actor);
+                return accepted;
 
                 static Contract.Admission? Duplicate(string? existing) => existing is null ? null :
                     new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(existing));

@@ -21,7 +21,7 @@ public sealed partial class EfStore
         try { value = JobResultEncoding.Value(await adapter.ExecuteJobAsync(entry.Model, entry.Context, token)); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }
-        catch (Exception failure) { error = failure.Message; }
+        catch (Exception failure) { error = JobResultEncoding.HandlerFailure(failure); }
         token.ThrowIfCancellationRequested();
         return new(job.Key, value, error);
     }
