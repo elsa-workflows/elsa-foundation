@@ -59,6 +59,8 @@ internal static partial class SchemaDescription
         FROM t, pragma_foreign_key_list(t.name) f GROUP BY t.name, f.id
         UNION ALL
         SELECT 'view ' || name FROM sqlite_schema WHERE type = 'view'
+        UNION ALL
+        SELECT 'numbered-once ' || name FROM sqlite_schema WHERE type = 'table' AND upper(sql) LIKE '%AUTOINCREMENT%'
         """, line => Space().Replace(line, " ").Replace("\"Done\" = 0", "NOT \"Done\"").Trim());
 
     /// <summary>SQLite keeps its checks only as the text that created the table. One line for each, in one spelling.</summary>
@@ -84,6 +86,10 @@ internal static partial class SchemaDescription
         return checks;
     }
 
+    /// <summary>The tables with text in another order than its bytes.</summary>
+    public static async Task<IReadOnlyList<string>> SqliteLanguageOrderedAsync(DbConnection connection) =>
+        [.. (await SqliteTablesAsync(connection)).Where(table => OtherOrder().IsMatch(table.Value)).Select(table => table.Key)];
+
     /// <summary>The number of foreign keys that wait for the commit.</summary>
     public static async Task<int> SqliteDeferredReferencesAsync(DbConnection connection) =>
         (await SqliteTablesAsync(connection)).Sum(table => Deferred().Count(table.Value));
@@ -107,6 +113,9 @@ internal static partial class SchemaDescription
 
     [GeneratedRegex(@"\bDEFERRABLE\s+INITIALLY\s+DEFERRED\b", RegexOptions.IgnoreCase)]
     private static partial Regex Deferred();
+
+    [GeneratedRegex(@"\bCOLLATE\s+(?!""?BINARY\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex OtherOrder();
 
     [GeneratedRegex(@"--[^\n]*")]
     private static partial Regex Comment();

@@ -110,7 +110,7 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 - **No version on each engine row.** [#2119](https://github.com/elsa-workflows/elsa-foundation/issues/2119) gives
   every table of an EF module a version column with its own index. The engine's tables have none: the marker versions the whole
   store. Adding the column costs an extra index write for every row in the tables the engine writes most. The engine keeps the marker
-  and its tables are exempt. Two tests name that exemption.
+  and its tables are exempt. The guard test names that exemption.
 - The running application does not need permission to create or change tables under `Validate`.
 - SQLite's `STRICT` and `WITHOUT ROWID`, which EF cannot express, are dropped.
 
@@ -194,8 +194,9 @@ EF model and generates a migration. Before slice 4, #6993 finishes. This design 
 
 - Operators add an index, run migrations from a pipeline and inspect the schema with standard tools.
 - Preview databases are deleted and created again.
-- Decision-register entries change: "The kernel writes its own commit SQL" (16 November) is replaced by section 4, and "All guard triggers
-  stay" (25 November) is withdrawn. ADR 0099 section 5 and its rows for ADR 0073 and 0076 are amended with this ADR.
+- "The kernel writes its own commit SQL" (16 November, [decision register](../architecture/decisions.md)) is replaced by section 4. The owner's
+  25 November decision to keep all guard triggers, which the register never listed, is withdrawn. ADR 0099 section 5 and its rows for ADR 0073 and 0076
+  are amended with this ADR.
 - Slice 5 repeats the end-to-end measurement before the handwritten save is removed. The batch writer must match the current throughput at 32 callers (about 1,100 simple workflows
   per second in the report) and must not raise database CPU per workflow.
 - The database no longer catches an engine bug that writes an invalid row. Commit validation and its tests carry that.

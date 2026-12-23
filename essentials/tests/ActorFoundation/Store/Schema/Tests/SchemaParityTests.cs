@@ -38,16 +38,15 @@ public sealed class SchemaParityTests
             await using var other = new SqliteConnection(migrated);
             await one.OpenAsync();
             await other.OpenAsync();
-            // Tables that only the triggers use.
-            string[] triggerTables = ["FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes"];
             AssertSame(await SchemaDescription.OfSqliteAsync(one), await SchemaDescription.OfSqliteAsync(other),
-                onlyInstalled: triggerTables,
+                // Tables that only the triggers use.
+                onlyInstalled: ["FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes"],
                 // Written on PostgreSQL only. Both databases get the same tables.
                 onlyMigrated: ["column Messages.FoundationSelfContent BLOB"]);
             AssertSame(await SchemaDescription.SqliteChecksAsync(one), await SchemaDescription.SqliteChecksAsync(other),
                 onlyInstalled:
                 [
-                    .. triggerTables,
+                    "FoundationRootOutcomeCommit", "FoundationRootPendingOutcomes",
                     // EF writes a yes or no as 1 or 0. The installer checks it as well.
                     """check FoundationPublicEventHost "ProtectsStarts" IN (0, 1)""",
                     """check FoundationRootResponses "Present" IN (0, 1)""",
@@ -72,6 +71,9 @@ public sealed class SchemaParityTests
                 ], tables: 0);
             // EF has no foreign key that waits for the commit. One of the six belongs to a trigger's table.
             Assert.Equal(6, await SchemaDescription.SqliteDeferredReferencesAsync(one));
+            // Like the installer, the migrations order all text by its bytes.
+            Assert.Empty(await SchemaDescription.SqliteLanguageOrderedAsync(one));
+            Assert.Empty(await SchemaDescription.SqliteLanguageOrderedAsync(other));
             // Two queries name the index to use.
             foreach (var name in new[] { "IX_FoundationRootInbox_CohortGroups", "IX_FoundationRootInbox_CohortSequence" })
                 Assert.True(await HasIndexAsync(other, name), $"A query names the index {name}.");
@@ -134,17 +136,22 @@ public sealed class SchemaParityTests
         return (long)(await command.ExecuteScalarAsync())! == 1;
     }
 
-    /// <summary>Compares two schemas, apart from the named tables or whole lines.</summary>
+    /// <summary>Compares two schemas, apart from the named tables or whole lines. Each named one must exist, so that none goes stale.</summary>
     private static void AssertSame(IEnumerable<string> installed, IEnumerable<string> migrated, string[] onlyInstalled, string[] onlyMigrated, int tables = 52)
     {
-        var left = installed.Where(line => !onlyInstalled.Any(accepted => accepted == line || line.Split(' ', 3)[1].Split('.')[0] == accepted)).ToHashSet();
+        var (all, others) = (installed.ToArray(), migrated.ToArray());
+        Assert.All(onlyInstalled, accepted => Assert.Contains(all, line => Names(accepted, line)));
+        Assert.All(onlyMigrated, accepted => Assert.Contains(accepted, others));
+        var left = all.Where(line => !onlyInstalled.Any(accepted => Names(accepted, line))).ToHashSet();
         // Every EF module keeps its migration history and version records beside its own tables.
-        var right = migrated.Where(line => !line.Split(' ', 3)[1].StartsWith("__", StringComparison.Ordinal) && !onlyMigrated.Contains(line)).ToHashSet();
+        var right = others.Where(line => !line.Split(' ', 3)[1].StartsWith("__", StringComparison.Ordinal) && !onlyMigrated.Contains(line)).ToHashSet();
         Assert.Equal(tables, left.Count(line => line.StartsWith("table ", StringComparison.Ordinal)));
         var missing = left.Except(right).Order(StringComparer.Ordinal).Select(line => "only installed: " + line);
         var extra = right.Except(left).Order(StringComparer.Ordinal).Select(line => "only migrated:  " + line);
         var differences = missing.Concat(extra).ToArray();
         Assert.True(differences.Length == 0, string.Join(Environment.NewLine, differences));
+
+        static bool Names(string accepted, string line) => accepted == line || line.Split(' ', 3)[1].Split('.')[0] == accepted;
     }
 
     private static DbContextOptions<TContext> Options<TContext>(string provider, string connection) where TContext : DbContext

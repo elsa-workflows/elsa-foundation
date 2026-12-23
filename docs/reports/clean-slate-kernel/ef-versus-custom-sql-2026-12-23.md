@@ -48,6 +48,15 @@ Its single-caller simple run gave 3.8 ms and 53 statements.
 The database CPU here also covers accepting the start, looking up the published workflow, polling and background work. It is not
 directly comparable with the table above. It shows that the choice of save method is not the main cost.
 
+## Triggers and delayed foreign keys
+
+Two trials on the engine's own PostgreSQL checks (35 selected checks, PostgreSQL 17):
+
+- **Triggers off.** The checks ran with all nine triggers on and with all nine off. Off, 29 of 35 passed. The failures were in tests that corrupt rows on purpose or inspect the triggers.
+- **Ordinary foreign keys.** The four foreign keys that wait for the commit were made to check at once. 30 of 35 passed. The others wrote a row before the row it refers to, or removed a row before the row that refers to it.
+
+SQLite and rare timing were not covered.
+
 ## What this does not show
 
 - EF inside the real engine. The engine's own "EF" setting still runs handwritten SQL for each workflow, so it could not be used for this comparison.

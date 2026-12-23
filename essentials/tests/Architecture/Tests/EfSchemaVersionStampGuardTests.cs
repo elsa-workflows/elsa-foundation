@@ -64,8 +64,8 @@ public sealed class EfSchemaVersionStampGuardTests
 
     /// <summary>
     /// The engine's own tables carry no stamp. The marker table <c>KernelStoreVersions</c> versions the whole store, and the
-    /// engine checks it. The owner approved this exception in ADR 0102. The module's finalization tables stay
-    /// under the rule.
+    /// engine checks it. The owner approved this exception in ADR 0102. It takes effect when the engine's module declares
+    /// <c>[EfModule]</c>, because this guard reads declared modules only. The finalization tables then stay under the rule.
     /// </summary>
     private static bool IsEngineTable(string violation) =>
         (violation.Contains("ActorFoundationPostgreSqlDbContextModelSnapshot.cs: ", StringComparison.Ordinal)
