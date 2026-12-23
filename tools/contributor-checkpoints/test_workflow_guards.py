@@ -216,12 +216,11 @@ class WorkflowGuardTests(unittest.TestCase):
                 body = re.split(r"\n  [\w-]+:\n", workflow.split(f"\n  {job}:\n", 1)[1], maxsplit=1)[0]
                 self.assertIn(f"\n    if: {guard}\n", body)
 
-        admission = workflow.split("\n  admission:\n", 1)[1].split("\n  image-builder-core:\n", 1)[0]
-        self.assertIn("github.ref == 'refs/heads/main' && !(inputs.image_builder_core || inputs.produce_core_pair)", admission)
+        admission = workflow.split("\n  admission:\n", 1)[1].split("\n  core-pair:\n", 1)[0]
+        self.assertIn("github.ref == 'refs/heads/main' && !inputs.produce_core_pair", admission)
         self.assertIn("PUBLISH_IMAGES: ${{ inputs.publish }}", admission)
         self.assertIn("PUBLISH_PROFILES: ${{ inputs.publish_profiles }}", admission)
-        self.assertIn("OTHER_MODES: ${{ inputs.publish || inputs.build_profiles || inputs.publish_profiles }}", workflow)
-        self.assertIn("exclusive: ${{ !(inputs.publish || inputs.build_profiles || inputs.publish_profiles || inputs.image_builder_core) }}", workflow)
+        self.assertIn("exclusive: ${{ !(inputs.publish || inputs.build_profiles || inputs.publish_profiles) }}", workflow)
 
     def test_workflow_wiring_and_removal_mutant(self) -> None:
         repo = SCRIPT.parents[2]

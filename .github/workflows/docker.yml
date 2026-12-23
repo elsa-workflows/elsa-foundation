@@ -14,8 +14,8 @@ name: Docker Images
 #   - a standard manual publish from main produces latest + 4.0.0-preview.<run_number>
 # That tag is a build number and names no package version. The Elsa assemblies in every image
 # carry the versions the Packages workflow computes for the same commit (the versions job below).
-# Registry writers run only on a manual dispatch from main with an explicit publish option. A separate
-# manual Image Builder Core candidate builds from the selected workflow ref and does not publish.
+# Registry writers run only on a manual dispatch from main with an explicit publish option. The Core
+# pair builds artifacts only.
 # Docker's maintained builder fans the platforms out to native x64 and ARM64
 # GitHub-hosted runners, then assembles the multi-platform manifest.
 #
@@ -52,8 +52,8 @@ on:
       commit:
         description: >-
           Exact commit SHA at the selected ref. Standard builds require main and a successful Packages
-          run for that commit. The Image Builder Core candidate accepts any selected ref. The Core
-          pair accepts a main commit with a successful Packages run whose producer files match main.
+          run for that commit. The Core pair accepts a main commit with a successful Packages run
+          whose producer files match main.
         required: true
         type: string
       publish:
