@@ -52,6 +52,9 @@
   color: var(--studio-danger-fg); padding: 12px 14px; overflow-wrap: anywhere;
 }
 .es-result { margin-bottom: 14px; border-inline-start: 3px solid var(--studio-accent); }
+.es-checks { margin: 8px 0; }
+.es-result details { margin-top: 6px; }
+.es-result summary { cursor: pointer; }
 .es-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; }
 .es-node { min-width: 0; overflow-wrap: anywhere; }
 .es-label { font-weight: 550; font-size: 13px; justify-content: space-between; }

@@ -18,7 +18,7 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
     private readonly WorkflowPackage? package = packaged ? WorkflowPackage.Load(path) : null;
     private readonly object gate = new();
     private readonly SemaphoreSlim running = new(1);
-    private readonly Dictionary<string, Session> approvals = new();
+    private Session? pending;
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
     public object List()
@@ -101,10 +101,17 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         await running.WaitAsync();
         try
         {
-            if (approvals.Count >= 64) throw new InvalidOperationException("Finish pending approvals before starting more runs.");
+            if (pending != null) throw new InvalidOperationException("A run is waiting for approval. Reload to review it.");
             await session.Pump();
             return Describe(session);
         }
+        finally { running.Release(); }
+    }
+
+    public async Task<object> Pending()
+    {
+        await running.WaitAsync();
+        try { return new { run = pending == null ? null : Describe(pending) }; }
         finally { running.Release(); }
     }
 
@@ -113,10 +120,10 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         await running.WaitAsync();
         try
         {
-            if (!approvals.TryGetValue(decision.Task, out var session)) throw new InvalidDataException("This approval has expired.");
-            var task = session.Run.Pending.Single(r => session.TaskId(r) == decision.Task);
+            var session = pending ?? throw new InvalidDataException("This approval has expired. Reload to refresh.");
+            var task = session.Run.Pending.SingleOrDefault(r => r.Operation == "requestApproval" && session.TaskId(r) == decision.Task)
+                ?? throw new InvalidDataException("This approval has expired. Reload to refresh.");
             await session.Decide(decision.Task, task.Text(0), decision.Value);
-            approvals.Remove(decision.Task);
             return Describe(session);
         }
         finally { running.Release(); }
@@ -126,8 +133,9 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
     {
         var task = session.Run.Pending.FirstOrDefault(r => r.Operation == "requestApproval");
         var key = task == null ? null : session.TaskId(task);
-        if (key != null) approvals[key] = session;
+        pending = key == null ? null : session;
         return new { session.Run.RunId, status = session.Run.Status.ToString(), session.Run.Output, task = key,
-            owner = task?.Text(0), session.World.PeakChecks, session.Entry };
+            owner = task?.Text(0), report = task?[1], session.World.PeakChecks, session.Entry,
+            revision = WorkflowSources.Revision(session.Source) };
     }
 }

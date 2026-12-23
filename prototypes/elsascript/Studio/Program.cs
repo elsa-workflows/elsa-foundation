@@ -59,6 +59,7 @@ api.MapGet("/file", (string name) => workspace.Read(name));
 api.MapPost("/save", (SaveRequest req) => workspace.Save(req));
 api.MapPost("/preview", (PreviewRequest req) => Diagram.Project(req));
 api.MapPost("/run", (RunRequest req) => workspace.Run(req));
+api.MapGet("/pending", workspace.Pending);
 api.MapPost("/decide", (Decision req) => workspace.Decide(req));
 app.MapElsaStudio();
 await app.StartAsync();

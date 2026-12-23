@@ -17,7 +17,8 @@ type FileState = { name: string; revision: string | null; source: string; writab
 type Edit = { start: number; literal: string };
 type Step = { label: string; kind: string; children: Step[]; line?: number; timeout?: Edit };
 type Preview = { diagram: Step; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
-type Run = { runId: string; status: string; entry: string; output?: unknown; task?: string; owner?: string; peakChecks: number };
+type Run = { runId: string; status: string; entry: string; output?: unknown; task?: string; owner?: string; revision: string;
+  report?: { candidate: string; checks: {platform: string; passed: boolean}[]; review: {blockers: unknown[]} } };
 type Issue = { message: string; line?: number };
 const textAdapter = { ...plainTextLanguageAdapter, displayName: "ElsaScript" };
 const csAdapter = { ...plainTextLanguageAdapter, displayName: "C#" };
@@ -79,7 +80,7 @@ function Workspace() {
 
   function display(next: FileState, selected?: string) {
     setFile(next); setText(next.source); setEntry(selected); setPreview(undefined);
-    setProblem(undefined); setUndo([]); setRun(undefined); setInputs("");
+    setProblem(undefined); setUndo([]); setRun(prev => prev?.task ? prev : undefined); setInputs("");
   }
   async function perform(task: () => Promise<void>) {
     setError(""); setBusy(true);
@@ -95,9 +96,12 @@ function Workspace() {
   async function open(name?: string) {
     const list = await request<Mount>("files");
     const selected = name ?? list.files.find(f => f.endsWith(".elsa")) ?? list.files[0];
-    const next = await request<FileState>("file?name=" + encodeURIComponent(selected));
+    const [next, pending] = await Promise.all([
+      request<FileState>("file?name=" + encodeURIComponent(selected)), request<{run?: Run}>("pending")
+    ]);
     setMount(list);
     display(next, list.package?.workflows.find(w => w.file === selected)?.entry);
+    setRun(pending.run);
   }
   useEffect(() => { void perform(() => open()); }, []);
   useEffect(() => {
@@ -122,7 +126,7 @@ function Workspace() {
 
   function change(value: string) {
     if (value === text) return;
-    setPreview(undefined); setProblem(undefined); setText(value); setRun(undefined);
+    setPreview(undefined); setProblem(undefined); setText(value); setRun(prev => prev?.task ? prev : undefined);
   }
   function patch(edit: Edit, value: string) {
     if (!editable || text.slice(edit.start, edit.start + edit.literal.length) !== edit.literal) return;
@@ -191,7 +195,7 @@ function Workspace() {
           <Button disabled={busy} onClick={() => { if (mayLeave()) void perform(() => open(file.revision ? file.name : undefined)); }}>
             <RotateCcw size={14}/>{file.revision ? "Reload" : "Discard"}</Button>
           {file.writable && <Button disabled={!dirty || busy} onClick={() => void perform(save)}><Save size={14}/>Save</Button>}
-          {isScript && <Button variant="primary" disabled={busy || dirty || !valid || (!!released && !current)}
+          {isScript && <Button variant="primary" disabled={busy || dirty || !valid || !!run?.task || (!!released && !current)}
             onClick={() => void perform(start)}><Play size={14}/>Run</Button>}
         </div>
       </div>
@@ -200,7 +204,15 @@ function Workspace() {
           {run.task && <div className="es-row">{["held", "approved"].map(value =>
             <Button key={value} disabled={busy} variant={value === "approved" ? "primary" : "default"} onClick={() => void perform(async () =>
               setRun(await request<Run>("decide", { task: run.task, value })))}>{value === "approved" ? "Approve" : "Hold"}</Button>)}</div>}</div>
-        <small>Local simulation · {run.runId}</small>
+        {run.report && <div className="es-row es-checks">
+          <strong>{run.report.candidate}</strong>
+          {run.report.checks.map(check => <StatusChip key={check.platform} tone={check.passed ? "success" : "danger"}>
+            {check.platform} {check.passed ? "passed" : "failed"}
+          </StatusChip>)}
+          <span>{run.report.review.blockers.length} review blockers</span>
+        </div>}
+        <small>Local simulation · Pinned source {run.revision.slice(0, 10)} · Run {run.runId}</small>
+        {run.report && <details><summary>Review evidence</summary><pre>{JSON.stringify(run.report, null, 2)}</pre></details>}
         {run.output != null && <pre>{JSON.stringify(run.output, null, 2)}</pre>}
       </div>}
       <div className="es-panes">
@@ -226,7 +238,7 @@ function Workspace() {
                 change(undo[undo.length - 1]); setUndo(undo.slice(0, -1));
               }}><Undo2 size={14}/>Undo edit</Button>}
               {preview?.entries && preview.entries.length > 1 && <select aria-label="Entry point" value={preview.entry}
-                onChange={e => { setEntry(e.target.value); setPreview(undefined); setRun(undefined); setInputs(""); }}>
+                onChange={e => { setEntry(e.target.value); setPreview(undefined); setRun(prev => prev?.task ? prev : undefined); setInputs(""); }}>
                 {preview.entries.map(item => <option key={item}>{item}</option>)}
               </select>}
             </div>
