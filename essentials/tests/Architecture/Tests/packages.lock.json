@@ -3054,6 +3054,7 @@
           "Cronos": "[0.13.0, )",
           "Elsa.ActorFoundation.BuiltIn.PostgreSql": "[4.0.0-dev, )",
           "Elsa.ActorFoundation.BuiltIn.Sqlite": "[4.0.0-dev, )",
+          "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.ActorFoundation.Hosting": "[4.0.0-dev, )",
           "Elsa.Expressions.JavaScript.Core": "[4.0.0-dev, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",

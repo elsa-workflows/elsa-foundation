@@ -246,9 +246,7 @@ public sealed partial class KernelPublishedExecuteTests
             ? Sequence("sequence", WriteLine("before", Literal("text", "before")),
                 Node("delay", Types.Delay, [Literal("Duration", "00:00:00.050", "TimeSpan")]), WriteLine("after", Literal("text", "after")))
             : Sequence("sequence", WriteLine("one", Literal("text", "one")), WriteLine("two", Literal("text", "two"))));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
-            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
+        await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;

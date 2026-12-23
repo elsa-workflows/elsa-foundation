@@ -110,6 +110,7 @@ public sealed partial class EfStore
 
     internal static async Task RequirePostgresSequencedJournalAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var check = FormattableStringFactory.Create($$"""
             SELECT {{PostgresSequencedJournalReady("v.tableoid")}} AS "Value"
             FROM "KernelStoreVersions" v WHERE v."Id" = {0}

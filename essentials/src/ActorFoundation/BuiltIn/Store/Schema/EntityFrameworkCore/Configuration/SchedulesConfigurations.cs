@@ -14,6 +14,8 @@ internal sealed class ScheduleOwnerModeConfiguration : IEntityTypeConfiguration<
         });
         b.HasKey(x => x.Singleton);
         b.Property(x => x.Singleton).ValueGeneratedNever();
+        // Unbound until the first host starts its schedule owner.
+        b.HasData(new ScheduleOwnerModeEntity { Singleton = 1 });
     }
 }
 

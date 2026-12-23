@@ -209,25 +209,42 @@ public static class EfToolingHost
         if (command == EfToolingCommands.List)
             return ListModules(ordered);
 
-        // Every input is validated before the first byte of output is written, and before any
-        // context is built, so a refusal names every offender rather than the module that happened to fail.
-        CheckProviderAgreement(request.Shells, features, ordered, provider!, capability);
-        var schema = NormalizeSchema(provider!, request.Schema);
-        ValidateProviderSupport(ordered, provider!);
-        ValidateEngine(provider!);
-        var actions = PostMigrationActions(ordered);
-
-        return command switch
+        // A module may support fewer providers than the host. Selecting everything leaves it out and says so; naming it,
+        // or a host that enables it, still refuses.
+        IReadOnlyList<EfModuleDescriptor> skipped = request.Selection is null or { Kind: EfToolingSelection.AllKind }
+            ? [.. ordered.Where(descriptor => descriptor.ProviderContext(provider!) is null)]
+            : [];
+        if (skipped.Count > 0 && skipped.Count < ordered.Count && ordered.Except(skipped).All(kept => !kept.DependsOn.Any(name =>
+                skipped.Any(left => string.Equals(left.Name, name, StringComparison.OrdinalIgnoreCase)))))
         {
-            EfToolingCommands.Plan => Plan(ordered, provider!, schema, actions, cancellationToken),
-            EfToolingCommands.Script => Script(ordered, provider!, schema, actions, request, cancellationToken),
-            EfToolingCommands.Apply => await Apply(ordered, provider!, schema, actions, request.Connection!, MigrateOptions(request), cancellationToken),
-            EfToolingCommands.Validate => await Validate(ordered, provider!, schema, actions, request.Connection!, cancellationToken),
-            EfToolingCommands.PostMigrate => await PostMigrate(ordered, provider!, schema, actions, request.Connection!, cancellationToken),
-            EfToolingCommands.Hold or EfToolingCommands.Release or EfToolingCommands.Status =>
-                await Finalization(command, ordered, closure, provider!, schema, request.Finalization, SkewAllowance(request), request.Connection!, cancellationToken),
-            _ => throw new InvalidOperationException($"Unreachable: '{command}' passed envelope validation without a handler.")
-        };
+            var response = await Run([.. ordered.Except(skipped)]);
+            response.Skipped = [.. skipped.Select(descriptor => $"'{descriptor.Name}' does not support {provider}.")];
+            return response;
+        }
+        return await Run(ordered);
+
+        async Task<EfToolingResponse> Run(IReadOnlyList<EfModuleDescriptor> modules)
+        {
+            // Every input is validated before the first byte of output is written, and before any
+            // context is built, so a refusal names every offender rather than the module that happened to fail.
+            CheckProviderAgreement(request.Shells, features, modules, provider!, capability);
+            var schema = NormalizeSchema(provider!, request.Schema);
+            ValidateProviderSupport(modules, provider!);
+            ValidateEngine(provider!);
+            var actions = PostMigrationActions(modules);
+
+            return command switch
+            {
+                EfToolingCommands.Plan => Plan(modules, provider!, schema, actions, cancellationToken),
+                EfToolingCommands.Script => Script(modules, provider!, schema, actions, request, cancellationToken),
+                EfToolingCommands.Apply => await Apply(modules, provider!, schema, actions, request.Connection!, MigrateOptions(request), cancellationToken),
+                EfToolingCommands.Validate => await Validate(modules, provider!, schema, actions, request.Connection!, cancellationToken),
+                EfToolingCommands.PostMigrate => await PostMigrate(modules, provider!, schema, actions, request.Connection!, cancellationToken),
+                EfToolingCommands.Hold or EfToolingCommands.Release or EfToolingCommands.Status =>
+                    await Finalization(command, modules, closure, provider!, schema, request.Finalization, SkewAllowance(request), request.Connection!, cancellationToken),
+                _ => throw new InvalidOperationException($"Unreachable: '{command}' passed envelope validation without a handler.")
+            };
+        }
     }
 
     private static string ValidateEnvelope(EfToolingRequest request)

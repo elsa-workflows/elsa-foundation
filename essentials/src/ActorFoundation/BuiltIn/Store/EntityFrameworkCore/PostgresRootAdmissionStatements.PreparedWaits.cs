@@ -13,6 +13,7 @@ internal sealed partial class PostgresRootAdmissionStatements
 
     internal static async Task CheckPreparedWaitAuthorityAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var format = db.RequiredFormat;
         if (!await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (

@@ -30,6 +30,7 @@ public sealed partial class EfStore
     internal static async Task InstallSqliteShippedAsync(KernelDb db, int partitions, CancellationToken token)
     {
         if (!db.UsesSqliteShippedInstall) throw new NotSupportedException("This install requires the SQLite shipped format.");
+        if (db.UsesMigrations) throw new NotSupportedException("The EF migrations create this store.");
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
         await db.Database.OpenConnectionAsync(token);
         try
@@ -116,7 +117,7 @@ public sealed partial class EfStore
 
             if (!stamp.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
             RequireSnapshotFormat(db, stamp.StoreSchema, stamp.MessageProtocol, stamp.JournalCodec, stamp.Definitions);
-            await definitions.RequireAsync(db, stamp.SchemaVersion, token);
+            if (!db.UsesMigrations) await definitions.RequireAsync(db, stamp.SchemaVersion, token);
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }

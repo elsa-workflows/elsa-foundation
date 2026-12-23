@@ -14,7 +14,11 @@ namespace Elsa.Persistence.EntityFramework.Tooling;
 /// <c>Sqlite</c>; a feature that declares no such setting at all is skipped entirely, because the provider
 /// of the contexts it reads is decided by whichever features register those contexts' migrations.
 /// </remarks>
-public sealed record EfFeatureModuleUsage(string Feature, Type FeatureType, IReadOnlyList<string> Modules, bool DeclaresProvider);
+public sealed record EfFeatureModuleUsage(string Feature, Type FeatureType, IReadOnlyList<string> Modules, bool DeclaresProvider)
+{
+    /// <summary>The modules whose database this feature finds through settings of its own (<see cref="UsesEfModuleAttribute.ConnectsItself"/>).</summary>
+    public IReadOnlyList<string> ConnectsItself { get; init; } = [];
+}
 
 /// <summary>One enabled feature whose configured provider disagrees with the requested one.</summary>
 public sealed record EfProviderDisagreement(string Shell, string Feature, IReadOnlyList<string> Modules, string? Configured)
@@ -214,7 +218,11 @@ public static class EfProviderAgreement
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.Ordinal)
         ],
-        DeclaresProviderSetting(featureType));
+        DeclaresProviderSetting(featureType))
+    {
+        ConnectsItself = [.. featureType.GetCustomAttributes<UsesEfModuleAttribute>(inherit: false)
+            .Where(attribute => attribute.ConnectsItself).Select(attribute => attribute.Module)]
+    };
 
     private static bool Agrees(string? configured, string requested)
     {

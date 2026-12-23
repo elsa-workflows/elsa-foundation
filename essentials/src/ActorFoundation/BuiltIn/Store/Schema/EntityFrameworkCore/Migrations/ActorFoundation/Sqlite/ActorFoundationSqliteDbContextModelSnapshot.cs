@@ -1678,6 +1678,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         {
                             t.HasCheckConstraint("CK_FoundationScheduleOwnerMode_Singleton", "\"Singleton\" = 1");
                         });
+
+                    b.HasData(
+                        new
+                        {
+                            Singleton = 1
+                        });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ScheduleRootEntity", b =>
@@ -1789,6 +1795,15 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.HasKey("Id");
 
                     b.ToTable("KernelStoreVersions", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            JournalCodec = 1,
+                            MessageProtocol = 42,
+                            StoreSchema = 3
+                        });
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.SubscriptionEntity", b =>

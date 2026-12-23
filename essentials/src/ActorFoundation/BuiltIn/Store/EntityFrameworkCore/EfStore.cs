@@ -147,6 +147,12 @@ public class KernelDb : DbContext
                 : new(options, format, capabilities);
 
     internal bool SqliteShippedInstall { get; }
+    /// <summary>
+    /// Whether the EF migrations create this store. It then has one version marker, and nothing compares its tables with a copy.
+    /// The other formats are qualification profiles, which install themselves until they are removed.
+    /// </summary>
+    internal bool UsesMigrations => RequiredFormat == StoreFormat.RootFailedDeliveryRecovery;
+
     internal bool UsesSqliteShippedInstall => SqliteShippedInstall && Database.IsSqlite();
     internal SqliteAdmissionDefinitions? SqliteRuntimeDefinitions { get; }
     internal bool UsesSqliteRootRuntime => SqliteRuntimeDefinitions is not null && UsesSqliteShippedInstall;

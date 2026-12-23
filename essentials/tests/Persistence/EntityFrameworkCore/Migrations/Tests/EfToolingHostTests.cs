@@ -1066,6 +1066,40 @@ public sealed class EfToolingHostTests : IDisposable
         Assert.Equal(["'Acme.Epsilon' declares no SqlServer context."], Details(run.Response));
     }
 
+    [Fact]
+    public async Task Selecting_all_modules_leaves_out_one_without_the_provider_and_says_so()
+    {
+        var fixture = SyntheticEfModules.Build("Acme.Mixed.Modules",
+            new SyntheticModule("Acme.Eta", "AcmeEta", PostgreSql: typeof(object)),
+            new SyntheticModule("Acme.Lambda", "AcmeLambda", PostgreSql: typeof(object)));
+        var closure = new[] { fixture, typeof(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext).Assembly };
+
+        var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "SqlServer", Selection = new { Kind = "all" } }, closure);
+
+        AssertExit(EfToolingExitCode.Success, run);
+        var planned = Assert.Single(run.Response.GetProperty("plan").GetProperty("modules").EnumerateArray());
+        Assert.Equal("Studio.Preferences", planned.GetProperty("module").GetString());
+        Assert.Equal(["'Acme.Eta' does not support SqlServer.", "'Acme.Lambda' does not support SqlServer."],
+            run.Response.GetProperty("skipped").EnumerateArray().Select(line => line.GetString()));
+    }
+
+    [Fact]
+    public async Task Selecting_all_modules_refuses_when_none_supports_the_provider_or_another_module_needs_the_missing_one()
+    {
+        var alone = SyntheticEfModules.Build("Acme.Alone.Modules", new SyntheticModule("Acme.Theta", "AcmeTheta", PostgreSql: typeof(object)));
+        var needed = SyntheticEfModules.Build("Acme.Needed.Modules",
+            new SyntheticModule("Acme.Iota", "AcmeIota", PostgreSql: typeof(object)),
+            new SyntheticModule("Acme.Kappa", "AcmeKappa", SqlServer: typeof(object), DependsOn: ["Acme.Iota"]));
+
+        foreach (var fixture in new[] { alone, needed })
+        {
+            var run = await RunAsync(new { Version = 1, Command = "plan", Provider = "SqlServer", Selection = new { Kind = "all" } }, [fixture]);
+
+            AssertExit(EfToolingExitCode.ResolutionFailure, run);
+            Assert.Equal("provider-unsupported-for-module", run.Response.GetProperty("error").GetProperty("code").GetString());
+        }
+    }
+
     /// <summary>
     /// A cancelled run is not a refused one. Reporting it as an exit-3 response would tell an operator the
     /// tool rejected their request when it simply never finished it.

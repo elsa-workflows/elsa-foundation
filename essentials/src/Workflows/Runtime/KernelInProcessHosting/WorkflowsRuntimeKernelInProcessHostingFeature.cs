@@ -4,9 +4,11 @@ using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Modularity.Core.Models;
 using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Extensions;
@@ -23,6 +25,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
@@ -35,6 +38,7 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
     DisplayName = "Workflows Runtime Kernel In-Process Hosting",
     Description = "Hosts published workflows in-process on the built-in Actor Foundation.",
     DependsOn = new object[] { WorkflowsRuntimeKernelFeature.FeatureName, "JavaScriptJintEngine", "Tasks" })]
+[UsesEfModule(ActorFoundationEfModule.ModuleName, ConnectsItself = true)]
 public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPostConfigureShellServices
 {
     public const string FeatureName = "WorkflowsRuntimeKernelInProcessHosting";
@@ -256,11 +260,16 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                 adoptExisting: storage.TakesInlineStarts && storage.TakesOrderedEventScan));
             services.AddSingleton<IKernelEventPublicationRegistration>(sp => sp.GetRequiredService<KernelEventPublicationRelay>());
         }
-        services.AddSingleton(sp => new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(),
+        services.AddEfMigrateOptions();
+        services.AddSingleton(sp =>
+        {
+            storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
+            return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, protectChildExecutables, testTenant,
             sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture,
-            sp.GetService<Elsa.Activities.ActivityKeyRegistry>()));
+            sp.GetService<Elsa.Activities.ActivityKeyRegistry>());
+        });
         if (storage.TakesAuthoredStandaloneEvents)
             services.AddSingleton<IRuntimeAuthoredStandaloneEventAvailability, KernelStandaloneEventAvailability>();
         if (PreparedStandaloneStarts)
@@ -310,9 +319,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         ConfigureHostServices(services, storage, tenant);
 
         services.AddShellInitializer<PrepareKernelShell>(LifecyclePhase.Prepare, order: -100);
-        // Before the EF modules migrate (order 0) and after the composition validators (-100 to -49): a kernel sharing the
-        // Runtime store's database installs its store first.
-        services.AddShellInitializer<InstallSharedKernelStore>(LifecyclePhase.Prepare, order: InstallSharedKernelStore.PrepareOrder);
+        services.AddShellInitializer<PrepareKernelStore>(LifecyclePhase.Prepare, order: 0);
         // Prepare-phase migrations make committed slots readable before the startup tasks reconcile new publications.
         services.AddShellInitializer<PrepareKernelPublications>(LifecyclePhase.Start, order: -1);
         // Start the owner after the task initializer has completed.

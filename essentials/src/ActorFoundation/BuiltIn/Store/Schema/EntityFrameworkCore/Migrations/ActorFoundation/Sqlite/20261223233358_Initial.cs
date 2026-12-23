@@ -292,7 +292,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     Done = table.Column<bool>(type: "INTEGER", nullable: false),
                     ReplyTo = table.Column<string>(type: "TEXT", nullable: true),
                     FoundationKeptBy = table.Column<short>(type: "INTEGER", nullable: true),
-                    FoundationReleasedBy = table.Column<long>(type: "INTEGER", nullable: true),
+                    FoundationReleasedBy = table.Column<long>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -1188,6 +1188,16 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         principalTable: "FoundationScheduleRoots",
                         principalColumn: "Reference");
                 });
+
+            migrationBuilder.InsertData(
+                table: "FoundationScheduleOwnerMode",
+                columns: new[] { "Singleton", "ScheduleActor" },
+                values: new object[] { 1, null });
+
+            migrationBuilder.InsertData(
+                table: "KernelStoreVersions",
+                columns: new[] { "Id", "JournalCodec", "MessageProtocol", "StoreSchema" },
+                values: new object[] { 1, 1, 42, 3 });
 
             migrationBuilder.CreateIndex(
                 name: "IX___ElsaDatabaseIdentity_ElsaActorFoundation_SchemaVersion",

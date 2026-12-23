@@ -36,7 +36,7 @@ public static partial class PostgresPreviewHosting
         return KernelDb.ForPostgresRootShipped(options, CreateEventHost(actorType, protectsStarts, publisherScope));
     }
 
-    /// <summary>Selects a fresh PostgreSQL store with exact failed-delivery recovery.</summary>
+    /// <summary>Selects the PostgreSQL store that the EF migrations of the Actor Foundation create.</summary>
     public static KernelDb CreateFailedDeliveryRecoveryContext(DbContextOptions<KernelDb> options, string actorType,
         bool protectsStarts, Contract.BoundScope? publisherScope) =>
         KernelDb.ForPostgresFailedDeliveryRecovery(options, CreateEventHost(actorType, protectsStarts, publisherScope));
@@ -181,18 +181,24 @@ public static partial class PostgresPreviewHosting
             sharedDatabase);
     }
 
-    /// <summary>Installs or verifies the PostgreSQL format for exact failed-delivery recovery.</summary>
-    public static Task InstallFailedDeliveryRecoveryAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
-        Contract.BoundScope? publisherScope, bool sharedDatabase, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes the starting rows of a store whose tables the EF migrations of the Actor Foundation created, or checks that an
+    /// existing store belongs to this host. Apply the migrations first. The tables may share a database with other modules.
+    /// </summary>
+    /// <param name="partitions">How many partitions a new store gets. An existing store keeps its own number.</param>
+    public static async Task PrepareStoreAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
+        Contract.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreateFailedDeliveryRecoveryContext(options, actorType, protectsStarts, publisherScope),
-            cancellationToken, sharedDatabase);
+        await using var db = CreateFailedDeliveryRecoveryContext(options, actorType, protectsStarts, publisherScope);
+        if (!db.Database.IsNpgsql()) throw new NotSupportedException("This Actor Foundation store format requires PostgreSQL.");
+        await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
     }
 
     private static async Task InstallPreviewFormatAsync(Func<KernelDb> open, CancellationToken cancellationToken, bool sharedDatabase = false)
     {
         await using var guard = open();
+        if (guard.UsesMigrations) throw new NotSupportedException("The EF migrations create this store.");
         if (!guard.Database.IsNpgsql())
             throw new NotSupportedException("This Actor Foundation store format requires PostgreSQL.");
         // One install at a time: a session lock held on its own connection around the whole check and install. Its key is

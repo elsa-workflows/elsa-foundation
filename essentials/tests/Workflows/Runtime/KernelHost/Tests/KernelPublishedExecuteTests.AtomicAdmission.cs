@@ -98,10 +98,7 @@ public sealed partial class KernelPublishedExecuteTests
             SetOutput("output", "message", Literal("value", "one transaction"))));
         var retracted = ExecutableOf("atomic-retracted", "atomic-retracted", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "never runs"))));
-        // Deployment order of the shared store: the Actor Foundation installs into the empty database, then Runtime migrates.
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
-            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
+        await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -265,9 +262,7 @@ public sealed partial class KernelPublishedExecuteTests
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, atomicAdmission: atomicAdmission);
         var waiting = ExecutableOf("wake-waiting", "wake-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:00.100", "TimeSpan")])));
-        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(
-            new DbContextOptionsBuilder<Kernel.EntityFramework.KernelDb>().UseNpgsql(shared).Options,
-            Kernel.WorkflowActor.WorkflowActor.ActorType, protectsStarts: true, publisherScope: null, sharedDatabase: false, token);
+        await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;

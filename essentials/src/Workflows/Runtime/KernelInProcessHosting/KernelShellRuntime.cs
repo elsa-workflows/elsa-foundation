@@ -52,14 +52,13 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private Task? _maintenance;
 
     /// <summary>
-    /// Prepare phase, before the EF modules migrate (#6350): decides the kernel's connection and, when it shares the Runtime
-    /// store's database, installs the kernel store into it first. The Actor Foundation installs only into an empty database
-    /// or its own store, so one connection string works from an empty database.
+    /// Prepare phase, beside the other EF modules: decides the kernel's connection, then applies or validates its migrations.
+    /// A command that only migrates runs this phase too.
     /// </summary>
-    internal async Task InstallSharedStoreFirstAsync(CancellationToken token)
+    internal async Task PrepareStoreAsync(CancellationToken token)
     {
         await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
-        if (storage.SharesRuntimeConnection) await storage.InstallBeforeMigrationsAsync(token);
+        await storage.PrepareStoreAsync(token);
     }
 
     internal async Task PreparePublicationsAsync(CancellationToken token)
@@ -692,11 +691,9 @@ internal sealed class PrepareKernelShell(IShell shell, IShellRegistry registry, 
     }
 }
 
-internal sealed class InstallSharedKernelStore(KernelShellRuntime runtime) : IShellInitializer
+internal sealed class PrepareKernelStore(KernelShellRuntime runtime) : IShellInitializer
 {
-    internal const int PrepareOrder = -40;
-
-    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.InstallSharedStoreFirstAsync(cancellationToken);
+    public Task InitializeAsync(CancellationToken cancellationToken) => runtime.PrepareStoreAsync(cancellationToken);
 }
 
 internal sealed class PrepareKernelPublications(KernelShellRuntime runtime) : IShellInitializer

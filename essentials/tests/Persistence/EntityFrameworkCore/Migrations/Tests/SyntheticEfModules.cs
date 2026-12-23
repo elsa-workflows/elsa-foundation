@@ -11,6 +11,7 @@ internal sealed record SyntheticModule(
     string HistoryModule,
     string[]? DependsOn = null,
     Type? PostgreSql = null,
+    Type? SqlServer = null,
     Type[]? PostMigration = null);
 
 /// <summary>
@@ -37,6 +38,7 @@ internal static class SyntheticEfModules
             List<object?> values = [module.HistoryModule];
             Add(nameof(EfModuleAttribute.DependsOn), module.DependsOn);
             Add(nameof(EfModuleAttribute.PostgreSql), module.PostgreSql);
+            Add(nameof(EfModuleAttribute.SqlServer), module.SqlServer);
             Add(nameof(EfModuleAttribute.PostMigration), module.PostMigration);
             return new CustomAttributeBuilder(constructor, [module.Name, typeof(object)], [.. properties], [.. values]);
 

@@ -24,15 +24,15 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed partial class KernelPublishedExecuteTests
 {
     [Fact]
-    public void A_shared_kernel_store_installs_in_the_prepare_phase_before_the_ef_modules_migrate()
+    public void The_kernel_store_migrates_in_the_prepare_phase_with_the_other_ef_modules()
     {
         var services = new ServiceCollection();
         new WorkflowsRuntimeKernelHostingFeature { Provider = "PostgreSql" }.ConfigureServices(services);
         var registration = Assert.Single(services.Select(descriptor => descriptor.ImplementationInstance).OfType<ShellInitializerRegistration>(),
-            candidate => candidate.InitializerType == typeof(InstallSharedKernelStore));
+            candidate => candidate.InitializerType == typeof(PrepareKernelStore));
         Assert.Equal(LifecyclePhase.Prepare, registration.Phase);
-        // After the composition validators (-100 to -49) and before EfModuleMigrator (0).
-        Assert.InRange(registration.Order, -48, -1);
+        // After the composition validators (-100 to -49), at the order of EfModuleMigrator.
+        Assert.Equal(0, registration.Order);
     }
 
     [SkippableFact]
@@ -62,7 +62,7 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     [SkippableFact]
-    public async Task PostgreSql_a_shared_database_with_a_kernel_table_but_no_store_marker_is_refused()
+    public async Task PostgreSql_a_store_that_an_earlier_preview_created_is_refused()
     {
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -70,15 +70,14 @@ public sealed partial class KernelPublishedExecuteTests
         await using (var foreign = new Npgsql.NpgsqlConnection(database.ConnectionString))
         {
             await foreign.OpenAsync(deadline.Token);
-            // A kernel table its install creates by DDL of its own, left without the store marker.
-            await using var create = new Npgsql.NpgsqlCommand("""CREATE TABLE "FoundationRootBirths" ("Id" text PRIMARY KEY)""", foreign);
+            await using var create = new Npgsql.NpgsqlCommand("""CREATE TABLE "KernelStoreVersions" ("Id" integer PRIMARY KEY)""", foreign);
             await create.ExecuteNonQueryAsync(deadline.Token);
         }
         await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
             firstTurn: null, owners: null, atomicAdmission: null);
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            app.Services.GetRequiredService<KernelShellRuntime>().InstallSharedStoreFirstAsync(deadline.Token));
-        Assert.Contains("FoundationRootBirths", refused.Message, StringComparison.Ordinal);
+            app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(deadline.Token));
+        Assert.Contains("earlier Elsa preview", refused.Message, StringComparison.Ordinal);
     }
 
     [SkippableFact]
@@ -119,10 +118,9 @@ public sealed partial class KernelPublishedExecuteTests
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
-        // The host's own order on an empty database: the Prepare step installs a shared kernel store before the EF modules
-        // migrate (a no-op for a kernel database of its own), then Runtime migrates, then the shell starts.
+        // The host's own order: the kernel store and Runtime migrate, then the shell starts.
         var shell = app.Services.GetRequiredService<KernelShellRuntime>();
-        await shell.InstallSharedStoreFirstAsync(token);
+        await shell.PrepareStoreAsync(token);
         await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
         await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
         var id = executable.Identity;

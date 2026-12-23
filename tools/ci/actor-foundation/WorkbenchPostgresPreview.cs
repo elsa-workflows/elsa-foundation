@@ -106,9 +106,13 @@ internal static partial class WorkbenchPostgresPreview
         {
             await using var db = OpenObservation();
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "birth uses an empty database");
-            var setup = new EfStore(OpenObservation, postgres: true);
-            await setup.CreateAsync();
-            await setup.InstallPreviewRootSchemaAsync(token);
+            if (publications) await Kernel.Native.Run.ProductStore.PrepareAsync(db, token);
+            else
+            {
+                var setup = new EfStore(OpenObservation, postgres: true);
+                await setup.CreateAsync();
+                await setup.InstallPreviewRootSchemaAsync(token);
+            }
             if (nativeJobs) await InstallJobWitnessAsync(db, ticketScope, token);
         }
 
@@ -503,9 +507,8 @@ internal static partial class WorkbenchPostgresPreview
         }
     }
 
-    // With publications on, the Workbench installs the shipped format before its node starts: in an empty database, and over
-    // a first install that was cut short (the store's marker seeded, the rest not). It refuses a database that holds
-    // something else, ending before its node starts.
+    // With publications on, the Workbench applies the engine's migrations before its node starts: in an empty database, beside
+    // tables that are not the engine's, and over a first start that was cut short after the migrations.
     private static async Task CheckWorkbenchInstallAsync(string executable, string connection, Func<KernelDb> openObservation, string start,
         Contract.BoundScope scope, CancellationToken token)
     {
@@ -515,19 +518,9 @@ internal static partial class WorkbenchPostgresPreview
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the install check starts from an empty database");
             if (foreign) await db.Database.ExecuteSqlRawAsync("CREATE TABLE someone_elses_orders (id integer PRIMARY KEY)", token);
         }
-        if (start == "partial") await new EfStore(openObservation, postgres: true).CreateAsync();
+        if (start == "partial")
+            await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new(), token);
         using var workbench = WorkbenchProcess.Start(executable, connection, enabled: true, "publications", null);
-        if (foreign)
-        {
-            var (exitCode, error) = await workbench.WaitForExitAsync(token);
-            await using var db = openObservation();
-            var tables = await db.Database.SqlQueryRaw<string>(
-                "SELECT tablename AS \"Value\" FROM pg_catalog.pg_tables WHERE schemaname = pg_catalog.current_schema()").ToListAsync(token);
-            Require(exitCode != 0 && error.Contains("Recreate this database empty", StringComparison.Ordinal) &&
-                    tables.SequenceEqual(["someone_elses_orders"]),
-                $"a Workbench with publications on refuses a database that holds something else, installs nothing, and says to recreate it (exit {exitCode})");
-            return;
-        }
         try
         {
             await workbench.WaitReadyAsync(token);
@@ -542,9 +535,13 @@ internal static partial class WorkbenchPostgresPreview
             await RequireKernelServingAsync(workbench, ProbeRunsAsync, token);
             await using var db = openObservation();
             await EfStore.RequireStoreVersionsAsync(db, token);
-            Require(true, start == "partial"
-                ? "a Workbench with publications on completes a first install that was cut short, starts and serves"
-                : "a Workbench with publications on installs the shipped format in an empty database, starts and serves");
+            if (foreign) await db.Database.ExecuteSqlRawAsync("INSERT INTO someone_elses_orders VALUES (1)", token);
+            Require(true, start switch
+            {
+                "partial" => "a Workbench with publications on completes a first start that was cut short, starts and serves",
+                "foreign" => "a Workbench with publications on creates its tables beside others and leaves those alone, starts and serves",
+                _ => "a Workbench with publications on creates its tables in an empty database, starts and serves"
+            });
         }
         finally
         {

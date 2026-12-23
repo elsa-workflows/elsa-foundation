@@ -259,6 +259,18 @@ public static class EfModuleMigrationServiceCollectionExtensions
         where TContext : DbContext =>
         services.AddEfModuleMigrations<TContext>(provider, onShellActivation: false);
 
+    /// <summary>
+    /// Binds <see cref="EfMigrateOptions"/> to the container's configuration, for a module that applies its migrations itself.
+    /// One binding per container however many modules ask for it; a host that configures the policy in code after this call
+    /// still wins, because <c>IConfigureOptions</c> run in registration order.
+    /// </summary>
+    public static IServiceCollection AddEfMigrateOptions(this IServiceCollection services)
+    {
+        services.AddOptions<EfMigrateOptions>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<EfMigrateOptions>, EfMigrateOptionsConfigurator>());
+        return services;
+    }
+
     private static IServiceCollection AddEfModuleMigrations<TContext>(this IServiceCollection services, string provider, bool onShellActivation)
         where TContext : DbContext
     {
@@ -282,10 +294,7 @@ public static class EfModuleMigrationServiceCollectionExtensions
         foreach (var existing in services.Where(descriptor => descriptor.ServiceType == typeof(EfModuleMigration<TContext>)).ToArray())
             services.Remove(existing);
         services.AddSingleton(migration);
-        services.AddOptions<EfMigrateOptions>();
-        // One binding per container however many modules register a migrator; a host that configures the policy in
-        // code after this call still wins, because IConfigureOptions run in registration order.
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<EfMigrateOptions>, EfMigrateOptionsConfigurator>());
+        services.AddEfMigrateOptions();
         // One registry of finalization gates per container, and the gate's timings from that container's configuration.
         services.TryAddSingleton<EfSchemaFinalizationGates>();
         services.AddOptions<EfSchemaFinalizationOptions>();
