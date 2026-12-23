@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-23
 ---
 
 # The engine uses standard EF persistence behind one storage contract
 
-Status: proposed (23 December 2026). The direction is the owner's decision of 23 December 2026
-([Decided by the owner](#decided-by-the-owner)). The design below still needs the owner's review.
+Status: accepted (23 December 2026). The direction is the owner's decision of 23 December 2026
+([Decided by the owner](#decided-by-the-owner)). The owner approved the design below the same day.
 
 ## In short
 
@@ -47,6 +47,9 @@ and fires each at its time (`BuiltIn/Durable/Worker.cs`). This design keeps that
 4. EF knows every table. EF Core is one implementation of the persistence contract; MongoDB and later providers must be possible.
 5. The engine should not depend on database triggers. Provider-specific code needs a good reason.
 6. Existing preview databases and their data are not preserved.
+7. The design in this document is approved.
+8. The engine's tables are exempt from the version column of #2119. The marker versions the whole store.
+9. #6993 finishes first. Slice 4 waits for it.
 
 ## Evidence
 
@@ -97,10 +100,10 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 - Startup goes through `EfDatabaseMigrator`. `AutoMigrate` applies migrations. `Validate` throws `EfPendingMigrationsException`,
   which names the module, the pending migrations and the command to run. Nothing new is needed for that.
 - The version marker keeps one job: stop an older application from running against data written by a newer one.
-- **Open decision: no version on each engine row.** [#2119](https://github.com/elsa-workflows/elsa-foundation/issues/2119) gives
+- **No version on each engine row.** [#2119](https://github.com/elsa-workflows/elsa-foundation/issues/2119) gives
   every table of an EF module a version column with its own index. The engine's tables have none: the marker versions the whole
-  store. Adding the column costs an extra index write for every row in the tables the engine writes most. This design proposes to keep the marker
-  and exempt the engine's tables. Slice 1 holds that exemption in two tests, and the owner has not confirmed it.
+  store. Adding the column costs an extra index write for every row in the tables the engine writes most. The engine keeps the marker
+  and its tables are exempt. Two tests name that exemption.
 - The running application does not need permission to create or change tables under `Validate`.
 - SQLite's `STRICT` and `WITHOUT ROWID`, which EF cannot express, are dropped.
 
@@ -167,7 +170,7 @@ Each slice leaves `main` working and has its own pull request or pull requests.
 | 6 | SQL Server and MySQL. MongoDB proof | Four relational providers, one contract | Low |
 
 **What needs to pause.** Slice 1 can run beside everything. From slice 2, a pull request that adds an engine table or column adds it to the
-EF model and generates a migration. Before slice 4, #6993 finishes or moves to the shipped format, and no new store format is added.
+EF model and generates a migration. Before slice 4, #6993 finishes. This design asks that no new store format is added meanwhile.
 
 [#6906](https://github.com/elsa-workflows/elsa-foundation/issues/6906) reviews the schema before the 4.0 freeze. It should review the schema after slice 3.
 

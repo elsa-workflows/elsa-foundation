@@ -64,7 +64,7 @@ public sealed class EfSchemaVersionStampGuardTests
 
     /// <summary>
     /// The engine's own tables carry no stamp. One row in <c>KernelStoreVersions</c> versions the whole store, and the engine
-    /// checks it. ADR 0102 lists this exception as an open decision for the owner. The module's finalization tables stay
+    /// checks it. The owner approved this exception in ADR 0102. The module's finalization tables stay
     /// under the rule.
     /// </summary>
     private static bool IsEngineTable(string violation) =>
