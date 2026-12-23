@@ -10,6 +10,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     internal const int ScopeBatchSize = 64;
     private const int PageSize = 24;
     private const int LocalConcurrency = 2;
+    private const int RouteConcurrency = LocalConcurrency;
     private const int OriginLimit = 2;
     private const string LocalWorkerPrefix = "local-";
     private static readonly TimeSpan ReceiptRetention = TimeSpan.FromMinutes(2);
@@ -17,6 +18,13 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     // A one-minute job must leave time for another worker to take over after early loss.
     // Healthy attempts renew independently and remain bounded by the original deadline.
     private readonly TimeSpan _workerLease = ValidateLease(workerLease ?? TimeSpan.FromSeconds(15));
+
+    private readonly record struct RouteOutcome(bool Eligible, Exception? Failure = null);
+
+    private sealed record RouteCheck(QueuedWorkerDispatch Dispatch, Task<RouteOutcome> Outcome)
+    {
+        internal bool Discard { get; set; }
+    }
 
     private sealed class SweepWake(TimeSpan poll) : IDisposable
     {
@@ -104,20 +112,11 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     private async Task RunPickupAsync(IWorkerJobStore store, ActorAdapter adapter, int partitions, Func<int, bool> owns,
         Func<bool> stopping, Action<Exception> reportError, SweepWake pickup, SweepWake staged, CancellationToken stop)
     {
-        async ValueTask<bool> CanRouteAsync(QueuedWorkerDispatch dispatch)
-        {
-            try { return await canExecute(dispatch, stop); }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-            catch (Exception error)
-            {
-                // Leave this job queued for the next sweep without blocking other routes on the page.
-                reportError(error);
-                return false;
-            }
-        }
-
         var after = new WorkerJobIdentity?[partitions];
         var executing = new List<Task>(LocalConcurrency);
+        var pending = new List<RouteCheck>(RouteConcurrency);
+        var routeStop = new CancellationTokenSource();
+        var routeToken = routeStop.Token;
         var partition = 0;
         var hints = partitions > 1 && store.SupportsWorkerScopeHints
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Queued, owns, reportError) : null;
@@ -127,6 +126,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             {
                 hints?.Reset();
                 executing.RemoveAll(task => task.IsCompleted);
+                await DrainRouteChecksAsync();
                 for (var visited = 0; visited < partitions && executing.Count < LocalConcurrency; visited++)
                 {
                     var scope = partition;
@@ -143,12 +143,20 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                         foreach (var queued in page.Jobs)
                         {
                             if (stopping() || !owns(scope)) break;
-                            if (await store.ReadQueuedWorkerDispatchAsync(queued, stop) is { } dispatch &&
-                                await CanRouteAsync(dispatch) && !stopping() && owns(scope) &&
-                                await store.TryGrantDispatchedWorkerJobAsync(dispatch, _worker, OriginLimit, _workerLease, stop) is { } grant)
-                                executing.Add(Task.Run(() => ExecuteAsync(store, adapter, dispatch, grant, stopping, reportError, staged, stop)));
+                            // Rechecking a superseded route can immediately use the permit just released.
+                            while (pending.Count >= RouteConcurrency && executing.Count < LocalConcurrency)
+                            {
+                                if (stopping() || stop.IsCancellationRequested) return;
+                                await Task.WhenAny(pending.Select(check => check.Outcome)).WaitAsync(stop);
+                                await DrainRouteChecksAsync();
+                            }
+                            if (executing.Count == LocalConcurrency || stopping() || !owns(scope)) break;
+                            if (!pending.Any(check => check.Dispatch.Queued.Job == queued.Job) &&
+                                await store.ReadQueuedWorkerDispatchAsync(queued, stop) is { } dispatch && !stopping() && owns(scope))
+                                QueueRouteCheck(dispatch);
 
                             after[scope] = queued.Job;
+                            await DrainRouteChecksAsync();
                             if (executing.Count == LocalConcurrency) break;
                         }
                         if (executing.Count < LocalConcurrency) after[scope] = page.Next;
@@ -157,10 +165,98 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                     catch (Exception error) { reportError(error); }
                 }
             }
-            while (!stopping() && await pickup.WaitAsync(stop));
+            while (!stopping() && await WaitForSweepAsync());
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        finally { await Task.WhenAll(executing); }
+        finally
+        {
+            // A lookup can ignore its cancellation token. It owns no grant or store work and
+            // may outlive this pump. Keep the token valid until the bounded set has returned.
+            _ = FinishRouteChecksAsync(routeStop, pending);
+            await Task.WhenAll(executing);
+        }
+
+        async Task<bool> WaitForSweepAsync()
+        {
+            // A completed lookup can wake the grant pump, but only the existing poll or an
+            // ordinary pickup hint starts a fresh scan. Refusals alone cannot drive a hot loop.
+            var nextSweep = pickup.WaitAsync(stop);
+            while (!nextSweep.IsCompleted && pending.Count != 0 && executing.Count < LocalConcurrency &&
+                !stopping() && !stop.IsCancellationRequested)
+            {
+                // A single wait detaches the losing registrations when either source wins.
+                await Task.WhenAny(pending.Select(check => (Task)check.Outcome).Prepend(nextSweep));
+                await DrainRouteChecksAsync();
+            }
+            return await nextSweep;
+        }
+
+        async Task DrainRouteChecksAsync()
+        {
+            executing.RemoveAll(task => task.IsCompleted);
+            while (executing.Count < LocalConcurrency && !stopping() && !stop.IsCancellationRequested)
+            {
+                var index = pending.FindIndex(check => check.Outcome.IsCompleted);
+                if (index < 0) break;
+                var check = pending[index];
+                pending.RemoveAt(index);
+                var dispatch = check.Dispatch;
+                var result = await check.Outcome;
+                if (result.Failure is { } failure) reportError(failure);
+                var scope = dispatch.Queued.Job.Partition;
+                if (!result.Eligible || !owns(scope) || stopping()) continue;
+                try
+                {
+                    stop.ThrowIfCancellationRequested();
+                    if (check.Discard)
+                    {
+                        // This page already advanced past the job. Re-read its exact prior attempt
+                        // and recheck eligibility now that capacity is free.
+                        if (await store.ReadQueuedWorkerDispatchAsync(dispatch.Queued, stop) is { } refreshed &&
+                            owns(scope) && !stopping())
+                            QueueRouteCheck(refreshed);
+                        continue;
+                    }
+                    if (await store.TryGrantDispatchedWorkerJobAsync(dispatch, _worker, OriginLimit, _workerLease, stop) is { } grant)
+                        executing.Add(Task.Run(() => ExecuteAsync(store, adapter, dispatch, grant, stopping, reportError, staged, stop)));
+
+                    // Pending checks do not authorize a later grant after execution capacity fills.
+                    if (executing.Count == LocalConcurrency)
+                        foreach (var other in pending) other.Discard = true;
+                }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+                catch (Exception error) { reportError(error); }
+            }
+        }
+
+        void QueueRouteCheck(QueuedWorkerDispatch dispatch)
+        {
+            stop.ThrowIfCancellationRequested();
+            // The lookup itself may run synchronously. Keep it off the pickup pump.
+            pending.Add(new(dispatch, Task.Run(() => CheckRouteAsync(dispatch, routeToken))));
+        }
+    }
+
+    private async Task<RouteOutcome> CheckRouteAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
+    {
+        try
+        {
+            if (token.IsCancellationRequested) return default;
+            var eligible = await canExecute(dispatch, token);
+            return new(eligible && !token.IsCancellationRequested);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return default; }
+        catch (Exception error) { return new(false, error); }
+    }
+
+    private static async Task FinishRouteChecksAsync(CancellationTokenSource routeStop, List<RouteCheck> pending)
+    {
+        using (routeStop)
+        {
+            try { await routeStop.CancelAsync(); }
+            catch (AggregateException) { } // A route's cancellation callback cannot fault a stopped pump.
+            await Task.WhenAll(pending.Select(check => check.Outcome));
+        }
     }
 
     private async Task RunAcceptanceAsync(IWorkerJobStore store, AcceptStagedResult acceptStaged, int partitions, Func<int, bool> owns,
