@@ -1,0 +1,84 @@
+.es-workspace {
+  container-type: inline-size;
+  height: 100%;
+  min-width: 0;
+  overflow: auto;
+  padding: 4px;
+  color: var(--studio-text);
+  font-size: var(--studio-body-size);
+}
+.es-workspace :is(h1,h2) { margin: 0; font-weight: 600; }
+.es-workspace h1 { font-size: 21px; letter-spacing: -.5px; }
+.es-workspace h2 { font-size: 14px; display: flex; align-items: center; gap: 7px; }
+.es-workspace small { color: var(--studio-text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.es-bar, .es-row, .es-title, .es-time, .es-label {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0;
+}
+.es-bar { justify-content: space-between; gap: 12px; }
+.es-title { gap: 13px; }
+.es-actions { margin: 17px 0; }
+.es-workspace :is(input, select, textarea) {
+  min-width: 0; max-width: 100%; padding: 7px 10px;
+  background: var(--studio-surface); color: var(--studio-text); font: inherit;
+  border: 1px solid var(--studio-border); border-radius: var(--studio-radius);
+}
+.es-workspace select { text-overflow: ellipsis; }
+.es-workspace :is(input, select, textarea):focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 1px; }
+.es-workspace dialog {
+  background: var(--studio-surface); color: var(--studio-text); padding: 24px;
+  width: min(390px, 90vw); border-radius: var(--studio-radius);
+  box-shadow: var(--studio-shadow-md); border: 1px solid var(--studio-border);
+}
+.es-workspace dialog::backdrop { background: color-mix(in srgb, var(--studio-text) 24%, transparent); }
+.es-workspace dialog form, .es-workspace dialog label { display: grid; gap: 16px; }
+.es-workspace dialog label { gap: 5px; }
+.es-workspace dialog .es-row { justify-content: flex-end; }
+.es-panes { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); align-items: start; gap: 14px; }
+.es-pane, .es-result {
+  min-width: 0; border: 1px solid var(--studio-border); border-radius: var(--studio-radius);
+  background: var(--studio-surface); overflow: hidden;
+}
+.es-pane > .es-bar { padding: 9px 14px; min-height: 54px; border-bottom: 1px solid var(--studio-border); }
+.es-pane > small { display: block; padding: 15px; }
+.es-pane details, .es-result { padding: 12px 14px; }
+.es-pane summary { cursor: pointer; }
+.es-pane textarea { width: 100%; margin-top: 10px; font-family: var(--studio-font-mono); }
+.es-pane .cm-scroller, .es-map { max-height: 60vh; }
+.es-map {
+  overflow: auto; padding: 15px;
+  background: radial-gradient(var(--studio-border) .85px, transparent .85px) 0 0/14px 14px var(--studio-bg);
+}
+.es-warning, .es-workspace dialog [role="alert"] {
+  color: var(--studio-danger-fg); padding: 12px 14px; overflow-wrap: anywhere;
+}
+.es-result { margin-bottom: 14px; border-inline-start: 3px solid var(--studio-accent); }
+.es-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; }
+.es-node { min-width: 0; overflow-wrap: anywhere; }
+.es-label { font-weight: 550; font-size: 13px; justify-content: space-between; }
+.es-label small { font-size: 11px; font-weight: 400; }
+.es-sequence { display: grid; gap: 13px; }
+.es-sequence > * { position: relative; }
+.es-sequence > * + *::before {
+  content: ""; height: 13px; border-left: 1px solid var(--studio-text-muted);
+  position: absolute; left: 50%; bottom: 100%;
+}
+.es-node:not(.es-block,.es-branch) {
+  padding: 10px 12px; border: 1px solid var(--studio-border); border-radius: var(--studio-radius);
+  background: var(--studio-surface);
+}
+.es-node.es-call { border-left: 3px solid var(--studio-accent); }
+.es-node.es-loop, .es-node.es-parallel { background: color-mix(in srgb, var(--studio-accent) 5%, var(--studio-bg)); }
+.es-label + .es-sequence { margin-top: 9px; }
+.es-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; margin-top: 10px; }
+.es-lanes > .es-branch > .es-label, .es-join { color: var(--studio-text-muted); font-size: 12px; }
+.es-join { text-align: center; border-top: 1px solid var(--studio-border); margin-top: 12px; padding-top: 7px; }
+.es-time { margin-top: 7px; font-size: 12px; justify-content: space-between; }
+.es-time select { padding: 4px; }
+@container (max-width: 840px) {
+  .es-panes { grid-template-columns: minmax(0, 1fr); }
+  .es-pane .cm-scroller { max-height: 40vh; }
+  .es-map { max-height: none; }
+}
+@media (pointer: coarse) {
+  .es-workspace :is(button,input,select,summary) { min-height: 44px; }
+}

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Primitives.Versioning;
 
 namespace ElsaScript;
 
@@ -14,7 +15,7 @@ public sealed class ScriptError(Location at, string message) : Exception($"{at}:
     public Location At { get; } = at;
 }
 
-internal readonly record struct Token(string Text, Location At);
+internal readonly record struct Token(string Text, Location At, int Offset);
 
 internal static class Lexer
 {
@@ -79,13 +80,13 @@ internal static class Lexer
                 Take();
                 Take();
             }
-            else if ("{}()[]=!,;:.?+-*/%<>".Contains(c))
+            else if ("@{}()[]=!,;:.?+-*/%<>".Contains(c))
                 Take();
             else
                 throw new ScriptError(at, $"Unexpected character '{c}'.");
-            tokens.Add(new(source[start..i], at));
+            tokens.Add(new(source[start..i], at, start));
         }
-        tokens.Add(new("<end>", new(line, column)));
+        tokens.Add(new("<end>", new(line, column), source.Length));
         return tokens;
     }
 
@@ -122,9 +123,11 @@ public sealed record Syntax(Kind Kind, Location At, string Name = "", params Syn
     public JsonNode? Value { get; init; }
     public Shape? Annotation { get; init; }
     public int Limit { get; init; } = int.MaxValue;
+    public (int Start, int Length)? LiteralRange { get; init; }
 }
 
-public sealed record Definition(string Name, Location At, Dictionary<string, Shape> Parameters, Shape? Result, Syntax Body);
+public sealed record Definition(string Name, Location At, Dictionary<string, Shape> Parameters, Shape? Result, Syntax Body,
+    string? Id = null, string? Version = null);
 
 internal sealed class Parser(string source)
 {
@@ -209,15 +212,48 @@ internal sealed class Parser(string source)
     public Dictionary<string, Definition> Parse()
     {
         var defs = new Dictionary<string, Definition>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
         do
         {
+            string? id = null, version = null;
+            while (Eat("@"))
+            {
+                var key = Take();
+                Need("(");
+                var literal = Take();
+                if (!literal.Text.StartsWith('"'))
+                    throw new ScriptError(literal.At, "Expected a quoted annotation value.");
+                string value;
+                try { value = JsonSerializer.Deserialize<string>(literal.Text)!; }
+                catch (JsonException) { throw new ScriptError(literal.At, "Invalid annotation string."); }
+                Need(")");
+                switch (key.Text)
+                {
+                    case "id" when id is null:
+                        if (string.IsNullOrWhiteSpace(value) || value != value.Trim() || value.Any(char.IsControl))
+                            throw new ScriptError(literal.At, "Expected a non-empty @id without surrounding spaces or control characters.");
+                        if (!ids.Add(value))
+                            throw new ScriptError(literal.At, $"Duplicate workflow @id '{value}'.");
+                        id = value;
+                        break;
+                    case "version" when version is null:
+                        if (!SemVer.TryParse(value, out _))
+                            throw new ScriptError(literal.At, "Expected a semantic version such as 1.0.0.");
+                        version = value;
+                        break;
+                    case "id" or "version": throw new ScriptError(key.At, $"Duplicate @{key.Text}.");
+                    default: throw new ScriptError(key.At, $"Unknown annotation @{key.Text}.");
+                }
+            }
+            if (version != null && id == null)
+                throw Error("@version requires @id.");
             var at = Here.At;
             Need("workflow");
             var name = Unique(defs.Keys);
             Need("(");
             var parameters = Fields(")");
             var result = Eat(":") ? Type() : null;
-            defs[name] = new(name, at, parameters, result, Block());
+            defs[name] = new(name, at, parameters, result, Block(), id, version);
         } while (Here.Text != "<end>");
         return defs;
     }
@@ -421,7 +457,8 @@ internal sealed class Parser(string source)
         {
             Take();
             var n = Lexer.Number(t);
-            return new(Kind.Literal, t.At, n.IsDuration ? "Duration" : "Int") { Value = JsonValue.Create(n.Value) };
+            return new(Kind.Literal, t.At, n.IsDuration ? "Duration" : "Int")
+                { Value = JsonValue.Create(n.Value), LiteralRange = (t.Offset, t.Text.Length) };
         }
         if (t.Text == "await")
             throw Error("Calls already wait. Remove 'await'.");

@@ -1,6 +1,23 @@
-# ElsaScript 0.1 · Innovation
+# ElsaScript 0.2 · Innovation
 
-This is a local compiler and execution experiment for Elsa 4. It has no GA solution registration, package release, CI hook, Studio module or public endpoint. Its only product dependency is the existing Native execution model project. Keep the experiment in this directory.
+This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one extra feature and a local fixture host.
+
+## Open Studio
+
+From this directory, build with the repository .NET 10 SDK, Node and pnpm. The build reuses the Studio workspace and the checked-in dependency locks. Run the server against a disposable copy if you want to edit. Omit `--write` for a read-only mount.
+
+```sh
+./Studio/build.sh
+demo=$(mktemp -d)
+cp -R Demo/Workflows "$demo/"
+dotnet Studio/bin/Release/net10.0/ElsaScript.Studio.dll --folder "$demo/Workflows" --write --open
+```
+
+In **Release.elsa**, change **Reassign after** from 24h to 12h. Check that the comment survives, undo the edit, then change it again. Save, reload and run. Choose **Approve** or **Hold** in the local fixture. Select **CheckPlatforms** to inspect its three branches. Use **New script** for a fresh file. The editor saves drafts even with diagnostics and runs only valid saved sources. A revision conflict preserves your unsaved text. Copy it before choosing Reload.
+
+The JSON example and the compiled C# example are read-only. The latter is a regular `WorkflowDefinition` registered by this host. It never evaluates C# files from the mount. Sequence children render in order. Other opaque structures stay collapsed. The script diagram projects structured blocks and calls, with a single editable literal for the review timeout. The source remains authoritative.
+
+See [Git releases and offline packages](Release.md) to try the entire release in a temporary repository. The CLI has one explicit remote write operation, `release publish`. The Studio host never invokes Git.
 
 ## Try it
 
@@ -10,7 +27,7 @@ Run from `prototypes/elsascript` with the .NET 10 SDK.
 dotnet run --project Runner -- try
 ```
 
-Choose the first source, **release.elsa**, then **lost**. An early macOS runner fault lets the other branches finish. Retry macOS, inspect the evidence and choose held or approved. Compare with **failed**. A negative test blocks the release normally. No path publishes anything.
+Choose the first source, **release.elsa**, then **lost**. An early macOS runner fault lets the other branches finish. Retry macOS, inspect the evidence and choose held or approved. Compare with **failed**. A negative test blocks the release normally. The fixture never publishes an actual application.
 
 To edit, copy an example anywhere, change the text and pass the new file to `try`. Try changing `limit 2` to `limit 1` in the list example. The machine count changes and the independent review can still overlap. The original source examples are unchanged from the 0.1 design.
 
@@ -37,7 +54,9 @@ For your own file, use `--entry NAME` and `--input '{"name":"value"}'`. The firs
 
 ## Boundaries
 
-This is an experimental binding of the design. It does not support importing arbitrary existing graphs, Studio round trips, production host persistence, general authorized effect recovery, hot migration or production identity. The language can target other operations through a supplied `Catalog` and `ActivityFactory`. The bundled fixture limits operations to its own catalog. A host must actually enforce permissions, version pinning, effect idempotency, external evidence, independent reviewer assignment and atomic candidate decisions. The local demo uses strings for identities and candidate IDs and a virtual clock for provider delays. The command-line actor argument is a fixture check, not authentication.
+This is an experimental binding of the design. It does not support importing arbitrary existing graphs, general graph-to-code conversion, production host persistence, general authorized effect recovery, hot migration or production identity. The language can target other operations through a supplied `Catalog` and `ActivityFactory`. The bundled fixture limits operations to its own catalog. A host must actually enforce permissions, version pinning, effect idempotency, external evidence, independent reviewer assignment and atomic candidate decisions. The local demo uses strings for identities and candidate IDs and a virtual clock for provider delays. The command-line actor argument is a fixture check, not authentication.
+
+Studio binds to a random IPv4 loopback port, without sign-in. Use a trusted folder and a single local user. Saves compare the content revision and replace through a sibling temporary file. Uncoordinated external writers can still race the final filesystem rename. Studio approval tasks live in memory. Use the CLI checkpoint commands for cross-process recovery. A package includes plaintext source and resolved versions. The runner compiles it with this fixture catalog on load. Preserve the matching runner build with the package.
 
 Use trusted local files and sample data. Checkpoints contain plaintext source, arguments, state, task IDs and receipts. They are local user data, not tamper-proof tokens. Serialization tests establish local process restart only. Never pass secrets, live approval links or production data. Automatic host shutdown, distributed takeover and storage outages have not been qualified. There is no package or GA readiness claim.
 
@@ -49,6 +68,9 @@ This first edition uses a conservative type checker. It requires typed parameter
 dotnet restore Tests --locked-mode
 dotnet run --project Tests -c Release --no-restore
 python3 smoke.py
+python3 release_smoke.py
+# After ./Studio/build.sh, with Playwright Chromium installed (or set PW_CHANNEL=chrome)
+node Studio/verify.cjs "$demo/evidence"
 ```
 
 The executable tests cover parser diagnostics, types, captured bindings, control flow, timed waits, nested bounded joins, negative results, multiple faults, selective retry, cancellation and supersession. The Python smoke test invokes a fresh .NET process per command and checks edited files, stale replies and two-step recovery across processes. It needs no external Python packages.

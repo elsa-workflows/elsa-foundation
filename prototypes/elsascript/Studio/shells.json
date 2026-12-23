@@ -1,0 +1,10 @@
+{
+  "CShells": {
+    "Shells": {
+      "Default": {
+        "Features": { "StudioApi": {}, "ThemeStoreCore": {}, "ThemePicker": {}, "ElsaScriptStudio": {} },
+        "Configuration": { "WebRouting": { "Path": "" } }
+      }
+    }
+  }
+}

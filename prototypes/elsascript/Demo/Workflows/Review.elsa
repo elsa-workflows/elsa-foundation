@@ -1,0 +1,18 @@
+@id("elsa.review")
+@version("1.0.0")
+workflow ResolveFindings(change: Revision): Review {
+    let revision = change
+    let review = reviewCode(revision)
+    let rounds = 0
+
+    while (review.blockers.length > 0 && rounds < 3) {
+        const { updated, summary } = implementFixes(revision, review.blockers)
+        recordRevision(updated, summary)
+        revision = updated
+        review = reviewCode(revision)
+        rounds = rounds + 1
+    }
+
+    if (review.blockers.length > 0) askMaintainer(revision, review)
+    return review
+}

@@ -1,0 +1,4 @@
+{
+  "extends": "../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/tsconfig.json",
+  "include": ["src"]
+}

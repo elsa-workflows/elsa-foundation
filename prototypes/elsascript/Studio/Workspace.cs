@@ -1,0 +1,133 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using ElsaScript;
+using Kernel.Native;
+
+namespace Innovation.Studio;
+
+internal sealed record SourceFile(string Name, string Source, string Revision, bool Writable);
+internal sealed record SaveRequest(string Name, string Source, string? Revision);
+internal sealed record RunRequest(string Name, string Revision, string Entry, JsonObject? Inputs);
+internal sealed record Decision(string Task, string Value);
+internal sealed class RevisionConflict() : IOException("The file changed on disk. Your edits are still here. Copy them or reload the file before saving.");
+
+/// <summary>One local user and one trusted, nonrecursive directory or immutable package per process.</summary>
+internal sealed class Workspace(string path, bool packaged, bool writable)
+{
+    internal const string Example = "OrderDispatch.cs";
+    private readonly WorkflowPackage? package = packaged ? WorkflowPackage.Load(path) : null;
+    private readonly object gate = new();
+    private readonly SemaphoreSlim running = new(1);
+    private readonly Dictionary<string, Session> approvals = new();
+    private static readonly UTF8Encoding Utf8 = new(false, true);
+
+    public object List()
+    {
+        IEnumerable<string> names = package?.Sources.Keys ?? Directory.EnumerateFiles(path)
+            .Select(f => Path.GetFileName(f)).Where(Allowed);
+        var files = names.Order(StringComparer.Ordinal).AsEnumerable();
+        return new { files = (package == null ? files.Append(Example) : files).ToArray(),
+            writable, package = package?.Manifest, location = Path.GetFileName(path) };
+    }
+
+    private static bool Allowed(string name) => !string.IsNullOrWhiteSpace(name) &&
+        (name.EndsWith(".elsa", StringComparison.Ordinal) || name.EndsWith(".json", StringComparison.Ordinal)) &&
+        !name.StartsWith('.') && !name.Any(char.IsControl) && name.IndexOfAny(['/', '\\', ':']) == -1;
+
+    private string Local(string name)
+    {
+        if (packaged || !Allowed(name)) throw new InvalidDataException("Choose a workflow filename in the mounted directory.");
+        var file = Path.Combine(path, name);
+        if (new FileInfo(file).LinkTarget != null) throw new InvalidDataException("Symbolic links cannot be opened.");
+        return file;
+    }
+
+    public SourceFile Read(string name)
+    {
+        if (name == Example)
+        {
+            using var stream = typeof(OrderDispatch).Assembly.GetManifestResourceStream("ElsaScript.Studio.OrderDispatch.cs")!;
+            using var reader = new StreamReader(stream);
+            var code = reader.ReadToEnd();
+            return new(name, code, WorkflowSources.Revision(code), false);
+        }
+        if (package != null)
+        {
+            if (!package.Sources.TryGetValue(name, out var text)) throw new InvalidDataException("Unknown package entry.");
+            return new(name, text, WorkflowSources.Revision(text), false);
+        }
+        var bytes = File.ReadAllBytes(Local(name));
+        return new(name, Utf8.GetString(bytes).TrimStart('\uFEFF'), WorkflowSources.Digest(bytes),
+            writable && name.EndsWith(".elsa", StringComparison.Ordinal));
+    }
+
+    public SourceFile Save(SaveRequest request)
+    {
+        if (!writable || packaged || !request.Name.EndsWith(".elsa", StringComparison.Ordinal))
+            throw new InvalidDataException("This source is read-only.");
+        if (request.Source.Length > 256000) throw new InvalidDataException("Source exceeds 256,000 characters.");
+        var file = Local(request.Name);
+        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        lock (gate)
+        {
+            try
+            {
+                var old = File.Exists(file) ? File.ReadAllBytes(file) : null;
+                if ((old == null ? null : WorkflowSources.Digest(old)) != request.Revision) throw new RevisionConflict();
+                var bom = old != null && old.AsSpan().StartsWith(Encoding.UTF8.Preamble);
+                File.WriteAllText(temp, request.Source, new UTF8Encoding(bom, true));
+                if (old != null)
+                {
+                    if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temp, File.GetUnixFileMode(file));
+                    if (!File.ReadAllBytes(Local(request.Name)).AsSpan().SequenceEqual(old)) throw new RevisionConflict();
+                }
+                File.Move(temp, file, old != null);
+                return Read(request.Name);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+    }
+
+    public async Task<object> Run(RunRequest request)
+    {
+        var file = Read(request.Name);
+        if (request.Revision != file.Revision) throw new RevisionConflict();
+        if (!file.Name.EndsWith(".elsa", StringComparison.Ordinal) ||
+            package != null && !package.Manifest.Workflows.Any(w => w.File == file.Name && w.Entry == request.Entry))
+            throw new InvalidDataException("Select an executable ElsaScript entry.");
+        var script = Script.Compile(file.Source, Contracts.Create());
+        if (!script.Workflows.ContainsKey(request.Entry)) throw new InvalidDataException("Unknown entry.");
+        var session = Session.Create(file.Source, request.Entry, request.Inputs ?? Contracts.Defaults(request.Entry), new());
+        await running.WaitAsync();
+        try
+        {
+            if (approvals.Count >= 64) throw new InvalidOperationException("Finish pending approvals before starting more runs.");
+            await session.Pump();
+            return Describe(session);
+        }
+        finally { running.Release(); }
+    }
+
+    public async Task<object> Decide(Decision decision)
+    {
+        await running.WaitAsync();
+        try
+        {
+            if (!approvals.TryGetValue(decision.Task, out var session)) throw new InvalidDataException("This approval has expired.");
+            var task = session.Run.Pending.Single(r => session.TaskId(r) == decision.Task);
+            await session.Decide(decision.Task, task.Text(0), decision.Value);
+            approvals.Remove(decision.Task);
+            return Describe(session);
+        }
+        finally { running.Release(); }
+    }
+
+    private object Describe(Session session)
+    {
+        var task = session.Run.Pending.FirstOrDefault(r => r.Operation == "requestApproval");
+        var key = task == null ? null : session.TaskId(task);
+        if (key != null) approvals[key] = session;
+        return new { session.Run.RunId, status = session.Run.Status.ToString(), session.Run.Output, task = key,
+            owner = task?.Text(0), session.World.PeakChecks, session.Entry };
+    }
+}

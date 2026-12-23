@@ -253,4 +253,26 @@ var invalidWait = await Run("workflow BadTime() { return 1m - 1h }");
 Check(invalidWait.Run.Fault == "Arithmetic", "Negative duration");
 var aliasGuard = await Run("workflow Guard(x: String?): String { if (x == null) return \"absent\"; return x }", input: new JsonObject { ["x"] = null });
 Check(aliasGuard.Run.Output!.GetValue<string>() == "absent", "Nullable guard");
-Console.WriteLine($"Passed {count} assertions on the Native model, fixture host and language.");
+const string greeting = """@id("greeting") workflow Hello() { return "Hello" }""";
+Reject("""@version("1.0.0") workflow Bad() { }""", "requires @id");
+Reject("""@id("") workflow Bad() { }""", "non-empty");
+Reject("""@id("name") @id("other") workflow Bad() { }""", "Duplicate");
+Reject("""@id("name") @version("01.2.3") workflow Bad() { }""", "semantic version");
+Reject("""@id("name") workflow One() { } @id("name") workflow Two() { }""", "Duplicate workflow");
+Reject("""@foo("test") workflow Bad() { }""", "Unknown annotation");
+var initial = ReleasePlanner.Plan(new(null, []), new string('a', 40), null,
+    new Dictionary<string, string> { ["hi.elsa"] = greeting }, new TestVersions());
+var history = new ReleaseSnapshot(new string('f', 40), [initial.Record]);
+ReleasePlan Next(string source) => ReleasePlanner.Plan(history, new string('b', 40), null,
+    new Dictionary<string, string> { ["renamed.elsa"] = source }, new TestVersions());
+Check(initial.Record.Manifest.Workflows.Single().Version == "1.2.3", "Version provider ignored");
+Check(Next(greeting + " workflow Unused() {}").Record.Manifest.Workflows.Single().Version == "1.2.3", "Unreachable helper consumed a version");
+Check(Next(greeting.Replace("Hello", "Hi")).Record.Manifest.Workflows.Single().Version == "1.2.4", "Custom increment ignored");
+Check(Next("@version(\"2.0.0\") " + greeting).Record.Manifest.Workflows.Single().Version == "2.0.0", "Explicit bump ignored");
+await Refuse(() => Task.FromResult(Next("@version(\"1.2.3+alias\") " + greeting)), "Build metadata cannot create another version");
+Console.WriteLine($"Passed {count} assertions on the Native model, fixture host, language and releases.");
+
+internal sealed class TestVersions : IWorkflowVersionProvider
+{
+    public string Next(Candidate candidate, ReleasedWorkflow? previous) => previous == null ? "1.2.3" : "1.2.4";
+}

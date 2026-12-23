@@ -11,7 +11,8 @@ return await Cli.MainAsync(args);
 internal static class Cli
 {
     private const string Usage = """
-        ElsaScript 0.1 · innovation CLI · local fixture host
+        ElsaScript 0.2 · innovation CLI · local fixture host
+        release --help                   Plan, package or tag a committed workflow directory
         try [FILE]                       Guided local run with interactive owner decisions
         check FILE                       Validate all definitions and bindings
         plan FILE [--entry NAME]         Print the Native activity tree as JSON
@@ -31,6 +32,8 @@ internal static class Cli
         {
             if (args.Length == 0 || args[0] is "help" or "--help")
             { Console.WriteLine(Usage); return 0; }
+            if (args[0] == "release")
+                return ReleaseCommand.Execute(args[1..]);
             if (args[0] == "try" && args.Length <= 2)
                 return await Playground.Try(args.ElementAtOrDefault(1));
             if (args[0] == "catalog")
@@ -51,13 +54,27 @@ internal static class Cli
                         !options.TryAdd(args[i], args[i + 1]))
                         throw new ArgumentException("Invalid option " + args[i]);
                 }
-                var source = File.ReadAllText(path);
+                var selected = options.GetValueOrDefault("--entry");
+                string source;
+                if (path.EndsWith(".elsapack", StringComparison.Ordinal))
+                {
+                    var package = WorkflowPackage.Load(path);
+                    var item = package.Manifest.Workflows.SingleOrDefault(w => w.Id == selected)
+                        ?? throw new ArgumentException("Supply --entry with a registered workflow ID from release inspect.");
+                    if (!item.File.EndsWith(".elsa", StringComparison.Ordinal))
+                        throw new ArgumentException("This host executes ElsaScript entries only.");
+                    source = package.Sources[item.File];
+                    selected = item.Entry;
+                }
+                else source = File.ReadAllText(path);
                 var script = Script.Compile(source, Contracts.Create());
-                var entry = options.GetValueOrDefault("--entry") ?? script.Workflows.Keys.First();
+                var entry = selected ?? script.Workflows.Keys.First();
                 var workflow = new Compiler(script, Contracts.Bind).Build(entry, Session.Revision(source, entry));
                 if (command == "check")
                 {
-                    Print(new { valid = true, workflows = script.Workflows.Keys, entry, nodes = workflow.Nodes.Count });
+                    var registrations = script.Workflows.Values.Where(d => d.Id != null)
+                        .Select(d => new { name = d.Name, id = d.Id, version = d.Version });
+                    Print(new { valid = true, workflows = script.Workflows.Keys, registrations, entry, nodes = workflow.Nodes.Count });
                     return 0;
                 }
                 if (command == "plan")
@@ -106,7 +123,7 @@ internal static class Cli
             Save(path, loaded, true);
             return Describe(loaded, path);
         }
-        catch (Exception ex) when (ex is ScriptError or IOException or InvalidDataException or ArgumentException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ScriptError or IOException or InvalidDataException or ArgumentException or JsonException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             Console.Error.WriteLine(ex.Message);
             return 2;

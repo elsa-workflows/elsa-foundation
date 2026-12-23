@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Client/**;node_modules/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Runner/Runner.csproj" />
+    <ProjectReference Include="../../../studio/src/essentials/Elsa.Studio.Hosting/Elsa.Studio.Hosting.csproj" />
+    <ProjectReference Include="../../../studio/src/essentials/Elsa.Studio.Hosting.Themes/Elsa.Studio.Hosting.Themes.csproj" />
+    <ProjectReference Include="../../../essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj" />
+    <Content Update="shells.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="OrderDispatch.cs" />
+    <EmbeddedResource Include="../examples/release.elsa" LogicalName="ReleaseTemplate" />
+  </ItemGroup>
+</Project>
