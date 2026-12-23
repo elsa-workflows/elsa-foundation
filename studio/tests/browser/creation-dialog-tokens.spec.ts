@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectDialogInsets } from "./dialogInsets";
 
 for (const fixture of [
   // Create secret is a routed page since #3878, so only dialog-based creation stays here.
@@ -13,15 +14,7 @@ for (const fixture of [
     await page.locator(fixture.scope).getByRole("button", { name: fixture.opener, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: fixture.dialog, exact: true });
 
-    for (const selector of ["header", "[class$='-create-content']", "[class*='-create-actions']"]) {
-      const region = dialog.locator(selector);
-      await expect(region).toBeVisible();
-      const insets = await region.evaluate(element => {
-        const style = getComputedStyle(element);
-        return [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
-      });
-      expect(insets.every(inset => inset >= 16)).toBe(true);
-    }
+    await expectDialogInsets(dialog, [".studio-dialog-title", "[class$='-create-fields']", ".studio-dialog-footer"]);
     await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport();
     await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeInViewport();
   });

@@ -41,8 +41,10 @@ for (const host of ["workflow", "activity"]) {
     await page.getByRole("button", { name: /^Outcome expression syntax:/ }).click();
     await page.getByRole("option", { name: "JavaScript", exact: true }).click();
     const expression = '2000 > 1000 ? "High" : "Low"';
-    await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
-    await page.locator(".cm-content[contenteditable='true']").fill(expression);
+    // Choosing a syntax opens its inline editor directly; the preview button appears after leaving it.
+    const editor = page.getByRole("textbox", { name: "JavaScript expression", exact: true }).and(page.locator(".cm-content"));
+    await expect(editor).toBeFocused();
+    await editor.fill(expression);
     await routing(page).getByLabel("Match outcome for flow to High", { exact: true }).fill("High");
     if (host === "workflow") await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.reload();
