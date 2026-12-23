@@ -622,6 +622,14 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     private static string Names(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => $"\"{c.Name}\""));
     private static string Refs(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => c.Ref("s")));
 
+    /// <summary>
+    /// The stored row an update may replace, as part of its WHERE: a retired run stays retired, only an ended run retires and
+    /// it keeps its status, and a live run's job counter never moves backwards. A refused row is a count that does not match.
+    /// <see cref="EfStore.Replaces"/> is the same rule for a commit that EF writes.
+    /// </summary>
+    private string Allowed(string stored, string retired, string status, string counter) =>
+        $"""{stored}"Retired" <> {dialect.True} AND ({retired} = {dialect.True} AND {stored}"Status" <> {(int)InstanceStatus.Running} AND {stored}"Status" = {status} OR {retired} <> {dialect.True} AND ({stored}"NextJobGeneration" IS NULL OR {stored}"NextJobGeneration" <= {counter}))""";
+
     /// <summary>Writes everything gathered to <paramref name="c"/>; <paramref name="bound"/> and <paramref name="epoch"/> are an owned set's bound and a mark's epoch.</summary>
     public void Flush(OwnedCommand c, Func<string> bound, Func<string> epoch)
     {
@@ -647,7 +655,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     var columns = Of<InstanceEntity>(InstanceColumns);
                     var source = Source([.. columns, C<InstanceEntity>("Id", "Actor"), C<InstanceEntity>("Revision", "Expected")]);
                     dialect.Checked(c, dialect.UpdateJoin("Instances", [.. columns.Skip(1).Select(column => (column.Name, column.Ref("s")))], source,
-                        """t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" """), rows.Count);
+                        $"""t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" AND {Allowed("t.", "s.\"vRetired\"", "s.\"vStatus\"", "s.\"vNextJobGeneration\"")}"""), rows.Count);
                     break;
                 }
                 case Kind.InstanceInsert:
@@ -763,7 +771,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     var set = string.Join(", ", columns.Skip(1).Select((column, i) => $"\"{column.Name}\" = {P(column, row[i + 1])}"));
                     var alias = P(columns[0], row[columns.Length]);       // a provider-equal spelling (AliasUpdateGuard), or null; one text either way
                     var actor = $" AND ({alias} IS NULL OR \"Id\" = {alias})";
-                    dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])}""", 1);
+                    string Value(string name) { var i = Array.IndexOf(InstanceColumns, name); return P(columns[i], row[i]); }
+                    dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])} AND {Allowed("", Value("Retired"), Value("Status"), Value("NextJobGeneration"))}""", 1);
                 }
                 return true;
             }

@@ -599,7 +599,7 @@ public sealed class EventDelivery
 
     internal string? FoundationTenant { get; }
     public Message Message { get; }
-    public Message At(long serial) => Message.Start is null ? Message : Message with { Target = InstanceRef.ForEvent(Message.Target.Partition, serial) };
+    public Message At(string unique) => Message.Start is null ? Message : Message with { Target = InstanceRef.ForEvent(Message.Target.Partition, unique) };
 }
 
 public sealed record EventRoute(EventRow Event, SubscriptionRow Wait)

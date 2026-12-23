@@ -129,14 +129,14 @@ internal static class SqliteRootIngressChecks
             await RefusedAsync<NotSupportedException>(() => foundation.RequestAsync(scope, target, "held", "advance", null, null, new(null, 1), token).AsTask(),
                 "staged SQLite ingress requires the later held-reply slice before it accepts requests");
             var guard = await db.Database.SqlQueryRaw<string>("""
-                SELECT sql AS "Value" FROM main.sqlite_schema WHERE name = 'kernel_physical_retirement'
+                SELECT sql AS "Value" FROM main.sqlite_schema WHERE name = 'kernel_require_root_journal_revision'
                 """).SingleAsync(token);
-            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_physical_retirement", token);
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER kernel_require_root_journal_revision", token);
             await RefusedAsync<StoreFormatException>(() => StartAsync("after-ddl"),
                 "an already open ingress rechecks the definitions after reacquiring the file");
             await RefusedAsync<StoreFormatException>(() => SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token),
                 "opening ingress verifies the exact installed definitions");
-            await db.Database.ExecuteSqlRawAsync(guard, token);
+            await db.Database.ExecuteSqlRawAsync(guard.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal), token);
 
             var marker = StoreDefinitionsRevision.Seed(db)!;
             await db.StoreVersions.Where(row => row.Id == marker.Id).ExecuteDeleteAsync(token);

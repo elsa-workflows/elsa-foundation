@@ -134,7 +134,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             """;
         await db.Database.ExecuteSqlRawAsync(db.UsesRootInlinePromotion
             ? RootInlineBirthRevision.Columns(definitions, sqlite: false) : definitions, cancellationToken);
-        if (db.UsesRootInlinePromotion) await RootInlineBirthRevision.InstallPostgresAsync(db, cancellationToken);
         if (db.UsesRootKeyedStarts) await RootKeyedAdmission.InstallPostgresAsync(db, createKeyedAuthority, cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -216,7 +215,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
         await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
         await RootScheduleLineage.RequirePostgresDefinitionsAsync(db, token);
-        await EfStore.VerifyInstalledRootSelfAsync(db, token);
 
         var references = new PostgresDefinitionReferences();
         await references.CreateAsync(db, token);

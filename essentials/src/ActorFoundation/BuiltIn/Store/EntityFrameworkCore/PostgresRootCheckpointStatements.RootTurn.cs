@@ -132,7 +132,7 @@ internal sealed partial class PostgresRootCheckpointStatements
             """ : "SELECT 1 WHERE false";
         FormattableString statement = $"""
             WITH settled AS MATERIALIZED (
-                SELECT * FROM "FoundationRootMessages" m WHERE "Target" = {turn.Current.Actor.Id} AND "Partition" = {home}
+                SELECT * FROM "Messages" m WHERE "Target" = {turn.Current.Actor.Id} AND "Partition" = {home}
                     AND ("InboxScope" = {InboxKey.FoundationOccurrenceScope} OR "InboxScope" = {EfStore.RootSelfScope}) AND "EventMatch" IS NULL
                     AND NOT "Done" AND "Due" <= /*clock*/ /*cohort*/
                 ORDER BY "Seq" LIMIT {consumed.Length} FOR UPDATE OF m

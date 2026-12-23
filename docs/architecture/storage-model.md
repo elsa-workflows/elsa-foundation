@@ -58,13 +58,12 @@ acceptance receipt: a repeat returns its original target. These objects support 
 
 | Provider | Additional physical objects |
 |---|---|
-| PostgreSQL | `kernel_event_actor` sequence and `kernel_insert_event` function. A transaction advisory lock serializes inserts for the same wire ID. A lock-key hash collision only shares the lock; exact event-match bytes decide identity. |
-| SQLite | `EventActorCounter(CounterId, LastIssued)`, initialized with one row, and `increment_event_actor` trigger. The event insert runs under its write transaction. |
-| SQL Server | `kernel_event_actor` sequence; event insertion uses a transaction-owned application lock. The inbox primary key is nonclustered. |
-| MySQL | `EventActorCounter(CounterId, LastIssued)`, one row; `EventInsertLocks(Bucket)`, 64 fixed rows; `kernel_insert_event` procedure. Provider-equivalent wire IDs share an insertion stripe under the database collation. |
+| PostgreSQL, SQLite, MySQL | None. |
+| SQL Server | None. The inbox primary key is nonclustered. |
 
-The allocator/stripe objects are installed by store initialization and are not swept. Consuming a sequence value
-does not itself establish a retained receipt. The initializers create fresh schemas; they do not migrate an old
+The store makes the address of a started actor in C#, from a new unique identifier. Matches with one wire ID differ in
+`InboxScope`, a negative number computed from the SHA-256 of the exact match. Two inserts of one match claim the same primary key,
+so the second changes nothing and reads the stored match. No lock is needed. The initializers create fresh schemas; they do not migrate an old
 database's message primary key, backfill scoped identity or qualify old/new reader coexistence.
 Source: [EventInsert](../../essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EventInsert.cs) and the provider initializers.
 

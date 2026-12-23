@@ -221,6 +221,8 @@ public sealed partial class EfStore
         };
     }
 
+    // Removes the children whose final notice is among the turn's keys. The caller settles every key in the same transaction
+    // or rolls back, so a removed child never leaves its notice behind.
     private static async Task<bool> CloseEndedChildRegistryAsync(KernelDb db, WorkerRoot root, IReadOnlyList<InboxKey> keys,
         CancellationToken token)
     {
@@ -361,21 +363,5 @@ public sealed partial class EfStore
             AND NOT EXISTS ({RemovedTerminalChildren} AND NOT EXISTS ({PendingFinalChildNotice}))
             AND jsonb_array_length(coalesce(NEW."Children"::jsonb, '[]'::jsonb)) < jsonb_array_length(OLD."Children"::jsonb)
         THEN RETURN NEW; END IF;
-        """;
-
-    // The owner must consume its selected notice in the same fenced commit as the registry change.
-    private static readonly string RequireSettledTerminalChildNotice = $"""
-        CREATE OR REPLACE FUNCTION kernel_require_terminal_child_notice_settlement() RETURNS trigger LANGUAGE plpgsql AS $fn$
-        BEGIN
-            IF EXISTS ({RemovedTerminalChildren} AND EXISTS ({PendingFinalChildNotice}))
-            THEN RAISE EXCEPTION 'A closed child registry entry must settle its final notice' USING ERRCODE = '23514'; END IF;
-            RETURN NEW;
-        END
-        $fn$;
-        DROP TRIGGER IF EXISTS kernel_require_terminal_child_notice_settlement ON "Instances";
-        CREATE CONSTRAINT TRIGGER kernel_require_terminal_child_notice_settlement AFTER UPDATE ON "Instances"
-        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD."Revision" = NEW."Revision"
-            AND OLD."Children" IS DISTINCT FROM NEW."Children" AND OLD."FoundationReference" IS NOT NULL)
-        EXECUTE FUNCTION kernel_require_terminal_child_notice_settlement();
         """;
 }

@@ -178,6 +178,9 @@ internal static class SqliteChildWorkflowChecks
             await SendAsync(raceParent, "win-race", CompositeSignal.Kind, Json.Write(new CompositeSignal(win.Id, "release", "continue")));
             var cancelled = await WaitAsync(raceChild, row => row.Status == InstanceStatus.Cancelled);
             var endedRace = await WaitAsync(raceParent, row => row is { Status: InstanceStatus.Finished, Children: null });
+            Check(await db.Database.SqlQuery<int>($"""
+                SELECT CAST(count(*) AS integer) AS "Value" FROM "Messages" WHERE "Target" = {endedRace.Actor.Id} AND "Kind" = {Kinds.ChildFinished} AND NOT "Done"
+                """).SingleAsync(token) == 0, "an ended parent settles each final notice in the commit that removes its child");
             Check(cancelled.Revision == 2 && endedRace.Revision == 2, "the losing child cancels and its final notice closes the terminal registry without a new revision");
 
             var nestedParent = await StartAsync("nested-parent", "nested-parent");

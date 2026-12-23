@@ -70,49 +70,6 @@ internal static class PostgresShippedFormatChecks
         await CheckProofCadenceAsync(Open, store, stop);
         await CheckNamespaceReplacementAsync(Open, connection, stop);
         await CheckStartNamespaceReplacementAsync(Open, connection, stop);
-        await using (var db = Open())
-        {
-            await db.Database.ExecuteSqlRawAsync("""DROP TRIGGER kernel_root_self_insert ON "Messages" """, stop);
-            try
-            {
-                await store.EnableRootSelfSendsAsync(stop);
-                throw new InvalidOperationException("The shipped owner initialized the self issuer without its installed trigger.");
-            }
-            catch (StoreFormatException)
-            {
-                Require(!await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS (SELECT 1 FROM pg_trigger
-                        WHERE tgrelid = '"Messages"'::regclass AND tgname = 'kernel_root_self_insert') AS "Value"
-                    """).SingleAsync(stop), "the shipped owner refuses a missing timer trigger without changing the installed definitions");
-            }
-        }
-        await store.InstallPreviewRootSchemaAsync(stop);
-        await using (var db = Open())
-        {
-            var source = await db.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_schema() AS "Value" """).SingleAsync(stop);
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE SCHEMA timer_startup_shadow;
-                CREATE VIEW timer_startup_shadow."FoundationRootMessages" AS SELECT "Id" FROM "Messages";
-                DROP VIEW "FoundationRootMessages";
-                """, stop);
-            var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
-            {
-                SearchPath = "timer_startup_shadow," + new NpgsqlCommandBuilder().QuoteIdentifier(source)
-            }.ConnectionString).Options;
-            var shadowed = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(shadowOptions), postgres: true);
-            try
-            {
-                await shadowed.EnableRootSelfSendsAsync(stop);
-                throw new InvalidOperationException("The shipped owner took a private inbox view from another schema.");
-            }
-            catch (StoreFormatException)
-            {
-                Require(true, "shipped startup refuses a private inbox view outside the marker schema");
-            }
-            await db.Database.ExecuteSqlRawAsync("DROP SCHEMA timer_startup_shadow CASCADE", stop);
-        }
-        await store.InstallPreviewRootSchemaAsync(stop);
-
         await RefusalsAsync(connection, options, stop);
 
         var registry = new WorkflowRegistry()
@@ -398,11 +355,6 @@ internal static class PostgresShippedFormatChecks
             await RequireStartupRefusalAsync("same-version startup refuses a missing actor list");
             await context.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "HiddenActorList" RENAME TO "FoundationActorList";
-                ALTER TABLE "Messages" DISABLE TRIGGER kernel_root_self_insert;
-                """, token);
-            await RequireStartupRefusalAsync("same-version startup refuses an inactive private-inbox trigger");
-            await context.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "Messages" ENABLE TRIGGER kernel_root_self_insert;
                 ALTER TABLE "FoundationRootChildCascades" RENAME TO "HiddenChildCascades";
                 """, token);
             await RequireStartupRefusalAsync("same-version startup refuses an incomplete physical root source");
@@ -507,7 +459,7 @@ internal static class PostgresShippedFormatChecks
         await using var db = open();
         var sql = EfStore.RenderPostgresFirstRootGuards(db).ReplaceLineEndings("\n");
         var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sql)));
-        Require(fingerprint == "b0b5889fd66fe781935b9364e934b8a7c0c0d7f9b3e5f9a1f0f42d05c43b8943",
+        Require(fingerprint == "22967214eba0d384f059ba8fbf850aff17b0c9be27d6c7a9a86707c00f8f9441",
             $"the complete emitted PostgreSQL guard installation batch matches its revision ({fingerprint})");
         var bodies = await db.Database.SqlQueryRaw<string>("""
             SELECT md5(p.prosrc) AS "Value"

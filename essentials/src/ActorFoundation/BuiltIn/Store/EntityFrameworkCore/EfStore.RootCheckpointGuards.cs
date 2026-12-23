@@ -8,8 +8,7 @@ public sealed partial class EfStore
     internal static Task InstallFirstRootCheckpointsAsync(KernelDb db, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlRawAsync(RenderPostgresFirstRootGuards(db), cancellationToken);
 
-    internal static string RenderPostgresFirstRootGuards(KernelDb db) => RenderRootGuards(db, PostgresFirstRootGuards) +
-        (db.UsesRootChildren ? "\n" + RequireSettledTerminalChildNotice : "");
+    internal static string RenderPostgresFirstRootGuards(KernelDb db) => RenderRootGuards(db, PostgresFirstRootGuards);
 
     private const string RootCheckpointWriteAllowed = """
         NEW."FoundationWriteRevision" = OLD."Revision" + 1
@@ -284,7 +283,6 @@ public sealed partial class EfStore
                 OR (NEW."Id" <> OLD."Id" AND {{qualifiedTarget}})
             BEGIN SELECT RAISE(ABORT, 'Qualified actor checkpoint requires a qualified update'); END
             """));
-        if (db.UsesRootChildren) yield return SqliteTerminalChildSettlement();
         yield return new("trigger", "kernel_require_root_checkpoint_delete", "Instances", """
             CREATE TRIGGER kernel_require_root_checkpoint_delete BEFORE DELETE ON "Instances"
             WHEN OLD."FoundationReference" IS NOT NULL

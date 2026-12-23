@@ -261,10 +261,10 @@ internal static partial class SqliteHostLifetimeChecks
         await using var db = OpenFoundationDb(path);
         var definitionsToRestore = await db.Database.SqlQueryRaw<string>("""
             SELECT sql AS "Value" FROM main.sqlite_schema
-            WHERE name IN ('kernel_physical_retirement', 'kernel_job_generation')
+            WHERE name IN ('kernel_require_root_journal_revision', 'kernel_require_root_checkpoint_delete')
             """).ToListAsync(token);
-        // Since #6350 the writer projects the list, so the drift drops two other installed Instances triggers.
-        Require(definitionsToRestore.Count == 2, "the physical retirement and job generation guards are installed");
+        // Since #6350 the writer projects the list, so the drift drops two other installed triggers.
+        Require(definitionsToRestore.Count == 2, "the journal and checkpoint delete guards are installed");
 
         drift.Armed = true;
         try
@@ -283,7 +283,7 @@ internal static partial class SqliteHostLifetimeChecks
         await using (var update = await db.Database.BeginTransactionAsync(token))
         {
             foreach (var definition in definitionsToRestore)
-                await db.Database.ExecuteSqlRawAsync(definition, token);
+                await db.Database.ExecuteSqlRawAsync(definition.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal), token);
             await update.CommitAsync(token);
         }
         Require((await store.CommitAsync(batch, token)).Landed && await db.Database.SqlQuery<bool>($"""
@@ -304,7 +304,7 @@ internal static partial class SqliteHostLifetimeChecks
             if (!Armed) return result;
             Armed = false;
             await using var drop = connection.CreateCommand();
-            drop.CommandText = "DROP TRIGGER kernel_physical_retirement; DROP TRIGGER kernel_job_generation;";
+            drop.CommandText = "DROP TRIGGER kernel_require_root_journal_revision; DROP TRIGGER kernel_require_root_checkpoint_delete;";
             await drop.ExecuteNonQueryAsync(cancellationToken);
             Changed = true;
             return result;
