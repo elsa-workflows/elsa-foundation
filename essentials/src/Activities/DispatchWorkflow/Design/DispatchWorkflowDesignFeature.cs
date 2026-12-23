@@ -1,3 +1,4 @@
+using BulkDispatch = Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows;
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Models;
 using Dispatch = Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow;
@@ -39,7 +40,8 @@ public class DispatchWorkflowDesignFeature : IShellFeature
         });
         services.AddKeyedSingleton<ObjectFactory<IStatefulActivity>>(typeof(Dispatch), static (_, _) =>
             static (_, _) => Dispatch.ForKernel());
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows)));
+        services.AddSingleton(new RuntimeActivityRegistration(typeof(BulkDispatch)));
+        BulkDispatch.ConfigureRecoveryPosition(services);
 
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputOptionsProvider, WorkflowDefinitionOptionsProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, DispatchPinSource>());

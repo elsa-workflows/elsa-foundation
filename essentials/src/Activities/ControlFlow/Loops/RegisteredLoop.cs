@@ -45,6 +45,12 @@ internal static class RegisteredLoop
             child.Tag == Iteration(pass.Iteration) && child.Variables.Count == 0 ? state : null;
     }
 
+    internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child) =>
+        version == 1 && state.Deserialize<LoopPass>(StateJson) is { Iteration: > 0 } pass &&
+        pass.Body == child.Child && child.Tag == Iteration(pass.Iteration) && child.Variables.Count == 0
+            ? pass.Iteration - 1L
+            : null;
+
     internal static void ScheduleConditional(Contracts.CompositeContext context, LoopPass? previous, string slot)
     {
         var body = Body(context, slot);

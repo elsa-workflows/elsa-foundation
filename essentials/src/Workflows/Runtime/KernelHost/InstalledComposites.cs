@@ -188,6 +188,46 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         context.Fault(fault);
     }
 
+    // Recovery display does not activate the registration or migrate its state. It only uses the pure
+    // projection owned by the class behind this exact registered node.
+    internal static long? ProjectRecoveryPosition(IServiceProvider services, Contracts.ActivityRegistration registration,
+        Native.Frame owner, Native.Frame child)
+    {
+        if (registration is not
+            {
+                Unavailable: null, FactoryBindsDeclaredImplementation: true, ImplementationType: { } implementation,
+                Descriptor: { Kind: Contracts.ActivityKind.Composite } descriptor
+            } ||
+            registration.BindingImplementationType != implementation ||
+            !typeof(Contracts.CompositeActivity).IsAssignableFrom(implementation) ||
+            owner.State is not JsonObject envelope || envelope[VersionMember] is not JsonValue version ||
+            !version.TryGetValue<int>(out var stateVersion) || stateVersion <= 0 ||
+            envelope[StateMember] is not JsonObject state ||
+            services.GetKeyedService<Func<int, JsonElement, Contracts.ChildActivation, long?>>(implementation) is not { } project)
+            return null;
+
+        var type = Native.Burst.TypeKey(new Native.Node(owner.Node, typeof(Native.HostedComposite))
+        {
+            Hosted = new Native.HostedActivityRef(descriptor.Type, External: false)
+            {
+                PersistedFrameType = Contracts.CompositeStructureCompatibility.LegacyFrameType(implementation)
+            }
+        });
+        if (owner.ActivityType is { } recorded && recorded != type) return null;
+
+        try
+        {
+            var activation = new Contracts.ChildActivation(child.Id, child.Node, child.Tag, Variables(child.Scope));
+            return project(stateVersion, JsonSerializer.SerializeToElement(state), activation) is >= 0 and var position
+                ? position
+                : null;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private Contracts.CompositeActivity? Create(IServiceProvider services, Native.NativeHostedComposite composite)
         => Resolve(services, composite)?.Create(services) as Contracts.CompositeActivity;
 

@@ -107,7 +107,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         }
         var body = RegisteredLoop.Body(context, BodySlotName);
         if (body is null || !ForRange.Create(start, end, step, inclusive).HasFirst) context.Complete();
-        else Schedule(context, new RegisteredRange(body, start, end, step, inclusive));
+        else Schedule(context, new RegisteredRange(body, start, end, step, inclusive, Ordinal: 0));
     }
 
     public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
@@ -115,7 +115,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         var range = context.GetState<RegisteredRange>();
         if (range?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(range.Index) || RegisteredLoop.Stop(context, child)) return;
         if (ForRange.Create(range.Index, range.End, range.Step, range.Inclusive).Next(range.Index) is { } next)
-            Schedule(context, range with { Index = next });
+            Schedule(context, range with { Index = next, Ordinal = range.Ordinal + 1 });
         else context.Complete();
     }
 
@@ -131,6 +131,20 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         return state;
     }
 
+    internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
+    {
+        if (version != 1 || state.Deserialize<RegisteredRange>(RegisteredLoop.StateJson) is not
+                { Ordinal: >= 0 and <= uint.MaxValue } range ||
+            range.Body != child.Child || child.Tag != RegisteredLoop.Iteration(range.Index) ||
+            range.Step == 0 || !ForRange.Create(range.Index, range.End, range.Step, range.Inclusive).HasFirst ||
+            !child.Variables.TryGetValue(IndexVariableName, out var index) ||
+            index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var savedIndex) || savedIndex != range.Index)
+            return null;
+
+        var start = range.Index - range.Ordinal.Value * range.Step;
+        return start is >= int.MinValue and <= int.MaxValue ? range.Ordinal : null;
+    }
+
     private static void Schedule(Contracts.CompositeContext context, RegisteredRange range)
     {
         context.SetState(range);
@@ -138,5 +152,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
             new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [IndexVariableName] = JsonSerializer.SerializeToElement(range.Index) });
     }
 
-    private sealed record RegisteredRange(string Body, int Index, int End, int Step, bool Inclusive);
+    private sealed record RegisteredRange(string Body, int Index, int End, int Step, bool Inclusive,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        long? Ordinal = null);
 }

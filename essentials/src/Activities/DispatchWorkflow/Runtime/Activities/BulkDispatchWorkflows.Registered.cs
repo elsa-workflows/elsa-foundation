@@ -2,6 +2,7 @@ extern alias ActivityContracts;
 
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
 using Elsa.Activities.DispatchWorkflow.Runtime.Services;
@@ -100,6 +101,28 @@ public sealed partial class BulkDispatchWorkflows
             ? state
             : null;
     }
+
+    internal static void ConfigureRecoveryPosition(IServiceCollection services) =>
+        services.AddKeyedSingleton<Func<int, JsonElement, Contracts.ChildActivation, long?>>(typeof(BulkDispatchWorkflows), RecoveryPosition);
+
+    internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
+    {
+        if (version != 1 || state.Deserialize<RegisteredRun>(StateJson) is not { Layout: { }, Passes: { } passes } run ||
+            passes.Ended is null || passes.Routed is null || passes.Next < 0 || passes.Next > passes.Count ||
+            run.Items.ValueKind != JsonValueKind.Array || run.Items.GetArrayLength() != passes.Count ||
+            !TryReadPass(run, child.Tag, out var position) || passes.IsEnded(position) ||
+            child.Tag != position.ToString(CultureInfo.InvariantCulture) ||
+            !child.Variables.TryGetValue(BulkDispatchWorkflowsConstants.CurrentIndexVariableName, out var index) ||
+            index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var savedIndex) || savedIndex != position)
+            return null;
+
+        var ownsChild = passes.IsRouted(position)
+            ? child.Child == run.Layout.ChildCompleted || child.Child == run.Layout.ChildFaulted
+            : child.Child == run.Layout.Dispatch;
+        return ownsChild ? position : null;
+    }
+
+    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
 
     private static bool TryReadPass(RegisteredRun run, string? tag, out int index) =>
         int.TryParse(tag, NumberStyles.None, CultureInfo.InvariantCulture, out index) && index < run.Passes.Next;

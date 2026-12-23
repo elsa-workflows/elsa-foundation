@@ -111,6 +111,21 @@ public sealed class ForEach : Contracts.CompositeActivity, Contracts.ICompositeP
     public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move) =>
         RegisteredLoop.KeepBody(move) ?? base.MigrateStructure(move);
 
+    internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
+    {
+        if (version != 1 ||
+            !state.TryGetProperty("body", out var body) || body.ValueKind != JsonValueKind.String || body.GetString() != child.Child ||
+            !state.TryGetProperty("index", out var index) || index.ValueKind != JsonValueKind.Number ||
+            !index.TryGetInt32(out var position) || position < 0 || child.Tag != RegisteredLoop.Iteration(position) ||
+            !state.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array || position >= items.GetArrayLength() ||
+            !state.TryGetProperty("hidesIndex", out var hides) || hides.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            return null;
+
+        if (hides.GetBoolean()) return child.Variables.ContainsKey(CurrentIndexVariableName) ? null : position;
+        return child.Variables.TryGetValue(CurrentIndexVariableName, out var saved) &&
+            saved.ValueKind == JsonValueKind.Number && saved.TryGetInt32(out var savedIndex) && savedIndex == position ? position : null;
+    }
+
     private static void Schedule(Contracts.CompositeContext context, RegisteredPass pass)
     {
         var variables = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [CurrentItemVariableName] = pass.Items[pass.Index] };

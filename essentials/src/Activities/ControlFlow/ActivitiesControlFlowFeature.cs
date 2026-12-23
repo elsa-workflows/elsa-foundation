@@ -1,3 +1,7 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
+using ChildActivation = ActivityContracts::Elsa.Activities.ChildActivation;
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.ControlFlow.Loops;
@@ -38,6 +42,15 @@ public class ActivitiesControlFlowFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.While.Activities.While)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Do.Activities.Do)));
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Elsa.Activities.Parallel.Activities.Parallel)));
+
+        services.AddKeyedSingleton<Func<int, JsonElement, ChildActivation, long?>>(
+            typeof(Elsa.Activities.For.Activities.For), Elsa.Activities.For.Activities.For.RecoveryPosition);
+        services.AddKeyedSingleton<Func<int, JsonElement, ChildActivation, long?>>(
+            typeof(Elsa.Activities.ForEach.Activities.ForEach), Elsa.Activities.ForEach.Activities.ForEach.RecoveryPosition);
+        services.AddKeyedSingleton<Func<int, JsonElement, ChildActivation, long?>>(
+            typeof(Elsa.Activities.While.Activities.While), Loops.RegisteredLoop.RecoveryPosition);
+        services.AddKeyedSingleton<Func<int, JsonElement, ChildActivation, long?>>(
+            typeof(Elsa.Activities.Do.Activities.Do), Loops.RegisteredLoop.RecoveryPosition);
 
         services.AddSingleton<IActivityStructureHandler, IfStructureHandler>();
         services.AddSingleton<IActivityStructureHandler>(new SwitchStructureHandler());
