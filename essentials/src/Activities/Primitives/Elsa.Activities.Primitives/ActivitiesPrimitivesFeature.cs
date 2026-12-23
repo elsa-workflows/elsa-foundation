@@ -48,9 +48,8 @@ public class ActivitiesPrimitivesFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.Fault)));
         services.AddScoped(static _ => Activities.Inline.Register());
         services.AddScoped(static _ => Activities.Break.Register());
+        services.AddScoped(static _ => Activities.ReadLine.Register());
         Registered.ActivityServiceCollectionExtensions.AddActivityRegistry(services);
-        services.AddSingleton(new RuntimeActivityRegistration(typeof(Activities.ReadLine),
-            _ => "This host has no interactive console for Read Line. Choose an input or a form instead."));
 
         // The CLR activator binds each activity's scope to the partition of the scope it activates in.
         services.AddPersistenceCore();

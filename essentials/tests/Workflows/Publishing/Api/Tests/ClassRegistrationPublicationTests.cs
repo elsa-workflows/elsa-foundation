@@ -40,6 +40,7 @@ using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
 using If = Elsa.Activities.If.Activities.If;
 using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
 using Publisher = Elsa.Activities.Primitives.Activities.PublishEvent;
+using ReadLineActivity = Elsa.Activities.Primitives.Activities.ReadLine;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
 using TimerActivity = Elsa.Activities.Scheduling.Activities.Timer;
@@ -98,6 +99,7 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(DelayActivity), "Elsa.Delay")]
     [InlineData(typeof(TimerActivity), "Elsa.Timer")]
     [InlineData(typeof(CronActivity), "Elsa.Cron")]
+    [InlineData(typeof(ReadLineActivity), "Elsa.ReadLine")]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
         var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));

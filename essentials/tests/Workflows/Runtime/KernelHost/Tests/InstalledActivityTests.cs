@@ -1464,6 +1464,41 @@ public sealed class InstalledActivityTests
     }
 
     [Fact]
+    public void ReadLine_is_class_registered_and_always_refused_by_the_kernel()
+    {
+        const string activityKey = "Elsa.ReadLine";
+        const string reason = "This host has no interactive console for Read Line. Choose an input or a form instead.";
+        var type = typeof(Elsa.Activities.Primitives.Activities.ReadLine);
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Declared.IActivityRegistry>();
+        var installed = Assert.Single(registry.All, entry => entry.Descriptor.Type == activityKey);
+        var legacy = Assert.Single(new LegacyActivitySource(
+            [new RuntimeActivityRegistration(type, _ => reason)], scope.ServiceProvider).Activities());
+        Assert.Equal(type, installed.ImplementationType);
+        Assert.Equal(legacy.BindingImplementationType, installed.BindingImplementationType);
+        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(installed.Descriptor));
+        Assert.Equal(reason, installed.Unavailable);
+        var node = Node("read", activityKey, version: installed.Descriptor.Version);
+        var executable = Executable(node);
+        var publication = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry));
+        Assert.True(publication.IsRegistrationRefusal);
+        Assert.Equal(("read", reason), (publication.Node, publication.Reason));
+        var run = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapForRun(executable, new(Schedules: false, Timers: false), null, registry));
+        Assert.True(run.IsRegistrationRefusal);
+        Assert.Equal(("read", reason), (run.Node, run.Reason));
+
+        Assert.Null(LegacyActivitySource.BridgeFor(installed));
+        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == type);
+        Assert.Equal(reason, Assert.Throws<InvalidOperationException>(() => installed.Create(scope.ServiceProvider)).Message);
+    }
+
+    [Fact]
     public void Installed_activities_the_legacy_runner_does_not_run_are_refused_with_the_need_named()
     {
         var installed = new FixtureClrLeafInvocation(new Registry((Alias, typeof(GetCustomer)), ("Tests.Installed.Waiting", typeof(WaitingActivity)),
