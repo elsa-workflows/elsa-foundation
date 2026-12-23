@@ -208,13 +208,14 @@ public sealed class SqlServerEngine : Engine
         {
             return await db.Database.ExecuteSqlRawAsync(
                 """
-                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo")
-                VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply)
+                INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
+                VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match)
                 """,
                 [
                     new SqlParameter("@scope", m.InboxScope), new SqlParameter("@id", m.Id), new SqlParameter("@partition", m.Partition), new SqlParameter("@target", m.Target), new SqlParameter("@kind", m.Kind),
                     Text("@payload", m.Payload), Text("@sender", m.Sender), Text("@start", m.Start), new SqlParameter("@due", m.Due),
                     new SqlParameter("@keep", System.Data.SqlDbType.BigInt) { Value = Value(m.KeepUntil) }, Text("@reply", m.ReplyTo),
+                    new SqlParameter("@match", System.Data.SqlDbType.VarBinary, -1) { Value = Value(m.EventMatch) },
                 ], cancellationToken) == 1;
         }
         catch (SqlException e) when (e.Number is 2627 or 2601) { return false; }
@@ -313,18 +314,24 @@ public sealed class MySqlEngine : Engine
         return rows.Count == 1 && rows[0].Matched == 1 ? rows[0].Now : null;
     }
 
-    public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken) =>
-        // INSERT IGNORE: a duplicate key is not an error and changes no row.
-        await db.Database.ExecuteSqlRawAsync(Sql(
+    public override async ValueTask<bool> AddAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
+    {
+        // Not INSERT IGNORE: IGNORE also cuts a value that is too long, and another message would get its key.
+        try
+        {
+            return await db.Database.ExecuteSqlRawAsync(Sql(
             """
-            INSERT IGNORE INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo")
-            VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply)
+            INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch")
+            VALUES (@scope, @id, @partition, @target, @kind, @payload, @sender, @start, @due, 0, 0, 0, @keep, 0, @reply, @match)
             """),
             [
                 new MySqlParameter("@scope", m.InboxScope), new MySqlParameter("@id", m.Id), new MySqlParameter("@partition", m.Partition), new MySqlParameter("@target", m.Target), new MySqlParameter("@kind", m.Kind),
                 new MySqlParameter("@payload", Value(m.Payload)), new MySqlParameter("@sender", Value(m.Sender)), new MySqlParameter("@start", Value(m.Start)),
-                new MySqlParameter("@due", m.Due), new MySqlParameter("@keep", Value(m.KeepUntil)), new MySqlParameter("@reply", Value(m.ReplyTo)),
+                new MySqlParameter("@due", m.Due), new MySqlParameter("@keep", Value(m.KeepUntil)), new MySqlParameter("@reply", Value(m.ReplyTo)), new MySqlParameter("@match", Value(m.EventMatch)),
             ], cancellationToken) == 1;
+        }
+        catch (MySqlException e) when (e.Number is 1062) { return false; }
+    }
 
     public override async ValueTask PublishAsync(KernelDb db, EventRow e, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlRawAsync(Sql("""INSERT IGNORE INTO "Events" ("Key", "Id", "Payload", "KeepUntil") VALUES (@key, @id, @payload, @keep)"""),

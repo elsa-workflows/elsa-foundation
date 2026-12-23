@@ -122,9 +122,9 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 | `kernel_require_root_journal_revision` | Refuses a journal entry that does not follow the current checkpoint | Commit validation |
 | `kernel_require_root_outcome_checkpoint` | Refuses an outcome entry unless the run was saved at the same revision | Commit validation |
 | `kernel_require_terminal_child_notice_settlement` | Refuses removing a child from the list before its final notice is settled | The commit deletes the notice it selected, counts the deleted rows, and rolls back when the count differs |
-| `kernel_job_generation` | Refuses moving the job counter backwards | Commit validation, and the condition of the update itself |
+| `kernel_job_generation` | Refuses moving the job counter backwards | Commit validation. For a run that a tenant started, it computes the only counter allowed from the stored run and its messages. Other runs also have a condition in the update itself |
 | `kernel_physical_retirement` | Refuses clearing a run that has not ended, and refuses undoing it | Commit validation, and the condition of the update itself |
-| `kernel_keep_root_first_revision` | Refuses changing a run's first revision | The property is read-only after insert in the EF model |
+| `kernel_keep_root_first_revision` | Refuses changing a run's first revision | No engine statement updates it. The property is read-only after insert in the EF model, for when the engine writes through that model |
 | `kernel_preserve_parked_live_job` | Refuses changing the stored job message of a parked run. Also locks the run on insert | Every writer of that row takes the partition's ownership check first |
 | `kernel_root_self_insert` | Unpacks a base64 value into a binary column on insert | Nothing. PostgreSQL keeps the base64 text, as SQLite does |
 
@@ -136,7 +136,7 @@ PostgreSQL also has four objects that are not triggers. They go in the same slic
 | Object | What it does | What replaces it |
 |---|---|---|
 | View `FoundationRootMessages` | Joins the two parts that `kernel_root_self_insert` splits a message into | Nothing. The message is no longer split |
-| Function `kernel_insert_event` | Adds an event unless it exists, and picks its actor | One "insert unless it exists" statement, repeated when another event took its place |
+| Function `kernel_insert_event` | Adds an event unless it exists, and picks its actor | The insert that every message uses. An event's key is computed from the event, so a second copy finds the key taken |
 | Sequence `kernel_event_actor` | Numbers new event actors | An identifier made in C# |
 | Function `kernel_actor_list_filter` | Turns a header into the JSON that lists filter on | The C# writer already does this in the shipped setup. The function leaves with the installer |
 

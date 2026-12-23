@@ -80,7 +80,7 @@ public static class CreationProtocol
         var suffix=id[(slash+1)..];
         static bool Positive(string value)=>long.TryParse(value,out var serial) && serial>0 &&
             value==serial.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if(id[0]=='e')return Positive(suffix);
+        if(id[0]=='e')return Positive(suffix) || Guid.TryParseExact(suffix,"N",out var unique) && suffix==unique.ToString("N");
         if(id[0]!='g')return false;
         if(suffix.StartsWith("key/",StringComparison.Ordinal))return Positive(suffix[4..]);
         if(!suffix.StartsWith("child/",StringComparison.Ordinal))return false;

@@ -785,6 +785,39 @@ public static class Semantics
             }
         }),
 
+        new("events: one match is stored once while another match of its wire is consumed", Level.Required, async c =>
+        {
+            var lease = await c.Take(0);
+            var until = await c.Now() + 600_000;
+            for (var round = 0; round < 150; round++)
+            {
+                // Different matches with one wire ID, as in the test above.
+                var other = Events.Route(new("a" + round, "e", "p", until), new("a" + round, "0/a", "b:c"));
+                var same = Events.Route(new("b" + round, "e", "p", until), new("b" + round, "0/a", "b:c"));
+                Context.Equal(other.Message.Id, same.Message.Id, "one wire ID");
+                await c.S.AddEventAsync(same);
+                var alone = (await c.All(0)).Single().Message.InboxKey;
+                await c.Lands(() => round == 0 ? c.Commit(lease, 0, [Make.Turn("0/a", consumed: [alone], journal: null)])
+                    : c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [alone], journal: null)]));
+                await c.S.AddEventAsync(other);
+                var consumed = (await c.All(0)).Single().Message.InboxKey;
+                var adds = Enumerable.Range(0, 4).Select(i => Task.Run(async () =>
+                {
+                    await Task.Delay(TimeSpan.FromMicroseconds(300 * i));
+                    return (bool)await c.S.AddEventAsync(same);
+                })).ToList();
+                await c.Lands(() => c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [consumed], journal: null)]));
+                var added = await Task.WhenAll(adds);
+                var rows = (await c.All(0)).Select(row => row.Message).ToList();
+                Context.Equal("1 added, 1 stored", $"{added.Count(x => x)} added, {rows.Count} stored", "round " + round);
+                // The key of a match may not depend on its neighbours, or two inserts could store it under two keys.
+                // The in-memory store numbers them under its one lock instead.
+                if (c.S is not InMemoryStore) Context.Equal(alone, rows[0].InboxKey, "the key of a match");
+                Context.That(!await c.S.AddEventAsync(same), "a replay finds the stored match");
+                await c.Lands(() => c.Commit(0, lease.Epoch, 0, [Make.Turn("0/a", consumed: [rows[0].InboxKey], journal: null)]));
+            }
+        }),
+
         new("events: a stale exact match cannot mutate a replacement even under case-insensitive storage", Level.Required, async c =>
         {
             var lease = await c.Take(0);
@@ -888,6 +921,7 @@ public static class Semantics
             var receiptB = await c.S.AddEventAsync(b);
             Context.That(receiptA.Added && receiptB.Added && receiptA.Target != receiptB.Target &&
                 receiptA.Target.EventStartAddress && receiptB.Target.EventStartAddress, "distinct starts with the same logical wire");
+            Context.That(CreationProtocol.IsPhysicalAddress(receiptA.Target.Id) && CreationProtocol.IsPhysicalAddress(receiptB.Target.Id), "generated addresses");
             var inbox = (await c.All(0)).Select(m => m.Message).ToList();
             var first = inbox.Single(m => m.Target == receiptA.Target);
             var second = inbox.Single(m => m.Target == receiptB.Target);

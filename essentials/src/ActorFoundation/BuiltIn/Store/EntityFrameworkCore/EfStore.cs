@@ -751,13 +751,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             await db.Database.ExecuteSqlRawAsync(PgCommitWindow.Install);
             _windowInstalled = true;
         }
-        if (Engine is MySqlEngine mysql)
-        {
-            await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS EventInsertLocks (Bucket INT PRIMARY KEY)");
-            await db.Database.ExecuteSqlRawAsync(
-                "INSERT IGNORE INTO EventInsertLocks (Bucket) WITH RECURSIVE n AS (SELECT 0 AS i UNION ALL SELECT i+1 FROM n WHERE i<63) SELECT i FROM n");
-            await db.Database.ExecuteSqlRawAsync(mysql.Sql(EventInsert.InstallMySql.Replace("CREATE PROCEDURE", "CREATE PROCEDURE IF NOT EXISTS")));
-        }
         if (Engine is not null) await Engine.CreatedAsync(db, default);
         // The count is fixed when the database is created: one opened at another count would address partitions with no
         // row, or leave some unserved. Nothing is migrated (K1 slice 7; no data exists before release): recreate it. The
@@ -1003,6 +996,9 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         var stored = replaced.Count == 0 ? [] : (await db.Instances.AsNoTracking().Where(i => replaced.Contains(i.Id))
             .Select(i => new { i.Id, i.Revision, i.Retired, i.Status, i.NextJobGeneration }).ToListAsync(cancellationToken))
             .ToDictionary(i => i.Id, i => new StoredProgress(i.Revision, i.Retired, i.Status, i.NextJobGeneration), StringComparer.Ordinal);
+        // Fewer rows than turns: one is missing, or two turns name one row in spellings that this database treats as equal. The
+        // second of those would replace what the first one writes, which nothing here has checked.
+        var oneRowEach = stored.Count == replaced.Count;
         var (position, sent) = (batch.Position, new List<MessageEntity>());
         foreach (var turn in batch.Turns)
         {
@@ -1022,7 +1018,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                     var entry = db.Update(entity);
                     // The revision in the UPDATE's WHERE proves that the row read above is the row replaced. A row that may not be
                     // replaced gets a revision no stored row has: a count that does not match, judged with the fence as any other.
-                    var refused = stored.TryGetValue(row.Id, out var old) && old.Revision == expected && !Replaces(old, row);
+                    // A database that ignores case may have returned the row under another spelling of its ID.
+                    StoredProgress? old = !oneRowEach ? null : stored.TryGetValue(row.Id, out var read) ? read
+                        : await db.Instances.AsNoTracking().Where(i => i.Id == row.Id)
+                            .Select(i => (StoredProgress?)new StoredProgress(i.Revision, i.Retired, i.Status, i.NextJobGeneration)).SingleOrDefaultAsync(cancellationToken);
+                    var refused = old is not { } prior || prior.Revision == expected && !Replaces(prior, row);
                     entry.Property(i => i.Revision).OriginalValue = refused ? long.MinValue : expected;
                 }
             }
@@ -1419,29 +1419,25 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         return InsertAsync(message.AsOrdinary(), cancellationToken);
     }
 
-    public async ValueTask<EventAcceptance> AddEventAsync(EventDelivery delivery, CancellationToken cancellationToken = default)
-    {
-        CreationProtocol.RejectUnsupported(delivery.Message);
-        await using var db = create();
-        await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        return await EventInsert.Run(db, Engine, postgres, ToEntity(delivery.At(Guid.CreateVersion7().ToString("N")), 0, 0), cancellationToken);
-    }
-
     private async ValueTask<bool> InsertAsync(Message message, CancellationToken cancellationToken)
     {
         CreationProtocol.RejectUnsupported(message);
         await using var db = create();
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        var m = ToEntity(message, 0, 0);
+        return await InsertUnlessPresentAsync(db, ToEntity(message, 0, 0), cancellationToken);
+    }
+
+    private async ValueTask<bool> InsertUnlessPresentAsync(KernelDb db, MessageEntity m, CancellationToken cancellationToken)
+    {
         if (Engine is not null) return await Engine.AddAsync(db, m, cancellationToken);
         var seq = postgres ? ("", "") : (""", "Seq" """, """, (SELECT COALESCE(MAX("Seq"), 0) + 1 FROM "Messages")""");
         return await db.Database.ExecuteSqlRawAsync(
             $$"""
-              INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo"{{seq.Item1}})
-              VALUES ({10}, {0}, {1}, {2}, {3}, CAST({4} AS TEXT), CAST({5} AS TEXT), CAST({6} AS TEXT), {7}, 0, 0, 0, CAST({8} AS BIGINT), {{False}}, CAST({9} AS TEXT){{seq.Item2}})
+              INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "EventMatch"{{seq.Item1}})
+              VALUES ({10}, {0}, {1}, {2}, {3}, CAST({4} AS TEXT), CAST({5} AS TEXT), CAST({6} AS TEXT), {7}, 0, 0, 0, CAST({8} AS BIGINT), {{False}}, CAST({9} AS TEXT), CAST({11} AS {{(postgres ? "BYTEA" : "BLOB")}}){{seq.Item2}})
               ON CONFLICT ("Id", "InboxScope") DO NOTHING
               """,
-            [m.Id, m.Partition, m.Target, m.Kind, m.Payload!, m.Sender!, m.Start!, m.Due, m.KeepUntil!, m.ReplyTo!, m.InboxScope], cancellationToken) == 1;
+            [m.Id, m.Partition, m.Target, m.Kind, m.Payload!, m.Sender!, m.Start!, m.Due, m.KeepUntil!, m.ReplyTo!, m.InboxScope, m.EventMatch!], cancellationToken) == 1;
     }
 
     public async ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
@@ -1694,7 +1690,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         if (Engine is null) key = IssuedMailKey.ToTextKey(key);
         var exact = Engine is SqlServerEngine or MySqlEngine && key.HasIssuedOrigin;
         return new() { Id = exact ? "" : key.Id, IssuedWire = exact ? IssuedMailKey.Encode(key.Id) : [],
-            InboxScope = key.Scope, EventMatch = EventInsert.Bytes(key.Match), Seen = seen, Trial = trial };
+            InboxScope = key.Scope, EventMatch = MatchBytes(key.Match), Seen = seen, Trial = trial };
     }
 
     private MessageEntity ToEntity(Message m, long seen, long seq)

@@ -58,12 +58,12 @@ acceptance receipt: a repeat returns its original target. These objects support 
 
 | Provider | Additional physical objects |
 |---|---|
-| PostgreSQL, SQLite | None. One statement inserts the event unless its exact match bytes are present. When another insert took the same row handle first, the store reads again and retries. |
-| SQL Server | None. Event insertion uses a transaction-owned application lock. The inbox primary key is nonclustered. |
-| MySQL | `EventInsertLocks(Bucket)`, 64 fixed rows; `kernel_insert_event` procedure. Provider-equivalent wire IDs share an insertion stripe under the database collation. |
+| PostgreSQL, SQLite, MySQL | None. |
+| SQL Server | None. The inbox primary key is nonclustered. |
 
-The store makes the address of a started actor in C#, from a new unique identifier. The stripe objects are installed by store
-initialization and are not swept. The initializers create fresh schemas; they do not migrate an old
+The store makes the address of a started actor in C#, from a new unique identifier. Matches with one wire ID differ in
+`InboxScope`, a negative number computed from the SHA-256 of the exact match. Two inserts of one match claim the same primary key,
+so the second changes nothing and reads the stored match. No lock is needed. The initializers create fresh schemas; they do not migrate an old
 database's message primary key, backfill scoped identity or qualify old/new reader coexistence.
 Source: [EventInsert](../../essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EventInsert.cs) and the provider initializers.
 

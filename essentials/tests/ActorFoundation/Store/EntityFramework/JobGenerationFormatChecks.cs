@@ -106,6 +106,7 @@ internal static class JobGenerationFormatChecks
             Context.Equal("not landed", await c.Refused(() => c.Commit(0, lease.Epoch, 1, [rejected])), "stale fence takes precedence");
         }
         Context.Equal(20L, (await restart().LoadAsync([actor])).Single().NextJobGeneration, "updated counter survives stale revision");
+        await c.Lands(() => c.Commit(0, lease.Epoch, 2, [Make.Turn(actor, row with { Revision = 3, NextJobGeneration = 20 }, 2)]));
         Console.WriteLine("ok fenced field insert and update; survived restart, exact poll, stale revision, and refused rewind or removal");
     }
 }

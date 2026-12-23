@@ -50,7 +50,7 @@ internal static class PhysicalRetirementChecks
         Context.That(!c.S.CreationIdentityAvailable || c.S is InMemoryStore, "physical marker accidentally enabled positive generation capability");
     }
 
-    /// <summary>Retirements and live checkpoints of one run race from the same revision: one lands, and a retired run is never live again.</summary>
+    /// <summary>Retirements and live checkpoints of one run race from the same revision: the fence lets one land, and a run that it retired is never live again.</summary>
     private static async Task RaceAsync(Context c)
     {
         var lease = await c.Take(1);
