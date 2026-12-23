@@ -41,7 +41,6 @@ public sealed partial class EfStore
     // Written: the writer keeps the list and history (EfStore.RootListWriter.cs), and only the checkpoint writer guard stays.
     internal sealed record ActorListProjection(bool TerminalMarks, bool Retires, bool Park, bool ParkRevision, bool ParkResolution, bool Written)
     {
-        private const string CheckpointWriter = "kernel_require_root_checkpoint_writer";
         private const string QualifiedGuard = "kernel_require_root_actor_list_v13";
 
         internal static ActorListProjection Of(KernelDb db) => new(db.UsesRootTerminalSelection,
@@ -53,9 +52,9 @@ public sealed partial class EfStore
         private string Projector => Qualified ? "kernel_project_root_actor_list_v13" : "kernel_project_root_actor_list";
         // A schema-bound list encodes read filters locally and requires the list and marker in the trigger's schema.
         internal bool SchemaBound => Qualified || Park;
-        // The triggers that keep the actor's own row: the checkpoint writer guard and the projector.
-        internal string[] SourceTriggers => Written ? [CheckpointWriter]
-            : Qualified ? [CheckpointWriter, QualifiedGuard, Projector] : [CheckpointWriter, Projector];
+        // The triggers that project the actor's own row, where the writer does not.
+        internal string[] SourceTriggers => Written ? []
+            : Qualified ? [QualifiedGuard, Projector] : [Projector];
         internal string[] ListTriggers => Park && !Written ? [.. SourceTriggers, "kernel_project_root_park_metadata"] : SourceTriggers;
         internal string[] WorkflowHistoryTriggers => Written ? SourceTriggers : [.. SourceTriggers, "kernel_project_root_workflow_history_v1"];
         internal string TerminalMarkColumn => TerminalMarks ? """l."TerminalRevision" """ : "NULL::bigint";

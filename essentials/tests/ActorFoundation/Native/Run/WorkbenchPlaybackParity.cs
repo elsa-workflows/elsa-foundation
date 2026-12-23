@@ -186,12 +186,9 @@ internal static partial class WorkbenchPostgresPreview
                 Console.WriteLine("ok the audit reports a changed observation, a missing scope row, a missing invalid mark, a wrong range and a missing history");
 
                 // Inline promotion's writer (one JSON parameter per statement) on the first corpus row's edge entries, renamed,
-                // as a new journal row of the probe; the revision guard is set aside inside a transaction that rolls back.
+                // as a new journal row of the probe, inside a transaction that rolls back.
                 await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token))
                 {
-                    await db.Database.ExecuteSqlRawAsync(postgres
-                        ? """ALTER TABLE "Journal" DISABLE TRIGGER kernel_require_root_journal_revision"""
-                        : """DROP TRIGGER kernel_require_root_journal_revision""", token);
                     var tail = await db.Database.SqlQueryRaw<ParityTail>("""
                         SELECT s."Partition", s."Actor", (SELECT MAX(j."Position") FROM "Journal" j WHERE j."Partition" = s."Partition") AS "Position"
                         FROM "FoundationSequencedJournal" s ORDER BY s."Position" DESC LIMIT 1

@@ -79,7 +79,7 @@ internal static class ReleasedSqliteUpgradeChecks
             Require(await ScalarAsync(old, """
                 (SELECT "MessageProtocol" FROM "KernelStoreVersions" WHERE "Id" = 1) = 40
                 AND (SELECT "MessageProtocol" FROM "KernelStoreVersions" WHERE "Id" = 2) = 41
-                AND (SELECT "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = 2) = 34
+                AND (SELECT "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = 2) = 44
                 AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE rowid = 41 AND "Reference" = 'fixture-birth')
                 AND EXISTS (SELECT 1 FROM "FoundationScheduleRoots" schedule JOIN "FoundationRootBirths" birth
                     ON birth."Reference" = schedule."Reference" AND birth."Tenant" = schedule."Tenant"

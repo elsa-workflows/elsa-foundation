@@ -261,10 +261,9 @@ internal static partial class SqliteHostLifetimeChecks
         await using var db = OpenFoundationDb(path);
         var definitionsToRestore = await db.Database.SqlQueryRaw<string>("""
             SELECT sql AS "Value" FROM main.sqlite_schema
-            WHERE name IN ('kernel_require_root_journal_revision', 'kernel_require_root_checkpoint_delete')
+            WHERE name IN ('IX_FoundationRootJournal_Outcome', 'IX_FoundationRootInbox_CohortGroups')
             """).ToListAsync(token);
-        // Since #6350 the writer projects the list, so the drift drops two other installed triggers.
-        Require(definitionsToRestore.Count == 2, "the journal and checkpoint delete guards are installed");
+        Require(definitionsToRestore.Count == 2, "the two indexes this check drops are installed");
 
         drift.Armed = true;
         try
@@ -304,7 +303,7 @@ internal static partial class SqliteHostLifetimeChecks
             if (!Armed) return result;
             Armed = false;
             await using var drop = connection.CreateCommand();
-            drop.CommandText = "DROP TRIGGER kernel_require_root_journal_revision; DROP TRIGGER kernel_require_root_checkpoint_delete;";
+            drop.CommandText = """DROP INDEX "IX_FoundationRootJournal_Outcome"; DROP INDEX "IX_FoundationRootInbox_CohortGroups";""";
             await drop.ExecuteNonQueryAsync(cancellationToken);
             Changed = true;
             return result;

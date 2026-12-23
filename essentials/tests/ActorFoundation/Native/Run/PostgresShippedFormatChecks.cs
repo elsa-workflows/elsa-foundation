@@ -64,7 +64,7 @@ internal static class PostgresShippedFormatChecks
         await store.InstallPreviewRootSchemaAsync(stop);
         await store.InstallPreviewRootSchemaAsync(stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
-        await CheckGuardBodyParityAsync(Open, stop);
+        await CheckNoTriggersAsync(Open, stop);
         await CheckDefinitionRevisionAsync(Open, store, stop);
         await CheckFormatLockAsync(Open, stop);
         await CheckProofCadenceAsync(Open, store, stop);
@@ -135,7 +135,8 @@ internal static class PostgresShippedFormatChecks
             var retention = (Contract.IActorRetentionReads)foundation;
             var keep = new Contract.ActorRetentionWindows();
             var expire = new Contract.ActorRetentionWindows(Finished: TimeSpan.Zero);
-            var terminalAt = fetched!.TerminalAt!.Value;
+            var fetchedActor = fetched!.Actor.Id;
+            var terminalAt = fetched.TerminalAt!.Value;
             var definition = (await foundation.GetAsync(scope, answered, stop))!.Header.Labels["definition"];
             var quote = await retention.ReadRetentionQuoteAsync(scope, WorkflowActor.WorkflowActor.ActorType, keep, expire,
                 new("definition", definition), cancellationToken: stop);
@@ -151,10 +152,6 @@ internal static class PostgresShippedFormatChecks
                 await retention.ReadRetentionQuoteAsync(scope, "WORKFLOW", keep, expire, cancellationToken: stop) is { NewlyEligible: 0 },
                 "the PostgreSQL quote returns zero for an unmatched tenant or ordinal actor type");
             await RetentionPolicyChecks.CheckAsync(foundation, scope, ContractScopes.Bind("other-retention-tenant"), Open, terminalAt, stop);
-            var fetchedActor = fetched!.Actor.Id;
-            await using (var guard = Open())
-                await PostgresRootRetirementChecks.CheckRetirementFootprintAsync(guard, fetchedActor, stop);
-
             // A timed job that passes its deadline settles on the Timeout outcome.
             var stuck = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("stuck")), "stuck-1", Contract.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
@@ -453,26 +450,18 @@ internal static class PostgresShippedFormatChecks
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
     }
 
-    // These fingerprints pin the PostgreSQL definitions revision. A deliberate definition change advances its revision.
-    private static async Task CheckGuardBodyParityAsync(Func<KernelDb> open, CancellationToken token)
+    // The rules live in C# (#7095), so an installed store has none of the engine's own triggers or functions.
+    private static async Task CheckNoTriggersAsync(Func<KernelDb> open, CancellationToken token)
     {
         await using var db = open();
-        var sql = EfStore.RenderPostgresFirstRootGuards(db).ReplaceLineEndings("\n");
-        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sql)));
-        Require(fingerprint == "22967214eba0d384f059ba8fbf850aff17b0c9be27d6c7a9a86707c00f8f9441",
-            $"the complete emitted PostgreSQL guard installation batch matches its revision ({fingerprint})");
-        var bodies = await db.Database.SqlQueryRaw<string>("""
-            SELECT md5(p.prosrc) AS "Value"
-            FROM pg_catalog.pg_proc p
-            WHERE p.pronamespace = pg_catalog.current_schema()::regnamespace
-                AND p.proname IN ('kernel_preserve_parked_live_job', 'kernel_project_root_park_metadata', 'kernel_require_root_checkpoint_writer',
-                    'kernel_require_root_journal_revision', 'kernel_require_root_outcome_checkpoint')
-            ORDER BY p.proname
+        var installed = await db.Database.SqlQueryRaw<string>("""
+            SELECT t.tgname::text AS "Value" FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+            WHERE NOT t.tgisinternal AND c.relnamespace = pg_catalog.current_schema()::regnamespace
+            UNION ALL
+            SELECT p.proname::text FROM pg_catalog.pg_proc p
+            WHERE p.pronamespace = pg_catalog.current_schema()::regnamespace AND p.prorettype = 'trigger'::regtype
             """).ToListAsync(token);
-        // Since #6350 no Park metadata projector is installed: the writer projects the list (EfStore.RootListWriter.cs).
-        Require(bodies is ["631edb89241ac99b9413e1101d7eea78",
-                "bcd6ab56c79da3232833fa96c6ddeb76", "32455ab166ed6b45a9ecf861da7d4d74", "dc1bee032b85280076623ff9c5561d04"],
-            $"the installed PostgreSQL Park job protection, checkpoint, journal and deferred outcome functions match their revision ({string.Join(", ", bodies)})");
+        Require(installed.Count == 0, $"the shipped PostgreSQL store has no triggers and no trigger functions ({string.Join(", ", installed)})");
     }
 
     private static async Task CheckDefinitionRevisionAsync(Func<KernelDb> open, EfStore store, CancellationToken token)

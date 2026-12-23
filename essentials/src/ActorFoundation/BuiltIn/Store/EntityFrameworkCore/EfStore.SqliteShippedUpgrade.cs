@@ -46,7 +46,7 @@ public sealed partial class EfStore
             await RequireSqliteUpgradeForeignKeysAsync(db, token);
 
             var targetDefinitions = StoreDefinitionsRevision.Seed(db)!;
-            if (db.RequiredFormat != new StoreFormat(3, 39, 1) || targetDefinitions is not { StoreSchema: 2, MessageProtocol: 40, JournalCodec: 34 })
+            if (db.RequiredFormat != new StoreFormat(3, 39, 1) || targetDefinitions is not { StoreSchema: 2, MessageProtocol: 40, JournalCodec: 44 })
                 throw new StoreFormatException("This SQLite upgrade requires the first shipped user-task layout as its destination.");
             var expected = SqliteBaseDefinitions(db).Concat(SqliteRootDefinitions(db)).ToArray();
             await RebuildReleasedSqliteDefinitionsAsync(db, installed, expected, token);
@@ -106,6 +106,9 @@ public sealed partial class EfStore
         var target = expected.ToDictionary(definition => definition.Name, StringComparer.Ordinal);
         foreach (var trigger in installed.Where(definition => definition.Type == "trigger" && !target.ContainsKey(definition.Name)))
             await ExecuteSqliteUpgradeDefinitionAsync(db, $"DROP TRIGGER \"{trigger.Name}\"", token);
+        // The operator outcome triggers used these two tables within one commit; a committed store leaves both empty.
+        foreach (var table in new[] { "FoundationRootPendingOutcomes", "FoundationRootOutcomeCommit" })
+            await ExecuteSqliteUpgradeDefinitionAsync(db, $"DROP TABLE \"{table}\"", token);
 
         await Rebuild("FoundationRootBirths", """
             "Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "FirstRevision", "Fingerprint"

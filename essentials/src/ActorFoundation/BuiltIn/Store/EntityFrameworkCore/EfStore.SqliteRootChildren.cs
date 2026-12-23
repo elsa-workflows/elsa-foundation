@@ -7,69 +7,6 @@ public sealed partial class EfStore
     // The bounded terminal handle is canonical ASCII, so SQLite can derive its exact occurrence key.
     private const string SqliteChildNoticePath = "/child/notice/";
 
-    private const string SqliteRemovedChild = """
-        NOT EXISTS (SELECT 1 FROM json_each(coalesce(NEW."Children", '[]')) kept WHERE kept.value = removed.value)
-        """;
-
-    private static string SqliteTerminalChildRegistryWrite(KernelDb db)
-    {
-        if (!db.UsesRootChildren) return "";
-        string[] unchanged =
-        [
-            "Id", "Partition", "Model", "Definition", "Status", "State", "Jobs", "NextJobGeneration", "CustomHandles",
-            "Revision", "Parent", "Fault", "History", "Suspended", "StateVersion", "Retired",
-            "FoundationReference", "FoundationTenant", "FoundationHeader", "FoundationWriteRevision", "FoundationTerminalRevision",
-            "FoundationTerminalAt", "FoundationStateWire", "FoundationParkAt", "FoundationParkRevision", "FoundationParkClearing",
-            "FoundationParkClearingKind", "FoundationParkCleared", "FoundationParkGeneration", "FoundationParkJobResult", "FoundationParkLiveJob"
-        ];
-        return $"""
-            OR (OLD."FoundationTerminalRevision" = OLD."Revision" AND NOT OLD."Retired" AND OLD."Children" IS NOT NULL
-                AND ({Row("NEW")}) IS ({Row("OLD")})
-                AND json_type(coalesce(NEW."Children", '[]')) = 'array'
-                AND json_array_length(coalesce(NEW."Children", '[]')) < json_array_length(OLD."Children")
-                AND (SELECT count(DISTINCT kept.value) FROM json_each(coalesce(NEW."Children", '[]')) kept)
-                    = json_array_length(coalesce(NEW."Children", '[]'))
-                AND NOT EXISTS (SELECT 1 FROM json_each(coalesce(NEW."Children", '[]')) kept
-                    WHERE NOT EXISTS (SELECT 1 FROM json_each(OLD."Children") prior WHERE prior.value = kept.value))
-                AND NOT EXISTS (SELECT 1 FROM json_each(OLD."Children") removed
-                    WHERE {SqliteRemovedChild} AND NOT EXISTS ({SqlitePendingFinalChildNotice})))
-            """;
-
-        string Row(string scope) => string.Join(", ", unchanged.Select(column => $"""{scope}."{column}" """));
-    }
-
-    private static readonly string SqlitePendingFinalChildNotice = RenderSqlitePendingFinalChildNotice();
-
-    private static string RenderSqlitePendingFinalChildNotice()
-    {
-        var raw = $"substr(m.\"Start\", {RootChildNoticePrefix.Length + 1})";
-        var wire = $"(CASE WHEN json_valid({raw}) THEN {raw} END)";
-        var encoded = $"json_extract({wire}, '$.Payload')";
-        var body = $"(CASE WHEN json_type({wire}, '$.Payload') = 'text' AND json_valid({encoded}) THEN {encoded} END)";
-        const string handle = """
-            ('c' || length(b."Actor") || '_' || b."Actor" || '_' || b."Creation" || '#' || child."FoundationTerminalRevision" || '.end')
-            """;
-        return $"""
-            SELECT m."Id" FROM "Messages" m JOIN "FoundationRootBirths" b ON b."Actor" = m."Sender"
-                AND b."Partition" = m."Partition" AND b."Tenant" = OLD."FoundationTenant" AND b."Creation" = 1
-            JOIN "Instances" child ON child."Id" = b."Actor" AND child."Partition" = b."Partition"
-                AND child."FoundationReference" = b."Reference" AND child."FoundationTenant" = b."Tenant"
-            WHERE m."Target" = OLD."Id" AND m."Partition" = OLD."Partition" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
-                AND m."Kind" = '{Kinds.ChildFinished}' AND m."Due" = 0 AND m."EventMatch" IS NULL AND NOT m."Done"
-                AND m."ReplyTo" IS NULL AND m."KeepUntil" IS NULL AND m."Payload" IS NULL AND m."JobGeneration" = 0
-                AND m."Start" GLOB '{RootChildNoticePrefix}*' AND m."Id" = OLD."FoundationReference" || '{SqliteChildNoticePath}' || {handle}
-                AND b."Actor" = json_extract(removed.value, '$.Id') AND b."Creation" = json_extract(removed.value, '$.Creation')
-                AND child."FoundationTerminalRevision" > 0 AND child."FoundationTerminalAt" IS NOT NULL
-                AND (child."Parent" = OLD."Id" OR child."Retired")
-                AND json_type({wire}, '$.Final') = 'true' AND json_extract({wire}, '$.Id') = {handle}
-                AND json_extract({body}, '$.Child') = b."Actor" AND json_extract({body}, '$.Creation') = b."Creation"
-                AND json_type({body}, '$.Creation') = 'integer' AND json_type({body}, '$.Final') = 'true'
-                AND json_extract({body}, '$.Status') = child."Status" AND json_type({body}, '$.Status') = 'integer'
-                AND coalesce(json_type({body}, '$.Output'), 'null') IN ('text', 'null')
-                AND child."Status" IN ({(int)InstanceStatus.Finished}, {(int)InstanceStatus.Faulted}, {(int)InstanceStatus.Cancelled})
-            """;
-    }
-
     private sealed record SqliteEndedChildRegistry(long Revision, string? Children);
 
     // Removes the children whose final notice is among the selected inputs. The caller deletes exactly those inputs in the same

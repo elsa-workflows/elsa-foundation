@@ -58,11 +58,9 @@ internal static class PostgresRootCompositionChecks
         // Since #6350 the writer keeps the list and history of a profile with the sequenced journal (EfStore.RootListWriter.cs).
         var written = EfStore.WritesRootList(db);
         if (written)
-            Check(installed.Contains("kernel_require_root_checkpoint_writer") && !installed.Any(name => name.StartsWith("kernel_project_root_", StringComparison.Ordinal)) &&
-                !installed.Contains("kernel_require_root_actor_list_v13"),
-                "the shipped install keeps the checkpoint guard and no list, Park or history projector");
+            Check(installed.Count == 0, "the shipped install adds no trigger to the runs");
         else
-            Check(new[] { "kernel_require_root_checkpoint_writer", "kernel_require_root_actor_list_v13", "kernel_project_root_actor_list_v13",
+            Check(new[] { "kernel_require_root_actor_list_v13", "kernel_project_root_actor_list_v13",
                     "kernel_project_root_park_metadata", "kernel_project_root_workflow_history_v1" }.All(installed.Contains) &&
                 !installed.Contains("kernel_project_root_actor_list"),
                 "one install carries the qualified projector, the Park metadata projector and workflow history, and no v1 projector");
@@ -112,17 +110,7 @@ internal static class PostgresRootCompositionChecks
             history.Items.All(item => item.Definition == Definition),
             "workflow history is ready on the qualified projector and records both roots");
 
-        if (written)
-        {
-            // The writer keeps the list and history; the reads still require the checkpoint guard that admits only its updates.
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_require_root_checkpoint_writer""", ct);
-            await Refused(() => History(store, ct), "workflow history requires the checkpoint writer guard");
-            await Refused(() => List(store, parked: null, ct), "the list requires the checkpoint writer guard");
-            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" ENABLE TRIGGER kernel_require_root_checkpoint_writer""", ct);
-            Check((await List(store, parked: null, ct)).Count == 2 && (await History(store, ct)).Items.Count == 2,
-                "both reads recover once the guard is enabled again");
-        }
-        else
+        if (!written)
         {
             await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "Instances" DISABLE TRIGGER kernel_project_root_park_metadata""", ct);
             await Refused(() => List(store, parked: null, ct), "the list requires the Park metadata projector");

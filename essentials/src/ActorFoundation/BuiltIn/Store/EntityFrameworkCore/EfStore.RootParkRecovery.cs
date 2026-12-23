@@ -28,8 +28,8 @@ public sealed partial class EfStore
 
     // Protocol 22 resolves a qualified root's Park in one page with Recover (Resume). A released row carries the
     // generation of the recover that restored it, and the root's current generation names the cohort that goes first.
-    // An outcome entry commits only with the checkpoint write at its revision: at commit the root's row must have moved
-    // to that revision and, for "recovered", be Running with its Park mark cleared. A lone entry would wedge the root.
+    // An outcome entry commits only with the checkpoint write at its revision, because a lone entry would wedge the root. The
+    // operator paths compare the entry with their command and write it in the checkpoint's transaction, whose update must count.
     internal static Task InstallRootParkRecoveryAsync(KernelDb db, CancellationToken token) =>
         db.Database.ExecuteSqlRawAsync("""
             ALTER TABLE "Instances" ADD COLUMN IF NOT EXISTS "FoundationParkGeneration" bigint NOT NULL DEFAULT 0
@@ -43,21 +43,6 @@ public sealed partial class EfStore
             /*composed-waiting-index*/
             CREATE INDEX IF NOT EXISTS "IX_FoundationRootJournal_Outcome" ON "Journal" ("Partition", "Instance", "Revision")
                 WHERE {RootOutcomeEntry};
-            CREATE OR REPLACE FUNCTION kernel_require_root_outcome_checkpoint() RETURNS trigger LANGUAGE plpgsql AS $fn$
-            BEGIN
-                IF EXISTS (SELECT 1 FROM "Instances" i WHERE i."Id" = NEW."Instance" AND i."FoundationReference" IS NOT NULL
-                    AND NOT (i."Partition" = NEW."Partition" AND i."Revision" = NEW."Revision"
-                        AND (NEW."Entries" NOT LIKE '{{"Outcome":"recovered",%' OR (i."Status" = 0 AND NOT i."Retired"
-                            AND i."FoundationParkAt" IS NULL AND i."FoundationParkRevision" IS NULL))
-                        /*parked-operator-outcomes*/))
-                THEN RAISE EXCEPTION 'A recover outcome entry requires the checkpoint write at its revision' USING ERRCODE = '23514'; END IF;
-                RETURN NULL;
-            END
-            $fn$;
-            DROP TRIGGER IF EXISTS kernel_require_root_outcome_checkpoint ON "Journal";
-            CREATE CONSTRAINT TRIGGER kernel_require_root_outcome_checkpoint AFTER INSERT ON "Journal"
-                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.{RootOutcomeEntry})
-                EXECUTE FUNCTION kernel_require_root_outcome_checkpoint();
             """.Replace("{RootOutcomeEntry}", RootOutcomeEntry, StringComparison.Ordinal)
             .Replace("/*park-input-scope*/", ParkInputPredicate(db, "\"InboxScope\""), StringComparison.Ordinal)
             .Replace("/*consumed-job-result-definitions*/", RecordsConsumedRootJob(db)
@@ -66,7 +51,7 @@ public sealed partial class EfStore
                         ADD COLUMN IF NOT EXISTS "FoundationParkLiveJob" text;
                     CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_RecordedJobResult" ON "Messages" {RecordedJobResultIndex};
                     CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_LiveJob" ON "Messages" {LiveRootJobIndex};
-                    {PostgresParkLiveJobGuards(db)}
+                    {PostgresProtectedTimedJobs}
                     """ : "", StringComparison.Ordinal)
             .Replace("/*recovery-kept-index*/", $"""
                 CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_RecoveryKept" ON "Messages"
@@ -76,13 +61,9 @@ public sealed partial class EfStore
                 CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_CohortGroups" ON "Messages" ("Partition", "Seen", "Due", "Seq")
                     INCLUDE ("Target")
                     WHERE {CohortWaitingWork};
-                """ : "", StringComparison.Ordinal)
-            .Replace("/*parked-operator-outcomes*/",
-                db.UsesRootComposedParkRecovery ? "AND " + RootParkedOutcomeCheckpoint + StoppedParkOutcomeCheckpoint +
-                    (db.UsesRootChildren ? SettledParkedChildJob(db) : "") : "",
-                StringComparison.Ordinal), token);
+                """ : "", StringComparison.Ordinal), token);
 
-    // Operator outcome entries, the only journal entries that are JSON objects. The checkpoint trigger reads them
+    // Operator outcome entries, the only journal entries that are JSON objects. The operator reads find them
     // through the partial index above, so its predicate repeats this text exactly. Both raw commands are formatted,
     // so the literal brace is doubled.
     private const string RootOutcomeEntry = "\"Entries\" LIKE '{{\"Outcome\":%'";
