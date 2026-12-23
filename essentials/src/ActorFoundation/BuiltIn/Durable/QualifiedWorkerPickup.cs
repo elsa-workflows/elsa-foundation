@@ -207,6 +207,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     {
         var after = new ActiveWorkerCursor?[partitions];
         using var timer = new PeriodicTimer(poll);
+        Task cleanup = Task.CompletedTask;
         var hints = partitions > 1 && store.SupportsWorkerScopeHints
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Assigned, null, reportError) : null;
         try
@@ -236,10 +237,31 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
                     catch (Exception error) { reportError(error); }
                 }
+                // A slow maintenance call must not postpone the next worker expiry scan.
+                if (cleanup.IsCompleted && !stopping())
+                {
+                    await cleanup;
+                    cleanup = Task.Run(CleanupAsync);
+                }
             }
             while (!stopping() && await timer.WaitForNextTickAsync(stop));
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        finally { await cleanup; }
+
+        async Task CleanupAsync()
+        {
+            try
+            {
+                for (var page = 0; page < 3 && !stopping(); page++)
+                {
+                    if (await store.SweepWorkerReceiptsAsync(tenant, 64, stop) < 64 || page == 2) break;
+                    await Task.Delay(TimeSpan.FromMilliseconds(20), stop);
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+            catch (Exception error) { reportError(error); }
+        }
     }
 
     private async Task ExecuteAsync(IWorkerJobStore store, ActorAdapter adapter, QueuedWorkerDispatch dispatch,

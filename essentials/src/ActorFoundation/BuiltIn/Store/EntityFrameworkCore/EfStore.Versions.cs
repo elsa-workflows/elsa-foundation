@@ -102,7 +102,8 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // 154 and 155 preserve a staged completion across lease expiry until its original deadline.
     // Owners on 150 or 152 could discard the body and grant a replacement before that deadline.
     internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 154 };
-    internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 155 };
+    // 159 retains that behavior and requires the partial worker receipt expiry index.
+    internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 159 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 

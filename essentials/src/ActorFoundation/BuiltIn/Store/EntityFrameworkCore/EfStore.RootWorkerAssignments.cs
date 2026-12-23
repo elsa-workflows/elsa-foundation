@@ -52,9 +52,11 @@ public sealed partial class EfStore
         if (db.UsesRootWorkerPickup)
         {
             await db.Database.ExecuteSqlRawAsync($"""
+                CREATE INDEX IF NOT EXISTS "{ReceiptDueIndex}" ON "{RootWorkerAssignmentsTable}" {ReceiptDueColumns};
                 CREATE INDEX IF NOT EXISTS "{WorkerPickupIndex}" ON "{RootWorkerAssignmentsTable}" {WorkerPickupIndexColumns};
                 """, token);
             await RequirePostgresWorkerPickupIndexAsync(db, token);
+            await RequireReceiptDueIndexAsync(db, token);
         }
         await RequirePostgresAssignmentSlotIndexAsync(db, token);
     }
