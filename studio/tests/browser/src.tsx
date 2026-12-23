@@ -1338,10 +1338,13 @@ function RunDetailFixture() {
             data-testid="run-workbench"
             data-layout-mode={layout.mode}
           >
-            <section className="wf-instance-canvas-shell" aria-label="Workflow run canvas">
-              <header><h3>Canvas</h3></header>
-              <div className="wf-instance-canvas">Activity graph</div>
-            </section>
+            <div className="wf-run-history-view" hidden={!layout.timelineDocked}>Timeline</div>
+            <div className="wf-run-diagram-view">
+              <section className="wf-instance-canvas-shell" aria-label="Workflow run canvas">
+                <header><h3>Canvas</h3></header>
+                <div className="wf-instance-canvas">Activity graph</div>
+              </section>
+            </div>
             <div className="wf-side-resize-spacer" />
             <aside className="wf-instance-inspector" aria-label="Run details">
               <header>
