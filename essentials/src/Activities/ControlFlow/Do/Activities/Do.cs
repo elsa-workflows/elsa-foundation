@@ -53,6 +53,7 @@ namespace Elsa.Activities.Do.Activities;
 /// completes, because the post-completion re-evaluation reads <c>false</c>.
 /// </para>
 /// </remarks>
+[Contracts.RepeatableCompositeInputs(onStart: false, onBodyCompleted: true)]
 [Activity("Elsa.Do", Icon = "RotateCcw")]
 [ActivityStructure("elsa.do.structure", "1.0.0")]
 [ActivityChildSlot("Do.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]

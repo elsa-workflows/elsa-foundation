@@ -27,6 +27,7 @@ namespace Elsa.Activities.ForEach.Activities;
 /// current body activation with the same variables.
 /// </remarks>
 [RefusesSecretBinding(nameof(Collection), SecretBindingRefusalReason.PersistedByActivity)]
+[Contracts.RepeatableCompositeInputs]
 [Activity("Elsa.ForEach", Icon = "ListRestart")]
 [ActivityStructure("elsa.foreach.structure", "1.0.0")]
 [ActivityChildSlot("ForEach.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]

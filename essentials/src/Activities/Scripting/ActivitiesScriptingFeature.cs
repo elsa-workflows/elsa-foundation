@@ -30,7 +30,9 @@ public sealed class ActivitiesScriptingFeature : IShellFeature
     {
         var activity = typeof(Activities.RunJavaScript);
         services.AddSingleton(new RuntimeActivityRegistration(activity));
-        services.AddKeyedSingleton<Registered.ActivityRegistrationOptions>(activity, new Registered.ActivityRegistrationOptions { UsesInvocationVariables = true });
+        var options = new Registered.ActivityRegistrationOptions { UsesInvocationVariables = true };
+        options.BindInvocation<Activities.RegisteredScriptInvocation>();
+        services.AddKeyedSingleton<Registered.ActivityRegistrationOptions>(activity, options);
         services.AddKeyedSingleton<ObjectFactory<Registered.IActivity>>(activity, (_, _) =>
         {
             var create = ActivatorUtilities.CreateFactory<Activities.RegisteredScriptInvocation>(Type.EmptyTypes);

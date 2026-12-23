@@ -17,7 +17,7 @@ internal static class ActivityClassDescriptor
             throw new InvalidOperationException($"Activity class '{type.FullName}' must declare an activity key.");
         var version = ReadVersion(type);
         var result = ResultType(type);
-        var inputs = type.GetProperties(InstanceProperties).Select(property => ReadInput(type, property)).OfType<ActivityInputDescriptor>().ToArray();
+        var inputs = DeclaredInputs(type).Select(input => ReadInput(type, input.Member, input.Attribute)).ToArray();
         var outputs = result?.GetProperties(InstanceProperties).Select(ReadOutput).OfType<ActivityOutputDescriptor>().ToArray() ?? [];
         var outcomes = type.GetCustomAttributes<ActivityOutcomeAttribute>().Select(outcome => outcome.Key).ToArray();
         var slots = type.GetCustomAttributes<ActivityChildSlotAttribute>().Select(ReadSlot).ToArray();
@@ -98,11 +98,15 @@ internal static class ActivityClassDescriptor
         return null;
     }
 
-    private static ActivityInputDescriptor? ReadInput(Type activity, PropertyInfo property)
+    internal static IEnumerable<(PropertyInfo Member, ActivityInputAttribute Attribute)> DeclaredInputs(Type type)
     {
-        if (property.GetCustomAttribute<ActivityInputAttribute>() is not { } input)
-            return null;
+        foreach (var member in type.GetProperties(InstanceProperties))
+            if (member.GetCustomAttribute<ActivityInputAttribute>() is { } input)
+                yield return (member, input);
+    }
 
+    private static ActivityInputDescriptor ReadInput(Type activity, PropertyInfo property, ActivityInputAttribute input)
+    {
         var key = input.Key ?? property.Name;
         var type = property.PropertyType;
         var connection = property.GetCustomAttribute<ActivityConnectionAttribute>()?.ConnectionType;

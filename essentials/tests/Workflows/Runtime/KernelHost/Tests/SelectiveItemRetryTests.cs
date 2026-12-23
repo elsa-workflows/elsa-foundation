@@ -9,6 +9,7 @@ using Activities = Elsa.Activities;
 using Contract = Kernel.Foundation.Contracts;
 using DoActivity = Elsa.Activities.Do.Activities.Do;
 using ForActivity = Elsa.Activities.For.Activities.For;
+using ForEachActivity = Elsa.Activities.ForEach.Activities.ForEach;
 using IfActivity = Elsa.Activities.If.Activities.If;
 using Models = Kernel.Model.Contracts;
 using Native = Kernel.Native;
@@ -20,6 +21,251 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class SelectiveItemRetryTests
 {
+    private const string WhileAfterBody = "WhileAfterBody";
+    private const string SwitchFirst = "SwitchFirst";
+
+    [Theory]
+    [InlineData(Types.If, true, true, true)]
+    [InlineData(Types.Switch, true, true, true)]
+    [InlineData(Types.ForEach, true, true, true)]
+    [InlineData(Types.Do, true, true, true)]
+    [InlineData(Types.For, true, true, true)]
+    [InlineData(Types.While, true, true, true)]
+    [InlineData(WhileAfterBody, true, true, true)]
+    [InlineData(SwitchFirst, true, true, true)]
+    [InlineData(Types.If, true, true, false)]
+    [InlineData(Types.Switch, true, true, false)]
+    [InlineData(Types.If, false, true, true)]
+    [InlineData(Types.Switch, false, true, true)]
+    [InlineData(Types.ForEach, false, true, true)]
+    [InlineData(Types.Do, false, true, true)]
+    [InlineData(Types.If, true, false, true)]
+    [InlineData(Types.Switch, true, false, true)]
+    [InlineData(Types.ForEach, true, false, true)]
+    [InlineData(Types.Do, true, false, true)]
+    [InlineData(Types.If, true, false, false)]
+    [InlineData(Types.Switch, true, false, false)]
+    public async Task A_composite_binding_fault_retains_the_exact_item_and_never_replays_a_completed_body(
+        string type, bool failInputs, bool selective, bool continueWithIncidents)
+    {
+        using var services = RegisteredParallelTests.Host.BuildServices(collection =>
+            Activities.ActivityServiceCollectionExtensions.AddActivity<RetryableItems>(collection));
+        var registry = services.GetRequiredService<Activities.IActivityRegistry>();
+        var composites = new[] { Decision("first"), Decision("second"), Decision("valid") };
+        var items = selective
+            ? Node("items", "Tests.RetryableItems", descriptorType: Activities.ActivityRegistry.CatalogConsumer, slots: [Slot("Items", composites)])
+            : Sequence("items", composites);
+        var executable = Executable(Sequence("root", items, Leaf("successor", background: false)));
+        if (continueWithIncidents)
+            executable = WithIncidentStrategy(executable, IncidentStrategyBuiltIns.ContinueWithIncidentsReference);
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry);
+        var trace = new List<string>();
+        var inputs = new CompositeBindingProbe(type, failInputs, trace);
+        var called = new List<string>();
+        Native.NativeExecutionModel Open() => new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            Expressions = inputs,
+            RepeatableRegisteredInputs = true,
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>(), (native, context) =>
+            {
+                trace.Add("callback:" + native.Node.Id);
+                return context;
+            }),
+            RunRegisteredLeaf = (call, _) =>
+            {
+                trace.Add("body:" + call.Node);
+                called.Add(call.Node);
+                return ValueTask.FromResult(new Native.Transition(Native.TransitionKind.Complete, Outcome: "Done"));
+            }
+        });
+
+        var waiting = await DrainAsync(await NativeTurn.StartAsync(Open(), workflow, mode: Native.Modes.Durable));
+        var pending = waiting.Native.Frames.Values.Where(frame => frame.Intervention is not null).ToDictionary(frame => frame.Node);
+        if (failInputs)
+        {
+            foreach (var item in new[] { "first", "second" }.Where(item => trace.Contains("binding:" + item)))
+            {
+                var completedBody = type is Types.Do or WhileAfterBody;
+                Assert.Equal(completedBody, called.Contains(item + "-body"));
+                if (completedBody) Assert.True(trace.IndexOf("body:" + item + "-body") < trace.LastIndexOf("binding:" + item));
+            }
+        }
+
+        if (type == SwitchFirst)
+        {
+            Assert.Equal(Contract.ActorStatus.Finished, waiting.Status);
+            Assert.Empty(pending);
+            Assert.Equal(["first-prefix", "second-prefix", "valid-prefix", "successor"], called);
+            Assert.DoesNotContain(trace, entry => entry is "binding:first" or "binding:second" or "binding:valid");
+            return;
+        }
+        if (!failInputs || !selective)
+        {
+            if (failInputs && !continueWithIncidents)
+            {
+                Assert.Equal(Contract.ActorStatus.Faulted, waiting.Status);
+                Assert.Equal("expression.failed", waiting.SubStatus);
+                Assert.Empty(pending);
+                Assert.Empty(called);
+                return;
+            }
+            Assert.Equal(Contract.ActorStatus.Finished, waiting.Status);
+            Assert.Empty(pending);
+            Assert.Equal(1, called.Count(node => node == "valid-body"));
+            Assert.Equal(1, called.Count(node => node == "successor"));
+            return;
+        }
+
+        Assert.True(waiting.Status == Contract.ActorStatus.Running && pending.Keys.Order().SequenceEqual(["first", "second"]),
+            $"Expected both exact item selections. status={waiting.Status}; reason={waiting.SubStatus ?? "-"}; " +
+            $"pending=[{string.Join(", ", pending.Keys)}]; trace=[{string.Join(", ", trace)}]");
+        Assert.DoesNotContain("successor", called);
+        Assert.Equal(1, called.Count(node => node == "valid-body"));
+        VerifyCheckpointVersion(waiting.Native, Open(), 16, "Legacy native state contains unsupported composite input evaluation data.");
+        var originalSecond = pending["second"];
+        var malformed = JsonSerializer.Deserialize<Native.NativeState>(JsonSerializer.Serialize(waiting.Native))!;
+        var malformedSource = malformed.Frames[originalSecond.Id];
+        var malformedEvaluation = malformedSource.InputEvaluation!;
+        var malformedPass = malformedEvaluation.Composite!;
+        var callsBeforeMalformed = called.ToArray();
+        malformedSource.InputEvaluation = malformedEvaluation with { Composite = null };
+        await RefuseMalformedCheckpointAsync();
+        malformedSource.InputEvaluation = malformedEvaluation with
+        {
+            Composite = malformedPass with { Prefix = [new("", null)] }
+        };
+        await RefuseMalformedCheckpointAsync();
+        if (malformedPass.CompletedChild is { } malformedChild)
+        {
+            malformedSource.InputEvaluation = malformedEvaluation with
+            {
+                Composite = malformedPass with { CompletedChild = malformedChild with { Frame = originalSecond.Id } }
+            };
+            await RefuseMalformedCheckpointAsync();
+        }
+        Assert.Equal(callsBeforeMalformed, called);
+
+        async Task RefuseMalformedCheckpointAsync()
+        {
+            var error = await Record.ExceptionAsync(() => waiting.DeliverMigratedAsync(Open(), workflow, malformed));
+            Assert.Equal("Invalid native input evaluation ownership.", error?.Message);
+        }
+
+        var completedChild = originalSecond.InputEvaluation?.Composite?.CompletedChild;
+        Assert.Equal(type is Types.Do or WhileAfterBody, completedChild is not null);
+        var callsBeforeRefault = called.ToArray();
+        waiting = await ApplyRetryAsync(waiting, originalSecond, "still-broken-second");
+        var replacement = Assert.Single(waiting.Native.Frames.Values,
+            frame => frame.Node == "second" && frame.Intervention is not null);
+        Assert.NotEqual(originalSecond.Id, replacement.Id);
+        Assert.NotEqual(originalSecond.Intervention!.Id, replacement.Intervention!.Id);
+        Assert.Equal(completedChild?.Frame, replacement.InputEvaluation?.Composite?.CompletedChild?.Frame);
+        Assert.Equal(originalSecond.InputEvaluation?.Id, replacement.InputEvaluation?.Id);
+        Assert.Equal(callsBeforeRefault, called);
+        inputs.Repair("second");
+        waiting = await ApplyRetryAsync(waiting, replacement, "repair-second");
+        Assert.Equal(pending["first"].Id, Assert.Single(waiting.Native.Frames.Values, frame => frame.Intervention is not null).Id);
+        Assert.DoesNotContain("successor", called);
+        var callsAfterRepair = called.ToArray();
+        waiting = await ApplyRetryAsync(waiting, replacement, "repair-second");
+        waiting = await ApplyRetryAsync(waiting, originalSecond, "stale-second");
+        Assert.Equal(callsAfterRepair, called);
+        Assert.Equal(pending["first"].Id, Assert.Single(waiting.Native.Frames.Values, frame => frame.Intervention is not null).Id);
+        inputs.Repair("first");
+        var finished = await ApplyRetryAsync(waiting, pending["first"], "repair-first");
+        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        foreach (var node in new[] { "first-body", "second-body", "valid-body", "successor" })
+            Assert.Equal(1, called.Count(item => item == node));
+        if (type == Types.Switch)
+            foreach (var id in new[] { "first", "second", "valid" })
+            {
+                Assert.Equal(1, trace.Count(entry => entry == "binding:prefix-" + id));
+                Assert.Equal(1, called.Count(item => item == id + "-prefix"));
+            }
+
+        async Task<NativeTurn> ApplyRetryAsync(NativeTurn turn, Native.Frame source, string operation) =>
+            await DrainAsync(await turn.DeliverAsync(Open(), Retry(source, operation)));
+
+        async Task<NativeTurn> DrainAsync(NativeTurn turn)
+        {
+            for (var pass = 0; pass < 48 && turn.Sent.Any(message => message.Message.Kind == Native.NativeKinds.Continue); pass++)
+                turn = await turn.ResumeAsync(Open());
+            Assert.DoesNotContain(turn.Sent, message => message.Message.Kind == Native.NativeKinds.Continue);
+            return turn;
+        }
+
+        ExecutableNode Decision(string id)
+        {
+            var body = Leaf(id + "-body", background: false);
+            var condition = Expression("Condition", "JavaScript", id, "Boolean");
+            switch (type)
+            {
+                case Types.If:
+                    return Node(id, Types.If, [condition], Structure(IfActivity.StructureKind, new { then = body.ExecutableNodeId }),
+                        [Slot(IfActivity.ThenSlotName, body)]);
+                case Types.Switch or SwitchFirst:
+                    var prefix = Leaf(id + "-prefix", background: false);
+                    var prefixKey = SwitchActivity.ConditionInputKey("prefix");
+                    var repairKey = SwitchActivity.ConditionInputKey("repair");
+                    return Node(id, Types.Switch,
+                        [Expression(prefixKey, "JavaScript", "prefix-" + id, "Boolean"), Expression(repairKey, "JavaScript", id, "Boolean")],
+                        Structure(SwitchActivity.StructureKind,
+                            new SwitchExecutableStructure([
+                                new("Prefix", prefix.ExecutableNodeId) { ConditionInputKey = prefixKey },
+                                new("Repair", body.ExecutableNodeId) { ConditionInputKey = repairKey }
+                            ], null, type == SwitchFirst ? SwitchModes.MatchFirst : SwitchModes.MatchAny),
+                            SwitchActivity.StructureSchemaVersion),
+                        [Slot(SwitchActivity.CaseSlotName("Prefix"), prefix), Slot(SwitchActivity.CaseSlotName("Repair"), body)],
+                        version: "4.2.0");
+                case Types.For:
+                    return Node(id, Types.For, [Expression("Start", "JavaScript", id, "Int32"), Literal("End", 1, "Int32")],
+                        Structure(ForActivity.StructureKind, new { body = body.ExecutableNodeId }), [Slot(ForActivity.BodySlotName, body)]);
+                case Types.While or WhileAfterBody:
+                    return Node(id, Types.While, [condition], Structure(WhileActivity.StructureKind, new { body = body.ExecutableNodeId }),
+                        [Slot(WhileActivity.BodySlotName, body)]);
+                case Types.ForEach:
+                    return Node(id, Types.ForEach, [Expression("Collection", "JavaScript", id, "Object")],
+                        Structure(ForEachActivity.StructureKind, new { body = body.ExecutableNodeId }),
+                        [Slot(ForEachActivity.BodySlotName, body)]);
+                case Types.Do:
+                    return Node(id, Types.Do, [condition], Structure(DoActivity.StructureKind, new { body = body.ExecutableNodeId }),
+                        [Slot(DoActivity.BodySlotName, body)]);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(type));
+            }
+        }
+    }
+
+    private sealed class CompositeBindingProbe(string activity, bool fail, List<string> trace) : Native.INativeExpressions, Native.INativeExpressionSession
+    {
+        private readonly HashSet<string> _faulted = fail ? ["first", "second"] : [];
+
+        public void Repair(string item) => Assert.True(_faulted.Remove(item));
+        public Native.INativeExpressionSession Open(CancellationToken cancellationToken) => this;
+
+        public JsonNode? Evaluate(Native.HostExpression expression, IReadOnlyDictionary<string, JsonNode?> parameters,
+            IReadOnlyDictionary<string, JsonNode?> variables)
+        {
+            trace.Add("binding:" + expression.Text);
+            if (expression.Text.StartsWith("prefix-", StringComparison.Ordinal))
+                return JsonValue.Create(trace.Count(entry => entry == "binding:" + expression.Text) == 1);
+
+            var bodyCompleted = trace.Contains("body:" + expression.Text + "-body");
+            if (_faulted.Contains(expression.Text) && (activity != WhileAfterBody || bodyCompleted))
+                throw new Native.NativeExpressionException("Input unavailable.");
+            return activity switch
+            {
+                Types.For => JsonValue.Create(0),
+                Types.ForEach => new JsonArray(1),
+                Types.Do => JsonValue.Create(false),
+                Types.While or WhileAfterBody => JsonValue.Create(!bodyCompleted),
+                _ => JsonValue.Create(true)
+            };
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     [Theory]
     [InlineData(false, false, true, true)]
     [InlineData(false, true, true, true)]
@@ -138,8 +384,10 @@ public sealed class SelectiveItemRetryTests
         VerifyCheckpointVersion(queued.Native, Open());
         Assert.Single(calls);
 
-        await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Version = 2 },
+        await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Version = int.MaxValue },
             "Unsupported native input evaluation version.");
+        await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Version = 2 },
+            "Invalid native input evaluation ownership.");
         await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.InputEvaluation = evaluation with { Id = "foreign" },
             "Invalid native input evaluation ownership.");
         await RejectMalformedAsync(queued, checkpoint => checkpoint.Retries!["repair-first"].Source.RecoveryInputs = new JsonObject(),
@@ -212,14 +460,15 @@ public sealed class SelectiveItemRetryTests
                 descriptorType: Activities.ActivityRegistry.CatalogConsumer);
     }
 
-    private static void VerifyCheckpointVersion(Native.NativeState checkpoint, Native.NativeExecutionModel model)
+    private static void VerifyCheckpointVersion(Native.NativeState checkpoint, Native.NativeExecutionModel model,
+        int expectedVersion = 15, string expectedRefusal = "Legacy native state contains unsupported input evaluation data.")
     {
         var version = ((Models.IExecutionModel)model).CheckpointVersion(checkpoint);
-        Assert.Equal(15, version);
-        var error = Assert.Throws<InvalidOperationException>(() => model.UpgradeState(JsonSerializer.Serialize(checkpoint), 14));
-        Assert.Equal("Legacy native state contains unsupported input evaluation data.", error.Message);
+        Assert.Equal(expectedVersion, version);
+        var error = Assert.Throws<InvalidOperationException>(() => model.UpgradeState(JsonSerializer.Serialize(checkpoint), version - 1));
+        Assert.Equal(expectedRefusal, error.Message);
 
-        var previousOwner = new WorkflowActor([new Version14Reader()]);
+        var previousOwner = new WorkflowActor([new PreviousCheckpointReader(version - 1)]);
         var currentOwner = new WorkflowActor([model]);
         Contract.ActorHeader Header(int savedVersion) => new(new("instance-1"), WorkflowActor.ActorType, "tenant",
             Contract.ActorStatus.Running, null, null, null,
@@ -227,14 +476,14 @@ public sealed class SelectiveItemRetryTests
             new Dictionary<string, string>());
         Assert.True(previousOwner.Withholds(Header(version)));
         Assert.False(currentOwner.Withholds(Header(version)));
-        Assert.False(previousOwner.Withholds(Header(14)));
+        Assert.False(previousOwner.Withholds(Header(version - 1)));
     }
 
-    private sealed class Version14Reader : Models.IExecutionModel
+    private sealed class PreviousCheckpointReader(int version) : Models.IExecutionModel
     {
         public string Key => Native.NativeExecutionModel.ModelKey;
         public Type StateType => typeof(Native.NativeState);
-        public int StateVersion => 14;
+        public int StateVersion => version;
         public object CreateState(Models.WorkflowStart start) => throw new NotSupportedException();
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -14,11 +14,16 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
     public Type StateType => typeof(NativeState);
     private const int WaitRecipeStateVersion = 14;
     private const int InputEvaluationStateVersion = 15;
-    private const int CurrentStateVersion = InputEvaluationStateVersion;
+    private const int CompositeInputEvaluationStateVersion = 16;
+    private const int CurrentStateVersion = CompositeInputEvaluationStateVersion;
     public int StateVersion => CurrentStateVersion;
     // Older owners can still read ordinary checkpoints. A queued retry inherits its requirement from the archived source.
-    int Models.IExecutionModel.CheckpointVersion(object state) => state is NativeState native && NativeInputEvaluation.Present(native)
-        ? InputEvaluationStateVersion : WaitRecipeStateVersion;
+    int Models.IExecutionModel.CheckpointVersion(object state) => state switch
+    {
+        NativeState native when NativeInputEvaluation.CompositePresent(native) => CompositeInputEvaluationStateVersion,
+        NativeState native when NativeInputEvaluation.Present(native) => InputEvaluationStateVersion,
+        _ => WaitRecipeStateVersion
+    };
 
     /// <param name="workflow">The workflow to run (<see cref="Workflow.Id"/>).</param>
     /// <param name="definition">
@@ -89,6 +94,8 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         if (fromVersion < 7 && native.InterventionPolicy != 0) throw new InvalidOperationException("Legacy native state contains unsupported recovery policy data.");
         if (fromVersion < 12 && (native.CheckpointControl || native.Inboxes?.Values.Any(i => i.Receipts.Values.Any(r => r.Status == "Evaluating" || r.EvaluationStarted)) == true))
             throw new InvalidOperationException("Legacy native state contains unsupported evaluation data.");
+        if (fromVersion < CompositeInputEvaluationStateVersion && NativeInputEvaluation.CompositePresent(native))
+            throw new InvalidOperationException("Legacy native state contains unsupported composite input evaluation data.");
         if (fromVersion < InputEvaluationStateVersion && NativeInputEvaluation.Present(native))
             throw new InvalidOperationException("Legacy native state contains unsupported input evaluation data.");
         if (native.InterventionPolicy < 0 || native.InterventionPolicy > (fromVersion < 8 ? 2 : fromVersion < 9 ? 3 : fromVersion < 11 ? 4 : 5) ||

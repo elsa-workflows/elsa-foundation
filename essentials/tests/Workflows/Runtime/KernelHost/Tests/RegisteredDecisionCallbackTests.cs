@@ -25,6 +25,7 @@ public sealed class RegisteredDecisionCallbackTests
     [InlineData("InvalidInput", "Refused", Native.TransitionKind.Complete)]
     [InlineData("Cancelled", "Cancelled", Native.TransitionKind.Cancel)]
     [InlineData("Forbidden", null, Native.TransitionKind.Fault)]
+    [InlineData("MalformedInput", null, Native.TransitionKind.Fault)]
     public async Task The_installed_callback_retains_the_legacy_decision_transition(string status, string? outcome, Native.TransitionKind kind)
     {
         const string tenant = "tenant";
@@ -49,11 +50,15 @@ public sealed class RegisteredDecisionCallbackTests
         Assert.Equal(typeof(EvaluateDecision), LegacyActivitySource.BridgeFor(registration)?.ActivityType);
 
         var runner = new RegisteredLeafInvocation();
-        var call = new Native.NativeHostedCall(registration.Descriptor.Type, JsonNode.Parse(
-            """{"Decision":"asset@1","Inputs":{"amount":{"kind":"number","value":"9007199254740993"}},"OperationBudget":37}""")!.AsObject(),
+        var authored = JsonNode.Parse(
+            """{"Decision":"asset@1","Inputs":{"amount":{"kind":"number","value":"9007199254740993"}},"OperationBudget":37}""")!.AsObject();
+        if (status == "MalformedInput")
+            authored["Inputs"]!["amount"]!["undeclared"] = true;
+        var call = new Native.NativeHostedCall(registration.Descriptor.Type, authored,
             "run", "frame", "decision", 1, "key")
         {
             UsesInvocationIdentity = registration.UsesInvocationIdentity,
+            ActivationRegistration = registration,
             ExactStart = new(executable.Identity.ArtifactId, JsonSerializer.Serialize(executable.Identity), tenant, "accepted"),
             CreateActivity = scope => Assert.IsAssignableFrom<Activities.IActivity>(registration.Create(scope))
         };
@@ -61,21 +66,27 @@ public sealed class RegisteredDecisionCallbackTests
         var registered = await InvokeAsync(call);
         var legacy = await InvokeAsync(call with
         {
+            ActivationRegistration = null,
             CreateActivity = scope => new LegacyActivitySource.LegacyImplementation(ActivatorUtilities.CreateInstance<EvaluateDecision>(scope))
         });
 
-        Assert.Equal(kind, registered.Kind);
+        Assert.True(kind == registered.Kind && registered.Fault?.Code == legacy.Fault?.Code,
+            $"Expected {kind}/{legacy.Fault?.Code}; got {registered.Kind}/{registered.Fault?.Code}: {registered.Fault?.Message}");
         if (outcome is not null) Assert.Equal(outcome, registered.Outcome);
         Assert.Equal(legacy.Outcome, registered.Outcome);
         Assert.Equal(legacy.Fault, registered.Fault);
         Assert.Equal(legacy.Result?.ToJsonString(), registered.Result?.ToJsonString());
+        Assert.True(registration.FactoryBindsDeclaredImplementation);
+        Assert.NotNull(registration.BindingImplementationType);
+        Assert.Same(registration.BindingImplementationType, registration.FindInputMember(nameof(EvaluateDecision.Inputs))?.DeclaringType);
         if (status == "NoMatch")
         {
             Assert.True(registered.Result!.AsObject().ContainsKey("result"));
             Assert.Null(registered.Result["result"]);
         }
         if (status == "Forbidden") Assert.Equal("decisions.forbidden", registered.Fault?.Code);
-        Assert.Equal(status == "Forbidden" ? 0 : 2, decision.Calls);
+        if (status == "MalformedInput") Assert.Equal("decisions.inputs-invalid", registered.Fault?.Code);
+        Assert.Equal(status is "Forbidden" or "MalformedInput" ? 0 : 2, decision.Calls);
         Assert.Equal(2, permission.Calls);
 
         async ValueTask<Native.Transition> InvokeAsync(Native.NativeHostedCall invocation) =>

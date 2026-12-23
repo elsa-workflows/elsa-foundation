@@ -73,7 +73,7 @@ public sealed class EvaluateDecision(
     }
 
     // Keep the installed callback independent of the authored CLR descriptor and its pinned projection.
-    private sealed class RegisteredInvocation(EvaluateDecision activity) : Contracts.IActivity
+    internal sealed class RegisteredInvocation(EvaluateDecision activity) : Contracts.IActivity
     {
         [Contracts.ActivityInput]
         public string Decision { get => activity.Decision; set => activity.Decision = value; }

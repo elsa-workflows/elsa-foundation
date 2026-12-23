@@ -18,7 +18,6 @@ public sealed class ClrActivityReconciliationSource(
     IActivityRegistry? activityRegistry = null) : IActivityReconciliationSource
 {
     private readonly ClrReconciliationOptions _options = options.Value;
-    private readonly Type[] _registeredTypes = registeredActivities?.Select(registration => registration.ActivityType).ToArray() ?? [];
 
     public string SourceId => _options.ResolvedSourceId;
 
@@ -33,13 +32,17 @@ public sealed class ClrActivityReconciliationSource(
         if (activityRegistry is null)
             return scanner.Scan(_options.ResolvedFolderPath);
 
-        var catalog = scanner is ClrAssemblyScanner declaredScanner ? declaredScanner.ReadRegistered(_registeredTypes) : [];
-        var legacyFormats = catalog.ToDictionary(model => (model.ActivityTypeKey, model.Version));
+        // Preserve the old constructor for installed callers. A composed catalog derives its CLR carrier
+        // from the registration it is projecting, so an opaque source cannot borrow another class's carrier.
+        _ = registeredActivities;
         var versions = activityRegistry.All.Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
             .Select(registration =>
             {
                 var descriptor = registration.Descriptor;
-                var legacy = legacyFormats.GetValueOrDefault((descriptor.Type, descriptor.Version));
+                var legacy = registration.ImplementationType is { } implementation && scanner is ClrAssemblyScanner declaredScanner
+                    ? declaredScanner.ReadRegistered([implementation]).SingleOrDefault(model =>
+                        model.ActivityTypeKey == descriptor.Type && model.Version == descriptor.Version)
+                    : null;
                 var model = RegisteredActivityCatalogModel.From(descriptor, legacy);
                 return legacy is null && _options.RegisteredClrVersions.GetValueOrDefault(descriptor.Type) == descriptor.Version
                     ? model with { ProviderKey = ClrAssemblyScanner.ProviderKey }

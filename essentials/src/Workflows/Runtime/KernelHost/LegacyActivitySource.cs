@@ -128,7 +128,11 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         };
 
         var create = new Lazy<ObjectFactory>(() => ActivatorUtilities.CreateFactory(type, Type.EmptyTypes));
-        var fixedRefusal = backgroundRefusal ?? declaration.Unavailable?.Invoke(services);
+        // A module may retain an older authored descriptor while declaring the exact class its factory creates.
+        var execution = services.GetKeyedService<Contracts.ActivityRegistrationOptions>(type);
+        var invocationType = execution?.InvocationType;
+        var fixedRefusal = backgroundRefusal ?? declaration.Unavailable?.Invoke(services) ??
+            (invocationType is null ? null : RegisteredLeafInvocation.AdapterBindingRefusal(type, invocationType));
         var implementationRefusal = fixedRefusal is null && !typeof(Contracts.IActivityImplementation).IsAssignableFrom(type)
             ? RegisteredLeafInvocation.Refusal(type)
             : null;
@@ -136,10 +140,12 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             fixedRefusal is null && declaration.Availability is { } availability
                 ? selected => availability(selected) ?? implementationRefusal
                 : null;
-        // The module can extend its pinned runtime registration without changing its legacy authoring descriptor.
-        var execution = services.GetKeyedService<Contracts.ActivityRegistrationOptions>(type);
         var refusal = runAvailability is null ? fixedRefusal ?? implementationRefusal : runAvailability(capabilities);
-        var registration = new Contracts.ActivityRegistration(descriptor, Activate, refusal, declaration.KeyPrefix)
+        var keyedDeclarations = services.GetService<IServiceProviderIsKeyedService>();
+        var hasOpaqueFactory = keyedDeclarations?.IsKeyedService(typeof(ObjectFactory<Contracts.IActivity>), type) != false ||
+            kind == Contracts.ActivityKind.Waiting &&
+            keyedDeclarations.IsKeyedService(typeof(ObjectFactory<Contracts.IStatefulActivity>), type);
+        var registration = new Contracts.ActivityRegistration(type, descriptor, Activate, refusal, declaration.KeyPrefix, hasOpaqueFactory, invocationType)
         {
             BeforeExecution = execution?.BeforeExecution,
             UsesInvocationIdentity = execution?.UsesInvocationIdentity == true,

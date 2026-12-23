@@ -23,6 +23,7 @@ namespace Elsa.Activities.Switch.Activities;
 /// Schema 1 retains ordinary Value matching. Schema 2 uses structure-owned inputs pinned before
 /// activation, evaluates cases in order (all cases for MatchAny), and treats an unbound predicate as false.
 /// </remarks>
+[Contracts.RepeatableCompositeInputs]
 [Activity("Elsa.Switch", Icon = "Split")]
 [Version("4.2.0")]
 [ActivityStructure("elsa.switch.structure", "2.0.0")]

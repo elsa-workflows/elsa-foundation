@@ -203,10 +203,12 @@ internal sealed partial class Burst
     private bool CaptureIntervention(Frame frame, ActivityFault fault)
     {
         if (!_s.InterventionEnabled || frame.RecoveryInputs is null && frame.InputEvaluation is null ||
+            frame.InputEvaluation is { Version: NativeInputEvaluation.CompositeVersion, Completed: true } ||
             !(frame.Parent is null ? NativeInterventions.Root(_s, frame) : InterventionParent(frame))) return false;
         CloseInbox(frame.Id, "faulted");
         frame.Intervention = new(NewId("i"), fault);
-        _s.Frames.Add(frame.Id, frame);
+        if (frame.InputEvaluation?.Composite is not null) _s.Frames[frame.Id] = frame;
+        else _s.Frames.Add(frame.Id, frame);
         turn.RecordFrameOutcome(NativeJournalKind.Faulted, frame);
         if (frame.SelectiveRetry) turn.RecordIncident(frame, fault, open: true);
         turn.Record($"intervention:{frame.Id}:{frame.Intervention.Id}");

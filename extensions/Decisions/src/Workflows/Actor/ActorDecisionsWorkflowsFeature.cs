@@ -32,11 +32,13 @@ public sealed class ActorDecisionsWorkflowsFeature : IShellFeature
         services.AddSingleton(new RuntimeActivityRegistration(activity));
         services.AddKeyedSingleton<ObjectFactory<Elsa.Activities.IActivity>>(activity,
             static (invocation, _) => EvaluateDecision.CreateRegistered(invocation));
-        services.AddKeyedSingleton<Elsa.Activities.ActivityRegistrationOptions>(activity, new Elsa.Activities.ActivityRegistrationOptions
+        var options = new Elsa.Activities.ActivityRegistrationOptions
         {
             BeforeExecution = DecisionPreExecution.Registration,
             UsesInvocationIdentity = true
-        });
+        };
+        options.BindInvocation<EvaluateDecision.RegisteredInvocation>();
+        services.AddKeyedSingleton<Elsa.Activities.ActivityRegistrationOptions>(activity, options);
 
         services.AddHttpContextAccessor();
         services.TryAddScoped<ActorDecisionRunner>();

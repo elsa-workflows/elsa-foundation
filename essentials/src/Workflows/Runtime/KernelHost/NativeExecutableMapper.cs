@@ -864,6 +864,7 @@ public static partial class NativeExecutableMapper
                 PreserveAbsentCaptures = bridge?.Declaration?.PreserveAbsentCaptures,
                 PinnedVersion = registration is null ? null : source.ActivityTypeVersion,
                 CreateActivity = registration is null ? null : registration.Create,
+                ActivationRegistration = registration,
                 Waiting = registration?.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting,
                 KeyPrefix = registration?.KeyPrefix,
                 WorkflowReferenceInputs = registration?.Descriptor.Inputs.Where(input => input.WorkflowReference)

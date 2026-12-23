@@ -62,7 +62,9 @@ public sealed class ExecutableNodeCompiler(
     internal ExecutableNodeCompiler WithInputBindingCompiler(RuntimeInputBindingCompiler compiler) =>
         new(activityStructureService, wellKnownTypeRegistry, compiler, outputCaptureCompiler,
             operatorSchedulingCapabilityProviders, conversionPlanResolver, scriptVariableReadResolver, _scriptOutcomeAnalyzer,
-            _installedActivities) { _workflowOutputTypes = _workflowOutputTypes };
+            _installedActivities) { _workflowOutputTypes = _workflowOutputTypes, InstalledRegistry = InstalledRegistry };
+
+    internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
 
     /// <summary>
     /// The scoped-variable visibility of one compilation, iteration scopes included, kept per tree projection so the
@@ -91,9 +93,17 @@ public sealed class ExecutableNodeCompiler(
 
     private readonly ValueConversionPlanResolver _conversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
 
-    internal RuntimeInputBindingCompiler ConversionCompilerFor(ExecutableNode node, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId) =>
-        inputBindingCompiler.WithConversionBoundary(
-            ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities), warnings, nodeId);
+    internal RuntimeInputBindingCompiler ConversionCompilerFor(ExecutableNode node, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings, string nodeId)
+    {
+        var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, node.ActivityType, node.ActivityTypeVersion);
+        var bindingRegistration = InstalledRegistry?.Find(node.ActivityType, node.ActivityTypeVersion);
+        var pinnedInputs = node.ActivityContract?.Inputs.Values.Where(input => !input.IsStructureInput).Select(input => input.Key)
+            ?? node.InputBindings.Keys;
+        RequirePinnedBindingInputs(bindingRegistration, node.ActivityTypeVersion, nodeId, pinnedInputs);
+        return inputBindingCompiler.WithConversionBoundary(
+            ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities, registration),
+            warnings, nodeId, bindingRegistration);
+    }
 
     public ExecutableNode CompileRoot(
         ActivityNode rootActivity,
@@ -130,10 +140,11 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.ConsumerKey,
             activityVersion.ConsumerSchemaVersion,
             activityVersion.DescriptorPayload);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities);
         var inputDefinitions = activityVersion.Inputs.ToArray();
         var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
             ?? throw new ArgumentException($"Activity version '{activityVersion.Id}' did not include its activity definition.");
+        var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, catalogActivityType, activityVersion.Version);
+        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities, registration);
         var activityType = clrActivityType is null
             ? catalogActivityType
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
@@ -189,20 +200,26 @@ public sealed class ExecutableNodeCompiler(
             activityVersion.ConsumerKey,
             activityVersion.ConsumerSchemaVersion,
             activityVersion.DescriptorPayload);
-        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities);
         var inputDefinitions = activityVersion.Inputs.ToArray();
 
         var catalogActivityType = activityVersion.Definition?.ActivityTypeKey
             ?? throw new ArgumentException($"Activity version '{activity.ActivityVersionId}' did not include its activity definition.");
+        var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, catalogActivityType, activityVersion.Version);
+        var clrActivityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, activityVersion.Version, _installedActivities, registration);
         var activityType = clrActivityType is null
             ? catalogActivityType
             : ActivityTypeMetadata.GetDeclaredActivityType(clrActivityType) ?? catalogActivityType;
         var projectedInputs = ProjectInputs(activity, inputDefinitions, activityStructureService.ProjectInputs(activity));
         projectedInputs.States = LowerWorkflowInputReads(projectedInputs.States, workflowInputs);
         RuntimeInputBindingCompiler.EnsureSecretBindingsAdmissible(activity.NodeId, descriptor, projectedInputs.States, () => clrActivityType);
+        // Preserve the pinned catalog carrier. Conversion follows the compatible registration selected at execution.
+        var bindingRegistration = InstalledRegistry?.Find(catalogActivityType, activityVersion.Version);
+        RequirePinnedBindingInputs(bindingRegistration, activityVersion.Version, activity.NodeId,
+            inputDefinitions.Where(input => !projectedInputs.StructureKeys.Contains(input.ReferenceKey)).Select(input => input.ReferenceKey));
         var inputBindings = PinScriptReads(
             activity.NodeId,
-            inputBindingCompiler.WithConversionBoundary(clrActivityType, _conversionWarnings.TryGetValue(projection, out var conversionWarnings) ? conversionWarnings : null, activity.NodeId)
+            inputBindingCompiler.WithConversionBoundary(clrActivityType,
+                _conversionWarnings.TryGetValue(projection, out var conversionWarnings) ? conversionWarnings : null, activity.NodeId, bindingRegistration)
                 .CompileAll(activity.NodeId, projectedInputs.Definitions, projectedInputs.States),
             projection,
             clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey,
@@ -266,6 +283,18 @@ public sealed class ExecutableNodeCompiler(
             structure: structure,
             activityContract: activityContract,
             executionPlacement: activity.ExecutionPlacement);
+    }
+
+    private static void RequirePinnedBindingInputs(Contracts.ActivityRegistration? registration, string version, string node,
+        IEnumerable<string> pinnedInputs)
+    {
+        if (registration is null ||
+            !Elsa.Primitives.Versioning.SemVer.TryParse(version, out var pinned) ||
+            !Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) || installed <= pinned)
+            return;
+        var available = registration.Descriptor.Inputs.Select(input => input.Key).ToHashSet(StringComparer.Ordinal);
+        if (pinnedInputs.FirstOrDefault(input => !available.Contains(input)) is { } missing)
+            throw new ArgumentException($"Node '{node}': {registration.Descriptor.Type} {registration.Descriptor.Version} does not preserve pinned input '{missing}'.");
     }
 
     internal static bool DeclaresRegisteredWorkflowState(RuntimeActivityDescriptor descriptor) =>

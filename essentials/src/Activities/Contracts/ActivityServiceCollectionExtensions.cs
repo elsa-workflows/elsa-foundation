@@ -9,7 +9,8 @@ public static class ActivityServiceCollectionExtensions
     public static IServiceCollection AddActivity<TActivity>(this IServiceCollection services,
         Action<ActivityRegistrationOptions>? configure = null) where TActivity : class, IActivityImplementation
     {
-        var descriptor = ActivityClassDescriptor.Describe(typeof(TActivity));
+        var implementationType = typeof(TActivity);
+        var descriptor = ActivityClassDescriptor.Describe(implementationType);
         var create = ActivatorUtilities.CreateFactory<TActivity>(Type.EmptyTypes);
         var options = new ActivityRegistrationOptions();
         configure?.Invoke(options);
@@ -18,7 +19,7 @@ public static class ActivityServiceCollectionExtensions
         var beforeExecution = options.BeforeExecution;
         var usesInvocationIdentity = options.UsesInvocationIdentity;
         var usesInvocationVariables = options.UsesInvocationVariables;
-        services.AddScoped(provider => new ActivityRegistration(descriptor,
+        services.AddScoped(provider => new ActivityRegistration(implementationType, descriptor,
             scope => create(scope, null), availability?.Invoke(provider), prefix)
         {
             BeforeExecution = beforeExecution,
@@ -58,6 +59,11 @@ public sealed class ActivityRegistrationOptions
     public string? KeyPrefix { get; set; }
     public ActivityPreExecutionCheck? BeforeExecution { get; set; }
     public bool UsesInvocationIdentity { get; set; }
+    public Type? InvocationType { get; private set; }
+
+    /// <summary>Declares the exact implementation returned by an adapter factory.</summary>
+    public void BindInvocation<TActivity>() where TActivity : class, IActivityImplementation =>
+        InvocationType = typeof(TActivity);
 
     /// <summary>Requests variable access when the published inline invocation declares a compatible access plan.</summary>
     public bool UsesInvocationVariables { get; set; }

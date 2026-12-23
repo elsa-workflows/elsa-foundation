@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
@@ -5,6 +7,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Core;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -15,8 +18,12 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 internal static class ClrActivityTypeResolver
 {
+    internal static Contracts.ActivityRegistration? ResolveRegistration(Contracts.IActivityRegistry? registry, string key, string pin)
+        => registry?.All.SingleOrDefault(item => item.Descriptor.Type == key && item.Descriptor.Version == pin) ?? registry?.Find(key, pin);
+
     public static Type? Resolve(IWellKnownTypeRegistry wellKnownTypeRegistry, RuntimeActivityDescriptor descriptor,
-        string? pinnedVersion = null, IReadOnlyList<RuntimeActivityRegistration>? installed = null)
+        string? pinnedVersion = null, IReadOnlyList<RuntimeActivityRegistration>? installed = null,
+        Contracts.ActivityRegistration? registration = null)
     {
         if (!StringComparer.Ordinal.Equals(descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
             return null;
@@ -24,6 +31,8 @@ internal static class ClrActivityTypeResolver
         var clrDescriptor = descriptor.Payload.Deserialize<ClrActivityDescriptor>(DescriptorPayloadSerializer.Options);
         if (string.IsNullOrWhiteSpace(clrDescriptor?.TypeAlias))
             throw new JsonException("A CLR activity descriptor requires a non-empty typeAlias member.");
+        if (registration is not null)
+            return registration.ImplementationType;
         if (installed is { Count: > 0 } && SemVer.TryParse(pinnedVersion, out var pin))
         {
             var declared = installed.Select(item => item.ActivityType)

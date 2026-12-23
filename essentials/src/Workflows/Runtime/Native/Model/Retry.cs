@@ -140,7 +140,8 @@ internal sealed partial class Burst
         if (source.Parent is { } parentId)
         { if (!_s.Frames.TryGetValue(parentId, out parent) || Blocked(parent.Id)) return Result("ParentUnavailable"); }
         else if (!NativeInterventions.Root(_s, source)) return Result("RootUnavailable");
-        if (!_wf.Nodes.TryGetValue(source.Node, out var node) || !RecoverableKind(node))
+        if (!_wf.Nodes.TryGetValue(source.Node, out var node) ||
+            !RecoverableKind(node) && source.InputEvaluation?.Composite is null)
             return Result("UnsupportedBoundary");
         // Refuse before preparing the parent or copying any pinned inputs from the incident.
         if (node.PreExecutionRefusal is not null) return Result("NotEligible");
@@ -148,7 +149,7 @@ internal sealed partial class Burst
         if (node.Background && !source.SelectiveRetry || !InterventionBoundary(source)) return Result("UnsupportedBoundary");
         if (source.RecoveryInputs is { } inputs
             ? Hydrator.Of(node.Type).Any(p => !inputs.ContainsKey(p.Name))
-            : source.InputEvaluation is not { Completed: false } || !request.RequireSelective || !CanRetainUnfinishedInputs(source, node))
+            : source.InputEvaluation is not { Completed: false } || !request.RequireSelective || !CanRetryInputEvaluation(source, node))
             return Result("UnsupportedBoundary");
         if (_s.Waits.Values.Any(w => w.Frame == source.Id) || _s.Frames.Values.Any(f => f.Parent == source.Id) ||
             _s.Agenda.Any(w => w.Frame == source.Id || w.Parent == source.Id) || (_s.LexicalScopes?.Values.Any(s => s.Owner == source.Id) ?? false)) return Result("SourceBusy");

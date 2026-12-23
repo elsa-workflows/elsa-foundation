@@ -224,6 +224,17 @@ internal sealed class RegisteredLeafInvocation
                 ? $"Install a compatible registration for {call.Activity} at pinned version {pin}."
                 : $"{call.Activity} is an activity this host does not know. Remove the node, or replace it with an activity this host runs.");
 
+        var registration = call.ActivationRegistration as Contracts.ActivityRegistration;
+        if (registration is { FactoryBindsDeclaredImplementation: false, ImplementationType: { } declaredType })
+        {
+            var modern = RegisteredInputProperties.GetOrAdd(declaredType, DiscoverRegistered);
+            var legacy = InputProperties.GetOrAdd(declaredType, Discover);
+            if (call.Inputs.Select(input => input.Key).FirstOrDefault(key =>
+                    modern.TryGetValue(key, out var member) && HasMemberConversion(member) ||
+                    legacy.TryGetValue(key, out member) && HasMemberConversion(member)) is { } unbound)
+                return UnboundInputConversion(unbound);
+        }
+
         var implementation = create(activation ?? services);
         var activity = implementation is LegacyActivitySource.LegacyImplementation adapter ? (object)adapter.Activity : implementation;
         var type = activity.GetType();
@@ -236,7 +247,14 @@ internal sealed class RegisteredLeafInvocation
             // Spec 1260: the same code and message a connection applicator refuses with for a closed admission.
             if (!appliesConnections && BoundConnection(properties, call) is { } connection)
                 return NotAdmitted(type, connection);
-            if (Hydrate(activity, properties, call) is { } invalid) return invalid;
+            if (registration is { FactoryBindsDeclaredImplementation: true, BindingImplementationType: null, ImplementationType: { } expected } &&
+                type != expected)
+                return Fault("hosted.input-conversion-unbound", $"The registration for '{call.Activity}' did not create its declared implementation.");
+            if (registration is { FactoryBindsDeclaredImplementation: false } &&
+                call.Inputs.Select(input => input.Key).FirstOrDefault(key =>
+                    properties.TryGetValue(key, out var member) && HasMemberConversion(member)) is { } unbound)
+                return UnboundInputConversion(unbound);
+            if (Hydrate(activity, properties, call, registration) is { } invalid) return invalid;
             if (call.Secrets.Count > 0 &&
                 await SetSecretsAsync(activity, properties, call, services, mask, invocation, secretTenant, cancellationToken) is { } unresolved)
                 return unresolved;
@@ -582,14 +600,44 @@ internal sealed class RegisteredLeafInvocation
     private static JsonNode? Result(IActivityCompletionTransition done) =>
         done.Result is null ? null : JsonSerializer.SerializeToNode(JsonConversionContract.For(done.ResultType).Write(done.Result, done.ResultType));
 
+    internal static string? AdapterBindingRefusal(Type declaration, Type invocationType)
+    {
+        var declared = InputProperties.GetOrAdd(declaration, Discover);
+        var bound = RegisteredInputProperties.GetOrAdd(invocationType, DiscoverRegistered);
+        foreach (var (key, member) in declared)
+        {
+            if (!HasMemberConversion(member)) continue;
+            if (!bound.TryGetValue(key, out var actual) || actual.PropertyType != member.PropertyType ||
+                !Equals(member.GetCustomAttribute<JsonConversionAttribute>(inherit: true), actual.GetCustomAttribute<JsonConversionAttribute>(inherit: true)) ||
+                !Equals(member.GetCustomAttribute<JsonConverterAttribute>(inherit: true), actual.GetCustomAttribute<JsonConverterAttribute>(inherit: true)))
+                return $"Input '{key}' has a member conversion that the declared invocation does not preserve.";
+        }
+        return null;
+    }
+
+    private static bool HasMemberConversion(PropertyInfo property) =>
+        property.IsDefined(typeof(JsonConversionAttribute), inherit: true) ||
+        property.IsDefined(typeof(JsonConverterAttribute), inherit: true);
+
+    private static Native.Transition UnboundInputConversion(string key) =>
+        Fault("hosted.input-conversion-unbound", $"Input '{key}' has member conversion without a class-bound factory.");
+
     private static Native.Transition? Hydrate(object activity, IReadOnlyDictionary<string, PropertyInfo> properties,
-        Native.NativeHostedCall call)
+        Native.NativeHostedCall call, Contracts.ActivityRegistration? registration)
     {
         var type = activity.GetType();
         foreach (var (key, value) in call.Inputs)
         {
             if (!properties.TryGetValue(key, out var property))
                 return Fault("hosted.input-unknown", $"{type.Name} has no input '{key}'. Republish the workflow against the installed activity.");
+            PropertyInfo? conversionMember;
+            if (registration is { FactoryBindsDeclaredImplementation: false })
+                conversionMember = null;
+            else
+                conversionMember = registration?.BindingImplementationType is not null
+                    ? registration.FindInputMember(key)
+                    : property;
+            var hasMemberConverter = conversionMember?.IsDefined(typeof(JsonConverterAttribute), inherit: true) == true;
             var admitted = value;
             // A nullable JSON element distinguishes an unbound CLR slot from a bound JSON null.
             if (admitted is null && property.PropertyType == typeof(JsonElement?))
@@ -613,13 +661,14 @@ internal sealed class RegisteredLeafInvocation
             };
             try
             {
-                var conversion = Conversions.GetOrAdd(property, static input => JsonConversionContract.For(input.PropertyType, input));
+                var conversion = conversionMember is null ? JsonConversionContract.For(property.PropertyType)
+                    : Conversions.GetOrAdd(conversionMember, static input => JsonConversionContract.For(input.PropertyType, input));
                 // Spec 1232 (#6794): a null for an input that does not accept null takes the type's default under DefaultOnNull,
                 // where it has one, and otherwise faults the activity before it runs.
                 if (admitted is null)
                 {
                     // A member converter may give JSON null a concrete meaning while its CLR property stays non-nullable.
-                    if (property.IsDefined(typeof(JsonConverterAttribute), inherit: true) &&
+                    if (hasMemberConverter &&
                         conversion.Read(ExplicitJsonNull, property.PropertyType, report) is { } convertedNull)
                     {
                         property.SetValue(activity, convertedNull);
@@ -639,7 +688,7 @@ internal sealed class RegisteredLeafInvocation
             {
                 return Fault(code, isProtected ? $"{type.Name}'s protected input '{key}' could not be read." : error.Message);
             }
-            catch (JsonConversionException error) when (property.IsDefined(typeof(JsonConverterAttribute), inherit: true))
+            catch (JsonConversionException error) when (hasMemberConverter)
             {
                 return Fault(error.Code, isProtected ? $"{type.Name}'s protected input '{key}' could not be read." : error.Message);
             }

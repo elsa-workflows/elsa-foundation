@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using Elsa.Workflows.Publishing.Core.Models;
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Contracts;
@@ -127,7 +129,12 @@ public class WorkflowsPublishingFeature : IShellFeature
         services.TryAddScoped<Elsa.Workflows.Publishing.Services.WorkflowExecutableHasher>();
         services.TryAddScoped<ActivityTreeProjector>();
         services.TryAddScoped<WorkflowExecutableAuthoredInputsSidecar>();
-        services.TryAddScoped<ExecutableNodeCompiler>();
+        services.TryAddScoped(provider =>
+        {
+            var compiler = ActivatorUtilities.CreateInstance<ExecutableNodeCompiler>(provider);
+            compiler.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            return compiler;
+        });
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, WorkflowReferencePinSource>());
         // Spec 261 FR-513: the side-effect profile the compiler would compile, for design-time validators.
         services.TryAddScoped<IActivitySideEffectProfileReader, ActivitySideEffectProfileReader>();

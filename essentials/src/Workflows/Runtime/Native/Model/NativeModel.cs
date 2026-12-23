@@ -596,18 +596,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         // The frame starts once its inputs are admitted: an input that does not evaluate or is refused (VF-ACT-004) faults a
         // step that never started, as spec 1232 FR-003 has it (#6794). The journal then reads its fault with no start.
+        Frame? retrySource = null;
         if (work.RetrySource is not null)
         {
             var source = _s.Retries!.Values.Single(r => r.Source.Id == work.RetrySource && r.Successor == work.Frame).Source;
+            retrySource = source;
             frame.RecoveryStateful = source.RecoveryStateful;
             // A retry keeps the input snapshot and the read set it was built on (spec 1221 FR-014, #6796).
             // A frame's own variables are keyed by its id, so those entries move to the successor's.
-            if (work.RecoveryInputs is { } saved)
+            if (work.RecoveryInputs is not null || source.InputEvaluation?.Composite is not null)
             {
                 frame.VariableReads = source.VariableReads?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value, StringComparer.Ordinal);
                 frame.VariableReadValues = source.VariableReadValues?.ToDictionary(read => Rekeyed(read.Key, source.Id, frame.Id), read => read.Value?.DeepClone(), StringComparer.Ordinal);
-                frame.RecoveryInputs = (JsonObject)saved.DeepClone();
             }
+            frame.RecoveryInputs = (JsonObject?)work.RecoveryInputs?.DeepClone();
             frame.InputEvaluation = source.InputEvaluation;
             frame.RecoveryMaterial = (JsonObject)work.RecoveryMaterial!.DeepClone();
             if (!JsonNode.DeepEquals(frame.RecoveryMaterial, NativeRecoveryMaterial.Describe(_wf)))
@@ -616,7 +618,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 return;
             }
             if (!InterventionBoundary(frame, retryAlreadyPrepared: true)) throw new InvalidOperationException("Scheduled retry boundary is unsupported.");
-            if (frame.InputEvaluation is { Completed: false } && !CanRetainUnfinishedInputs(frame, node))
+            if (frame.InputEvaluation is { Completed: false } && !CanRetryInputEvaluation(frame, node))
                 throw new InvalidOperationException("Scheduled input evaluation boundary is unsupported.");
         }
         var scope = new FrameScope(this, frame);
@@ -628,7 +630,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             Fail(frame, ExpressionFault(frame, failed));
             return;
         }
-        if (pinned is null && frame.InputEvaluation is { Completed: false })
+        if (pinned is null && frame.InputEvaluation is { Completed: false, Composite: null })
             throw new InvalidOperationException("Scheduled input evaluation could not materialize inputs.");
         if (node.Background)
         {
@@ -697,7 +699,13 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 _starting = frame;
                 try
                 {
-                    composite.Execute(new CompositeContext(this, frame, node));
+                    var context = new CompositeContext(this, frame, node);
+                    if (frame.InputEvaluation?.Composite?.CompletedChild is { } child)
+                    {
+                        frame.State = retrySource!.State?.DeepClone();
+                        composite.OnChildCompleted(context, child);
+                    }
+                    else composite.Execute(context);
                     RecordStarting();
                 }
                 finally { _starting = null; }
@@ -1775,8 +1783,13 @@ public sealed partial class CompositeContext
     {
         if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
         // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
-        try { return Evaluate(binding); }
-        catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
+        return _compositeInputReads is { } reads ? reads.Read(key, Read) : Read();
+
+        JsonNode? Read()
+        {
+            try { return Evaluate(binding); }
+            catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
+        }
     }
     /// <summary>The children of this frame that run or are scheduled, with their nodes, tags and iteration variables.</summary>
     internal IReadOnlyList<NativeChildActivation> Activations => _burst.Activations(_frame.Id);

@@ -237,6 +237,7 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     string IterationPath = "")
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal object? ActivationRegistration { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal RegisteredWaitCallback? WaitCallback { get; init; }
@@ -311,6 +312,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal static IReadOnlyDictionary<string, string> NoRequiredNullRefusals { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal object? ActivationRegistration { get; init; }
     internal bool Waiting { get; init; }
     internal bool ReadsVersionZeroWaitState { get; init; }
     internal bool PublishStart { get; init; }
@@ -393,6 +395,7 @@ internal static class RegisteredLeaf
             {
                 PinnedVersion = leaf.PinnedVersion,
                 CreateActivity = leaf.CreateActivity,
+                ActivationRegistration = leaf.ActivationRegistration,
                 KeyPrefix = leaf.KeyPrefix,
                 WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
                 WaitCallback = waitCallback,
