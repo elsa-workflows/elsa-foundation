@@ -22,6 +22,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     private readonly int rootTerminalOutputLimit;
     private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
     private bool rootTimedJobSettlement => rootTimedJobClock is not null;
+    internal Action<int>? WakeQueued;
     internal bool UsesWorkerAssignments => roots?.UsesWorkerAssignments == true;
     internal bool OwnsQualifiedWorkerResults(Durable.FoundationSelfIssuer? issuer) =>
         UsesWorkerAssignments && issuer is not null && ReferenceEquals(issueSelf, issuer);
