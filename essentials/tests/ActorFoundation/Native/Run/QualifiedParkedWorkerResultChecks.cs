@@ -73,6 +73,10 @@ internal static class QualifiedParkedWorkerResultChecks
             var bEntry = await store.TryEnterWorkerJobAsync(b, token);
             Check(aEntry is not null && bEntry is not null && b.Deadline > bEntry && a.Deadline > b.Deadline &&
                   a.Origin == b.Origin && a.Slot != b.Slot, "two distinct committed grants enter on one actual root before either reports");
+            var value = new JobFinished(B, Json.Write("timely-B"), null);
+            if (scenario == "staged")
+                Check(await store.StageWorkerCompletionAsync(b, value, token) == EfStore.StageWorkerCompletion.Staged,
+                    "B stages its result while Running before the owner can apply it");
             var before = await SnapshotAsync(a, b);
 
             var poison = await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "park-actor", "poison", cancellationToken: token);
@@ -99,7 +103,6 @@ internal static class QualifiedParkedWorkerResultChecks
                 return 0;
             }
 
-            var value = new JobFinished(B, Json.Write("timely-B"), null);
             var retention = TimeSpan.FromSeconds(scenario == "receipt-expiry" ? 1 : 45);
 
             if (scenario == "expiry")
@@ -131,7 +134,18 @@ internal static class QualifiedParkedWorkerResultChecks
             var sentGrant = scenario == "stale" ? b with { Attempt = b.Attempt + "-stale" } : b;
             using var cut = scenario is "rollback" or "lost-ack" ? new CommitCut(scenario == "lost-ack") : null;
             WorkerResultDisposition? disposition = null;
-            try { disposition = await firstBinding.SubmitAsync(sentGrant, value, retention, token); }
+            try
+            {
+                if (scenario == "staged")
+                {
+                    var page = await store.ReadStagedWorkerCompletionsAsync(Tenant, b.Job.Partition, null, 1, token);
+                    Check(page.Grants.SequenceEqual([b]) && page.Next == b.Job, "the owner discovers B across Park");
+                    Check(await firstBinding.AcceptStagedAsync(a, retention, token) == WorkerResultDisposition.Refused,
+                        "the unstaged sibling cannot exchange its protected pair");
+                    disposition = await firstBinding.AcceptStagedAsync(page.Grants.Single(), retention, token);
+                }
+                else disposition = await firstBinding.SubmitAsync(sentGrant, value, retention, token);
+            }
             catch (StoreException error) when (cut is { Reached: true } && error.Failure == Failure.Unknown && error.Message == CommitCut.Injected)
             {
                 Check(scenario is "rollback" or "lost-ack", "the staged exchange hit the independent transaction fault cut");
@@ -145,7 +159,7 @@ internal static class QualifiedParkedWorkerResultChecks
             if (cut is not null) Check(cut.Reached && disposition is null, "the fenced provider transaction signals uncertainty at the requested cut");
             var accepted = disposition == WorkerResultDisposition.Accepted || scenario == "lost-ack";
             if (accepted)
-                Check(scenario is "timely" or "lost-ack" or "receipt-expiry" && after.Clock < b.Deadline &&
+                Check(scenario is "timely" or "staged" or "lost-ack" or "receipt-expiry" && after.Clock < b.Deadline &&
                     after.B is { Slot: null, LeaseUntil: null, ReceiptUntil: not null, Receipt: not null } &&
                     after.Rows is [_, _, { Generation: 1, Kind: Kinds.JobFinished, Due: 0, Payload: not null } recorded] &&
                     Json.Read<JobFinished>(recorded.Payload) == value && ProtectedExactly(after),
@@ -163,6 +177,10 @@ internal static class QualifiedParkedWorkerResultChecks
             }
 
             Check(after.Clock < b.Deadline, "the actual timely disposition is observed before the original cutoff");
+            if (scenario == "staged")
+                Check(await firstBinding.AcceptStagedAsync(b, retention, token) == WorkerResultDisposition.AlreadyAccepted &&
+                    (await store.ReadStagedWorkerCompletionsAsync(Tenant, b.Job.Partition, null, 1, token)) is { Grants.Length: 0, Next: null },
+                    "repeating the reference observes the receipt and discovery is empty");
             if (scenario == "receipt-expiry")
             {
                 await PassTimeAsync(after.B.ReceiptUntil!.Value);

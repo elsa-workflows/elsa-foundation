@@ -525,6 +525,32 @@ internal static class WorkerAssignmentAdmissionChecks
                     "a grant without committed entry cannot stage a completion");
                 var aReference = await PhysicalReferenceAsync(a);
                 var bReference = await PhysicalReferenceAsync(b);
+                if (!postgres)
+                {
+                    var empty = await ReadWhileWriterHeldAsync();
+                    Check(empty is { Grants.Length: 0, Next: null },
+                        "an empty SQLite staged discovery page completes while a separate writer owns the database");
+                }
+                Contract.ActorHeader? withheldHeader = null;
+                var beforeWithholding = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
+                var withholdingActor = new FixtureActor(type: Kind)
+                {
+                    Withhold = header =>
+                    {
+                        withheldHeader = header;
+                        return true;
+                    }
+                };
+                var withholdingAdapter = new ActorAdapter(headers, withholdingActor, workerStore.RootSelfIssuer,
+                    rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                var withheld = await workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, withholdingAdapter, token);
+                var unspent = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
+                Check(withheld is null && withholdingActor.Entries == 0 &&
+                    withheldHeader is { Status: Contract.ActorStatus.Running, TypeData: "carrier", Parent: null } &&
+                    withheldHeader.Ref.Id == aReference && withheldHeader.Tenant == Tenant && withheldHeader.Type == Kind &&
+                    unspent == beforeWithholding && unspent.EnteredAt is null &&
+                    (await TimedRowsAsync(a)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
+                    "the authored predicate sees the exact bound Running header and refuses without spending the grant");
                 actor.QualifiedCallback = async (job, _) =>
                 {
                     var attempted = job.Actor.Id == aReference ? a : b;
@@ -589,7 +615,8 @@ internal static class WorkerAssignmentAdmissionChecks
                     "staging retains exact success and error without accepting either or releasing capacity");
                 var epoch = first.EpochOf(0);
                 var liveBinding = Bind(store, first);
-                var page = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                var page = postgres ? await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token) :
+                    await ReadWhileWriterHeldAsync() ?? throw new InvalidOperationException("The populated SQLite page waited for the writer.");
                 var second = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, page.Next, 1, token);
                 var end = await store.ReadStagedWorkerCompletionsAsync(Tenant, 0, second.Next, 1, token);
                 Check(page.Grants.SequenceEqual([a]) && page.Next == a.Job && second.Grants.SequenceEqual([b]) && second.Next == b.Job &&
@@ -693,6 +720,26 @@ internal static class WorkerAssignmentAdmissionChecks
 
                 Task<JobFinished?> ExecuteAsync(Grant grant) =>
                     workerStore.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token);
+
+                async Task<EfStore.StagedWorkerCompletionPage?> ReadWhileWriterHeldAsync()
+                {
+                    Task<EfStore.StagedWorkerCompletionPage> read;
+                    bool completedUnderLock;
+                    await using (var locked = Open())
+                    await using (await locked.Database.BeginTransactionAsync(token))
+                    {
+                        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        read = Task.Run(() =>
+                        {
+                            started.TrySetResult();
+                            return store.ReadStagedWorkerCompletionsAsync(Tenant, 0, null, 1, token);
+                        }, token);
+                        await started.Task.WaitAsync(token);
+                        completedUnderLock = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(2), token)) == read;
+                    }
+                    var page = await read;
+                    return completedUnderLock ? page : null;
+                }
 
                 async Task<string?> PendingAsync(Identity job)
                 {
@@ -2558,6 +2605,7 @@ internal static class WorkerAssignmentAdmissionChecks
     {
         private bool _holdWithholdsAfterTurn;
         internal Action? HoldWithholds { get; set; }
+        internal Func<Contract.ActorHeader, bool>? Withhold { get; init; }
         internal Func<Contract.IJob, CancellationToken, ValueTask<object?>>? QualifiedCallback { get; set; }
         internal int Entries { get; private set; }
         internal Dictionary<string, JobFinished> Applied { get; } = new(StringComparer.Ordinal);
@@ -2566,7 +2614,7 @@ internal static class WorkerAssignmentAdmissionChecks
         public bool Withholds(Contract.ActorHeader header)
         {
             if (_holdWithholdsAfterTurn) HoldWithholds?.Invoke();
-            return false;
+            return Withhold?.Invoke(header) == true;
         }
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;

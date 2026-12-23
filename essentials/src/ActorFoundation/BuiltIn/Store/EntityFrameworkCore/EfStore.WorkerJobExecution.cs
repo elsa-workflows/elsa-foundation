@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private sealed record WorkerExecutionBinding(string Reference, string? Header);
+    private sealed record WorkerExecutionBinding(string Reference, string? Header, string? Parent, string? Fault);
 
     // The calling worker already holds a grant. Only its first committed entry can invoke the callback.
     // Staging and workflow acceptance are separate operations.
@@ -39,7 +40,7 @@ public sealed partial class EfStore
         // The exact birth and current checkpoint are joined by the lock above. Read the bound public
         // reference here so grant/renewal/expiry do not materialize the header.
         var binding = await db.Database.SqlQuery<WorkerExecutionBinding>($"""
-            SELECT b."Reference", i."FoundationHeader" AS "Header" FROM "FoundationRootBirths" b
+            SELECT b."Reference", i."FoundationHeader" AS "Header", i."Parent", i."Fault" FROM "FoundationRootBirths" b
             JOIN "Instances" i ON i."Id" = {job.Actor} AND i."Partition" = b."Partition"
                 AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
             WHERE b."Actor" = {job.Actor} AND b."Partition" = {job.Partition} AND b."Tenant" = {job.Tenant}
@@ -47,13 +48,17 @@ public sealed partial class EfStore
             """).SingleOrDefaultAsync(token);
         if (binding is not { Header: { } storedHeader }) return null;
         var header = DurableKeyJson.Read<RootHeader>(storedHeader);
-        if (!adapter.AcceptsQualifiedWorkerCallback(header.Model) ||
-            RootJobTicket.Read(inputs.Ticket, job.Actor, header.Model, timed: true) is not { } ticket)
+        if (RootJobTicket.Read(inputs.Ticket, job.Actor, header.Model, timed: true) is not { } ticket)
+            return null;
+        var labels = header.Labels.ToDictionary(StringComparer.Ordinal);
+        var callbackHeader = new Contract.ActorHeader(new(binding.Reference), header.Model, job.Tenant,
+            Contract.ActorStatus.Running, binding.Fault, null, null, header.TypeData, labels);
+        if (!adapter.AcceptsQualifiedWorkerCallback(callbackHeader, binding.Parent))
             return null;
 
         var context = new JobContext(inputs.Ticket.Target, ticket.Key, ticket.Arguments, job.Creation, grant.AttemptNumber, ticket.Deadline)
         {
-            FoundationRoot = new(job.Tenant, binding.Reference, new(header.TypeData, header.Labels.ToDictionary(StringComparer.Ordinal))),
+            FoundationRoot = new(job.Tenant, binding.Reference, new(header.TypeData, labels)),
             QualifiedAttemptId = grant.Attempt
         };
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);

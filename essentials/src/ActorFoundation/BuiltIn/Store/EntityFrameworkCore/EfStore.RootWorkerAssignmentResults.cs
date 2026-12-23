@@ -76,7 +76,7 @@ public sealed partial class EfStore
                 return true;
             }
 
-            var row = await LockWorkerJobAsync(db, job, token, allowParked: SubmittedPayload is not null);
+            var row = await LockWorkerJobAsync(db, job, token, allowParked: true);
             if (!MatchesWorkerGrant(row, Grant) || row!.EnteredAt is null || SubmittedPayload is null && !row.HasPendingCompletion)
                 return false;
             var inputs = row.ParkProof is null ? await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) : null;

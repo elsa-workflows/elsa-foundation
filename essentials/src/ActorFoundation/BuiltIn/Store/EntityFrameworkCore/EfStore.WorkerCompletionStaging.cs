@@ -72,36 +72,49 @@ public sealed partial class EfStore
         if (after is not null && (after.Tenant != tenant || after.Partition != partition))
             throw new ArgumentException("The completion cursor must use the requested tenant and partition.", nameof(after));
         await using var db = create();
+        if (db.Database.IsSqlite())
+        {
+            if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker assignments require the qualification profile.");
+            return await ReadSqliteRootSnapshotAsync(db, ReadPageAsync, token);
+        }
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
-        FormattableString query = $"""
-            WITH page AS (
+        return await ReadPageAsync(now);
+
+        async Task<StagedWorkerCompletionPage> ReadPageAsync(long now)
+        {
+            FormattableString query = $"""
+                WITH page AS (
+                    SELECT a."Actor", a."Creation", a."Generation", a."JobKey", a."OriginPartition", a."OriginActor", a."OriginCreation",
+                        a."Worker", a."Attempt", a."Slot", a."AttemptNumber", a."LeaseUntil", a."Deadline", a."Tenant", a."Partition"
+                    FROM "FoundationWorkerAssignments" a
+                    WHERE a."Tenant" = {tenant} AND a."Partition" = {partition} AND a."PendingResult" IS NOT NULL
+                        AND (a."Actor", a."Creation", a."Generation") > ({after?.Actor ?? ""}, {after?.Creation ?? 0}, {after?.Generation ?? 0})
+                    ORDER BY a."Actor", a."Creation", a."Generation" LIMIT {limit}
+                )
                 SELECT a."Actor", a."Creation", a."Generation", a."JobKey", a."OriginPartition", a."OriginActor", a."OriginCreation",
-                    a."Worker", a."Attempt", a."Slot", a."AttemptNumber", a."LeaseUntil", a."Deadline", a."Tenant", a."Partition"
-                FROM "FoundationWorkerAssignments" a
-                WHERE a."Tenant" = {tenant} AND a."Partition" = {partition} AND a."PendingResult" IS NOT NULL
-                    AND (a."Actor", a."Creation", a."Generation") > ({after?.Actor ?? ""}, {after?.Creation ?? 0}, {after?.Generation ?? 0})
-                ORDER BY a."Actor", a."Creation", a."Generation" LIMIT {limit}
-            )
-            SELECT a."Actor", a."Creation", a."Generation", a."JobKey", a."OriginPartition", a."OriginActor", a."OriginCreation",
-                a."Worker", a."Attempt", a."Slot", a."AttemptNumber", a."LeaseUntil", a."Deadline",
-                (i."Id" IS NOT NULL AND a."LeaseUntil" > {now} AND a."Deadline" > {now} AND NOT i."Retired" AND NOT i."Suspended"
-                    AND i."FoundationParkAt" IS NULL AND i."Status" = {(int)InstanceStatus.Running}) AS "Eligible"
-            FROM page a LEFT JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
-                AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
-            LEFT JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
-                AND i."Partition" = b."Partition" AND i."Id" = b."Actor"/*instance-collation*/
-            ORDER BY a."Actor", a."Creation", a."Generation"
-            """;
-        // PostgreSQL's instance ID primary key uses the database's deterministic default collation.
-        // Match it for this equality alone. The pending page retains the assignment key's ordinal order.
-        query = FormattableStringFactory.Create(query.Format.Replace("/*instance-collation*/",
-            db.Database.IsNpgsql() ? """ COLLATE "default" """ : "", StringComparison.Ordinal), query.GetArguments());
-        var records = await db.Database.SqlQuery<StagedWorkerReference>(query).ToArrayAsync(token);
-        var grants = records.Where(row => row.Eligible).Select(row => new WorkerJobGrant(ToIdentity(row),
-            new(tenant, row.OriginPartition, row.OriginActor, row.OriginCreation), row.Worker, row.Attempt,
-            row.Slot, row.AttemptNumber, row.LeaseUntil, row.Deadline)).ToArray();
-        return new(grants, records.Length == limit ? ToIdentity(records[^1]) : null);
+                    a."Worker", a."Attempt", a."Slot", a."AttemptNumber", a."LeaseUntil", a."Deadline",
+                    (i."Id" IS NOT NULL AND a."LeaseUntil" > {now} AND a."Deadline" > {now} AND NOT i."Retired" AND NOT i."Suspended"
+                        AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
+                            OR (i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
+                                AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
+                                AND i."FoundationParkClearing" IS NULL AND i."FoundationParkJobResult" IS NULL))) AS "Eligible"
+                FROM page a LEFT JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
+                    AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
+                LEFT JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
+                    AND i."Partition" = b."Partition" AND i."Id" = b."Actor"/*instance-collation*/
+                ORDER BY a."Actor", a."Creation", a."Generation"
+                """;
+            // PostgreSQL's instance ID primary key uses the database's deterministic default collation.
+            // Match it for this equality alone. The pending page retains the assignment key's ordinal order.
+            query = FormattableStringFactory.Create(query.Format.Replace("/*instance-collation*/",
+                db.Database.IsNpgsql() ? """ COLLATE "default" """ : "", StringComparison.Ordinal), query.GetArguments());
+            var records = await db.Database.SqlQuery<StagedWorkerReference>(query).ToArrayAsync(token);
+            var grants = records.Where(row => row.Eligible).Select(row => new WorkerJobGrant(ToIdentity(row),
+                new(tenant, row.OriginPartition, row.OriginActor, row.OriginCreation), row.Worker, row.Attempt,
+                row.Slot, row.AttemptNumber, row.LeaseUntil, row.Deadline)).ToArray();
+            return new(grants, records.Length == limit ? ToIdentity(records[^1]) : null);
+        }
 
         WorkerJobIdentity ToIdentity(StagedWorkerReference row) =>
             new(tenant, partition, row.Actor, row.Creation, DurableKeyJson.Read<string>(row.JobKey), row.Generation);

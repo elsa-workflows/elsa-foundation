@@ -231,7 +231,7 @@ if (args is ["worker-result-owner-intake", var intakeProvider and ("postgres" or
     return await WorkerAssignmentAdmissionChecks.RunAsync(intakeProvider == "postgres", intakeFence == "in-batch", liveOwner: true);
 if (args is ["qualified-parked-worker-result", var qualifiedParkProvider and ("postgres" or "sqlite"),
     var qualifiedParkFence and ("checked" or "in-batch"),
-    var qualifiedParkCase and ("timely" or "stale" or "late" or "expiry" or "rollback" or "lost-ack" or "receipt-expiry" or "renewal-refusal")])
+    var qualifiedParkCase and ("timely" or "staged" or "stale" or "late" or "expiry" or "rollback" or "lost-ack" or "receipt-expiry" or "renewal-refusal")])
     return await QualifiedParkedWorkerResultChecks.RunAsync(qualifiedParkProvider == "postgres", qualifiedParkFence == "in-batch", qualifiedParkCase);
 if (args is ["stock-park-worker", var parkedWorkerProvider, var parkedWorkerStage, var parkedWorkerScenario, var parkedWorkerReceipt])
     return await StockParkWorkerChecks.RunAsync(parkedWorkerProvider, parkedWorkerStage, parkedWorkerScenario, parkedWorkerReceipt);
