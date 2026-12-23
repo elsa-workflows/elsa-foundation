@@ -59,6 +59,11 @@ internal static class RootAdmissionWire
         FoundationMetadataLimits.RequireContent(spec.Input, nameof(spec), FoundationMetadataLimits.StartContentBytes);
     }
 
+    // KeepFor shortens only the operator receipt. Other deliveries restored or cleared by
+    // this command receive the ordinary outside-message window at settlement.
+    internal static (long ReceiptMs, long ParkMs) OperatorWindows(TimeSpan deduplicationWindow, TimeSpan? keepFor) =>
+        ((long)ReceiptWindow(deduplicationWindow, keepFor).TotalMilliseconds, (long)deduplicationWindow.TotalMilliseconds);
+
     internal static TimeSpan ReceiptWindow(TimeSpan deduplicationWindow, TimeSpan? keepFor)
     {
         var window = keepFor is { } requested && requested < deduplicationWindow ? requested : deduplicationWindow;

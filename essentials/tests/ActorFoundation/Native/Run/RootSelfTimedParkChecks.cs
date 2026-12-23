@@ -182,6 +182,15 @@ internal static class RootSelfTimedParkChecks
                 Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Accepted },
                     "the exact Retry is admitted by the new owner");
                 var running = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
+                var outsideKeep = await db.Database.SqlQuery<long>($"""
+                    SELECT "KeepUntil" AS "Value" FROM "Messages"
+                    WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'outside' AND "FoundationReleasedBy" = 1
+                    """).SingleAsync(token);
+                var commandKeep = await db.Database.SqlQuery<long>($"""
+                    SELECT "Until" AS "Value" FROM "FoundationOperatorReceipts" WHERE "Reference" = {root.Id}
+                    """).SingleAsync(token);
+                Check(outsideKeep >= commandKeep + 30_000,
+                    "Retry uses the shorter receipt for itself and the ordinary one-minute window for an unrelated restored delivery");
                 var restored = (await TimersAsync(parked.Actor.Id)).Single(timer => timer.Id == poison.Id);
                 Check(restored == poison with { Done = false, KeptBy = null, Released = 1 },
                     "the committed Retry restores the identical private timer ID, due time, and sequence");
@@ -265,10 +274,11 @@ internal static class RootSelfTimedParkChecks
 
             async ValueTask<Contract.Admission> SendAsync(string id, string kind, string? payload, string? selected, bool retry = false)
             {
+                var options = retry ? new Contract.AddOptions(KeepFor: TimeSpan.FromSeconds(30)) : null;
                 if (postgres)
-                    return await ingress.SendAsync(scope, new Contract.Target.Ref(root), id, kind, payload, cancellationToken: token);
+                    return await ingress.SendAsync(scope, new Contract.Target.Ref(root), id, kind, payload, options, token);
                 return selected is null ? await sqlite.SendAsync(scope.Tenant, root, id, kind, payload, null, null, token)
-                    : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, null, token, retryFailedDelivery: retry);
+                    : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, options?.KeepFor, token, retryFailedDelivery: retry);
             }
 
             ValueTask<Contract.Admission> RecoverAsync(string id, string selected, bool retry = false) =>

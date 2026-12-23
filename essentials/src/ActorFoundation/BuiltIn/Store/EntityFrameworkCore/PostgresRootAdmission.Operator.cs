@@ -76,9 +76,7 @@ internal sealed partial class PostgresRootAdmission
     {
         if (kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete or Kinds.Recover) || !retentionDelete && !FoundationMetadataLimits.IsOutsideMessageId(operation))
             throw new ArgumentException("Expected a one-way exact-root operator command.");
-        var window = keepFor is { } keep && keep < deduplicationWindow ? keep : deduplicationWindow;
-        ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
-        var windowMs = (long)window.TotalMilliseconds;
+        var windows = RootAdmissionWire.OperatorWindows(deduplicationWindow, keepFor);
         using var attempt = retentionDelete ? null : pressure?.Begin(tenant, RootAdmissionPressure.Operator(kind));
         await using var db = create();
         RequirePressureProfile(db);
@@ -217,7 +215,7 @@ internal sealed partial class PostgresRootAdmission
                 if (await LiveReceiptAsync() is { } winner) return await ReplayAsync(winner);
                 throw;
             }
-            var until = await statements.ClaimOperatorReceiptAsync(db, tenant, digest, reference, windowMs, retentionMarker, token);
+            var until = await statements.ClaimOperatorReceiptAsync(db, tenant, digest, reference, windows.ReceiptMs, retentionMarker, token);
             if (until is null)
             {
                 // A competing transaction recorded this operation while we qualified the requested root.
@@ -226,7 +224,7 @@ internal sealed partial class PostgresRootAdmission
             }
             var replyAddress = reply?.Address;
             var (id, header) = EncodeOperator(reference, operation, digest, address.Creation, kind, due, terminal, park,
-                park is not null ? (long)deduplicationWindow.TotalMilliseconds : null, thenDelete, retentionDelete, replyAddress, failed?.Proof);
+                park is not null ? windows.ParkMs : null, thenDelete, retentionDelete, replyAddress, failed?.Proof);
             if (await statements.EnqueueOperatorAsync(db, new(id, actor.Partition, address.Id, kind, header, due ?? 0, until.Value, replyAddress),
                     retentionMarker, token) != 1) return null;
             await tx.CommitAsync(token);
