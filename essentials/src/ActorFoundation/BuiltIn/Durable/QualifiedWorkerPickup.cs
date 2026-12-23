@@ -14,7 +14,9 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     private const string LocalWorkerPrefix = "local-";
     private static readonly TimeSpan ReceiptRetention = TimeSpan.FromMinutes(2);
     private readonly string _worker = $"{LocalWorkerPrefix}{Guid.NewGuid():N}";
-    private readonly TimeSpan _workerLease = ValidateLease(workerLease ?? TimeSpan.FromMinutes(1));
+    // A one-minute job must leave time for another worker to take over after early loss.
+    // Healthy attempts renew independently and remain bounded by the original deadline.
+    private readonly TimeSpan _workerLease = ValidateLease(workerLease ?? TimeSpan.FromSeconds(15));
 
     private sealed class SweepWake(TimeSpan poll) : IDisposable
     {
