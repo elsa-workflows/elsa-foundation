@@ -14,7 +14,7 @@ internal sealed class QualifiedWorkerResults
             throw new InvalidOperationException("The qualified result endpoint already has a workflow owner.");
     }
 
-    internal Task<WorkerResultDisposition> SubmitAsync(EfStore.WorkerJobGrant grant, JobFinished outcome,
+    internal Task<WorkerResultDisposition> SubmitAsync(WorkerJobGrant grant, JobFinished outcome,
         TimeSpan receiptRetention, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -26,7 +26,7 @@ internal sealed class QualifiedWorkerResults
         return disposition;
     }
 
-    internal Task<WorkerResultDisposition> AcceptStagedAsync(EfStore.WorkerJobGrant grant,
+    internal Task<WorkerResultDisposition> AcceptStagedAsync(WorkerJobGrant grant,
         TimeSpan receiptRetention, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -38,7 +38,7 @@ internal sealed class QualifiedWorkerResults
         return reply;
     }
 
-    private static bool MatchesScope(EfStore.WorkerJobIdentity job)
+    private static bool MatchesScope(WorkerJobIdentity job)
     {
         try { return new InstanceRef(job.Actor).Partition == job.Partition; }
         catch (Exception error) when (error is FormatException or ArgumentOutOfRangeException or OverflowException) { return false; }

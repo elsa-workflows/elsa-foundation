@@ -8,8 +8,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Kernel.Foundation.Contracts;
-using Grant = Kernel.EntityFramework.EfStore.WorkerJobGrant;
-using Identity = Kernel.EntityFramework.EfStore.WorkerJobIdentity;
+using Grant = Kernel.Durable.WorkerJobGrant;
+using Identity = Kernel.Durable.WorkerJobIdentity;
 
 namespace Kernel.Native.Run;
 
@@ -75,7 +75,7 @@ internal static class QualifiedParkedWorkerResultChecks
                   a.Origin == b.Origin && a.Slot != b.Slot, "two distinct committed grants enter on one actual root before either reports");
             var value = new JobFinished(B, Json.Write("timely-B"), null);
             if (scenario == "staged")
-                Check(await store.StageWorkerCompletionAsync(b, value, token) == EfStore.StageWorkerCompletion.Staged,
+                Check(await store.StageWorkerCompletionAsync(b, value, token) == StageWorkerCompletion.Staged,
                     "B stages its result while Running before the owner can apply it");
             var before = await SnapshotAsync(a, b);
 

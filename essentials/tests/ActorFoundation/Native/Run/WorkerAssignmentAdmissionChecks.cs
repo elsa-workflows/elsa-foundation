@@ -7,11 +7,11 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Kernel.Foundation.Contracts;
-using Grant = Kernel.EntityFramework.EfStore.WorkerJobGrant;
-using Identity = Kernel.EntityFramework.EfStore.WorkerJobIdentity;
+using Grant = Kernel.Durable.WorkerJobGrant;
+using Identity = Kernel.Durable.WorkerJobIdentity;
 using ResultDisposition = Kernel.Durable.WorkerResultDisposition;
-using Stage = Kernel.EntityFramework.EfStore.StageWorkerCompletion;
-using Origin = Kernel.EntityFramework.EfStore.WorkerJobOrigin;
+using Stage = Kernel.Durable.StageWorkerCompletion;
+using Origin = Kernel.Durable.WorkerJobOrigin;
 
 namespace Kernel.Native.Run;
 
@@ -683,25 +683,50 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await workerStore.TryExpireWorkerGrantAsync(spare, token) && await PendingAsync(spare.Job) is null &&
                     await AssignAsync(spare.Job, 0) is null, "expiry clears staged content and old delivery cannot acquire a replacement");
                 var replacement = await AssignAsync(spare.Job, 1) ?? throw new InvalidOperationException("Missing authorized replacement.");
-                Check(replacement.AttemptNumber == 2 && replacement.Attempt != spare.Attempt && replacement.Deadline == spare.Deadline &&
-                    replacement.Job == spare.Job && await workerStore.TryEnterWorkerJobAsync(replacement, token) is not null &&
-                    await workerStore.StageWorkerCompletionAsync(spare, success, token) == Stage.Refused &&
-                    await workerStore.StageWorkerCompletionAsync(replacement, success, token) == Stage.Staged,
-                    "the exact next occurrence keeps the logical job and deadline while the spent attempt stays refused");
-                var target = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
-                await using var cursorDb = Open();
-                var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
-                var selection = PostgresRootSelection.SealRunning(cursor, Tenant, target.Id);
-                var terminate = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
-                    new Contract.Target.Ref(target), "terminate-staged", Contract.Kinds.Terminate,
-                    Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                    : await sqlite.OperateAsync(Tenant, target, "terminate-staged", Contract.Kinds.Terminate, selection, null, null, token);
-                Check(terminate.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
-                await DriveAsync(successor, async () => await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { TerminalRevision: 2 });
-                Check(await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled, Revision: 2 } &&
-                    (await ReadAssignmentsAsync()).All(row => row.Actor != replacement.Job.Actor) && (await TimedRowsAsync(replacement)).Length == 0 &&
-                    await AcceptAsync(successor, binding, replacement) == ResultDisposition.Refused && actor.Applied.Count == 2,
-                    "cancelled work leaves no body, grant, receipt or applied result");
+                // Do not let module code stall the provider writer. Termination must win while
+                // the worker is inspecting eligibility, before it spends the new attempt.
+                var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var resume = new ManualResetEventSlim();
+                var heldActor = new FixtureActor(type: Kind)
+                {
+                    Withhold = _ =>
+                    {
+                        reached.TrySetResult();
+                        if (!resume.Wait(TimeSpan.FromSeconds(7), token)) throw new TimeoutException("Predicate held a store lock.");
+                        return false;
+                    }
+                };
+                var heldAdapter = new ActorAdapter(headers, heldActor, workerStore.RootSelfIssuer,
+                    rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                var heldRun = Task.Run(() => workerStore.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, heldAdapter, token), token);
+                await reached.Task.WaitAsync(TimeSpan.FromSeconds(4), token);
+                Console.WriteLine("predicate held before spending replacement");
+                try
+                {
+                    Check(replacement.AttemptNumber == 2 && replacement.Attempt != spare.Attempt && replacement.Deadline == spare.Deadline &&
+                        replacement.Job == spare.Job && await workerStore.TryEnterWorkerJobAsync(replacement, token) is not null &&
+                        await workerStore.StageWorkerCompletionAsync(spare, success, token) == Stage.Refused &&
+                        await workerStore.StageWorkerCompletionAsync(replacement, success, token) == Stage.Staged,
+                        "the exact next occurrence keeps the logical job and deadline while the spent attempt stays refused");
+                    var target = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
+                    await using var cursorDb = Open();
+                    var cursor = postgres ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(cursorDb, token);
+                    var selection = PostgresRootSelection.SealRunning(cursor, Tenant, target.Id);
+                    var terminate = postgres ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
+                        new Contract.Target.Ref(target), "terminate-staged", Contract.Kinds.Terminate,
+                        Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                        : await sqlite.OperateAsync(Tenant, target, "terminate-staged", Contract.Kinds.Terminate, selection, null, null, token);
+                    Check(terminate.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
+                    await DriveAsync(successor, async () => await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { TerminalRevision: 2 });
+                    Check(await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled, Revision: 2 } &&
+                        (await ReadAssignmentsAsync()).All(row => row.Actor != replacement.Job.Actor) && (await TimedRowsAsync(replacement)).Length == 0 &&
+                        await AcceptAsync(successor, binding, replacement) == ResultDisposition.Refused && actor.Applied.Count == 2,
+                        "cancelled work leaves no body, grant, receipt or applied result");
+                    Check(!heldRun.IsCompleted, "termination committed while authored eligibility remained held");
+                }
+                finally { resume.Set(); }
+                Check(await heldRun is null && heldActor.Entries == 0,
+                    "an eligibility check released after termination cannot spend the original entry");
                 await successor.ReleaseAsync(token);
 
                 var coldStore = Store();
@@ -743,9 +768,9 @@ internal static class WorkerAssignmentAdmissionChecks
                 Task<JobFinished?> ExecuteAsync(Grant grant) =>
                     workerStore.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token);
 
-                async Task<EfStore.StagedWorkerCompletionPage?> ReadWhileWriterHeldAsync()
+                async Task<StagedWorkerCompletionPage?> ReadWhileWriterHeldAsync()
                 {
-                    Task<EfStore.StagedWorkerCompletionPage> read;
+                    Task<StagedWorkerCompletionPage> read;
                     bool completedUnderLock;
                     await using (var locked = Open())
                     await using (await locked.Database.BeginTransactionAsync(token))

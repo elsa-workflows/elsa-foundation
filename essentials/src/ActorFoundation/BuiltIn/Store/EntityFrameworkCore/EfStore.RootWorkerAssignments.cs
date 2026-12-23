@@ -78,11 +78,6 @@ public sealed partial class EfStore
             throw new StoreFormatException("The PostgreSQL worker assignment slot constraint differs from this build.");
     }
 
-    internal sealed record WorkerJobIdentity(string Tenant, int Partition, string Actor, long Creation, string Key, long Generation);
-    internal sealed record WorkerJobOrigin(string Tenant, int Partition, string Actor, long Creation);
-    internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Origin, string Worker, string Attempt,
-        int Slot, int AttemptNumber, long LeaseUntil, long Deadline);
-
     // The qualification host classifies its own work-carrier type. The provider takes its origin from
     // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
     internal Func<string, string, bool>? SharesWorkerJobOrigin { get; init; }

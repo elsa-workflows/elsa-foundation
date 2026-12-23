@@ -1,36 +1,54 @@
 using Microsoft.EntityFrameworkCore;
-using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
-public sealed partial class EfStore
+public sealed partial class EfStore : IWorkerJobStore
 {
     private sealed record WorkerExecutionBinding(string Reference, string? Header, string? Parent, string? Fault);
 
-    // The calling worker already holds a grant. Only its first committed entry can invoke the callback.
-    // Staging and workflow acceptance are separate operations.
-    internal async Task<JobFinished?> TryExecuteQualifiedWorkerJobAsync(
-        WorkerJobGrant grant, string worker, ActorAdapter adapter, CancellationToken token, string? expectedPayload = null)
-    {
-        var job = grant.Job;
-        if (job.Creation != 1 || worker != grant.Worker || !adapter.OwnsQualifiedWorkerResults(RootSelfIssuer)) return null;
-        if (await EnterQualifiedWorkerJobAsync(grant, adapter, expectedPayload, token) is not { } entry) return null;
+    Task<WorkerJobGrant?> IWorkerJobStore.TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token) =>
+        TryGrantDispatchedWorkerJobAsync(dispatch, worker, limit, lease, token);
 
-        token.ThrowIfCancellationRequested();
-        string? value = null, error = null;
-        try { value = JobResultEncoding.Value(await adapter.ExecuteJobAsync(entry.Model, entry.Context, token)); }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }
-        catch (Exception failure) { error = JobResultEncoding.HandlerFailure(failure); }
-        token.ThrowIfCancellationRequested();
-        return new(job.Key, value, error);
-    }
+    ValueTask<long> IWorkerJobStore.ReadWorkerTimeAsync(CancellationToken token) =>
+        ReadRootTimedJobPublicationTimeAsync(token);
 
-    private async Task<(string Model, JobContext Context)?> EnterQualifiedWorkerJobAsync(
-        WorkerJobGrant grant, ActorAdapter adapter, string? expectedPayload, CancellationToken token)
+    Task<WorkerJobGrant?> IWorkerJobStore.TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token) =>
+        TryRenewWorkerGrantAsync(grant, lease, token);
+
+    Task<StageWorkerCompletion> IWorkerJobStore.StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token) =>
+        StageWorkerCompletionAsync(grant, outcome, token);
+
+    Task<StagedWorkerCompletionPage> IWorkerJobStore.ReadStagedWorkerCompletionsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token) =>
+        ReadStagedWorkerCompletionsAsync(tenant, partition, after, limit, token);
+
+    Task<bool> IWorkerJobStore.TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
+        TryExpireWorkerGrantAsync(grant, token);
+
+    FoundationSelfIssuer? IWorkerJobStore.WorkerIssuer => RootSelfIssuer;
+
+    async Task<WorkerCallbackBinding?> IWorkerJobStore.ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token)
     {
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        return (await ReadWorkerEntryAsync(db, grant, null, token))?.Binding;
+    }
+
+    async Task<WorkerEntry?> IWorkerJobStore.TryEnterAsync(
+        WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload, CancellationToken token)
+    {
+        await using var db = create();
+        await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        if (await ReadWorkerEntryAsync(db, grant, expectedPayload, token) is not { } entry ||
+            !entry.Binding.Matches(expected)) return null;
+        var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        if (now >= entry.LeaseUntil || now >= grant.Deadline || !await MarkWorkerEntryAsync(db, grant, now, token)) return null;
+        await tx.CommitAsync(token);
+        return new(entry.Binding, entry.Target, entry.Ticket);
+    }
+
+    private static async Task<(WorkerCallbackBinding Binding, InstanceRef Target, JobTicket Ticket, long LeaseUntil)?> ReadWorkerEntryAsync(
+        KernelDb db, WorkerJobGrant grant, string? expectedPayload, CancellationToken token)
+    {
         var job = grant.Job;
         var row = await LockWorkerJobAsync(db, job, token);
         if (!MatchesWorkerGrant(row, grant) || row is not { EnteredAt: null, LeaseUntil: { } lease, ReceiptUntil: null } ||
@@ -51,20 +69,7 @@ public sealed partial class EfStore
         var header = DurableKeyJson.Read<RootHeader>(storedHeader);
         if (RootJobTicket.Read(inputs.Ticket, job.Actor, header.Model, timed: true) is not { } ticket)
             return null;
-        var labels = header.Labels.ToDictionary(StringComparer.Ordinal);
-        var callbackHeader = new Contract.ActorHeader(new(binding.Reference), header.Model, job.Tenant,
-            Contract.ActorStatus.Running, binding.Fault, null, null, header.TypeData, labels);
-        if (!adapter.AcceptsQualifiedWorkerCallback(callbackHeader, binding.Parent))
-            return null;
-
-        var context = new JobContext(inputs.Ticket.Target, ticket.Key, ticket.Arguments, job.Creation, grant.AttemptNumber, ticket.Deadline)
-        {
-            FoundationRoot = new(job.Tenant, binding.Reference, new(header.TypeData, labels)),
-            QualifiedAttemptId = grant.Attempt
-        };
-        var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
-        if (now >= lease || now >= row.Deadline || !await MarkWorkerEntryAsync(db, grant, now, token)) return null;
-        await tx.CommitAsync(token);
-        return (header.Model, context);
+        return (new(binding.Reference, header.Model, header.TypeData, header.Labels, binding.Parent, binding.Fault),
+            inputs.Ticket.Target, ticket, lease);
     }
 }

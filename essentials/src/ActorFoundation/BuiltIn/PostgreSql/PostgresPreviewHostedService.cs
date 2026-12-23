@@ -1,3 +1,4 @@
+using QualifiedWorkerPickup = Kernel.Durable.QualifiedWorkerPickup;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;

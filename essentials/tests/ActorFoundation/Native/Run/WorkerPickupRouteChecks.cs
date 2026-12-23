@@ -1,3 +1,4 @@
+using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Sqlite;
@@ -32,8 +33,8 @@ internal static class WorkerPickupRouteChecks
             var checksA = 0;
             var stopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var stopObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var discovered = new TaskCompletionSource<EfStore.QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var stillQueued = new TaskCompletionSource<EfStore.QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var discovered = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stillQueued = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
             var resumeRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var entries = new System.Collections.Concurrent.ConcurrentDictionary<string, Contract.IJob>();
             var cancellations = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
@@ -85,7 +86,7 @@ internal static class WorkerPickupRouteChecks
                 "host stop cancels the pending route without entering its callback or reporting another route failure");
             return 0;
 
-            async ValueTask<bool> RouteAsync(EfStore.QueuedWorkerDispatch dispatch, CancellationToken stop)
+            async ValueTask<bool> RouteAsync(QueuedWorkerDispatch dispatch, CancellationToken stop)
             {
                 if (synchronous)
                 {
