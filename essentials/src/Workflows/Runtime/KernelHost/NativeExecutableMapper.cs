@@ -157,6 +157,15 @@ public static partial class NativeExecutableMapper
         }
     }
 
+    private static string? RefusalForRun(Registration registration, KernelHostCapabilities capabilities)
+    {
+        if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
+            return bridge.RunAvailability is { } availability ? availability(capabilities) : registration.Unavailable;
+
+        return registration.UnavailableFor(new(capabilities.Schedules, capabilities.Timers,
+            capabilities.Children, capabilities.RequestEndpoints));
+    }
+
     private static Dictionary<string, Registration> ResolveRegistrations(WorkflowExecutable executable,
         Elsa.Activities.IActivityRegistry activityRegistry, KernelHostCapabilities? capabilities)
     {
@@ -171,7 +180,7 @@ public static partial class NativeExecutableMapper
             if (registration is null)
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
                     $"Install a compatible registration for {node.ActivityType} at pinned version {node.ActivityTypeVersion}, or republish the workflow from source.");
-            var refusal = capabilities is null ? registration.Unavailable : LegacyActivitySource.RefusalForRun(registration, capabilities);
+            var refusal = capabilities is null ? registration.Unavailable : RefusalForRun(registration, capabilities);
             if (refusal is { } reason)
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId, reason);
             // A registered worker pins its declaration in the catalog payload, even when the authored placement is Inline.

@@ -33,9 +33,6 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration,
         Func<IRuntimeActivityCapabilities, string?>? RunAvailability, CompositeCompatibility? Composite);
 
-    internal static string? RefusalForRun(Contracts.ActivityRegistration registration, KernelHostCapabilities capabilities) =>
-        BridgeFor(registration)?.RunAvailability is { } availability ? availability(capabilities) : registration.Unavailable;
-
     internal static CompositeCompatibility? CompositeFor(Contracts.ActivityRegistration registration)
     {
         if (BridgeFor(registration)?.Composite is { } legacy) return legacy;

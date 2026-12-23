@@ -123,6 +123,7 @@ public sealed class ActivityRegistration(
     string? keyPrefix = null)
 {
     private readonly IReadOnlyDictionary<string, PropertyInfo>? _inputMembers;
+    private readonly Func<ActivityRuntimeCapabilities, string?>? _availability;
 
     /// <summary>Creates a class-backed registration and derives its runtime facts from its declared implementation.</summary>
     public ActivityRegistration(Type implementationType, ActivityDescriptor descriptor,
@@ -156,6 +157,15 @@ public sealed class ActivityRegistration(
             LegacyWaitCheckpoint = (wait.FrameType, wait.ReadsVersionZeroState);
     }
 
+    internal ActivityRegistration(Type implementationType, ActivityDescriptor descriptor,
+        ActivityRuntimeCapabilities composition, Func<ActivityRuntimeCapabilities, string?> availability,
+        Func<IServiceProvider, IActivityImplementation> create, string? keyPrefix = null)
+        : this(implementationType, descriptor, create, keyPrefix: keyPrefix)
+    {
+        _availability = availability;
+        Unavailable = availability(composition);
+    }
+
     /// <summary>The historical frame name and state compatibility declared by the exact waiting implementation.</summary>
     public (string? FrameType, bool ReadsVersionZeroState) LegacyWaitCheckpoint { get; }
 
@@ -176,6 +186,11 @@ public sealed class ActivityRegistration(
 
     public ActivityDescriptor Descriptor { get; } = descriptor;
     public string? Unavailable { get; } = unavailable;
+
+    /// <summary>Returns the admission refusal for the capabilities selected for the run, if any.</summary>
+    public string? UnavailableFor(ActivityRuntimeCapabilities capabilities) =>
+        _availability is { } availability ? availability(capabilities) : Unavailable;
+
     public string? KeyPrefix { get; } = keyPrefix;
     public ActivityPreExecutionCheck? BeforeExecution { get; init; }
     public bool UsesInvocationIdentity { get; init; }

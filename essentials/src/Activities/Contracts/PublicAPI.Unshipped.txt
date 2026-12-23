@@ -282,6 +282,14 @@ Elsa.Activities.ActivityRegistration.Create(System.IServiceProvider! services) -
 Elsa.Activities.ActivityRegistration.Descriptor.get -> Elsa.Activities.ActivityDescriptor!
 Elsa.Activities.ActivityRegistration.KeyPrefix.get -> string?
 Elsa.Activities.ActivityRegistration.Unavailable.get -> string?
+Elsa.Activities.ActivityRegistration.UnavailableFor(Elsa.Activities.ActivityRuntimeCapabilities capabilities) -> string?
+Elsa.Activities.ActivityRuntimeCapabilities
+Elsa.Activities.ActivityRuntimeCapabilities.ActivityRuntimeCapabilities() -> void
+Elsa.Activities.ActivityRuntimeCapabilities.ActivityRuntimeCapabilities(bool schedules, bool timers, bool children, bool requestEndpoints) -> void
+Elsa.Activities.ActivityRuntimeCapabilities.Children.get -> bool
+Elsa.Activities.ActivityRuntimeCapabilities.RequestEndpoints.get -> bool
+Elsa.Activities.ActivityRuntimeCapabilities.Schedules.get -> bool
+Elsa.Activities.ActivityRuntimeCapabilities.Timers.get -> bool
 Elsa.Activities.ActivityRegistrationOptions
 Elsa.Activities.ActivityRegistrationOptions.ActivityRegistrationOptions() -> void
 Elsa.Activities.ActivityRegistrationOptions.KeyPrefix.get -> string?

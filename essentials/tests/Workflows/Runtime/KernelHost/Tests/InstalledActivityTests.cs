@@ -448,7 +448,7 @@ public sealed class InstalledActivityTests
         new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
-        var installed = new LegacyActivitySource(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), scope.ServiceProvider).Activities();
+        var installed = scope.ServiceProvider.GetServices<Declared.ActivityRegistration>();
         var registry = new KernelActivityRegistry(installed, []);
         var registration = Assert.Single(registry.All, candidate => candidate.Descriptor.Type == Types.Delay);
         Assert.IsType<Elsa.Activities.Scheduling.Activities.Delay>(registration.Create(scope.ServiceProvider));

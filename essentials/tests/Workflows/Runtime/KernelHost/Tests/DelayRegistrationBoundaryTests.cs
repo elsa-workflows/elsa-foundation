@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scheduling;
@@ -14,28 +15,46 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 public sealed class DelayRegistrationBoundaryTests
 {
+    private const string DelayUnavailable = "Delay is unavailable on this host. Wait for an event or an HTTP request instead.";
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Direct_Delay_checks_the_selected_run_independently_of_the_composed_host(bool composedTimers, bool selectedTimers)
+    {
+        using var provider = Services(new(Timers: composedTimers));
+        using var scope = provider.CreateScope();
+        var installed = Installed(scope.ServiceProvider);
+        var delay = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Delay);
+        var executable = DelayExecutable();
+        Assert.Equal(composedTimers ? null : DelayUnavailable, delay.Unavailable);
+        Assert.Null(LegacyActivitySource.BridgeFor(delay));
+        var registry = new KernelActivityRegistry(installed, []);
+        if (composedTimers)
+            Assert.NotNull(NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry).Root.Hosted);
+        else
+            Assert.Equal(DelayUnavailable, Assert.Throws<NativeMappingRefusedException>(() =>
+                NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: registry)).Reason);
+
+        var selected = new KernelHostCapabilities(Schedules: false, Timers: selectedTimers);
+        if (selectedTimers)
+            Assert.NotNull(Map(executable, installed, selected).Root.Hosted);
+        else
+        {
+            var refused = Assert.Throws<NativeMappingRefusedException>(() => Map(executable, installed, selected));
+            Assert.Equal("delay", refused.Node);
+            Assert.Equal(DelayUnavailable, refused.Reason);
+        }
+    }
+
     [Fact]
-    public void Descriptor_identical_direct_Delay_loses_the_per_map_timer_refusal()
+    public void Schedule_admission_still_refuses_Timer_and_Cron_independently_of_Delay()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
         var installed = Installed(scope.ServiceProvider);
-        var delay = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Delay);
-        var direct = Direct(delay);
-        var executable = DelayExecutable();
-        Assert.Null(delay.Unavailable);
-        Assert.Same(delay.Descriptor, direct.Descriptor);
-        Assert.Equal(delay.BindingImplementationType, direct.BindingImplementationType);
-        Assert.IsType<DelayActivity>(direct.Create(scope.ServiceProvider));
-        Assert.NotNull(Map(executable, installed, new(Schedules: false)).Root.Hosted);
-
-        var timersOff = new KernelHostCapabilities(Timers: false);
-        var disabled = Assert.Throws<NativeMappingRefusedException>(() => Map(executable, installed, timersOff));
-        Assert.Equal("delay", disabled.Node);
-        Assert.Equal("Delay is unavailable on this host. Wait for an event or an HTTP request instead.", disabled.Reason);
-        Assert.NotNull(Map(executable, [direct], timersOff).Root.Hosted);
-
         var schedulesOff = new KernelHostCapabilities(Schedules: false);
+        Assert.NotNull(Map(DelayExecutable(), installed, schedulesOff).Root.Hosted);
         var timer = Executable(Node("timer", Types.Timer, [Literal("Interval", "00:00:02", "TimeSpan")]));
         var cron = Executable(Node("cron", "Elsa.Cron", [Literal("Expression", "0 * * * *", "String")]));
         Assert.Equal("Timer triggers are unavailable on this host. Choose another workflow start.",
@@ -45,7 +64,7 @@ public sealed class DelayRegistrationBoundaryTests
     }
 
     [Fact]
-    public async Task Original_Native_timer_resumes_through_the_bridge_without_reissuing()
+    public async Task Original_Native_timer_resumes_with_the_direct_registration_without_reissuing()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
@@ -53,8 +72,10 @@ public sealed class DelayRegistrationBoundaryTests
         var delay = Assert.Single(installed, registration => registration.Descriptor.Type == Types.Delay);
         var executable = DelayExecutable();
         var original = MapPrototype(executable);
-        var before = Map(executable, installed, KernelHostCapabilities.All);
-        var direct = Map(executable, [Direct(delay)], KernelHostCapabilities.All);
+        var direct = Map(executable, installed, KernelHostCapabilities.All);
+        var otherPrefix = new Activities.ActivityRegistration(typeof(DelayActivity), delay.Descriptor,
+            static _ => new DelayActivity(), keyPrefix: "tests");
+        var incompatible = Map(executable, [otherPrefix], KernelHostCapabilities.All);
 
         var waiting = await NativeTurn.StartAsync(original);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
@@ -79,14 +100,14 @@ public sealed class DelayRegistrationBoundaryTests
                 }
             });
 
-        var recovered = await waiting.DeliverAtAsync(Reopen(before), wait.Value.Due!.Value, receipt);
+        var recovered = await waiting.DeliverAtAsync(Reopen(direct), wait.Value.Due!.Value, receipt);
         Assert.Equal(Contract.ActorStatus.Finished, recovered.Status);
         Assert.True(Assert.Single(calls).WaitCallback!.ReadVersionZeroState);
         Assert.Empty(recovered.Sent);
         Assert.Empty(recovered.Native.Waits);
 
         calls.Clear();
-        var missingHistory = await waiting.DeliverAtAsync(Reopen(direct), wait.Value.Due.Value, receipt);
+        var missingHistory = await waiting.DeliverAtAsync(Reopen(incompatible), wait.Value.Due.Value, receipt);
         Assert.Equal(Contract.ActorStatus.Faulted, missingHistory.Status);
         Assert.Equal("native.recovery-material-changed", missingHistory.SubStatus);
         Assert.Empty(calls);
@@ -94,37 +115,33 @@ public sealed class DelayRegistrationBoundaryTests
     }
 
     [Fact]
-    public void The_plain_class_registration_refuses_the_legacy_only_declaration()
+    public void Direct_Delay_keeps_the_exact_legacy_descriptor_and_registration_identity()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
         var installed = Assert.Single(Installed(scope.ServiceProvider), registration => registration.Descriptor.Type == Types.Delay);
-        var before = Assert.Single(installed.Descriptor.Inputs);
-        Assert.Equal("Duration", before.Key);
-        Assert.Equal("00:00:00", before.DefaultValue!.Value.GetString());
-        Assert.Equal("Literal", before.DefaultSyntax);
-        Assert.Equal(Activities.SecretBindingRefusalReason.PersistedByActivity, before.SecretBindingRefusal);
-
-        Assert.True(installed.Descriptor.WaitsOnTimerOnly);
-
-        var refusal = Assert.Throws<InvalidOperationException>(() =>
-            Activities.ActivityServiceCollectionExtensions.AddActivity<DelayActivity>(new ServiceCollection()));
-        Assert.Equal($"Activity class '{typeof(DelayActivity).FullName}' must declare an activity key.", refusal.Message);
+        var old = Assert.Single(new LegacyActivitySource(
+            [new RuntimeActivityRegistration(typeof(DelayActivity))], scope.ServiceProvider).Activities());
+        Assert.Equal(JsonSerializer.Serialize(old.Descriptor), JsonSerializer.Serialize(installed.Descriptor));
+        Assert.Equal(old.KeyPrefix, installed.KeyPrefix);
+        Assert.Equal(old.BindingImplementationType, installed.BindingImplementationType);
+        Assert.True(installed.FactoryBindsDeclaredImplementation);
+        Assert.IsType<DelayActivity>(installed.Create(scope.ServiceProvider));
+        Assert.Equal(("Kernel.Native.Delay", true), installed.LegacyWaitCheckpoint);
+        Assert.DoesNotContain(scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(DelayActivity));
     }
 
-    private static ServiceProvider Services()
+    private static ServiceProvider Services(KernelHostCapabilities? capabilities = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IRuntimeActivityCapabilities>(KernelHostCapabilities.All);
+        services.AddSingleton<IRuntimeActivityCapabilities>(capabilities ?? KernelHostCapabilities.All);
         new KernelActivitiesSchedulingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }
 
     private static IReadOnlyList<Activities.ActivityRegistration> Installed(IServiceProvider scope) =>
-        new LegacyActivitySource(scope.GetServices<RuntimeActivityRegistration>(), scope).Activities().ToArray();
-
-    private static Activities.ActivityRegistration Direct(Activities.ActivityRegistration legacy) =>
-        new(typeof(DelayActivity), legacy.Descriptor, static _ => new DelayActivity(), legacy.Unavailable);
+        scope.GetServices<Activities.ActivityRegistration>()
+            .Concat(new LegacyActivitySource(scope.GetServices<RuntimeActivityRegistration>(), scope).Activities()).ToArray();
 
     private static WorkflowExecutable DelayExecutable() =>
         Executable(Node("delay", Types.Delay, [Literal("Duration", "00:00:02", "TimeSpan")]));

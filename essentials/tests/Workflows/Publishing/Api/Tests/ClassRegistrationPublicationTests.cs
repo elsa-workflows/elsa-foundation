@@ -14,6 +14,7 @@ using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Activities.Graph.Runtime;
 using Elsa.Activities.Graph.Runtime.Activities;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Activities.Scheduling;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -30,6 +31,7 @@ using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using Do = Elsa.Activities.Do.Activities.Do;
+using DelayActivity = Elsa.Activities.Scheduling.Activities.Delay;
 using EventActivity = Elsa.Activities.Primitives.Activities.Event;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using For = Elsa.Activities.For.Activities.For;
@@ -91,32 +93,50 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(FlowchartActivity), "Elsa.Flowchart")]
     [InlineData(typeof(Publisher), "Elsa.PublishEvent")]
     [InlineData(typeof(EventActivity), "Elsa.Event")]
+    [InlineData(typeof(DelayActivity), "Elsa.Delay")]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
         var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));
-        var current = await ReadCatalog(services =>
-        {
-            new ActivitiesControlFlowFeature().ConfigureServices(services);
-            new ActivitiesSequenceFeature().ConfigureServices(services);
-            new ActivitiesFlowchartFeature().ConfigureServices(services);
-            new ActivitiesPrimitivesFeature().ConfigureServices(services);
-        });
+        var current = await ReadCatalog(ConfigureInstalled);
 
         Assert.IsType<ClrActivityDescriptor>(current.Descriptor);
         Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);
         Assert.Equal(JsonSerializer.Serialize(previous, JsonBaseline.Options), JsonSerializer.Serialize(current, JsonBaseline.Options));
         Assert.Equal(Hash(previous), Hash(current));
+        if (activity == typeof(DelayActivity))
+        {
+            var disabled = await ReadCatalog(ConfigureInstalled, new(Timers: false));
+            Assert.Equal(Hash(previous), Hash(disabled));
+        }
 
-        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure)
+        static void ConfigureInstalled(IServiceCollection services)
+        {
+            new ActivitiesControlFlowFeature().ConfigureServices(services);
+            new ActivitiesSequenceFeature().ConfigureServices(services);
+            new ActivitiesFlowchartFeature().ConfigureServices(services);
+            new ActivitiesPrimitivesFeature().ConfigureServices(services);
+            new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+        }
+
+        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure, KernelHostCapabilities? capabilities = null)
         {
             var services = new ServiceCollection().AddLogging();
+            if (capabilities is not null)
+                services.AddSingleton<IRuntimeActivityCapabilities>(capabilities);
             configure(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
             new ClrActivityReconciliationFeature().ConfigureServices(services);
             using var provider = services.BuildServiceProvider();
             using var scope = provider.CreateScope();
             var catalog = scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
-            return Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
+            var row = Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
+            if (capabilities is { Timers: false })
+            {
+                var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+                Assert.Equal("Delay is unavailable on this host. Wait for an event or an HTTP request instead.",
+                    registry.Find(row.ActivityTypeKey, row.Version)?.Unavailable);
+            }
+            return row;
         }
 
         static string Hash(ActivityVersionReconciliationModel row)
