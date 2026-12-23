@@ -266,11 +266,7 @@ public sealed class RegisteredParallelTests
                 var installed = provider.GetServices<Activities.ActivityRegistration>().ToArray();
                 // The prototype supplies only activities missing from the installed fixture. A synthetic
                 // entry must not make an older version selectable for a real installed activity.
-                var keys = registered.Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
-                keys.UnionWith(installed.Where(item => item.Descriptor.Kind == Activities.ActivityKind.Composite &&
-                    item is { FactoryBindsDeclaredImplementation: true, ImplementationType: { } impl } &&
-                    item.BindingImplementationType == impl && typeof(Activities.CompositeActivity).IsAssignableFrom(impl))
-                    .Select(item => item.Descriptor.Type));
+                var keys = registered.Concat(installed).Select(item => item.Descriptor.Type).ToHashSet(StringComparer.Ordinal);
                 var others = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(item => !keys.Contains(item.Descriptor.Type));
                 return new KernelActivityRegistry([.. registered, .. others, .. installed], [], provider);
             });
