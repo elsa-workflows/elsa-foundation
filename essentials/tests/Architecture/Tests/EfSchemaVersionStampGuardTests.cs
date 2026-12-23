@@ -53,7 +53,7 @@ public sealed class EfSchemaVersionStampGuardTests
     [Fact]
     public void Every_table_of_every_EF_module_carries_a_required_schema_version_stamp()
     {
-        var violations = FindInDeclaredSnapshots(FindUnstampedTables);
+        var violations = FindInDeclaredSnapshots(FindUnstampedTables).Where(violation => !IsEngineTable(violation)).ToArray();
 
         Assert.True(
             violations.Length == 0,
@@ -61,6 +61,16 @@ public sealed class EfSchemaVersionStampGuardTests
             "check on read before deserializing anything, so a row a newer module version wrote reports skew (#2119). " +
             "Unstamped tables:" + Environment.NewLine + string.Join(Environment.NewLine, violations));
     }
+
+    /// <summary>
+    /// The engine's own tables carry no stamp. The marker table <c>KernelStoreVersions</c> versions the whole store, and the
+    /// engine checks it. The owner approved this exception in ADR 0102. It takes effect when the engine's module declares
+    /// <c>[EfModule]</c>, because this guard reads declared modules only. The finalization tables then stay under the rule.
+    /// </summary>
+    private static bool IsEngineTable(string violation) =>
+        (violation.Contains("ActorFoundationPostgreSqlDbContextModelSnapshot.cs: ", StringComparison.Ordinal)
+            || violation.Contains("ActorFoundationSqliteDbContextModelSnapshot.cs: ", StringComparison.Ordinal))
+        && !violation.Contains(": __", StringComparison.Ordinal);
 
     [Fact]
     public void Every_stamped_table_indexes_its_stamp_without_making_it_unique()
