@@ -1804,12 +1804,6 @@ export function WorkflowEditor({
             confirmType="button" onConfirm={() => { void confirmUnavailableExpressionValidation(); }} />} />
       ) : null}
 
-      <VariableRenameNotice
-        outcome={variableRename.outcome}
-        labelFor={variableRenameLabel}
-        onSelectReference={goToRenamedReference}
-        onDismiss={dismissVariableRename}
-      />
       <GraphAuthoringWorkbench
         resourceKind="workflow-definition"
         layout={sidePanelLayout}
@@ -2075,6 +2069,13 @@ export function WorkflowEditor({
           activeTabId: activeRightPanel.id,
           onSelect: setActiveRightPanelId
         }}
+      />
+      {/* Below the workbench: the notice arrives after a rename commits, and above it would move the tabs under a click. */}
+      <VariableRenameNotice
+        outcome={variableRename.outcome}
+        labelFor={variableRenameLabel}
+        onSelectReference={goToRenamedReference}
+        onDismiss={dismissVariableRename}
       />
     </section>
   );

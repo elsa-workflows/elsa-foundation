@@ -68,10 +68,10 @@ test("selecting a published decision leaves table inputs unset until they are en
 test("an unpublished @latest pin explains that Review & publish cannot freeze the draft", async ({ page }, testInfo) => {
   const inspector = await openInspector(page, "&unpublished=1");
   await expect(inspector.getByRole("alert").first()).toContainText("no published version");
-  await expect(inspector.getByText("Review & publish cannot pin a draft with @latest.")).toBeVisible();
+  await expect(inspector.getByText("Publish it before Review & publish; these fields follow the current draft table.")).toBeVisible();
   await expect(inspector.getByLabel("amount", { exact: true })).toBeVisible();
   await expect(page.locator(".wf-validation")).toContainText("Review & publish cannot pin a draft with @latest.");
-  await expect(page.getByText("No validation errors")).toHaveCount(0);
+  await expect(page.getByText("No validation issues found")).toHaveCount(0);
   await capture(page, testInfo, "3979-unpublished-warning");
 });
 
@@ -82,7 +82,7 @@ test("switching tables keeps extras until they are removed", async ({ page }, te
   await inspector.getByLabel("Business decision", { exact: true }).selectOption({ label: "Scoring" });
   await expect(inspector.getByText("InputMembership")).toBeVisible();
   await expect(page.locator(".wf-validation")).toContainText("InputMembership");
-  await expect(page.getByText("No validation errors")).toHaveCount(0);
+  await expect(page.getByText("No validation issues found")).toHaveCount(0);
   await expect(inspector.getByLabel("score", { exact: true })).toBeVisible();
   await expect(inspector.getByLabel("score value kind", { exact: true })).toHaveValue("unset");
   await expect(inspector.getByLabel("amount (not in this table)", { exact: true })).toBeVisible();
@@ -106,7 +106,7 @@ test("a type switch keeps the stored kind until an edit writes the displayed typ
   await inspector.getByLabel("Business decision version", { exact: true }).selectOption({ label: "Version 2" });
   await expect(inspector.getByText("InputTypeMismatch")).toBeVisible();
   await expect(page.locator(".wf-validation")).toContainText("InputTypeMismatch");
-  await expect(page.getByText("No validation errors")).toHaveCount(0);
+  await expect(page.getByText("No validation issues found")).toHaveCount(0);
   const mismatched = JSON.parse((await inspector.getByTestId("authored-state").textContent())!);
   expect(mismatched.Inputs.expression.value.amount).toEqual({ kind: "number", value: "950" });
   await capture(page, testInfo, "3979-type-switch-mismatch");
@@ -145,7 +145,7 @@ test("an empty required number is not Ready on the validation surface", async ({
   await inspector.getByLabel("amount", { exact: true }).fill("");
   await expect(inspector.getByText("InvalidValue")).toBeVisible();
   await expect(page.locator(".wf-validation")).toContainText("InvalidValue");
-  await expect(page.getByText("No validation errors")).toHaveCount(0);
+  await expect(page.getByText("No validation issues found")).toHaveCount(0);
   await capture(page, testInfo, "3979-empty-amount-invalid");
 });
 
@@ -238,7 +238,7 @@ test("an unrelated custom activity does not look up a decision table", async ({ 
   const inspector = await openInspector(page, "&unrelated=1");
   await expect(inspector.getByRole("heading", { name: "Notify" })).toBeVisible();
   await expect(inspector.getByTestId("authored-state")).toContainText("ops@example.com");
-  await expect(page.getByText("No validation errors")).toBeVisible();
+  await expect(page.getByText("No validation issues found")).toBeVisible();
   await inspector.getByRole("button", { name: "Review & publish", exact: true }).click();
   await expect(page.getByTestId("review-status")).toHaveText("ready");
   await expect(page.getByRole("dialog", { name: "Review and publish" })).not.toContainText("InputMembership");
@@ -297,7 +297,7 @@ test("JavaScript Inputs binding does not report MissingInput or block Review", a
   await expect(inspector.getByRole("button", { name: "Inputs expression syntax: JavaScript" })).toBeVisible();
   await expect(inspector.getByLabel("amount", { exact: true })).toHaveCount(0);
   await expect(inspector.getByRole("alert").filter({ hasText: "MissingInput" })).toHaveCount(0);
-  await expect(page.locator(".wf-validation")).toHaveText("No validation errors");
+  await expect(page.locator(".wf-validation")).toHaveText("No validation issues found");
   await inspector.getByRole("button", { name: "Review & publish", exact: true }).click();
   await expect(page.getByTestId("review-status")).toHaveText("ready");
   await expect(page.getByRole("dialog", { name: "Review and publish" })).not.toContainText("MissingInput");

@@ -25,6 +25,11 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
       await page.getByRole("button", { name: item.add, exact: true }).click();
       await page.getByRole("textbox", { name: item.field, exact: true }).fill(item.value);
       if (item.tab === "Variables") {
+        // The rename notice must not move the tabs: a click that lands as it appears would be lost.
+        const tabsTop = (await views.boundingBox())!.y;
+        await page.getByRole("textbox", { name: item.field, exact: true }).blur();
+        await expect(page.getByRole("region", { name: "Variable rename", exact: true })).toBeInViewport({ ratio: 1 });
+        expect((await views.boundingBox())!.y).toBe(tabsTop);
         if (width === 1440) await page.screenshot({ path: testInfo.outputPath("variables-tab.png") });
         const controlBoxes = await page.locator(".wf-properties-table tbody tr .studio-form-control").evaluateAll(elements =>
           elements.map(element => {
