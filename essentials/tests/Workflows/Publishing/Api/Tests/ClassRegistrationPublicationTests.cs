@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Bpmn;
 using Elsa.Activities.ControlFlow;
+using Elsa.Activities.Sequence;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Services;
@@ -31,6 +32,7 @@ using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
 using If = Elsa.Activities.If.Activities.If;
 using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
+using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
 using While = Elsa.Activities.While.Activities.While;
 
@@ -80,10 +82,15 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(For), "Elsa.For")]
     [InlineData(typeof(Switch), "Elsa.Switch")]
     [InlineData(typeof(ForEach), "Elsa.ForEach")]
+    [InlineData(typeof(SequenceActivity), "Elsa.Sequence")]
     public async Task Class_owned_control_flow_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
         var previous = await ReadCatalog(services => services.AddSingleton(new RuntimeActivityRegistration(activity)));
-        var current = await ReadCatalog(services => new ActivitiesControlFlowFeature().ConfigureServices(services));
+        var current = await ReadCatalog(services =>
+        {
+            new ActivitiesControlFlowFeature().ConfigureServices(services);
+            new ActivitiesSequenceFeature().ConfigureServices(services);
+        });
 
         Assert.IsType<ClrActivityDescriptor>(current.Descriptor);
         Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);

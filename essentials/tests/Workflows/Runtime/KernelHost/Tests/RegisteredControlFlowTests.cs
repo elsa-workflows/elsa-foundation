@@ -33,6 +33,7 @@ public sealed class RegisteredControlFlowTests
     [InlineData(typeof(For), "Elsa.For", "1.0.0", true, false)]
     [InlineData(typeof(Switch), "Elsa.Switch", "4.1.0", true, false)]
     [InlineData(typeof(ForEach), "Elsa.ForEach", "1.0.0", true, false)]
+    [InlineData(typeof(SequenceActivity), "Elsa.Sequence", "1.0.0", false, false)]
     public void The_installed_class_registration_preserves_the_composite_descriptor_and_retry_boundaries(
         Type type, string key, string pin, bool retryOnStart, bool retryOnBodyCompleted)
     {

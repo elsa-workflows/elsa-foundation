@@ -12,7 +12,7 @@ using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Sequence.Activities;
 
-[Activity("Elsa.Sequence", Icon = "ListTree")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivityStructure("elsa.sequence.structure", "1.0.0", Mode = "sequence", SupportsScopedVariables = true)]
 [ActivityChildSlot("Sequence.Activities", "activities", "Activities", ActivityChildSlotCardinalities.Many)]
 [ActivityOutcome(ActivityOutcomes.Done)]
@@ -24,9 +24,28 @@ namespace Elsa.Activities.Sequence.Activities;
 // completed node alone, so a rescheduled faulted child's completion continues the sequence (#3135).
 public sealed class Sequence : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>, IRuntimeAcceptsRescheduledFaultedChild
 {
+    private const string TypeKey = "Elsa.Sequence";
+    private const string Icon = "ListTree";
+
     public const string ActivitiesSlotName = "Sequence.Activities";
     public const string StructureKind = "elsa.sequence.structure";
     public const string StructureSchemaVersion = "1.0.0";
+
+    internal static Contracts.ActivityRegistration Register()
+    {
+        var type = typeof(Sequence);
+        var unit = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
+        var slot = new Contracts.ActivitySlotDescriptor(ActivitiesSlotName, ActivityChildSlotCardinalities.Many, "activities", "Activities");
+        var descriptor = new Contracts.ActivityDescriptor(TypeKey, ActivityTypeMetadata.GetRegisteredVersion(type),
+            Contracts.ActivityKind.Composite, [], [], [ActivityOutcomes.Done, ActivityOutcomes.Break], [slot],
+            new(StructureKind, StructureSchemaVersion, Mode: "sequence", SupportsScopedVariables: true),
+            IsTrigger: false, Contracts.SideEffectProfile.ReplaySafe, EffectFree: true, WaitsOnTimerOnly: false, Background: null,
+            new Contracts.ActivityPresentation(nameof(Sequence), Icon: Icon))
+        {
+            Result = new Contracts.ActivityResultDescriptor(unit.Alias, unit.CollectionKind.ToString())
+        };
+        return new(type, descriptor, static _ => new Sequence());
+    }
 
     ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
         throw new InvalidOperationException("Sequence must be invoked through its structural callbacks.");
