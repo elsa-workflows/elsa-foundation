@@ -192,8 +192,10 @@ public sealed class BackgroundEligibilityPublicationTests
         var services = new ServiceCollection();
         new GraphActivitiesRuntimeHostingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        return Assert.Single(provider.GetServices<RuntimeActivityRegistration>(), registration => registration.ActivityType == typeof(Complete))
-            .ActivityType;
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<global::Elsa.Activities.IActivityRegistry>().All);
+        Assert.Same(typeof(Complete), registration.ImplementationType);
+        return registration.ImplementationType!;
     }
 
     private static Task<Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableCompilationException> AssertRefusedAsync(ActivityNode root, Type activityType) =>

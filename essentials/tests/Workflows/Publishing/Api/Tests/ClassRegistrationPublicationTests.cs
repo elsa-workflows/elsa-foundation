@@ -42,10 +42,21 @@ public sealed class ClassRegistrationPublicationTests
         var actual = (await provider.GetRequiredService<ClrActivityReconciliationSource>().Read(default)).ToArray();
 
         Assert.Equal(3, actual.Length);
+        Assert.DoesNotContain(declarations, declaration => declaration.ActivityType == typeof(Complete));
+        Assert.Equal(2, declarations.Length);
         Assert.Single(provider.GetServices<IActivityTriggerStimulusProvider>());
         Assert.Single(provider.GetServices<IRecurringTriggerScheduleProvider>());
         var withoutLegacyDeclarations = await ReadCatalog(registry);
         Assert.Equal(RowJson(actual), RowJson(withoutLegacyDeclarations));
+
+        var baselineServices = new ServiceCollection().AddLogging();
+        baselineServices.AddSingleton(new RuntimeActivityRegistration(typeof(Complete)));
+        new ActivitiesBpmnFeature().ConfigureServices(baselineServices);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(baselineServices);
+        using var baselineRoot = baselineServices.BuildServiceProvider();
+        using var baselineScope = baselineRoot.CreateScope();
+        var legacyRegistry = baselineScope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        Assert.Equal(RowJson(await ReadCatalog(legacyRegistry)), RowJson(actual));
 
         // Use the real composed declarations and descriptors with factories that fail if the projector calls them.
         var withForbiddenFactories = new Activities.ActivityRegistry(registry.All.Select(entry =>
@@ -61,6 +72,12 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal(Activities.ActivityKind.Leaf, complete.Descriptor.Kind);
         Assert.Null(complete.Descriptor.Structure);
         Assert.Null(complete.Unavailable);
+        Assert.Equal(["Done"], complete.Descriptor.Outcomes);
+        Assert.Equal(["activity-definition-graph"], complete.Descriptor.Presentation.Palette?.ResourceKinds);
+        var computed = Assert.Single(complete.Descriptor.Inputs, input => input.Key == "computedOutcome");
+        Assert.True(computed.OmitNullLiteral);
+        Assert.Equal("Computed outcome", computed.DisplayName);
+
         const string bpmnReason = "This host cannot execute BPMN activities on the workflow kernel. Choose a workflow activity instead.";
         Assert.Equal(bpmnReason, process.Unavailable);
         Assert.Equal(bpmnReason, decision.Unavailable);

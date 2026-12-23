@@ -3,7 +3,6 @@ extern alias ActivityKit;
 using System.Text.Json;
 using Elsa.Activities.Graph.Runtime;
 using Elsa.Activities.Graph.Runtime.Activities;
-using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Kit = ActivityKit::Elsa.Activities.Testing;
@@ -51,9 +50,11 @@ public sealed class RegisteredCompleteTests
         var services = new ServiceCollection();
         new GraphActivitiesRuntimeHostingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
-        var registration = Assert.Single(provider.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == typeof(Complete));
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<global::Elsa.Activities.IActivityRegistry>().All);
+        Assert.Same(typeof(Complete), registration.ImplementationType);
         await Kit.ActivityConformance.Check(new Kit.ActivityScenario<Complete>(
-            () => (Complete)ActivatorUtilities.CreateInstance(provider, registration.ActivityType),
+            () => Assert.IsType<Complete>(registration.Create(scope.ServiceProvider)),
             async run => verify(await run.ExecuteAsync(new("run", "exit", "", 0, "effect"))),
             (activity, _) => bind(activity)));
     }
