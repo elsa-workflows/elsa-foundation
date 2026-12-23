@@ -138,7 +138,7 @@ PostgreSQL also has four objects that are not triggers. They go in the same slic
 | View `FoundationRootMessages` | Joins the two parts that `kernel_root_self_insert` splits a message into | Nothing. The message is no longer split |
 | Function `kernel_insert_event` | Adds an event unless it exists, and picks its actor | One "insert unless it exists" statement, repeated when another event took its place |
 | Sequence `kernel_event_actor` | Numbers new event actors | An identifier made in C# |
-| Function `kernel_actor_list_filter` | Turns a header into the JSON that lists filter on | The C# writer |
+| Function `kernel_actor_list_filter` | Turns a header into the JSON that lists filter on | The C# writer already does this in the shipped setup. The function leaves with the installer |
 
 The base64 text takes a third more space than the binary column did. It is used only for a message with characters that a text column
 cannot hold. PostgreSQL now also counts that text against the size limits, as SQLite does. A failed message of this kind larger than
