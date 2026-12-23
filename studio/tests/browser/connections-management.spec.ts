@@ -30,7 +30,11 @@ for (const width of [320, 768, 1024, 1440]) {
     await opener.press("Enter");
     const details = page.getByRole("dialog", { name: "Customer API", exact: true });
     await expect(details).toBeVisible();
-    await expect(details.getByRole("button", { name: "Technical details", exact: true })).toHaveAttribute("aria-expanded", "false");
+    const technical = details.getByRole("button", { name: "Technical details", exact: true });
+    await expect(technical).toHaveAttribute("aria-expanded", "false");
+    const technicalBodyId = await technical.getAttribute("aria-controls");
+    expect(technicalBodyId).toBeTruthy();
+    await expect(details.locator(`[id="${technicalBodyId}"]`)).toBeHidden();
     await details.getByRole("button", { name: "Close connection details", exact: true }).press("Shift+Tab");
     await expect(details.getByRole("button", { name: "Test", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
