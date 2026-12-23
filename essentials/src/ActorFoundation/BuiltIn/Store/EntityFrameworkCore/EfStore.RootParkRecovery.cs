@@ -66,7 +66,7 @@ public sealed partial class EfStore
                         ADD COLUMN IF NOT EXISTS "FoundationParkLiveJob" text;
                     CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_RecordedJobResult" ON "Messages" {RecordedJobResultIndex};
                     CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_LiveJob" ON "Messages" {LiveRootJobIndex};
-                    {PostgresParkLiveJobGuards()}
+                    {PostgresParkLiveJobGuards(db)}
                     """ : "", StringComparison.Ordinal)
             .Replace("/*recovery-kept-index*/", $"""
                 CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_RecoveryKept" ON "Messages"

@@ -237,6 +237,27 @@ internal static class ProfileCapabilityChecks
             !RootProfiles.Formats.ContainsKey(children.RequiredFormat),
             "the private PostgreSQL child profile keeps its full format, definition and capability sets");
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite("Data Source=:memory:").Options;
+        var parkedHost = new RootPublicEventHost("parked-job-qualification", false);
+        using var parkedPostgres = KernelDb.ForPostgresParkedTimedJobsQualification(options, parkedHost);
+        using var parkedSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
+            StoreFormat.RootParkedTimedJobsQualification, parkedHost);
+        using var productionJobs = KernelDb.ForPostgresFailedDeliveryRecovery(options);
+        using var existingMultiJobQualification = KernelDb.ForPostgresRootMultiTimedJobQualification(options);
+        Check(parkedPostgres.RequiredFormat == StoreFormat.RootParkedTimedJobsQualification &&
+              parkedSqlite.RequiredFormat == parkedPostgres.RequiredFormat &&
+              parkedPostgres.RequiredFormat.MessageProtocol == 147 &&
+              !RootProfiles.Formats.ContainsKey(parkedPostgres.RequiredFormat) &&
+              parkedPostgres.Capabilities == productionJobs.Capabilities && parkedSqlite.Capabilities == productionJobs.Capabilities &&
+              parkedPostgres.UsesRootParkedTimedJobs && parkedPostgres.UsesRootMultiTimedJobs &&
+              parkedSqlite.UsesRootParkedTimedJobs && parkedSqlite.UsesRootMultiTimedJobs &&
+              StoreDefinitionsRevision.Seed(parkedPostgres) is { MessageProtocol: 40 } && DefinitionsCodec(parkedPostgres) &&
+              StoreDefinitionsRevision.Seed(parkedSqlite) is { MessageProtocol: 43 } && DefinitionsCodec(parkedSqlite),
+            "parked timed-job exchange has a separate opt-in profile and provider definitions");
+        Check(productionJobs.RequiredFormat.MessageProtocol == 42 &&
+              !productionJobs.UsesRootParkedTimedJobs && !productionJobs.UsesRootMultiTimedJobs &&
+              existingMultiJobQualification.RequiredFormat.MessageProtocol == 146 &&
+              existingMultiJobQualification.UsesRootMultiTimedJobs && !existingMultiJobQualification.UsesRootParkedTimedJobs,
+            "the prior production and multi-job profiles retain their own job capabilities");
         using var sqliteBacklog = KernelDb.ForRootDueBacklogQualification(sqliteOptions, new SqliteAdmissionDefinitions());
         Check(StoreDefinitionsRevision.Seed(backlog) is { StoreSchema: 1, MessageProtocol: 5 } && DefinitionsCodec(backlog) &&
               StoreDefinitionsRevision.Seed(sqliteBacklog) is { StoreSchema: 2, MessageProtocol: 10 } && DefinitionsCodec(sqliteBacklog),

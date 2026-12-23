@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Decisions.Design;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ShellFeature(name: "DecisionsDesign", DisplayName = "Decisions Design", Description = "Manages reusable decision assets, publication and saved cases.", DependsOn = new object[] { "Decisions" })]
 public class DecisionsDesignFeature : IShellFeature

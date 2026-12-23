@@ -10,6 +10,7 @@ namespace Elsa.Decisions.Persistence.EntityFrameworkCore;
 
 /// <summary>Relational Decisions persistence. Hosts provision schema through their normal database lifecycle.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ManifestFeatureCategory("Persistence")]
 [UsesEfModule("Decisions")]

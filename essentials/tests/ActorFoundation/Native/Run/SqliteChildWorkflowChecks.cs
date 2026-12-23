@@ -46,6 +46,7 @@ internal static class SqliteChildWorkflowChecks
         if (shipped)
         {
             NativeChildOutcomeChecks.AddTo(aliases);
+            NativeTerminalJobRecallChecks.AddTo(aliases);
             NativeLeafCancelChecks.AddTo(aliases);
             NativeChildSettlementCancelChecks.AddTo(aliases);
         }
@@ -108,6 +109,7 @@ internal static class SqliteChildWorkflowChecks
             // The settlement shape starts two children in one turn, which the protected lane reserves for its own batch.
             var settlementCancel = shipped && protection is null
                 ? await NativeChildSettlementCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : null;
+            var terminalRecall = shipped ? await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, tenant, ingress, reads, token) : [];
             await service.StopAsync(token);
 
             var replacement = OpenFoundation("replacement-child-owner");
@@ -119,6 +121,7 @@ internal static class SqliteChildWorkflowChecks
                     kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover, token);
             if (shipped)
             {
+                await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, tenant, replacementIngress, reads, terminalRecall, token);
                 await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
                 await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
                 if (settlementCancel is not null)

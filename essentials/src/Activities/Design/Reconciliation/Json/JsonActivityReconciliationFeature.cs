@@ -21,6 +21,7 @@ namespace Elsa.Activities.Design.Reconciliation.Json;
 /// an application-wide static value; everything else "just executes" and is therefore scoped.
 /// </remarks>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.json-workflows-and-activities")]
 [ManifestFeatureCategory("Activities")]
 [ManifestFeatureCategory("Design")]
 [ManifestFeatureCategory("Reconciliation")]

@@ -78,7 +78,12 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     internal static SqliteEmbeddedFoundation ForEventStartsQualification(string databasePath, string node, string actorType) =>
         new(databasePath, node, actorType, StoreFormat.RootEventStartsQualification);
 
-    private bool UsesShippedProfile => qualificationFormat is null || qualificationFormat == StoreFormat.RootFailedDeliveryRecovery;
+    internal static SqliteEmbeddedFoundation ForParkedTimedJobsQualification(string databasePath, string node, string actorType,
+        ProtectRootStartAsync protectRootStart) =>
+        new(databasePath, node, actorType, StoreFormat.RootParkedTimedJobsQualification, protectRootStart);
+
+    private bool UsesShippedProfile => qualificationFormat is null || qualificationFormat == StoreFormat.RootFailedDeliveryRecovery ||
+        qualificationFormat == StoreFormat.RootParkedTimedJobsQualification;
 
     internal SqliteEmbeddedHosting.SqliteDirectRequests EventStarts =>
         qualificationFormat == StoreFormat.RootEventStartsQualification || qualificationFormat == StoreFormat.RootEventStartReceiptsQualification ||

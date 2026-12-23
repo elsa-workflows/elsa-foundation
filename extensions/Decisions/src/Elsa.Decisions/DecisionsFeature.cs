@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Decisions;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.decisions")]
 [ManifestFeatureCategory("Decisions")]
 [ShellFeature(name: "Decisions", DisplayName = "Business Decisions", Description = "Bounded pure decision-table compilation and evaluation.")]
 public class DecisionsFeature : IShellFeature

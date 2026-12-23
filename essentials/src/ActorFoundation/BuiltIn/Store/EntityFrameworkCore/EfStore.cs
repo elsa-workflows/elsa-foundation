@@ -161,7 +161,9 @@ public class KernelDb : DbContext
     internal bool UsesRootJobPreview => Has(RootCapabilities.JobPreview);
     internal bool UsesRootTimedJobIssuance => Has(RootCapabilities.TimedJobIssuance);
     internal bool UsesRootTimedJobPreview => Has(RootCapabilities.TimedJobPreview);
-    internal bool UsesRootMultiTimedJobs => RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
+    internal bool UsesRootWorkerAssignments => RequiredFormat == StoreFormat.RootWorkerAssignmentsQualification;
+    internal bool UsesRootParkedTimedJobs => UsesRootWorkerAssignments || RequiredFormat == StoreFormat.RootParkedTimedJobsQualification;
+    internal bool UsesRootMultiTimedJobs => UsesRootParkedTimedJobs || RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
     internal bool UsesRootTimedJobSettlement => Has(RootCapabilities.TimedJobSettlement);
     internal bool SupportsCorePreview => RequiredFormat == StoreFormat.Current || UsesRootJobPreview || UsesRootTimedJobPreview;
     internal static KernelDb ForPostgresRootTimedJobPreview(DbContextOptions<KernelDb> options) => Profile(options, StoreFormat.RootTimedJobPreview);
@@ -243,6 +245,10 @@ public class KernelDb : DbContext
         new(options, StoreFormat.RootShippedBeforeAssignmentCapture, RootProfiles.ShippedBeforeAssignmentCapture, publicEventHost: host);
     internal static KernelDb ForPostgresFailedDeliveryRecovery(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: publicEventHost);
+    internal static KernelDb ForPostgresParkedTimedJobsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
+        new(options, StoreFormat.RootParkedTimedJobsQualification, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: host);
+    internal static KernelDb ForPostgresWorkerAssignmentsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
+        new(options, StoreFormat.RootWorkerAssignmentsQualification, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: host);
     internal static KernelDb ForPostgresRootShippedBeforeUserTasks(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootShippedBeforeUserTasks, RootProfiles.ShippedBeforeUserTasks, publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresRootSequencedJournalQualification(DbContextOptions<KernelDb> options) =>
@@ -326,8 +332,9 @@ public class KernelDb : DbContext
     private static KernelDb ForSqliteRootFormat(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat,
         SqliteAdmissionDefinitions? definitions, RootPublicEventHost? publicEventHost)
     {
-        if (qualificationFormat == StoreFormat.RootFailedDeliveryRecovery)
-            return new(options, qualificationFormat.Value, RootProfiles.CapabilitiesOf(qualificationFormat.Value),
+        if (qualificationFormat == StoreFormat.RootFailedDeliveryRecovery || qualificationFormat == StoreFormat.RootParkedTimedJobsQualification ||
+            qualificationFormat == StoreFormat.RootWorkerAssignmentsQualification)
+            return new(options, qualificationFormat.Value, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery),
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
         if (qualificationFormat == StoreFormat.SqliteRootChildrenQualification)
             return new(options, qualificationFormat.Value, RootProfiles.ChildQualification, sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions);
@@ -831,7 +838,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             throw new StoreException(Failure.Definite, "Qualified PostgreSQL inputs require their root checkpoint writer.");
         if (batch.Turns.Any(turn => turn.FoundationRootPublications is not null))
             throw new StoreException(Failure.Definite, "Generated-root event publication requires its qualified writer.");
-        if (root is null && batch.Turns.Any(turn => turn.FoundationRootJobCompletion is not null))
+        if (root is null && batch.Turns.Any(turn => turn.FoundationRootJobCompletion is not null || turn.FoundationParkedJob is not null))
             throw new StoreException(Failure.Definite, "Generated-root job completions require the qualified writer.");
         // The ordinary Done mark remains eligible for sweeping. It cannot preserve a Park's kept inputs.
         if (batch.Turns.Any(turn => turn.FoundationKept is not null || turn.FoundationRootParkInputs is not null))

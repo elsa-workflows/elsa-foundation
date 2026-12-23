@@ -12,16 +12,15 @@ Usage:
   test_tiers.py check-docs [--root <dir>]
   test_tiers.py --self-test
 
-Tiers:
-  pr       the PR-tier shards (`Build & test`). While integrationLeavesPrTier is false they also carry the
-           integration-tier units, so no test stops gating merges before the full tier is required (FR-011).
-  full     the integration shards and the EF container shards (`Full tier`).
-  push     a push to main: the PR shards plus, once the switch is on, the integration shards (FR-010).
-  nightly  push plus the EF container shards.
+CLI tiers:
+  pr       PR shards. When `integrationLeavesPrTier` is false, these already include the integration tests.
+  full     Integration and EF container shards only.
+  push     PR shards plus separate integration shards when `integrationLeavesPrTier` is true.
+  nightly  The `push` tier plus EF container shards.
 
-With `--event pull_request` and a base, only the units and container suites whose test project the change can affect
-are kept, and a shard left empty is dropped (tools/ci/affected_tests.py, issue #3787). Every other event, a merge-queue
-entry included, keeps everything.
+With `--event pull_request`, tools/ci/affected_tests.py uses the diff to select affected test projects (#3787).
+Empty shards drop out, though one PR shard may be needed to build the solution. Other events keep every shard
+in the requested tier. On a push to main, CI requests `pr`.
 """
 
 from __future__ import annotations
@@ -267,8 +266,8 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
     """Why this run's shards were chosen, for the step summary."""
     lines = ["### Affected tests", ""]
     if decision is None:
-        lines.append("Every shard. Only a pull request narrows the tests; a push to main, the nightly run, a manual "
-                     "dispatch and a merge-queue entry run everything.")
+        lines.append("CI filters shards by changed files only on pull requests. "
+                     "This run keeps every shard in the requested tier.")
     elif decision.everything:
         lines.append(f"Every shard: {decision.reason}.")
     else:
@@ -282,8 +281,9 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
             if len(ordered) > limit:
                 lines.append(f"- and {len(ordered) - limit} more")
             lines.append("")
-        lines.append("Only the test projects this pull request can affect. Architecture guards, Core-only and "
-                     "Generated maps fresh still run, and the merge queue runs every shard before it lands.")
+        lines.append("This plan uses the pull request diff to select test projects. Architecture guards, Core-only "
+                     "and Generated maps are separate jobs. A missed dependency may first surface after merge, "
+                     "when a push to `main` runs all PR-tier shards.")
         lines.append("")
         listed("Changed projects", decision.changed_projects)
         if decision.placed_elsewhere:

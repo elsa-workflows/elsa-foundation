@@ -98,6 +98,8 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat SqliteParkRecoveryQualification => Current with { MessageProtocol = 84 };
     internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
     internal static StoreFormat RootMultiTimedJobQualification => Current with { MessageProtocol = 146 };
+    internal static StoreFormat RootParkedTimedJobsQualification => Current with { MessageProtocol = 147 };
+    internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 148 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 
@@ -710,6 +712,8 @@ internal static class StoreDefinitionsRevision
                     sqlite ? SqliteRetainedResponseRevision : PostgreSqlRetainedResponseRevision,
                 _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
                     sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
+                _ when db.UsesRootWorkerAssignments => sqlite ? 44 : 41,
+                _ when db.UsesRootParkedTimedJobs => sqlite ? 43 : 40,
                 _ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,
                 _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
                 _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ||
