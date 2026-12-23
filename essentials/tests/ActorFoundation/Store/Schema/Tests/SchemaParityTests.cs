@@ -69,6 +69,7 @@ public sealed class SchemaParityTests
                 ], tables: 0);
             // EF has no foreign key that waits for the commit. One of the six belongs to a trigger's table.
             Assert.Equal(6, await SchemaDescription.SqliteDeferredReferencesAsync(one));
+            Assert.Equal(0, await SchemaDescription.SqliteDeferredReferencesAsync(other));
             // Like the installer, the migrations order all text by its bytes.
             Assert.Empty(await SchemaDescription.SqliteLanguageOrderedAsync(one));
             Assert.Empty(await SchemaDescription.SqliteLanguageOrderedAsync(other));

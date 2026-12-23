@@ -41,21 +41,22 @@ internal static partial class SchemaDescription
         """, line => line);
 
     public static async Task<IReadOnlySet<string>> OfSqliteAsync(DbConnection connection) => await LinesAsync(connection, """
-        WITH t AS (SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\')
+        -- Only a STRICT or WITHOUT ROWID table refuses a null in its key by itself.
+        WITH t AS (SELECT name, strict OR wr AS full_key FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\')
         SELECT 'table ' || name FROM t
         UNION ALL
-        SELECT 'column ' || t.name || '.' || c.name || ' ' || upper(c.type) || iif(c."notnull" OR c.pk, ' not null', '')
+        SELECT 'column ' || t.name || '.' || c.name || ' ' || upper(c.type) || iif(c."notnull" OR (c.pk AND t.full_key), ' not null', '')
             || coalesce(' default ' || nullif(trim(c.dflt_value, '()'), ''), '')
         FROM t, pragma_table_xinfo(t.name) c
         UNION ALL
         SELECT 'primary ' || t.name || ' ' || group_concat(c.name, ', ' ORDER BY c.pk) FROM t, pragma_table_xinfo(t.name) c WHERE c.pk GROUP BY t.name
         UNION ALL
         SELECT iif(i."unique", 'unique ', 'index ') || t.name || ' '
-            || (SELECT group_concat(k.name || iif(k."desc", ' DESC', ''), ', ') FROM pragma_index_xinfo(i.name) k WHERE k.key)
+            || (SELECT group_concat(k.name || iif(k.coll = 'BINARY', '', ' COLLATE ' || k.coll) || iif(k."desc", ' DESC', ''), ', ') FROM pragma_index_xinfo(i.name) k WHERE k.key)
             || coalesce((SELECT ' ' || substr(s.sql, instr(upper(s.sql), 'WHERE')) FROM sqlite_schema s WHERE s.name = i.name AND i.partial), '')
         FROM t, pragma_index_list(t.name) i WHERE i.origin <> 'pk'
         UNION ALL
-        SELECT 'reference ' || t.name || ' ' || f."table" || ' ' || f.on_delete || ' ' || group_concat(f."from" || '=' || f."to", ', ')
+        SELECT 'reference ' || t.name || ' ' || f."table" || ' ' || f.on_delete || ' ' || f.on_update || ' ' || group_concat(f."from" || '=' || f."to", ', ')
         FROM t, pragma_foreign_key_list(t.name) f GROUP BY t.name, f.id
         UNION ALL
         SELECT 'view ' || name FROM sqlite_schema WHERE type = 'view'

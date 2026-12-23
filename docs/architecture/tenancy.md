@@ -143,8 +143,8 @@ value to a pinned column is an error, never a silent match. T15 makes this a sta
 every SQL expression that compares with, joins to, partitions by or hashes a pinned column uses the pinned collation
 and never `DATABASE_DEFAULT`. The rule covers the owned SQL and the EF path, table-valued inputs such as `OPENJSON`
 and `JSON_TABLE` whose values meet a pinned column, and the routine parameters, local variables and procedure bodies
-of kernel routines: each string parameter or variable that carries a pinned value declares the pinned collation. Three
-prototype sites break it today. They are evidence, unchanged here, and the kernel build must not carry them over:
+of kernel routines: each string parameter or variable that carries a pinned value declares the pinned collation. One
+prototype site breaks it today. It is evidence, unchanged here, and the kernel build must not carry it over:
 
 - **The actor-alias lookup,** `EfStore.LoadActorsAsync` on SQL Server, joins `OPENJSON` values cast `COLLATE
   DATABASE_DEFAULT` to `Instances.Id`, and partitions by that value for the alias canonical spelling and
@@ -152,8 +152,9 @@ prototype sites break it today. They are evidence, unchanged here, and the kerne
   match; zero with the pinned collation). The load-time tenant check stops anything crossing tenants; tenant `ccs`'s
   work is still resolved to, or dropped because of, tenant `cscs`'s row. MySQL's `JSON_TABLE` shape returned zero matches,
   because its columns come back `utf8mb4_0900_ai_ci`.
-- **Event insertion** had two more sites, a SQL Server application lock and the MySQL procedure `kernel_insert_event`. Both are
-  gone. The insert now compares only the primary key of `Messages`, under that column's own collation.
+
+Event insertion had two more sites, a SQL Server application lock and the MySQL procedure `kernel_insert_event`. Both are gone.
+The insert now compares only the primary key of `Messages`, under that column's own collation.
 
 **`_` is a `LIKE` wildcard.** Selecting a tenant's rows uses the `tenant` column, or a prefix match with `_` escaped;
 an unescaped `LIKE 'acme_%'` would also match `acmex...`, so no query uses one.
