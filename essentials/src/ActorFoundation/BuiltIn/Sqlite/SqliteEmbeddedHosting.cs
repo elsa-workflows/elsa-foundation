@@ -298,12 +298,14 @@ public static partial class SqliteEmbeddedHosting
     // synchronous = FULL, which syncs the WAL at every commit; NORMAL can lose the latest commits. The level is
     // per connection and a pooled connection keeps whatever a previous user set, so pin it at every open.
     internal static DbContextOptions<KernelDb> HostingOptions(string connectionString) =>
-        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(FullSynchronousCommits.Instance).Options;
+        new DbContextOptionsBuilder<KernelDb>().UseSqlite(connectionString).AddInterceptors(HostedConnectionSettings.Instance).Options;
 
-    internal sealed class FullSynchronousCommits : DbConnectionInterceptor
+    internal sealed class HostedConnectionSettings : DbConnectionInterceptor
     {
-        internal static FullSynchronousCommits Instance { get; } = new();
-        private const string Pragma = "PRAGMA synchronous = FULL";
+        internal static HostedConnectionSettings Instance { get; } = new();
+        // Give SQLite a short chance to acquire the writer before the driver's coarser retry.
+        // Set this on every open as pooled connections retain the previous user's busy handler.
+        private const string Pragma = "PRAGMA synchronous = FULL; PRAGMA busy_timeout = 10";
 
         public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
         {
