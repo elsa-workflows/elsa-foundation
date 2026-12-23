@@ -43,7 +43,7 @@ internal sealed record HttpWorkflowRequest(string Method, string Path, JsonNode?
     // which keeps names that differ only by case apart; a stored body that is no form of text fields is an invalid request.
     private static Dictionary<string, IReadOnlyList<string>> FormOf(JsonElement? body)
     {
-        if (body is not { ValueKind: JsonValueKind.Object } fields) throw new JsonException("The request is marked as a form and its body holds no fields.");
+        if (body is not { ValueKind: JsonValueKind.Object } fields) throw new JsonException("The request is marked as a form and its body is no object.");
         var form = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var field in fields.EnumerateObject())
         {

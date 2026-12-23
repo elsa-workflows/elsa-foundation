@@ -95,6 +95,20 @@ public sealed class HttpWorkflowRequestFormTests
         Assert.Equal("http.request.invalid", completed.Fault!.Code);
     }
 
+    [Theory]
+    [InlineData("""{"method":"POST","path":"/uploads","body":{},"formBody":true}""", "Complete")]
+    [InlineData("""{"method":"POST","path":"/uploads","formBody":true}""", "Fault")]
+    public void A_stored_form_needs_a_body_and_an_empty_one_is_a_form_without_fields(string request, string kind)
+    {
+        using var stored = JsonDocument.Parse(request);
+
+        var completed = HttpEndpoint.CompleteRequest(stored.RootElement);
+
+        Assert.Equal(kind, completed.Kind.ToString());
+        if (kind == "Fault") Assert.Equal("http.request.invalid", completed.Fault!.Code);
+        else Assert.False(completed.Result!.Value.GetProperty("request").TryGetProperty("form", out var form) && form.ValueKind != JsonValueKind.Null);
+    }
+
     [Fact]
     public async Task An_upload_without_fields_has_no_form_live_and_in_a_Test_Run()
     {
