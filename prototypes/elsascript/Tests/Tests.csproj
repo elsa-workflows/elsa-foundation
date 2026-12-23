@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Runner/Runner.csproj" />
+    <None Include="../examples/*.elsa" CopyToOutputDirectory="PreserveNewest" Link="examples/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

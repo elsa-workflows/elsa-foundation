@@ -1,0 +1,8 @@
+workflow CollectEvidence(request: EvidenceRequest): EvidenceReply {
+    let reply = waitForEvidence(request, { within: 2h })
+    if (reply.status == "timedOut") {
+        remindOwner(request)
+        reply = waitForEvidence(request, { within: 1h })
+    }
+    return reply
+}

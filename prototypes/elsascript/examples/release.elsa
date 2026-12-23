@@ -1,0 +1,29 @@
+workflow Release(version: String, owner: Person): ReleaseResult {
+    while (true) {
+        const rc = currentCandidate(version)
+
+        const { checks, review } = parallel {
+            checks: CheckPlatforms(rc),
+            review: independentReview(rc, { reassignAfter: 24h })
+        }
+
+        if (!isCurrent(rc)) continue
+
+        const report = summarize(rc, checks, review)
+        if (!report.ready) return { status: "blocked", report }
+
+        const { decision } = requestApproval(owner, report)
+        if (decision == "superseded") continue
+
+        return { status: decision, report }
+    }
+}
+
+workflow CheckPlatforms(rc: Candidate): Check[] {
+    const checks = parallel {
+        linux: qualify(rc, "linux"),
+        windows: qualify(rc, "windows"),
+        macos: qualify(rc, "macos")
+    }
+    return values(checks)
+}

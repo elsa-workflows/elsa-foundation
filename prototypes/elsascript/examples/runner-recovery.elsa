@@ -1,0 +1,9 @@
+workflow CheckMac(rc: Candidate): Check {
+    try {
+        return qualify(rc, "macos")
+    } catch (fault) {
+        if (fault.code != "RunnerLost") throw fault
+        delay(5m)
+        return qualify(rc, "macos")
+    }
+}
