@@ -973,6 +973,7 @@
       {
         "name": "ef-1",
         "suites": [
+          "actor-foundation-schema",
           "cluster-membership",
           "migrations",
           "opentelemetry",
