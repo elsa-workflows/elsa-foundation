@@ -1,0 +1,361 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using Kernel.Durable;
+using Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
+using Kernel.Foundation.Postgres;
+using Kernel.Foundation.Sqlite;
+using Kernel.Runtime;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Contract = Kernel.Foundation.Contracts;
+
+namespace Kernel.Native.Run;
+
+internal static class WorkerReceiptCleanupChecks
+{
+    private const string Tenant = "worker-receipt-cleanup";
+    private const string OtherTenant = "worker-receipt-other";
+    private const string Kind = "worker-receipt-probe";
+    private const string JobKey = "work";
+    private const long Due = 10000;
+    private const long Future = 4_000_000_000_000;
+
+    internal static async Task<int> RunAsync(bool postgres, bool inBatch)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var token = budget.Token;
+        var directory = postgres ? null : Directory.CreateTempSubdirectory("worker-receipt-cleanup-");
+        try
+        {
+            var path = directory is null ? null : Path.Combine(directory.FullName, "receipts.db");
+            var probe = new HeldCleanup();
+            var options = new DbContextOptionsBuilder<KernelDb>().AddInterceptors(probe.Commands, probe);
+            if (postgres)
+                options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
+                    throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
+            else
+                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ToString());
+            var definitions = new SqliteAdmissionDefinitions();
+            var eventHost = new RootPublicEventHost(Kind, true);
+            var format = StoreFormat.RootWorkerPickupQualification;
+            KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerPickupQualification(options.Options, eventHost)
+                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, format, eventHost);
+            var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
+            IWorkerJobStore jobs = store;
+
+            await using (var db = Open())
+            {
+                if (postgres)
+                {
+                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                    await store.CreateAsync(1);
+                    await store.InstallPreviewRootSchemaAsync(token);
+                }
+                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+
+                await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
+                await SeedReceiptsAsync(db, OtherTenant, "due", Due, 1, token);
+                await SeedReceiptsAsync(db, Tenant, "future", Future, 1, token);
+                await CheckIndexGuardsAsync(db, jobs, postgres, token);
+                if (postgres) await CheckPostgresStartupIndexGuardsAsync(Open, db, token);
+                Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 64 &&
+                    await CountReceiptsAsync(db, Tenant, Due, token) == 1, "one cleanup call removes at most one page");
+                Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 1 &&
+                    await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 0 &&
+                    await CountReceiptsAsync(db, Tenant, Due, token) == 0 &&
+                    await CountReceiptsAsync(db, OtherTenant, Due, token) == 1 &&
+                    await CountReceiptsAsync(db, Tenant, Future, token) == 1,
+                    "the last page drains exactly once and preserves a live receipt and the same key in another tenant");
+            }
+
+            await store.EnableRootSelfSendsAsync(token);
+            await store.EnableRootJobsAsync(token);
+            await store.EnableRootChildrenAsync(token);
+            var actor = new ProbeActor();
+            var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
+                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            var workerOptions = new WorkerOptions { Partitions = 1, Lease = TimeSpan.FromSeconds(40) };
+            await using var owner = Worker.ForNode("receipt-owner", store, adapter, workerOptions);
+            await owner.GainSetAsync([0], token);
+            Check(owner.Holds(0), "the owner has the physical partition");
+
+            var scope = Elsa.ActorFoundation.TestSupport.ContractScopes.Bind(Tenant);
+            var starts = postgres
+                ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, "receipt-owner", Kind, Protect)
+                    .BindProtectedRootStarts(scope)
+                : SqliteEmbeddedHosting.CreateRequests(path!, "receipt-owner", Kind, qualificationFormat: format, protectRootStart: Protect)
+                    .BindProtectedRootStarts(scope);
+            var startSpec = new Contract.StartSpec(Kind, "initial", Labels: new Dictionary<string, string> { ["executable"] = Kind });
+            var admission = await starts.StartAsync("receipt-expiry", startSpec, token);
+            Check(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the root is admitted by the protected start path");
+            var reference = admission!.Actor!.Value.Id;
+            await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Length == 1, token);
+            var queued = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Single();
+            var dispatch = await jobs.ReadQueuedWorkerDispatchAsync(queued, token) ??
+                throw new InvalidOperationException("The committed ticket could not be routed.");
+            var abandoned = await jobs.TryGrantDispatchedWorkerJobAsync(dispatch,
+                "local-11111111111111111111111111111111", 1, TimeSpan.FromSeconds(5), token) ??
+                throw new InvalidOperationException("The local reservation could not be committed.");
+            Check(abandoned is { Slot: 1, AttemptNumber: 1 } && actor.Entries == 0 && abandoned.LeaseUntil < abandoned.Deadline,
+                "the first attempt holds the slot without entering and has a live job deadline");
+
+            await using var reader = Open();
+            await SeedReceiptsAsync(reader, Tenant, "held", Due, 65, token);
+            var errors = new ConcurrentQueue<Exception>();
+            var results = new QualifiedWorkerResults();
+            results.Attach(store, owner, new Watchdog(TimeSpan.FromSeconds(20),
+                message => errors.Enqueue(new InvalidOperationException(message))), _ => { });
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+            probe.Arm();
+            var pickup = new QualifiedWorkerPickup(Tenant, (route, _) => ValueTask.FromResult(route.Queued.Job == queued.Job),
+                TimeSpan.FromSeconds(8));
+            var loop = pickup.RunAsync(jobs, adapter, results.AcceptStagedAsync, 1, owner.Holds,
+                () => stop.IsCancellationRequested, errors.Enqueue, TimeSpan.FromMilliseconds(150), stop.Token);
+            try
+            {
+                await probe.Committed.Task.WaitAsync(TimeSpan.FromSeconds(4), token);
+                Check(await CountReceiptsAsync(reader, Tenant, Due, token) == 1 &&
+                    await jobs.ReadWorkerTimeAsync(token) < abandoned.LeaseUntil && actor.Entries == 0,
+                    "the first cleanup page has committed and its reply is held before grant expiry");
+                using var progress = CancellationTokenSource.CreateLinkedTokenSource(token);
+                progress.CancelAfter(TimeSpan.FromSeconds(12));
+                await DriveAsync(async () => (await store.ReadFirstRootAsync(Tenant, reference, progress.Token))
+                    is { Status: InstanceStatus.Finished, TerminalRevision: 2, Jobs: null }, progress.Token);
+                var outcome = await reader.Database.SqlQuery<Replacement>($"""
+                    SELECT "AttemptNumber", "Slot", "Deadline", "EnteredAt", "ReceiptUntil"
+                    FROM "FoundationWorkerAssignments"
+                    WHERE "Tenant"={Tenant} AND "Partition"={queued.Job.Partition} AND "Actor"={queued.Job.Actor}
+                      AND "Creation"={queued.Job.Creation} AND "Generation"={queued.Job.Generation}
+                    """).SingleAsync(token);
+                Check(outcome is { AttemptNumber: 2, Slot: null, EnteredAt: not null, ReceiptUntil: not null } &&
+                    outcome.Deadline == abandoned.Deadline && outcome.EnteredAt >= abandoned.LeaseUntil &&
+                    actor.Entries == 1 && actor.Applications == 1 && !await jobs.TryExpireWorkerGrantAsync(abandoned, token),
+                    "the original reservation expires and a replacement applies once using the same job and deadline");
+                Check(probe.Deletes == 1 && await CountReceiptsAsync(reader, Tenant, Due, token) == 1 &&
+                    !probe.Canceled.Task.IsCompleted && errors.IsEmpty && !loop.IsCompleted,
+                    "the cleanup reply is still held and no second page started during expiry and application");
+            }
+            finally
+            {
+                stop.Cancel();
+                await loop.WaitAsync(token);
+            }
+            Check(probe.Canceled.Task.IsCompletedSuccessfully && errors.IsEmpty,
+                "stop cancels and joins the one held cleanup task");
+            return 0;
+
+            async Task DriveAsync(Func<Task<bool>> observed, CancellationToken until)
+            {
+                while (!await observed())
+                {
+                    await owner.WokenAsync(null, until);
+                    await owner.RunAsync(until);
+                    await Task.Delay(20, until);
+                }
+            }
+        }
+        finally { directory?.Delete(recursive: true); }
+    }
+
+    private static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken _) =>
+        ValueTask.FromResult(pending.Type == Kind && PendingRootStart.OwnsIssuance(pending.Issuance));
+
+    private static Task SeedReceiptsAsync(KernelDb db, string tenant, string prefix, long cutoff, int count,
+        CancellationToken token) => db.Database.ExecuteSqlInterpolatedAsync($"""
+        WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<{count})
+        INSERT INTO "FoundationWorkerAssignments" ("Tenant","Partition","Actor","Creation","Generation","JobKey","Deadline",
+            "OriginPartition","OriginActor","OriginCreation","Slot","Worker","Attempt","LeaseUntil","AttemptNumber",
+            "EnteredAt","ReceiptUntil","ReceiptResult","PendingResult")
+        SELECT {tenant},0,{prefix}||n,1,0,'"work"',4000000,0,{prefix}||n,1,NULL,'worker','receipt-'||n,NULL,1,1,{cutoff},{new byte[32]},NULL
+        FROM seq
+        """, token);
+
+    private static Task<long> CountReceiptsAsync(KernelDb db, string tenant, long cutoff, CancellationToken token) =>
+        db.Database.SqlQuery<long>($"""
+            SELECT COUNT(*) AS "Value" FROM "FoundationWorkerAssignments" WHERE "Tenant"={tenant} AND "ReceiptUntil"={cutoff}
+            """).SingleAsync(token);
+
+    private static async Task CheckIndexGuardsAsync(KernelDb db, IWorkerJobStore jobs, bool postgres, CancellationToken token)
+    {
+        // These are fixed DDL alternatives in a fresh test database. A matching name is insufficient.
+        string[] variants =
+        [
+            """ "Tenant", "Actor" """,
+            """ "Tenant", "ReceiptUntil" DESC """,
+            postgres ? """ "Tenant" COLLATE "default", "ReceiptUntil" """ : """ "Tenant" COLLATE NOCASE, "ReceiptUntil" """
+        ];
+        if (postgres) variants = [..variants, """ "Tenant" text_pattern_ops, "ReceiptUntil" """];
+        var installedSql = postgres
+            ? """CREATE INDEX "IX_FoundationWorkerAssignments_ReceiptDue" ON "FoundationWorkerAssignments" ("Tenant", "ReceiptUntil") WHERE "ReceiptUntil" IS NOT NULL"""
+            : await db.Database.SqlQueryRaw<string>("""
+                SELECT sql AS "Value" FROM sqlite_schema WHERE name='IX_FoundationWorkerAssignments_ReceiptDue'
+                """).SingleAsync(token);
+        foreach (var columns in variants)
+        {
+            await ReplaceIndexAsync($"""
+                CREATE INDEX "IX_FoundationWorkerAssignments_ReceiptDue" ON "FoundationWorkerAssignments" ({columns})
+                    WHERE "ReceiptUntil" IS NOT NULL
+                """);
+            var refused = false;
+            try { await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token); }
+            catch (StoreFormatException) { refused = true; }
+            Check(refused && await CountReceiptsAsync(db, Tenant, Due, token) == 65,
+                $"cleanup refuses the invalid index before deleting receipts ({columns.Trim()})");
+        }
+        await ReplaceIndexAsync(installedSql);
+
+        Task ReplaceIndexAsync(string create) => db.Database.ExecuteSqlRawAsync(
+            """DROP INDEX "IX_FoundationWorkerAssignments_ReceiptDue";""" + create, token);
+    }
+
+    private static async Task CheckPostgresStartupIndexGuardsAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
+    {
+        (string Name, string Shape, string Guard)[] indexes =
+        [
+            ("IX_FoundationWorkerAssignments_OriginSlot",
+                """("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL""",
+                "worker assignment slot constraint"),
+            ("IX_FoundationWorkerAssignments_Queued",
+                """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL""",
+                "worker pickup index"),
+            ("IX_FoundationWorkerAssignments_ReceiptDue",
+                """("Tenant", "ReceiptUntil" DESC) WHERE "ReceiptUntil" IS NOT NULL""",
+                "receipt expiry index")
+        ];
+
+        const string node = "receipt-startup";
+        var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(open, node, Kind, Protect);
+        await PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token);
+        foreach (var (name, shape, guard) in indexes)
+        {
+            // Fixed alternatives on the disposable qualification database. The slot replacement is deliberately non-unique.
+            var index = $"""
+                "{name}"
+                """;
+            var original = await ReadDefinitionAsync();
+            await db.Database.ExecuteSqlRawAsync($"""
+                DROP INDEX {index};
+                CREATE INDEX {index} ON "FoundationWorkerAssignments" {shape};
+                """, token);
+            try
+            {
+                var altered = await ReadDefinitionAsync();
+                Check(original != altered, $"the {guard} keeps its name with a different definition");
+                await RequireRefusalAsync(async () => { _ = await EfStore.VerifyInstalledShippedRootAsync(db, token); }, "cold install");
+                await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token),
+                    "standalone ingress");
+                await using var hosted = new PostgresPreviewHostedService(open, node, new ProbeActor(),
+                    message => throw new InvalidOperationException(message), requests: requests)
+                {
+                    WorkerPickup = new QualifiedWorkerPickup(Tenant, (_, _) => ValueTask.FromResult(false))
+                };
+                await RequireRefusalAsync(() => hosted.StartAsync(token), "host startup");
+                Check(await ReadDefinitionAsync() == altered && !await db.Nodes.AnyAsync(token) &&
+                    !await db.Partitions.AnyAsync(partition => partition.Owner != null || partition.Epoch != 0, token),
+                    $"the {guard} is left unrepaired and no node or owner has started");
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync($"DROP INDEX {index};" + original, token);
+            }
+
+            Task<string> ReadDefinitionAsync() => db.Database.SqlQuery<string>($"""
+                SELECT pg_catalog.pg_get_indexdef(pg_catalog.to_regclass({index})) AS "Value"
+                """).SingleAsync(token);
+
+            async Task RequireRefusalAsync(Func<Task> start, string phase)
+            {
+                try { await start(); }
+                catch (StoreFormatException error) when (error.Message.Contains(guard, StringComparison.Ordinal))
+                {
+                    Check(true, $"{phase} refuses the altered {guard}");
+                    return;
+                }
+                Check(false, $"{phase} refuses the altered {guard}");
+            }
+        }
+    }
+
+    private sealed record Replacement(int AttemptNumber, int? Slot, long Deadline, long? EnteredAt, long? ReceiptUntil);
+
+    private sealed class HeldCleanup : DbTransactionInterceptor
+    {
+        private int _armed;
+        private int _deletes;
+        private DbTransaction? _first;
+        internal readonly TaskCompletionSource Committed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Canceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal DbCommandInterceptor Commands => new DeleteProbe(this);
+        internal int Deletes => Volatile.Read(ref _deletes);
+        internal void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            if (!ReferenceEquals(transaction, Volatile.Read(ref _first))) return;
+            Committed.TrySetResult();
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { Canceled.TrySetResult(); throw; }
+        }
+
+        private sealed class DeleteProbe(HeldCleanup hold) : DbCommandInterceptor
+        {
+            public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
+                int result, CancellationToken cancellationToken = default)
+            {
+                if (Volatile.Read(ref hold._armed) != 0 &&
+                    command.CommandText.Contains("DELETE FROM \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
+                    command.CommandText.Contains("ORDER BY \"ReceiptUntil\" LIMIT", StringComparison.Ordinal))
+                {
+                    if (Interlocked.Increment(ref hold._deletes) == 1) Volatile.Write(ref hold._first, command.Transaction);
+                }
+                return ValueTask.FromResult(result);
+            }
+        }
+    }
+
+    private sealed class ProbeActor : Contract.IActorType
+    {
+        private int _entries;
+        private int _applications;
+        internal int Entries => Volatile.Read(ref _entries);
+        internal int Applications => Volatile.Read(ref _applications);
+        public string Type => Kind;
+        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
+        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+
+        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        {
+            Check(job.Key == JobKey && Interlocked.Increment(ref _entries) == 1, "one replacement callback enters");
+            return ValueTask.FromResult<object?>(JobKey);
+        }
+
+        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        {
+            foreach (var input in turn.Inbox)
+                if (input.Kind == Contract.Kinds.Start)
+                {
+                    turn.State = "waiting";
+                    turn.StartJob(JobKey, null, TimeSpan.FromSeconds(35));
+                }
+                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                {
+                    Check(Json.Read<Contract.JobFinished>(payload) is { Key: JobKey, Error: null } &&
+                        Interlocked.Increment(ref _applications) == 1, "one successful replacement result applies");
+                    turn.End(Contract.ActorStatus.Finished);
+                }
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private static void Check(bool success, string message)
+    {
+        if (!success) throw new InvalidOperationException(message);
+        Console.WriteLine("ok " + message);
+    }
+}

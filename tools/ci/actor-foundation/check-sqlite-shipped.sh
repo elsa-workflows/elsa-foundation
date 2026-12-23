@@ -24,7 +24,7 @@ for fence in checked in-batch; do
 done
 
 # These checks create separate opt-in stores and do not open the shipped-format fixtures above.
-for check in worker-assignment-admission worker-result-owner-intake worker-grant-renewal worker-completion-staging; do
+for check in worker-assignment-admission worker-result-owner-intake worker-grant-renewal worker-completion-staging worker-receipt-cleanup; do
   for fence in checked in-batch; do
     dotnet "$runner" "$check" sqlite "$fence"
   done

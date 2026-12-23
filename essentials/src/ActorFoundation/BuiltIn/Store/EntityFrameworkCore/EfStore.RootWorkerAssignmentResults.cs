@@ -157,4 +157,62 @@ public sealed partial class EfStore
         await tx.CommitAsync(token);
         return true;
     }
+
+    private const string ReceiptDueIndex = "IX_FoundationWorkerAssignments_ReceiptDue";
+    private const string ReceiptDueColumns = """("Tenant", "ReceiptUntil") WHERE "ReceiptUntil" IS NOT NULL""";
+
+    private static async Task RequireReceiptDueIndexAsync(KernelDb db, CancellationToken token)
+    {
+        if (!await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+                JOIN pg_catalog.pg_am am ON am.oid = c.relam
+                WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass AND c.relname = {ReceiptDueIndex}
+                    AND am.amname = 'btree' AND i.indisvalid AND NOT i.indisunique AND i.indnkeyatts = 2 AND i.indnatts = 2
+                    AND i.indisready AND i.indislive AND i.indoption::text = '0 0'
+                    AND i.indcollation[0] = pg_catalog.to_regcollation('pg_catalog."C"') AND i.indcollation[1] = 0
+                    AND NOT EXISTS (
+                        SELECT 1 FROM pg_catalog.generate_series(0,1) k(n)
+                        LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[k.n] AND NOT a.attisdropped
+                        LEFT JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[k.n]
+                        WHERE a.attname IS DISTINCT FROM (CASE WHEN k.n=0 THEN 'Tenant' ELSE 'ReceiptUntil' END)::name
+                            OR a.attcollation IS DISTINCT FROM i.indcollation[k.n] OR o.opcdefault IS DISTINCT FROM true
+                            OR o.opcnamespace IS DISTINCT FROM 'pg_catalog'::regnamespace
+                            OR o.opcmethod IS DISTINCT FROM am.oid OR o.opcintype IS DISTINCT FROM a.atttypid)
+                    AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"ReceiptUntil" IS NOT NULL'
+            ) AS "Value"
+            """).SingleAsync(token)) throw new StoreFormatException("The receipt expiry index differs from this build.");
+    }
+
+    async Task<int> IWorkerJobStore.SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token)
+    {
+        if (limit is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(limit));
+        await using var db = create();
+        if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Pickup required.");
+        if (db.Database.IsSqlite() && !await ReadSqliteRootSnapshotAsync(db, now =>
+            db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS(SELECT 1 FROM "FoundationWorkerAssignments"
+                WHERE "Tenant"={tenant} AND "ReceiptUntil"<={now}) AS "Value"
+                """).SingleAsync(token),token)) return 0;
+        await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        if (db.Database.IsNpgsql()) await RequireReceiptDueIndexAsync(db, token);
+        var cutoff = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        var count = db.Database.IsSqlite()
+            ? await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM "FoundationWorkerAssignments" WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff}
+                AND rowid IN (SELECT rowid FROM "FoundationWorkerAssignments"
+                WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff} ORDER BY "ReceiptUntil" LIMIT {limit})
+                """,token)
+            : await db.Database.ExecuteSqlInterpolatedAsync($"""
+                WITH candidates AS MATERIALIZED (SELECT locator AS ctid FROM (SELECT ctid AS locator FROM "FoundationWorkerAssignments"
+                WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff}
+                ORDER BY "ReceiptUntil" LIMIT 64) bounded LIMIT {limit}),
+                due AS MATERIALIZED (SELECT t.ctid FROM candidates c JOIN "FoundationWorkerAssignments" t ON t.ctid=c.ctid
+                    FOR UPDATE OF t SKIP LOCKED)
+                DELETE FROM "FoundationWorkerAssignments" a USING due
+                WHERE a.ctid=due.ctid AND a."Tenant"={tenant} AND a."ReceiptUntil"<={cutoff}
+                """,token);
+        await tx.CommitAsync(token);
+        return count;
+    }
 }

@@ -221,6 +221,8 @@ if (args is ["worker-completion-staging", var stagingProvider and ("postgres" or
     return await WorkerAssignmentAdmissionChecks.RunAsync(stagingProvider == "postgres", stagingFence == "in-batch", stagedCompletion: true);
 if (args is ["worker-discovery-boundaries", "postgres", var boundaryFence and ("checked" or "in-batch")])
     return await WorkerDiscoveryBoundaries.RunAsync(boundaryFence == "in-batch");
+if (args is ["worker-receipt-cleanup", var receiptCleanupProvider and ("postgres" or "sqlite"), var receiptCleanupFence and ("checked" or "in-batch")])
+    return await WorkerReceiptCleanupChecks.RunAsync(receiptCleanupProvider == "postgres", receiptCleanupFence == "in-batch");
 if (args is ["sqlite-worker-pickup-routes", var pickupFence and ("checked" or "in-batch")])
     return await WorkerPickupRouteChecks.RunAsync(pickupFence == "in-batch");
 if (args is ["sqlite-worker-pickup-synchronous", var synchronousFence and ("checked" or "in-batch")])
