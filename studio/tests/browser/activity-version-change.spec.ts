@@ -96,6 +96,27 @@ test("keeps review actions available on a narrow viewport when technical evidenc
   expect(Math.abs(gap)).toBeLessThanOrEqual(1);
 });
 
+test("keeps focused controls clear of the pinned review actions on a small phone", async ({ page }) => {
+  await mockVersionChange(page);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/?mode=version-change");
+
+  await page.getByRole("button", { name: "Change exact version" }).click();
+  const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
+  const evidence = dialog.locator("summary", { hasText: "Detailed technical evidence" });
+  await expect(evidence).toBeVisible();
+  const overlap = () => evidence.evaluate(element =>
+    element.getBoundingClientRect().bottom - element.closest('[role="dialog"]')!.querySelector(".studio-dialog-footer")!.getBoundingClientRect().top);
+  // Put the control right behind the actions, then focus it the way a keyboard does.
+  await dialog.evaluate(element => {
+    const control = Array.from(element.querySelectorAll("summary")).find(item => item.textContent?.includes("Detailed technical evidence"))!;
+    element.scrollTop += control.getBoundingClientRect().top - element.querySelector(".studio-dialog-footer")!.getBoundingClientRect().top - 2;
+  });
+  expect(await overlap()).toBeGreaterThan(0);
+  await evidence.focus();
+  expect(await overlap()).toBeLessThanOrEqual(0);
+});
+
 test("allows choosing an exact version from a later page", async ({ page }) => {
   const state = await mockVersionChange(page, { paginated: true });
   await page.goto("/?mode=version-change");

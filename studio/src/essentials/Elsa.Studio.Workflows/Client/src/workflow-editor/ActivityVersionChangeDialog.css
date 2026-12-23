@@ -1,9 +1,10 @@
 .studio-dialog.wf-version-change-dialog {
   width: min(48.75rem, calc(100vw - 2rem));
   max-height: min(880px, calc(100vh - 40px));
+  max-height: min(880px, calc(100dvh - 40px));
   overflow-y: auto;
-  /* Keep a focused control clear of the pinned actions. */
-  scroll-padding-bottom: 72px;
+  /* Keep a focused control clear of the pinned actions, which wrap to two rows on a narrow screen. */
+  scroll-padding-bottom: 120px;
 }
 
 /* The review can be longer than the screen, so its actions stay in view while it scrolls. */
