@@ -23,6 +23,9 @@ for fence in checked in-batch; do
   done
 done
 
+dotnet "$runner" worker-staged-wake
+dotnet "$runner" worker-queued-wake
+
 # These checks create separate opt-in stores and do not open the shipped-format fixtures above.
 for check in worker-assignment-admission worker-result-owner-intake worker-grant-renewal worker-completion-staging worker-receipt-cleanup; do
   for fence in checked in-batch; do

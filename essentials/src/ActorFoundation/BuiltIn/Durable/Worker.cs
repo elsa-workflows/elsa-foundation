@@ -4168,6 +4168,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (jobs.Writes.Count > 0) _woken = true;
         }
         if (unit.FoundationCatchUpStep is not null || unit.Subscribed.Exists(wait => wait.FoundationKeepsEvents)) _woken = true;
+        if (release == ReplyRelease.AfterCommit && !unit.OpensPark && unit.Sent.Count != 0 &&
+            _type is ActorAdapter { UsesWorkerAssignments: true } owner && Volatile.Read(ref owner.WakeQueued) is { } notify)
+            foreach (var queued in unit.Sent)
+                if (UsesWorkerAssignment(queued) && !unit.Volatile.Contains(queued.InboxKey)) notify(queued.Target.Partition);
         if (!handOver)
             foreach (var message in unit.Sent)
                 if (Holds(message.Target.Partition) && message.Due is null && !unit.Volatile.Contains(message.InboxKey) && !unit.Promoted.Contains(message.InboxKey)) _behind[message.InboxKey] = message.Target.Partition;
