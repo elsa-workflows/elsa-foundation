@@ -19,6 +19,8 @@ internal static class WorkerReceiptCleanupChecks
     private const string OtherTenant = "worker-receipt-other";
     private const string Kind = "worker-receipt-probe";
     private const string JobKey = "work";
+    private const string ReportJob = "report";
+    private const string RefillJob = "refill";
     private const long Due = 10000;
     private const long Future = 4_000_000_000_000;
 
@@ -145,7 +147,147 @@ internal static class WorkerReceiptCleanupChecks
             }
             Check(probe.Canceled.Task.IsCompletedSuccessfully && errors.IsEmpty,
                 "stop cancels and joins the one held cleanup task");
+            await CheckEnteredRecoveryAsync();
+            // The held-renewal case has its own budget and starts with a fresh horizon on the same owner.
+            using var reportCaseBudget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var ownerEpoch = owner.EpochOf(0);
+            var ownerHorizon = reader.Nodes.Where(node => node.Id == owner.Node).Select(node => node.LeaseUntil);
+            var previousHorizon = await ownerHorizon.SingleAsync(reportCaseBudget.Token);
+            var heartbeat = new NodeHeartbeat(owner.Node, store, [owner], workerOptions.Lease, workerOptions.Lease);
+            var beat = await heartbeat.BeatAsync(reportCaseBudget.Token);
+            var restoredHorizon = await ownerHorizon.SingleAsync(reportCaseBudget.Token);
+            Check(ownerEpoch > 0 && beat is { Owned: [{ Partition: 0, Epoch: var renewedEpoch }] } &&
+                renewedEpoch == ownerEpoch && owner.Holds(0) && owner.EpochOf(0) == ownerEpoch &&
+                restoredHorizon > previousHorizon && restoredHorizon == beat.Now + (long)workerOptions.Lease.TotalMilliseconds,
+                $"the ordinary heartbeat restores the owner horizon at epoch {ownerEpoch} ({previousHorizon} to {restoredHorizon})");
+            await CheckReportDuringRenewalAsync(reportCaseBudget.Token);
+            Check(owner.Holds(0) && owner.EpochOf(0) == ownerEpoch, "the owner keeps the renewed epoch through application");
             return 0;
+
+            async Task CheckEnteredRecoveryAsync()
+            {
+                var next = await starts.StartAsync("entered-loss", startSpec, token);
+                Check(next is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "a second protected root is admitted");
+                var target = next!.Actor!.Value;
+                actor.Recovery = target;
+                await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Length == 1, token);
+                var job = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, token)).Jobs.Single().Job;
+                Task RunAsync(CancellationToken until) =>
+                    new QualifiedWorkerPickup(Tenant, (route, _) => ValueTask.FromResult(route.Queued.Job == job))
+                        .RunAsync(jobs, adapter, results.AcceptStagedAsync, 1, owner.Holds,
+                            () => until.IsCancellationRequested, errors.Enqueue, TimeSpan.FromMilliseconds(150), until);
+
+                using var first = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var running = RunAsync(first.Token);
+                string enteredAttempt;
+                try { enteredAttempt = await actor.Entered.Task.WaitAsync(token); }
+                finally
+                {
+                    first.Cancel();
+                    await running.WaitAsync(token);
+                }
+                var lost = await ReadAttemptAsync(job, token);
+                Check(lost is { AttemptNumber: 1, EnteredAt: not null, Slot: 1, LeaseUntil: not null, ReceiptUntil: null, NoPendingResult: true } &&
+                    lost.Attempt == enteredAttempt,
+                    "the stopped worker leaves its exact entered attempt and slot without a pending result or receipt");
+                Check(lost.LeaseUntil < lost.Deadline,
+                    "an entered one-minute job has time to recover after the default worker lease expires");
+
+                using var second = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var replacement = RunAsync(second.Token);
+                try
+                {
+                    await DriveAsync(async () => (await store.ReadFirstRootAsync(Tenant, target.Id, token))
+                        is { Status: InstanceStatus.Finished, TerminalRevision: 2, Jobs: null }, token);
+                    var settled = await ReadAttemptAsync(job, token);
+                    Check(settled is { AttemptNumber: 2, Slot: null, ReceiptUntil: not null, NoPendingResult: true } &&
+                        settled.Attempt != lost.Attempt && settled.Worker != lost.Worker &&
+                        settled.EnteredAt >= lost.LeaseUntil && settled.EnteredAt < lost.Deadline &&
+                        settled.Deadline == lost.Deadline && actor.Applications == 2 && errors.IsEmpty,
+                        "only the replacement applies, after expiry and before the original deadline");
+                }
+                finally
+                {
+                    second.Cancel();
+                    await replacement.WaitAsync(token);
+                }
+            }
+
+            async Task CheckReportDuringRenewalAsync(CancellationToken caseToken)
+            {
+                var reportRoot = await starts.StartAsync("report-during-renewal", startSpec with
+                {
+                    Labels = new Dictionary<string, string> { ["executable"] = Kind, ["report-during-renewal"] = "true" }
+                }, caseToken);
+                Check(reportRoot is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null },
+                    "the report-during-renewal root is admitted");
+                var reportReference = reportRoot!.Actor!.Value.Id;
+                await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, caseToken)).Jobs
+                    is [{ Job.Key: ReportJob }], caseToken);
+                var reportJob = (await jobs.ReadQueuedWorkerJobsAsync(Tenant, 0, null, 24, caseToken)).Jobs.Single().Job;
+                var held = new HeldRenewal(jobs, reportJob);
+                using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(caseToken);
+                var pickup = new QualifiedWorkerPickup(Tenant, (route, _) => ValueTask.FromResult(route.Queued.Job.Key is ReportJob or RefillJob));
+                var running = pickup.RunAsync(held, adapter, results.AcceptStagedAsync, 1, owner.Holds,
+                    () => lifetime.IsCancellationRequested, errors.Enqueue, TimeSpan.FromMilliseconds(150), lifetime.Token);
+                try
+                {
+                    var entered = await actor.ReportEntered.Task.WaitAsync(caseToken);
+                    var renewing = await held.Blocked.Task.WaitAsync(caseToken);
+                    var live = await ReadAttemptAsync(reportJob, caseToken);
+                    var original = held.InitialGrant ?? throw new InvalidOperationException("The initial renewal did not run.");
+                    Check(renewing.Attempt == entered && renewing.Attempt == original.Attempt &&
+                        renewing.LeaseUntil > original.LeaseUntil && live.Attempt == entered && live.LeaseUntil == renewing.LeaseUntil &&
+                        live is { AttemptNumber: 1, EnteredAt: not null, Slot: 1, ReceiptUntil: null, NoPendingResult: true },
+                        "the first renewal committed and the second is held before the provider call");
+
+                    // Keep the hold until the original horizon is gone. Staging must use the live durable extension.
+                    await DriveAsync(async () => await jobs.ReadWorkerTimeAsync(caseToken) >= original.LeaseUntil, caseToken);
+                    using var reportBudget = CancellationTokenSource.CreateLinkedTokenSource(caseToken);
+                    reportBudget.CancelAfter(TimeSpan.FromSeconds(4));
+                    actor.ReportRelease.SetResult();
+                    try
+                    {
+                        await DriveAsync(async () => (await store.ReadFirstRootAsync(Tenant, reportReference, reportBudget.Token))
+                            is { Status: InstanceStatus.Running, State: "report-applied", Revision: 2 }, reportBudget.Token);
+                    }
+                    catch (OperationCanceledException) when (!caseToken.IsCancellationRequested)
+                    {
+                        throw new InvalidOperationException("The exact result did not apply while its renewal remained held.");
+                    }
+                    var applied = await ReadAttemptAsync(reportJob, caseToken);
+                    var refill = await actor.RefillEntered.Task.WaitAsync(caseToken);
+                    var refilled = await ReadAttemptAsync(reportJob with { Key = RefillJob, Generation = reportJob.Generation + 1 }, caseToken);
+                    Check(applied is { AttemptNumber: 1, Slot: null, ReceiptUntil: not null, NoPendingResult: true } &&
+                        applied.Attempt == entered && applied.Deadline == original.Deadline && applied.EnteredAt == live.EnteredAt &&
+                        refilled is { AttemptNumber: 1, Slot: 1, EnteredAt: not null, ReceiptUntil: null } &&
+                        refilled.Attempt == refill && !held.Returned.Task.IsCompleted && held.Attempts == 2 &&
+                        actor.ReportApplications == 1 && errors.IsEmpty && owner.Holds(0),
+                        "the exact receipt applies once and another job enters the freed slot before renewal returns");
+
+                    held.Release.SetResult();
+                    Check(!await held.Returned.Task.WaitAsync(caseToken), "the joined renewal cannot renew the spent attempt");
+                    actor.RefillRelease.SetResult();
+                    await DriveAsync(async () => (await store.ReadFirstRootAsync(Tenant, reportReference, caseToken))
+                        is { Status: InstanceStatus.Finished, TerminalRevision: 3, Jobs: null }, caseToken);
+                    Check(held.Attempts == 2 && actor.ReportApplications == 2 && errors.IsEmpty,
+                        "both results apply once and no second renewal is left outstanding");
+                }
+                finally
+                {
+                    lifetime.Cancel();
+                    held.Release.TrySetResult();
+                    await running.WaitAsync(caseToken);
+                }
+            }
+
+            Task<AttemptRow> ReadAttemptAsync(WorkerJobIdentity job, CancellationToken until) => reader.Database.SqlQuery<AttemptRow>($"""
+                SELECT "AttemptNumber", "Attempt", "Worker", "Slot", "Deadline", "EnteredAt", "LeaseUntil", "ReceiptUntil",
+                    "PendingResult" IS NULL AS "NoPendingResult"
+                FROM "FoundationWorkerAssignments"
+                WHERE "Tenant"={Tenant} AND "Partition"={job.Partition} AND "Actor"={job.Actor}
+                  AND "Creation"={job.Creation} AND "Generation"={job.Generation}
+                """).SingleAsync(until);
 
             async Task DriveAsync(Func<Task<bool>> observed, CancellationToken until)
             {
@@ -279,6 +421,9 @@ internal static class WorkerReceiptCleanupChecks
         }
     }
 
+    private sealed record AttemptRow(int AttemptNumber, string Attempt, string Worker, int? Slot, long Deadline, long? EnteredAt,
+        long? LeaseUntil, long? ReceiptUntil, bool NoPendingResult);
+
     private sealed record Replacement(int AttemptNumber, int? Slot, long Deadline, long? EnteredAt, long? ReceiptUntil);
 
     private sealed class HeldCleanup : DbTransactionInterceptor
@@ -317,8 +462,66 @@ internal static class WorkerReceiptCleanupChecks
         }
     }
 
+    private sealed class HeldRenewal(IWorkerJobStore inner, WorkerJobIdentity observed) : IWorkerJobStore
+    {
+        private int _attempts;
+        internal int Attempts => Volatile.Read(ref _attempts);
+        internal WorkerJobGrant? InitialGrant { get; private set; }
+        internal TaskCompletionSource<WorkerJobGrant> Blocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<bool> Returned { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token)
+        {
+            if (grant.Job != observed) return await inner.TryRenewWorkerGrantAsync(grant, lease, token);
+            var ordinal = Interlocked.Increment(ref _attempts);
+            if (ordinal == 1) InitialGrant = grant;
+            if (ordinal != 2) return await inner.TryRenewWorkerGrantAsync(grant, lease, token);
+
+            Blocked.SetResult(grant);
+            await Release.Task.WaitAsync(token);
+            var renewed = await inner.TryRenewWorkerGrantAsync(grant, lease, token);
+            Returned.SetResult(renewed is not null);
+            return renewed;
+        }
+
+        public bool SupportsWorkerScopeHints => inner.SupportsWorkerScopeHints;
+        public FoundationSelfIssuer? WorkerIssuer => inner.WorkerIssuer;
+        public Task<int> SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token) =>
+            inner.SweepWorkerReceiptsAsync(tenant, limit, token);
+        public Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token) =>
+            inner.ReadWorkerScopesAsync(tenant, scopes, scan, token);
+        public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit,
+            CancellationToken token) => inner.ReadQueuedWorkerJobsAsync(tenant, partition, after, limit, token);
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token) =>
+            inner.ReadQueuedWorkerDispatchAsync(candidate, token);
+        public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit,
+            TimeSpan lease, CancellationToken token) => inner.TryGrantDispatchedWorkerJobAsync(dispatch, worker, limit, lease, token);
+        public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => inner.ReadWorkerTimeAsync(token);
+        public Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
+            WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null) =>
+            inner.ReadWorkerBindingAsync(grant, token, deniedBinding, expectedPayload);
+        public Task<WorkerEntryResult> TryEnterAsync(WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload,
+            CancellationToken token) => inner.TryEnterAsync(grant, expected, expectedPayload, token);
+        public Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token) =>
+            inner.StageWorkerCompletionAsync(grant, outcome, token);
+        public Task<StagedWorkerCompletionPage> ReadStagedWorkerCompletionsAsync(string tenant, int partition,
+            WorkerJobIdentity? after, int limit, CancellationToken token) =>
+            inner.ReadStagedWorkerCompletionsAsync(tenant, partition, after, limit, token);
+        public Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int partition, ActiveWorkerCursor? after,
+            int limit, CancellationToken token) => inner.ReadExpiredWorkerGrantsAsync(tenant, partition, after, limit, token);
+        public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => inner.TryExpireWorkerGrantAsync(grant, token);
+    }
+
     private sealed class ProbeActor : Contract.IActorType
     {
+        internal Contract.ActorRef? Recovery { get; set; }
+        internal TaskCompletionSource<string> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<string> ReportEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<string> RefillEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource ReportRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource RefillRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int ReportApplications { get; private set; }
         private int _entries;
         private int _applications;
         internal int Entries => Volatile.Read(ref _entries);
@@ -329,10 +532,24 @@ internal static class WorkerReceiptCleanupChecks
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
         {
-            Check(job.Key == JobKey && Interlocked.Increment(ref _entries) == 1, "one replacement callback enters");
-            return ValueTask.FromResult<object?>(JobKey);
+            if (job.Key is ReportJob or RefillJob)
+            {
+                Check(job.AttemptNumber == 1, "the report fixture never re-enters a job");
+                var (entered, release) = job.Key == ReportJob ? (ReportEntered, ReportRelease) : (RefillEntered, RefillRelease);
+                entered.SetResult(job.AttemptId);
+                await release.Task.WaitAsync(token);
+                return job.Key;
+            }
+            if (job.Actor == Recovery && job.AttemptNumber == 1)
+            {
+                Entered.SetResult(job.AttemptId);
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            Check(job.Key == JobKey && job.AttemptNumber == 2 &&
+                Interlocked.Increment(ref _entries) == (job.Actor == Recovery ? 2 : 1), "one replacement callback enters");
+            return JobKey;
         }
 
         public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
@@ -341,12 +558,26 @@ internal static class WorkerReceiptCleanupChecks
                 if (input.Kind == Contract.Kinds.Start)
                 {
                     turn.State = "waiting";
-                    turn.StartJob(JobKey, null, TimeSpan.FromSeconds(35));
+                    if (turn.Header.Labels.ContainsKey("report-during-renewal"))
+                        turn.StartJob(ReportJob, null, TimeSpan.FromMinutes(1));
+                    else
+                        turn.StartJob(JobKey, null, Recovery is null ? TimeSpan.FromSeconds(35) : TimeSpan.FromMinutes(1));
                 }
                 else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
                 {
-                    Check(Json.Read<Contract.JobFinished>(payload) is { Key: JobKey, Error: null } &&
-                        Interlocked.Increment(ref _applications) == 1, "one successful replacement result applies");
+                    var result = Json.Read<Contract.JobFinished>(payload);
+                    if (result is { Key: ReportJob, Error: null })
+                    {
+                        Check(++ReportApplications == 1, "the held-renewal result applies once");
+                        turn.State = "report-applied";
+                        turn.StartJob(RefillJob, null, TimeSpan.FromMinutes(1));
+                        continue;
+                    }
+                    if (result is { Key: RefillJob, Error: null })
+                        Check(++ReportApplications == 2, "the refill result applies once");
+                    else
+                        Check(result is { Key: JobKey, Error: null } &&
+                            Interlocked.Increment(ref _applications) == (Recovery is null ? 1 : 2), "one successful replacement result applies");
                     turn.End(Contract.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
