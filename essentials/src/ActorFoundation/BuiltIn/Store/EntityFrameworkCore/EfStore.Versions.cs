@@ -101,6 +101,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootParkedTimedJobsQualification => Current with { MessageProtocol = 147 };
     // The private assignment qualification persists pending worker completions in the assignment row.
     internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 150 };
+    internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 152 };
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 

@@ -649,4 +649,8 @@ internal abstract class KernelShellStorage
 }
 
 internal sealed record KernelShellFoundation(IIngress Ingress, IActorReads Reads, IActorRetentionPolicies RetentionPolicies,
-    Func<BoundScope, ActorRef, string, CancellationToken, ValueTask<Admission>> AdmitRetentionDelete);
+    Func<BoundScope, ActorRef, string, CancellationToken, ValueTask<Admission>> AdmitRetentionDelete)
+{
+    // The opened store commits job admissions for an attached worker that acquires execution slots separately.
+    internal bool AssignmentBackedJobAdmission { get; init; }
+}

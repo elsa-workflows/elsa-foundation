@@ -10,11 +10,11 @@ public sealed partial class EfStore
     // The calling worker already holds a grant. Only its first committed entry can invoke the callback.
     // Staging and workflow acceptance are separate operations.
     internal async Task<JobFinished?> TryExecuteQualifiedWorkerJobAsync(
-        WorkerJobGrant grant, string worker, ActorAdapter adapter, CancellationToken token)
+        WorkerJobGrant grant, string worker, ActorAdapter adapter, CancellationToken token, string? expectedPayload = null)
     {
         var job = grant.Job;
         if (job.Creation != 1 || worker != grant.Worker || !adapter.OwnsQualifiedWorkerResults(RootSelfIssuer)) return null;
-        if (await EnterQualifiedWorkerJobAsync(grant, adapter, token) is not { } entry) return null;
+        if (await EnterQualifiedWorkerJobAsync(grant, adapter, expectedPayload, token) is not { } entry) return null;
 
         token.ThrowIfCancellationRequested();
         string? value = null, error = null;
@@ -27,14 +27,15 @@ public sealed partial class EfStore
     }
 
     private async Task<(string Model, JobContext Context)?> EnterQualifiedWorkerJobAsync(
-        WorkerJobGrant grant, ActorAdapter adapter, CancellationToken token)
+        WorkerJobGrant grant, ActorAdapter adapter, string? expectedPayload, CancellationToken token)
     {
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var job = grant.Job;
         var row = await LockWorkerJobAsync(db, job, token);
         if (!MatchesWorkerGrant(row, grant) || row is not { EnteredAt: null, LeaseUntil: { } lease, ReceiptUntil: null } ||
-            await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is not { } inputs)
+            await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is not { } inputs ||
+            expectedPayload is not null && inputs.Ticket.Payload != expectedPayload)
             return null;
 
         // The exact birth and current checkpoint are joined by the lock above. Read the bound public
