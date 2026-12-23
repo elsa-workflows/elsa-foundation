@@ -15,7 +15,7 @@ internal static class WorkerJobExecution
 
         // Local discovery already has these facts. A worker receiving only a grant reads them here.
         // Authored eligibility may block. Do not retain a store lock while it runs.
-        binding ??= await store.ReadWorkerBindingAsync(grant, token);
+        binding ??= await store.ReadWorkerBindingAsync(grant, token, expectedPayload: expectedPayload);
         // The workflow can change labels during routing or eligibility. Re-evaluate once
         // on a changed header, with the original grant, ticket and cancellation budget.
         for (var check = 0; check < 2 && binding is not null; check++)
@@ -23,7 +23,12 @@ internal static class WorkerJobExecution
             token.ThrowIfCancellationRequested();
             var header = new Contract.ActorHeader(new(binding.Reference), binding.Model, job.Tenant,
                 Contract.ActorStatus.Running, binding.Fault, null, null, binding.TypeData, binding.Labels.ToDictionary(StringComparer.Ordinal));
-            if (!adapter.AcceptsQualifiedWorkerCallback(header, binding.Parent)) return null;
+            if (!adapter.AcceptsQualifiedWorkerCallback(header, binding.Parent))
+            {
+                if (check != 0) return null;
+                binding = await store.ReadWorkerBindingAsync(grant, token, binding, expectedPayload);
+                continue;
+            }
             var result = await store.TryEnterAsync(grant, binding, expectedPayload, token);
             if (result.Entered is { } entry) return await InvokeAsync(grant, adapter, entry, token);
             binding = result.Changed;

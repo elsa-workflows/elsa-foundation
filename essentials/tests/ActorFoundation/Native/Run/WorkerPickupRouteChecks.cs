@@ -36,6 +36,8 @@ internal static class WorkerPickupRouteChecks
             var discovered = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
             var stillQueued = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
             var resumeRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var staleDenialRoute = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resumeStaleDenialRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var entries = new System.Collections.Concurrent.ConcurrentDictionary<string, Contract.IJob>();
             var cancellations = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
             using var finishHeld = new ManualResetEventSlim();
@@ -71,35 +73,14 @@ internal static class WorkerPickupRouteChecks
             await UntilAsync(() => Volatile.Read(ref checksA) >= 2);
             Check(!actor.AppliedA.Task.IsCompleted && actor.Entries == 1, "the route is reached again on a later pass without entering A");
             Volatile.Write(ref permitA, 1);
-            var oldRoute = await discovered.Task.WaitAsync(token);
-            try
-            {
-                var target = admitted.Actor!.Value;
-                var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, Kind, requests, token);
-                Check(oldRoute.Binding.Labels.All(label => label.Key != "binding") &&
-                    await LeaseAsync(target, generation: 0) is { Number: 0, Slot: null, EnteredAt: null },
-                    "the successful route is held after reading the original header and before reserving A");
-                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(target), "change-binding", "change-binding",
-                    cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
-                    "an ordinary owner turn accepts the header change while the route is held");
-                while ((await reads.GetAsync(scope, target, token))?.Header.Labels.GetValueOrDefault("binding") != "updated")
-                    await Task.Delay(20, token);
-                Check(await LeaseAsync(target, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } unchanged &&
-                    unchanged.Deadline > await requests.ReadClockAsync(token),
-                    "the updated header is committed with A still queued and its original deadline live");
-            }
-            finally { resumeRoute.TrySetResult(); }
-            try { await actor.AppliedA.Task.WaitAsync(TimeSpan.FromSeconds(6), token); }
-            catch (TimeoutException)
-            {
-                var stalled = await LeaseAsync(admitted.Actor!.Value, generation: 0);
-                Console.WriteLine($"A after binding change: attempt {stalled.Number}, slot held {stalled.Slot is not null}, entered {stalled.EnteredAt is not null}, deadline live {stalled.Deadline > await requests.ReadClockAsync(token)}");
-                throw;
-            }
-            while ((await reads.GetAsync(scope, admitted.Actor!.Value, token))?.Header.Status != Contract.ActorStatus.Finished)
-                await Task.Delay(20, token);
-            Check(actor.Entries == 2 && await LeaseAsync(admitted.Actor!.Value, generation: 0) is { Number: 1, Slot: null },
+            await VerifyChangeWhileRoutingAsync(admitted.Actor!.Value, discovered.Task, resumeRoute, actor.AppliedA.Task, staleDenial: false);
+            Check(actor.Entries == 2,
                 "A settles on its first reserved attempt after the header changes without replaying B");
+
+            var staleDenial = await StartAsync("stale-denial");
+            await VerifyChangeWhileRoutingAsync(staleDenial, staleDenialRoute.Task, resumeStaleDenialRoute,
+                actor.AppliedStaleDenial.Task, staleDenial: true);
+            Check(actor.Entries == 3, "the stale denial does not consume the live callback's first assignment");
 
             var onStop = await starts.StartAsync("stop", Spec("stop"), token);
             Check(onStop is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the stopping control starts through the same edge");
@@ -107,9 +88,46 @@ internal static class WorkerPickupRouteChecks
             using var stopBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
             stopBudget.CancelAfter(TimeSpan.FromSeconds(5));
             await runtime.StopAsync(stopBudget.Token);
-            Check(stopObserved.Task.IsCompletedSuccessfully && actor.Entries == 2 && errors.All(error => ReferenceEquals(error, refusal)),
+            Check(stopObserved.Task.IsCompletedSuccessfully && actor.Entries == 3 && errors.All(error => ReferenceEquals(error, refusal)),
                 "host stop cancels the pending route without entering its callback or reporting another route failure");
             return 0;
+
+            async Task VerifyChangeWhileRoutingAsync(Contract.ActorRef target, Task<QueuedWorkerDispatch> discoveredRoute,
+                TaskCompletionSource resume, Task applied, bool staleDenial)
+            {
+                var oldRoute = await discoveredRoute.WaitAsync(token);
+                try
+                {
+                    var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, Kind, requests, token);
+                    Check(oldRoute.Binding.Labels.All(label => label.Key != "binding") &&
+                        await LeaseAsync(target, generation: 0) is { Number: 0, Slot: null, EnteredAt: null },
+                        "the successful route is held after reading the original header and before reserving a slot");
+                    Check((await ingress.SendAsync(scope, new Contract.Target.Ref(target), "change-binding", "change-binding",
+                        cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        "an ordinary owner turn accepts the header change while the route is held");
+                    Contract.ActorHeader? current;
+                    while ((current = (await reads.GetAsync(scope, target, token))?.Header)?.Labels.GetValueOrDefault("binding") != "updated")
+                        await Task.Delay(20, token);
+                    Check(await LeaseAsync(target, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } unchanged &&
+                        unchanged.Deadline > await requests.ReadClockAsync(token),
+                        "the updated header is committed with the original job still queued and its deadline live");
+                    if (staleDenial)
+                        Check(!actor.Withholds(current) && actor.Withholds(current with
+                            { Labels = oldRoute.Binding.Labels.ToDictionary(StringComparer.Ordinal) }),
+                            "the same authored predicate denies the routed header and permits the committed one");
+                }
+                finally { resume.TrySetResult(); }
+                try { await applied.WaitAsync(TimeSpan.FromSeconds(6), token); }
+                catch (TimeoutException)
+                {
+                    var stalled = await LeaseAsync(target, generation: 0);
+                    Console.WriteLine($"After binding change (stale denial {staleDenial}): attempt {stalled.Number}, slot held {stalled.Slot is not null}, entered {stalled.EnteredAt is not null}, deadline live {stalled.Deadline > await requests.ReadClockAsync(token)}");
+                    throw;
+                }
+                await UntilFinishedAsync(target);
+                Check(await LeaseAsync(target, generation: 0) is { Number: 1, Slot: null },
+                    "the exact job settles on its original grant and releases its slot");
+            }
 
             async ValueTask<bool> RouteAsync(QueuedWorkerDispatch dispatch, CancellationToken stop)
             {
@@ -134,6 +152,11 @@ internal static class WorkerPickupRouteChecks
                     if (Volatile.Read(ref permitA) == 0) throw refusal;
                     discovered.TrySetResult(dispatch);
                     await resumeRoute.Task.WaitAsync(stop);
+                }
+                if (dispatch.Queued.Job.Key == "stale-denial")
+                {
+                    staleDenialRoute.TrySetResult(dispatch);
+                    await resumeStaleDenialRoute.Task.WaitAsync(stop);
                 }
                 if (dispatch.Queued.Job.Key != "stop") return true;
                 stopEntered.TrySetResult();
@@ -261,12 +284,15 @@ internal static class WorkerPickupRouteChecks
     private sealed class Probe : Contract.IActorType
     {
         private int _entries;
+        private int _requireUpdatedHeader;
         internal int Entries => Volatile.Read(ref _entries);
         internal Func<Contract.IJob, CancellationToken, object?>? Callback { get; set; }
         internal TaskCompletionSource AppliedA { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource AppliedB { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource AppliedStaleDenial { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(Contract.ActorHeader header) => header.TypeData == "stale-denial" &&
+            Volatile.Read(ref _requireUpdatedHeader) != 0 && header.Labels.GetValueOrDefault("binding") != "updated";
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
         public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
@@ -294,6 +320,7 @@ internal static class WorkerPickupRouteChecks
                 {
                     var labels = turn.Header.Labels.ToDictionary(StringComparer.Ordinal);
                     labels["binding"] = "updated";
+                    if (turn.Header.TypeData == "stale-denial") Volatile.Write(ref _requireUpdatedHeader, 1);
                     turn.SetHeader(turn.Header.TypeData, labels);
                 }
                 else if (input.Kind == "cancel")
@@ -307,9 +334,15 @@ internal static class WorkerPickupRouteChecks
                     Check(result.Error is null, "the qualified callback reports success");
                     if (result.Key == "a") AppliedA.TrySetResult();
                     else if (result.Key == "b") AppliedB.TrySetResult();
+                    else if (result.Key == "stale-denial")
+                    {
+                        AppliedStaleDenial.TrySetResult();
+                        turn.End(Contract.ActorStatus.Finished);
+                    }
                     else if (result.Key == "held") turn.End(Contract.ActorStatus.Finished);
                     else throw new InvalidOperationException("An unexpected callback settled.");
-                    if (AppliedA.Task.IsCompleted && AppliedB.Task.IsCompleted) turn.End(Contract.ActorStatus.Finished);
+                    if (turn.Header.TypeData == "pair" && AppliedA.Task.IsCompleted && AppliedB.Task.IsCompleted)
+                        turn.End(Contract.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

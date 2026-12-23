@@ -8,7 +8,8 @@ internal interface IWorkerJobStore
     Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token);
     ValueTask<long> ReadWorkerTimeAsync(CancellationToken token);
     FoundationSelfIssuer? WorkerIssuer { get; }
-    Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token);
+    Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
+        WorkerCallbackBinding? deniedBinding = null, string? expectedPayload = null);
     Task<WorkerEntryResult> TryEnterAsync(WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload, CancellationToken token);
     Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token);
     Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token);
@@ -22,9 +23,11 @@ internal delegate Task<WorkerResultDisposition> AcceptStagedResult(WorkerJobGran
 internal sealed record WorkerCallbackBinding(string Reference, string Model, string TypeData,
     KeyValuePair<string, string>[] Labels, string? Parent, string? Fault)
 {
+    internal bool MatchesRoute(WorkerCallbackBinding other) =>
+        Reference == other.Reference && Model == other.Model && Parent == other.Parent;
+
     internal bool Matches(WorkerCallbackBinding other) =>
-        Reference == other.Reference && Model == other.Model && TypeData == other.TypeData &&
-        Parent == other.Parent && Fault == other.Fault && Labels.AsSpan().SequenceEqual(other.Labels);
+        MatchesRoute(other) && TypeData == other.TypeData && Fault == other.Fault && Labels.AsSpan().SequenceEqual(other.Labels);
 }
 
 // Only a change to the same live job's header permits another eligibility check.

@@ -26,11 +26,17 @@ public sealed partial class EfStore : IWorkerJobStore
 
     FoundationSelfIssuer? IWorkerJobStore.WorkerIssuer => RootSelfIssuer;
 
-    async Task<WorkerCallbackBinding?> IWorkerJobStore.ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token)
+    async Task<WorkerCallbackBinding?> IWorkerJobStore.ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token,
+        WorkerCallbackBinding? deniedBinding, string? expectedPayload)
     {
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        return (await ReadWorkerEntryAsync(db, grant, null, token))?.Binding;
+        if (await ReadWorkerEntryAsync(db, grant, expectedPayload, token) is not { } entry) return null;
+        if (deniedBinding is null) return entry.Binding;
+        // A denied predicate cannot spend the grant. Return fresh facts only for the same live route.
+        if (!entry.Binding.MatchesRoute(deniedBinding) || entry.Binding.Matches(deniedBinding)) return null;
+        var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        return now < entry.LeaseUntil && now < grant.Deadline ? entry.Binding : null;
     }
 
     async Task<WorkerEntryResult> IWorkerJobStore.TryEnterAsync(
@@ -42,7 +48,7 @@ public sealed partial class EfStore : IWorkerJobStore
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         if (now >= entry.LeaseUntil || now >= grant.Deadline) return default;
         if (!entry.Binding.Matches(expected))
-            return entry.Binding.Reference == expected.Reference && entry.Binding.Model == expected.Model
+            return entry.Binding.MatchesRoute(expected)
                 ? new(Changed: entry.Binding) : default;
         if (!await MarkWorkerEntryAsync(db, grant, now, token)) return default;
         await tx.CommitAsync(token);
