@@ -164,11 +164,11 @@ html:not([data-workspace-style]) .wf-page--executable-inspector > .wf-executable
     max-height: 18rem;
   }
 
-  .wf-executable-workbench:not(.inspector-maximized, .inspector-collapsed) {
+  .wf-executable-workbench:not(.inspector-maximized, .inspector-collapsed, .inspector-sheet) {
     grid-template-rows: minmax(24rem, 1fr) minmax(14rem, 18rem);
   }
 
-  .wf-executable-workbench:not(.inspector-maximized, .inspector-collapsed) > .wf-instance-inspector {
+  .wf-executable-workbench:not(.inspector-maximized, .inspector-collapsed, .inspector-sheet) > .wf-instance-inspector {
     min-height: 14rem;
   }
 
