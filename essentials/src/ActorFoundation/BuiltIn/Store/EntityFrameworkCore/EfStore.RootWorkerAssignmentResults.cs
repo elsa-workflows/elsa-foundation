@@ -76,14 +76,22 @@ public sealed partial class EfStore
                 return true;
             }
 
-            var row = await LockWorkerJobAsync(db, job, token);
-            if (!MatchesWorkerGrant(row, Grant) || row!.EnteredAt is null ||
-                await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is not { } inputs) return false;
+            var row = await LockWorkerJobAsync(db, job, token, allowParked: true);
+            if (!MatchesWorkerGrant(row, Grant) || row!.EnteredAt is null) return false;
+            var inputs = row.ParkProof is null ? await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) : null;
+            var parked = row.ParkProof is null ? null : await LockParkedWorkerJobInputsAsync(db, job, row, token);
+            if (inputs is null && parked is null) return false;
             now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
             if (now >= row.Deadline || now >= row.LeaseUntil) return false;
-            if (!await DeleteRootTimedRowsAsync(db, new(job.Actor, job.Creation), inputs, token)) return false;
             var result = EncodeRootTimedJob(RootJobTicket.RecordedResult(job.Actor, job.Key, job.Generation, Payload), job.Generation);
-            if (await InsertRecordedTimedResultAsync(db, job.Partition, job.Actor, result, token) != 1) return false;
+            if (parked is not null)
+            {
+                if (!FoundationMetadataLimits.FitsContent(Payload) ||
+                    !await ExchangeProtectedParkedResultAsync(db, job.Partition, job.Actor, parked, result, token)) return false;
+            }
+            else if (!await DeleteRootTimedRowsAsync(db, new(job.Actor, job.Creation), inputs!, token) ||
+                await InsertRecordedTimedResultAsync(db, job.Partition, job.Actor, result, token) != 1)
+                return false;
 
             var until = checked(now + ReceiptMs);
             if (await db.Database.ExecuteSqlInterpolatedAsync($"""

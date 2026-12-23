@@ -2618,10 +2618,13 @@ jobs:
           PG_ID: ${{ job.services.postgres.id }}
         run: |
           failed=()
-          for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake; do
+          for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake qualified-parked-worker-result; do
             for fence in checked in-batch; do
-              scenarios=("")
-              if [ "$check" = worker-result-bound-wake ]; then scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission); fi
+              case "$check" in
+                worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
+                qualified-parked-worker-result) scenarios=(timely) ;;
+                *) scenarios=("") ;;
+              esac
               for scenario in "${scenarios[@]}"; do
                 db="qualified_${check//-/_}_${fence//-/_}${scenario:+_${scenario//-/_}}"
                 echo "::group::$check $fence ${scenario}"

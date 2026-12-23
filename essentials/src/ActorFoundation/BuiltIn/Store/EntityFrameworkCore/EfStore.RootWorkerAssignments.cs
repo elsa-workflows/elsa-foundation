@@ -138,7 +138,8 @@ public sealed partial class EfStore
     }
 
     private sealed record StoredWorkerJob(int OriginPartition, string OriginActor, long OriginCreation, long Deadline, int AttemptNumber,
-        int? Slot, string? Worker, string? Attempt, long? LeaseUntil, long? EnteredAt, long? ReceiptUntil, string? Jobs);
+        int? Slot, string? Worker, string? Attempt, long? LeaseUntil, long? EnteredAt, long? ReceiptUntil, string? Jobs,
+        string? ParkProof, string? ParkHeader);
 
     // Only the internal worker host may call this on an eligible job. Publishing an assignment is
     // deliberately after CommitAsync. No workflow-owner epoch is carried in the reservation.
@@ -220,8 +221,9 @@ public sealed partial class EfStore
     {
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        var row = await LockWorkerJobAsync(db, grant.Job, token, allowSuspended: true);
-        if (!MatchesWorkerGrant(row, grant) || row!.LeaseUntil > await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token)) return false;
+        var row = await LockWorkerJobAsync(db, grant.Job, token, allowSuspended: true, allowParked: true);
+        if (!MatchesWorkerGrant(row, grant) || row!.LeaseUntil > await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token) ||
+            row.ParkProof is not null && await LockParkedWorkerJobInputsAsync(db, grant.Job, row, token) is null) return false;
         var job = grant.Job;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "FoundationWorkerAssignments" SET "Slot" = NULL, "Worker" = NULL, "Attempt" = NULL, "LeaseUntil" = NULL, "EnteredAt" = NULL
@@ -237,25 +239,48 @@ public sealed partial class EfStore
         row.Deadline == grant.Deadline && row.OriginPartition == grant.Origin.Partition && row.OriginActor == grant.Origin.Actor &&
         row.OriginCreation == grant.Origin.Creation && grant.Origin.Tenant == grant.Job.Tenant;
 
-    private static async Task<StoredWorkerJob?> LockWorkerJobAsync(KernelDb db, WorkerJobIdentity job, CancellationToken token, bool allowSuspended = false)
+    private static async Task<StoredWorkerJob?> LockWorkerJobAsync(KernelDb db, WorkerJobIdentity job, CancellationToken token,
+        bool allowSuspended = false, bool allowParked = false)
     {
         var storedKey = DurableKeyJson.Write(job.Key);
-        var running = (int)InstanceStatus.Running;
         FormattableString sql = $"""
             SELECT a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber",
-                a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."ReceiptUntil", i."Jobs"
+                a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."ReceiptUntil", i."Jobs",
+                CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationParkLiveJob" END AS "ParkProof",
+                CASE WHEN i."FoundationParkAt" IS NOT NULL THEN i."FoundationHeader" END AS "ParkHeader"
             FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
                 AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
             JOIN "Instances" i ON i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
                 AND i."Partition" = b."Partition" AND i."Id" = b."Actor"
             WHERE a."Tenant" = {job.Tenant} AND a."Partition" = {job.Partition} AND a."Actor" = {job.Actor} AND a."Creation" = {job.Creation}
                 AND a."Generation" = {job.Generation} AND a."JobKey" = {storedKey}
-                AND i."Status" = {running} AND NOT i."Retired" AND i."FoundationParkAt" IS NULL
-                AND ({allowSuspended} OR NOT i."Suspended")
+                AND NOT i."Retired" AND ({allowSuspended} OR NOT i."Suspended")
+                AND ((i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL)
+                    OR ({allowParked} AND i."Status" = {(int)InstanceStatus.Faulted} AND i."FoundationParkAt" IS NOT NULL
+                        AND i."FoundationParkLiveJob" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
+                        AND i."FoundationParkClearing" IS NULL AND i."FoundationParkJobResult" IS NULL))
             """;
         if (db.Database.IsNpgsql()) sql = FormattableStringFactory.Create(sql.Format + " FOR UPDATE OF i, a", sql.GetArguments());
         var row = (await db.Database.SqlQuery<StoredWorkerJob>(sql).ToArrayAsync(token)).SingleOrDefault();
         return row is not null && JobRegistry.Read(row.Jobs).Contains(new JobRegistration(job.Key, job.Generation)) ? row : null;
+    }
+
+    private static async Task<ParkedTimedJob?> LockParkedWorkerJobInputsAsync(KernelDb db, WorkerJobIdentity job,
+        StoredWorkerJob row, CancellationToken token)
+    {
+        if (job.Creation != 1 || row.ParkProof is null || row.ParkHeader is null || ParkedRegistry(row.Jobs) is not { } jobs ||
+            ReadParkedMembership(row.ParkProof, job.Actor, jobs) is not { } members ||
+            members.SingleOrDefault(member => member.Generation == job.Generation) is not { Ticket: { } ticket, Deadline: { } due } member)
+            return null;
+
+        var statements = RootLiveJobStatements.For(db);
+        var rows = await statements.ReadLiveAsync(db, job.Actor, job.Partition, job.Generation, token);
+        if (rows is not [var beforeDeadline, _] || beforeDeadline.Due != row.Deadline ||
+            !TryReadParkedMember(rows, job.Actor, DurableKeyJson.Read<RootHeader>(row.ParkHeader).Model, new(job.Key, job.Generation), member))
+            return null;
+        var references = await statements.ReadLiveMetadataAsync(db, job.Actor, job.Partition, job.Generation, token);
+        return DescribeLiveRootJob(references) is { Ids: [var protectedTicket, var protectedDeadline] } &&
+            protectedTicket == ticket && protectedDeadline == due ? member : null;
     }
 
     private static async Task<string[]?> LockOpenWorkerJobInputsAsync(KernelDb db, WorkerJobIdentity job, long due, CancellationToken token)
