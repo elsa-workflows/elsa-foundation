@@ -177,6 +177,12 @@
       "medianMinutes": 5.2
     },
     {
+      "project": "essentials/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
+      "tier": "integration",
+      "trait": "testcontainers",
+      "medianMinutes": null
+    },
+    {
       "project": "essentials/tests/Cluster/EntityFrameworkCore/ProviderTests/Elsa.Cluster.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
@@ -1035,6 +1041,11 @@
       "suite": "activities-design",
       "project": "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_ACTIVITIES_DESIGN_EF_REQUIRE_NATIVE_PROVIDERS"
+    },
+    {
+      "suite": "actor-foundation-schema",
+      "project": "essentials/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
+      "require": "ELSA_ACTOR_FOUNDATION_REQUIRE_POSTGRES"
     },
     {
       "suite": "cluster-membership",

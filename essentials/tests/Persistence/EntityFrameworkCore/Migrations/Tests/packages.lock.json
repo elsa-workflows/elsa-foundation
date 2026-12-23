@@ -490,6 +490,14 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
+      "elsa.actorfoundation.builtin.store.schema.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.10, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
+        }
+      },
       "elsa.agent.core": {
         "type": "Project",
         "dependencies": {
@@ -726,6 +734,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Design.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Agent.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Cluster.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Connections.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",

@@ -23,7 +23,7 @@ public sealed class OrdinalCollationMigrationTests
     /// <summary>The modules #1837 put in scope, by the prefix their context names share.</summary>
     private static readonly string[] CollatingModules =
     [
-        "ExternalAuthentication",
+        "ActorFoundation", "ExternalAuthentication",
         "ActivitiesDesign", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
         "PublishingSnapshotReview", "Secrets", "Agent", "Weaver", "WorkflowsDesign"
     ];

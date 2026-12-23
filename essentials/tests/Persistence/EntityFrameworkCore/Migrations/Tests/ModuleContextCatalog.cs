@@ -12,6 +12,7 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
@@ -29,6 +30,7 @@ internal static class ModuleContextCatalog
     // One anchor per module assembly; a module that gains a context is found without further edits.
     internal static readonly Assembly[] Modules =
     [
+        typeof(ActorFoundationDbContext).Assembly,
         typeof(ActivitiesDesignDbContext).Assembly,
         typeof(WeaverDbContext).Assembly,
         typeof(ClusterMembershipDbContext).Assembly,
@@ -80,7 +82,7 @@ internal static class ModuleContextCatalog
     /// </summary>
     public static readonly string[] OrdinalModules =
     [
-        "ExternalAuthentication", "ActivitiesDesign", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
+        "ActorFoundation", "ExternalAuthentication", "ActivitiesDesign", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
         "PublishingSnapshotReview", "Secrets", "Agent", "Weaver", "WorkflowsDesign"
     ];
 
@@ -93,6 +95,12 @@ internal static class ModuleContextCatalog
                        type.Name.EndsWith(provider + "DbContext", StringComparison.Ordinal))
         .OrderBy(type => type.FullName, StringComparer.Ordinal)
         .ToArray();
+
+    /// <summary>
+    /// The providers a module must support: all four, except for the engine's own tables. ADR 0102 adds SQL Server and
+    /// MySQL to those in its last slice, and then removes this exception.
+    /// </summary>
+    public static string[] ProvidersOf(Type baseContext) => baseContext == typeof(ActorFoundationDbContext) ? ["Sqlite", "PostgreSql"] : Providers;
 
     public static IReadOnlyList<Type> AllContexts() => Providers.SelectMany(Contexts).ToArray();
 

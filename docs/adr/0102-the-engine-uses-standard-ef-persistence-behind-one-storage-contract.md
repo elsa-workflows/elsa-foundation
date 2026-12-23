@@ -52,8 +52,10 @@ and fires each at its time (`BuiltIn/Durable/Worker.cs`). This design keeps that
 
 The [measurement report](../reports/clean-slate-kernel/ef-versus-custom-sql-2026-12-23.md) has the method, numbers and limits.
 
-- **EF can describe the whole schema.** A generated model and one migration recreated all 53 PostgreSQL tables. Four foreign
-  keys that are checked at commit time cannot be modelled as such. Writing the parent row first should make that unnecessary; slice 1 checks each one.
+- **EF can describe the whole schema.** One model and one migration per database create the engine's tables, columns, indexes and
+  keys on PostgreSQL and SQLite. EF cannot model foreign keys that are checked only when the transaction commits.
+- **Two writes depend on those delayed checks.** With ordinary foreign keys, 30 of 35 PostgreSQL checks pass. The others show that
+  a start receipt is written before its start, and a timed job message is removed before the record that protects it. Slice 2 changes that order.
 - **The triggers are a second line of defence.** 35 of the engine's PostgreSQL checks ran with all nine triggers on and off. The
   failures came from tests that corrupt rows on purpose or inspect the triggers. SQLite and rare timing were not covered.
 - **For one workflow, plain EF costs the database about the same as SQL.** It uses about 0.8 ms more application CPU per new workflow.
