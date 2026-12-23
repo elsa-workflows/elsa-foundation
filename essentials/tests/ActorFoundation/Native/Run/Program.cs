@@ -219,6 +219,10 @@ if (args is ["qualified-job-cascade", var pagedJobs, var pagedChildren, var page
         authoredCascade: pagedEnd == "authored", cascadeCut: pagedCut);
 if (args is ["worker-completion-staging", var stagingProvider and ("postgres" or "sqlite"), var stagingFence and ("checked" or "in-batch")])
     return await WorkerAssignmentAdmissionChecks.RunAsync(stagingProvider == "postgres", stagingFence == "in-batch", stagedCompletion: true);
+if (args is ["worker-staged-wake"])
+    return await WorkerStagedWakeChecks.RunAsync();
+if (args is ["worker-queued-wake"])
+    return await WorkerStagedWakeChecks.RunQueuedWakeAsync();
 if (args is ["worker-discovery-boundaries", "postgres", var boundaryFence and ("checked" or "in-batch")])
     return await WorkerDiscoveryBoundaries.RunAsync(boundaryFence == "in-batch");
 if (args is ["worker-receipt-cleanup", var receiptCleanupProvider and ("postgres" or "sqlite"), var receiptCleanupFence and ("checked" or "in-batch")])

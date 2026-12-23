@@ -26,6 +26,8 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         internal bool Discard { get; set; }
     }
 
+    private enum SweepReason { Stopped, Tick, Hint, Capacity }
+
     private sealed class SweepWake(TimeSpan poll) : IDisposable
     {
         private readonly PeriodicTimer _timer = new(poll);
@@ -36,29 +38,103 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         internal void Signal() => _hint.Writer.TryWrite(0);
 
         // Keep the losing wait until the next pass. Traffic can advance a sweep without rearming its periodic fallback.
-        internal async Task<bool> WaitAsync(CancellationToken stop)
+        internal async Task<SweepReason> WaitAsync(CancellationToken stop)
         {
             _nextTick ??= _timer.WaitForNextTickAsync(stop).AsTask();
             _nextHint ??= _hint.Reader.WaitToReadAsync(stop).AsTask();
             await Task.WhenAny(_nextTick, _nextHint);
+            var reason = SweepReason.Hint;
             if (_nextTick.IsCompleted)
             {
-                if (!await _nextTick) return false;
+                if (!await _nextTick) return SweepReason.Stopped;
                 _nextTick = null;
+                reason = SweepReason.Tick;
             }
             if (_nextHint.IsCompleted)
             {
-                if (!await _nextHint) return false;
+                if (!await _nextHint) return SweepReason.Stopped;
                 _hint.Reader.TryRead(out _);
                 _nextHint = null;
             }
-            return true;
+            return reason;
         }
 
         public void Dispose()
         {
             _timer.Dispose();
             _hint.Writer.TryComplete();
+        }
+    }
+
+    // A local commit identifies the job partition. Keep at most one pending hint per partition.
+    private sealed class PendingScopes(int partitions, SweepWake wake)
+    {
+        private readonly Lock _gate = new();
+        private readonly bool[] _pending = new bool[partitions];
+        private readonly Queue<int> _scopes = new();
+
+        internal void Signal(int scope)
+        {
+            if ((uint)scope >= (uint)_pending.Length) return;
+            if (_pending.Length == 1)
+            {
+                wake.Signal();
+                return;
+            }
+            lock (_gate)
+                if (Mark(scope)) wake.Signal();
+        }
+
+        // The pickup pump retains interrupted work without waking itself while it is full.
+        internal void Retain(int scope)
+        {
+            lock (_gate) Mark(scope);
+        }
+
+        private bool Mark(int scope)
+        {
+            if (_pending[scope]) return false;
+            _pending[scope] = true;
+            _scopes.Enqueue(scope);
+            return true;
+        }
+
+        internal bool HasPending
+        {
+            get { lock (_gate) return _scopes.Count != 0; }
+        }
+
+        internal bool TryTake(out int scope)
+        {
+            lock (_gate)
+            {
+                if (!_scopes.TryDequeue(out scope)) return false;
+                _pending[scope] = false;
+                return true;
+            }
+        }
+
+        internal int Take(Span<int> destination)
+        {
+            lock (_gate)
+            {
+                var count = Math.Min(destination.Length, _scopes.Count);
+                for (var index = 0; index < count; index++)
+                {
+                    var scope = _scopes.Dequeue();
+                    destination[index] = scope;
+                    _pending[scope] = false;
+                }
+                if (_scopes.Count != 0) wake.Signal();
+                return count;
+            }
+        }
+
+        // If a tick and a hint were ready together, the periodic sweep ran first.
+        internal void SignalRemaining()
+        {
+            lock (_gate)
+                if (_scopes.Count != 0) wake.Signal();
         }
     }
 
@@ -104,13 +180,22 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     {
         using var pickup = new SweepWake(poll);
         using var staged = new SweepWake(poll);
-        await Task.WhenAll(RunPickupAsync(store, adapter, partitions, owns, stopping, reportError, pickup, staged, stop),
-            RunAcceptanceAsync(store, acceptStaged, partitions, owns, stopping, reportError, staged, pickup, stop),
-            RunExpiryAsync(store, partitions, stopping, reportError, poll, stop));
+        var stagedScopes = new PendingScopes(partitions, staged);
+        var queuedScopes = new PendingScopes(partitions, pickup);
+        Action<int> notify = queuedScopes.Signal;
+        if (Interlocked.CompareExchange(ref adapter.WakeQueued, notify, null) != null)
+            throw new InvalidOperationException("The adapter already has a pickup host.");
+        try
+        {
+            await Task.WhenAll(RunPickupAsync(store, adapter, partitions, owns, stopping, reportError, pickup, stagedScopes, queuedScopes, stop),
+                RunAcceptanceAsync(store, acceptStaged, partitions, owns, stopping, reportError, staged, stagedScopes, queuedScopes, stop),
+                RunExpiryAsync(store, partitions, stopping, reportError, poll, stop));
+        }
+        finally { Interlocked.CompareExchange(ref adapter.WakeQueued, null, notify); }
     }
 
     private async Task RunPickupAsync(IWorkerJobStore store, ActorAdapter adapter, int partitions, Func<int, bool> owns,
-        Func<bool> stopping, Action<Exception> reportError, SweepWake pickup, SweepWake staged, CancellationToken stop)
+        Func<bool> stopping, Action<Exception> reportError, SweepWake pickup, PendingScopes staged, PendingScopes ready, CancellationToken stop)
     {
         var after = new WorkerJobIdentity?[partitions];
         var executing = new List<Task>(LocalConcurrency);
@@ -118,28 +203,39 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         var routeStop = new CancellationTokenSource();
         var routeToken = routeStop.Token;
         var partition = 0;
+        var reason = SweepReason.Tick;
+        var resumeFullSweep = false;
+        Task<SweepReason>? sweepWait = null;
         var hints = partitions > 1 && store.SupportsWorkerScopeHints
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Queued, owns, reportError) : null;
         try
         {
             do
             {
-                hints?.Reset();
-                executing.RemoveAll(task => task.IsCompleted);
+                var full = reason == SweepReason.Tick || partitions == 1 || resumeFullSweep;
+                var interruptedPage = false;
+                var count = full ? partitions : ScopeBatchSize;
+                if (full) hints?.Reset();
                 await DrainRouteChecksAsync();
-                for (var visited = 0; visited < partitions && executing.Count < LocalConcurrency; visited++)
+                var visited = 0;
+                for (; visited < count && executing.Count < LocalConcurrency && !stopping(); visited++)
                 {
-                    var scope = partition;
-                    partition = (partition + 1) % partitions;
+                    int scope;
+                    if (full)
+                    {
+                        scope = partition;
+                        partition = (partition + 1) % partitions;
+                    }
+                    else if (!ready.TryTake(out scope)) break;
                     if (!owns(scope) || stopping()) continue;
                     try
                     {
-                        if (hints is not null && !await hints.MayHaveWorkAsync(scope, stop))
+                        if (full && hints is not null && !await hints.MayHaveWorkAsync(scope, stop))
                         {
                             after[scope] = null;
                             continue;
                         }
-                        var page = await store.ReadQueuedWorkerJobsAsync(tenant, scope, after[scope], PageSize, stop);
+                        var page = await store.ReadQueuedWorkerJobsAsync(tenant, scope, full ? after[scope] : null, PageSize, stop);
                         foreach (var queued in page.Jobs)
                         {
                             if (stopping() || !owns(scope)) break;
@@ -150,20 +246,27 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                                 await Task.WhenAny(pending.Select(check => check.Outcome)).WaitAsync(stop);
                                 await DrainRouteChecksAsync();
                             }
-                            if (executing.Count == LocalConcurrency || stopping() || !owns(scope)) break;
+                            if (stopping() || !owns(scope)) break;
+                            if (executing.Count == LocalConcurrency)
+                            {
+                                interruptedPage = true;
+                                if (!full) ready.Retain(scope);
+                                break;
+                            }
                             if (!pending.Any(check => check.Dispatch.Queued.Job == queued.Job) &&
                                 await store.ReadQueuedWorkerDispatchAsync(queued, stop) is { } dispatch && !stopping() && owns(scope))
                                 QueueRouteCheck(dispatch);
 
-                            after[scope] = queued.Job;
+                            if (full) after[scope] = queued.Job;
                             await DrainRouteChecksAsync();
-                            if (executing.Count == LocalConcurrency) break;
                         }
-                        if (executing.Count < LocalConcurrency) after[scope] = page.Next;
+                        if (full && executing.Count < LocalConcurrency) after[scope] = page.Next;
                     }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
                     catch (Exception error) { reportError(error); }
                 }
+                resumeFullSweep = full && (visited < partitions || interruptedPage);
+                if (executing.Count < LocalConcurrency) ready.SignalRemaining();
             }
             while (!stopping() && await WaitForSweepAsync());
         }
@@ -178,17 +281,29 @@ internal sealed class QualifiedWorkerPickup(string tenant,
 
         async Task<bool> WaitForSweepAsync()
         {
-            // A completed lookup can wake the grant pump, but only the existing poll or an
-            // ordinary pickup hint starts a fresh scan. Refusals alone cannot drive a hot loop.
-            var nextSweep = pickup.WaitAsync(stop);
-            while (!nextSweep.IsCompleted && pending.Count != 0 && executing.Count < LocalConcurrency &&
-                !stopping() && !stop.IsCancellationRequested)
+            // Keep the periodic wait alive if execution capacity returns first.
+            var nextSweep = sweepWait ??= pickup.WaitAsync(stop);
+            while (!nextSweep.IsCompleted && !stopping() && !stop.IsCancellationRequested)
             {
-                // A single wait detaches the losing registrations when either source wins.
+                if (executing.Count == LocalConcurrency)
+                {
+                    if (!resumeFullSweep && !ready.HasPending && pending.Count == 0) break;
+                    await Task.WhenAny(executing.Prepend(nextSweep));
+                    if (!nextSweep.IsCompleted)
+                    {
+                        reason = SweepReason.Capacity;
+                        return true;
+                    }
+                    break;
+                }
+                if (pending.Count == 0) break;
+                // A completed route can grant on this scan. A refusal cannot start another scan.
                 await Task.WhenAny(pending.Select(check => (Task)check.Outcome).Prepend(nextSweep));
                 await DrainRouteChecksAsync();
             }
-            return await nextSweep;
+            reason = await nextSweep;
+            sweepWait = null;
+            return reason != SweepReason.Stopped;
         }
 
         async Task DrainRouteChecksAsync()
@@ -260,42 +375,55 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     }
 
     private async Task RunAcceptanceAsync(IWorkerJobStore store, AcceptStagedResult acceptStaged, int partitions, Func<int, bool> owns,
-        Func<bool> stopping, Action<Exception> reportError, SweepWake staged, SweepWake pickup, CancellationToken stop)
+        Func<bool> stopping, Action<Exception> reportError, SweepWake staged, PendingScopes stagedScopes, PendingScopes pickup, CancellationToken stop)
     {
         var after = new WorkerJobIdentity?[partitions];
+        var signalled = new int[Math.Min(partitions, ScopeBatchSize)];
         var hints = partitions > 1 && store.SupportsWorkerScopeHints
             ? new ScopeHints(store, tenant, partitions, WorkerScan.Staged, owns, reportError) : null;
+        var reason = SweepReason.Tick;
         try
         {
-            do
+            while (!stopping() && reason != SweepReason.Stopped)
             {
-                hints?.Reset();
-                for (var scope = 0; scope < partitions && !stopping(); scope++)
+                var fullSweep = reason == SweepReason.Tick || partitions == 1;
+                if (fullSweep) hints?.Reset();
+                var scopeCount = fullSweep ? partitions : stagedScopes.Take(signalled);
+                for (var index = 0; index < scopeCount && !stopping(); index++)
                 {
-                    if (!owns(scope)) { after[scope] = null; continue; }
+                    var scope = fullSweep ? index : signalled[index];
+                    if (!owns(scope))
+                    {
+                        if (fullSweep) after[scope] = null;
+                        continue;
+                    }
                     try
                     {
-                        if (hints is not null && !await hints.MayHaveWorkAsync(scope, stop))
+                        if (fullSweep && hints is not null && !await hints.MayHaveWorkAsync(scope, stop))
                         {
                             after[scope] = null;
                             continue;
                         }
-                        var page = await store.ReadStagedWorkerCompletionsAsync(tenant, scope, after[scope], PageSize, stop);
+                        // A new staged row may sort before the periodic cursor. A hint can
+                        // read one leading page without moving the periodic sweep's position.
+                        var page = await store.ReadStagedWorkerCompletionsAsync(tenant, scope, fullSweep ? after[scope] : null, PageSize, stop);
                         foreach (var grant in page.Grants)
                         {
                             if (!owns(scope) || stopping()) break;
                             // Accepted and AlreadyAccepted require no second application. A refusal leaves
                             // any eligible staged row discoverable on a later pass or by the successor.
                             if (await acceptStaged(grant, ReceiptRetention, stop) == WorkerResultDisposition.Accepted)
-                                pickup.Signal();
+                                pickup.Signal(grant.Job.Partition);
                         }
-                        after[scope] = page.Next;
+                        if (fullSweep) after[scope] = page.Next;
                     }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
                     catch (Exception error) { reportError(error); }
                 }
+                if (fullSweep) stagedScopes.SignalRemaining();
+                if (stopping()) return;
+                reason = await staged.WaitAsync(stop);
             }
-            while (!stopping() && await staged.WaitAsync(stop));
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
@@ -363,7 +491,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     }
 
     private async Task ExecuteAsync(IWorkerJobStore store, ActorAdapter adapter, QueuedWorkerDispatch dispatch,
-        WorkerJobGrant grant, Func<bool> stopping, Action<Exception> reportError, SweepWake staged, CancellationToken stop)
+        WorkerJobGrant grant, Func<bool> stopping, Action<Exception> reportError, PendingScopes staged, CancellationToken stop)
     {
         try
         {
@@ -384,7 +512,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             {
                 if (await invocation is { } result &&
                     await store.StageWorkerCompletionAsync(invocationGrant, result, deadline.Token) == StageWorkerCompletion.Staged)
-                    staged.Signal();
+                    staged.Signal(invocationGrant.Job.Partition);
             }
             finally { await renewal; }
 
