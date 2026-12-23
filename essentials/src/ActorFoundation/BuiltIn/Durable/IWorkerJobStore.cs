@@ -9,7 +9,7 @@ internal interface IWorkerJobStore
     ValueTask<long> ReadWorkerTimeAsync(CancellationToken token);
     FoundationSelfIssuer? WorkerIssuer { get; }
     Task<WorkerCallbackBinding?> ReadWorkerBindingAsync(WorkerJobGrant grant, CancellationToken token);
-    Task<WorkerEntry?> TryEnterAsync(WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload, CancellationToken token);
+    Task<WorkerEntryResult> TryEnterAsync(WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload, CancellationToken token);
     Task<WorkerJobGrant?> TryRenewWorkerGrantAsync(WorkerJobGrant grant, TimeSpan lease, CancellationToken token);
     Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token);
     Task<StagedWorkerCompletionPage> ReadStagedWorkerCompletionsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
@@ -26,6 +26,9 @@ internal sealed record WorkerCallbackBinding(string Reference, string Model, str
         Reference == other.Reference && Model == other.Model && TypeData == other.TypeData &&
         Parent == other.Parent && Fault == other.Fault && Labels.AsSpan().SequenceEqual(other.Labels);
 }
+
+// Only a change to the same live job's header permits another eligibility check.
+internal readonly record struct WorkerEntryResult(WorkerEntry? Entered = null, WorkerCallbackBinding? Changed = null);
 
 internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Kernel.Runtime.InstanceRef Target, JobTicket Ticket);
 

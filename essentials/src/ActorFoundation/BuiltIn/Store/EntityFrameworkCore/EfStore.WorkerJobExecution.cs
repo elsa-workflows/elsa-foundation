@@ -33,17 +33,20 @@ public sealed partial class EfStore : IWorkerJobStore
         return (await ReadWorkerEntryAsync(db, grant, null, token))?.Binding;
     }
 
-    async Task<WorkerEntry?> IWorkerJobStore.TryEnterAsync(
+    async Task<WorkerEntryResult> IWorkerJobStore.TryEnterAsync(
         WorkerJobGrant grant, WorkerCallbackBinding expected, string? expectedPayload, CancellationToken token)
     {
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        if (await ReadWorkerEntryAsync(db, grant, expectedPayload, token) is not { } entry ||
-            !entry.Binding.Matches(expected)) return null;
+        if (await ReadWorkerEntryAsync(db, grant, expectedPayload, token) is not { } entry) return default;
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
-        if (now >= entry.LeaseUntil || now >= grant.Deadline || !await MarkWorkerEntryAsync(db, grant, now, token)) return null;
+        if (now >= entry.LeaseUntil || now >= grant.Deadline) return default;
+        if (!entry.Binding.Matches(expected))
+            return entry.Binding.Reference == expected.Reference && entry.Binding.Model == expected.Model
+                ? new(Changed: entry.Binding) : default;
+        if (!await MarkWorkerEntryAsync(db, grant, now, token)) return default;
         await tx.CommitAsync(token);
-        return new(entry.Binding, entry.Target, entry.Ticket);
+        return new(Entered: new(entry.Binding, entry.Target, entry.Ticket));
     }
 
     private static async Task<(WorkerCallbackBinding Binding, InstanceRef Target, JobTicket Ticket, long LeaseUntil)?> ReadWorkerEntryAsync(

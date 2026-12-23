@@ -589,6 +589,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 catch (Exception error) when (!txProbe.AbortCommit && error.ToString().Contains(Injected, StringComparison.Ordinal)) { }
                 Check((await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor).EnteredAt is null && actor.Entries == 0,
                     "precommit rollback leaves the grant unspent and never calls the handler");
+                await VerifyBindingChangedAsync();
                 var callbackSuccess = await ExecuteAsync(a);
                 var callbackFailure = await ExecuteAsync(b);
                 Check(callbackSuccess == success && callbackFailure == failure && actor.Entries == 2 &&
@@ -745,15 +746,17 @@ internal static class WorkerAssignmentAdmissionChecks
                     await coldWorker.TryExecuteQualifiedWorkerJobAsync(replacement, replacement.Worker, coldAdapter, token) is null &&
                     actor.Entries == 2,
                     "cold receipt replay leaves both committed results and the cancellation unchanged");
-                Check(await IsCommittedOutcomeAsync(a, aReference, callbackSuccess!) &&
-                    await IsCommittedOutcomeAsync(b, bReference, callbackFailure!),
+                // Only A committed an additional turn to update its header during eligibility.
+                Check(await IsCommittedOutcomeAsync(a, aReference, callbackSuccess!, revision: 3) &&
+                    await IsCommittedOutcomeAsync(b, bReference, callbackFailure!, revision: 2),
                     "both callback outcomes and terminal revision remain exact after cold receipt and delivery replay");
                 await RequireIncompatibleRefusalAsync();
                 return 0;
 
-                async Task<bool> IsCommittedOutcomeAsync(Grant grant, string reference, JobFinished outcome) =>
+                async Task<bool> IsCommittedOutcomeAsync(Grant grant, string reference, JobFinished outcome, long revision) =>
                     await coldStore.ReadFirstRootAsync(Tenant, reference, token) is
-                        { Status: InstanceStatus.Finished, Revision: 2, TerminalRevision: 2, State: { } state } root &&
+                        { Status: InstanceStatus.Finished, State: { } state } root &&
+                    root.Revision == revision && root.TerminalRevision == revision &&
                     root.Actor.Id == grant.Job.Actor && root.Actor.Creation == grant.Job.Creation &&
                     Json.Read<JobFinished>(state) == outcome && (await TimedRowsAsync(grant)).Length == 0;
 
@@ -767,6 +770,48 @@ internal static class WorkerAssignmentAdmissionChecks
 
                 Task<JobFinished?> ExecuteAsync(Grant grant) =>
                     workerStore.TryExecuteQualifiedWorkerJobAsync(grant, grant.Worker, adapter, token);
+
+                async Task VerifyBindingChangedAsync()
+                {
+                    const string change = "change-worker-binding";
+                    var target = new Contract.ActorRef(aReference);
+                    var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    using var resume = new ManualResetEventSlim();
+                    var observed = new List<string?>();
+                    var checking = new FixtureActor(type: Kind)
+                    {
+                        Withhold = header =>
+                        {
+                            var label = header.Labels.GetValueOrDefault("binding");
+                            observed.Add(label);
+                            if (label == "withhold") return true;
+                            reached.TrySetResult();
+                            if (!resume.Wait(TimeSpan.FromSeconds(7), token)) throw new TimeoutException("Predicate held a store lock.");
+                            return false;
+                        }
+                    };
+                    var checkingAdapter = new ActorAdapter(headers, checking, workerStore.RootSelfIssuer,
+                        rootJobHandle: workerStore.RootJobHandle, rootTimedJobClock: workerStore.ReadRootTimedJobPublicationTimeAsync);
+                    var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
+                    var pending = Task.Run(() => workerStore.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, checkingAdapter, token), token);
+                    try
+                    {
+                        await reached.Task.WaitAsync(TimeSpan.FromSeconds(4), token);
+                        var admitted = postgres
+                            ? await new PostgresRootIngress(pg, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                                change, change, cancellationToken: token)
+                            : await sqlite.SendAsync(Tenant, target, change, change, null, null, null, token);
+                        Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a running carrier accepts a header change during eligibility");
+                        await DriveAsync(first, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is
+                            { Status: InstanceStatus.Running, Revision: 2 });
+                        Check(!pending.IsCompleted && (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
+                            "the owner commits the new header while the exact grant remains unspent");
+                    }
+                    finally { resume.Set(); }
+                    Check(await pending is null && checking.Entries == 0 && observed.SequenceEqual([null, "withhold"]) &&
+                        (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
+                        $"the current predicate refuses entry even when the stale header allowed it (observed {observed.Count} headers)");
+                }
 
                 async Task<StagedWorkerCompletionPage?> ReadWhileWriterHeldAsync()
                 {
@@ -2689,6 +2734,13 @@ internal static class WorkerAssignmentAdmissionChecks
 
         public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
         {
+            if (turn.Inbox is [{ Kind: "change-worker-binding" }])
+            {
+                var labels = turn.Header.Labels.ToDictionary(StringComparer.Ordinal);
+                labels["binding"] = "withhold";
+                turn.SetHeader(turn.Header.TypeData, labels);
+                return ValueTask.CompletedTask;
+            }
             if (turn.Inbox is [{ Kind: HoldResultStop }])
             {
                 _holdWithholdsAfterTurn = true;
