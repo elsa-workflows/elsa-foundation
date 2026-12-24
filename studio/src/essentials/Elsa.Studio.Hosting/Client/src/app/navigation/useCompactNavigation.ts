@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { observeFocusedContent, revealFocusedContent as revealContent } from "../ui/focusedContentVisibility";
+import { observeFocusedContent, revealFocusedContent as revealContent } from "../focusedContentVisibility";
 
 const compactNavigationQuery = "(max-width: 800px)";
 

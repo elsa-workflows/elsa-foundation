@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { ElsaStudioModuleApi } from "../../sdk";
-import { StudioAlert, StudioButton, StudioField } from "../ui";
+import { StudioAlert, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import { getErrorMessage, type HostModel, type ModuleManagementRegistryResponse } from "./moduleManagementApi";
 
 interface MaintenanceDiagnostic { code: string; message: string }

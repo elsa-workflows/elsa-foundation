@@ -5,7 +5,7 @@ import { allThemeModes, getTheme, getThemeModeDefinition } from "../app/themes/p
 import { foundationThemeIds } from "../app/themes/foundationThemes";
 import { parseOklch, read, ruleDeclarations } from "./themeTestUtils";
 
-const tokensCss = read("../app/ui/tokens.css");
+const tokensCss = read("../../../../../../ui/src/tokens.css");
 const classic = getTheme("classic")!;
 
 /** WCAG 2 contrast. Strings are `oklch(L C H)`; numbers are already relative luminance. */

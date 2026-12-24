@@ -90,7 +90,7 @@ then owns SDK/vendor compatibility, while Hosting's .NET APIs and independent mo
 Same-path overlays with the standard bundle and arbitrary application PathBase are not supported contracts.
 
 Source contributors build the Studio workspace frontend before .NET build/pack. The sole standard source
-trees are Client, StudioSdk and StudioUi beside this project; output is wwwroot/studio. Packing fails clearly
+trees are Client and StudioSdk beside this project and `studio/ui`; output is wwwroot/studio. Packing fails clearly
 when required index/application/stylesheet/SDK/vendor output is missing. This is a producer check, with no Node consumer build hook.
 Browser source/tool inputs are excluded from .NET content and packages.
 The reference Web project removes its obsolete generated wwwroot/studio subtree during build so existing

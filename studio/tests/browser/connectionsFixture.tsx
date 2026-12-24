@@ -1,6 +1,6 @@
 import React from "react";
 import { createNotificationController, createEndpointContext, type StudioDialogApi } from "@elsa-workflows/studio-sdk";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import { ConnectionsPage } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionsPage";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
