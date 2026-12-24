@@ -79,8 +79,8 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
       // A rerun remounts this disclosure. Keep opening only the closed current result until its exact ID arrives.
       return await result.locator(".ad-test-run-technical code").evaluateAll(items => items[0]?.getAttribute("title") ?? null);
     }, { timeout: 30_000 }).toBe(initial.testRunId);
-    // Rerun history also contains earlier Completed labels; qualify the current result's heading alone.
-    await expect(result.locator(".ad-test-run-result-heading .ad-test-run-stage")).toHaveText("Completed", { timeout: 30_000 });
+    // Rerun history also contains earlier Completed labels; qualify the current result's summary alone.
+    await expect(result.locator(".ad-test-run-summary .ad-test-run-stage")).toHaveText("Completed", { timeout: 30_000 });
     return { request: { url: started.url(), body: started.request().postDataJSON() }, receipt, completed: execution };
   }
   const definitionIds = new Map<string, string>();
