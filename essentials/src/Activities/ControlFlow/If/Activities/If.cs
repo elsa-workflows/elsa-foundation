@@ -7,6 +7,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Contracts = ActivityContracts::Elsa.Activities;
 
@@ -90,7 +91,7 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
 
     public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
     {
-        var branch = state?.Deserialize<Branch>(StateJson);
+        var branch = state?.Deserialize<Branch>(JsonBaseline.Options);
         // The successor replaces the child frame while the selected branch stays committed.
         return branch is { Child.Length: > 0 } && branch.Child == child.Child && child.Tag == Outcome(branch.Condition)
             ? state
@@ -99,7 +100,7 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
 
     public override Contracts.StructureMigration MigrateStructure(Contracts.StructureMove move)
     {
-        var branch = move.State?.Deserialize<Branch>(StateJson);
+        var branch = move.State?.Deserialize<Branch>(JsonBaseline.Options);
         var before = move.From<IfExecutableStructure>();
         var after = move.To<IfExecutableStructure>();
         if (branch is not null && branch.Child == (branch.Condition ? before?.Then : before?.Else) &&
@@ -107,8 +108,6 @@ public sealed class If : Contracts.CompositeActivity, Contracts.ICompositePublic
             return new(move.State);
         return base.MigrateStructure(move);
     }
-
-    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
 
     private sealed record Branch(string Child, bool Condition);
 

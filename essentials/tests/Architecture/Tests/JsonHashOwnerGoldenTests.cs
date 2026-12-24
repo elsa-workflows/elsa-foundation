@@ -13,12 +13,10 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
 {
     private readonly ServiceProvider services = new ServiceCollection().BuildServiceProvider();
     public void Dispose() => services.Dispose();
-    [ShippingCensusFact]
+
+    [Fact]
     public void Shipping_hash_owners_pin_their_canonical_migration_inputs()
     {
-        var configuration = typeof(JsonHashOwnerGoldenTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
-        using var inventory = ShippingHashAssemblies.Load(RepoPaths.RepoRoot, configuration);
-        Assert.True(inventory.Errors.Count == 0, string.Join('\n', inventory.Errors));
         var failures = new List<string>();
         foreach (var vector in Vectors())
         {
@@ -26,10 +24,10 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
             {
                 if (vector.TryGetProperty("platform", out var platform) &&
                     (platform.GetString() == "windows") != OperatingSystem.IsWindows()) continue;
-                var type = inventory.Assemblies.Single(a => a.GetName().Name == vector.GetProperty("assembly").GetString())
+                var type = Assembly.Load(vector.GetProperty("assembly").GetString()!)
                     .GetType(vector.GetProperty("type").GetString()!, throwOnError: true)!;
                 if (type.IsGenericTypeDefinition)
-                    type = type.MakeGenericType(ResolveType(vector.GetProperty("declaringType").GetString()!, vector.GetProperty("declaringAssembly").GetString()!, inventory.Assemblies));
+                    type = type.MakeGenericType(ResolveType(vector.GetProperty("declaringType").GetString()!, vector.GetProperty("declaringAssembly").GetString()!));
                 var arguments = vector.GetProperty("arguments").EnumerateArray().ToArray();
                 var methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance)
                     .Where(m => m.Name == vector.GetProperty("method").GetString() && m.GetParameters().Length == arguments.Length);
@@ -38,14 +36,14 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
                 var method = Assert.Single(methods);
                 if (method.IsGenericMethodDefinition)
                     method = method.MakeGenericMethod(vector.TryGetProperty("genericObject", out var genericObject) && genericObject.GetBoolean() ? typeof(object) : vector.TryGetProperty("genericType", out var generic)
-                        ? inventory.Assemblies.Single(a => a.GetName().Name == vector.GetProperty("genericAssembly").GetString()).GetType(generic.GetString()!, throwOnError: true)!
+                        ? Assembly.Load(vector.GetProperty("genericAssembly").GetString()!).GetType(generic.GetString()!, throwOnError: true)!
                         : typeof(JsonElement));
                 var parameters = method.GetParameters();
-                var values = arguments.Select((argument, index) => Argument(argument, parameters[index].ParameterType, inventory.Assemblies)).ToArray();
+                var values = arguments.Select((argument, index) => Argument(argument, parameters[index].ParameterType)).ToArray();
                 if (vector.TryGetProperty("validateWith", out var validation))
-                    ResolveType(validation.GetProperty("type").GetString()!, validation.GetProperty("assembly").GetString()!, inventory.Assemblies)
+                    ResolveType(validation.GetProperty("type").GetString()!, validation.GetProperty("assembly").GetString()!)
                         .GetMethod(validation.GetProperty("method").GetString()!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [values[0]]);
-                var instance = vector.TryGetProperty("instance", out var instanceArgument) ? Argument(instanceArgument, type, inventory.Assemblies)
+                var instance = vector.TryGetProperty("instance", out var instanceArgument) ? Argument(instanceArgument, type)
                     : vector.TryGetProperty("instanceKeyHex", out var key)
                     ? Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null, [Convert.FromHexString(key.GetString()!)], null)
                     : null;
@@ -137,8 +135,8 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
         }
     }
 
-    private static Type ResolveType(string name, string assembly, IReadOnlyList<Assembly> assemblies) =>
-        assemblies.Single(candidate => candidate.GetName().Name == assembly).GetType(name, throwOnError: true)!;
+    private static Type ResolveType(string name, string assembly) =>
+        Assembly.Load(assembly).GetType(name, throwOnError: true)!;
 
     private static object? ReadPath(object value, string path)
     {
@@ -155,7 +153,7 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
         return current;
     }
 
-    private object? Argument(JsonElement argument, Type type, IReadOnlyList<Assembly> assemblies)
+    private object? Argument(JsonElement argument, Type type)
     {
         if (argument.TryGetProperty("systemTimeProvider", out _)) return TimeProvider.System;
         if (argument.TryGetProperty("emptyScopeFactory", out _)) return services.GetRequiredService<IServiceScopeFactory>();
@@ -165,38 +163,38 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
         {
             var valueType = type.GetGenericArguments().Single();
             return Activator.CreateInstance(type.Assembly.GetType("Microsoft.Extensions.Options.OptionsWrapper`1", throwOnError: true)!.MakeGenericType(valueType),
-                [Argument(options, valueType, assemblies)]);
+                [Argument(options, valueType)]);
         }
         if (argument.TryGetProperty("arrayArguments", out var elements))
         {
             var itemType = type.IsArray ? type.GetElementType()! : type.GetGenericArguments().Single();
             var result = Array.CreateInstance(itemType, elements.GetArrayLength());
             var index = 0;
-            foreach (var element in elements.EnumerateArray()) result.SetValue(Argument(element, itemType, assemblies), index++);
+            foreach (var element in elements.EnumerateArray()) result.SetValue(Argument(element, itemType), index++);
             return result;
         }
         if (argument.TryGetProperty("clrType", out var clrType))
-            type = ResolveType(clrType.GetString()!, argument.GetProperty("clrAssembly").GetString()!, assemblies);
+            type = ResolveType(clrType.GetString()!, argument.GetProperty("clrAssembly").GetString()!);
         if (argument.TryGetProperty("propertyArguments", out var properties))
         {
-            var instance = Argument(argument.GetProperty("value"), type, assemblies)!;
+            var instance = Argument(argument.GetProperty("value"), type)!;
             foreach (var property in properties.EnumerateObject())
             {
                 var member = type.GetProperty(property.Name)!;
-                member.SetValue(instance, Argument(property.Value, member.PropertyType, assemblies));
+                member.SetValue(instance, Argument(property.Value, member.PropertyType));
             }
             return instance;
         }
         if (argument.TryGetProperty("constructorArguments", out var constructorFields))
         {
             var constructor = Assert.Single(type.GetConstructors(), candidate => candidate.GetParameters().All(parameter => constructorFields.TryGetProperty(parameter.Name!, out _)));
-            return constructor.Invoke(constructor.GetParameters().Select(parameter => Argument(constructorFields.GetProperty(parameter.Name!), parameter.ParameterType, assemblies)).ToArray());
+            return constructor.Invoke(constructor.GetParameters().Select(parameter => Argument(constructorFields.GetProperty(parameter.Name!), parameter.ParameterType)).ToArray());
         }
         if (argument.TryGetProperty("dictionaryEntries", out var entries))
         {
             var valueType = type.GetGenericArguments()[1];
             var dictionary = (IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), valueType))!;
-            foreach (var entry in entries.EnumerateObject()) dictionary.Add(entry.Name, Argument(entry.Value, valueType, assemblies));
+            foreach (var entry in entries.EnumerateObject()) dictionary.Add(entry.Name, Argument(entry.Value, valueType));
             return dictionary;
         }
         if (argument.TryGetProperty("typedJson", out var typed)) return JsonSerializer.Deserialize(typed.GetString()!, type, JsonBaseline.Options);
