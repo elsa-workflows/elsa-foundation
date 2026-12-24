@@ -160,6 +160,7 @@ for (const theme of ["light", "dark"]) {
       await createBrowserActivity(page, theme);
       state.validationMode = "valid";
       await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
+      await expect(page.getByRole("button", { name: "More activity actions", exact: true })).toBeFocused();
       const advancedDetails = page.locator("details.ad-authoring-advanced").first();
       const advancedSummary = advancedDetails.locator(":scope > summary");
       await advancedSummary.focus();
@@ -192,7 +193,8 @@ for (const theme of ["light", "dark"]) {
       const inputsTab = authoringViews.getByRole("tab", { name: /^Inputs/ });
       const publicationTrigger = page.locator(".studio-split-button-primary");
       await expect(publicationTrigger).toBeVisible();
-      const publicationContrast = await publicationTrigger.evaluate(element => {
+      // The button fades from its busy color, so only a settled reading counts.
+      const publicationContrast = () => publicationTrigger.evaluate(element => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 1;
         const context = canvas.getContext("2d")!;
@@ -209,9 +211,11 @@ for (const theme of ["light", "dark"]) {
         const style = getComputedStyle(element);
         const foreground = luminance(style.color);
         const background = luminance(style.backgroundColor);
-        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        const settled = !element.getAnimations().some(animation => animation instanceof CSSTransition);
+        return settled ? ratio : 0;
       });
-      expect(publicationContrast).toBeGreaterThanOrEqual(4.5);
+      await expect.poll(publicationContrast).toBeGreaterThanOrEqual(4.5);
       const canvas = page.locator(".ad-graph-canvas");
       const canvasTabs = canvas.locator(".ad-authoring-canvas-tabs");
       const centerContent = canvas.locator(".ad-graph-center-content");
@@ -460,19 +464,52 @@ for (const width of [1440, 390]) {
         run: readStyle(run, true)
       };
     });
+    // Linen is the default workspace style, and it restyles these buttons.
+    const useWorkspaceStyle = (style: string) => page.locator("html").evaluate((element, value) => element.setAttribute("data-workspace-style", value), style);
+    // A color reads in another notation while its transition runs, even when it does not change.
+    const expectSettled = () => expect.poll(() => page.evaluate(() =>
+      document.getAnimations().filter(animation => animation instanceof CSSTransition).length)).toBe(0);
+    const comparable = async () => {
+      const { controlRadius: _radius, controlRadii: _radii, ...styles } = await toolbarStyles();
+      return styles;
+    };
+    await expectSettled();
     const activityStyles = await toolbarStyles();
+    if (width > 600) {
+      const centres = await Promise.all([activitySave, activityPublish, activityRun].map(async button => {
+        const box = (await button.boundingBox())!;
+        return box.y + box.height / 2;
+      }));
+      expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1);
+    }
+    await useWorkspaceStyle("linen");
+    await expectSettled();
+    const activityLinenStyles = await comparable();
 
-    await page.goto(`/?mode=workflow-toolbar&theme=dark&name=Browser%20graph%20activity`);
+    await page.goto(`/?mode=workflow-toolbar&theme=dark&app-styles=1&name=Browser%20graph%20activity`);
     const workflowTitle = page.locator(".wf-editor-title > strong");
     await expect(workflowTitle).toHaveText("Browser graph activity");
-    const workflowStyles = await toolbarStyles();
+    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii } = await toolbarStyles();
     const { controlRadius: activityControlRadius, controlRadii: activityControlRadii, ...activityComparableStyles } = activityStyles;
-    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii, ...workflowComparableStyles } = workflowStyles;
     expect(activityControlRadii).toEqual([activityControlRadius, activityControlRadius]);
     expect(workflowControlRadii).toEqual([workflowControlRadius, workflowControlRadius]);
-    expect(activityComparableStyles).toEqual(workflowComparableStyles);
+    await expect.poll(comparable).toEqual(activityComparableStyles);
+    await useWorkspaceStyle("linen");
+    await expect.poll(comparable).toEqual(activityLinenStyles);
   });
 }
+
+test("Activity Definition Save keeps its border and disabled style without the graph editor", async ({ page }) => {
+  await mockActivityDefinitions(page);
+  await page.goto("/?mode=activity-definitions&definition=definition-1&section=editor&draft=draft-1");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await expect(page.locator("main.ad-draft-editor")).not.toHaveClass(/is-graph-designer/);
+  await expect(save).toHaveCSS("border-top-width", "1px");
+  await expect(save).toHaveCSS("border-top-style", "solid");
+  // The workflow editor toolbar uses the same opacity for disabled buttons.
+  await expect(save).toHaveCSS("opacity", "0.75");
+});
 
 test("Activity Definition recovers a failed provider editor asset on the same saved draft", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
@@ -499,7 +536,8 @@ test("Activity Definition recovers a failed provider editor asset on the same sa
   await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: "Designer", exact: true }).click();
   failEditorModule = false;
   await page.getByRole("button", { name: "Reload draft", exact: true }).click();
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  // The button reloads the whole page, including the editor module.
+  await expect(page.getByLabel("Activity Graph designer")).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/draft=activity-draft-browser/);
   expect(state.draftCreationRequests).toHaveLength(0);
 });
@@ -2216,12 +2254,14 @@ test("Activity Definition validation distinguishes valid, invalid, unavailable, 
   await expect(page.getByText("hidden-provider-subject-id")).toHaveCount(0);
 
   state.validationMode = "valid";
+  await openAdvancedDetails(page);
   await page.getByRole("button", { name: "Validate saved revision" }).click();
   await page.locator(".ad-diagnostics-panel > details > summary").click();
   await expect(page.getByText("Valid draft")).toBeVisible();
   await expect(page.getByText(/Revision 1 passed validation/)).toBeVisible();
 
   state.validationMode = "forbidden";
+  await openAdvancedDetails(page);
   await page.getByRole("button", { name: "Validate saved revision" }).click();
   await expect(page.getByText(/Draft validation is not authorized/)).toBeVisible();
   await expect(page.getByText("hidden validation identity")).toHaveCount(0);
@@ -2263,6 +2303,16 @@ test("Activity Graph diagnostics focus accessible root context while the exact c
   await expect(page.getByText(/Focused the provider-owned Activity Graph location/)).toBeVisible();
   state.releaseCatalog();
 });
+
+for (const width of [360, 390, 1440]) {
+  test(`keeps the graph editor Save icon compact at ${width}px`, async ({ page }) => {
+    await mockActivityDefinitionAuthoring(page);
+    await page.setViewportSize({ width, height: 900 });
+    await createBrowserActivity(page);
+    await expect(page.locator(".ad-draft-editor")).toHaveClass(/is-graph-designer/);
+    await expect(page.locator(".ad-authoring-toolbar-actions > .wf-save-button")).toHaveCSS("width", "32px");
+  });
+}
 
 for (const theme of ["light", "dark"]) {
   for (const width of [320, 768, 1024, 1440, 2048]) {
