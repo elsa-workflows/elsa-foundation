@@ -61,7 +61,7 @@ rejected.
 | 3 | Publish (including publish-on-reconcile and draft test runs) | `RuntimeInputBindingCompiler.CompileAll`, per input | `CredentialLiteralRefusedException`, surfaced through publication's existing compile-error translation | 400 |
 | 4 | Add version (Versions/Add) | Design API admission before `IAddWorkflowDefinitionVersionCommand` | same as row 1 | 400 |
 | 5 | Submit (Definitions/Submit) | Design API admission before `ISubmitWorkflowDefinitionCommand` | same as row 1 | 400 |
-| 6 | File-based reconciliation import (and git import, which feeds it) | `WorkflowsVersionReconciler.ReconcileVersion`, per item, before any catalog mutation for that item | that item only is refused; see "Per-item behavior" below | n/a |
+| 6 | File-based reconciliation import (and git import, which feeds it) | `WorkflowsVersionReconciler.ReconcileVersion`, per item, before any catalog mutation for that item, as one rule of the whole draft validation gate (#3283) | that item only is refused; see "Per-item behavior" below | n/a |
 | 7 | Git export | `GitWorkflowExporter`, per version not yet committed, before writing its file | that version file only is skipped; see "Per-item behavior" below | n/a |
 | 8 | Elsa 3 collection import (`POST migration/elsa3/reusable-activities/collections/{collectionHandle}/apply`; admitted in slice 6's review) | `ReusableActivityCollectionImporter.ApplyAsync`, the import's application-layer service, after mapping and before its commit port (`IReusableActivityImportCommand`) runs: every activity node of each imported workflow version's state and of each reusable activity's mapped body (from which the materializer builds that activity version's descriptor payload), the root and every node nested under it, up to `Elsa3ImportedActivityStructure.MaxNestingDepth` (14) containers below the root; the mapping refuses deeper nesting with a 400 naming the limit (review round 3). The limit follows from the default JSON nesting limit of 64 that the structure payload, the stored state and a reusable activity's descriptor payload keep; it does not remove every serialization failure: a binding value nested deeply in itself can still exceed 64 within the limit and fail the apply with a 500, nothing committed (Known gaps). The mapping nests children under `elsa3.imported-activity.structure`, which no handler projects, so the import enumerates them itself (`Elsa3ImportedActivityStructure.Nodes`) and judges each node through `ICredentialLiteralValidator` (review round 2) | the apply is all or nothing, so the whole apply is refused with one `CredentialLiteralRefusedException` naming every refused binding: no workflow or activity is committed, and the operation service deletes the upload the import ledger stored, because this refusal does not leave the upload usable (#2357; a delete that fails is logged and leaves the row, Known gaps) | 400 through the import's existing problem ladder (`elsa3.import.request-invalid`, its `ArgumentException` arm), the findings' messages in `detail`; that problem body has no `errors` map |
 
@@ -97,11 +97,13 @@ the reconciler materializes the definition record before the version (verified i
 - **Refuse that item only.** A refused reconciliation item is treated like an outdated one: it is not materialized
   and its provenance claim does not travel to `WorkflowVersionsReconciled`, so publish-on-reconcile never sees it. A
   refused export version is not written, committed or tagged.
+- **Only versions not yet stored.** The reconciler judges a version only when the catalog does not hold it: a stored
+  version is immutable, and publication still refuses a credential literal in it.
 - **Only versions not yet exported.** The exporter judges a version only when its file is not already committed: a
   committed file is immutable and is skipped before the rule runs, so a version exported before the rule existed (or
   before its activity was installed) stays in git history as it was written.
-- **Value-free diagnostic.** Each refusal logs one warning naming the rule id, the definition id, the version, the
-  node id and the input name, never the value, its length or its expression text.
+- **Value-free diagnostic.** Each refusal logs one warning naming the rule id, the definition id, the version, and the
+  node and input (the reconciler as the finding's path), never the value, its length or its expression text.
 - **Continue the pass.** The pass moves on to the next item. A pass whose only problems are refusals completes
   normally, publishes `WorkflowVersionsReconciled` for the items it did reconcile, and does not block host
   readiness. Export pushes whatever it committed.
@@ -137,10 +139,10 @@ of empty content.
 ## Composition
 
 `ICredentialLiteralValidator` is a required constructor dependency of the six Design API callers (Definitions/Add,
-Drafts/Replace, Definitions/Update, Versions/Add, Definitions/Submit, Drafts/Promote), `WorkflowsVersionReconciler`,
+Drafts/Replace, Definitions/Update, Versions/Add, Definitions/Submit, Drafts/Promote),
 `GitWorkflowExporter` and the Elsa 3 import's `ReusableActivityCollectionImporter`. It is a §2.6.2 replacement
 contract, declared by `[CredentialLiteralValidatorReplacementContract]`: `WorkflowDesignValidations` registers the
-default once, also as an `IDraftValidator` for reporting, and a host that composes a second one fails shell activation
+default once, also as an `IDraftValidator` for reporting and for the gate `WorkflowsVersionReconciler` runs, and a host that composes a second one fails shell activation
 with `MultipleCredentialLiteralValidatorsException`, naming every registration. `WorkflowsDesignApi`,
 `JsonWorkflowReconciliation`, `WorkflowsDesignGitReconciliation` (the two concrete features deriving from
 `WorkflowsDesignReconciliationFeature`) and `Elsa3ImportJsonActivities` declare `DependsOn` on
@@ -161,7 +163,8 @@ An architecture test (T055) keeps the seam from being bypassed:
    someone classifies it.
 2. **Caller coverage, the one assertion.** A source scan of `src/` finds every type outside the design persistence
    project (`src/essentials/Workflows/Design/Persistence/`, which implements the commands) whose constructor takes an
-   admitted command, and asserts that the same constructor takes `ICredentialLiteralValidator`.
+   admitted command, and asserts that the same constructor takes `ICredentialLiteralValidator`
+   (`WorkflowsVersionReconciler` runs the draft validation gate instead).
    The callers found must be exactly the seven known ones (the six Design API callers and `WorkflowsVersionReconciler`),
    so the scan cannot pass by scanning nothing and a new caller, admitted or not, turns it red until it is listed. An
    admitted command named anywhere else outside the design persistence project (service location, a method parameter,

@@ -27,8 +27,8 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// </para>
 /// <para>
 /// Registered as <see cref="ICredentialLiteralValidator"/>, which the admitting writers of workflow state take, and as an
-/// <see cref="IDraftValidator"/>, so the draft's validation panel reports the same findings. The second registration only
-/// reports: no entry point relies on it.
+/// <see cref="IDraftValidator"/>, so the draft's validation panel reports the same findings and file reconciliation, which
+/// runs the whole <see cref="DraftValidationGate"/>, refuses them.
 /// </para>
 /// </remarks>
 public sealed class CredentialLiteralValidator(

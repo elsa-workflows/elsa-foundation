@@ -19,6 +19,8 @@ using Elsa.Workflows.Design.Core.Reconciliation;
 using Elsa.Workflows.Design.Reconciliation.Options;
 using Elsa.Workflows.Design.Reconciliation.Services;
 using Elsa.Workflows.Design.Tests.Infrastructure;
+using Elsa.Workflows.Design.Validations.Core.Events;
+using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -503,58 +505,69 @@ public sealed class WorkflowsVersionReconcilerTests
     }
 
     [Fact]
-    public async Task A_refused_item_is_left_out_of_the_pass_with_a_value_free_warning_while_the_others_are_reconciled()
+    public async Task An_invalid_item_is_left_out_of_the_pass_with_a_value_free_warning_per_error_while_the_others_are_reconciled()
     {
-        // One refused item for a new definition, one for an existing definition whose metadata the
-        // item would change, and one valid item. The pass completes; nothing at all is written for either refused item.
-        var refusedNew = BuildIncomingVersion("wf-refused-new", "1.0.0", state: CredentialLiteralTestSupport.CredentialBoundAs("Literal"));
-        var refusedExisting = BuildIncomingVersion("wf-refused-existing", "2.0.0", name: "Renamed", state: CredentialLiteralTestSupport.CredentialBoundAs("Literal"));
-        var valid = BuildIncomingVersion("wf-valid", "1.0.0", state: CredentialLiteralTestSupport.CredentialBoundAs("Secret"));
+        // One invalid item for a new definition, one for an existing definition whose metadata it would change, one whose
+        // validation throws, and one with a warning only. Nothing at all is written for the first three.
+        const string authoredValue = "authored-value";
         var sender = new CapturingSender
         {
-            ToContribute = [refusedNew, refusedExisting, valid],
-            ToContributeClaims = [NewClaim("wf-refused-new", "1.0.0"), NewClaim("wf-refused-existing", "2.0.0"), NewClaim("wf-valid", "1.0.0")]
+            ToContribute =
+            [
+                BuildIncomingVersion("wf-new", "1.0.0"),
+                BuildIncomingVersion("wf-existing", "2.0.0", name: "Renamed"),
+                BuildIncomingVersion("wf-throws", "1.0.0"),
+                BuildIncomingVersion("wf-valid", "1.0.0")
+            ],
+            ToContributeClaims = [NewClaim("wf-new", "1.0.0"), NewClaim("wf-existing", "2.0.0"), NewClaim("wf-throws", "1.0.0"), NewClaim("wf-valid", "1.0.0")],
+            Validation = new()
+            {
+                ["wf-new"] = () => [new("a/inputs/text", "InputOutput/MissingRequired", authoredValue), new("b", "Graph/UnknownActivityVersion", authoredValue)],
+                ["wf-existing"] = () => [new("c", "Graph/UnknownActivityVersion", authoredValue)],
+                ["wf-throws"] = () => throw new FormatException(authoredValue),
+                ["wf-valid"] = () => [new("d", "Variables/Unused", "advice") { Severity = ValidationSeverities.Warning }]
+            }
         };
-        var defs = new StubDefinitionStore().With(new WorkflowDefinition { Id = "wf-refused-existing", Name = "Original" });
+        var defs = new StubDefinitionStore().With(new WorkflowDefinition { Id = "wf-existing", Name = "Original" });
         var addDef = new SpyMaterializeDefinitionCommand();
         var addVer = new SpyMaterializeVersionCommand();
         var saveDef = new SpySaveDefinitionCommand();
         var log = new RecordingLogger<WorkflowsVersionReconciler>();
         var reconciler = NewReconciler(sender, defs, new StubVersionStore(), addDef, addVer, DuplicateHandling.Skip, saveDef, log);
 
-        Assert.Null(await Record.ExceptionAsync(() => reconciler.Reconcile(CancellationToken.None)));
+        await reconciler.Reconcile(CancellationToken.None);
 
         Assert.Equal(["wf-valid"], addDef.Added.Select(definition => definition.Id));
         Assert.Equal(["wf-valid"], addVer.Added.Select(version => version.DefinitionId));
         Assert.Empty(saveDef.Saved);
         var completed = Assert.Single(sender.Published.OfType<WorkflowVersionsReconciled>());
         Assert.Equal(["wf-valid"], completed.Claims.Select(claim => claim.DefinitionId));
-        var warnings = log.Warnings.ToArray();
-        Assert.Equal(2, warnings.Length);
-        Assert.All(warnings, warning =>
-        {
-            Assert.Contains("Inputs/CredentialLiteral", warning.Message, StringComparison.Ordinal);
-            Assert.Contains($"'{CredentialLiteralTestSupport.NodeId}'", warning.Message, StringComparison.Ordinal);
-            Assert.Contains($"'{CredentialLiteralTestSupport.CredentialName}'", warning.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain(CredentialLiteralTestSupport.Literal, warning.Message, StringComparison.Ordinal);
-        });
-        Assert.Contains(warnings, warning => warning.Message.Contains("'wf-refused-new' v1.0.0", StringComparison.Ordinal));
-        Assert.Contains(warnings, warning => warning.Message.Contains("'wf-refused-existing' v2.0.0", StringComparison.Ordinal));
+        Assert.Equal(
+        [
+            "Skipping workflow definition 'wf-new' v1.0.0: InputOutput/MissingRequired at 'a/inputs/text'",
+            "Skipping workflow definition 'wf-new' v1.0.0: Graph/UnknownActivityVersion at 'b'",
+            "Skipping workflow definition 'wf-existing' v2.0.0: Graph/UnknownActivityVersion at 'c'",
+            "Skipping workflow definition 'wf-throws' v1.0.0: Validation/Faulted at '$workflow'"
+        ], log.Warnings.Select(warning => warning.Message));
     }
 
     [Fact]
-    public async Task The_reconcile_startup_task_completes_when_an_item_is_refused()
+    public async Task A_stored_version_that_is_no_longer_valid_can_still_be_deleted_by_its_source()
     {
-        var refused = BuildIncomingVersion("wf-refused", "1.0.0", state: CredentialLiteralTestSupport.CredentialBoundAs("Literal"));
-        var sender = new CapturingSender { ToContribute = [refused] };
+        var sender = new CapturingSender
+        {
+            ToContribute = [BuildIncomingVersion("wf-stored", "1.0.0", deleted: true)],
+            Validation = new() { ["wf-stored"] = () => [new("a", "Graph/UnknownActivityVersion", "uninstalled")] }
+        };
+        var defs = new StubDefinitionStore().With(new WorkflowDefinition { Id = "wf-stored", Name = "Stub", IsSourceOwned = true });
+        var versions = new StubVersionStore().With(new WorkflowDefinitionVersion("wf-stored", "1.0.0"));
+        var saveDef = new SpySaveDefinitionCommand();
         var reconciler = NewReconciler(
-            sender, new StubDefinitionStore(), new StubVersionStore(),
-            new SpyMaterializeDefinitionCommand(), new SpyMaterializeVersionCommand(), DuplicateHandling.Skip);
-        var executor = TaskServices.Executor(new InMemoryDistributedLockProvider());
+            sender, defs, versions, new SpyMaterializeDefinitionCommand(), new SpyMaterializeVersionCommand(), DuplicateHandling.Skip, saveDef);
 
-        Assert.Null(await Record.ExceptionAsync(() =>
-            executor.ExecuteTaskAsync(new WorkflowsVersionReconcilerStartupTask(reconciler), CancellationToken.None)));
-        Assert.Single(sender.Published.OfType<WorkflowVersionsReconciled>());
+        await reconciler.Reconcile(CancellationToken.None);
+
+        Assert.NotNull(Assert.Single(saveDef.Saved).DeletedAt);
     }
 
     private static WorkflowVersionSourceClaim NewClaim(string definitionId, string version, string sourceId = "src-1") =>
@@ -583,7 +596,6 @@ public sealed class WorkflowsVersionReconcilerTests
             addVer,
             saveDef ?? new SpySaveDefinitionCommand(),
             serializer ?? new FakePayloadSerializer(),
-            CredentialLiteralTestSupport.Validator(CredentialLiteralTestSupport.Catalog()),
             timeProvider);
     }
 
@@ -649,6 +661,9 @@ public sealed class WorkflowsVersionReconcilerTests
         public List<WorkflowVersionSourceClaim> ToContributeClaims { get; init; } = new();
         public List<IEvent> Published { get; } = new();
 
+        /// <summary>What validation finds for an item, by definition id. Items not listed are valid.</summary>
+        public Dictionary<string, Func<ValidationError[]>> Validation { get; init; } = new();
+
         public Task Publish(IEvent @event, CancellationToken cancellationToken = default)
         {
             Published.Add(@event);
@@ -659,6 +674,10 @@ public sealed class WorkflowsVersionReconcilerTests
                 foreach (var c in ToContributeClaims)
                     rec.Claims.Add(c);
             }
+
+            if (@event is DraftValidating validating && Validation.TryGetValue(validating.Draft.WorkflowDefinitionId, out var find))
+                foreach (var error in find())
+                    validating.Errors.Add(error);
             return Task.CompletedTask;
         }
     }
