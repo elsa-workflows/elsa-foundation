@@ -110,6 +110,41 @@ public sealed class RecordableValuePlanTests
     }
 
     [Fact]
+    public void A_reusable_activity_lists_an_input_that_takes_its_default_and_withholds_it_with_what_it_supplies()
+    {
+        ExecutableNode Approve() => MappingStructureTests.Graph("approve", out _, bindsAmount: false);
+        var plain = Plan(Sequence("root", Approve()), Variable("v-out", "out"));
+        Assert.Equal([new Native.RecordableValue("amount", "amount", Withheld: false)], plain.Steps["approve"].Inputs);
+
+        var secret = Plan(Sequence("root", Approve(), Connect(VariableRead("Password", "v-out"))), Variable("v-out", "out"));
+        Assert.Equal(["amount"], Withheld(secret.Steps["approve"].Inputs));
+    }
+
+    [Fact]
+    public void A_script_that_can_read_a_sensitive_instance_name_withholds_what_it_returns()
+    {
+        var executable = Executable(Sequence("root",
+            Intrinsic("name", WorkflowIntrinsicKind.SetInstanceName, null, Request("value", "customer")),
+            Script("return workflowState.getInstanceName();", usesWorkflowState: true)));
+        var values = Plan(WithInputs(executable, new WorkflowDeclaredInput("customer", new TypeReference("String"), isRequired: true) { IsSensitive = true }));
+
+        Assert.Equal(["result"], Withheld(values.Steps["script"].Outputs));
+    }
+
+    [Fact]
+    public void A_correlation_id_that_supplies_a_protected_input_is_withheld_where_it_is_set()
+    {
+        var correlation = new Dictionary<string, ExpressionParameterBinding> { ["id"] = new WorkflowInstanceExpressionParameterBinding(WorkflowInstanceExpressionParameterBinding.Members.CorrelationId) };
+        var values = Plan(Sequence("root",
+                Intrinsic("correlate", WorkflowIntrinsicKind.SetCorrelationId, null, VariableRead("value", "v-order")),
+                Connect(Expression("Password", "JavaScript", "id", "String", correlation))),
+            Variable("v-order", "Order"));
+
+        Assert.Equal(["value"], Withheld(values.Steps["correlate"].Inputs));
+        Assert.Equal(["v-order"], Withheld(values.Variables.Values));
+    }
+
+    [Fact]
     public void A_script_that_reads_a_withheld_variable_withholds_all_that_it_returns_and_can_write()
     {
         var values = Plan(Sequence("root",
@@ -183,10 +218,8 @@ public sealed class RecordableValuePlanTests
     public void A_workflow_input_marked_sensitive_is_withheld_from_the_steps_that_read_it()
     {
         var executable = Executable(Sequence("root", WriteLine("secret", Request("text", "apiKey")), WriteLine("other", Request("text", "orderId"))));
-        var values = Plan(new WorkflowExecutable(executable.Identity, executable.RootActivity, executable.ResumeTargets, executable.CreatedAt, executable.CompatibilityMetadata,
-            new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion,
-                [new("apiKey", new TypeReference("String"), isRequired: true) { IsSensitive = true }, new("orderId", new TypeReference("String"), isRequired: true)]),
-            executable.Dependencies, executable.IncidentStrategy));
+        var values = Plan(WithInputs(executable, new("apiKey", new TypeReference("String"), isRequired: true) { IsSensitive = true },
+            new("orderId", new TypeReference("String"), isRequired: true)));
 
         Assert.Equal(["text"], Withheld(values.Steps["secret"].Inputs));
         Assert.Empty(Withheld(values.Steps["other"].Inputs));
@@ -232,11 +265,12 @@ public sealed class RecordableValuePlanTests
     }
 
     // Publication pins these for a script that names no variable, because its text cannot say which ones it uses.
-    private static ExecutableNode Script(string text, params RuntimeOutputCapture[] captures) => Node("script", Types.RunJavaScript, [Literal("Script", text, "String")],
-        captures: captures, metadata: new Dictionary<string, string>
+    private static ExecutableNode Script(string text, RuntimeOutputCapture? capture = null, bool usesWorkflowState = false) => Node("script", Types.RunJavaScript, [Literal("Script", text, "String")],
+        captures: capture is null ? null : [capture], metadata: new Dictionary<string, string>
         {
             [RuntimeMetadataKeys.ScriptResultInputKey] = "script",
-            [RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true"
+            [RuntimeMetadataKeys.MayWriteEveryVisibleVariable] = "true",
+            ["accessesWorkflowState"] = usesWorkflowState ? "true" : "false"
         });
 
     private static ExecutableNode Connect(RuntimeInputBinding password) =>

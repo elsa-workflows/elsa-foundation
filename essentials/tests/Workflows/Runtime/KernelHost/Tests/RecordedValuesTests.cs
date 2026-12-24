@@ -73,6 +73,16 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_reusable_activity_records_an_input_that_takes_its_default()
+    {
+        var run = await RunAsync(WithValueRecording(Executable(
+            Sequence("root", MappingStructureTests.Graph("approve", out _, bindsAmount: false)), Variable("v-out", "out"))));
+
+        Assert.Equal(["Input amount = 5", "Output echo = 5", "Output result = 5"],
+            (await DescribeAsync(run, "approve")).Where(value => !value.StartsWith("Variable", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task A_host_that_does_not_record_overrules_the_workflow()
     {
         var run = await RunAsync(WithValueRecording(Orders()), hostRecords: false);
@@ -195,6 +205,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             UseStructuralJournal = true,
+            ValidateGraphOutput = MappedRunTests.GraphOutputOptions().ValidateGraphOutput,
             ValueRecording = hostRecords ? new(turnBytes, runBytes, RetentionDays: 30) : null,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });

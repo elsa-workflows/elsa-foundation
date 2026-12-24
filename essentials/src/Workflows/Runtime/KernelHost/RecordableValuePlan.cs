@@ -26,6 +26,10 @@ internal sealed class RecordableValuePlan
     private const string WorkflowInput = "input";
     private const string WorkflowOutput = "output";
     private const string CorrelationId = "@correlation-id";
+    private const string InstanceName = "@instance-name";
+
+    // What a script can read and write of the run beside its variables. A script does not say which of them it uses.
+    private static readonly string[] WorkflowState = [WorkflowOutput, CorrelationId, InstanceName];
 
     private readonly WorkflowExecutable _executable;
     private readonly Native.Workflow _workflow;
@@ -77,6 +81,7 @@ internal sealed class RecordableValuePlan
     private Native.RecordableStep Step(Native.Node node)
     {
         var inputs = InputKeys(node).Select(key => new Native.RecordableValue(key, InputName(node, key), IsInputWithheld(node, key)));
+        inputs = inputs.Concat(DefaultInputs(node).Select(key => new Native.RecordableValue(key, key, IsVariableWithheld(node.Id, key))));
         var outputs = Outputs(node).Select(output => new Native.RecordableValue(output.Key, output.Path, IsResultWithheld(node.Id, output.Path)));
         return new([.. inputs.OrderBy(input => input.Key, StringComparer.Ordinal)], [.. outputs.OrderBy(output => output.Key, StringComparer.Ordinal)]);
     }
@@ -85,6 +90,10 @@ internal sealed class RecordableValuePlan
     private IEnumerable<string> InputKeys(Native.Node node) => _executable.NodesById[node.Id] is var source && source.IntrinsicKind is null
         ? source.InputBindings.Keys
         : source.InputBindings.Keys.Where(key => key != WorkflowIntrinsicInputKeys.Name);
+
+    // The inputs of a reusable activity that this step leaves to the activity's own default.
+    private static IEnumerable<string> DefaultInputs(Native.Node node) =>
+        node.Graph?.Inputs.Where(input => input.Default is not null && !node.Inputs.ContainsKey(input.Name)).Select(input => input.Name) ?? [];
 
     // The variable or output that a Set or a Set Output writes.
     private static string TargetOf(Native.Node node) => ((Native.LiteralBinding)node.Inputs["Name"]).Value!.GetValue<string>();
@@ -123,16 +132,17 @@ internal sealed class RecordableValuePlan
             WithholdResult(node.Id, output.Path);
 
         foreach (var key in InputKeys(node).Where(key => IsInputProtected(node, key))) WithholdInput(node, key);
+        foreach (var key in DefaultInputs(node).Where(key => IsDeclaredProtected(node, key))) WithholdVariable(node.Id, key);
     }
 
-    private bool IsInputProtected(Native.Node node, string key)
-    {
-        var source = _executable.NodesById[node.Id];
-        return node.Hosted?.Secrets?.ContainsKey(key) == true ||
-            NativeExecutableMapper.RequiresProtectedValue(source.InputBindings[key]) ||
-            source.ActivityContract?.Inputs.GetValueOrDefault(key) is { } input && (input.IsCredential || input.Policy.HidesValue()) ||
-            _registrations?.GetValueOrDefault(node.Id)?.Descriptor.Inputs.Any(declared => declared.Key == key && (declared.IsCredential || declared.IsSensitive)) == true;
-    }
+    private bool IsInputProtected(Native.Node node, string key) =>
+        node.Hosted?.Secrets?.ContainsKey(key) == true ||
+        NativeExecutableMapper.RequiresProtectedValue(_executable.NodesById[node.Id].InputBindings[key]) ||
+        IsDeclaredProtected(node, key);
+
+    private bool IsDeclaredProtected(Native.Node node, string key) =>
+        _executable.NodesById[node.Id].ActivityContract?.Inputs.GetValueOrDefault(key) is { } input && (input.IsCredential || input.Policy.HidesValue()) ||
+        _registrations?.GetValueOrDefault(node.Id)?.Descriptor.Inputs.Any(declared => declared.Key == key && (declared.IsCredential || declared.IsSensitive)) == true;
 
     // ---- back, to what a protected value was copied from ----
 
@@ -145,7 +155,9 @@ internal sealed class RecordableValuePlan
         var copied = _executable.NodesById[node.Id].IntrinsicKind switch
         {
             WorkflowIntrinsicKind.Set => IsVariableWithheld(body, TargetOf(node)),
-            WorkflowIntrinsicKind.SetOutput => body.Length > 0 && IsResultWithheld(body, TargetOf(node)),
+            WorkflowIntrinsicKind.SetOutput => body.Length > 0 ? IsResultWithheld(body, TargetOf(node)) : IsVariableWithheld("", WorkflowOutput),
+            WorkflowIntrinsicKind.SetCorrelationId => IsVariableWithheld("", CorrelationId),
+            WorkflowIntrinsicKind.SetInstanceName => IsVariableWithheld("", InstanceName),
             // A loop gives its body the items of one of its inputs.
             null when node.Type == typeof(Native.HostedComposite) => _iterationVariables(node.Id).Any(variable => IsVariableWithheld(body, variable)),
             null => node.Hosted?.UsesScripts == true && SuppliesWithheld(node, body),
@@ -156,6 +168,7 @@ internal sealed class RecordableValuePlan
             foreach (var key in InputKeys(node)) WithholdInput(node, key);
             foreach (var read in node.Script?.Variables ?? [])
                 if (read.Variable is { } variable) WithholdVariable(body, variable);
+            if (node.Script?.WorkflowState == true) WithholdWorkflowState();
         }
         else if (IsResultWithheld(node.Id, WholeResult))
             foreach (var key in InputKeys(node).Where(key => IsEchoed(node, key))) WithholdInput(node, key);
@@ -172,7 +185,7 @@ internal sealed class RecordableValuePlan
 
     // Whether a script returned a withheld value, or may have written one.
     private bool SuppliesWithheld(Native.Node node, string body) =>
-        IsResultWithheld(node.Id, WholeResult) || WrittenBy(node.Script).Any(variable => IsVariableWithheld(body, variable));
+        IsResultWithheld(node.Id, WholeResult) || WrittenBy(node.Script).Any(variable => IsVariableWithheld(body, variable)) || UsesWithheldState(node.Script);
 
     private void WithholdInput(Native.Node node, string key)
     {
@@ -202,6 +215,9 @@ internal sealed class RecordableValuePlan
                 foreach (var read in expression.VariableReads ?? [])
                     if (read.Variable is { } name) WithholdVariable(body, name);
                 break;
+            case Native.InstanceBinding { Field: Native.InstanceField.CorrelationId }:
+                WithholdVariable("", CorrelationId);
+                break;
         }
     }
 
@@ -221,6 +237,9 @@ internal sealed class RecordableValuePlan
                 break;
             case WorkflowIntrinsicKind.SetCorrelationId when readsWithheld:
                 WithholdVariable("", CorrelationId);
+                break;
+            case WorkflowIntrinsicKind.SetInstanceName when readsWithheld:
+                WithholdVariable("", InstanceName);
                 break;
         }
 
@@ -253,15 +272,21 @@ internal sealed class RecordableValuePlan
     {
         var access = node.Script;
         if (!readsWithheld && access?.Variables.Any(read => read.Variable is { } variable && IsVariableWithheld(body, variable)) != true &&
-            !(access?.WorkflowState == true && (IsVariableWithheld("", WorkflowOutput) || IsVariableWithheld("", CorrelationId))))
+            !UsesWithheldState(access))
             return;
 
         WithholdResult(node.Id, WholeResult);
         if (access is null) return;
         foreach (var variable in WrittenBy(access)) WithholdVariable(body, variable);
-        if (!access.WorkflowState) return;
-        WithholdVariable("", WorkflowOutput);
-        WithholdVariable("", CorrelationId);
+        if (access.WorkflowState) WithholdWorkflowState();
+    }
+
+    private bool UsesWithheldState(Native.ScriptAccess? access) =>
+        access?.WorkflowState == true && WorkflowState.Any(state => IsVariableWithheld("", state));
+
+    private void WithholdWorkflowState()
+    {
+        foreach (var state in WorkflowState) WithholdVariable("", state);
     }
 
     private static IEnumerable<string> WrittenBy(Native.ScriptAccess? access) =>

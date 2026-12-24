@@ -1706,6 +1706,7 @@ public sealed partial class CompositeContext
     internal JsonNode? Structure => Node.PreparedStructure ?? Node.Structure;
     /// <summary>The committed state as it is stored, or null before the first write.</summary>
     internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
+    internal void NoteStartingInput(string key, JsonNode? value) => _burst.NoteStartingInput(_frame, key, value);
     /// <summary>
     /// This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.
     /// <paramref name="admit"/> refuses or replaces the value as part of the read, so a refused one can be repaired and read again.
@@ -1715,7 +1716,7 @@ public sealed partial class CompositeContext
         if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
         // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
         var value = _compositeInputReads is { } reads ? reads.Read(key, Read) : Read();
-        _burst.NoteStartingInput(_frame, key, value);
+        NoteStartingInput(key, value);
         return value;
 
         JsonNode? Read()

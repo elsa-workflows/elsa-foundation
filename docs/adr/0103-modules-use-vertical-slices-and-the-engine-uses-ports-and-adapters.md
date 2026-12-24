@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-24
 decision_context: Structure review of the whole repository, decided by Sipke Schoorstra
-amends: ADR 0070 (one API assembly per domain)
+amends: ADR 0068 (one API assembly per domain)
 ---
 
 # Modules use vertical slices and the engine uses ports and adapters
@@ -79,7 +79,7 @@ so there is no list of exceptions to keep.
 - About 30 projects, and the package ids that go with them, disappear: most `*.Api` and `*.Persistence.Core` projects,
   the `*.Tooling` projects, and `.Core` projects nobody else uses. Shell feature names do not change.
 - A module that contains endpoints depends on ASP.NET Core.
-- ADR 0070 already gave up unloading for first-party REST modules. A module that merges its API drops the tests that
+- ADR 0068 already gave up unloading for first-party REST modules. A module that merges its API drops the tests that
   still prove it.
 - Moving a file breaks open pull requests that touch it, which is why the large move waits for a freeze.
 - Framework constitution §2.1, §2.2 and §2.20 change with this decision.

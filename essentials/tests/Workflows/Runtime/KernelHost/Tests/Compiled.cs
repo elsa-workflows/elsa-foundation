@@ -69,6 +69,13 @@ internal static partial class Compiled
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies);
 
+    /// <summary>The same executable, declaring these workflow inputs.</summary>
+    public static WorkflowExecutable WithInputs(WorkflowExecutable model, params WorkflowDeclaredInput[] inputs) =>
+        new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata,
+            new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, inputs),
+            model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy, model.PersistenceMode,
+            model.WorkflowVariables, model.ValuePolicies, model.ValueRecording);
+
     /// <summary>The same executable, published with the choice to record its values.</summary>
     public static WorkflowExecutable WithValueRecording(WorkflowExecutable model, int? retentionDays = null) =>
         new(model.Identity, model.RootActivity, model.ResumeTargets, model.CreatedAt, model.CompatibilityMetadata, model.InputContract,
