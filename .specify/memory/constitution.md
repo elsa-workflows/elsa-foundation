@@ -1,65 +1,12 @@
 <!--
-SYNC IMPACT REPORT — 6.5.0 -> 6.5.1 (2026-11-22)
-PATCH: re-pins framework v6.1.1, whose draft pattern catalog now lists ADR 0091's already accepted shared serialization baseline. No Elsa rule changes and no draft/provisional section is ratified. Authority: accepted ADR 0091 and approved spec 1207 implementation. Templates pin no catalog/version and need no change.
--->
-<!--
-SYNC IMPACT REPORT — 6.4.0 -> 6.5.0 (2026-11-09)
-MINOR: admits optional Elsa.Weaver to §E2.1 (the Studio assistant: sessions, proposals, audit and provider modules, today the eight packages moved from Elsa.Agent.*) and fixes Elsa.Agent as the domain of user-defined agents (ADR 0094 amendment of 2026-11-09, issue #4027). §E6 R8 names both reservations and its exception list follows the moved Elsa.Weaver.Api. No other domain purpose, package boundary or framework pin changes.
-Authority: Sipke Schoorstra decided the roots, the clean break and the sequencing in the owning session on 2026-11-09 (https://github.com/elsa-workflows/elsa-foundation/issues/4027); the program lead records the admission under the standing delegated authority, as for Etl, Rules and Decisions.
-Propagation: docs/reference/elsa-domain-tree.md, docs/reference/elsa-naming.md, docs/reference/elsa3-permission-mapping.md, docs/reference/package-renames.md, ADR 0094, glossary. Spec Kit templates pin no domain names and require no change. Framework remains v6.1.0.
--->
-<!--
-SYNC IMPACT REPORT — 6.3.0 -> 6.4.0 (2026-11-05)
-MINOR: admits optional Elsa.Decisions to §E2.1 for #3602/spec1195, ADR0095. Its purpose is versioned input-to-result business decisions with actual explanations. Existing Rules finite-inference semantics and the shared execution authority remain unchanged.
-Authority: Sipke Schoorstra explicitly approved the separate domain and necessary constitutional amendment in the owning session on 2026-11-05; approval receipt: https://github.com/elsa-workflows/elsa-foundation/issues/3602#issuecomment-6670626201. This is owner-authorized admission, not a multi-architect consensus claim.
-Propagation: docs/reference/elsa-domain-tree.md, ADR0095, domain extension catalog and module paths. Spec Kit templates pin no domain names and require no change. Framework remains v6.1.0. Draft/provisional material is not ratified.
--->
-<!--
-SYNC IMPACT REPORT — 6.2.0 -> 6.3.0 (2026-10-22)
-MINOR: adds §E7, the CI test tier gate (spec 263, FR-021): every test project is in tools/ci/test-tiers.json in exactly one tier, and a project that reaches Testcontainers, or launches a child host and takes 2 minutes or more, is integration tier. Checked by Elsa.Maps.Generator test-tiers-check in "Generated maps fresh". No existing rule changes; the Gate index intro now also names generator checks.
-Approval: Joey Barten, 2026-10-22, in the implementing PR #3265 (spec 263), on his authority alone; open to revision if Sipke Schoorstra or Frans van Ek dissent, as with the earlier single-authority entries.
-Propagation: docs/contributing/merging.md#ci-tiers, docs/contributing/review-checklist.md, the elsa-add-unit-tests skill. Speckit templates pin no CI gates and need no change.
--->
-<!--
-SYNC IMPACT REPORT — 6.1.0 -> 6.2.0 (2026-10-21)
-MINOR: adds optional Elsa.Rules to §E2.1 for unified-execution #2892/#3181, ADR 0088. Its implementation adds a narrow shared runtime scheduler/checkpoint contract for retaining bookmark trigger-claim work and deferring temporary unavailability; no existing domain purpose or framework pin changes.
-Authority: the program lead adopts ADR 0088 after the bounded planning review on 2026-10-21 under Sipke Schoorstra's standing delegated architecture and self-review authority; no multi-architect consensus or provisional-section ratification is asserted.
-Propagation: docs/reference/elsa-domain-tree.md, ADR 0088, and the shared runtime scheduler contract and extension-point catalog; Speckit templates have no pinned domain list and require no change. Framework remains v6.1.0.
--->
-<!--
-SYNC IMPACT REPORT — 6.0.3 -> 6.1.0 (2026-10-20)
-MINOR: adds optional Elsa.Etl to §E2.1 for the approved unified-execution program (#2892/#3109, ADR 0087). Existing domain purposes, package boundaries, runtime contracts and framework pin remain unchanged.
-Authority: Sipke Schoorstra reaffirmed delegated self-review/PR approval in the owning session on 2026-10-20. The program lead adopts this additive domain decision after the self-review loop under that owner exception; this does not claim a multi-architect vote or ratify provisional sections.
-Propagation: docs/reference/elsa-domain-tree.md and ADR 0087; existing templates contain no pinned domain list and need no change.
--->
-<!--
-SYNC IMPACT REPORT — 6.0.2 -> 6.0.3 (2026-10-20)
-PATCH: link only; the domain map is published on the generated-maps branch, not committed (spec 257). No Elsa rule changed.
-Approval: Joey Barten, 2026-10-20 (spec 257, #3116).
--->
-<!--
-SYNC IMPACT REPORT — 6.0.1 -> 6.0.2 (2026-10-14)
-PATCH: re-pins framework v6.1.0 (§2.23.3: same-domain production grants under the sibling test, #2591). No Elsa specialization restates §2.23.3, and no Elsa rule changed.
-Approval: Sipke Schoorstra, 2026-10-14 (#2591).
--->
-<!--
-SYNC IMPACT REPORT — 6.0.0 -> 6.0.1 (2026-10-13)
-PATCH: re-pins framework v6.0.1 (§2.23.3 wording, #2591). No Elsa rule changed.
-Approval: Sipke Schoorstra, 2026-10-13 (#2591).
--->
-<!--
-SYNC IMPACT REPORT — 5.0.0 -> 6.0.0 (2026-10-12)
-MAJOR: compaction to enforceable gates (#2578, ADR 0080 D6), tracking framework 6.0.0. Owner decisions D1–D9 per #2578.
-Removed: §E1 (case study in docs/reference/elsa-worked-examples.md); §E3 (index only; the examples stay in docs/reference/elsa-worked-examples.md); §E4 (-> framework Deferred); §E2.4 (-> docs/reference/architecture-rationale.md#repository-organisation, D2); the §E5 Line A/B, commit-count patch digit, selective publishing and Line A stability rules (D5; computed versions, bounded ranges and the magnitude rule stay; ADR 0067 keeps the reasoning, #2576 retires Line A); the §E6 R4 `On` bullet (framework §2.6.6 owns it).
-Redefined: §E2.1 pins domain names only, purposes -> docs/reference/elsa-domain-tree.md (D1); the generic §E2.3 charter merged into framework §2.3; amendment venue -> the framework ADR process (D7). R1–R8 stay Elsa-only (D8); no Elsa test-cadence gate (D9).
-Moved: detail and history to docs/reference/ (elsa-worked-examples, elsa-naming, elsa-domain-tree); review-only gates to docs/contributing/review-checklist.md. Every surviving § number is kept. Reports before 6.0.0 are removed; git keeps them.
-Templates requiring updates: .specify/templates/plan-template.md.
-Approval: Sipke Schoorstra, 2026-10-12 (#2578), on his authority alone; open to revision if Joey Barten or Frans van Ek dissent, as with the 4.0.0 ratification.
+SYNC IMPACT REPORT — 6.5.1 -> 7.0.0 (2026-12-24)
+MAJOR: re-pins framework v7.0.0 (ADR 0103: vertical slices inside modules, §2.1, §2.2 and §2.20 redefined). No Elsa specialization restates those sections, and no Elsa rule changed. Reports before 7.0.0 are removed; git keeps them.
+Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
 -->
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 6.5.1 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-11-22 | **Derives from:** [framework constitution](constitution-framework.md) **v6.1.1**
+**Version:** 7.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-24 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
