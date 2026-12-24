@@ -197,9 +197,10 @@ public sealed partial class EfStore
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         if (db.Database.IsNpgsql()) await RequireReceiptDueIndexAsync(db, token);
         var cutoff = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
+        // SQLite uses the expiry index to select the page and rowid seeks to delete its rows.
         var count = db.Database.IsSqlite()
             ? await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM "FoundationWorkerAssignments" WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff}
+                DELETE FROM "FoundationWorkerAssignments" NOT INDEXED WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff}
                 AND rowid IN (SELECT rowid FROM "FoundationWorkerAssignments"
                 WHERE "Tenant"={tenant} AND "ReceiptUntil"<={cutoff} ORDER BY "ReceiptUntil" LIMIT {limit})
                 """,token)
