@@ -110,7 +110,9 @@ public sealed class ModuleMigrationTests : IDisposable
             using var context = ModuleContextCatalog.Create(
                 type,
                 ModuleContextCatalog.PlaceholderConnection(provider),
-                options => options.ConfigureWarnings(warnings => warnings.Throw(CoreEventId.CollectionWithoutComparer)));
+                // Only this test needs these settings, so they stay out of EF's cache of at most twenty providers per process.
+                options => options.EnableServiceProviderCaching(false)
+                    .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.CollectionWithoutComparer)));
             var failure = Record.Exception(() => context.Model);
             Assert.True(failure is null, $"{type.Name}: {failure?.Message}");
         }
