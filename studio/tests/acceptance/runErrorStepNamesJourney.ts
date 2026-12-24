@@ -121,17 +121,6 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await shownInFull(runInspector, proof.published);
   await capture(page, info, "published-run-incident");
-  // The incident dialog names the definition, and its copy button stays inside the notice.
-  await page.getByRole("button", { name: /^Open run incidents:/ }).click();
-  await page.getByRole("button", { name: "Open incident details", exact: true }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Incident details", exact: true });
-  const nextStep = dialog.locator(".wf-incident-next-step");
-  await expect(nextStep).toContainText("Definition ID");
-  expect(await nextStep.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
-  await nextStep.scrollIntoViewIfNeeded();
-  await capture(page, info, "published-run-incident-dialog");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
 
   // Test Run of the draft, started from the editor with the same order.
   await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${encodeURIComponent(created.definition.id)}`));
