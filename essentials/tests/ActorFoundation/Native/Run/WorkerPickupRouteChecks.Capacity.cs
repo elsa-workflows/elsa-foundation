@@ -4,6 +4,8 @@ using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Sqlite;
 using Kernel.Runtime.Hosting;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
@@ -87,6 +89,13 @@ internal static partial class WorkerPickupRouteChecks
                     Check(errors.IsEmpty && actor.Entries == RefillKeys.Length, "all queued work drains once on the same host");
                     return;
                 }
+                var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
+                    { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()).Options;
+                IWorkerJobStore jobs = new EfStore(() => KernelDb.ForSqliteRootRuntime(options,
+                    new SqliteAdmissionDefinitions(), Format, new RootPublicEventHost(Kind, true)), false, fenceInBatch);
+                var page = await jobs.ReadQueuedWorkerJobsAsync(scope.Tenant, 0, null, 24, token);
+                Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
+                    $"queued siblings remain visible with the exact count of {limit} occupied slots");
                 var other = await StartAsync("held");
                 await atCapacity.Task.WaitAsync(token);
                 var leases = new List<LeaseSnapshot>();
