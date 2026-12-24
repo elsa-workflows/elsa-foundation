@@ -110,7 +110,7 @@ internal static partial class SqliteHostLifetimeChecks
             var expiringCommand = admitted!;
 
             var ended = (await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token))!;
-            var protectedSelection = PostgresRootSelection.SealTerminal(cursor, scope.Tenant, protectedActor.Id,
+            var protectedSelection = RootSelection.SealTerminal(cursor, scope.Tenant, protectedActor.Id,
                 ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
             var protectedReply = CallAsync(protectedActor, "protected", selection: protectedSelection, kind: Contract.Kinds.Delete);
             await PendingAsync(protectedActor, 1);
@@ -190,7 +190,7 @@ internal static partial class SqliteHostLifetimeChecks
             }
 
             string Command(Contract.ActorRef root, bool thenDelete = false, string? selection = null) =>
-                Json.Write(new Contract.OperatorCommand(selection ?? PostgresRootSelection.SealRunning(cursor, scope.Tenant, root.Id),
+                Json.Write(new Contract.OperatorCommand(selection ?? RootSelection.SealRunning(cursor, scope.Tenant, root.Id),
                     ThenDelete: thenDelete, ExpectedTarget: root));
 
             async Task<Contract.Reply> CallAsync(Contract.ActorRef root, string id, bool thenDelete = false,

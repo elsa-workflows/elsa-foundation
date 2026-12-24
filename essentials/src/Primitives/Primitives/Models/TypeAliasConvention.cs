@@ -15,7 +15,7 @@ namespace Elsa.Primitives.Models;
 ///   <c>Int32</c>, <c>Boolean</c>, <c>DateTime</c>, <c>Guid</c>, …). <c>System.Object</c> is the dynamic kind,
 ///   <c>Any</c>: any valid JSON value (spec 1228 FR-017).</item>
 ///   <item>For every other type: its <see cref="Type.FullName"/> (dotted, namespace-qualified) with NO
-///   assembly name and NO version. (<see cref="Type.Name"/> is used only in the degenerate case where
+///   assembly name and NO version. A type without a namespace gets the prefix <c>global.</c>. (<see cref="Type.Name"/> is used only in the degenerate case where
 ///   <see cref="Type.FullName"/> is null, e.g. open generic parameters.)</item>
 /// </list>
 /// <para>
@@ -224,6 +224,10 @@ public static class TypeAliasConvention
         if (fullName is not null && PrimitiveAliasesByFullName.TryGetValue(fullName, out var bareAlias))
             return bareAlias;
 
-        return fullName ?? type.Name;
+        if (fullName is null)
+            return type.Name;
+
+        // Bare aliases are reserved for the primitives, so a class without a namespace, as in a top-level Program.cs, gets a dotted one.
+        return fullName.Contains('.') ? fullName : $"global.{fullName}";
     }
 }

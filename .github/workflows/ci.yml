@@ -91,7 +91,11 @@ jobs:
       - name: Check that the change adds no mess
         run: |
           python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
-          if [[ -n "$BASE_SHA" ]]; then python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"; fi
+          python3 -m unittest discover -s tools/ci -p 'test_module_layout.py'
+          if [[ -n "$BASE_SHA" ]]; then
+            python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"
+            python3 tools/ci/module_layout.py --base "$BASE_SHA" --head "$GITHUB_SHA"
+          fi
 
       # The merge queue lands the very commit it tested, so a push whose head already has a green Build & test is not
       # built and tested again. A direct merge has no such result and gets the whole gate.

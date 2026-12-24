@@ -37,7 +37,7 @@ workflows to the current module-owned `Elsa.CreateUserTask` version and republis
 
 When upgrading an existing catalog on a custom shell, keep its configured CLR reconciliation
 source identity. In `ClrActivityReconciliation.Options.RegisteredClrVersions`, set
-`"Elsa.CreateUserTask": "2.0.1"` for the current registration so it continues the same CLR catalog
+`"Elsa.CreateUserTask": "2.0.2"` for the current registration so it continues the same CLR catalog
 authority. The source Workbench, Docker Compose and Essentials shells include this setting.
 Existing catalog versions keep their saved descriptors.
 

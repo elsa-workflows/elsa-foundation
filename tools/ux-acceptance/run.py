@@ -36,7 +36,7 @@ CAPTURES = {
     'executable activity bindings fit the inspector': ['reference', 'executable-activity-empty', 'executable-activity-inputs', 'executable-activity-expanded', 'executable-activity-identity'],
     'native child and compensation history navigation': ['reference', 'child-dispatch', 'child-journal', 'child-consumed-bookmark', 'child-settlement', 'child-cause', 'compensation-confirmed', 'compensation-recovery', 'compensation-journal'],
     'durable timer history and bookmark resumption': ['reference', 'timer-waiting-summary', 'timer-waiting-journal', 'timer-active-bookmark', 'timer-dispatched', 'timer-dispatched-time', 'timer-cause', 'timer-consumed-bookmark'],
-    'cancel waiting runs from the run header and the Runs list': ['reference', 'run-cancel-header-menu', 'run-cancel-confirmation', 'run-cancelled', 'run-touch-actions', 'run-event-filter', 'run-cancel-row-menu', 'runs-cancelled-filter', 'run-menu-cancel-focused', 'run-menu-focus-after-cancel-elsewhere'],
+    'cancel waiting runs from the run header and the Runs list': ['reference', 'run-selected-running-step', 'run-cancel-header-menu', 'run-cancel-confirmation', 'run-cancelled', 'run-touch-actions', 'run-event-filter', 'run-cancel-row-menu', 'runs-cancelled-filter', 'run-menu-cancel-focused', 'run-menu-focus-after-cancel-elsewhere'],
     'native BPMN workflow blocks preserve reviewed XML bindings': ['reference'] + [f'workflow-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN reusable blocks preserve reviewed XML bindings': ['reference'] + [f'activity-bpmn-{state}' for state in ('selection', 'preview', 'nested', 'nested-edit', 'nested-reopened', 'reopened', 'import-review', 'imported', 'ungrouped')],
     'native BPMN workflow blocks retain authoring boundaries': ['reference'] + [f'workflow-bpmn-{state}' for state in ('inspector-toolbar', 'empty-preview', 'empty-nested', 'empty-reloaded', 'empty-ungrouped', 'refused', 'captured-input', 'readonly')],
@@ -85,7 +85,7 @@ CAPTURES = {
     'agent authoring and navigation': ['reference', 'agents-list', 'agent-create', 'agent-designer', 'agent-model', 'advanced-settings', 'inputs', 'outputs', 'input-general', 'input-presentation', 'input-advanced', 'output-general', 'output-presentation', 'output-advanced', 'completed'],
     # Supplementary journeys (studio/tests/acceptance/supplements.spec.ts) run once per their own project.
     'coarse pointer grouped navigation': ['touch-groups-open', 'touch-group-collapsed', 'touch-local-views', 'touch-settings-section', 'touch-top-group-open', 'touch-top-search', 'touch-search-no-match', 'touch-search-outside-dismissed', 'touch-keyboard-recovery'],
-    'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-no-runtime-diagnostics', 'restricted-keyboard-recovery'],
+    'restricted principal settings access': ['restricted-appearance', 'restricted-features-settings-denied', 'restricted-features-bookmark-denied', 'restricted-keyboard-recovery'],
     'activity availability load failures and recovery': ['availability-loading', 'availability-settled', 'availability-abort-error', 'availability-abort-recovered', 'availability-client-500-error', 'availability-client-500-recovered'],
     'runtime-only API composition and combined return': ['runtime-workflows-default', 'runtime-design-view-unavailable', 'runtime-design-settings-unavailable', 'runtime-integrations-absent', 'combined-integrations-return'],
     "run actions follow the caller's manage permission": ['manager-run-actions', 'manager-run-details', 'reader-run-list', 'reader-run-details'],
@@ -102,14 +102,15 @@ CAPTURES = {
     'recorded activity playback ordinal seeking': ['reference', 'playback-seek-older-repeat', 'playback-seek-pending', 'playback-seek-latest', 'playback-seek-failed', 'playback-seek-retried'],
     'recorded activity playback live bounds and waits': ['reference', 'playback-live-waiting', 'playback-live-frozen', 'playback-live-refreshed', 'playback-live-recorded-wait'],
     'recorded activity playback coverage and access': ['reference', 'playback-access-metadata-only', 'playback-access-pending', 'playback-access-revoked', 'playback-coverage-invalidated', 'playback-coverage-retained', 'playback-coverage-pin-unavailable', 'playback-coverage-disabled', 'playback-coverage-uncaptured', 'playback-coverage-unsupported'],
-    'variable lifecycle warnings and refusals': ['reference', 'lost-update-warning', 'fault-refusal', 'run-lost-update-badge', 'write-history-lost-updates', 'commit-journal', 'compare-refused', 'diagnostics-variable-writes'],
-    'nested workflow folders and the Recycle bin': ['reference', 'folders-collapsed', 'folders-expanded', 'folders-recycle-bin'],
+    'variable lifecycle warnings and refusals': ['reference', 'lost-update-warning', 'fault-refusal', 'run-lost-update-badge', 'write-history-lost-updates', 'commit-journal', 'compare-refused'],
+    'nested workflow folders and the Recycle bin': ['reference', 'folders-definitions-table', 'folders-collapsed', 'folders-expanded', 'folders-recycle-bin', 'folders-definitions-table-minimal'],
     'variable rename updates script reads and lists the rest': ['reference', 'rename-notice', 'rename-notice-short', 'rename-notice-short-end', 'flagged-reference', 'validation-collapsed', 'validation-expanded', 'validation-input-focused'],
     'script variable may-write analysis survives editing and reopening': ['reference', 'literal-writes', 'computed-writes', 'reopened-computed', 'no-writes', 'nearest-scope'],
     'timezone preferences preserve run instants and date filters': ['reference', 'settings-browser', 'settings-amsterdam', 'settings-persisted', 'run-gap-error', 'run-winter', 'run-summer', 'run-fold', 'run-utc', 'run-busy', 'run-busy-created', 'run-result-amsterdam', 'run-mounted-zone-change', 'run-result', 'date-filters', 'reset-browser', 'invalid-zone-fallback'],
     'run error names the step as authored': ['reference', 'published-run-incident', 'published-run-issues', 'published-run-incident-details', 'test-run-inputs', 'test-run-incident'],
     'Log step authored in Studio writes to the host log': ['reference', 'log-step-authored', 'log-step-run', 'log-step-entry'],
     'choose memory-only storage': ['reference', 'memory-only-variable', 'memory-only-output', 'memory-only-run-output', 'memory-only-run-variable'],
+    'Home counts workflow runs': ['reference', 'home-run-health', 'home-run-health-failures', 'home-run-health-buckets'],
     'workflow state native and imported authoring and inspection': ['reference', 'native-effects', 'known-effects', 'computed-effects', 'empty-effects', 'native-completed', 'current-state', 'current-outputs', 'accepted-timeline', 'cleared-state', 'imported-effects', 'imported-completed', 'faulted', 'faulted-incidents', 'cancelled', 'protected-state', 'protected'],
 }
 NATIVE_RESULT_CAPTURES = ('provenance', 'coverage-periods', 'series-1', 'series-2', 'series-3', 'exact-values', 'exact-values-end')
@@ -130,9 +131,9 @@ COPY_ASSET_PREFIX = '/_content/Elsa.Studio.Workflows/studio/modules/workflows/'
 COPY_JOURNEYS = {'copy activity data pairs', 'copy sequence activity data pairs', 'copy scoped and portable activity data', 'preserve external activity references on copy'}
 CAPTURES.update({
     'copy activity data pairs': ['reference', *[f'{role}-{state}' for role in ('whole', 'member') for state in
-        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'copied-start', 'reopened', 'runtime')], 'copy-reference-320'],
+        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'two-pastes', 'two-pastes-undo-one', 'two-deletes', 'two-deletes-undo-one', 'copied-start', 'reopened', 'runtime')], 'copy-reference-320'],
     'copy sequence activity data pairs': ['reference', *[f'{role}-{state}' for role in ('whole', 'member') for state in
-        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'copied-source', 'reopened', 'reopened-source', 'runtime')], 'copy-reference-320'],
+        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'two-pastes', 'two-pastes-undo-one', 'copied-source', 'reopened', 'reopened-source', 'runtime')], 'copy-reference-320'],
     'copy scoped and portable activity data': ['reference', 'scope-pasted', 'scope-paste-undo', 'scope-paste-redo', 'scope-copied-reference', 'portable-copied-preserved', 'switch-copied-condition'],
     'preserve external activity references on copy': ['reference', 'external-valid-original', 'external-valid-copy',
         'foreign-resource-clipboard-cleared', 'external-invalid-original', 'external-invalid-copy',
@@ -196,6 +197,7 @@ ADDITIONAL_ARTIFACTS = {
     'cancel waiting runs from the run header and the Runs list': {'run-cancellation.json'},
     'Log step authored in Studio writes to the host log': {'log-step.json'},
     'choose memory-only storage': {'memory-only-storage.json'},
+    'Home counts workflow runs': {'home-run-health.json'},
     'run error names the step as authored': {'run-error-step-names.json'},
     'recorded activity playback transport': {'playback-transport-oracle.json'},
     'recorded activity playback ordinal seeking': {'playback-seeking-oracle.json'},

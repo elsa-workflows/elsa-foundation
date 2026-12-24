@@ -140,8 +140,10 @@ export function useDraftHistory({ draft, restoreDraft, captureView, transitions,
     for (const event of pending) {
       capturedTransitionId.current = event.id;
       if (!draft || event.after.id !== draft.id || event.after.definitionId !== draft.definitionId) continue;
-      if (getDraftSignature(event.before) !== lastCapturedSignatureRef.current) capture(event.before, event.history.before);
-      else bookmarkRef.current = event.history.before;
+      if (event.history.before) {
+        if (getDraftSignature(event.before) !== lastCapturedSignatureRef.current) capture(event.before, event.history.before);
+        else bookmarkRef.current = event.history.before;
+      }
       if (getDraftSignature(event.after) !== lastCapturedSignatureRef.current) capture(event.after, event.history.after);
     }
     onTransitionsCaptured?.(pending.map(event => event.id));

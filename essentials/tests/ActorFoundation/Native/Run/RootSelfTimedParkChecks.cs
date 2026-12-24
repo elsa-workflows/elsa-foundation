@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -46,7 +47,7 @@ internal static class RootSelfTimedParkChecks
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var reads = postgres ? await store.OpenPreviewRootReadsAsync(cancellationToken: token)
-                : new GeneratedRootReads(store, await SqliteRootAdmission.ReadSelectionCursorAsync(db, token), 8, "sqlite");
+                : new RootReads(store, await SqliteRootAdmission.ReadSelectionCursorAsync(db, token), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
             var root = postgres ? new Contract.ActorRef((await pg.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;
@@ -227,6 +228,7 @@ internal static class RootSelfTimedParkChecks
 
             async Task<EfStore.RootImage> DriveAsync(Worker owner, Func<EfStore.RootImage, bool> ready)
             {
+                await using var jobs = CheckJobWorkers.Run(store, owner, adapter, scope.Tenant, probe);
                 while (true)
                 {
                     if (await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { } row && ready(row)) return row;
@@ -289,7 +291,7 @@ internal static class RootSelfTimedParkChecks
                         turn.StartJob("work", timeout: TimeSpan.FromSeconds(20));
                         var timers = new List<Contract.TimerSpec>
                         {
-                            Timer("poison", rearm ? 2500 : 850), Timer("arrival", rearm ? 4000 : 1800), Timer("future", 30_000)
+                            Timer("poison", 2500), Timer("arrival", 4000), Timer("future", 30_000)
                         };
                         if (rearm) timers.AddRange([Timer("missing", 3000), Timer("done", 6000)]);
                         turn.State = DurableKeyJson.Write(timers);

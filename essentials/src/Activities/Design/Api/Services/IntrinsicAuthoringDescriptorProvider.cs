@@ -31,7 +31,7 @@ namespace Elsa.Activities.Design.Api.Services;
 /// </remarks>
 public sealed class IntrinsicAuthoringDescriptorProvider : IBuiltInAuthoringDescriptorProvider
 {
-    // Stable authoring ids, mirroring Elsa.Workflows.Design.Core.Authoring.WorkflowIntrinsicAuthoringIds
+    // Stable authoring ids, mirroring Elsa.Workflows.WorkflowIntrinsicAuthoringIds
     // (internal there). A placed node reuses these as its ActivityVersionId, matching the code-first builder.
     private const string SetVariableVersionId = "elsa.intrinsic.set@1";
     private const string SetOutputVersionId = "elsa.intrinsic.set-output@1";

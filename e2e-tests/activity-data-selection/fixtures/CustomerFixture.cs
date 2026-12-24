@@ -106,6 +106,6 @@ public sealed class ProofVariableTypes : IVariableTypeDescriptorProvider
     public IEnumerable<TypeDescriptor> GetDescriptors() =>
     [
         new(typeof(Customer).FullName!, typeof(Customer), "Proof customer", "Proof", "json",
-            new HashSet<CollectionKind> { CollectionKind.Single, CollectionKind.List }, true, true)
+            new HashSet<CollectionKind> { CollectionKind.Single, CollectionKind.List }, true)
     ];
 }

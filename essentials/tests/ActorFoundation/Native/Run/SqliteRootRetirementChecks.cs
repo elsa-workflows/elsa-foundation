@@ -51,7 +51,7 @@ internal static partial class SqliteHostLifetimeChecks
                     await WaitForRootAsync(reader, scope.Tenant, root, 1, token);
                 var initial = (await reader.ReadFirstRootAsync(scope.Tenant, finished.Id, token))!;
                 var stamp = Seal(initial, finished);
-                var wrong = PostgresRootSelection.SealTerminal(cursor, scope.Tenant, finished.Id, initial.Revision, initial.TerminalAt!.Value + 1);
+                var wrong = RootSelection.SealTerminal(cursor, scope.Tenant, finished.Id, initial.Revision, initial.TerminalAt!.Value + 1);
                 Require(await DeleteAsync(finished, "stale", wrong) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                     "Delete refuses a terminal selection with a different committed time");
@@ -101,7 +101,7 @@ internal static partial class SqliteHostLifetimeChecks
                 }, extended: immediate with { Finished = TimeSpan.FromHours(1) }, token);
 
             var before = (await reader.ReadFirstRootAsync(scope.Tenant, compound.Id, token))!;
-            var running = PostgresRootSelection.SealRunning(cursor, scope.Tenant, compound.Id);
+            var running = RootSelection.SealRunning(cursor, scope.Tenant, compound.Id);
             var payload = Json.Write(new Contract.OperatorCommand(running, ThenDelete: true, ExpectedTarget: compound));
             var target = new Contract.Target.Ref(compound);
             Require(await terminateOnly.SendAsync(scope, target, "compound", Contract.Kinds.Terminate, payload, cancellationToken: token) is
@@ -115,7 +115,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             var jobRoot = (await reader.ReadFirstRootAsync(scope.Tenant, racesJob.Id, token))!;
             var jobTarget = new Contract.Target.Ref(racesJob);
-            var jobSelection = PostgresRootSelection.SealRunning(cursor, scope.Tenant, racesJob.Id);
+            var jobSelection = RootSelection.SealRunning(cursor, scope.Tenant, racesJob.Id);
             var jobPayload = Json.Write(new Contract.OperatorCommand(jobSelection, ThenDelete: true, ExpectedTarget: racesJob));
             Require(await ingress.SendAsync(scope, jobTarget, "issue", "issue-job", cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted } &&
@@ -159,7 +159,7 @@ internal static partial class SqliteHostLifetimeChecks
             SqliteEmbeddedHostedService OpenHost(TimeSpan? cachedWindow = null) =>
                 SqliteEmbeddedHostedService.ForFoundation(file, "retirement-owner",
                     executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies,
-                    retentionWindow: _ => cachedWindow);
+                    retentionWindow: _ => cachedWindow).WithJobs(scope.Tenant, executor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)
             {
@@ -170,7 +170,7 @@ internal static partial class SqliteHostLifetimeChecks
             }
 
             string Seal(EfStore.RootImage image, Contract.ActorRef reference) =>
-                PostgresRootSelection.SealTerminal(cursor, scope.Tenant, reference.Id, image.TerminalRevision!.Value, image.TerminalAt!.Value);
+                RootSelection.SealTerminal(cursor, scope.Tenant, reference.Id, image.TerminalRevision!.Value, image.TerminalAt!.Value);
 
             ValueTask<Contract.Admission> DeleteAsync(Contract.ActorRef root, string id, string selection) =>
                 ingress.SendAsync(scope, new Contract.Target.Ref(root), id, Contract.Kinds.Delete,

@@ -30,19 +30,56 @@ This table includes terms from the November candidate design alongside the curre
 
 ## What is built
 
-Stock Workbench on SQLite and PostgreSQL currently admits one outstanding background job per workflow root. Jobs
-from different workflows can overlap. The built-in worker runs a job on the partition owner's node. A request can
-arrive on another node and partition ownership can transfer. Physical execution still runs on the owner.
-[Stock Workbench baseline](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886974017)
+Every host runs background jobs, for all workflows of the cluster
+([JobWorkers.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobWorkers.cs)):
+
+1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
+   `FoundationWorkerAssignments`.
+2. Any host with a free slot takes the job. The database hands out the slots of a workflow, so its limit holds over all
+   hosts. The host has the job for 15 seconds and renews that every 5 seconds while the job runs.
+3. The host saves the result. The workflow's current owner applies it once, whichever host that is.
+4. If the host dies, the job goes to another host when the 15 seconds are over. A host that stops lets its jobs finish for
+   10 seconds and then gives them back at once.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `JobsPerHost` | 64 | Jobs that one host runs at once. |
+| `JobsPerWorkflow` | 2 | Jobs of one workflow that run at once, over all hosts. |
+
+The defaults suit jobs that wait for other systems. On 4 cores shared with PostgreSQL, one host made 300 web calls of
+2 seconds each in 82 seconds with 8 jobs per host, 28 with 32, 18 with 64 and 19 with 128. Jobs that only compute finish no
+sooner with more jobs than cores, but running 64 at once cost no lease either.
+
+The time limit of a background activity counts from the moment a host starts it, and starts again with a new attempt. A
+run's history shows both times: the activity is scheduled when its job is saved and started when a host runs it. Until
+the activity ends, the history shows the first time for both. Work that a module requests with `Wait.ForWork` has a
+deadline instead, which includes its wait in the queue.
+
+Code that ignores its cancellation runs on, but holds no slot: the job ends when its limit passes, its workflow is
+cancelled or its lease is lost.
+
+While the queue is full, workflows wait before they start another background activity. The queue is full when a host has
+always found more work for 2 seconds and at least four jobs wait for each one that runs
+([JobQueueWatch.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/JobQueueWatch.cs)). A paused workflow looks again
+after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. Work that a
+module requests with `Wait.ForWork` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
+variable, input or output: the value would start over during the pause.
+The host logs a full queue. No setting turns the wait off: a high `JobsPerHost` keeps the queue from filling up.
+
+A cancelled workflow cancels its running jobs: at once on the owner's host, within 5 seconds on another. A job may run more
+than once, so its code needs the effect key below. Its result is applied once.
+
+When a workflow cannot apply the result of a job, it is parked and its other jobs go on. Recovering the workflow drops only
+that result.
 
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
   [Messages.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
-  [Worker.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Worker.cs)). The owner calls the actor type's
-  `ExecuteJobAsync` outside the turn (`Worker.DriveJob`) with a `JobContext(Instance, Key, Arguments, Creation)`, on
-  `WorkerOptions.JobScheduler` when the host sets one ([FINDINGS](../../prototypes/kernel-model/FINDINGS.md) section 27,
-  R14). The outcome comes back as `job-finished` with a result or an error. A result is handled ahead of other messages,
-  a cancelled job's result is never applied (invariant 12), and a new owner finds the ticket by polling and starts the
-  work again.
+  [Worker.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Worker.cs)). The worker calls the actor type's
+  `ExecuteJobAsync` outside the turn with a `JobContext(Instance, Key, Arguments, Creation)`
+  ([WorkerJobExecution.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/WorkerJobExecution.cs)). The outcome comes
+  back as `job-finished` with a result or an error. A result is handled ahead of other messages, and a cancelled job's
+  result is never applied (invariant 12). In the simulation and in test formats without waiting rows, the owner runs the
+  job itself (`Worker.DriveJob`).
 - **Job poison (decision 9).** Tickets are tried like messages. A ticket past the attempt threshold parks its instance
   (`Worker.cs`, the `MaxAttempts` check before `_type.Park`). The older rule, an error result with the instance going on
   (FINDINGS section 7), survives only as the mutation `Flaw.JobPoisonAsError`
@@ -55,8 +92,8 @@ arrive on another node and partition ownership can transfer. Physical execution 
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
 - **The local lease guard** ([LEASE.md](../../prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
-- **Still pending:** built-in remote execution and the public workflow worker replacement boundary. The standalone
-  Job/Queue/Reply spike and the mechanisms in the November candidate topology are also absent from main.
+- **Still pending:** workers outside an Elsa host, named worker pools, and a public way to replace the built-in worker. The
+  standalone Job/Queue/Reply spike and the mechanisms in the November candidate topology are also absent from main.
 
 The November design used Elsa.Jobs at `a786c52f` as a reference
 (`Extensions/Jobs/src/Core/JobAttempts.cs`: claim request, attempt lease, renewal, physical receipt, selected result,
@@ -366,9 +403,9 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
   representative measurements below.
 - **Backlog pressure.** By default, sustained overload slows the affected producer at a safe durable boundary
   before it creates more work. Once a detached enqueue commits, its workflow can continue without waiting for
-  worker acknowledgement. Hosts can select monitoring-only mode. It reports pressure without a producer pause
-  or a job-specific queue ceiling. Both modes expose queue health and retain existing ingress and storage
-  safeguards. This policy is separate from the per-instance execution limit.
+  worker acknowledgement. Hosts expose queue health and keep the existing ingress and storage safeguards. There is no
+  mode that only reports pressure: a high limit of jobs per host has the same effect. This policy is separate from the
+  per-instance execution limit.
 - **Pre-GA persistence compatibility.** Keep the existing upgrade policy. Qualify persistence changes using
   fresh disposable stores, and require incompatible readers and writers to refuse before processing, including
   after a restart. The [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
@@ -439,13 +476,12 @@ for workflow background jobs on 20 December. Standalone jobs remain deferred.
     using those results. The current two-provider baseline refuses a second outstanding job and provides no
     measurement of the optimal limit.
     [Two-provider baseline](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7887775385)
-13. **Automatic backpressure and monitoring-only.** Under sustained overload, verify the affected producer pauses
+13. **Automatic backpressure.** Under sustained overload, verify the affected producer pauses
     at a durable boundary before adding work. Restart while paused and verify it resumes as capacity returns.
     Check that a committed detached enqueue allows the workflow to continue before worker acknowledgement.
     Exercise processing of already accepted jobs, original deadlines, independent branches, eligible pools,
-    draining, result delivery and recovery. Repeat in monitoring-only mode and verify pressure remains visible
-    without the producer pause or a job-specific queue ceiling. Confirm existing ingress and storage safeguards
-    and check for lost or duplicate jobs in both modes.
+    draining, result delivery and recovery. Confirm existing ingress and storage safeguards and check for lost or
+    duplicate jobs.
 14. **Persistence compatibility.** On fresh disposable SQLite and PostgreSQL stores, verify incompatible readers
     and writers refuse the persisted format before processing, including after these hosts restart.
 

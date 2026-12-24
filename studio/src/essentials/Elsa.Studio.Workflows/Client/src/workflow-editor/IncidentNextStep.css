@@ -54,6 +54,11 @@
   overflow-wrap: anywhere;
 }
 
+/* At high zoom the label wraps, so the copy button stays inside the notice. */
+.wf-incident-next-step-definition .studio-copyable-identifier {
+  grid-template-columns: fit-content(60%) minmax(0, 1fr) max-content;
+}
+
 .wf-incident-next-step-definition > p {
   flex-basis: 100%;
   color: var(--wf-muted-text);

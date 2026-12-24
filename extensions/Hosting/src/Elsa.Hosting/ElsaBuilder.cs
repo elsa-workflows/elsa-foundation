@@ -1,7 +1,7 @@
 using CShells.Configuration;
 using Elsa.Activities;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Hosting;

@@ -909,6 +909,13 @@ describe("ActivityGraphImplementationEditor editorial layout", () => {
 });
 
 describe("ActivityGraphImplementationEditor BPMN slots", () => {
+  // Publishing the activity itself succeeds, so the workflow editor's wording would be false here.
+  it("tells the author that a workflow using this activity cannot run", () => {
+    catalogItems = [bpmnCatalogItem()];
+    const rendered = renderDesigner({ value: bpmnImplementationValue() });
+    expect(rendered.container.querySelector(".wf-bpmn-notice")?.textContent).toContain("a workflow that uses this activity can't be published or run");
+  });
+
   // A BPMN scope renders from its process ELEMENTS, so an activity placed without a bound element has
   // no representation on the canvas and is dropped by the next syncBpmnCanvasToScope.
   it("reveals a BPMN-bound Set Output by its activity identity and focuses the actual element", async () => {

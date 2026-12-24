@@ -8,22 +8,9 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 
 | Number | Title | Status |
 |---|---|---|
-| 0001 | [Checkpoint-Gated Activity Execution Inspection](0001-checkpoint-gated-activity-execution-inspection.md) | Accepted |
-| 0002 | [Direct Weaver workflow edits target designer working state](0002-direct-weaver-workflow-edits-target-designer-working-state.md) | (none) |
-| 0003 | [Weaver direct-apply risk classification is Elsa-owned](0003-weaver-direct-apply-risk-classification-is-elsa-owned.md) | (none) |
-| 0020 | [Runtime checkpoint commit records post-commit work without inline delivery](0020-runtime-checkpoint-commit-post-commit-work.md) | Accepted |
-| 0021 | [Copilot provider keeps tool mutation Elsa-owned](0021-copilot-provider-keeps-tool-mutation-elsa-owned.md) | (none) |
-| 0022 | [Copilot sessions use Elsa session identity](0022-copilot-sessions-use-elsa-session-identity.md) | (none) |
-| 0023 | [Copilot provider is explicitly enabled](0023-copilot-provider-is-explicitly-enabled.md) | (none) |
-| 0024 | [Copilot provider uses backend-owned identity](0024-copilot-provider-uses-backend-owned-identity.md) | (none) |
-| 0025 | [Copilot context is prompt material not filesystem access](0025-copilot-context-is-prompt-material-not-filesystem-access.md) | (none) |
 | 0026 | [Activity Availability Uses A Layered Policy Stack](0026-activity-availability-policy-stack.md) | (none) |
 | 0027 | [Scoped Variable References Include Declaring Scope](0027-scoped-variable-references-include-declaring-scope.md) | Proposed |
 | 0028 | [Loop Body Runs In A Per-Iteration Variable Scope](0028-loop-body-runs-in-a-per-iteration-variable-scope.md) | Accepted |
-| 0029 | [Runtime Execution Flows Through The Workflow And Activity Pipelines](0029-runtime-execution-flows-through-the-pipelines.md) | Accepted |
-| 0031 | [Runtime Burst Execution Uses A Sticky Single-Writer Drain With An In-Process Fast Path](0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) | Accepted |
-| 0032 | [Runtime Checkpoint Cadence Is Policy-Driven Per Workflow](0032-runtime-checkpoint-cadence-is-policy-driven-per-workflow.md) | Accepted |
-| 0033 | [Runtime.Core Splits Contracts From The Engine](0033-runtime-core-splits-contracts-from-engine.md) | Accepted |
 | 0034 | [Workflow Definitions Reconcile From And Export To Git](0034-workflow-definitions-reconcile-from-and-export-to-git.md) | Proposed |
 | 0035 | [Serialization Unifies On The Alias Registry And Retires Open-Object Polymorphism](0035-serialization-unifies-on-the-alias-registry-and-retires-open-object-polymorphism.md) | Accepted |
 | 0036 | [Dynamic (`Any`) Expression Values Materialize As `JsonNode` With Per-Engine Adapters](0036-dynamic-any-expression-values-materialize-as-jsonnode-with-per-engine-adapters.md) | Accepted |
@@ -35,9 +22,7 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0044 | [`sourceKind` is canonical on executable inspection contracts](0044-source-kind-is-canonical-on-executable-inspection.md) | Accepted |
 | 0045 | [Workflow Value Flow Uses Role-Owned Bindings And Immutable Invocation Records](0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md) | Accepted |
 | 0046 | [Output Binding Coercion Uses Pinned Value Representations](0046-output-binding-coercion-uses-pinned-value-representations.md) | Proposed |
-| 0047 | [ReplaySafe Activities Execute As Fused Hops With Precomputed Routing](0047-replaysafe-activities-execute-as-fused-hops-with-precomputed-routing.md) | Accepted |
 | 0048 | [Container Output Captures Resolve Through Producer-Visible Variable Frames](0048-container-output-captures-resolve-through-producer-visible-variable-frames.md) | Accepted |
-| 0049 | [Runtime alterations use snapshotted atomic jobs](0049-runtime-alterations-use-snapshotted-atomic-jobs.md) | Accepted |
 | 0050 | [Author-requested forward workflow versions preserve automatic assignment](0050-author-requested-forward-workflow-versions.md) | Proposed |
 | 0051 | [Interactive design commands recover from authoritative state](0051-interactive-design-commands-recover-from-authoritative-state.md) | Accepted |
 | 0052 | [Execution evidence is checkpoint-atomic and delivered at least once](0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md) | Proposed |
@@ -66,10 +51,9 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0078 | [Workflow executions are virtual actors, and cluster membership is a foundation contract](0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md) | Accepted |
 | 0079 | [Foundation.Host package sets are declared by a manifest, with a policy per package](0079-foundation-host-package-sets-are-declared-by-a-manifest-with-a-policy-per-package.md) | Accepted |
 | 0080 | [Elsa 4 simplification decisions](0080-elsa-4-simplification-decisions.md) | Accepted |
-| 0081 | [Mediate agent harness capabilities through Elsa tools](0081-mediate-agent-harness-capabilities.md) | (none) |
+| 0081 | [Agent integration: Elsa owns tools, risk, identity and context](0081-mediate-agent-harness-capabilities.md) | (none) |
 | 0082 | [Activity Presentation Is Source-Owned Metadata](0082-activity-presentation-is-source-owned-metadata.md) | Accepted |
 | 0083 | [JavaScript Binding Grammar Is Selected by Host Policy and Pinned at Publish](0083-javascript-binding-grammar-is-pinned-at-publish.md) | Proposed; amendment accepted 2026-11-12 |
-| 0084 | [Runtime Commits Append One Journal Row And The Per-Activity Tables Become Read Models](0084-runtime-commit-journal.md) | Proposed |
 | 0085 | [Elsa 3.8/3.9 Parity: Identity Administration and Scope](0085-elsa-3-parity-identity-administration-and-scope.md) | Accepted |
 | 0086 | [Native And BPMN Compensation Stay Separate Semantics Over Shared Runtime Identity](0086-native-and-bpmn-compensation-stay-separate.md) | Accepted |
 | 0087 | [ETL owns its execution domain](0087-etl-owns-its-execution-domain.md) | Accepted |

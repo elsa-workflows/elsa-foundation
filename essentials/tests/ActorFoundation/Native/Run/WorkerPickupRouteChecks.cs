@@ -53,11 +53,11 @@ internal static partial class WorkerPickupRouteChecks
                     }
                     return job.Key;
                 };
-            var pickup = new QualifiedWorkerPickup(scope.Tenant, RouteAsync, synchronous ? TimeSpan.FromSeconds(3) : null);
+            var pickup = CheckJobWorkers.For(scope.Tenant, actor, RouteAsync, synchronous ? TimeSpan.FromSeconds(3) : null);
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
                 new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, fenceInBatch, token, errors.Enqueue, requests,
-                workerPickup: pickup);
+                jobWorkers: pickup);
 
             if (synchronous)
             {
@@ -221,7 +221,8 @@ internal static partial class WorkerPickupRouteChecks
                 using var stopBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
                 stopBudget.CancelAfter(TimeSpan.FromSeconds(5));
                 await runtime.StopAsync(stopBudget.Token);
-                Check(cancellations.ContainsKey("stop") && await requests.ReadClockAsync(token) < stopLease.Until &&
+                await UntilAsync(() => cancellations.ContainsKey("stop"));
+                Check(await requests.ReadClockAsync(token) < stopLease.Until &&
                     actor.Entries == 3 && errors.IsEmpty, "host stop cancels the synchronous callback before its lease expires");
             }
 
@@ -325,7 +326,7 @@ internal static partial class WorkerPickupRouteChecks
                         turn.StartJob("a", timeout: TimeSpan.FromSeconds(20));
                         turn.StartJob("b", timeout: TimeSpan.FromSeconds(20));
                     }
-                    else turn.StartJob(turn.Header.TypeData, "initial", TimeSpan.FromSeconds(20));
+                    else turn.StartJob(turn.Header.TypeData, "initial", TimeSpan.FromSeconds(turn.Header.TypeData == StuckJob ? 1 : 20));
                 }
                 else if (input.Kind == "change-binding")
                 {

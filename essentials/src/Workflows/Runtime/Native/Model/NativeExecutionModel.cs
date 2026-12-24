@@ -9,6 +9,9 @@ namespace Kernel.Native;
 public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecutionOptions? options = null) : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
 {
     private readonly NativeExecutionOptions _options = options ?? new();
+    // A later registration with the same id must not replace the workflow approved for this job.
+    internal NativeExecutionModel BoundTo(Workflow host) => new(new WorkflowRegistry().Add(host), _options);
+
     public const string ModelKey = "native";
     public string Key => ModelKey;
     public Type StateType => typeof(NativeState);
@@ -168,17 +171,44 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         return found;
     }
 
-    private async ValueTask<Workflow> SelectAsync(string workflow, string selection, CancellationToken cancellationToken)
-    {
-        if (registry.TryGet(workflow, out var cached) && MatchesSelection(cached, selection)) return cached;
-        return await ResolveAsync(workflow, cancellationToken, selection) ?? throw SelectionUnavailable();
-    }
+    private async ValueTask<Workflow> SelectAsync(string workflow, string selection, CancellationToken cancellationToken) =>
+        await TrySelectAsync(workflow, selection, cancellationToken) ?? throw SelectionUnavailable();
+
+    private ValueTask<Workflow?> TrySelectAsync(string workflow, string selection, CancellationToken cancellationToken) =>
+        registry.TryGet(workflow, out var cached) && MatchesSelection(cached, selection)
+            ? ValueTask.FromResult<Workflow?>(cached)
+            : ResolveAsync(workflow, cancellationToken, selection);
 
     private static bool MatchesSelection(Workflow workflow, string selection) =>
         StringComparer.Ordinal.Equals(workflow.ExecutableSelection, selection);
 
     private static InvalidOperationException SelectionUnavailable() =>
         new("The exact executable selected for this workflow is unavailable.");
+
+    internal async ValueTask<bool> CanRouteRegisteredWaitAsync(string pinned, string selection, string node, CancellationToken token)
+    {
+        var executable = await TrySelectAsync(pinned, selection, token);
+        return executable is not null && SupportsRegisteredWait(executable, node);
+    }
+
+    internal static bool SupportsRegisteredWait(Workflow executable, string node) =>
+        executable.Nodes.TryGetValue(node, out var item) &&
+        item.Type == typeof(RegisteredLeaf) && item.Hosted is { Waiting: true };
+
+    internal async ValueTask<bool> CanRoutePublishedLeafAsync(string pinned, BackgroundArgs job, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(job.ExecutableSelection) || !ValidBackgroundArgs(pinned, job)) return false;
+        var executable = await TrySelectAsync(pinned, job.ExecutableSelection, token);
+        return executable is not null && executable.Nodes.TryGetValue(job.Node, out var node) && node.Background;
+    }
+
+    internal static bool ValidBackgroundArgs(string workflow, BackgroundArgs job) =>
+        job.Workflow == workflow && !string.IsNullOrEmpty(job.Node) && job.EffectKey is not null &&
+        job.IterationPath is not null && !string.IsNullOrEmpty(job.Frame) && job.Inputs is not null;
+
+    internal static bool SupportsHostJob(Workflow host, BackgroundArgs job) =>
+        host.ExecutableSelection is null && job.ExecutableSelection is null && ValidBackgroundArgs(host.Id, job) &&
+        host.Nodes.TryGetValue(job.Node, out var node) && node.Background;
 
     public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
     {
@@ -218,17 +248,36 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
             return new BackgroundResult(TransitionKind.Fault, null, "Faulted", refused);
         var path = args.IterationPath ?? throw new InvalidOperationException("A background job needs an iteration path.");
         var key = args.EffectKey ?? throw new InvalidOperationException("A background job needs an effect key.");
-        var context = new ActivityContext(actor, args.Frame, node.Id, args.Attempt,
-            cancellationToken, path, key)
+        var startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (args.TimeLimit is not { } limit) return Result(await RunAsync(cancellationToken));
+
+        var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task activity = Task.Run(() => RunAsync(running.Token), CancellationToken.None);
+        await activity.WaitAsync(TimeSpan.FromMilliseconds(Math.Min(limit, uint.MaxValue - 1))).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (activity.IsCompleted)
+            using (running) return Result(await (Task<Transition>)activity);
+
+        // The code is told that its time is up, and nothing waits for it. Its source stays undisposed, or the code would not hear of it.
+        _ = running.CancelAsync();
+        return Result(node.BackgroundPlacement?.TimeoutOutcome is { } outcome
+            ? new(TransitionKind.Complete, null, outcome)
+            : new(TransitionKind.Fault, null, "Faulted", new ActivityFault("job", "timeout")));
+
+        async Task<Transition> RunAsync(CancellationToken token)
         {
-            // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
-            UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
-            PrototypeBackgroundServices = prototypeServices, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
-        };
-        var result = node.Type == typeof(RegisteredLeaf)
-            ? await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context)
-            : await ((ILeaf)Hydrator.Create(node, args.Inputs)).ExecuteAsync(context);
-        return new BackgroundResult(result.Kind, result.Result, result.Outcome, result.Fault, result.Outcomes);
+            var context = new ActivityContext(actor, args.Frame, node.Id, args.Attempt, token, path, key)
+            {
+                // The workflow's null reading, as an inline step has it (spec 1263 FR-008); a job has no frame to record a warning on.
+                UndefinedAsNull = executable.UndefinedAsNull, DefaultOnNull = executable.DefaultOnNull,
+                PrototypeBackgroundServices = prototypeServices, JobTenant = jobTenant, RunRegisteredLeaf = runRegisteredLeaf
+            };
+            return node.Type == typeof(RegisteredLeaf)
+                ? await RegisteredLeaf.ExecuteAsync(node.Hosted!, args.Inputs, context)
+                : await ((ILeaf)Hydrator.Create(node, args.Inputs)).ExecuteAsync(context);
+        }
+
+        BackgroundResult Result(Transition result) =>
+            new(result.Kind, result.Result, result.Outcome, result.Fault, result.Outcomes) { StartedAt = startedAt };
     }
 
     public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state)
@@ -247,7 +296,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
                     timers.Add(new(entry.Key, NativeKinds.Timer, JsonSerializer.Serialize(new TimerFired(wait)),
                         entry.Due ?? throw new InvalidOperationException("The timer checkpoint has no original due time.")));
                     break;
-                case "job" or RegisteredWork.Kind when entry.PendingRegisteredWork is null && !queuedResumes.Contains(wait):
+                case "job" or RegisteredWork.Kind when !queuedResumes.Contains(wait):
                     jobs.Add(entry.Job ?? throw new InvalidOperationException("The job checkpoint has no invocation recipe."));
                     break;
                 case "event":
@@ -256,6 +305,7 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
                     break;
             }
         }
+        if (native.JobQueueWait is { Message: { } message } queue) timers.Add(new(message, NativeKinds.Continue, null, queue.Due));
         return new(timers, jobs, subscriptions);
     }
 

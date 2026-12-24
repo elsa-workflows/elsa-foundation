@@ -8,8 +8,11 @@ internal interface IWorkerJobStore
     // Null means unknown or over budget. A complete answer is useful only for the current sweep.
     ValueTask<int[]?> ReadSparseWorkerScopesAsync(string tenant, WorkerScan scan, CancellationToken token) => new((int[]?)null);
     Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token);
+    /// <summary>Counts the jobs of all hosts, each kind up to <paramref name="limit"/>.</summary>
+    Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token);
     Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
-    Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token);
+    /// <summary>Reads what a host needs to choose the code of a waiting job. Only an actor of <paramref name="scheduleType"/> also brings its state.</summary>
+    Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token);
     Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token);
     ValueTask<long> ReadWorkerTimeAsync(CancellationToken token);
     FoundationSelfIssuer? WorkerIssuer { get; }
@@ -20,7 +23,10 @@ internal interface IWorkerJobStore
     Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token);
     Task<StagedWorkerCompletionPage> ReadStagedWorkerCompletionsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
     Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int originPartition, ActiveWorkerCursor? after, int limit, CancellationToken token);
+    /// <summary>Makes the job of an expired attempt available again.</summary>
     Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token);
+    /// <summary>Gives a job back before its lease ends. Only its worker may call this, after the job's code has returned without a result.</summary>
+    Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token);
 }
 
 internal enum WorkerScan { Queued, Staged, Assigned }
@@ -28,14 +34,17 @@ internal enum WorkerScan { Queued, Staged, Assigned }
 internal delegate Task<WorkerResultDisposition> AcceptStagedResult(WorkerJobGrant grant, TimeSpan receiptRetention, CancellationToken token);
 
 internal sealed record WorkerCallbackBinding(string Reference, string Model, string TypeData,
-    KeyValuePair<string, string>[] Labels, string? Parent, string? Fault)
+    KeyValuePair<string, string>[] Labels, string? Parent, string? Fault, WorkerGeneratedChild? Generated = null)
 {
     internal bool MatchesRoute(WorkerCallbackBinding other) =>
-        Reference == other.Reference && Model == other.Model && Parent == other.Parent;
+        Reference == other.Reference && Model == other.Model && Parent == other.Parent && Generated == other.Generated;
 
     internal bool Matches(WorkerCallbackBinding other) =>
         MatchesRoute(other) && TypeData == other.TypeData && Fault == other.Fault && Labels.AsSpan().SequenceEqual(other.Labels);
 }
+
+internal sealed record WorkerAttachedParent(string Actor, string Reference, string Fingerprint);
+internal sealed record WorkerGeneratedChild(string BirthFingerprint, WorkerAttachedParent? Parent);
 
 // Only a change to the same live job's header permits another eligibility check.
 internal readonly record struct WorkerEntryResult(WorkerEntry? Entered = null, WorkerCallbackBinding? Changed = null);
@@ -57,10 +66,11 @@ internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Ori
     internal static bool MayRelease(long now, long deadline, long? leaseUntil, bool hasStoredResult) =>
         now >= leaseUntil && (!hasStoredResult || now >= deadline);
 }
+internal sealed record WorkerJobCount(int Waiting, int Running);
 internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt, long OccupiedSlots = 0);
 internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
-internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string Executable,
-    string? Arguments, string TicketPayload, WorkerCallbackBinding Binding);
+internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string? Arguments, string TicketPayload,
+    WorkerCallbackBinding Binding, long Deadline, string? ScheduleState, WorkerJobOrigin? DetachedOrigin = null);
 internal sealed record ActiveWorkerCursor(string Origin, long Creation, int Slot);
 internal sealed record ExpiredWorkerGrantPage(WorkerJobGrant[] Grants, ActiveWorkerCursor? Next);
 internal enum StageWorkerCompletion { Refused, Staged, AlreadyStaged, AlreadyAccepted }

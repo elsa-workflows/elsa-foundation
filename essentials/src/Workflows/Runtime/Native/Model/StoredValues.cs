@@ -82,7 +82,7 @@ internal sealed partial class Burst
     /// </summary>
     private async ValueTask RestoreStoredValuesAsync()
     {
-        _keepsStoredValues = _wf.StoresValues;
+        _keepsStoredValues = _wf.Storages.Count != 0;
         if (!_keepsStoredValues || !_s.Started) return;
         var kept = (IReadOnlyDictionary<string, JsonNode?>?)turn.Memory;
         // Inputs come before the variables whose defaults read them.
@@ -182,7 +182,7 @@ internal sealed partial class Burst
             if (node.CompositeVariables is { Count: > 0 } declared && OwnedLexicalScopes(frame) is [var owned])
                 foreach (var (name, variable) in declared.Where(pair => pair.Value.Storage is not null))
                     yield return new($"s:{owned}/{name}", variable.Storage!, _s.LexicalScopes![owned].Values, name, () => variable.InitialValue?.DeepClone());
-            else if (node.Graph is { StoresValues: true } graph && frame.State is JsonObject state)
+            else if (node.Graph is { } graph && graph.Storages.Any() && frame.State is JsonObject state)
                 foreach (var place in GraphPlaces(frame, graph, state))
                     yield return place;
         }

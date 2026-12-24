@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -7,8 +8,6 @@ public sealed partial class EfStore
     // This reserve covers the escaped, name-limited direct and operator headers.
     internal const int MaxRootInboxHeaderBytes = 24 * 1024;
 
-    internal sealed record RootInboxEntry(long Seq, string Occurrence, string Id, string Kind, long? Due, int Attempts, long Size, ParkKeepReason? KeptBy);
-    internal sealed record RootInboxPage(IReadOnlyList<RootInboxEntry> Rows, long AsOf);
     internal sealed record InboxProjection(long AsOf, int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp, bool SourceReady,
         long? Seq, string? Occurrence, string? Kind, string? Header, long? Due, int? Attempts, long? Size, bool? HasReply,
         bool? SupportedShape, short? KeptBy);

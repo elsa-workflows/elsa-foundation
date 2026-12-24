@@ -35,10 +35,10 @@ internal sealed partial class SqliteRootAdmission
         {
             if (recover && !db.UsesRootParkRecovery || retryFailedDelivery && (!recover || !db.UsesFailedDeliveryRecovery)) return new(Contract.AdmissionOutcome.Refused);
             var cursor = await ReadSelectionCursorAsync(db, ct);
-            var terminal = deletion ? PostgresRootSelection.OpenTerminal(cursor, selection, tenant, reference.Id) : null;
-            var park = terminal is null && !retentionDelete ? PostgresRootSelection.OpenPark(cursor, selection, tenant, reference.Id) : null;
+            var terminal = deletion ? RootSelection.OpenTerminal(cursor, selection, tenant, reference.Id) : null;
+            var park = terminal is null && !retentionDelete ? RootSelection.OpenPark(cursor, selection, tenant, reference.Id) : null;
             if (park is not { Revision: > 0, At: > 0 } && (recover || (deletion ? terminal is not { Revision: > 0 }
-                : !PostgresRootSelection.MatchesRunning(cursor, selection, tenant, reference.Id))))
+                : !RootSelection.MatchesRunning(cursor, selection, tenant, reference.Id))))
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
             var usesPolicy = retentionDelete && db.UsesRootRetentionPolicy;
             var target = await ReadTargetAsync(db, tenant, reference.Id, ct, includeRetentionHeader: usesPolicy);

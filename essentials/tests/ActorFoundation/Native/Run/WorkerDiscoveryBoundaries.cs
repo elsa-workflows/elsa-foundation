@@ -65,7 +65,7 @@ internal static class WorkerDiscoveryBoundaries
             Check(await pickupStore.ReadSparseWorkerScopesAsync(Tenant, WorkerScan.Queued, token) is null,
                 "65 raw queue rows refuse a partial snapshot even when many share a scope");
         var expiringJob = (await pickupStore.ReadQueuedWorkerJobsAsync(Tenant, 5, null, 24, token)).Jobs.Single();
-        var expiringRoute = await pickupStore.ReadQueuedWorkerDispatchAsync(expiringJob, token) ??
+        var expiringRoute = await pickupStore.ReadQueuedWorkerDispatchAsync(expiringJob, null, token) ??
             throw new InvalidOperationException("The expiry route is missing.");
         var expired = await pickupStore.TryGrantDispatchedWorkerJobAsync(expiringRoute,
             "local-11111111111111111111111111111111", 2, TimeSpan.FromSeconds(1), token);
@@ -76,7 +76,7 @@ internal static class WorkerDiscoveryBoundaries
             await ReadOwnerAsync(2) is null && await ReadOwnerAsync(5) is null,
             "acquisition and expiry controls begin with physically unowned scopes");
         Check(owner.Fences.Select(fence => fence.Partition).SequenceEqual([0, 1, 64, 65]),
-            "only four executor scopes are visible to the initial pickup");
+            "the owner keeps four scopes and applies only their results");
 
         if (sparseSweep)
         {
@@ -94,16 +94,15 @@ internal static class WorkerDiscoveryBoundaries
         var resultEndpoint = new QualifiedWorkerResults();
         resultEndpoint.Attach(store, owner, new Watchdog(TimeSpan.FromSeconds(20),
             message => errors.Enqueue(new InvalidOperationException(message))), _ => { });
-        var pickup = new QualifiedWorkerPickup(Tenant, RouteAsync, TimeSpan.FromSeconds(5));
+        var pickup = CheckJobWorkers.For(Tenant, actor, RouteAsync, TimeSpan.FromSeconds(5), firstPartition: 0);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         probe.Arm();
-        // The acquired job must be found in the held sweep without a publication wake.
         var workerLoop = pickup.RunAsync(pickupStore, sparseSweep ? CreateAdapter() : adapter, resultEndpoint.AcceptStagedAsync, partitions,
             owner.Holds, () => stop.IsCancellationRequested, errors.Enqueue, TimeSpan.FromMilliseconds(150), stop.Token);
         try
         {
             var held = await probe.Held.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
-            Check(sparseSweep ? held.Scan == "sparse-queued" : held is { Scan: "queued", Scopes: [0, 1] },
+            Check(sparseSweep ? held.Scan == "sparse-queued" : held is { Scan: "queued", Scopes.Length: 64 } && held.Scopes[0] == 0,
                 "the first outstanding hint uses the expected discovery path");
             Check((await owner.LoseAsync([1], token)).SequenceEqual([1]) && await successor.GainAsync(1, token) &&
                 successor.EpochOf(1) > oldLostEpoch && await owner.GainAsync(2, token) && owner.EpochOf(2) > oldGainEpoch &&
@@ -128,18 +127,18 @@ internal static class WorkerDiscoveryBoundaries
                 return actor.Applied.Count >= 4 &&
                     rows.Single(row => row.Partition == 0 && row.Generation == 24).HasReceipt &&
                     new[] { 2, 64, 65 }.All(scope => rows.Single(row => row.Partition == scope).HasReceipt) &&
-                    rows.Single(row => row.Partition == 5) is { Number: 1, Slot: null, Attempt: null } &&
-                    probe.Queries.Any(query => query is { Scan: "queued", Scopes: [64, 65] });
+                    actor.Entries.Count == 6 &&
+                    probe.Queries.Any(query => query is { Scan: "queued", Scopes: [64, ..] });
             });
 
             var seen = routes.ToArray();
             var acquired = seen.First(route => route.Partition == 2);
             if (sparseSweep)
             {
-                Check(acquired.SparseSweep == 1 && seen.All(route => route.Partition is not (1 or 7)),
-                    "the acquired job uses the authoritative page in the first sweep and unowned scopes never route");
+                Check(acquired.SparseSweep == 2 && seen.Any(route => route.Partition == 1),
+                    "a job added after the snapshot waits for the next sweep, and a scope that another node owns also routes");
                 Check(!probe.BatchedFirstQueuedSweep && probe.Queries.Any(query => query.Scan == "sparse-staged") &&
-                    probe.Queries.Any(query => query is { Scan: "queued", Scopes: [64, 65] }),
+                    probe.Queries.Any(query => query is { Scan: "queued", Scopes: [64, ..] }),
                     "the sparse sweep skips batch probes, while overflow preserves the queued tail through batching");
                 Check(errors.ToArray() is [ScopeProbe.ControlledHintFailure] &&
                     probe.Queries.Any(query => query is { Scan: "assigned", Scopes.Length: 64 } && query.Scopes[0] == 0 && query.Scopes[^1] == 63) &&
@@ -148,33 +147,33 @@ internal static class WorkerDiscoveryBoundaries
             }
             else
             {
-                Check(acquired.FirstBlock == 1 && seen.All(route => route.Partition != 1),
-                    "the acquired scope uses the authoritative page in the same sweep and the lost scope never routes");
-                Check(probe.Queries.Any(query => query is { Scan: "queued", Scopes: [64, 65] }) &&
+                Check(acquired.FirstBlock == 1 && seen.Any(route => route.Partition == 1),
+                    "the first sweep routes the jobs of the acquired scope and of the scope that another node owns");
+                Check(probe.Queries.Any(query => query is { Scan: "queued", Scopes: [64, ..] }) &&
                     probe.Queries.Any(query => query is { Scan: "staged", Scopes: [64, 65] }) &&
                     probe.Queries.Any(query => query is { Scan: "assigned", Scopes.Length: 64 } && query.Scopes[0] == 0 && query.Scopes[^1] == 63) &&
                     probe.Queries.Any(query => query is { Scan: "assigned", Scopes: [64, 65] }),
-                    "the scope boundary reads 64 then two origins and preserves the tail for queued and staged discovery");
+                    "the scope boundary reads 64 then two origins and preserves the tail for queued, staged and assigned discovery");
                 Check(probe.Failed == 1 && errors.ToArray() is [ScopeProbe.ControlledHintFailure] &&
                     seen.Any(route => route.Partition is 64 or 65 && route.TailBlock == 1),
                     "the failed tail hint reports once and falls back to the authoritative read in the failed sweep");
             }
-            Check(seen.Where(route => route.Partition == 0).Take(25).Select(route => route.Generation)
+            Check(seen.Where(route => route.Partition == 0).Take(25).Select(route => route.Generation).Order()
                     .SequenceEqual(Enumerable.Range(0, 25).Select(i => (long)i)),
-                "all 24 raw records precede the next-page job even though every first-page route refuses");
+                "every job of the first page is looked up once before any of them again, and the next-page job follows");
 
             var final = await ReadAssignmentsAsync();
-            Check(final.Single(row => row.Partition == 1) is { Number: 0, Slot: null, Attempt: null, EnteredAt: null } &&
+            Check(final.Single(row => row.Partition == 1) is { Number: 1, Slot: not null, EnteredAt: not null, HasReceipt: false } &&
                 final.Count(row => row is { Partition: 0, Generation: < 24, Number: 0, Slot: null, HasReceipt: false }) == 24,
-                "lost scope and refused first page retain their original unentered assignments");
+                "the result of the lost scope waits for its new owner, and the refused first page keeps its unentered assignments");
             var freed = final.Single(row => row.Partition == 5);
-            Check(await ReadOwnerAsync(5) is null && freed is { Slot: null, Number: 1, HasReceipt: false, Attempt: null } &&
+            Check(await ReadOwnerAsync(5) is null && freed is { Slot: not null, Number: 2, EnteredAt: not null, HasReceipt: false } &&
                 freed.Deadline == expired!.Deadline && freed.OriginPartition == 5 &&
                 !await pickupStore.TryExpireWorkerGrantAsync(expired, token),
-                "expiry releases the exact unowned origin without altering its job deadline or reviving the stale grant");
-            Check(actor.Entries.Count == 4 && actor.Applied.Count == 4 &&
+                "the expired job of an unowned scope runs again within its original deadline, and its result waits for an owner");
+            Check(actor.Entries.Count == 6 && actor.Applied.Count == 4 &&
                 final.Count(row => row is { HasReceipt: true, Number: 1, Slot: null }) == 4,
-                "four permitted callbacks entered and applied exactly once with four first-attempt receipts");
+                "six permitted callbacks entered once, and the four of this owner's scopes applied exactly once");
         }
         finally
         {
@@ -188,8 +187,8 @@ internal static class WorkerDiscoveryBoundaries
         {
             var job = dispatch.Queued.Job;
             routes.Enqueue(new(job.Partition, job.Generation, probe.SparseSweep, probe.FirstBlock, probe.TailBlock));
-            return ValueTask.FromResult(dispatch.Model == Kind && dispatch.Executable == Kind && job.Tenant == Tenant &&
-                (job.Partition != 0 || job.Generation == 24));
+            return ValueTask.FromResult(dispatch.Model == Kind && job.Tenant == Tenant &&
+                job.Partition != 7 && (job.Partition != 0 || job.Generation == 24));
         }
 
         async Task StartAsync(int target, string data)
@@ -288,7 +287,7 @@ internal static class WorkerDiscoveryBoundaries
             CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
         {
             if (Volatile.Read(ref _armed) != 0 && ReadQuery(command) is { } query &&
-                (query.Scan == "sparse-queued" || query is { Scan: "queued", Scopes: [0, 1] }) && Held.TrySetResult(query))
+                (query.Scan == "sparse-queued" || query is { Scan: "queued", Scopes: [0, ..] }) && Held.TrySetResult(query))
                 await Release.Task.WaitAsync(cancellationToken);
             return result;
         }

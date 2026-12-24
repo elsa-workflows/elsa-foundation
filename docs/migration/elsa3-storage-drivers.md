@@ -102,8 +102,8 @@ write). Then convert the workflow again after any change to the Elsa 3 definitio
 ## Elsa 4's memory-only storage
 
 A variable, input or output on `elsa.memory` keeps its value from the moment the workflow starts or resumes until it
-waits or ends. After a wait, a variable or input starts again from its declared default, also when the same process
-resumes the workflow. No checkpoint, history record or snapshot holds the value.
+waits or ends. A background activity is a wait too. After a wait, a variable or input starts again from its declared
+default, also when the same process resumes the workflow. No checkpoint, history record or snapshot holds the value.
 
 Three things to know:
 

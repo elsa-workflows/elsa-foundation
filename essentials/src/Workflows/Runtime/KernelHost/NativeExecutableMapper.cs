@@ -101,21 +101,21 @@ public static partial class NativeExecutableMapper
 
     /// <summary>Maps canonical material under the logical definition of its selected publication.</summary>
     internal static Native.Workflow Map(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool requireTestRunChildren = false, Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
-        MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry);
+        Elsa.Activities.IActivityRegistry? activityRegistry = null) =>
+        MapCore(executable, capabilities, definition, activityRegistry);
 
     // Test Runs and actor reconstruction keep the installed registrations and apply only the run's capability selection.
     internal static Native.Workflow MapForRun(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        Elsa.Activities.IActivityRegistry? activityRegistry, bool requireTestRunChildren = false) =>
-        MapCore(executable, capabilities, definition, requireTestRunChildren, activityRegistry, registrationCapabilities: capabilities);
+        Elsa.Activities.IActivityRegistry? activityRegistry) =>
+        MapCore(executable, capabilities, definition, activityRegistry, registrationCapabilities: capabilities);
 
     // Only the standalone simulator supplies test activities and validation.
     internal static Native.Workflow MapPrototype(WorkflowExecutable executable, Func<string, Type?> prototypeActivities, Func<Type, IPrototypeExecutableShape?> prototypeShapes,
         KernelHostCapabilities? capabilities = null, Func<string, string?>? prototypeRefusal = null) =>
-        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, false, null, prototypeActivities, prototypeShapes, prototypeRefusal);
+        MapCore(executable, capabilities ?? KernelHostCapabilities.All, null, null, prototypeActivities, prototypeShapes, prototypeRefusal);
 
     private static Native.Workflow MapCore(WorkflowExecutable executable, KernelHostCapabilities capabilities, string? definition,
-        bool requireTestRunChildren, Elsa.Activities.IActivityRegistry? activityRegistry,
+        Elsa.Activities.IActivityRegistry? activityRegistry,
         Func<string, Type?>? prototypeActivities = null, Func<Type, IPrototypeExecutableShape?>? prototypeShapes = null,
         Func<string, string?>? prototypeRefusal = null, KernelHostCapabilities? registrationCapabilities = null)
     {
@@ -128,7 +128,7 @@ public static partial class NativeExecutableMapper
                 return RefusedInstalledActivityTest(executable, definition, unavailable);
 
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
-            var mapping = new Mapping(executable, capabilities, requireTestRunChildren, registrations,
+            var mapping = new Mapping(executable, capabilities, registrations,
                 activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
@@ -428,7 +428,7 @@ public static partial class NativeExecutableMapper
     private sealed record GraphScope(string Node, IReadOnlySet<string> Inputs, IReadOnlyDictionary<string, string> Variables,
         IReadOnlyDictionary<string, Native.NativeValueStorage?> VariableStorage);
 
-    private sealed partial class Mapping(WorkflowExecutable executable, KernelHostCapabilities capabilities, bool requireTestRunChildren,
+    private sealed partial class Mapping(WorkflowExecutable executable, KernelHostCapabilities capabilities,
         IReadOnlyDictionary<string, Registration>? registrations, KernelActivityRegistry? kernelRegistry,
         Func<string, Type?>? prototypeActivities, Func<Type, IPrototypeExecutableShape?>? prototypeShapes)
     {
@@ -473,7 +473,7 @@ public static partial class NativeExecutableMapper
         // Every node's Native type, resolved up front so a result read can find its producer's shape wherever it sits, and
         // so the first node in document order that the kernel does not run is the one refused.
         private readonly Dictionary<string, Type> _types = executable.Nodes.ToDictionary(node => node.ExecutableNodeId, node => TypeOf(node, registrations, prototypeActivities), StringComparer.Ordinal);
-        private readonly ILookup<string, WorkflowExecutableDependency> _testRunChildren = executable.Dependencies
+        private readonly ILookup<string, WorkflowExecutableDependency> _dependencies = executable.Dependencies
             .SelectMany(dependency => dependency.DispatchNodeIds.Select(id => (Id: id, Dependency: dependency)))
             .ToLookup(edge => edge.Id, edge => edge.Dependency, StringComparer.Ordinal);
 
@@ -699,7 +699,6 @@ public static partial class NativeExecutableMapper
             var type = _types[id];
             var prototype = PrototypeShape(type, id);
             HasPrototypeShapes |= prototype is not null;
-            var child = prototype?.SelectTestChild(source, _testRunChildren[id], requireTestRunChildren);
             var composite = type == typeof(Native.HostedComposite) ? registrations![id].Descriptor : null;
             var registration = registrations?.GetValueOrDefault(id);
             if (registration is not null) kernelRegistry?.ValidateInputs(source);
@@ -726,7 +725,6 @@ public static partial class NativeExecutableMapper
             var node = new Native.Node(id, type)
             {
                 DeclaredActivityType = source.ActivityType,
-                TestRunChild = child,
                 WorkflowReferencePins = ReadWorkflowReferencePins(source, registration),
                 RegisteredFirstBurst = descriptor is null ? null : descriptor.EffectFree || descriptor.WaitsOnTimerOnly,
                 Hosted = leaf ?? (composite is null ? null : CompositeRef(source, registration!)),
@@ -1013,11 +1011,11 @@ public static partial class NativeExecutableMapper
             };
         }
 
-        private IReadOnlyDictionary<string, Native.TestRunChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
+        private IReadOnlyDictionary<string, Native.ChildSelection> ReadWorkflowReferencePins(ExecutableNode source,
             Registration? registration)
         {
             var previous = registration is null ? null : LegacyActivitySource.BridgeFor(registration)?.Declaration?.LegacyWorkflowReferenceMetadata;
-            var pins = new Dictionary<string, Native.TestRunChildSelection>(StringComparer.Ordinal);
+            var pins = new Dictionary<string, Native.ChildSelection>(StringComparer.Ordinal);
             foreach (var input in registration?.Descriptor.Inputs.Where(input => input.WorkflowReference) ?? [])
             {
                 if (!source.Metadata.TryGetValue(WorkflowReferencePin.MetadataPrefix + input.Key, out var saved) &&
@@ -1029,7 +1027,7 @@ public static partial class NativeExecutableMapper
                         source.InputBindings.GetValueOrDefault(input.Key) is
                             { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String } target &&
                         origin.DefinitionId == target.LiteralValue.Value.GetString()?.Trim() &&
-                        _testRunChildren[source.ExecutableNodeId].Any(dependency =>
+                        _dependencies[source.ExecutableNodeId].Any(dependency =>
                             dependency.ArtifactId == identity.ArtifactId && dependency.ArtifactHash == identity.ArtifactHash))
                     {
                         var selection = JsonSerializer.Serialize(identity);
@@ -1564,6 +1562,8 @@ public static partial class NativeExecutableMapper
                 var nearest = scope.Loops.FirstOrDefault(enclosing => Declares(enclosing.Node, enclosing.Type, key));
                 if (nearest.Node == declaringScope) return IterationVariable(loop, declaringScope, key);
                 var inside = scope.Loops.Any(enclosing => enclosing.Node == declaringScope);
+                // An installed loop keeps its values under its own node's name, so a loop inside it does not hide them.
+                if (inside && loop == typeof(Native.HostedComposite) && Declares(declaringScope, loop, key)) return IterationVariable(loop, declaringScope, key);
                 if (inside && !Declares(declaringScope, loop, key))
                 {
                     // A false written in Object syntax: publication declares the index, Native's loop hides it (spec 1256).

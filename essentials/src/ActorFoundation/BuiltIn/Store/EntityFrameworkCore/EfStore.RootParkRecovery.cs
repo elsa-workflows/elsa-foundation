@@ -323,7 +323,7 @@ public sealed partial class EfStore
                     (omitsPinnedJob || !db.UsesSqliteRootRuntime && job?.ConsumedId is not null ? 1 : 0),
                 fits, KeptSetDigest(kept)) { Outstanding = park?.Outstanding ?? false, Residue = park?.Residue ?? false, Rereads = RereadsParkFacts(db), Clearing = park?.Clearing, Cleared = park?.Cleared ?? 0, Page = page,
                     ClearsInPages = db.UsesSqliteRootRuntime || ClearsParkInPages(db), ProtectionRefusals = refusals,
-                    RecoverableJobRegistry = job is null ? null : park?.Jobs, KeepsRegisteredJob = job?.KeepsRegistration == true,
+                    RecoverableJobRegistry = job is null ? null : park?.Jobs, RecoveredJobRegistry = job?.LiveRegistry,
                     RestorableTimers = timers, KeepsQueuedCreator = recover && KeepsQueuedRootCreator(db, message.Target.Id, kept),
                     KeepsInlineRetry = inlineRetry.Kept, InlineRetry = inlineRetry.Input,
                     FailedInput = failed, RetryFitsPage = failed is not null && FitsRetryPage(kept, failed) };
@@ -363,7 +363,7 @@ public sealed partial class EfStore
         var next = WorkerRow(root, current) with
         {
             Status = row.Status, Revision = checked(expected + 1), Fault = recovered ? null : current.Fault,
-            Jobs = recovered && !facts.KeepsRegisteredJob ? null : current.Jobs, FoundationDispatchHeader = header
+            Jobs = recovered ? facts.RecoveredJobRegistry : current.Jobs, FoundationDispatchHeader = header
         };
         if (row != next || header.Tenant != root.Tenant || header.Reference != root.Reference ||
             header.Header.TypeData != current.TypeData || header.Header.Labels.Count != current.Labels.Count ||

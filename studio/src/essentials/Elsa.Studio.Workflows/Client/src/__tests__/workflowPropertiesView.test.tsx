@@ -848,6 +848,37 @@ describe("properties view", () => {
     ]);
   });
 
+  it.each([false, true])("keeps metadata ahead of late organization controls when readOnly is %s", readOnly => {
+    const definition = details();
+    const workflow = draft();
+    const onStateChange = vi.fn();
+    const onDefinitionMetaChange = vi.fn();
+    const properties = (organization?: React.ReactNode) => (
+      <WorkflowPropertiesView details={definition} draft={workflow} context={rejectingContext} readOnly={readOnly}
+        onStateChange={onStateChange} onDefinitionMetaChange={onDefinitionMetaChange} organization={organization} />
+    );
+    const container = render(properties());
+    const name = container.querySelector<HTMLInputElement>("#wf-def-name")!;
+    const description = container.querySelector<HTMLTextAreaElement>("#wf-def-description")!;
+    const persistence = container.querySelector<HTMLSelectElement>("#wf-persistence-mode")!;
+    if (!readOnly) description.focus();
+
+    flushSync(() => active!.root.render(properties(
+      <section aria-label="Workflow organization"><button type="button">Edit tags</button></section>
+    )));
+
+    const editTags = container.querySelector<HTMLButtonElement>("[aria-label='Workflow organization'] button")!;
+    expect(container.querySelector("#wf-def-name")).toBe(name);
+    expect(container.querySelector("#wf-def-description")).toBe(description);
+    expect(name.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(description.compareDocumentPosition(editTags) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(name.matches(":disabled")).toBe(readOnly);
+    expect(description.matches(":disabled")).toBe(readOnly);
+    expect(persistence.matches(":disabled")).toBe(readOnly);
+    expect(editTags.matches(":disabled")).toBe(false);
+    if (!readOnly) expect(document.activeElement).toBe(description);
+  });
+
   it("commits a name edit through the metadata handler on blur", () => {
     const onDefinitionMetaChange = vi.fn();
     const container = render(

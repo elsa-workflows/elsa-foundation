@@ -265,7 +265,7 @@ internal sealed record NativeSecretReference(string Name, string? TypeName = nul
 
 /// <summary>
 /// An installed activity's background placement (spec 1263): it runs as a background job. All null and 0 for a node an author placed in the
-/// background whose activity declares no placement: no deadline. Internal, as <see cref="NativeSecretReference"/> is.
+/// background whose activity declares no placement: no time limit. Internal, as <see cref="NativeSecretReference"/> is.
 /// </summary>
 internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
 

@@ -11,7 +11,7 @@ internal sealed class DetachedRegisteredWork(
     Func<Contract.IJob, DetachedRegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>> run) : Models.IExecutionModel
 {
     internal const string ModelKey = "registered-work";
-    private const string JobKey = "work";
+    internal const string JobKey = "work";
     // Timed job providers require a deadline on issuance, including jobs with no authored waiter.
 
     public string Key => ModelKey;

@@ -121,7 +121,10 @@ internal sealed class NativeTurn : Models.ITurn
         Sent.Add((target, new Contract.Message(id, kind, payload is null ? null : JsonSerializer.Serialize(payload), Instance.Ref)));
         return id;
     }
-    public void Recall(string id) { }
+    public void Recall(string id) => Recalled.Add(id);
+
+    /// <summary>The messages to itself that this turn took back.</summary>
+    public List<string> Recalled { get; } = [];
 
     public Contract.ActorRef Start(Models.WorkflowStart spec, Contract.Placement placement = Contract.Placement.WithParent, bool detached = false)
     {
@@ -129,8 +132,13 @@ internal sealed class NativeTurn : Models.ITurn
         return new Contract.ActorRef($"child-{Children.Count}");
     }
 
-    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null) =>
+    public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null)
+    {
         Jobs.Add((key, arguments is null ? null : JsonSerializer.Serialize(arguments, arguments.GetType())));
+        JobTimeouts.Add(key, timeout);
+    }
+
+    public Dictionary<string, TimeSpan?> JobTimeouts { get; } = [];
 
     /// <summary>The jobs this turn started: each one's key and its arguments as the foundation stores them.</summary>
     public List<(string Key, string? Arguments)> Jobs { get; } = [];

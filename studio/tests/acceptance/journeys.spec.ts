@@ -14,6 +14,7 @@ import { cleanupDashboardJourney } from "./dashboardJourneySupport";
 import { nativeDashboardsJourney } from "./nativeDashboardsJourney";
 import { dashboardComparisonJourney } from "./dashboardComparisonJourney";
 import { dashboardHomeJourney } from "./dashboardHomeJourney";
+import { homeRunHealthJourney } from "./homeRunHealthJourney";
 import { activityDefinitionTitleJourney } from "./activityDefinitionTitleJourney";
 import { activityVersionChangeJourney } from "./activityVersionChangeJourney";
 import { collectionVariableDefaultsJourney } from "./collectionVariableDefaultsJourney";
@@ -733,8 +734,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
     .or(page.getByRole("heading", { name: "No designed activities yet", exact: true }));
   await expect(activityDefinitions).toBeVisible();
   await capture(page, info, "library");
-  // Activity availability moved into Settings under Workflow authoring. It stands in for Runtime diagnostics, which the
-  // stock host does not offer (#4704). Alt opens Settings as another screen.
+  // Activity availability moved into Settings under Workflow authoring. Alt opens Settings as another screen.
   const screens = page.getByRole("tablist", { name: "Open screens", exact: true });
   const previousScreenCount = await screens.getByRole("tab").count();
   await navLink("Settings").click({ modifiers: ["Alt"] });
@@ -1376,6 +1376,10 @@ test("workflow state native and imported authoring and inspection", async ({ pag
 
 test("choose memory-only storage", async ({ page }, info) => {
   await memoryOnlyStorageJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("Home counts workflow runs", async ({ page }, info) => {
+  await homeRunHealthJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("run error names the step as authored", async ({ page }, info) => {

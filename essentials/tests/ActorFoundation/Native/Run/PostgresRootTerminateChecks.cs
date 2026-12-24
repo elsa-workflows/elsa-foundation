@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -37,7 +38,7 @@ internal static class PostgresRootTerminateChecks
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = new PostgresRootReads(cold, cursor, 12);
+        var reads = new RootReads(cold, cursor, 12);
         var tenant = EmbeddedTenant.Bind("operators");
         var basic = new PostgresPreviewFoundation(admission, reads, PublicActor.ActorType);
         var api = new PostgresPreviewFoundation(admission, reads, PublicActor.ActorType,
@@ -88,7 +89,7 @@ internal static class PostgresRootTerminateChecks
             Check(Enumerable.Range(1, 3).All(revision => declaredGrowth.GetValueOrDefault(revision) > 0),
                 "the actual Native adapter carries its nonzero growth declaration on birth, update and Suspend");
             chosen = await reads.GetAsync(tenant, actor, stop);
-            Check(chosen is { Header.EndedAt: null } && PostgresRootSelection.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id),
+            Check(chosen is { Header.EndedAt: null } && RootSelection.MatchesRunning(cursor, chosen.Selection, tenant.Tenant, actor.Id),
                 "the running projection carries a running selection");
             before = await ReadEncodedContent(prior.Actor.Id);
             var previousInbox = Json.Read<NativeState>(prior.State!).Inboxes!.Single();
@@ -146,7 +147,7 @@ internal static class PostgresRootTerminateChecks
                   (await Propose(Wire(new(selected.Selection, ThenDelete: true, ExpectedTarget: actor)))).Outcome == Contract.AdmissionOutcome.Refused &&
                   (await Propose(Wire(new(selected.Selection, ExpectedTarget: other)))) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch } &&
-                  (await Propose(Wire(new(PostgresRootSelection.SealRunning(cursor, "other", actor.Id))))).Outcome == Contract.AdmissionOutcome.Refused &&
+                  (await Propose(Wire(new(RootSelection.SealRunning(cursor, "other", actor.Id))))).Outcome == Contract.AdmissionOutcome.Refused &&
                   await admission.AdmitRootOperatorAsync(tenant.Tenant, actor.Id, operation, Contract.Kinds.Terminate, null, null, stop) is null &&
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop) is null &&
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
@@ -306,13 +307,13 @@ internal static class PostgresRootTerminateChecks
             var point = (await reads.GetAsync(tenant, actor, stop))!;
             var listed = (await reads.ListAsync(tenant, new(Status: Contract.ActorStatus.Cancelled), cancellationToken: stop)).Items.Single();
             Check(point.Header.EndedAt == endedAt && listed.Header.EndedAt == endedAt &&
-                  PostgresRootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision, endedAt) &&
-                  PostgresRootSelection.MatchesTerminal(cursor, listed.Selection, tenant.Tenant, actor.Id, revision, endedAt),
+                  RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision, endedAt) &&
+                  RootSelection.MatchesTerminal(cursor, listed.Selection, tenant.Tenant, actor.Id, revision, endedAt),
                 "point and list select the exact committed terminal mark");
-            Check(!PostgresRootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision + 1, endedAt) &&
-                  !PostgresRootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision, endedAt + 1) &&
-                  !PostgresRootSelection.MatchesTerminal(cursor, point.Selection, "other", actor.Id, revision, endedAt) &&
-                  !PostgresRootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id + "-other", revision, endedAt) &&
+            Check(!RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision + 1, endedAt) &&
+                  !RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id, revision, endedAt + 1) &&
+                  !RootSelection.MatchesTerminal(cursor, point.Selection, "other", actor.Id, revision, endedAt) &&
+                  !RootSelection.MatchesTerminal(cursor, point.Selection, tenant.Tenant, actor.Id + "-other", revision, endedAt) &&
                   await cold.ReadRootActorAsync("other", actor.Id, stop) is null,
                 "the selection is qualified to the actor, scope and complete terminal mark");
 
@@ -335,7 +336,7 @@ internal static class PostgresRootTerminateChecks
             var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(shadowConnection.ConnectionString).Options;
             KernelDb ShadowDb() => ProductStore.OpenPostgres(shadowOptions);
             var shadow = new EfStore(ShadowDb, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-            var shadowReads = new PostgresRootReads(shadow, cursor, 12);
+            var shadowReads = new RootReads(shadow, cursor, 12);
             await RequireUnavailable(async () => { _ = await shadowReads.GetAsync(tenant, actor, stop); });
             await RequireUnavailable(async () => { _ = await shadowReads.ListAsync(tenant, new(), cancellationToken: stop); });
 
@@ -345,8 +346,8 @@ internal static class PostgresRootTerminateChecks
                 var first = (await reads.GetAsync(tenant, instant, stop))!;
                 var firstListed = (await reads.ListAsync(tenant, new(Status: Contract.ActorStatus.Finished), cancellationToken: stop)).Items.Single();
                 Check(ended is { Revision: 1, TerminalRevision: 1, TerminalAt: { } at } &&
-                      PostgresRootSelection.MatchesTerminal(cursor, first.Selection, tenant.Tenant, instant.Id, 1, at) &&
-                      PostgresRootSelection.MatchesTerminal(cursor, firstListed.Selection, tenant.Tenant, instant.Id, 1, at),
+                      RootSelection.MatchesTerminal(cursor, first.Selection, tenant.Tenant, instant.Id, 1, at) &&
+                      RootSelection.MatchesTerminal(cursor, firstListed.Selection, tenant.Tenant, instant.Id, 1, at),
                     "a run that ends in its first checkpoint selects revision one");
             }
             await using (var db = Open())

@@ -247,7 +247,25 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 5);
       expect((await s.saved(created)).state).toEqual(beforePaste); await capture(page, info, `${role}-paste-undo`);
       await page.getByRole("button", { name: "Redo", exact: true }).click(); await waitCount(created, 7);
+      expect((await s.saved(created)).state).toEqual(afterPaste);
+      // Two pastes in quick succession are two Undo steps.
+      await node("consumer").focus(); await page.keyboard.down("ControlOrMeta");
+      await page.keyboard.press("v"); await page.keyboard.press("v"); await page.keyboard.up("ControlOrMeta"); await waitCount(created, 11);
+      await capture(page, info, `${role}-two-pastes`);
+      await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 9);
+      await capture(page, info, `${role}-two-pastes-undo-one`);
+      await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 7);
       expect((await s.saved(created)).state).toEqual(afterPaste); await s.select(pastedConsumer.nodeId);
+      if (!sequencePairs) {
+        // So are two deletions. The canvas selects the next activity after the first one.
+        await node(pastedConsumer.nodeId).focus();
+        await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace"); await waitCount(created, 5);
+        await capture(page, info, `${role}-two-deletes`);
+        await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 6);
+        await capture(page, info, `${role}-two-deletes-undo-one`);
+        await page.getByRole("button", { name: "Undo", exact: true }).click(); await waitCount(created, 7);
+        expect((await s.saved(created)).state).toEqual(afterPaste); await s.select(pastedConsumer.nodeId);
+      }
       await captureReference(role, `${role}-paste-redo`);
       if (sequencePairs) {
         await navigateSequenceSource(created, role, "copied", pastedConsumer.nodeId, pastedProducer.nodeId);
