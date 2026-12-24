@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using ContractActor = Kernel.Foundation.Contracts.IActorType;
 
 namespace Kernel.Durable;
 
@@ -6,7 +7,7 @@ namespace Kernel.Durable;
 // committed arguments and executable, but it does not enter the callback or hold a database lock.
 internal sealed class QualifiedWorkerPickup(string tenant,
     Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> canExecute, TimeSpan? workerLease = null,
-    int localConcurrency = 2, int originLimit = 2)
+    int localConcurrency = 2, int originLimit = 2, string? unpinnedModel = null, string? attachedModel = null, string? hostModel = null)
 {
     internal string Tenant => tenant;
 
@@ -22,6 +23,10 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
     }
 
+    // A shell may host several partition owners. They compete for the same execution slots.
+    internal Func<QueuedWorkerDispatch, CancellationToken, ValueTask<ContractActor?>>? BindHost { get; init; }
+    internal SemaphoreSlim? HostSlots { get; init; }
+    internal Func<string, string, bool>? SharesJobOrigin { get; init; }
     internal const int ScopeBatchSize = 64;
     private const int PageSize = 24;
     // Local execution capacity, route lookups and the per-origin grant limit are independent.
@@ -29,13 +34,16 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     private const int RouteConcurrency = 2;
     private readonly int _originLimit = Positive(originLimit, nameof(originLimit));
     private const string LocalWorkerPrefix = "local-";
+    private const string CarrierWorkerPrefix = "local-carrier-";
+    private readonly string _carrierWorker = $"{CarrierWorkerPrefix}{Guid.NewGuid():N}";
+    private string WorkerFor(QueuedWorkerDispatch dispatch) => dispatch.DetachedOrigin is null ? _worker : _carrierWorker;
     private static readonly TimeSpan ReceiptRetention = TimeSpan.FromMinutes(2);
     private readonly string _worker = $"{LocalWorkerPrefix}{Guid.NewGuid():N}";
     // A one-minute job must leave time for another worker to take over after early loss.
     // Healthy attempts renew independently and remain bounded by the original deadline.
     private readonly TimeSpan _workerLease = ValidateLease(workerLease ?? TimeSpan.FromSeconds(15));
 
-    private readonly record struct RouteOutcome(bool Eligible, Exception? Failure = null);
+    private readonly record struct RouteOutcome(bool Eligible, Exception? Failure = null, ContractActor? ApprovedHost = null);
 
     private sealed record RouteCheck(QueuedWorkerDispatch Dispatch, Task<RouteOutcome> Outcome)
     {
@@ -297,7 +305,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                             }
                             // The page can rule out work for this sweep. Only the locked grant can authorize it.
                             if (queued.OccupiedSlots < _originLimit && !pending.Any(check => check.Dispatch.Queued.Job == queued.Job) &&
-                                await store.ReadQueuedWorkerDispatchAsync(queued, stop) is { } dispatch && !stopping() && owns(scope))
+                                await store.ReadQueuedWorkerDispatchAsync(queued, stop, ReadFor(queued.Job)) is { } dispatch && !stopping() && owns(scope))
                                 QueueRouteCheck(dispatch);
 
                             if (full) after[scope] = queued.Job;
@@ -370,13 +378,39 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                     {
                         // This page already advanced past the job. Re-read its exact prior attempt
                         // and recheck eligibility now that capacity is free.
-                        if (await store.ReadQueuedWorkerDispatchAsync(dispatch.Queued, stop) is { } refreshed &&
+                        if (await store.ReadQueuedWorkerDispatchAsync(dispatch.Queued, stop, ReadFor(dispatch.Queued.Job)) is { } refreshed &&
                             owns(scope) && !stopping())
                             QueueRouteCheck(refreshed);
                         continue;
                     }
-                    if (await store.TryGrantDispatchedWorkerJobAsync(dispatch, _worker, _originLimit, _workerLease, stop) is { } grant)
-                        executing.Add(Task.Run(() => ExecuteAsync(store, adapter, dispatch, grant, stopping, reportError, staged, stop)));
+                    if (HostSlots is { } slots && !slots.Wait(0))
+                    {
+                        // Only the grant loop waits. Acceptance, expiry and renewal continue.
+                        // A delayed route no longer authorizes a grant, even for the same owner.
+                        foreach (var other in pending) other.Discard = true;
+                        check.Discard = true;
+                        pending.Add(check);
+                        await slots.WaitAsync(stop);
+                        slots.Release();
+                        continue;
+                    }
+                    var transferred = false;
+                    try
+                    {
+                        if (await store.TryGrantDispatchedWorkerJobAsync(dispatch, WorkerFor(dispatch), _originLimit, _workerLease, stop) is { } grant)
+                        {
+                            executing.Add(Task.Run(async () =>
+                            {
+                                try { await ExecuteAsync(store, adapter, dispatch, grant, result.ApprovedHost, stopping, reportError, staged, stop); }
+                                finally { HostSlots?.Release(); }
+                            }));
+                            transferred = true;
+                        }
+                    }
+                    finally
+                    {
+                        if (!transferred) HostSlots?.Release();
+                    }
 
                     // Pending checks do not authorize a later grant after execution capacity fills.
                     if (executing.Count == _localConcurrency)
@@ -395,11 +429,30 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         }
     }
 
+    private WorkerDispatchRead ReadFor(WorkerJobIdentity job)
+    {
+        if (new Kernel.Runtime.InstanceRef(job.Actor).ChildAddress)
+            return attachedModel is not null && CreationProtocol.IsPhysicalAddress(job.Actor)
+                ? new(WorkerDispatchContent.IncludeChildBirth, attachedModel) : default;
+        return new(unpinnedModel is null ? WorkerDispatchContent.PublishedOnly : WorkerDispatchContent.IncludeState,
+            unpinnedModel, hostModel);
+    }
+
     private async Task<RouteOutcome> CheckRouteAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
     {
         try
         {
             if (token.IsCancellationRequested) return default;
+            var read = ReadFor(dispatch.Queued.Job);
+            if (!read.Matches(dispatch.Executable, dispatch.Model)) return default;
+            var child = dispatch.Binding.Generated is not null || dispatch.DetachedOrigin is not null;
+            if (child != (dispatch.Executable is null && read.Content == WorkerDispatchContent.IncludeChildBirth)) return default;
+            if (!child && dispatch.Executable is null && read.HostModel is not null && dispatch.Model == read.HostModel)
+            {
+                if (BindHost is null) return default;
+                var handler = await BindHost(dispatch, token);
+                return new(handler is not null && handler.Type == dispatch.Model && !token.IsCancellationRequested, ApprovedHost: handler);
+            }
             var eligible = await canExecute(dispatch, token);
             return new(eligible && !token.IsCancellationRequested);
         }
@@ -496,9 +549,12 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                         var page = await store.ReadExpiredWorkerGrantsAsync(tenant, scope, after[scope], PageSize, stop);
                         foreach (var grant in page.Grants)
                         {
-                            if (grant.Job.Partition == grant.Origin.Partition && grant.Job.Actor == grant.Origin.Actor &&
-                                grant.Job.Creation == grant.Origin.Creation && grant.Worker.StartsWith(LocalWorkerPrefix, StringComparison.Ordinal) &&
-                                Guid.TryParseExact(grant.Worker.AsSpan(LocalWorkerPrefix.Length), "N", out _))
+                            var self = grant.Job.Partition == grant.Origin.Partition && grant.Job.Actor == grant.Origin.Actor &&
+                                grant.Job.Creation == grant.Origin.Creation;
+                            var prefix = self ? LocalWorkerPrefix : CarrierWorkerPrefix;
+                            if ((self || SharesJobOrigin is not null && grant.Job.Actor != grant.Origin.Actor) &&
+                                grant.Worker.StartsWith(prefix, StringComparison.Ordinal) &&
+                                Guid.TryParseExact(grant.Worker.AsSpan(prefix.Length), "N", out _))
                                 await store.TryExpireWorkerGrantAsync(grant, stop);
                         }
                         after[scope] = page.Next;
@@ -534,7 +590,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     }
 
     private async Task ExecuteAsync(IWorkerJobStore store, ActorAdapter adapter, QueuedWorkerDispatch dispatch,
-        WorkerJobGrant grant, Func<bool> stopping, Action<Exception> reportError, PendingScopes staged, CancellationToken stop)
+        WorkerJobGrant grant, ContractActor? approvedHost, Func<bool> stopping, Action<Exception> reportError, PendingScopes staged, CancellationToken stop)
     {
         try
         {
@@ -547,7 +603,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             // A synchronous handler can run before the entry call returns its task.
             var invocationGrant = grant;
             var invocation = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
-                invocationGrant, _worker, adapter, deadline.Token, dispatch.TicketPayload, dispatch.Binding), deadline.Token);
+                invocationGrant, WorkerFor(dispatch), adapter, deadline.Token, dispatch.TicketPayload, dispatch.Binding, approvedHost), deadline.Token);
             // Staging checks the current lease in the store. A slow renewal must not
             // keep a finished callback from reporting under its still-live attempt.
             var renewal = RenewAsync(grant);

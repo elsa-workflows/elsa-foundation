@@ -95,7 +95,13 @@ public sealed class PostgresPreviewHostedService : IEngineOwner
     public Func<ActorHeader, TimeSpan?>? RetentionWindow { get; init; }
 
     internal Func<Action<Exception>, CancellationToken, Task<RuntimeNode>>? StartNode { get; init; }
-    internal QualifiedWorkerPickup? WorkerPickup { get; init; }
+    internal QualifiedWorkerPickup? WorkerPickup { get; set; }
+    internal PostgresPreviewHostedService AttachLocalPickup(QualifiedWorkerPickup runner)
+    {
+        if (WorkerPickup is not null) throw new InvalidOperationException();
+        WorkerPickup = runner;
+        return this;
+    }
     internal Func<Kernel.Durable.IReplyTransport, Kernel.Durable.IReplyTransport>? ObserveReplies { get; init; }
     internal Action? AfterNodeStop { get => _service.AfterNodeStop; init => _service.AfterNodeStop = value; }
     internal void NodeFault(Exception fault) => _service.NodeFault(fault);

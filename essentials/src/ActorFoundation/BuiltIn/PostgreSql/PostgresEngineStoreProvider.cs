@@ -1,3 +1,4 @@
+using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
@@ -48,7 +49,9 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
             : new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
 
         private KernelDb OpenDatabase() =>
-            PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, protectsStarts: true, _host.PublisherScope);
+            _host.WorkerScope is not null
+                ? PostgresPreviewHosting.CreateWorkerContext(_options, _host)
+                : PostgresPreviewHosting.CreateShippedContext(_options, _host.ActorType, protectsStarts: true, _host.PublisherScope);
 
         private PostgresDirectRequests Requests => _requests ??
             throw new InvalidOperationException("Install the PostgreSQL kernel store before opening it.");
@@ -56,7 +59,8 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         public async Task PrepareAsync(CancellationToken token)
         {
             await _migrate(ConnectionString ?? throw new InvalidOperationException("The PostgreSQL kernel store has no connection string."), token);
-            await PostgresPreviewHosting.PrepareStoreAsync(_options, _host.ActorType, protectsStarts: true, _host.PublisherScope, token);
+            await using var db = OpenDatabase();
+            await EfStore.PrepareMigratedStoreAsync(db, Kernel.Runtime.Defaults.ServerPartitions, token);
         }
 
         public async Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
@@ -74,7 +78,8 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         public async ValueTask<EngineStoreAccess> OpenAsync(CancellationToken token)
         {
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(OpenDatabase, _host.ActorType, Requests, cancellationToken: token);
-            return new(foundation, foundation, foundation, foundation.AdmitRetentionDeleteAsync);
+            return new(foundation, foundation, foundation, foundation.AdmitRetentionDeleteAsync)
+                { AssignmentBackedJobAdmission = _host.WorkerScope is not null };
         }
 
         public async Task<IIngress> OpenOperatorsAsync(Func<BoundScope, ActorRef, string, bool> authorize, CancellationToken token) =>
@@ -110,8 +115,23 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
         public async ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             await PostgresPreviewHosting.OpenScheduleOccurrencesAsync(OpenDatabase, scope, _host.ActorType, _host.ScheduleActorType, Requests, token);
 
+        private async ValueTask<bool> MatchesSchedulePickupAsync(WorkerJobIdentity job, ActorRef reference,
+            ManagedScheduleIdentity schedule, CancellationToken token)
+        {
+            await using var db = OpenDatabase();
+            if (!db.UsesRootWorkerPickup || !db.UsesRootScheduleInventory) return false;
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
+            var statements = RootAdmissionStatements.For(db);
+            var pin = await statements.PinScheduleSourceAsync(db, writing: false, token);
+            return await RootScheduleInventory.MatchesAsync(db, job.Tenant, new(schedule.Definition, schedule.ScheduleKey),
+                _host.ScheduleActorType, reference.Id, job.Actor, job.Partition, token,
+                sql => statements.BindScheduleRootSource(sql, pin));
+        }
+
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)
         {
+            if ((_host.WorkerScope is null) != (settings.LocalWorker is null))
+                throw new InvalidOperationException("The PostgreSQL store and its worker must be configured together.");
             var logger = settings.Logs.CreateLogger<PostgresPreviewHostedService>();
             var first = Create(_host.Node, Requests);
             if (settings.InlineStarts.CommitOwners == 1) return first;
@@ -124,9 +144,15 @@ public sealed class PostgresEngineStoreProvider(string? connectionString, Func<s
             }
             return new ParallelLocalOwners(owners);
 
-            PostgresPreviewHostedService Create(string node, PostgresDirectRequests requests) =>
-                PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, settings.Actor, settings.Schedule, requests,
-                    settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+            PostgresPreviewHostedService Create(string node, PostgresDirectRequests requests)
+            {
+                var owner = PostgresPreviewHostedService.CreateInlineQualification(OpenDatabase, node, settings.Actor, settings.Schedule,
+                    requests, settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+                return settings.LocalWorker is { } worker
+                    ? owner.AttachLocalPickup(worker.BindOwner(_host.WorkerScope!, settings.Actor, settings.Schedule,
+                        _host.ActorType, _host.ScheduleActorType, _host.PublisherScope, MatchesSchedulePickupAsync))
+                    : owner;
+            }
         }
     }
 

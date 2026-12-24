@@ -9,7 +9,7 @@ internal interface IWorkerJobStore
     ValueTask<int[]?> ReadSparseWorkerScopesAsync(string tenant, WorkerScan scan, CancellationToken token) => new((int[]?)null);
     Task<int[]> ReadWorkerScopesAsync(string tenant, int[] scopes, WorkerScan scan, CancellationToken token);
     Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
-    Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token);
+    Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token, WorkerDispatchRead read = default);
     Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit, TimeSpan lease, CancellationToken token);
     ValueTask<long> ReadWorkerTimeAsync(CancellationToken token);
     FoundationSelfIssuer? WorkerIssuer { get; }
@@ -23,19 +23,33 @@ internal interface IWorkerJobStore
     Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token);
 }
 
+// Only request the additional stored facts needed for this address. An ordinary
+// published ticket needs neither the root state nor the parent membership proof.
+internal enum WorkerDispatchContent { PublishedOnly, IncludeState, IncludeChildBirth }
+
+internal readonly record struct WorkerDispatchRead(WorkerDispatchContent Content, string? Model, string? HostModel = null)
+{
+    // Reject a different unpinned model before a store fetches its parent or job payload.
+    internal bool Matches(string? executable, string model) =>
+        executable is not null || Model is not null && Model == model || HostModel is not null && HostModel == model;
+}
+
 internal enum WorkerScan { Queued, Staged, Assigned }
 
 internal delegate Task<WorkerResultDisposition> AcceptStagedResult(WorkerJobGrant grant, TimeSpan receiptRetention, CancellationToken token);
 
 internal sealed record WorkerCallbackBinding(string Reference, string Model, string TypeData,
-    KeyValuePair<string, string>[] Labels, string? Parent, string? Fault)
+    KeyValuePair<string, string>[] Labels, string? Parent, string? Fault, WorkerGeneratedChild? Generated = null)
 {
     internal bool MatchesRoute(WorkerCallbackBinding other) =>
-        Reference == other.Reference && Model == other.Model && Parent == other.Parent;
+        Reference == other.Reference && Model == other.Model && Parent == other.Parent && Generated == other.Generated;
 
     internal bool Matches(WorkerCallbackBinding other) =>
         MatchesRoute(other) && TypeData == other.TypeData && Fault == other.Fault && Labels.AsSpan().SequenceEqual(other.Labels);
 }
+
+internal sealed record WorkerAttachedParent(string Actor, string Reference, string Fingerprint);
+internal sealed record WorkerGeneratedChild(string BirthFingerprint, WorkerAttachedParent? Parent);
 
 // Only a change to the same live job's header permits another eligibility check.
 internal readonly record struct WorkerEntryResult(WorkerEntry? Entered = null, WorkerCallbackBinding? Changed = null);
@@ -59,8 +73,8 @@ internal sealed record WorkerJobGrant(WorkerJobIdentity Job, WorkerJobOrigin Ori
 }
 internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt, long OccupiedSlots = 0);
 internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
-internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string Executable,
-    string? Arguments, string TicketPayload, WorkerCallbackBinding Binding);
+internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string? Executable,
+    string? Arguments, string TicketPayload, WorkerCallbackBinding Binding, long Deadline, string? CommittedState, WorkerJobOrigin? DetachedOrigin = null);
 internal sealed record ActiveWorkerCursor(string Origin, long Creation, int Slot);
 internal sealed record ExpiredWorkerGrantPage(WorkerJobGrant[] Grants, ActiveWorkerCursor? Next);
 internal enum StageWorkerCompletion { Refused, Staged, AlreadyStaged, AlreadyAccepted }

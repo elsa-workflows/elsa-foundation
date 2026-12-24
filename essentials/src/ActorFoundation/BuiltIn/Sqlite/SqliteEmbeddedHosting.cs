@@ -148,7 +148,7 @@ public static partial class SqliteEmbeddedHosting
 
             var pressure = requests?.Pressure;
             var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch)
-                { CommitSql = CommitSql.Owned, AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths };
+                { CommitSql = CommitSql.Owned, AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = workerPickup?.SharesJobOrigin };
             if (shipped)
             {
                 if (selfSends) await store.EnableRootSelfSendsAsync(cancellationToken);
@@ -306,9 +306,10 @@ public static partial class SqliteEmbeddedHosting
     }
 
     private static FileLease? AcquireResolvedFile(string path, bool forRuntime, SqliteDirectRequests? requests,
-        CancellationToken cancellationToken, out Task? retiredReplies)
+        CancellationToken cancellationToken, out Task? retiredReplies, bool holdReplyEdge = true)
     {
         retiredReplies = null;
+        var forReplies = !forRuntime && requests is not null && holdReplyEdge;
         lock (FileGate)
         {
             // A canceled write that has yet to take a lease must not recreate a retired reply edge.
@@ -348,11 +349,14 @@ public static partial class SqliteEmbeddedHosting
             else if (requests is not null)
             {
                 file.RequireReplyEdge(requests);
-                file.ReplyUsers++;
-                file.ReplyEdge = requests;
+                if (forReplies)
+                {
+                    file.ReplyUsers++;
+                    file.ReplyEdge = requests;
+                }
             }
             file.Users++;
-            return new(file, forRuntime, forReplies: !forRuntime && requests is not null);
+            return new(file, forRuntime, forReplies);
         }
     }
 

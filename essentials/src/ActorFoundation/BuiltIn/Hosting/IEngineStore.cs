@@ -22,7 +22,10 @@ public interface IEngineStoreProvider
 /// <param name="ActorType">The actor type that the store serves.</param>
 /// <param name="ScheduleActorType">The actor type of schedules.</param>
 /// <param name="PublisherScope">The tenant whose published Events go to standalone sources, when this host serves them.</param>
-public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope);
+public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope)
+{
+    internal BoundScope? WorkerScope { get; init; }
+}
 
 /// <summary>
 /// One engine store as a host uses it. Call <see cref="InstallAsync"/> before every other operation except <see cref="PrepareAsync"/>.
@@ -97,4 +100,7 @@ public interface IEngineOwner : IHostedService, IAsyncDisposable;
 /// <param name="RetentionWindow">How long a finished actor is kept.</param>
 /// <param name="EndProcess">Ends the process when a stuck owner cannot be stopped.</param>
 public sealed record EngineOwnerSettings(IActorType Actor, IActorType? Schedule, ProtectChildBirthsAsync ProtectChildBirths,
-    InlineRootRequests InlineStarts, Func<ActorHeader, TimeSpan?> RetentionWindow, Action<string> EndProcess, ILoggerFactory Logs);
+    InlineRootRequests InlineStarts, Func<ActorHeader, TimeSpan?> RetentionWindow, Action<string> EndProcess, ILoggerFactory Logs)
+{
+    internal Kernel.Durable.LocalPickupPreflights? LocalWorker { get; init; }
+}

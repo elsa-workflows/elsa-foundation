@@ -1,3 +1,7 @@
+using LocalPickupPreflights = Kernel.Durable.LocalPickupPreflights;
+using ManagedPickupCandidate = Kernel.Durable.ManagedPickupCandidate;
+using ManagedScheduleIdentity = Kernel.Durable.ManagedScheduleIdentity;
+using PublishedPickupCandidate = Kernel.Durable.PublishedPickupCandidate;
 using Elsa.Workflows.Runtime.Persistence;
 using System.Data.Common;
 using System.Text.Json;
@@ -56,6 +60,94 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     {
         await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
         await storage.PrepareStoreAsync(token);
+    }
+
+    private ManagedScheduleIdentity? ReadManagedSchedule(ScheduleActor? schedule, ManagedPickupCandidate candidate)
+    {
+        if (schedule?.ReadPickupOccurrence(candidate.Tenant, candidate.Reference, candidate.Key,
+                candidate.Arguments, candidate.Deadline, candidate.CommittedState) is not { } occurrence)
+            return null;
+
+        var scope = new TriggerScope(persistenceScope, persistenceScope.Value == PersistenceScope.DefaultValue ? null : tenant.Tenant);
+        return KernelScheduleAuthority.ReadOffer(occurrence, scope, tenant, out _, out _) is { } selected
+            ? new(selected.Executable.DefinitionId, selected.ScheduleKey)
+            : null;
+    }
+
+    private async ValueTask<bool> CanRouteDetachedAsync(string key, string? body, CancellationToken token)
+    {
+        if (body is null || key != DetachedRegisteredWork.JobKey) return false;
+        DetachedRegisteredWorkRequest? request;
+        try
+        {
+            if (JsonSerializer.Deserialize<WorkflowActor.WorkflowJobArguments>(body) is not
+                { Model: DetachedRegisteredWork.ModelKey, Arguments: { } inner }) return false;
+            request = JsonSerializer.Deserialize<DetachedRegisteredWorkRequest>(inner);
+        }
+        catch (JsonException) { return false; }
+        if (request is not { RunId.Length: > 0, Work: { Name.Length: > 0, Node.Length: > 0, WaitId.Length: > 0, EffectKey.Length: > 0 } })
+            return false;
+        token.ThrowIfCancellationRequested();
+        await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+        return scope.ServiceProvider.GetServices<Elsa.Activities.IActivityWork>().Count(
+            handler => StringComparer.Ordinal.Equals(request.Work.Name, handler.Name)) == 1;
+    }
+
+    private async ValueTask<IActorType?> BindHostAsync(NativeExecutionModel model, string key, string typeData, string? body, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (body is null || KernelExecutableSelection.Read(WorkflowActor.ActorType, typeData) is not { Executable: null } start ||
+            serving.FindHostWorkflow(start.Workflow, start.Definition) is not { } host) return null;
+
+        try
+        {
+            if (JsonSerializer.Deserialize<WorkflowActor.WorkflowJobArguments>(body) is not
+                { Model: NativeExecutionModel.ModelKey, Arguments: { } inner }) return null;
+            if (RegisteredWork.WaitId(key) is not { } wait)
+                return JsonSerializer.Deserialize<BackgroundArgs>(inner) is { } job && NativeExecutionModel.SupportsHostJob(host, job)
+                    ? new WorkflowActor([model.BoundTo(host)]) : null;
+
+            if (string.IsNullOrEmpty(wait) || JsonSerializer.Deserialize<RegisteredWorkRequest>(inner) is not { } work ||
+                work.WaitId != wait || string.IsNullOrWhiteSpace(work.Name) || string.IsNullOrEmpty(work.Node) ||
+                string.IsNullOrEmpty(work.EffectKey) || !NativeExecutionModel.SupportsRegisteredWait(host, work.Node)) return null;
+            await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+            return scope.ServiceProvider.GetServices<Elsa.Activities.IActivityWork>().Count(
+                candidate => StringComparer.Ordinal.Equals(candidate.Name, work.Name)) == 1
+                ? new WorkflowActor([model.BoundTo(host)]) : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private async ValueTask<bool> CanRoutePublishedLeafAsync(NativeExecutionModel model, PublishedPickupCandidate candidate, CancellationToken token)
+    {
+        var (pinned, key, typeData, body) = candidate;
+        if (body is null) return false;
+        BackgroundArgs? arguments;
+        try
+        {
+            if (JsonSerializer.Deserialize<WorkflowActor.WorkflowJobArguments>(body) is not
+                { Model: NativeExecutionModel.ModelKey, Arguments: { } inner }) return false;
+            if (RegisteredWork.WaitId(key) is { } wait)
+            {
+                if (string.IsNullOrEmpty(wait) || WorkflowActor.DescribeStart(WorkflowActor.ActorType, typeData) is not
+                    { Model: NativeExecutionModel.ModelKey, ExecutableSelection: { Length: > 0 } selection, TestStart: null } start ||
+                    candidate.Generated != (start.PublishedStart is null) ||
+                    start.Workflow != pinned || JsonSerializer.Deserialize<RegisteredWorkRequest>(inner) is not { } work ||
+                    work.WaitId != wait || string.IsNullOrWhiteSpace(work.Name) || string.IsNullOrEmpty(work.Node) ||
+                    string.IsNullOrEmpty(work.EffectKey) || !await model.CanRouteRegisteredWaitAsync(pinned, selection, work.Node, token))
+                    return false;
+                await using var scope = await scopes.CreateAsyncScopeAsync(persistenceScope);
+                return scope.ServiceProvider.GetServices<Elsa.Activities.IActivityWork>().Count(
+                    candidate => StringComparer.Ordinal.Equals(candidate.Name, work.Name)) == 1;
+            }
+            arguments = JsonSerializer.Deserialize<BackgroundArgs>(inner);
+            if (WorkflowActor.DescribeStart(WorkflowActor.ActorType, typeData) is not
+                { Model: NativeExecutionModel.ModelKey, ExecutableSelection: { Length: > 0 } expected, TestStart: null } workflow ||
+                workflow.Workflow != pinned || arguments?.ExecutableSelection != expected)
+                return false;
+        }
+        catch (JsonException) { return false; }
+        return arguments is not null && await model.CanRoutePublishedLeafAsync(pinned, arguments, token);
     }
 
     internal async Task PreparePublicationsAsync(CancellationToken token)
@@ -133,9 +225,18 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         bool MatchesInlineMaterial(StartSpec spec, object material) =>
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
+        var actor = new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        _owner = storage.CreateOwner(new(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), auxiliary,
-            protection.ProtectAsync, inline, retention.Window, Environment.FailFast, logs));
+        if (Foundation.AssignmentBackedJobAdmission != (storage.Pickup is not null))
+            throw new InvalidOperationException("The selected worker and opened store disagree.");
+        var preflights = storage.Pickup is { } settings
+            ? new LocalPickupPreflights((candidate, cancellationToken) => CanRoutePublishedLeafAsync(model, candidate, cancellationToken),
+                candidate => ReadManagedSchedule(auxiliary, candidate), settings.HostCapacity, settings.WorkflowCapacity,
+                KernelExecutableSelection.IsDetachedWork, CanRouteDetachedAsync,
+                (key, data, body, ct) => BindHostAsync(model, key, data, body, ct))
+            : null;
+        _owner = storage.CreateOwner(new(actor, auxiliary, protection.ProtectAsync, inline, retention.Window,
+            Environment.FailFast, logs) { LocalWorker = preflights });
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));

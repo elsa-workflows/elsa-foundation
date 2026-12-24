@@ -275,7 +275,7 @@ internal static partial class WorkerStagedWakeChecks
             return page;
         }
 
-        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token)
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token, WorkerDispatchRead read = default)
         {
             if (candidate.OccupiedSlots > 0)
             {
@@ -283,7 +283,7 @@ internal static partial class WorkerStagedWakeChecks
                 return Task.FromResult<QueuedWorkerDispatch?>(null);
             }
             return Task.FromResult<QueuedWorkerDispatch?>(_queued.ContainsKey(candidate.Job)
-                ? new(candidate, Model, "published", null, candidate.Job.Key, Binding) : null);
+                ? new(candidate, Model, "published", null, candidate.Job.Key, Binding, Deadline, null) : null);
         }
 
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,

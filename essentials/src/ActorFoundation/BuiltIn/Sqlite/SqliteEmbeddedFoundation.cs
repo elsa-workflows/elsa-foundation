@@ -1,3 +1,4 @@
+using Kernel.Durable;
 using Kernel.Foundation.Hosting;
 using Kernel.EntityFramework;
 using Kernel.Runtime.Hosting;
@@ -10,6 +11,40 @@ namespace Kernel.Foundation.Sqlite;
 /// <remarks>Prepare the file with <see cref="PrepareStoreAsync"/> on this instance before starting the owner or using the interfaces.</remarks>
 public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionPolicies
 {
+    private string? pickupScheduleType;
+    private Contract.BoundScope? pickupPublisher;
+    internal bool AssignmentPickupSelected => pickupScheduleType is not null;
+
+    internal static SqliteEmbeddedFoundation ForHostedPickup(string path, string node, string actorType,
+        string scheduleActorType, ProtectRootStartAsync protect, Contract.BoundScope? publisher)
+    {
+        RootScheduleInventory.RequireActorType(scheduleActorType);
+        if (scheduleActorType == actorType)
+            throw new ArgumentException("The schedule actor must be distinct from the primary actor.", nameof(scheduleActorType));
+        return new SqliteEmbeddedFoundation(path, node, actorType, qualificationFormat: null, protect, publisher)
+        {
+            pickupScheduleType = scheduleActorType,
+            pickupPublisher = publisher
+        };
+    }
+
+    internal SqliteEmbeddedHostedService CreatePickupOwner(Contract.BoundScope scope, Contract.IActorType actor,
+        Contract.IActorType? auxiliary, LocalPickupPreflights preflights, ProtectChildBirthsAsync? protectChildren,
+        InlineRootRequests? inlineStarts, Action<string> endProcess, Func<Contract.ActorHeader, TimeSpan?> retentionWindow,
+        ILogger<SqliteEmbeddedHostedService> logger)
+    {
+        ArgumentNullException.ThrowIfNull(preflights);
+        if (pickupScheduleType is not { } scheduleModel)
+            throw new InvalidOperationException("The dedicated SQLite pickup format has not been selected.");
+        if (inlineStarts is not null) ArgumentNullException.ThrowIfNull(protectChildren);
+        var runner = preflights.BindOwner(scope, actor, auxiliary, actorType, scheduleModel, pickupPublisher,
+            (job, reference, schedule, token) => SqliteEmbeddedHosting.MatchesSchedulePickupAsync(
+                InstalledPath, actorType, requests.Value, job.Tenant, schedule.Definition, schedule.ScheduleKey,
+                reference.Id, job.Actor, job.Partition, scheduleModel, token));
+        return CreateHostedServiceCore(actor, endProcess, retentionWindow, null, true, logger, auxiliary,
+            protectChildren, inlineStarts, runner);
+    }
+
     private readonly string path;
     private readonly string node;
     private readonly string actorType;
@@ -128,12 +163,14 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     private SqliteEmbeddedHostedService CreateHostedServiceCore(Contract.IActorType actor, Action<string> endProcess,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow, LoopOptions? options, bool fenceInBatch,
         ILogger<SqliteEmbeddedHostedService>? logger, Contract.IActorType? auxiliaryActor, ProtectChildBirthsAsync? protectChildBirths = null,
-        InlineRootRequests? inlineStarts = null)
+        InlineRootRequests? inlineStarts = null, QualifiedWorkerPickup? workerPickup = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (actor.Type != actorType) throw new ArgumentException("The actor type must match the Embedded foundation.", nameof(actor));
+        if (AssignmentPickupSelected && workerPickup is null)
+            throw new InvalidOperationException("The dedicated SQLite format requires its bound pickup owner.");
         return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, fenceInBatch, logger,
-            () => (InstalledPath, requests.Value), retentionWindow, auxiliaryActor, protectChildBirths, inlineStarts);
+            () => (InstalledPath, requests.Value), retentionWindow, auxiliaryActor, protectChildBirths, inlineStarts, workerPickup: workerPickup);
     }
 
     /// <summary>Confirms an exact protected child in this foundation's installed file.</summary>
@@ -198,6 +235,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         RootScheduleInventory.RequireActorType(scheduleActorType);
         if (scheduleActorType == actorType)
             throw new ArgumentException("The schedule actor must be distinct from the primary actor.", nameof(scheduleActorType));
+        RequireRegisteredPickupSchedule(scheduleActorType);
         return new ScheduleControls(this, scheduleActorType);
     }
 

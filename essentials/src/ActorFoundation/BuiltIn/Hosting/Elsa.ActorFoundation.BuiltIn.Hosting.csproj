@@ -18,5 +18,6 @@
     <InternalsVisibleTo Include="Kernel.Sim" />     <!-- test-only witness hooks, such as LoopOptions.ErrorReportClock -->
     <InternalsVisibleTo Include="Kernel.Foundation.Postgres" />     <!-- the hosted node reports its drains' retried store errors (RecordLoopError) -->
     <InternalsVisibleTo Include="Kernel.Foundation.Sqlite" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelInProcessHosting" />
   </ItemGroup>
 </Project>

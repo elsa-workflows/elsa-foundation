@@ -18,6 +18,23 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// <param name="publisherScope">The tenant whose published Events go to standalone sources, when this host serves them.</param>
 internal sealed class KernelShellStorage(BoundScope? publisherScope)
 {
+    internal sealed class PickupSettings
+    {
+        internal PickupSettings(int hostCapacity = 2, int workflowCapacity = 2)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hostCapacity);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workflowCapacity);
+            HostCapacity = hostCapacity;
+            WorkflowCapacity = workflowCapacity;
+        }
+
+        internal int HostCapacity { get; }
+        internal int WorkflowCapacity { get; }
+    }
+
+    internal PickupSettings? Pickup { get; private init; }
+    private BoundScope? WorkerScope { get; init; }
+    private string? SqliteFile { get; set; }
     private IEngineStore? _store;
     private IEngineStore Store => _store ?? throw new InvalidOperationException("The shell has not selected a kernel store yet.");
     private ITransactionSharingEngineStore SharingStore => Store as ITransactionSharingEngineStore ??
@@ -31,13 +48,16 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
     /// feature has registered its <see cref="IEngineStoreProvider"/> (<see cref="SelectRegistered"/>).
     /// </summary>
     internal static KernelShellStorage Create(string? provider, string? sqlitePath, string? postgresConnectionString,
-        BoundScope? publisherScope = null)
+        BoundScope? publisherScope = null, PickupSettings? pickup = null, BoundScope? workerScope = null)
     {
-        var storage = new KernelShellStorage(publisherScope);
+        if ((pickup is null) != (workerScope is null))
+            throw new InvalidOperationException("The local worker requires a tenant and capacity settings together.");
+        var storage = new KernelShellStorage(publisherScope) { Pickup = pickup, WorkerScope = workerScope };
         if (Names(provider, SqliteEngineStoreProvider.ProviderName))
         {
             if (string.IsNullOrWhiteSpace(sqlitePath) || !string.IsNullOrWhiteSpace(postgresConnectionString))
                 throw new InvalidOperationException("Set SqlitePath to a dedicated local database file and leave PostgresConnectionString empty.");
+            storage.SqliteFile = Path.GetFullPath(sqlitePath);
             storage.Select(new SqliteEngineStoreProvider(sqlitePath,
                 (connection, token) => ActorFoundationMigrations.ApplySqliteAsync(connection, storage.MigrateOptions, token)));
         }
@@ -51,6 +71,8 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
                 string.IsNullOrWhiteSpace(postgresConnectionString) ? null : EfPostgresConnectionDefaults.Apply(postgresConnectionString),
                 (connection, token) => ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, storage.MigrateOptions, token)));
         }
+        else if (pickup is not null)
+            throw new InvalidOperationException("Only a built-in engine store can run the local worker.");
         return storage;
     }
 
@@ -79,7 +101,7 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
     private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider, StringComparison.OrdinalIgnoreCase);
 
     private void Select(IEngineStoreProvider provider) => _store = provider.Create(new($"foundation-kernel-{Environment.ProcessId}-{Guid.NewGuid():N}",
-        WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope));
+        WorkflowActor.ActorType, ScheduleActor.ActorType, publisherScope) { WorkerScope = WorkerScope });
 
     /// <summary>A published start commits its executable protection and its birth in one transaction. Decided at start by
     /// <see cref="ResolveAtomicModeAsync"/>: on when the kernel shares the Runtime store's connection, unless set.</summary>
@@ -151,18 +173,34 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
     internal async Task ResolveAtomicModeAsync(IServiceScopeFactory scopes, Elsa.Persistence.Core.Models.PersistenceScope scope,
         ILogger logger, CancellationToken token)
     {
-        if (Store is not ITransactionSharingEngineStore store || _resolved) return;
+        if (_resolved) return;
+        var store = Store as ITransactionSharingEngineStore;
+        if (store is null && Pickup is null) return;
         await using var runtime = await scopes.CreateAsyncScopeAsync(scope);
         var pins = runtime.ServiceProvider.GetService<Elsa.Workflows.Runtime.Core.Contracts.IRuntimeKernelExecutablePinStore>()
             as Elsa.Workflows.Runtime.Core.Contracts.IAtomicPublishedExecutablePins;
-        if (store.ConnectionString is null)
+        if (store is { ConnectionString: null })
         {
             if (pins?.SharedConnectionString is not { Length: > 0 } runtimeConnection)
                 throw new InvalidOperationException(
                     "Set PostgresConnectionString for the PostgreSQL kernel, or put the Runtime store on PostgreSQL so the kernel shares its connection.");
             store.UseConnection(runtimeConnection);
         }
-        SharesRuntimeConnection = pins is not null && pins.CanShareTransaction(store.ConnectionString!);
+        SharesRuntimeConnection = store is not null && pins is not null && pins.CanShareTransaction(store.ConnectionString!);
+        if (Pickup is not null)
+        {
+            if (WorkerScope?.Tenant != scope.Value)
+                throw new InvalidOperationException("The local worker must serve the Runtime tenant.");
+            var inspection = runtime.ServiceProvider.GetService<Elsa.Workflows.Runtime.Persistence.IRuntimeStoreInspection>();
+            if (inspection is null || (!SharesRuntimeConnection &&
+                await inspection.OverlapsKernelAsync(SqliteFile, store?.ConnectionString, token)))
+                throw new InvalidOperationException("Worker pickup requires a dedicated kernel store or verified shared PostgreSQL admission.");
+            if (store is null)
+            {
+                _resolved = true;
+                return;
+            }
+        }
         if (AtomicAdmissionSetting == true && !SharesRuntimeConnection)
             throw new InvalidOperationException(SameConnectionRequired);
         AtomicAdmission = AtomicAdmissionSetting ?? SharesRuntimeConnection;

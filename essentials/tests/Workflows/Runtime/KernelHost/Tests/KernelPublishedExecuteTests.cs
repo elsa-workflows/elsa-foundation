@@ -59,7 +59,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
     private const string RateLimitedSubject = "rate-limited-inline";
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
 
-    private enum StandardExecuteCoverage { Combined, Admission, Recovery }
+    private enum StandardExecuteCoverage { Combined, Admission, Recovery, InlineJobs, InlineJobsBFirst, InlineJobsSequential }
 
     [Fact]
     public Task Sqlite_standard_execute_admits_published_native_and_flowchart() =>
@@ -150,6 +150,39 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
         return RunAsync(true, inline: true);
+    }
+
+    private static StandardExecuteCoverage JobCoverage(string order) => order switch
+    {
+        "a" => StandardExecuteCoverage.InlineJobs,
+        "b" => StandardExecuteCoverage.InlineJobsBFirst,
+        "sequence" => StandardExecuteCoverage.InlineJobsSequential,
+        _ => throw new ArgumentOutOfRangeException(nameof(order))
+    };
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("b")]
+    [InlineData("sequence")]
+    public Task Published_ephemeral_execute_promotes_parallel_jobs_in_the_first_turn_on_Sqlite(string order) =>
+        RunAsync(false, inline: true, coverage: JobCoverage(order));
+
+    [SkippableTheory]
+    [InlineData(true, "a")]
+    [InlineData(true, "b")]
+    [InlineData(true, "sequence")]
+    [InlineData(false, "a")]
+    [InlineData(false, "b")]
+    [InlineData(false, "sequence")]
+    public async Task Published_ephemeral_execute_promotes_parallel_jobs_in_the_first_turn_on_PostgreSql(bool shared, string order)
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var runtime = await SharedPostgresDatabase.CreateAsync("inline_jobs", deadline.Token);
+        await using var foundation = shared ? null : await SharedPostgresDatabase.CreateAsync("inline_engine", deadline.Token);
+        await RunAsync("PostgreSql", null, foundation?.ConnectionString, runtime.ConnectionString, directTests: false, inline: true,
+            recordEphemeralTestCompletion: null, attachedTests: false, heldEphemeralTests: false, reducedHistoryOnly: false,
+            deadline.Token, timing: null, JobCoverage(order));
     }
 
     private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool? recordEphemeralTestCompletion = null,
@@ -257,10 +290,16 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             (context, _, _) => { context.Response.StatusCode = 504; return ValueTask.CompletedTask; }));
         KernelRuntimeFixture.Add(builder.Services, provider, runtime);
         var pinBoundary = new PinBoundary();
-        var pinDescriptor = builder.Services.Last(item => item.ServiceType == typeof(IRuntimeKernelExecutablePinStore));
-        builder.Services.Remove(pinDescriptor);
-        builder.Services.AddScoped<IRuntimeKernelExecutablePinStore>(services => new FixturePins(
-            (IRuntimeKernelExecutablePinStore)ActivatorUtilities.CreateInstance(services, pinDescriptor.ImplementationType!), pinBoundary));
+        var sequential = coverage == StandardExecuteCoverage.InlineJobsSequential;
+        var inlineJobs = sequential || coverage is StandardExecuteCoverage.InlineJobs or StandardExecuteCoverage.InlineJobsBFirst;
+        // The real store also supplies the shared PostgreSQL atomic admission contract.
+        if (!inlineJobs)
+        {
+            var pinDescriptor = builder.Services.Last(item => item.ServiceType == typeof(IRuntimeKernelExecutablePinStore));
+            builder.Services.Remove(pinDescriptor);
+            builder.Services.AddScoped<IRuntimeKernelExecutablePinStore>(services => new FixturePins(
+                (IRuntimeKernelExecutablePinStore)ActivatorUtilities.CreateInstance(services, pinDescriptor.ImplementationType!), pinBoundary));
+        }
         var retainedApi = new WorkflowsRuntimeKernelRetainedApiFeature();
         retainedApi.ConfigureServices(builder.Services);
         if (recordEphemeralTestCompletion is { } record)
@@ -271,9 +310,15 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(builder.Services);
         var verifiesRecovery = !recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline;
         var usesHttp = heldEphemeralTests || verifiesRecovery;
-        Compiled.RegisterFixtureActivities(builder.Services, projectPrototypeRequests: false);
+        if (!inlineJobs) Compiled.RegisterFixtureActivities(builder.Services, projectPrototypeRequests: false);
         var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
-        if (usesHttp)
+        if (inlineJobs)
+        {
+            new Elsa.Activities.ControlFlow.ActivitiesControlFlowFeature().ConfigureServices(builder.Services);
+            new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
+            httpActivities.ConfigureServices(builder.Services);
+        }
+        else if (usesHttp)
         {
             new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
             new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
@@ -283,6 +328,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         }
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
+            LocalPickup = inlineJobs ? new KernelShellStorage.PickupSettings() : null,
             Provider = provider,
             SqlitePath = directory is null ? null : Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine(directory, "foundation.db")),
             PostgresConnectionString = foundation
@@ -290,7 +336,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
-        if (usesHttp) httpActivities.PostConfigureServices(builder.Services);
+        if (usesHttp || inlineJobs) httpActivities.PostConfigureServices(builder.Services);
         // #6752: Cancel's Terminate replies can be scripted, so its unconfirmed (503) answers are driven through the endpoint.
         var operatorDescriptor = builder.Services.Last(item => item.ServiceType == typeof(KernelOperatorIngress));
         var operators = (KernelOperatorIngress)operatorDescriptor.ImplementationInstance!;
@@ -332,6 +378,22 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         retainedApi.MapEndpoints(app, app.Environment);
         kernelHosting.MapEndpoints(app, app.Environment);
         if (usesHttp) httpActivities.MapEndpoints(app, app.Environment);
+        var calls = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var started = new[] { "a", "b", "downstream" }.ToDictionary(id => id,
+            _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var release = started.Keys.ToDictionary(id => id,
+            _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (inlineJobs)
+        {
+            app.MapGet("/fixture/job/{branch}", async (string branch, CancellationToken aborted) =>
+            {
+                calls.Enqueue(branch);
+                started[branch].TrySetResult();
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, aborted);
+                await release[branch].Task.WaitAsync(stop.Token);
+                return Results.Ok();
+            });
+        }
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
@@ -339,38 +401,45 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
         timing?.Mark("workflow-publication");
         var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
-        await materials.SaveAsync(canonical, token);
-        await materials.SaveAsync(flowchart, token);
-        await materials.SaveAsync(waiting, token);
-        await PublishAsync(alias, "blue");
-        await PublishAsync(sibling, "default");
-        await PublishAsync(flowchart, "default");
-        await PublishAsync(waiting, "default");
-        if (verifiesRecovery)
+        if (!inlineJobs) await PublishFixturesAsync();
+
+        async Task PublishFixturesAsync()
         {
-            await materials.SaveAsync(recoverable, token);
-            await materials.SaveAsync(recoverableFlowchart, token);
-            await PublishAsync(recoverable, "default");
-            await PublishAsync(recoverableFlowchart, "default");
-        }
-        await materials.SaveAsync(pure, token);
-        await PublishAsync(pure, "default");
-        if (recordEphemeralTestCompletion.HasValue)
-        {
-            await materials.SaveAsync(slow, token);
-            await materials.SaveAsync(refusedInlineTest, token);
-            if (recordEphemeralTestCompletion is false) await materials.SaveAsync(uncertain, token);
-        }
-        if (inline)
-        {
-            foreach (var candidate in new[] { slow, retractedInline, initialFault, uncertain })
+            await materials.SaveAsync(canonical, token);
+            await materials.SaveAsync(flowchart, token);
+            await materials.SaveAsync(waiting, token);
+            await PublishAsync(alias, "blue");
+            await PublishAsync(sibling, "default");
+            await PublishAsync(flowchart, "default");
+            await PublishAsync(waiting, "default");
+            if (verifiesRecovery)
             {
-                await materials.SaveAsync(candidate, token);
-                await PublishAsync(candidate, "default");
+                await materials.SaveAsync(recoverable, token);
+                await materials.SaveAsync(recoverableFlowchart, token);
+                await PublishAsync(recoverable, "default");
+                await PublishAsync(recoverableFlowchart, "default");
+            }
+            await materials.SaveAsync(pure, token);
+            await PublishAsync(pure, "default");
+            if (recordEphemeralTestCompletion.HasValue)
+            {
+                await materials.SaveAsync(slow, token);
+                await materials.SaveAsync(refusedInlineTest, token);
+                if (recordEphemeralTestCompletion is false) await materials.SaveAsync(uncertain, token);
+            }
+            if (inline)
+            {
+                foreach (var candidate in new[] { slow, retractedInline, initialFault, uncertain })
+                {
+                    await materials.SaveAsync(candidate, token);
+                    await PublishAsync(candidate, "default");
+                }
             }
         }
+
         var shell = app.Services.GetRequiredService<KernelShellRuntime>();
         timing?.Mark("shell-start");
+        if (inlineJobs && directory is null && foundation is null) await shell.PrepareStoreAsync(token);
         await shell.StartAsync(token);
         try
         {
@@ -619,6 +688,59 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             {
                 var scope = EmbeddedTenant.Bind(Scope.Value);
                 var read = await shell.ReadAsync(token);
+                if (inlineJobs)
+                {
+                    if (directory is null)
+                        Assert.Equal(foundation is null, app.Services.GetRequiredService<KernelShellStorage>().AtomicFirstTurn);
+                    // Hold each request until the test observes its predecessor or its independent sibling.
+                    ExecutableNode Call(string id) => SendHttp(id, [Literal("Url", $"{address}/fixture/job/{id}", "Uri")]);
+                    var parallel = Node("parallel", "Elsa.Parallel",
+                        structure: Structure("elsa.parallel.structure", new { branches = new[] { new { name = "a", activity = "a" }, new { name = "b", activity = "b" } } }),
+                        slots: [Slot("Parallel.Branch[a]", Call("a")), Slot("Parallel.Branch[b]", Call("b"))]);
+                    var workflow = Ephemeral(ExecutableOf("inline-jobs", "inline-jobs", Sequence("sequence",
+                        sequential ? Sequence("ordered", Call("a"), Call("b")) : parallel, Call("downstream"),
+                        SetOutput("joined", "message", Literal("value", "both finished")))));
+                    await materials.SaveAsync(workflow, token);
+                    await PublishAsync(workflow, "default");
+                    var receipt = await InlineAsync(workflow, HttpStatusCode.OK, "Committed");
+                    Assert.Equal("Running", receipt.ActorStatus);
+                    Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), receipt.CommandDispatchStatus);
+                    var execution = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+                    var first = coverage == StandardExecuteCoverage.InlineJobsBFirst ? "b" : "a";
+                    var second = first == "b" ? "a" : "b";
+                    await started[first].Task.WaitAsync(token);
+                    if (sequential) Assert.Equal(new[] { "a" }, calls.ToArray());
+                    else await started[second].Task.WaitAsync(token);
+                    var initialRevision = Assert.IsType<long>((await read.TailAsync(scope, execution, cancellationToken: token)).JournalHeadRevision);
+                    Assert.False(started["downstream"].Task.IsCompleted);
+                    release[first].SetResult();
+                    if (sequential) await started[second].Task.WaitAsync(token);
+                    while ((await read.TailAsync(scope, execution, cancellationToken: token)).JournalHeadRevision == initialRevision)
+                        await Task.Delay(25, token);
+                    var partial = Assert.IsType<Contract.ActorView>(await read.GetAsync(scope, execution, token));
+                    Assert.Equal(Contract.ActorStatus.Running, partial.Header.Status);
+                    Assert.False(started["downstream"].Task.IsCompleted);
+                    Assert.Equal(new[] { "a", "b" }, calls.Order(StringComparer.Ordinal));
+                    release[second].SetResult();
+                    await started["downstream"].Task.WaitAsync(token);
+                    release["downstream"].SetResult();
+                    var view = Assert.IsType<Contract.ActorView>(await read.GetAsync(scope, execution, token));
+                    while (view.Header.Status == Contract.ActorStatus.Running)
+                    {
+                        await Task.Delay(25, token);
+                        view = Assert.IsType<Contract.ActorView>(await read.GetAsync(scope, execution, token));
+                    }
+                    Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+                    Assert.Equal("downstream", calls.Last());
+                    Assert.Equal(new[] { "a", "b", "downstream" }, calls.Order(StringComparer.Ordinal));
+                    if (sequential) Assert.Equal(new[] { "a", "b", "downstream" }, calls.ToArray());
+                    Assert.Equal(receipt.SourceReferenceId, Kernel.WorkflowActor.WorkflowActor.DescribeRun(view.Header)?.PublishedStart?.SourceReferenceId);
+                    var result = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(read).ReadTerminalOutputAsync(scope,
+                        execution, view.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
+                    using var values = JsonDocument.Parse(Assert.IsType<byte[]>(result?.Values));
+                    Assert.Equal("both finished", values.RootElement.GetProperty("message").GetString());
+                    return;
+                }
                 var pinRead = stores.GetRequiredService<IRuntimeKernelExecutablePinStore>();
                 var initial = await DurableRowCountAsync();
                 var pinTail = await pinRead.ReadOpenTailAsync(Scope, token);
