@@ -91,7 +91,7 @@ public sealed class RegisteredControlFlowTests
 
         var fallback = LegacyActivitySource.Register(new Activities.ActivityRegistration(type, descriptor, ForbiddenFactory, hasOpaqueFactory: true), type);
         Assert.Null(CompositeCompatibility.ForExactRegistration(fallback));
-        Assert.Same(Assert.IsType<CompositeCompatibility>(LegacyActivitySource.BridgeFor(fallback)?.Composite),
+        Assert.Same(Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForRegistration(fallback)),
             NativeExecutableMapper.ReadCompositeCompatibility(fallback));
 
         static Activities.IActivityImplementation ForbiddenFactory(IServiceProvider _) =>
@@ -135,10 +135,11 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Theory]
-    [InlineData("4.2.0", Switch.StructureSchemaVersion, "MatchAny", "Notify|Approved")]
-    [InlineData("4.1.0", Switch.LegacyStructureSchemaVersion, null, "Approved")]
+    [InlineData("4.2.0", Switch.StructureSchemaVersion, "MatchAny", "Notify|Approved", false)]
+    [InlineData("4.1.0", Switch.LegacyStructureSchemaVersion, null, "Approved", false)]
+    [InlineData("4.1.0", Switch.LegacyStructureSchemaVersion, null, "Approved", true)]
     public async Task Installed_switch_keeps_its_order_and_pinned_schema_across_a_wait(
-        string version, string schemaVersion, string? mode, string expected)
+        string version, string schemaVersion, string? mode, string expected, bool opaqueLegacy)
     {
         RuntimeInputBinding[] inputs = mode is null
             ? [Literal("Value", "Approved", "String")]
@@ -156,13 +157,18 @@ public sealed class RegisteredControlFlowTests
                 }, schemaVersion),
                 [Slot(Switch.CaseSlotName("Approved"), Node("wait", Types.Event, [Literal("EventName", "continue", "String")]))],
                 version: version))]);
-        using var services = RegisteredParallelTests.Host.BuildServices();
+        using var services = RegisteredParallelTests.Host.BuildServices(opaqueLegacy
+            ? collection => UseOpaqueLegacyComposite<Switch>(collection)
+            : null);
         var (model, workflow) = BuildModel(root, services);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Nodes["switch"].Type);
+        Assert.Equal(version, workflow.Nodes["switch"].Hosted!.PinnedVersion);
         var waiting = await NativeTurn.StartAsync(model, workflow);
 
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Single(waiting.Native.Waits);
+        Assert.Equal("Kernel.Native.HostedComposite:Elsa.Switch",
+            Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "switch").ActivityType);
         var store = new InMemoryWorkflowExecutableStore();
         await store.SaveAsync(Executable(root));
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
@@ -323,25 +329,32 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Theory]
-    [InlineData("Elsa.For", "elsa.for.structure", "For.Body", "index", "1")]
-    [InlineData("Elsa.ForEach", "elsa.foreach.structure", "ForEach.Body", "currentItem", "\"last\"")]
+    [InlineData("Elsa.For", "elsa.for.structure", "For.Body", "index", "1", false)]
+    [InlineData("Elsa.ForEach", "elsa.foreach.structure", "ForEach.Body", "currentItem", "\"last\"", false)]
+    [InlineData("Elsa.ForEach", "elsa.foreach.structure", "ForEach.Body", "currentItem", "\"last\"", true)]
     public async Task Installed_counted_loops_reopen_each_wait_under_the_same_iteration(
-        string type, string kind, string slot, string variable, string result)
+        string type, string kind, string slot, string variable, string result, bool opaqueLegacy)
     {
         RuntimeInputBinding[] inputs = variable == "index"
             ? [Literal("End", 2, "Int32")]
             : [Literal("Collection", new[] { "first", "last" }, "Object"), Literal("ExposeIndex", false, "Boolean")];
         var body = Sequence("body", Node("wait", Types.Event, [Literal("EventName", "continue", "String")]),
             SetOutput("after", "last", VariableRead("value", variable, "loop")));
-        var root = Node("loop", type, inputs, Structure(kind, new { body = "body", iterationValues = new[] { variable } }),
+        var iterationValues = opaqueLegacy ? new[] { variable, "currentIndex" } : new[] { variable };
+        var root = Node("loop", type, inputs, Structure(kind, new { body = "body", iterationValues }),
             [Slot(slot, body)]);
         var executable = Executable(root);
-        using var services = RegisteredParallelTests.Host.BuildServices();
+        using var services = RegisteredParallelTests.Host.BuildServices(opaqueLegacy
+            ? collection => UseOpaqueLegacyComposite<ForEach>(collection)
+            : null);
         var (model, workflow) = BuildModel(root, services, executable: executable);
         Assert.Equal(typeof(Native.HostedComposite), workflow.Root.Type);
+        Assert.Equal(root.ActivityTypeVersion, workflow.Root.Hosted!.PinnedVersion);
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
         Assert.Single(waiting.Native.Waits);
+        Assert.Equal($"Kernel.Native.HostedComposite:{type}",
+            Assert.Single(waiting.Native.Frames.Values, frame => frame.Node == "loop").ActivityType);
 
         var store = new InMemoryWorkflowExecutableStore();
         await store.SaveAsync(executable);
@@ -366,13 +379,14 @@ public sealed class RegisteredControlFlowTests
     }
 
     [Theory]
-    [InlineData(null, false, 2)]
-    [InlineData("true", false, 2)]
-    [InlineData("false", false, 1)]
-    [InlineData("false", true, 1)]
-    [InlineData(" FALSE ", true, 1)]
+    [InlineData(null, false, 2, false)]
+    [InlineData("true", false, 2, false)]
+    [InlineData("false", false, 1, false)]
+    [InlineData("false", true, 1, false)]
+    [InlineData(" FALSE ", true, 1, false)]
+    [InlineData("false", true, 1, true)]
     public async Task An_installed_loop_exposes_its_index_or_reaches_the_enclosing_index(
-        string? exposeIndex, bool historical, int expected)
+        string? exposeIndex, bool historical, int expected, bool opaqueLegacy)
     {
         var hidden = exposeIndex is not null && !bool.Parse(exposeIndex);
         var index = hidden ? "outer" : "inner";
@@ -399,6 +413,7 @@ public sealed class RegisteredControlFlowTests
             new ExpressionsFeature().ConfigureServices(expressions);
             new JavaScriptFeature().ConfigureServices(expressions);
             new JintFeature().ConfigureServices(expressions);
+            if (opaqueLegacy) UseOpaqueLegacyComposite<ForEach>(expressions);
         });
         var (model, workflow) = BuildModel(outer, services, expressions: new PortableNativeExpressions(
             () => (services, new MappedRunTests.NoLifetime()), new MappedRunTests.Warnings()));
@@ -411,14 +426,18 @@ public sealed class RegisteredControlFlowTests
         Assert.Equal(expected, turn.Output["script"]!.GetValue<int>());
     }
 
-    [Fact]
-    public void A_historical_bound_read_is_refused_when_the_installed_loop_hides_its_index()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_historical_bound_read_is_refused_when_the_installed_loop_hides_its_index(bool opaqueLegacy)
     {
         var root = Node("loop", Types.ForEach,
             [Literal("Collection", new[] { "item" }, "Object"), Literal("ExposeIndex", false, "Boolean")],
             Structure("elsa.foreach.structure", new { body = "output", iterationValues = new[] { "currentItem", "currentIndex" } }),
             [Slot("ForEach.Body", SetOutput("output", "index", VariableRead("value", "currentIndex", "loop")))]);
-        using var services = RegisteredParallelTests.Host.BuildServices();
+        using var services = RegisteredParallelTests.Host.BuildServices(opaqueLegacy
+            ? collection => UseOpaqueLegacyComposite<ForEach>(collection)
+            : null);
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => BuildModel(root, services));
 
@@ -447,6 +466,33 @@ public sealed class RegisteredControlFlowTests
         Assert.Equal(0, Entries(turn, "i:", "loop"));
         Assert.Equal(0, Entries(turn, "c:", "loop"));
         Assert.Equal("body finished" + Environment.NewLine + "continued" + Environment.NewLine, output.ToString());
+    }
+
+    private static void UseOpaqueLegacyComposite<T>(IServiceCollection services) where T : Activities.CompositeActivity
+    {
+        var createRegistry = services.Last(item => item.ServiceType == typeof(Activities.IActivityRegistry)).ImplementationFactory!;
+        services.AddSingleton<Activities.IActivityRegistry>(provider =>
+        {
+            var installed = (Activities.IActivityRegistry)createRegistry(provider);
+            var registration = Assert.Single(new LegacyActivitySource([new(typeof(T))],
+                new WithoutKeyedServiceInspection((IKeyedServiceProvider)provider)).Activities());
+            Assert.False(registration.FactoryBindsDeclaredImplementation);
+            Assert.Null(registration.BindingImplementationType);
+            var exact = Assert.Single(installed.All, item => item.Descriptor.Type == registration.Descriptor.Type);
+            return new KernelActivityRegistry(installed.All.Select(item => ReferenceEquals(item, exact) ? registration : item),
+                [], provider);
+        });
+    }
+
+    private sealed class WithoutKeyedServiceInspection(IKeyedServiceProvider provider) : IKeyedServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == typeof(IServiceProviderIsKeyedService)
+            ? null
+            : provider.GetService(serviceType);
+
+        public object? GetKeyedService(Type serviceType, object? serviceKey) => provider.GetKeyedService(serviceType, serviceKey);
+        public object GetRequiredKeyedService(Type serviceType, object? serviceKey) =>
+            provider.GetRequiredKeyedService(serviceType, serviceKey);
     }
 
     private static int Entries(NativeTurn turn, string kind, string node) => turn.Recorded.Count(entry =>

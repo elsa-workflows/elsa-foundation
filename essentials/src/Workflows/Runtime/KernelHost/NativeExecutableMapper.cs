@@ -205,7 +205,7 @@ public static partial class NativeExecutableMapper
             ReadCompositeCompatibility(registration)?.ReadsVersion(structure.SchemaVersion) == true);
 
     internal static CompositeCompatibility? ReadCompositeCompatibility(Registration registration) =>
-        CompositeCompatibility.ForExactRegistration(registration) ?? LegacyActivitySource.BridgeFor(registration)?.Composite;
+        CompositeCompatibility.ForRegistration(registration);
 
     private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
     {
@@ -562,10 +562,10 @@ public static partial class NativeExecutableMapper
                 var registration = registrations[id];
                 if (FindPrototype(registration) is { } fixtureShape)
                     return fixtureShape.ActivityType;
+                if (ReadCompositeCompatibility(registration) is not null)
+                    return typeof(Native.HostedComposite);
                 if (LegacyActivitySource.BridgeFor(registration) is { } bridge)
                 {
-                    if (bridge.Composite is not null)
-                        return typeof(Native.HostedComposite);
                     if (typeof(Elsa.Activities.IActivityImplementation).IsAssignableFrom(bridge.ActivityType) || ClrAlias(node) is not null)
                         return typeof(Native.RegisteredLeaf);
                 }

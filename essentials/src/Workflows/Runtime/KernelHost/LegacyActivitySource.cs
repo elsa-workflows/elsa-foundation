@@ -20,17 +20,15 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType,
         RuntimeActivityRegistration? declaration = null, Func<IRuntimeActivityCapabilities, string?>? runAvailability = null)
     {
-        var composite = typeof(Contracts.CompositeActivity).IsAssignableFrom(activityType)
-            ? new CompositeCompatibility(activityType)
-            : null;
-        Bridges.Add(registration, new(activityType, declaration, runAvailability, composite));
+        Bridges.Add(registration, new(activityType, declaration, runAvailability));
+        CompositeCompatibility.RecordLegacyDeclaration(registration, activityType);
         return registration;
     }
 
     internal static LegacyActivityBridge? BridgeFor(Contracts.ActivityRegistration registration) => Bridges.TryGetValue(registration, out var bridge) ? bridge : null;
 
     internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration,
-        Func<IRuntimeActivityCapabilities, string?>? RunAvailability, CompositeCompatibility? Composite);
+        Func<IRuntimeActivityCapabilities, string?>? RunAvailability);
 
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;
