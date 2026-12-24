@@ -7,20 +7,19 @@ the plan job that calls it stays off the critical path. The generator's `test-ti
 against the project graph; this script trusts that check and only refuses JSON it cannot use.
 
 Usage:
-  test_tiers.py select --tier pr|full|push|nightly [--manifest <file>] [--base <sha> --head <sha>]
+  test_tiers.py select --tier pr|full|all [--manifest <file>] [--base <sha> --head <sha>]
                        [--event <github event>] [--github-output <file>] [--summary <file>]
   test_tiers.py check-docs [--root <dir>]
   test_tiers.py --self-test
 
 CLI tiers:
-  pr       PR shards. When `integrationLeavesPrTier` is false, these already include the integration tests.
-  full     Integration and EF container shards only.
-  push     PR shards plus separate integration shards when `integrationLeavesPrTier` is true.
-  nightly  The `push` tier plus EF container shards.
+  pr    PR shards.
+  full  Integration and EF container shards.
+  all   Both.
 
 With `--event pull_request`, tools/ci/affected_tests.py uses the diff to select affected test projects (#3787).
 Empty shards drop out, though one PR shard may be needed to build the solution. Other events keep every shard
-in the requested tier. On a push to main, CI requests `pr`.
+in the requested tier.
 """
 
 from __future__ import annotations
@@ -41,8 +40,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import affected_tests  # noqa: E402
 
 MANIFEST = "tools/ci/test-tiers.json"
-RULESET = "main-2"
-FULL_TIER_CONTEXT = "Full tier"
 
 
 class ManifestError(Exception):
@@ -131,7 +128,7 @@ def container_matrix(manifest: dict, keep: Keep = _all) -> dict:
 
 def build_proof_shard(manifest: dict) -> list[dict]:
     """One PR shard cut to its quickest whole project. A lone PR shard builds the whole solution. When a pull request
-    keeps no PR-tier test but changes a solution project that neither Architecture guards nor Core-only builds, this
+    keeps no PR-tier test but changes a solution project that Architecture guards does not build, this
     shard keeps the solution build, and the compile-break check it gives (#543), in `Build & test`."""
     medians = {entry["project"]: entry.get("medianMinutes") for entry in manifest["projects"]}
     best = None
@@ -149,7 +146,6 @@ def build_proof_shard(manifest: dict) -> list[dict]:
 def select(manifest: dict, tier: str, keep: Keep = _all, build_proof: bool = False) -> dict[str, dict]:
     """`keep` says which test projects run: all of them unless a pull request narrows it. With `build_proof`, a PR
     tier that keeps no shard still gets one, cut to its quickest project, so the solution is still built."""
-    switch = bool(manifest.get("integrationLeavesPrTier"))
     shards = manifest["shards"]
     empty = {"include": []}
     pr = test_matrix(manifest, shards["pr"], "", keep)
@@ -161,11 +157,8 @@ def select(manifest: dict, tier: str, keep: Keep = _all, build_proof: bool = Fal
         return {"pr": pr, "integration": empty, "container": empty}
     if tier == "full":
         return {"pr": empty, "integration": integration, "container": containers}
-    if tier in ("push", "nightly"):
-        # While the switch is off, the PR shards already carry the integration units; running the integration shards
-        # as well would run those tests twice.
-        return {"pr": pr, "integration": integration if switch else empty,
-                "container": containers if tier == "nightly" else empty}
+    if tier == "all":
+        return {"pr": pr, "integration": integration, "container": containers}
     raise ManifestError(f"unknown tier `{tier}`")
 
 
@@ -194,42 +187,6 @@ def job_entry(manifest: dict, shard: str, projects: list[str]) -> dict:
 
 def slnf_projects(text: str) -> list[str]:
     return [project.replace("\\", "/") for project in json.loads(text)["solution"]["projects"]]
-
-
-def switch_turned_on(base_text: str | None, head: dict) -> bool:
-    if not head.get("integrationLeavesPrTier"):
-        return False
-    if base_text is None:
-        return True
-    try:
-        return not json.loads(base_text).get("integrationLeavesPrTier")
-    except json.JSONDecodeError:
-        return True
-
-
-def ruleset_requires(context: str, fetch: Callable[[str], object]) -> bool:
-    for ruleset in fetch("rulesets") or []:
-        if ruleset.get("name") != RULESET:
-            continue
-        detail = fetch(f"rulesets/{ruleset['id']}") or {}
-        for rule in detail.get("rules", []):
-            if rule.get("type") == "required_status_checks":
-                checks = rule.get("parameters", {}).get("required_status_checks", [])
-                if any(check.get("context") == context for check in checks):
-                    return True
-    return False
-
-
-def gh_fetch(path: str) -> object:
-    repo = os.environ.get("GITHUB_REPOSITORY", "elsa-workflows/elsa-foundation")
-    result = subprocess.run([os.environ.get("GH", "gh"), "api", f"repos/{repo}/{path}"],
-                            capture_output=True, text=True, check=True)
-    return json.loads(result.stdout)
-
-
-def git_show(sha: str, path: str) -> str | None:
-    result = subprocess.run(["git", "show", f"{sha}:{path}"], capture_output=True, text=True)
-    return result.stdout if result.returncode == 0 else None
 
 
 def summary_table(matrices: dict[str, dict]) -> str:
@@ -281,17 +238,17 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
             if len(ordered) > limit:
                 lines.append(f"- and {len(ordered) - limit} more")
             lines.append("")
-        lines.append("This plan uses the pull request diff to select test projects. Architecture guards, Core-only "
-                     "and Generated maps are separate jobs. A missed dependency may first surface after merge, "
-                     "when a push to `main` runs all PR-tier shards.")
+        lines.append("This plan uses the pull request diff to select test projects. Architecture guards and "
+                     "Generated maps are separate jobs. A missed dependency surfaces in the merge queue, which runs "
+                     "all PR-tier shards.")
         lines.append("")
         listed("Changed projects", decision.changed_projects)
         if decision.placed_elsewhere:
             listed("Paths no project owns, counted for the projects that read them", set(decision.placed_elsewhere))
         listed("Selected test projects", _selected_projects(matrices))
         if build_proof:
-            lines.append("No PR-tier test is affected, but the change reaches a solution project that neither "
-                         "Architecture guards nor Core-only builds, so one PR shard is kept, cut to its quickest "
+            lines.append("No PR-tier test is affected, but the change reaches a solution project that "
+                         "Architecture guards does not build, so one PR shard is kept, cut to its quickest "
                          "project, to build the solution.")
             lines.append("")
     for name, total in totals.items():
@@ -328,28 +285,17 @@ def defer_etl_worker_tests(entries: list[dict], base: str | None, head: str | No
         entry["wholeTestFilters"] = {ETL_PROJECT: test_filter}
 
 
-def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fetch,
+def run_select(args: argparse.Namespace,
                decide: Callable[..., affected_tests.Decision] = affected_tests.compute) -> int:
     with open(args.manifest, encoding="utf-8") as handle:
         manifest = load(handle.read())
-    if args.base and switch_turned_on(git_show(args.base, MANIFEST), manifest):
-        try:
-            required = ruleset_requires(FULL_TIER_CONTEXT, fetch)
-        except (subprocess.CalledProcessError, OSError, json.JSONDecodeError) as error:
-            print(f"test_tiers: could not read the rulesets to verify the switch: {error}", file=sys.stderr)
-            return 1
-        if not required:
-            print(f"test_tiers: this change sets integrationLeavesPrTier to true, but ruleset {RULESET} does not "
-                  f"require `{FULL_TIER_CONTEXT}`. Integration-tier projects may leave the PR tier only after the full "
-                  f"tier is a required check (FR-011). Ask an admin to add it, then re-run.", file=sys.stderr)
-            return 1
     decision = None
     if getattr(args, "event", None) == "pull_request":
         decision = decide(args.base, args.head, always_run=set(manifest.get("ownJobs", {})))
     keep = decision.keeps if decision else _all
     matrices = select(manifest, args.tier, keep)
     build_proof = bool(decision and decision.unbuilt and not matrices["pr"]["include"]
-                       and args.tier in ("pr", "push", "nightly"))
+                       and args.tier in ("pr", "all"))
     if build_proof:
         matrices = select(manifest, args.tier, keep, build_proof=True)
     if decision is not None and args.tier == "pr":
@@ -371,7 +317,6 @@ def run_select(args: argparse.Namespace, fetch: Callable[[str], object] = gh_fet
 # Workflow and documentation guards (FR-003, FR-007, FR-024, FR-025) -------------------------------------------------
 
 CI = ".github/workflows/ci.yml"
-CI_FULL = CI  # Both required aggregates now live in the same workflow.
 MERGING = "docs/contributing/merging.md"
 DOCS_ANCHOR = "merging.md#ci-tiers"
 SKILLS = [".claude/skills/elsa-auto-review-merge/SKILL.md", ".claude/skills/elsa-quality-fix/SKILL.md",
@@ -407,17 +352,14 @@ def _pr_bases(trigger: str) -> list[str]:
     return [line.strip()[2:].strip() for line in branches.group(1).splitlines()] if branches else []
 
 
-MAPS_CONTEXT = "Generated maps fresh"
-STUB_IF = "if: ${{ !cancelled() && github.event_name == 'pull_request' }}"
-BUILD_NEEDS = ("plan-tiers", "pr-shard", "architecture-guards", "core-only", "generated-maps", "plan-scope",
-               "studio-lint-and-test")
+BUILD_NEEDS = ("plan", "pr-shard", "architecture-guards", "generated-maps", "studio-lint-and-test")
+BUILD_IF = "if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci' && inputs.tier != 'full') }}"
 
 
-def check_workflows(ci: str, ci_full: str) -> list[str]:
-    """A required context must never be skippable, and no labeled trigger may sit on a required workflow (research R8).
+def check_workflows(ci: str) -> list[str]:
+    """`Build & test`, the one required check, must always report and must consume every job it stands for.
     The merge_group trigger is required: main lands through a merge queue, and an entry whose `Build & test` never
-    reports is dropped when the queue times out (#3786).
-    Lean CI: `Build & test` is the one gate; `Full tier` and `Generated maps fresh` are stubs until main-2 drops them."""
+    reports is dropped when the queue times out (#3786)."""
     problems = []
     bases = _pr_bases(ci.split("\njobs:\n", 1)[0] + "\n")
     if sorted(bases) != sorted(PR_BASES):
@@ -433,17 +375,16 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
         problems.append(f"{CI}: expected exactly one job named `Build & test`, found {len(build)}")
     else:
         block = build[0]
-        if not any(condition in block for condition in (
-                "if: ${{ !cancelled() }}",
-                "if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci') }}")):
-            problems.append(f"{CI}: `Build & test` must run with `if: ${{{{ !cancelled() }}}}` so it always reports")
+        if BUILD_IF not in block:
+            problems.append(f"{CI}: `Build & test` must run with `{BUILD_IF}`, so it reports on every event that needs it "
+                            f"and stays silent on a manual run that leaves the PR tier out")
         needs = re.search(r"^    needs:\s*\[([^\]]*)\]", block, re.M)
         for job in BUILD_NEEDS:
             if not needs or job not in [n.strip() for n in needs.group(1).split(",")]:
                 problems.append(f"{CI}: `Build & test` must need `{job}`")
-        # Lean CI: the Studio frontend checks are the one Studio proof in the gate, checked before the docs-only fast path
+        # The Studio frontend checks are the one Studio proof in the gate, checked before the docs-only fast path
         # (a documentation-only change can still touch Studio); generated maps runs on every pull request, so it is too.
-        for key, source in {"SCOPE": "needs.plan-scope.result", "STUDIO_SELECTED": "needs.plan-scope.outputs.studio",
+        for key, source in {"PLAN": "needs.plan.result", "STUDIO_SELECTED": "needs.plan.outputs.studio",
                             "STUDIO_FRONTEND": "needs.studio-lint-and-test.result",
                             "MAPS": "needs.generated-maps.result"}.items():
             if f"{key}: ${{{{ {source} }}}}" not in block:
@@ -456,24 +397,13 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
         for key in ("STUDIO_FRONTEND", "MAPS"):
             if docs_only >= 0 and block.find(f"{key}: ") > docs_only:
                 problems.append(f"{CI}: Build & test must check {key} before the docs-only fast path")
-    # Lean CI: `Full tier` and `Generated maps fresh` are pass-through stubs that keep the two required contexts reporting
-    # on every pull request until ruleset main-2 drops them. A stub needs nothing, so nothing can leave it skipped.
-    for context in (FULL_TIER_CONTEXT, MAPS_CONTEXT):
-        stubs = [block for block in _jobs(ci_full if context == FULL_TIER_CONTEXT else ci).values()
-                 if _job_name(block) == context]
-        if len(stubs) != 1:
-            problems.append(f"{CI}: expected exactly one job named `{context}`, found {len(stubs)}")
-            continue
-        if STUB_IF not in stubs[0] or re.search(r"^    needs:", stubs[0], re.M):
-            problems.append(f"{CI}: the `{context}` stub must run with `{STUB_IF}` and need nothing, so it always reports "
-                            f"on a pull request")
     # A second suite on the same commit makes GitHub wait for the required contexts again, and repeats the whole run.
     if "ready_for_review" in "\n".join(line.split("#", 1)[0] for line in trigger.splitlines()):
         problems.append(f"{CI}: marking a PR ready must not start another run of the same commit")
     # #3708: the latest ready suite must execute all required contexts, not rename/skip
     # the PR tier and maps while leaving their green results in an earlier draft suite.
-    for job in ("plan-tiers", "build-and-test", "generated-maps", "generated-maps-fresh", "full-tier"):
-        block = _jobs(ci).get(job) or _jobs(ci_full).get(job, "")
+    for job in ("plan", "build-and-test", "generated-maps"):
+        block = _jobs(ci).get(job, "")
         if not block:
             problems.append(f"{CI}: missing `{job}` required for complete ready runs")
         # A folded/quoted scalar may put the exclusion on a continuation line.
@@ -494,11 +424,9 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
     concurrency = ci.split("\njobs:\n", 1)[0]
     if re.search(r"^.*ready_for_review.*(?:'ready'|'head').*$", concurrency, re.M):
         problems.append(f"{CI}: ready and head events must share one PR concurrency group")
-    for path, text in ((CI, ci), (CI_FULL, ci_full)):
-        # Comments explain why there is no label trigger; only YAML outside them counts.
-        trigger = "\n".join(line.split("#", 1)[0] for line in text.split("\njobs:\n", 1)[0].splitlines())
-        if re.search(r"\blabeled\b", trigger):
-            problems.append(f"{path}: a `labeled` trigger on a workflow that reports a required check lets any label cancel a real run")
+    # Comments explain why there is no label trigger; only YAML outside them counts.
+    if re.search(r"\blabeled\b", "\n".join(line.split("#", 1)[0] for line in trigger.splitlines())):
+        problems.append(f"{CI}: a `labeled` trigger on a workflow that reports a required check lets any label cancel a real run")
     return problems
 
 
@@ -526,8 +454,8 @@ def check_docs(read: Callable[[str], str | None]) -> list[str]:
         if LOCAL_COMMAND not in text or LOCAL_ANCHOR not in text:
             problems.append(f"{pointer}: no `{LOCAL_COMMAND}` with a link to docs/contributing/{LOCAL_ANCHOR}")
     ci = read(CI) or ""
-    if not re.search(r"^      tier:\n(?:        .*\n)*?        options: \[full, pr\]", ci, re.M):
-        problems.append(f"{CI}: the workflow_dispatch input `tier` with options [full, pr] is what `{DISPATCH}` relies on")
+    if not re.search(r"^      tier:\n(?:        .*\n)*?        options: \[full, pr, all\]", ci, re.M):
+        problems.append(f"{CI}: the workflow_dispatch input `tier` with options [full, pr, all] is what `{DISPATCH}` relies on")
     return problems
 
 
@@ -541,11 +469,10 @@ def _read_file(path: str) -> str | None:
 
 # Self-test -----------------------------------------------------------------------------------------------------------
 
-def _fixture(switch: bool = False) -> dict:
+def _fixture() -> dict:
     split = "t/Big/Big.Tests.csproj"
     return {
         "schema": 1,
-        "integrationLeavesPrTier": switch,
         "projects": [],
         "splits": {split: {"groups": [
             {"name": "big-a", "classes": ["Big.Tests.Alpha", "Big.Tests.Beta"]},
@@ -560,15 +487,6 @@ def _fixture(switch: bool = False) -> dict:
         "secretsCompositionSuite": {"suite": "secrets-ef-composition", "project": "t/S/S.Tests.csproj"},
         "quarantine": [],
     }
-
-
-def _ruleset_fetch(required: list[str]) -> Callable[[str], object]:
-    def fetch(path: str) -> object:
-        if path == "rulesets":
-            return [{"id": 7, "name": RULESET}]
-        return {"rules": [{"type": "required_status_checks",
-                           "parameters": {"required_status_checks": [{"context": c} for c in required]}}]}
-    return fetch
 
 
 def self_test() -> int:
@@ -597,10 +515,8 @@ def self_test() -> int:
                                          "secretsProject": "t/S/S.Tests.csproj"}])
     check("full: no PR matrix", not m["pr"]["include"])
 
-    check("push, switch off: no integration shards", not select(_fixture(False), "push")["integration"]["include"])
-    check("push, switch on: integration shards", len(select(_fixture(True), "push")["integration"]["include"]) == 1)
-    check("push: no containers", not select(_fixture(True), "push")["container"]["include"])
-    check("nightly: containers", len(select(_fixture(), "nightly")["container"]["include"]) == 1)
+    m = select(_fixture(), "all")
+    check("all: every matrix", all(matrix["include"] for matrix in m.values()))
 
     # Affected-only selection on pull requests (#3787).
     only = lambda *projects: (lambda project: project in projects)  # noqa: E731
@@ -635,7 +551,7 @@ def self_test() -> int:
         with tempfile.TemporaryDirectory() as scratch:
             manifest, output, summary = (os.path.join(scratch, name) for name in ("m.json", "out", "summary"))
             with open(manifest, "w", encoding="utf-8") as handle:
-                fixture = _fixture(True)
+                fixture = _fixture()
                 first = fixture["shards"]["pr"][0]
                 first["qualifiedBuildRootsSha256"] = build_roots_digest(first["units"])
                 json.dump(fixture, handle)
@@ -655,7 +571,7 @@ def self_test() -> int:
     outputs, _, _ = selected("pull_request", broad, "pr")
     entries = json.loads(outputs["pr_matrix"])["include"]
     check("the second scheduled shard can supply the full compile while the first builds its qualified roots",
-          entries[0].pop("buildSelectedProjects", False) and entries == select(_fixture(True), "pr")["pr"]["include"])
+          entries[0].pop("buildSelectedProjects", False) and entries == select(_fixture(), "pr")["pr"]["include"])
     for event in ("push", "schedule", "merge_group", "workflow_dispatch"):
         outputs, _, _ = selected(event, broad, "pr")
         check(f"{event} keeps the original full builds", json.loads(outputs["pr_matrix"])["include"] == entries)
@@ -714,107 +630,84 @@ def self_test() -> int:
         except ManifestError:
             pass
 
-    on = _fixture(True)
-    check("switch: unchanged true is not a turn-on", not switch_turned_on(json.dumps(_fixture(True)), on))
-    check("switch: false to true is a turn-on", switch_turned_on(json.dumps(_fixture(False)), on))
-    check("switch: off is never a turn-on", not switch_turned_on(None, _fixture(False)))
-    check("ruleset: missing Full tier refuses", not ruleset_requires(FULL_TIER_CONTEXT, _ruleset_fetch(["Build & test"])))
-    check("ruleset: present Full tier allows",
-          ruleset_requires(FULL_TIER_CONTEXT, _ruleset_fetch(["Build & test", FULL_TIER_CONTEXT])))
-
     entry = job_entry(_fixture() | {"projects": [{"project": "t/A/A.Tests.csproj"}]}, "core-only",
                       slnf_projects('{"solution": {"projects": ["src\\\\A\\\\A.csproj", "t\\\\A\\\\A.Tests.csproj"]}}'))
     check("job entry: keeps only test projects, with forward slashes",
           entry == {"shard": "core-only", "whole": ["t/A/A.Tests.csproj"], "split": []})
 
     good_ci = ("on:\n  pull_request:\n    branches:\n      - main\n"
-               "  merge_group:\n    types: [checks_requested]\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
+               "  merge_group:\n    types: [checks_requested]\njobs:\n  plan:\n    name: Plan\n"
                "  generated-maps:\n    name: Generated maps\n"
-               f"  generated-maps-fresh:\n    name: Generated maps fresh\n    {STUB_IF}\n    steps:\n      - run: echo stub\n"
                "  build-and-test:\n    name: Build & test\n"
-               "    needs: [plan-tiers, pr-shard, architecture-guards, core-only, generated-maps, plan-scope, studio-lint-and-test]\n    if: ${{ !cancelled() }}\n")
+               f"    needs: [{', '.join(BUILD_NEEDS)}]\n    {BUILD_IF}\n")
     good_ci += ("    steps:\n      - name: Studio frontend\n        env:\n"
-                "          SCOPE: ${{ needs.plan-scope.result }}\n"
-                "          STUDIO_SELECTED: ${{ needs.plan-scope.outputs.studio }}\n"
+                "          PLAN: ${{ needs.plan.result }}\n"
+                "          STUDIO_SELECTED: ${{ needs.plan.outputs.studio }}\n"
                 "          STUDIO_FRONTEND: ${{ needs.studio-lint-and-test.result }}\n"
                 "      - name: Verify the generated maps\n"
                 "        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n        env:\n"
                 "          MAPS: ${{ needs.generated-maps.result }}\n"
                 "      - name: PR tier\n        env:\n"
-                "          DOCS_ONLY: ${{ needs.plan-tiers.outputs.docs_only }}\n")
-    good_full = ("on:\n  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\njobs:\n  full-tier:\n"
-                 f"    name: Full tier\n    {STUB_IF}\n    steps:\n      - run: echo stub\n")
-    check("workflows: the real shape passes", not check_workflows(good_ci, good_full))
+                "          DOCS_ONLY: ${{ needs.plan.outputs.docs_only }}\n")
+    check("workflows: the real shape passes", not check_workflows(good_ci))
     check("workflows: a missing merge_group trigger fails",
-          bool(check_workflows(good_ci.replace("  merge_group:\n    types: [checks_requested]\n", ""), good_full)))
+          bool(check_workflows(good_ci.replace("  merge_group:\n    types: [checks_requested]\n", ""))))
     check("workflows: generated maps left unchecked in the merge queue fails",
-          bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'", ""), good_full)))
+          bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'", ""))))
     check("workflows: a maps condition that can never hold fails",
           bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'",
-                                               " && github.event_name == 'merge_group'"), good_full)))
+                                               " && github.event_name == 'merge_group'"))))
     check("workflows: a second run on the ready transition fails",
-          bool(check_workflows(good_ci.replace("    branches:\n", "    types: [opened, ready_for_review]\n    branches:\n", 1),
-                               good_full)))
+          bool(check_workflows(good_ci.replace("    branches:\n", "    types: [opened, ready_for_review]\n    branches:\n", 1))))
     check("workflows: pull requests to an initiative branch must not start CI",
-          bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1), good_full)))
+          bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1))))
     check("workflows: pull requests to main must run CI",
-          bool(check_workflows(good_ci.replace("      - main\n", "", 1), good_full)))
+          bool(check_workflows(good_ci.replace("      - main\n", "", 1))))
     check("workflows: no other pull-request base joins unnoticed",
-          bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'release/**'\n", 1), good_full)))
+          bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'release/**'\n", 1))))
     check("workflows: a skippable Build & test fails",
-          bool(check_workflows(good_ci.replace("if: ${{ !cancelled() }}", "if: ${{ needs.x.outputs.y }}"), good_full)))
+          bool(check_workflows(good_ci.replace(BUILD_IF, "if: ${{ needs.x.outputs.y }}"))))
     check("workflows: a ready-only skip of the required PR context fails",
-          bool(check_workflows(good_ci.replace("if: ${{ !cancelled() }}",
-               "if: ${{ !cancelled() && github.event.action != 'ready_for_review' }}"), good_full)))
+          bool(check_workflows(good_ci.replace(BUILD_IF,
+               "if: ${{ !cancelled() && github.event.action != 'ready_for_review' }}"))))
     check("workflows: ready cannot rename or skip maps",
           bool(check_workflows(good_ci.replace("    name: Generated maps\n",
-               "    name: Generated maps\n    if: github.event.action != 'ready_for_review'\n"), good_full)))
+               "    name: Generated maps\n    if: github.event.action != 'ready_for_review'\n"))))
     check("workflows: a folded ready-only maps skip fails",
           bool(check_workflows(good_ci.replace("    name: Generated maps\n",
                "    name: Generated maps\n    if: >-\n"
-               "      github.event.action != 'ready_for_review' && github.event_name == 'pull_request'\n"), good_full)))
+               "      github.event.action != 'ready_for_review' && github.event_name == 'pull_request'\n"))))
     check("workflows: a multiline ready-only maps name fails",
           bool(check_workflows(good_ci.replace("    name: Generated maps\n",
                "    name: >-\n      ${{ github.event.action == 'ready_for_review'\n"
-               "        && 'Maps already requested' || 'Generated maps' }}\n"), good_full)))
+               "        && 'Maps already requested' || 'Generated maps' }}\n"))))
     check("workflows: ready cannot skip the PR-tier plan",
-          bool(check_workflows(good_ci.replace("  plan-tiers:\n", "  plan-tiers:\n    if: github.event.action != 'ready_for_review'\n"), good_full)))
+          bool(check_workflows(good_ci.replace("  plan:\n", "  plan:\n    if: github.event.action != 'ready_for_review'\n"))))
     check("workflows: deleting maps cannot leave a required context missing",
-          bool(check_workflows(good_ci.replace("  generated-maps:\n    name: Generated maps\n", ""), good_full)))
+          bool(check_workflows(good_ci.replace("  generated-maps:\n    name: Generated maps\n", ""))))
     check("workflows: ready and pushes cannot leave superseded runs in separate groups",
           bool(check_workflows("concurrency:\n  group: ${{ github.event.action == 'ready_for_review' && 'ready' || 'head' }}\n"
-               + good_ci, good_full)))
+               + good_ci)))
     check("workflows: Build & test without the shards fails",
-          bool(check_workflows(good_ci.replace("pr-shard, ", ""), good_full)))
+          bool(check_workflows(good_ci.replace("pr-shard, ", ""))))
     check("workflows: Build & test without the generated maps fails",
-          bool(check_workflows(good_ci.replace("generated-maps, plan-scope", "plan-scope"), good_full)))
+          bool(check_workflows(good_ci.replace("generated-maps, studio", "studio"))))
     check("workflows: a Studio frontend result replaced by a constant green fails",
-          bool(check_workflows(good_ci.replace("${{ needs.studio-lint-and-test.result }}", "success"), good_full)))
+          bool(check_workflows(good_ci.replace("${{ needs.studio-lint-and-test.result }}", "success"))))
     check("workflows: a maps result replaced by a constant green fails",
-          bool(check_workflows(good_ci.replace("${{ needs.generated-maps.result }}", "success"), good_full)))
+          bool(check_workflows(good_ci.replace("${{ needs.generated-maps.result }}", "success"))))
     check("workflows: a docs-only return before the Studio and maps checks fails",
-          bool(check_workflows(good_ci.replace("    steps:", "    # DOCS_ONLY premature return\n    steps:"), good_full)))
+          bool(check_workflows(good_ci.replace("    steps:", "    # DOCS_ONLY premature return\n    steps:"))))
     check("workflows: a comment that mentions `labeled` is not a trigger",
-          not check_workflows(good_ci, "# There is no `labeled` trigger here.\n" + good_full))
+          not check_workflows("# There is no `labeled` trigger here.\n" + good_ci))
     check("workflows: a labeled trigger fails",
-          bool(check_workflows(good_ci, good_full.replace("ready_for_review]", "ready_for_review, labeled]"))))
-    check("workflows: a Full tier stub that needs a job fails",
-          bool(check_workflows(good_ci, good_full.replace("    name: Full tier\n", "    name: Full tier\n    needs: [plan-full]\n"))))
-    check("workflows: a Full tier stub that skips on pull requests fails",
-          bool(check_workflows(good_ci, good_full.replace(STUB_IF, "if: github.event_name == 'schedule'"))))
-    check("workflows: a missing Full tier fails",
-          bool(check_workflows(good_ci, good_full.replace("    name: Full tier\n", "    name: Full tier (nightly)\n"))))
-    check("workflows: a missing Generated maps fresh stub fails",
-          bool(check_workflows(good_ci.replace("    name: Generated maps fresh\n", "    name: Maps stub\n"), good_full)))
-    check("workflows: a Generated maps fresh stub that needs a job fails",
-          bool(check_workflows(good_ci.replace("    name: Generated maps fresh\n",
-                                               "    name: Generated maps fresh\n    needs: [generated-maps]\n"), good_full)))
+          bool(check_workflows(good_ci.replace("    branches:\n", "    types: [opened, labeled]\n    branches:\n", 1))))
 
     docs = {
         MERGING: f"# Merging\n\n## CI tiers\n\nThe PR tier and the full tier, per {MANIFEST}. Open a draft, then "
                  f"`gh pr ready <n>`. Run `{DISPATCH}`.\n\n## Local affected tests\n\nRun `python {LOCAL_COMMAND}`.\n\n"
                  "## Review and merge\n",
-        CI: "      tier:\n        description: Which tier\n        type: choice\n        options: [full, pr]\n",
+        CI: "      tier:\n        description: Which tier\n        type: choice\n        options: [full, pr, all]\n",
         **{skill: f"See [CI tiers](../../../docs/contributing/{DOCS_ANCHOR})." for skill in SKILLS},
     }
     local_pointer = f" Run `python {LOCAL_COMMAND}` ([local affected tests](docs/contributing/{LOCAL_ANCHOR}))."
@@ -824,7 +717,7 @@ def self_test() -> int:
     check("docs: a missing skill link fails",
           bool(check_docs(lambda p: "no link" if p == SKILLS[1] else docs.get(p))))
     check("docs: a renamed dispatch option fails",
-          bool(check_docs(lambda p: docs[CI].replace("[full, pr]", "[everything, pr]") if p == CI else docs.get(p))))
+          bool(check_docs(lambda p: docs[CI].replace("[full, pr, all]", "[everything, pr]") if p == CI else docs.get(p))))
     check("docs: a missing section fails", bool(check_docs(lambda p: "# Merging\n" if p == MERGING else docs.get(p))))
     check("docs: a section without the dispatch command fails",
           bool(check_docs(lambda p: docs[MERGING].replace(DISPATCH, "run it by hand") if p == MERGING else docs.get(p))))
@@ -851,7 +744,7 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     sub = parser.add_subparsers(dest="command")
     sel = sub.add_parser("select")
-    sel.add_argument("--tier", required=True, choices=["pr", "full", "push", "nightly"])
+    sel.add_argument("--tier", required=True, choices=["pr", "full", "all"])
     sel.add_argument("--manifest", default=MANIFEST)
     sel.add_argument("--base")
     sel.add_argument("--head")
@@ -881,7 +774,7 @@ def main() -> int:
             return 0
         if args.command in ("check-workflows", "check-docs"):
             if args.command == "check-workflows":
-                problems = check_workflows(_read_file(CI) or "", _read_file(CI_FULL) or "")
+                problems = check_workflows(_read_file(CI) or "")
             else:
                 problems = check_docs(_read_file)
             for problem in problems:

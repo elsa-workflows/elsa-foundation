@@ -93,6 +93,10 @@ module author declares one on their own assembly with no Elsa PR required.
 that provider is unsupported for the module rather than a missing case. See the package README's table for
 both types.
 
+A provider context may implement `IEfMigrationPrecondition` to refuse databases its generated PostgreSQL script must not
+touch. The SQL it returns runs first in every transaction of the script and must fail on such a database. `apply`, `validate` and
+a host's startup do not use it.
+
 ## Schema family declaration
 
 An assembly-level `[EfSchemaFamily(name, module, currentVersion, Upcasters = ...)]` (`AllowMultiple`) is a schema

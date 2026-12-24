@@ -26,7 +26,13 @@ public enum PublishMode
     /// The one-off, manually dispatched first publish: every package is pushed, and <c>publish-state</c> is created as
     /// an orphan branch recording them (FR-014).
     /// </summary>
-    [JsonStringEnumMemberName("bootstrap")] Bootstrap
+    [JsonStringEnumMemberName("bootstrap")] Bootstrap,
+
+    /// <summary>
+    /// A manually dispatched build of the packages <see cref="ReleasePackages"/> reads, at final versions without a
+    /// prerelease label, from a release branch: packed for qualification, never pushed (spec 150 GA-002).
+    /// </summary>
+    [JsonStringEnumMemberName("candidate")] Candidate
 }
 
 public static class PublishModeNames
@@ -66,19 +72,33 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
     /// <summary>The branch the ref names, without <c>refs/heads/</c>.</summary>
     public string Branch => Ref[BranchRefPrefix.Length..];
 
+    /// <summary>The prerelease label this plan's packages carry; a release candidate's carry none.</summary>
+    public string? LabelFor(VersionComputation computation) => Mode == PublishMode.Candidate ? null : PackProperties.LabelFor(computation, Branch);
+
     /// <summary>
     /// The mode a run takes. A branch build only packs. On <c>main</c>, whether <c>publish-state</c> exists decides:
-    /// with it, a run publishes the affected set; without it, a run is a dry run unless it is the bootstrap.
+    /// with it, a run publishes the affected set; without it, a run is a dry run unless it is the bootstrap. A release
+    /// candidate comes from any other branch: image builds and the publish job accept only runs from <c>main</c>, so
+    /// neither can pick one up.
     /// </summary>
     /// <param name="reference">The ref being built, as <c>GITHUB_REF</c> gives it.</param>
     /// <param name="bootstrap">True for the manually dispatched bootstrap.</param>
+    /// <param name="candidate">True for a manually dispatched release candidate.</param>
     /// <param name="stateExists">True when <c>publish-state</c> exists on the remote.</param>
     /// <exception cref="ArgumentException">The ref names no branch.</exception>
-    /// <exception cref="PublishRefusedException">The bootstrap was asked for off <c>main</c>, or after the record exists.</exception>
-    public static PublishMode Decide(string reference, bool bootstrap, bool stateExists)
+    /// <exception cref="PublishRefusedException">
+    /// The bootstrap was asked for off <c>main</c>, or after the record exists; or a candidate from <c>main</c>, or before it exists.
+    /// </exception>
+    public static PublishMode Decide(string reference, bool bootstrap, bool candidate, bool stateExists)
     {
         if (!reference.StartsWith(BranchRefPrefix, StringComparison.Ordinal) || reference.Length == BranchRefPrefix.Length)
             throw new ArgumentException($"'{reference}' names no branch; packages are packed from a branch ref such as {MainRef}.");
+
+        if (candidate)
+            return bootstrap || reference == MainRef || !stateExists
+                ? throw new PublishRefusedException(
+                    $"A release candidate is built from a release branch, against an existing {GitPublishState.DefaultBranch}, and is not a bootstrap (spec 150 GA-002).")
+                : PublishMode.Candidate;
 
         if (reference != MainRef)
             return bootstrap

@@ -1,3 +1,4 @@
+using Elsa.Versioning.Publisher.Tests.Support;
 using YamlDotNet.Serialization;
 
 namespace Elsa.Versioning.Publisher.Tests;
@@ -11,7 +12,7 @@ namespace Elsa.Versioning.Publisher.Tests;
 public sealed class DockerWorkflowTests
 {
     private static readonly Dictionary<object, object> Workflow = new DeserializerBuilder().Build()
-        .Deserialize<Dictionary<object, object>>(File.ReadAllText(Path.Join(RepositoryRoot(), ".github", "workflows", "docker.yml")));
+        .Deserialize<Dictionary<object, object>>(File.ReadAllText(Path.Join(RepositoryRoot.Path, ".github", "workflows", "docker.yml")));
 
     private static IReadOnlyDictionary<string, Dictionary<object, object>> Jobs =>
         Map(Workflow, "jobs").ToDictionary(job => (string)job.Key, job => (Dictionary<object, object>)job.Value);
@@ -164,8 +165,7 @@ public sealed class DockerWorkflowTests
         Assert.Equal("true", commitInput["required"]);
 
         var resolve = Scripts.Single(script => script.Job == "versions" && script.Script.Contains("workflows/packages.yml/runs", StringComparison.Ordinal)).Script;
-        Assert.Contains("branch=main&status=success&event=push&head_sha=$commit", resolve, StringComparison.Ordinal);
-        Assert.Contains("branch=main&status=success&event=workflow_dispatch&head_sha=$commit", resolve, StringComparison.Ordinal);
+        Assert.Contains("branch=main&status=success&head_sha=$commit", resolve, StringComparison.Ordinal);
         Assert.Contains("workflow_guards.py resolve-packages-run", resolve, StringComparison.Ordinal);
         Assert.Contains("No successful Packages run", resolve, StringComparison.Ordinal);
         Assert.Contains("exit 1", resolve, StringComparison.Ordinal);
@@ -200,14 +200,5 @@ public sealed class DockerWorkflowTests
             .Select(entry => (Arch: (string)entry["arch"], Runner: (string)entry["runner"]))
             .OrderBy(entry => entry.Arch, StringComparer.Ordinal);
         Assert.Equal([("amd64", "ubuntu-24.04"), ("arm64", "ubuntu-24.04-arm")], runners);
-    }
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "Elsa.Server.slnx")))
-            directory = directory.Parent;
-
-        return directory?.FullName ?? throw new InvalidOperationException("Could not locate the repository root.");
     }
 }
