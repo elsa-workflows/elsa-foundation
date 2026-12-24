@@ -1,14 +1,14 @@
 # Elsa 3 storage drivers: what to do after conversion
 
 In Elsa 3, each workflow variable, input and output named a storage driver: where its value lived while the workflow
-ran. The Elsa 3 converter turns every one of them into Elsa 4's default storage, `elsa.json`. The value is then stored with the workflow
-instance. For most workflows that is the same as before. It is not the same for two kinds of driver:
+ran. Elsa 4's default storage, `elsa.json`, stores the value with the workflow instance. For most workflows that is the
+same as before. It is not the same for two kinds of driver:
 
-- **Memory**: Elsa 3 never persisted the value.
+- **Memory**: Elsa 3 never persisted the value. The converter refuses the workflow, because Elsa 4 would persist it.
 - **A custom driver**, for example one that reads and writes Azure blobs: Elsa 3 kept the value outside the workflow
-  instance.
+  instance. The converter uses the default storage and reports a warning.
 
-Somebody chose these drivers on purpose. The converter cannot know why, so it converts the member and reports a warning.
+Somebody chose these drivers on purpose, and the converter cannot know why.
 This guide is the conversation to have with the workflow's owner. Its goal is to find what they wanted the driver to
 achieve, then reach that goal with what Elsa 4 offers today. It is written as questions because no list can predict
 every reason. When the answer is a need Elsa 4 does not cover yet, the conversation ends with a plan or spec for the
@@ -19,23 +19,22 @@ owner's own solution, not a workaround.
 | Elsa 3 driver | Elsa 4 result | Diagnostic |
 |---|---|---|
 | None, `WorkflowInstanceStorageDriver` (the default) or the obsolete `WorkflowStorageDriver` | default storage (`elsa.json`) | none |
-| `MemoryStorageDriver` | default storage (`elsa.json`) | `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` (warning) |
+| `MemoryStorageDriver` | refused | `ELS3-MEMORY-STORAGE-UNSUPPORTED` (error) |
 | any other driver | default storage (`elsa.json`) | `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` (warning) |
 
 The same rule applies to workflow variables, container variables, inputs and outputs, in reusable workflows (usable as
 activity) and in other workflows alike. A reusable workflow's contract publishes the member as `elsa.json`.
 
-Each warning carries structured metadata, so tools never parse the message:
+Each finding carries structured metadata, so tools never parse the message:
 
 - `VariableName`, `InputName` or `OutputName`: the member;
 - `StorageDriverType`: the Elsa 3 driver type as exported, trimmed (for example `Acme.BlobStorageDriver, Acme`);
 - `ComponentKind`: `storage-driver`, and `ComponentName`: the same driver type, so a tool can list storage drivers,
   Memory and custom alike, as components.
 
-Both codes are `ELS3-BEHAVIOUR-*` warnings: the workflow converts and publishes, but Elsa 4 behaves differently at run
-time, and the owner has a decision to make before the workflow runs in production. The planned migration tooling
-([Elsa 3 workflows migration design](../initiatives/3052/2026-11-24-elsa3-workflows-migration-design.md)) files them under *Reconsider* and starts this conversation for each
-driver.
+A workflow with a Memory member converts after a change in Elsa 3: select the Workflow Instance driver for the member when
+its value may be persisted, or change the workflow so that no variable, input or output holds the value. A workflow with a
+custom driver converts and publishes, but the owner has a decision to make before it runs in production.
 
 ## When to start the conversation
 
@@ -56,7 +55,7 @@ one can apply.
   systems read it.
 - **D. No particular reason.** Example: copied from another workflow, or the driver was a team default.
 
-For goal D, the default storage is fine. Note the decision and stop.
+For goal D, the default storage is fine: select the Workflow Instance driver in Elsa 3, and stop.
 
 ### 2. Goal A: a secret
 
@@ -89,7 +88,7 @@ Elsa 4 persists what a variable or output holds, and each activity's inputs. To 
   let each step read the data through it. This is goal C with a small value in the instance.
 
 Ask how large the value gets and how often the workflow suspends. A value that stays small and short-lived may be fine
-in the default storage after all. Record that decision.
+in the default storage after all. Then select the Workflow Instance driver in Elsa 3.
 
 ### 4. Goal C: another store
 

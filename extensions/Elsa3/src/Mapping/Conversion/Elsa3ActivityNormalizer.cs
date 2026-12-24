@@ -142,14 +142,14 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
-    /// A workflow input or output on Elsa 3's Memory driver or a custom one converts to Elsa 4's default storage with a
-    /// behaviour warning (<see cref="Elsa3StorageDriverCorrections"/>), reusable workflow or not.
+    /// Reports a workflow input or output on Elsa 3's Memory driver or a custom one
+    /// (<see cref="Elsa3StorageDriverCorrections"/>), reusable workflow or not.
     /// </summary>
     private static void CheckArgumentStorageDrivers(Elsa3ConversionPlan plan, IList<Elsa3WorkflowArgumentDefinition>? arguments, string kind, string member)
     {
         for (var index = 0; index < (arguments?.Count ?? 0); index++)
             if (Elsa3StorageDriverCorrections.Describe(kind, arguments![index].Name, arguments[index].StorageDriverType) is { } correction)
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Warning,
+                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, correction.Severity,
                     correction.Code, correction.Message, correction.Guidance, $"$.{member}[{index}]", correction.Metadata));
     }
 
@@ -176,7 +176,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     noticeMetadata));
             }
             if (Elsa3StorageDriverCorrections.Describe("Variable", variables[index].Name, variables[index].StorageDriverTypeName) is { } correction)
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Warning,
+                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, correction.Severity,
                     correction.Code, correction.Message, correction.Guidance, $"$.variables[{index}]", correction.Metadata));
             if (TryMapVariable(plan, variables[index], path, out var mapped, out var refusal))
             {
@@ -272,8 +272,9 @@ internal sealed partial class Elsa3ActivityNormalizer(
         // dropped with it, so the slot is not taken for a reference to a variable or to another activity's result.
         // One with an escaped half of a character outside the Basic Multilingual Plane stays as written: Elsa 3 could not
         // load it, and the ForEach.Items check refuses it as written (on other activities, see #6679).
+        // #6682: Elsa 3 evaluated an expression without a script to null, so it is a literal holding null as well.
         foreach (var (name, value) in node.AdditionalProperties.ToArray())
-            if (Elsa3TypedValues.IsUnsetLiteral(value, node) && !HoldsEscapedHalfCharacter(value))
+            if (Elsa3TypedValues.IsBlankExpression(value) || Elsa3TypedValues.IsUnsetLiteral(value, node) && !HoldsEscapedHalfCharacter(value))
                 node.AdditionalProperties[name] = Elsa3TypedValues.AsUnset(value);
 
         if (level > MaxNodeJsonLevel)
@@ -422,6 +423,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 "In Elsa 3, move the child activities out of this activity (after it, for example) and run the migration again.",
                 "activities");
         }
+
+        CheckCommitStrategy(context);
 
         // Structure members stay for the rewrite strategy to consume.
         foreach (var (propertyName, value) in properties)
@@ -1132,9 +1135,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3ValueContract.DispatchTarget:
                 if (isLiteral)
                     return value;
-                // A blank script gives null in Elsa 3, which names no workflow: the activity faulted every time it ran.
-                if (IsBlankExpression(value))
-                    return Outside("has an empty expression, which names no workflow", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
                 // Bound, but to no script: only a memory reference captures it.
                 if (!Elsa3TypedValues.IsExpression(value))
                     return Outside("is neither a literal id nor an expression that gives one", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
@@ -1183,8 +1183,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 return value;
             case Elsa3ValueContract.HttpResponseBody:
                 return CheckHttpResponseBody(context, propertyName, value, isLiteral, alias);
-            case Elsa3ValueContract.HttpResponseContentType:
-                return IsBlankExpression(value) ? null : value;
             default:
                 return value;
         }
@@ -1216,7 +1214,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
 
         var contentType = context.Activity.AdditionalProperties
             .FirstOrDefault(property => property.Key.Equals("contentType", StringComparison.OrdinalIgnoreCase)).Value;
-        if (!Elsa3TypedValues.IsBound(contentType) || IsBlankExpression(contentType))
+        if (!Elsa3TypedValues.IsBound(contentType))
             return value;
         if (Elsa3TypedValues.TryGetLiteral(contentType, out var mediaType))
         {
@@ -1250,13 +1248,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
                type.Equals("text/json", StringComparison.OrdinalIgnoreCase) ||
                type.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
-
-    /// <summary>Whether the property is bound to a non-literal expression whose script is blank (Elsa 3 evaluates it to null).</summary>
-    private static bool IsBlankExpression(JsonElement value) =>
-        Elsa3TypedValues.IsExpression(value) &&
-        Elsa3TypedValues.TryGetExpression(value, out _, out var script) &&
-        script.ValueKind == JsonValueKind.String &&
-        string.IsNullOrWhiteSpace(script.GetString());
 
     private static bool IsJson(string? literal)
     {
@@ -1417,7 +1408,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 if (Elsa3VariableMapper.DescribeUnregisteredType(wellKnownTypeRegistry, variable) is { } notice)
                     context.Info(Elsa3ImportDiagnosticCodes.VariableTypeUnregistered, notice.Message, notice.Guidance, property, metadata: notice.Metadata);
                 if (Elsa3StorageDriverCorrections.Describe("Variable", variable.Name, variable.StorageDriverTypeName) is { } correction)
-                    context.Warning(correction.Code, correction.Message, correction.Guidance, property, metadata: correction.Metadata);
+                    context.Report(correction.Severity, correction.Code, correction.Message, correction.Guidance, property, correction.Metadata);
                 if (TryMapVariable(context.Plan, variable, $"{context.Node.JsonPath}{Elsa3ConversionDiagnostics.FormatProperty(property)}.value", out var mapped, out var refusal))
                     context.Node.Variables.Add(mapped);
                 else

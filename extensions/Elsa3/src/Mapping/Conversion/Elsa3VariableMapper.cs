@@ -23,8 +23,8 @@ internal sealed record Elsa3VariableNotice(string Message, string Guidance, IRea
 /// <summary>
 /// Maps an Elsa 3 variable declaration to an Elsa 4 <see cref="VariableDefinition"/> (spec 264). Elsa 3 stored a
 /// starting value as text and converted it to the variable's type when the workflow started; the converter does that
-/// conversion here and carries the result as a <c>Literal</c>, as Elsa 4's own authoring does. No Elsa 3 value means no
-/// starting value. A collection whose element type Elsa 4 knows starts from a JSON array and a dictionary from a JSON
+/// conversion here and carries the result as a <c>Literal</c>, as Elsa 4's own authoring does. No Elsa 3 value, or a blank
+/// one, means no starting value. A collection whose element type Elsa 4 knows starts from a JSON array and a dictionary from a JSON
 /// object; any other type Elsa 4 does not know starts from a JSON object or array. An uploaded file (<c>FormFile</c>,
 /// <c>IFormFile</c>) becomes the <c>File</c> kind, and a stream or raw bytes is refused (spec 1247 D4).
 /// Text is never split on commas.
@@ -110,8 +110,10 @@ internal static class Elsa3VariableMapper
     {
         var typeName = string.IsNullOrWhiteSpace(source.TypeName) ? Elsa3ObjectTypeName : source.TypeName.Trim();
         var shape = Resolve(wellKnownTypeRegistry, typeName, source.IsArray);
-        // Every Elsa 3 storage driver converts to Elsa 4's default storage (elsa.json); the normalizer reports a Memory or
-        // custom driver as a correction (Elsa3StorageDriverCorrections).
+        // Elsa 3 read a blank starting value as none, whatever the variable's type (#6703).
+        var hasStart = !string.IsNullOrWhiteSpace(source.Value);
+        // A driver that converts becomes Elsa 4's default storage (elsa.json); the normalizer reports a custom driver and
+        // refuses the Memory driver (Elsa3StorageDriverCorrections).
         variable = new VariableDefinition(source.Id, source.Name, shape.Type, StorageDriverType: null, Default: null);
         refusal = null;
 
@@ -127,7 +129,7 @@ internal static class Elsa3VariableMapper
         // A file comes only from an upload: Elsa 3 had no way to write a file literal, so a starting value is refused.
         if (shape.Kind == ShapeKind.File)
         {
-            if (source.Value is null)
+            if (!hasStart)
                 return true;
             refusal = new(
                 $"Variable '{source.Name}' has the file type '{typeName}' and a starting value; a file can only come from an upload.",
@@ -135,7 +137,7 @@ internal static class Elsa3VariableMapper
             return false;
         }
 
-        if (source.Value is null)
+        if (!hasStart)
         {
             if (shape.Type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(shape.Type, wellKnownTypeRegistry, typeDescriptors) &&
                 shape.ClrType is { } clrType && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))

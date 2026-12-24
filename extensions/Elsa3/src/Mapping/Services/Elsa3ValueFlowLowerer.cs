@@ -978,7 +978,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// An output captured into a variable (plan D-17). Elsa 3 output targets are variables; Elsa 4 captures a leaf
     /// result into a workflow-scope variable through a <c>Variable</c> output binding. A capture into a container-scope
     /// variable cannot be expressed; a loop's current value has no Elsa 4 output (its readers bind to the loop
-    /// variable); a memory slot that is no declared variable is read through the producer's result.
+    /// variable, and a warning says that the captured variable keeps no last value, #6932); a memory slot that is no declared variable is read through the producer's result.
     /// </summary>
     private static void LowerOutputCapture(
         DiagnosticScope input,
@@ -1023,6 +1023,18 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 memoryId));
             return;
         }
+
+        if (isLoopVariable && variablesById.TryGetValue(memoryId, out var held))
+            diagnostics.Add(CreateDiagnostic(
+                input,
+                property,
+                Elsa3ActivityDiagnosticCodes.LoopValueNotKept,
+                $"This loop stores its current value in variable '{held[0].Name}'. In Elsa 3 the variable kept the last pass's value after the loop. Elsa 4 keeps the value in the loop itself: steps inside the loop read it, and the variable stays as it was.",
+                "No action is needed when nothing looks at the variable after the loop: the conversion refuses a step that does. " +
+                "To see the last value in the finished run, add a second variable in Elsa 3, copy the loop's value into it with a Set Variable inside the loop's body, and run the migration again.",
+                $"{property.JsonPath}.memoryReference",
+                memoryId,
+                Elsa3MigrationDiagnosticSeverity.Warning));
 
         property.Activity.AdditionalProperties.Remove(property.PropertyName);
     }
@@ -1697,9 +1709,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 $"JavaScript reads '{name}', loop '{pass.ScopeNodeId}''s per-pass value, which converts to its '{loopVariable}', but '{nearest.ScopeNodeId}' between the read and the loop also declares '{loopVariable}', which Elsa 4 would read instead (nearest scope first).",
                 $"Rename the variable '{loopVariable}' that '{nearest.ScopeNodeId}' declares in the Elsa 3 workflow before import."));
 
-        // Elsa 3 handed the script the pass's value untyped: a number for an index, the item as the collection held it.
+        // Elsa 3 handed the script a number for an index, and the item as the collection held it.
         return Elsa3ExpressionParameterResolution.SuccessVariable(
-            new VariableExpressionParameterBinding(pass.ScopeNodeId!, loopVariable), loopVariable, Elsa3ScriptValueKinds.Classify(null));
+            new VariableExpressionParameterBinding(pass.ScopeNodeId!, loopVariable), loopVariable, Elsa3ScriptValueKinds.Classify(loopVariable == "currentItem" ? null : "Int32"));
     }
 
     /// <summary>Whether an Elsa 3 type name is <c>HttpResponseMessage</c>, bare, namespaced or assembly-qualified.</summary>

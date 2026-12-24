@@ -31,5 +31,8 @@ public enum Elsa3NodeRewriteKind
     BulkDispatchChild,
 
     /// <summary>SendHttpRequest: the Elsa 3 host's time-out (#6341), and a computed Authorization folded into the request headers (spec 1250).</summary>
-    HttpRequest
+    HttpRequest,
+
+    /// <summary>Event: the wait matches the run's own correlation id.</summary>
+    EventCorrelation
 }

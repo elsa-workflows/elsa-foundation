@@ -34,6 +34,24 @@ public sealed class Elsa3VariableStartingValueTests
         Assert.Null(variable.Default);
     }
 
+    /// <summary>Elsa 3 read a blank starting value as none, whatever the variable's type (#6703).</summary>
+    [Theory]
+    [InlineData("Object", "")]
+    [InlineData("Object", "  ")]
+    [InlineData("String", "")]
+    [InlineData("Int32", "")]
+    [InlineData("List<String>", " ")]
+    [InlineData("ObjectDictionary", "")]
+    [InlineData("FormFile", "")]
+    [InlineData("Acme.Orders.OrderDto, Acme.Orders", "")]
+    public async Task A_blank_starting_value_is_none(string typeName, string value)
+    {
+        var result = await ConvertAsync(new Elsa3Variable { Id = "seen", Name = "Seen", TypeName = typeName, Value = value });
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Null(Assert.Single(result.Value!.State.Variables).Default);
+    }
+
     [Fact]
     public async Task A_container_variable_without_a_value_has_no_starting_value()
     {
@@ -52,7 +70,6 @@ public sealed class Elsa3VariableStartingValueTests
     public static TheoryData<string, bool, string, string, CollectionKind, string> Values => new()
     {
         { "String", false, "hello", "String", CollectionKind.Single, "\"hello\"" },
-        { "String", false, "", "String", CollectionKind.Single, "\"\"" },
         { "Int32", false, "5", "Int32", CollectionKind.Single, "5" },
         { "Boolean", false, "true", "Boolean", CollectionKind.Single, "true" },
         // The corpus names enums by their assembly-qualified CLR type; this host registers the enum.

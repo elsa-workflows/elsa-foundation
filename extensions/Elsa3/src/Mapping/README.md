@@ -44,8 +44,11 @@ Nothing throws for input or catalog content. Every cause is a diagnostic:
 - `ELS3-BEHAVIOUR-*` warnings mean it converts, but Elsa 4 behaves differently at run time;
 - `VF-IMP-*` are value-flow errors;
 - `ELS3-VARIABLE-TYPE-UNREGISTERED` (an info) names a variable's custom type that Elsa 4 does not register (#5666);
-- `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED` and `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` (warnings) name a
-  variable, input or output whose Elsa 3 Memory or custom storage driver became Elsa 4's default storage;
+- `ELS3-MEMORY-STORAGE-UNSUPPORTED` (an error) names a variable, input or output on Elsa 3's Memory storage driver, and
+  `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` (a warning) one whose custom driver became Elsa 4's default storage;
+- `ELS3-BEHAVIOUR-OBJECT-AS-TEXT` (a warning) is a script that turns a value into text when the value can be a JSON
+  object (#6676). `ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER` (a warning) is a Liquid template that reads a member of an uploaded
+  file, which was nothing in Elsa 3's Liquid;
 - `ELS3-UNTYPED-RESULT` (an error) is an untyped activity result bound to a typed input whose kind is not known to match
   (spec 1228 US6, #4898); `ELS3-SCRIPT-OUTCOME-*` are about a script's computed outcomes;
 - `ELS3-JS-HOST-FUNCTION-MISSING` (an error) is a script's call or value reference of a global that a registered host
@@ -88,6 +91,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     Correlated singleton, Correlation and custom strategies are `ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`.
   - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
     at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
+    An activity's own commit strategy gives the same warning on the activity.
   - `activityCategory`: the imported activity's category, from the definition's oldest version like its display name.
     Both are part of the activity definition's identity, so a newer version's category does not change it; a version
     with another category gets the info `ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION`. Without one the category is
@@ -111,7 +115,10 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - A capture into a container variable is `ELS3-ACTIVITY-OUTPUT-NOT-REPRESENTABLE`; Elsa 4 captures into workflow
     scope only.
   - A loop's current value captured into a variable is read as the loop's scoped variable (`index`, `currentItem`)
-    inside the loop body. Outside the loop that read is not representable.
+    inside the loop body. Outside the loop that read is not representable. The variable itself is not written, so it
+    does not hold the last pass's value after the loop as it did in Elsa 3: `ELS3-BEHAVIOUR-LOOP-VALUE-NOT-KEPT` (#6932).
+- **Event waits.** Elsa 3 kept the run's own correlation id with an Event wait: an event published with a correlation id
+  resumed only runs with that id. The converted Event reads the run's id into its `CorrelationId` input.
 - **Dispatch Workflow and Execute Workflow** (spec 1245). Both become an Elsa 4 Dispatch Workflow, whose outputs are
   `ChildWorkflowExecutionId`, `Status` (the selected outcome's name) and `Output` (the completed child's named outputs;
   `{}` after a faulted, cancelled or failed child; absent on `Dispatched`).
@@ -180,7 +187,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **Variable starting values** (spec 264). Elsa 3 stored a variable's starting value as text and converted it to the
   variable's type when the workflow started. The converter applies that rule, through Elsa 4's object converter, and
   carries the result as a `Literal`:
-  - no value → no starting value (the variable starts empty);
+  - no value, or a blank one whatever the type (#6703) → no starting value (the variable starts empty);
   - `Object` → the text, unparsed, even when it is JSON;
   - `String`, primitives and enums → the text converted to the type (`"5"` → `5`, `"true"` → `true`);
   - a collection (`List<T>`, `T[]` or an array flag) whose element type Elsa 4 knows → a JSON array. The variable is
@@ -202,13 +209,13 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   `ObjectDictionary[]`) gets none, and neither do Elsa 3's JSON types (`JsonElement`, `JsonNode`, `JsonObject`,
   `JsonArray`, `ExpandoObject`), which Any holds faithfully.
 
-  Every Elsa 3 storage driver becomes Elsa 4's default storage: no storage driver, which a reusable workflow's contract
+  Every Elsa 3 storage driver but Memory becomes Elsa 4's default storage: no storage driver, which a reusable workflow's contract
   publishes as `elsa.json`. This holds for workflow and container variables, inputs and outputs, reusable workflow or
   not. The converter never carries a driver over, even one an Elsa 4 host registers: Elsa 4 honours storage drivers only
   on a reusable activity's members, and proper support is #5698. The default `WorkflowInstanceStorageDriver` and the
   obsolete `WorkflowStorageDriver` kept the value with the instance too, so they convert silently. The Memory driver
-  never persisted the value; it converts with the warning `ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED`. Any other driver
-  kept the value outside the instance; it converts with `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED`. Both warnings
+  never persisted the value and Elsa 4 persists every one, so it is refused with `ELS3-MEMORY-STORAGE-UNSUPPORTED`. Any
+  other driver kept the value outside the instance; it converts with `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED`. Both
   carry `VariableName`, `InputName` or `OutputName` and `StorageDriverType` (the trimmed Elsa 3 driver type) as
   metadata, plus `ComponentKind` (`storage-driver`) and `ComponentName` (the same type) for the migration report's
   component inventory. What to do instead is the migrator's choice:
@@ -311,7 +318,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   a JSON type (letter case, a parameter, `+json`) converts with `ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT`, because
   Elsa 4 sends the JSON. An object with a non-JSON or computed content type and binary content are
   `ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`; a script with a typed declaration is `VF-IMP-008` (above). A content type expression with
-  a blank script is dropped.
+  a blank script is null, as in Elsa 3.
 - **Log** (`Elsa.Log` of the Elsa 3 `Elsa.Logging` module, spec 1254) converts to Elsa 4's Log activity. Message,
   level, category and attributes carry over. A null level converts to `Trace`, which is what Elsa 3 ran with, and a
   null message is refused with `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`, because Elsa 3 faults the step on it. Three things
@@ -586,6 +593,9 @@ Known differences that convert without a diagnostic, because they depend on how 
 - Elsa 3 handed scripts mutable .NET values; Elsa 4 hands them frozen JSON values.
 
 ## Missing, blank and deliberately null members (spec 267 follow-up)
+
+A JavaScript, Liquid or Variable expression without a script or variable converts as the typed null that Elsa 3 evaluated it
+to (#6682).
 
 The built-in map distinguishes missing/defaulted Input wrappers (`{}`, typeName-only and typed `expression:{}`)
 from a resolved typed Literal with a null or omitted value. Malformed expression metadata and memory-only input

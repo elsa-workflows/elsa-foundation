@@ -115,7 +115,6 @@ public sealed class Elsa3HttpEndpointMethodsTests
     [Theory]
     [InlineData("Literal", "")]
     [InlineData("Object", " ")]
-    [InlineData("JavaScript", " ")]
     public async Task A_blank_list_is_left_unbound_so_both_route_GET(string expressionType, string value)
     {
         var result = await ConvertAsync(Endpoint(expressionType, value, "String[]"));

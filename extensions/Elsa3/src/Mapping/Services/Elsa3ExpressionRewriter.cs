@@ -745,6 +745,11 @@ public sealed class Elsa3ExpressionRewriter(
         "a number written with a leading zero such as 010 (write 8 or 0o10); a function with two parameters of the same name; " +
         "'delete' applied to a variable; a reserved word such as let, static or yield used as a name.";
 
+    private static readonly Elsa3ExpressionRewriteIssue LiquidFileMember = new(
+        Elsa3ImportDiagnosticCodes.LiquidFileMember,
+        "The Liquid template reads a member of an uploaded file, such as its file name. Elsa 3's Liquid knew no members of a file, so the read gave nothing: an empty text, or false in a condition. Elsa 4 gives the member's value.",
+        "No action is needed when the template was meant to use the file's value: it now does. To keep what Elsa 3 rendered, remove the read from the template in Elsa 3 and run the migration again.");
+
     private static bool IsLiquidIdentifier(string value) =>
         value.Length > 0 && (char.IsLetter(value[0]) || value[0] == '_') &&
         value.Skip(1).All(character => char.IsLetterOrDigit(character) || character is '_' or '-');
@@ -769,6 +774,7 @@ public sealed class Elsa3ExpressionRewriter(
         var parameters = new Dictionary<string, ExpressionParameterBinding>(StringComparer.Ordinal);
         var issues = new List<Elsa3ExpressionRewriteIssue>();
         var requestedEdits = new List<LiquidRootEdit>();
+        var readsFileMember = false;
 
         var syntax = EnumerateFluidSyntax(template).ToArray();
         if (syntax.Any(node => node.GetType().Name.Contains("Assign", StringComparison.OrdinalIgnoreCase) ||
@@ -833,6 +839,9 @@ public sealed class Elsa3ExpressionRewriter(
                     issues.Add(Elsa3WrappedResultReads.LiquidRead(variableName));
                     continue;
                 }
+
+                if (resolution.ScriptValueKind == Elsa3ScriptValueKind.File && segments.Count > 2)
+                    readsFileMember = true;
 
                 var pinned = new VariableExpressionParameterBinding(variable.DeclaringScopeNodeId, variable.VariableKey, ExpressionParameterSurfaces.Variables);
                 if (!TryAddParameter(parameters, ExpressionParameterSurfaces.VariablesKey(variableName), pinned, out var variableCollision))
@@ -915,8 +924,8 @@ public sealed class Elsa3ExpressionRewriter(
         if (issues.Count > 0)
             return Elsa3ExpressionRewriteResult.Failure(issues);
 
-        return Elsa3ExpressionRewriteResult.Success(
-            CreateDefinition("Liquid", ApplyEdits(source, edits), resultType, parameters));
+        return Elsa3ExpressionRewriteResult.Success(CreateDefinition("Liquid", ApplyEdits(source, edits), resultType, parameters))
+            .WithConversionNotes(readsFileMember ? [LiquidFileMember] : [], appliedDateInterpretation: false, mayAccessNativeCompletion: false);
     }
 
     private const string PendingOutcomes = "__elsa3Outcomes";
@@ -3870,12 +3879,54 @@ public sealed class Elsa3ExpressionRewriter(
                 case Elsa3ScriptValueKind.Collection:
                     KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.Collection;
                     break;
+                case Elsa3ScriptValueKind.Dynamic:
+                    WarnObjectAsText(node);
+                    break;
                 case Elsa3ScriptValueKind.File:
                     KnownDotNetValues[$"{root}.{name}"] = JavaScriptDotNetValueKind.File;
                     break;
             }
 
             return access;
+        }
+
+        /// <summary>
+        /// #6676: warns, once per script, when the read being visited is turned into text and can be an object. The text of a
+        /// JSON object or list was JSON in Elsa 3. An object kept in a local first is not followed.
+        /// </summary>
+        private void WarnObjectAsText(Node read)
+        {
+            if (!IsTurnedIntoText(read) || Warnings.Any(warning => warning.Code == Elsa3ImportDiagnosticCodes.ObjectAsText))
+                return;
+            Warnings.Add(new Elsa3ExpressionRewriteIssue(
+                Elsa3ImportDiagnosticCodes.ObjectAsText,
+                $"JavaScript turns a value into text at {Position(read)}, and the value's type does not rule out an object or a list. The text of an object that was read as JSON was indented JSON in Elsa 3; in Elsa 4 it is '[object Object]', and the text of a list is its items with commas between them.",
+                "No action is needed when the value is always text, a number or true/false. When it can be an object or a list, write the text you need in Elsa 3 and run the migration again: " +
+                "read a member of it, for example 'getAcmeOrder().total', or use 'JSON.stringify(getAcmeOrder())'."));
+        }
+
+        private bool IsTurnedIntoText(Node read)
+        {
+            var parent = _syntaxParents.Count >= 2 ? _syntaxParents[^2] : null;
+            return parent switch
+            {
+                // A tagged template hands its values to the tag function as they are.
+                TemplateLiteral => _syntaxParents.Count < 3 || _syntaxParents[^3] is not TaggedTemplateExpression,
+                BinaryExpression { Operator: Operator.Addition } => IsTextSum(_syntaxParents.Take(_syntaxParents.Count - 1).Reverse()
+                    .TakeWhile(node => node is BinaryExpression { Operator: Operator.Addition }).Last()),
+                AssignmentExpression { Operator: Operator.AdditionAssignment } assignment => ReferenceEquals(assignment.Right, read),
+                CallExpression { Callee: Identifier { Name: "String" } } call => !ReferenceEquals(call.Callee, read) && !IsDeclared("String"),
+                // The receiver of toString() is visited straight from its call.
+                CallExpression { Callee: MemberExpression callee } => ReferenceEquals(callee.Object, read) && FixedKey(callee) == "toString",
+                _ => false
+            };
+
+            static bool IsTextSum(Node node) => node switch
+            {
+                BinaryExpression { Operator: Operator.Addition } sum => IsTextSum(sum.Left) || IsTextSum(sum.Right),
+                Literal { Value: string } or TemplateLiteral => true,
+                _ => false
+            };
         }
 
         /// <summary>
@@ -5079,13 +5130,21 @@ public static class Elsa3ImportDiagnosticCodes
     public const string VariableTypeUnregistered = "ELS3-VARIABLE-TYPE-UNREGISTERED";
 
     /// <summary>
-    /// Warning: a variable, input or output used Elsa 3's Memory storage driver, which never persisted its value. It
-    /// converts to Elsa 4's default storage (elsa.json), so the value is now persisted with the workflow instance; the
-    /// migrator decides whether that is acceptable (docs/migration/elsa3-storage-drivers.md). Metadata: VariableName,
+    /// Error: a variable, input or output used Elsa 3's Memory storage driver, which never persisted its value, and Elsa 4
+    /// persists every one (docs/migration/elsa3-storage-drivers.md). Metadata: VariableName,
     /// InputName or OutputName, StorageDriverType (the Elsa 3 driver type), ComponentKind (storage-driver) and
     /// ComponentName (the same driver type, for the migration report's component inventory).
     /// </summary>
-    public const string MemoryStoragePersisted = "ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED";
+    public const string MemoryStorageUnsupported = "ELS3-MEMORY-STORAGE-UNSUPPORTED";
+
+    /// <summary>
+    /// Warning: a script turns a value that can be a JSON object into text. Elsa 3 gave JSON, Elsa 4 gives "[object Object]"
+    /// (#6676).
+    /// </summary>
+    public const string ObjectAsText = "ELS3-BEHAVIOUR-OBJECT-AS-TEXT";
+
+    /// <summary>Warning: a Liquid template reads a member of an uploaded file, which was nothing in Elsa 3's Liquid.</summary>
+    public const string LiquidFileMember = "ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER";
 
     /// <summary>
     /// Warning: a variable, input or output used a custom Elsa 3 storage driver, which kept its value outside the workflow

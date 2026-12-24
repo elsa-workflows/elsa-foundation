@@ -46,7 +46,7 @@ One row per suite file under `tests/` (spec 1235, data-model.md). Results: see d
 | `performance/commit-after-every-activity-tests.json` | performance-commit-after-every-activity.json | pass (run 59) | fails (run 62p, 1/2): the 1000-pass run exceeds JTest's 100 s (#6277, #6278) | 11, 62 |
 | `performance/concurrency-tests.json` | performance-concurrency.json, simple-write-hello-world.json | pass (run 59) | fails (run 62p, 1/3): children start steadily since #6281, but the execute call blocks past JTest's 100 s (#6278, #6277) | 11, 62 |
 | `single-outcome/single-outcome-tests.json` | single-outcome-activities.json | pass (run 59) | incompatible: ParallelForEach (spec 1243, parked; definition refused, 404) | 11, 62 |
-| `storage-drivers/variables-tests.json` | storage-drivers-variables-root-workflow.json, storage-drivers-variables-sub-workflow.json | pass (run 59) | fails (run 62, 1/3): the definitions publish since spec 1244; the suite expects memory-driver variables not to be persisted, Elsa 4 keeps every variable in elsa.json (#5698) | 11, 62 |
+| `storage-drivers/variables-tests.json` | storage-drivers-variables-root-workflow.json, storage-drivers-variables-sub-workflow.json | pass (run 59) | fails (run 62, 1/3): the definitions publish since spec 1244; the suite expects memory-driver variables not to be persisted, Elsa 4 keeps every variable in elsa.json (#5698). Since then the converter refuses the Memory driver (`ELS3-MEMORY-STORAGE-UNSUPPORTED`), so the pair no longer publishes unchanged | 11, 62 |
 
 ## Notes
 

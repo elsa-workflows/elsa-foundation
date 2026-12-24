@@ -86,22 +86,6 @@ public sealed class Elsa3ComputedDispatchTargetTests
     }
 
     [Theory]
-    [InlineData("Elsa.DispatchWorkflow")]
-    [InlineData("Elsa.ExecuteWorkflow")]
-    [InlineData("Elsa.BulkDispatchWorkflows")]
-    public async Task An_empty_target_expression_is_refused(string type)
-    {
-        var result = await ConvertAsync(Sequence("root", Activity("dispatch", type,
-            ("workflowDefinitionId", Expression("JavaScript", "  ")),
-            ("items", Expression("JavaScript", "return getLines();", "Object")))));
-
-        Assert.False(result.Succeeded);
-        var error = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ValueOutsideContract);
-        Assert.Contains("empty expression, which names no workflow", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.DispatchTargetComputed);
-    }
-
-    [Theory]
     [InlineData("Elsa.DispatchWorkflow", """{"typeName":"String","memoryReference":{"id":"acme-reference"}}""")]
     [InlineData("Elsa.ExecuteWorkflow", """{"typeName":"String","memoryReference":{"id":"acme-reference"}}""")]
     public async Task A_target_bound_to_no_script_is_refused(string type, string target)

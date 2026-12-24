@@ -128,7 +128,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Activity.member | Elsa 4 | Rule | JTest |
 |---|---|---|---|
 | HttpEndpoint.Path | `Path` (required, fixed at publish) | R1 + R5 (literal) | 30 |
-| HttpEndpoint.SupportedMethods | same | R5 (#6310): a fixed list (`String[]` or `List<String>`, literal, bare array or Object expression) → literal string list, ASCII names upper-cased; blank names, names with surrounding spaces (Elsa 3 never matched them) and duplicates (by lower case, as both route) dropped; text that is not JSON is one method name, unsplit, as Elsa 3 read it (`POST,PUT` routes nothing in either); no expression, a blank value or a blank script → unbound (GET in both); a list left with no name (Elsa 3 routed nothing, Elsa 4 would route GET or the trimmed name) or a non-string list → `VALUE-OUTSIDE-CONTRACT`; a computed list → `VALUE-OUTSIDE-CONTRACT` on a start endpoint (Elsa 4 fixes its methods at publish), carried on a mid-flow endpoint (both evaluate it at run time; a run-time empty list or padded name is not checked) | 30 |
+| HttpEndpoint.SupportedMethods | same | R5 (#6310): a fixed list (`String[]` or `List<String>`, literal, bare array or Object expression) → literal string list, ASCII names upper-cased; blank names, names with surrounding spaces (Elsa 3 never matched them) and duplicates (by lower case, as both route) dropped; text that is not JSON is one method name, unsplit, as Elsa 3 read it (`POST,PUT` routes nothing in either); no expression or a blank value → unbound, and a blank script → typed null (GET in all); a list left with no name (Elsa 3 routed nothing, Elsa 4 would route GET or the trimmed name) or a non-string list → `VALUE-OUTSIDE-CONTRACT`; a computed list → `VALUE-OUTSIDE-CONTRACT` on a start endpoint (Elsa 4 fixes its methods at publish), carried on a mid-flow endpoint (both evaluate it at run time; a run-time empty list or padded name is not checked) | 30 |
 | HttpEndpoint.Authorize, Policy, RequestTimeout, RequestSizeLimit | same | R1 (no warning for RequestSizeLimit since 2026-12-10: Elsa 3 answered 413 itself too) | 30 |
 | HttpEndpoint.FileSizeLimit, AllowedFileExtensions, BlockedFileExtensions, AllowedMimeTypes | the same inputs (spec 1247), checked before dispatch | R1 | 30 |
 | HttpEndpoint.Expose…Outcome (4) | — | R3 (default false) | 30 |
@@ -153,7 +153,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | non-flow .ExpectedStatusCodes[].Activity, UnmatchedStatusCode / FailedToConnect / Timeout ports | — (leaf activity) | R6 when any port holds an activity | 0 |
 | WriteHttpResponse.StatusCode | `StatusCode` (int) | R5 (enum name literal → int) | 71 |
 | WriteHttpResponse.Content | `Body` (JSON value) | R1 rename + R5: a literal, or a variable declared `String`, converts with any content type; a script with a typed declaration (`String`, `Int32`, …) → unconvertible, `VF-IMP-008` (Elsa 3 converted its result to that type; Elsa 4 takes it as returned; spec 256 FR-013, all activities). Any other value converts when `ContentType` is unset, blank, or exactly `application/json` or `text/json` (Elsa 3 sent JSON then, inferring `application/json`; Elsa 4 does the same); another JSON type (letter case, a parameter, `+json`) converts with **W** `ELS3-BEHAVIOUR-HTTP-RESPONSE-JSON-VARIANT` (Elsa 3 sent the type name, Elsa 4 the JSON). A non-JSON literal content type (Elsa 3 sent the value's type name), a computed content type, or `Byte[]`/`Stream` content → unconvertible (spec 256, #3050; was R5 string only, amended 2026-10-20 with the maintainer) | 71 |
-| WriteHttpResponse.ContentType | same | R1; an expression with a blank script is dropped (Elsa 3 evaluates it to null and infers the type; Elsa 4 infers it when unset) (spec 256) | 71 |
+| WriteHttpResponse.ContentType | same | R1; an expression with a blank script is a typed null (Elsa 3 evaluates it to null and infers the type; Elsa 4 infers it as well) (spec 256) | 71 |
 | WriteHttpResponse.ResponseHeaders | `Headers` | R1 rename | 71 |
 | DownloadHttpFile, WriteFileHttpResponse | — | R6 | 0 |
 
@@ -171,6 +171,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Activity.member | Elsa 4 | Rule | JTest |
 |---|---|---|---|
 | Event.EventName | `EventName` | R1 | 1 |
+| Event (the run's correlation id, kept with the wait) | `CorrelationId` | R7: reads the run's correlation id | 0 |
 | Event.Result (payload) | `Payload` output (`Result` is the event name) | R1: carried to `Payload` (spec 258, #3107; was R4, amended 2026-10-20 with the maintainer) | 1 (captured → converts) |
 | Event `canStartWorkflow` | `CanStartWorkflow`, default true | R2: emit the Elsa 3 value (default false) | 1 |
 | PublishEvent.EventName, CorrelationId, IsLocalEvent | same | R1 | 1 |

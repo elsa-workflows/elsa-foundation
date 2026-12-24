@@ -59,6 +59,21 @@ internal static class Elsa3TypedValues
         TryGetExpression(value, out var type, out _) &&
         !string.Equals(type, Literal, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Whether the property is an input with a JavaScript, Liquid or Variable expression that has no text and selects no
+    /// variable. Elsa 3 evaluated it to null (#6682).
+    /// </summary>
+    public static bool IsBlankExpression(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Object &&
+        value.TryGetProperty("typeName", out _) &&
+        value.TryGetProperty("expression", out var expression) &&
+        expression.ValueKind == JsonValueKind.Object &&
+        expression.TryGetProperty("type", out var type) &&
+        type.ValueKind == JsonValueKind.String &&
+        type.GetString()!.ToUpperInvariant() is "JAVASCRIPT" or "LIQUID" or "VARIABLE" &&
+        (!expression.TryGetProperty("value", out var text) || text.ValueKind == JsonValueKind.Null ||
+         text.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(text.GetString()));
+
     /// <summary>Whether a memory reference captures the property (an output written somewhere).</summary>
     public static bool IsCaptured(JsonElement value) =>
         value.ValueKind == JsonValueKind.Object &&
@@ -201,7 +216,8 @@ internal static class Elsa3TypedValues
     }
 
     /// <summary>
-    /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference, on any activity. With a
+    /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference, or a literal in place of an expression
+    /// without a script (<see cref="IsBlankExpression"/>), on any activity. With a
     /// <c>typeName</c> it becomes a literal holding null, which is what Elsa 3 ran; the <c>typeName</c> is kept as written,
     /// whatever its JSON kind, because Elsa 3's <c>InputJsonConverter</c> checked only that the wrapper had one. Without one
     /// Elsa 3 read no input at all, so the value stays value-less and converts as that shape does with no reference. The

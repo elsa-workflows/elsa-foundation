@@ -98,6 +98,13 @@ internal sealed class Elsa3RewriteContext(
     public void Info(string code, string message, string guidance, string? property = null, string? withinProperty = null, IReadOnlyDictionary<string, string>? metadata = null) =>
         Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Info(Plan, Node, code, message, guidance, property, withinProperty, metadata));
 
+    /// <summary>Reports a finding whose severity its rule decided; an error fails the node.</summary>
+    public void Report(Elsa3MigrationDiagnosticSeverity severity, string code, string message, string guidance, string property, IReadOnlyDictionary<string, string> metadata)
+    {
+        Node.Failed |= severity == Elsa3MigrationDiagnosticSeverity.Error;
+        Plan.Diagnostics.Add(Elsa3ConversionDiagnostics.Create(severity, Plan, Node, code, message, guidance, property, null, metadata));
+    }
+
     /// <summary>The node's ancestors, nearest first.</summary>
     public IEnumerable<Elsa3NodePlan> Ancestors()
     {

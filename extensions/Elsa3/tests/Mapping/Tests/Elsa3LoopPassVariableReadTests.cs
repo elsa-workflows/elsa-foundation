@@ -509,6 +509,33 @@ public sealed class Elsa3LoopPassVariableReadTests
             diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability && diagnostic.Message.Contains("a loop's current value", StringComparison.Ordinal));
     }
 
+    /// <summary>Elsa 3 left the last pass's value in the variable; in Elsa 4 only the loop's body sees the value (#6932).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_loop_value_captured_into_a_variable_is_reported_as_lost_after_the_loop(bool declared)
+    {
+        var loop = For("loop", Read("getVariable('CurrentIterationValue')"));
+        loop.AdditionalProperties["currentValue"] = Captured("iteration");
+        if (!declared)
+            loop.AdditionalProperties["body"] = Port(Activity("node", "Elsa.WriteLine", ("text", Literal("acme"))));
+
+        var result = await ConvertAsync(Sequence("root", loop), declared ? [new Elsa3Variable { Id = "iteration", Name = "CurrentIterationValue", TypeName = "Int32" }] : []);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var warnings = result.Diagnostics.Where(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.LoopValueNotKept).ToArray();
+        if (!declared)
+        {
+            Assert.Empty(warnings);
+            return;
+        }
+        var warning = Assert.Single(warnings);
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("'CurrentIterationValue'", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("Set Variable", warning.Guidance, StringComparison.Ordinal);
+        AssertReadsLoop(result, "loop", "index");
+    }
+
     private static Elsa3Connection Connect(string source, string port, string target) =>
         new() { Source = new Elsa3Endpoint { Activity = source, Port = port }, Target = new Elsa3Endpoint { Activity = target, Port = "In" } };
 

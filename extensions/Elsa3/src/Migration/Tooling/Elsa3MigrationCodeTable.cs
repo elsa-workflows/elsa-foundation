@@ -107,6 +107,8 @@ internal static class Elsa3MigrationCodeTable
         // picks a persistence mode, or republishes consumers to take a newer version.
         [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
+        // #6932: only an author who looks at the variable after the loop has something to change.
+        [Elsa3ActivityDiagnosticCodes.LoopValueNotKept] = Patch,
         [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,
         // BulkDispatchWorkflows (spec 1242): the author adds the target to the export, reroutes Completed or Canceled,
         // or stops reading what Elsa 3 passed a branch about the child; the behaviour changes are the author's to accept.
@@ -152,7 +154,9 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput] = Patch,
         [Elsa3ImportDiagnosticCodes.SetterOfUndeclaredVariable] = Patch,
         [Elsa3ImportDiagnosticCodes.VariableTypeUnregistered] = new(BuildComponent, VariableType),
-        [Elsa3ImportDiagnosticCodes.MemoryStoragePersisted] = new(BuildComponent, StorageDriver),
+        [Elsa3ImportDiagnosticCodes.ObjectAsText] = Patch,
+        [Elsa3ImportDiagnosticCodes.LiquidFileMember] = Patch,
+        [Elsa3ImportDiagnosticCodes.MemoryStorageUnsupported] = new(BuildComponent, StorageDriver),
         [Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced] = new(BuildComponent, StorageDriver),
         // A host function already provides the name, so nothing is left to build (spec Q11).
         [Elsa3ImportDiagnosticCodes.ReplacedFunctionReference] = Patch,

@@ -93,6 +93,29 @@ public sealed class Elsa3BuiltInConversionTests
         Assert.Equal("Payload", reference.GetProperty("projectionKey").GetString());
     }
 
+    /// <summary>
+    /// Elsa 3 resumed an event wait only for an event published without a correlation id or with the run's own. Elsa 4
+    /// matches the wait's Correlation Id input, so the wait gets the run's.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_event_wait_matches_the_runs_correlation_id(bool canStart)
+    {
+        var wait = Activity("wait", "Elsa.Event", ("eventName", Literal("order.approved")));
+        wait.CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = canStart };
+
+        // A variable of the same name does not get in the way: the read is the converter's own.
+        var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", wait), [new Elsa3Variable { Id = "c", Name = "CorrelationId", TypeName = "String" }]);
+
+        var correlation = Input(Node(state, "wait"), "CorrelationId");
+        Assert.Equal("JavaScript", correlation.Value.ExpressionType);
+        var expression = ((JsonElement)correlation.Value.Value!).Deserialize<Elsa.Expressions.Core.Models.ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
+        Assert.Equal("args.workflowCorrelationId", expression.Source);
+        var binding = Assert.IsType<Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding>(expression.Parameters["workflowCorrelationId"]);
+        Assert.Equal(Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding.Members.CorrelationId, binding.Member);
+    }
+
     [Fact]
     public async Task The_highest_valid_semver_version_is_referenced_whatever_the_elsa3_version()
     {

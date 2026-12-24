@@ -81,6 +81,7 @@ public class Elsa3MappingFeature : IShellFeature
         services.AddSingleton<IElsa3NodeRewrite, Elsa3ExecuteWorkflowAsDispatchRewrite>();
         services.AddSingleton<IElsa3NodeRewrite, Elsa3BulkDispatchChildRewrite>();
         services.AddSingleton<IElsa3NodeRewrite, Elsa3HttpRequestRewrite>();
+        services.AddSingleton<IElsa3NodeRewrite, Elsa3EventCorrelationRewrite>();
         services.AddScoped<Elsa3ActivityNormalizer>();
         services.AddScoped<Elsa3DefinitionConverter>();
         services.TryAddScoped(Elsa3DefaultConverters.DefinitionConverter);

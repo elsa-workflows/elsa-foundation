@@ -8,10 +8,11 @@ using static Elsa3.Mapping.Tests.Elsa3BuiltInConversionTests;
 namespace Elsa3.Mapping.Tests;
 
 /// <summary>
-/// Every Elsa 3 storage driver converts to Elsa 4's default storage (elsa.json), on variables, inputs and outputs, reusable
+/// An Elsa 3 storage driver converts to Elsa 4's default storage (elsa.json), on variables, inputs and outputs, reusable
 /// workflow or not. The Workflow Instance driver and the obsolete Workflow driver kept the value with the instance, so they
-/// convert silently. The Memory driver and custom drivers convert with a behaviour warning whose metadata names the member
-/// and the Elsa 3 driver type, so the migration report never parses the message.
+/// convert silently. A custom driver converts with a behaviour warning. The Memory driver never persisted the value, which
+/// Elsa 4 cannot do, so it is refused. The metadata of both names the member and the Elsa 3 driver type, so the migration
+/// report never parses the message.
 /// </summary>
 public sealed class Elsa3StorageDriverCorrectionTests
 {
@@ -64,25 +65,21 @@ public sealed class Elsa3StorageDriverCorrectionTests
     [InlineData(Member.Variable, true)]
     [InlineData(Member.Input, true)]
     [InlineData(Member.Output, true)]
-    public async Task A_member_on_the_Memory_driver_converts_to_the_default_storage_with_a_warning(Member member, bool reusable)
+    public async Task A_member_on_the_Memory_driver_is_refused(Member member, bool reusable)
     {
         var result = await ConvertAsync(Definition(member, MemoryDriver, reusable), reusable);
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Null(Driver(result.Value!, member));
-        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.MemoryStoragePersisted);
-        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, warning.Severity);
-        Assert.Equal(Path(member), warning.Path);
-        Assert.Equal("report", warning.Metadata[$"{member}Name"]);
-        Assert.Equal(MemoryDriver, warning.Metadata["StorageDriverType"]);
-        Assert.Equal("storage-driver", warning.Metadata["ComponentKind"]);
-        Assert.Equal(MemoryDriver, warning.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName]);
-        Assert.Contains($"{member} 'report' used the Elsa 3 Memory storage driver", warning.Message);
-        Assert.Contains("now persisted with the workflow instance", warning.Message);
-        Assert.Contains("must never be persisted", warning.Guidance);
-        Assert.Contains(Elsa3StorageDriverCorrections.Guide, warning.Guidance);
-        if (reusable && member != Member.Variable)
-            Assert.Equal("elsa.json", ContractDriver(result.Value!, member));
+        Assert.False(result.Succeeded);
+        var refusal = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.MemoryStorageUnsupported);
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Error, refusal.Severity);
+        Assert.Equal(Path(member), refusal.Path);
+        Assert.Equal("report", refusal.Metadata[$"{member}Name"]);
+        Assert.Equal(MemoryDriver, refusal.Metadata["StorageDriverType"]);
+        Assert.Equal("storage-driver", refusal.Metadata["ComponentKind"]);
+        Assert.Equal(MemoryDriver, refusal.Metadata[Elsa3MigrationDiagnosticMetadataKeys.ComponentName]);
+        Assert.Contains($"{member} 'report' uses the Elsa 3 Memory storage driver", refusal.Message);
+        Assert.Contains("select the Workflow Instance storage driver", refusal.Guidance);
+        Assert.Contains(Elsa3StorageDriverCorrections.Guide, refusal.Guidance);
     }
 
     /// <summary>A reusable workflow too: the converter never carries a driver over, even one an Elsa 4 host could register.</summary>
@@ -115,21 +112,24 @@ public sealed class Elsa3StorageDriverCorrectionTests
     }
 
     [Theory]
-    [InlineData(MemoryDriver, Elsa3ImportDiagnosticCodes.MemoryStoragePersisted)]
-    [InlineData(CustomDriver, Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced)]
-    public async Task A_container_variable_converts_to_the_default_storage_with_a_warning(string driver, string code)
+    [InlineData(MemoryDriver, Elsa3ImportDiagnosticCodes.MemoryStorageUnsupported, false)]
+    [InlineData(CustomDriver, Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced, true)]
+    public async Task A_container_variable_follows_the_same_rule(string driver, string code, bool converts)
     {
         var root = Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Literal("hi"))));
         root.AdditionalProperties["variables"] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { new { id = "local", name = "local", typeName = "String", storageDriverTypeName = driver } });
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root));
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var variable = Assert.Single(Node(result.Value!.State, "root").Structure!.Payload.GetProperty("variables").EnumerateArray());
-        Assert.True(!variable.TryGetProperty("storageDriverType", out var stored) || stored.ValueKind == System.Text.Json.JsonValueKind.Null, variable.GetRawText());
+        Assert.Equal(converts, result.Succeeded);
+        if (converts)
+        {
+            var variable = Assert.Single(Node(result.Value!.State, "root").Structure!.Payload.GetProperty("variables").EnumerateArray());
+            Assert.True(!variable.TryGetProperty("storageDriverType", out var stored) || stored.ValueKind == System.Text.Json.JsonValueKind.Null, variable.GetRawText());
+        }
         var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code.Contains("STORAGE", StringComparison.Ordinal));
         Assert.Equal(code, warning.Code);
-        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(converts ? Elsa3MigrationDiagnosticSeverity.Warning : Elsa3MigrationDiagnosticSeverity.Error, warning.Severity);
         Assert.Equal("local", warning.Metadata["VariableName"]);
         Assert.Equal(driver, warning.Metadata["StorageDriverType"]);
         Assert.Equal("storage-driver", warning.Metadata["ComponentKind"]);
@@ -151,13 +151,11 @@ public sealed class Elsa3StorageDriverCorrectionTests
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code.Contains("STORAGE", StringComparison.Ordinal));
     }
 
-    /// <summary>A reusable workflow's variable on a Memory or custom driver is an elsa.json graph variable.</summary>
-    [Theory]
-    [InlineData(MemoryDriver)]
-    [InlineData(CustomDriver)]
-    public async Task A_reusable_workflow_variable_becomes_an_elsa_json_graph_variable(string driver)
+    /// <summary>A reusable workflow's variable on a custom driver is an elsa.json graph variable.</summary>
+    [Fact]
+    public async Task A_reusable_workflow_variable_becomes_an_elsa_json_graph_variable()
     {
-        var result = await ConvertAsync(Definition(Member.Variable, driver, reusable: true), reusable: true);
+        var result = await ConvertAsync(Definition(Member.Variable, CustomDriver, reusable: true), reusable: true);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
         var manifest = Elsa3ReusableActivityImportMaterializer.BuildGraphManifest(result.Value!);
@@ -206,12 +204,11 @@ public sealed class Elsa3StorageDriverCorrectionTests
 
         var result = await ConvertAsync(definition, reusable: false);
 
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
         Assert.Equal(
             [
                 (Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced, "$.inputs[1]"),
                 (Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced, "$.outputs[0]"),
-                (Elsa3ImportDiagnosticCodes.MemoryStoragePersisted, "$.variables[1]")
+                (Elsa3ImportDiagnosticCodes.MemoryStorageUnsupported, "$.variables[1]")
             ],
             result.Diagnostics.Where(diagnostic => diagnostic.Code.Contains("STORAGE", StringComparison.Ordinal))
                 .Select(diagnostic => (diagnostic.Code, diagnostic.Path)).OrderBy(item => item.Path, StringComparer.Ordinal));

@@ -192,7 +192,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                     OnBlank = NullRefused("An empty text is not an HTTP status the conversion can carry over. Elsa 4 would answer 200 for it, and the workflow does not say 200.")
                 },
                 Narrow("Content", "Body", Elsa3ValueContract.HttpResponseBody) with { BehaviourWarning = HttpResponseJsonVariant, OnNull = NullAsNull },
-                Narrow("ContentType", "ContentType", Elsa3ValueContract.HttpResponseContentType) with { OnNull = NullAsNull },
+                Carry("ContentType", "ContentType") with { OnNull = NullAsNull },
                 Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the response headers are null. An empty header map ('{}') means no extra headers and converts.") }
             ]),
         NoCounterpart("DownloadHttpFile", "Elsa 4 has no file download activity."),
@@ -301,7 +301,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 // Elsa 3's Result is the event payload; Elsa 4's Result is the event name, its payload output Payload (#3107).
                 CarryOutput("Result", "Payload"),
                 new Elsa3MemberRule("CanStartWorkflow", Elsa3MemberKind.CustomProperty, Elsa3MemberRuleKind.DefaultFlip, "CanStartWorkflow", Literal("false"))
-            ]),
+            ],
+            rewrite: Elsa3NodeRewriteKind.EventCorrelation),
         Catalog("PublishEvent", "Elsa.PublishEvent",
             [
                 Carry("EventName", "EventName") with { OnNull = NullRequired },

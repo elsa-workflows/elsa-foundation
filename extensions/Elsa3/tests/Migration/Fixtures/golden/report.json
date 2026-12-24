@@ -14,15 +14,15 @@
   "summary": {
     "definitions": 38,
     "goesSmoothly": 14,
-    "published": 17,
-    "exported": 17,
+    "published": 16,
+    "exported": 16,
     "blockedByDependency": 1,
     "notConverted": 1,
     "byCategory": {
-      "mustFix": 31,
-      "reconsider": 2,
+      "mustFix": 32,
+      "reconsider": 1,
       "takeIntoAccount": 38,
-      "mustFixNotBlocked": 30
+      "mustFixNotBlocked": 31
     },
     "byBucket": {
       "convertAsIs": 16,
@@ -1102,8 +1102,8 @@
       "bucket": "convert-with-adjustments",
       "blockedBy": [],
       "directlyBlockedBy": [],
-      "published": true,
-      "exportedTo": "migrated/workflows/session-cleanup.json",
+      "published": false,
+      "exportedTo": null,
       "findings": [
         {
           "code": "ELS3-NULL-POLICIES",
@@ -1127,15 +1127,16 @@
           "guidance": "Decide whether the value may live in the workflow instance. If it must stay in the driver\u0027s storage (such as a blob store), plan an Elsa 4 solution for that need before the workflow runs in production. docs/migration/elsa3-storage-drivers.md walks through the choices."
         },
         {
-          "code": "ELS3-BEHAVIOUR-MEMORY-STORAGE-PERSISTED",
-          "severity": "warning",
-          "category": "reconsider",
+          "code": "ELS3-MEMORY-STORAGE-UNSUPPORTED",
+          "severity": "error",
+          "category": "mustFix",
+          "remedy": "build-component",
           "componentKind": "storage-driver",
           "componentName": "Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core",
           "stage": "conversion",
           "path": "$.variables[1]",
-          "message": "Variable \u0027SessionToken\u0027 used the Elsa 3 Memory storage driver (\u0027Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core\u0027), which never persisted its value. The variable converts to Elsa 4\u0027s default storage (elsa.json), so its value is now persisted with the workflow instance.",
-          "guidance": "Decide why the Memory driver was chosen. If the value must never be persisted (a secret, a token, a large or short-lived value), change the workflow so the variable does not hold it; otherwise the default storage is fine. docs/migration/elsa3-storage-drivers.md walks through the choices."
+          "message": "Variable \u0027SessionToken\u0027 uses the Elsa 3 Memory storage driver (\u0027Elsa.Workflows.MemoryStorageDriver, Elsa.Workflows.Core\u0027), which never persisted its value. Elsa 4 persists every variable with the workflow instance.",
+          "guidance": "Decide why the Memory driver was chosen, change the workflow in Elsa 3, and run the migration again. If the value may be persisted, select the Workflow Instance storage driver for the variable. If it must never be persisted (a secret, a token, a large or short-lived value), change the workflow so that no variable holds it. docs/migration/elsa3-storage-drivers.md walks through the choices."
         }
       ]
     },

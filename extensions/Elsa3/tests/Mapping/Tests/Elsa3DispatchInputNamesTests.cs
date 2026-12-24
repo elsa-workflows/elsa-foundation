@@ -146,17 +146,6 @@ public sealed class Elsa3DispatchInputNamesTests
     }
 
     [Fact]
-    public async Task A_blank_script_is_unbound_without_a_warning()
-    {
-        // Elsa 3 evaluates a blank script to null and passes no inputs.
-        var result = await ConvertAsync(Dispatch("Elsa.DispatchWorkflow", Expression("JavaScript", "", "ObjectDictionary")));
-
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.DoesNotContain(Node(result.Value!.State, "dispatch").Inputs, input => input.ReferenceKey == "Inputs");
-        Assert.DoesNotContain(result.Diagnostics, IsDispatchDiagnostic);
-    }
-
-    [Fact]
     public async Task A_collection_child_with_null_inputs_declares_none()
     {
         var child = ReusableActivityImportFixtures.Workflow("acme-child", "acme-child-v1", 1, false, ReusableActivityImportFixtures.Leaf("c1"));

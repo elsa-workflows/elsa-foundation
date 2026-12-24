@@ -297,8 +297,14 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
 
     /// <summary>
-    /// The workflow names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
-    /// mode decides (#6068).
+    /// A loop stores its current value in a workflow variable. Elsa 3 left the last pass's value there; Elsa 4 keeps the value
+    /// in the loop, so the variable is not written (#6932).
+    /// </summary>
+    public const string LoopValueNotKept = "ELS3-BEHAVIOUR-LOOP-VALUE-NOT-KEPT";
+
+    /// <summary>
+    /// The workflow, or an activity, names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
+    /// mode decides (#6068, #6690).
     /// </summary>
     public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
 
