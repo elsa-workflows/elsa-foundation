@@ -1,21 +1,24 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-/** The run timeline opens on its activities. Its events are a second view, and on phones the timeline is a tab. */
-async function openRunEvents(page: Page, width: number) {
-  if (width < 700) await page.getByRole("tablist", { name: "Run workspace views", exact: true })
-    .getByRole("tab", { name: "Timeline", exact: true }).click();
-  await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
+/** The run timeline opens on its activities. Its events are a second view, and on narrower workbenches the timeline is a tab. */
+async function openRunEvents(page: Page) {
+  const tab = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Timeline", exact: true });
+  const events = page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true });
+  await expect(async () => {
+    if (await tab.isVisible()) await tab.click({ timeout: 1000 });
+    await events.click({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
   await expect(timeline).toBeVisible();
   return timeline;
 }
 
-for (const width of [320, 1440]) {
+for (const width of [320, 900, 1440]) {
   test(`run history honors the public Minimal control height and keyboard behavior (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/golden-runs.html?workbench-shell=1");
     await page.getByRole("button", { name: "Inspect workflow run run-01 · Billing workflow", exact: true }).click();
-    const timeline = await openRunEvents(page, width);
+    const timeline = await openRunEvents(page);
     const root = page.locator("html");
     const previousStyle = await root.getAttribute("data-workspace-style");
     // This fixture hosts the actual workbench without Studio's appearance menu. Exercise
@@ -82,7 +85,7 @@ for (const width of [320, 1440]) {
   test(`Timeline respects the public typography scale (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto("/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&timeline-entries&theme=light");
-    const timeline = await openRunEvents(page, width);
+    const timeline = await openRunEvents(page);
     await page.evaluate(() => {
       document.documentElement.style.setProperty("--studio-label-size", "19px");
       document.documentElement.style.setProperty("--studio-body-size", "21px");
