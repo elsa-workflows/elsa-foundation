@@ -154,13 +154,25 @@ internal sealed class InProcessRun : IAsyncDisposable
         return System.Text.Json.JsonDocument.Parse(body);
     }
 
-    public async ValueTask DisposeAsync()
+    /// <summary>Stops this run and starts the host again on the same folder and database.</summary>
+    public async Task<InProcessRun> RestartAsync(MigratedFolder folder)
+    {
+        await StopAsync();
+        return await StartAsync(folder);
+    }
+
+    private async Task StopAsync()
     {
         Client.Dispose();
+        await App.StopAsync();
+        await App.DisposeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
         try
         {
-            await App.StopAsync();
-            await App.DisposeAsync();
+            await StopAsync();
         }
         finally
         {
