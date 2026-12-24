@@ -57,7 +57,7 @@ public sealed class KernelRunListTests
     private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
 
     /// <summary>The foundation's reads over fixed views, two to a page, so a list reads every page.</summary>
-    private sealed class Reads(params ActorView[] views) : IActorReads, IActorSequencedJournalReads, IActorTerminalOutputReads
+    private class Reads(params ActorView[] views) : IActorReads, IActorTerminalOutputReads
     {
         public List<ActorQuery> Queries { get; } = [];
         public List<(BoundScope Scope, ActorRef Actor)> Gets { get; } = [];
@@ -66,30 +66,11 @@ public sealed class KernelRunListTests
         public Action? ReadTail { get; set; }
         public JournalCancellation? Cancellation { get; set; }
         public IReadOnlyDictionary<string, JournalEntry[]> Journal { get; init; } = new Dictionary<string, JournalEntry[]>();
-        public List<SequencedJournalEntry>? Sequence { get; init; }
-        public Func<ActorSequencedJournalPage, ActorSequencedJournalPage>? SequencePage { get; set; }
-        public int SequenceReads { get; private set; }
-        public bool SupportsSequencedJournal => Sequence is not null;
         public ActorTerminalOutput? TerminalOutput { get; init; }
 
         public ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt,
             bool includeValues, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(includeValues && TerminalOutput?.CapturedAt == endedAt ? TerminalOutput : null);
-
-        public ValueTask<ActorSequencedJournalPage?> ReadSequencedJournalAsync(BoundScope scope, ActorRef actor, long afterSequence,
-            long? upperSequence, int limit, CancellationToken cancellationToken = default)
-        {
-            Assert.Equal(Tenant, scope.Tenant);
-            Assert.Contains(views, view => view.Header.Ref == actor);
-            SequenceReads++;
-            var sequence = Assert.IsType<List<SequencedJournalEntry>>(Sequence);
-            var upper = upperSequence ?? sequence.Count;
-            var items = sequence.Where(entry => entry.Sequence > afterSequence && entry.Sequence <= upper).Take(limit).ToArray();
-            var page = new ActorSequencedJournalPage(items, upper == 0 ? 0 : 1, upper,
-                items.LastOrDefault()?.Sequence ?? afterSequence, sequence.LastOrDefault(entry => entry.Sequence == upper)?.RecordedAt,
-                CapturedFromStart: true, AsOf: 3_000);
-            return ValueTask.FromResult<ActorSequencedJournalPage?>(SequencePage is { } project ? project(page) : page);
-        }
 
         public ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
         {
@@ -121,6 +102,28 @@ public sealed class KernelRunListTests
 
         public ValueTask<Page<DeliveryView>> InboxAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+    }
+
+    /// <summary>Reads that also offer the actor's sequenced journal.</summary>
+    private sealed class SequencedReads(params ActorView[] views) : Reads(views), IActorSequencedJournalReads
+    {
+        public required List<SequencedJournalEntry> Sequence { get; init; }
+        public Func<ActorSequencedJournalPage, ActorSequencedJournalPage>? SequencePage { get; set; }
+        public int SequenceReads { get; private set; }
+
+        public ValueTask<ActorSequencedJournalPage?> ReadSequencedJournalAsync(BoundScope scope, ActorRef actor, long afterSequence,
+            long? upperSequence, int limit, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal(Tenant, scope.Tenant);
+            Assert.Contains(views, view => view.Header.Ref == actor);
+            SequenceReads++;
+            var upper = upperSequence ?? Sequence.Count;
+            var items = Sequence.Where(entry => entry.Sequence > afterSequence && entry.Sequence <= upper).Take(limit).ToArray();
+            var page = new ActorSequencedJournalPage(items, upper == 0 ? 0 : 1, upper,
+                items.LastOrDefault()?.Sequence ?? afterSequence, Sequence.LastOrDefault(entry => entry.Sequence == upper)?.RecordedAt,
+                CapturedFromStart: true, AsOf: 3_000);
+            return ValueTask.FromResult<ActorSequencedJournalPage?>(SequencePage is { } project ? project(page) : page);
+        }
     }
 
     private sealed class Access(PersistenceAccessContext current) : IPersistenceAccessContextAccessor
@@ -552,7 +555,7 @@ public sealed class KernelRunListTests
         var diagnostic = typed.Recorded.Where(entry => entry.ValueKind == JsonValueKind.String &&
             entry.GetString()!.Contains("private-diagnostic", StringComparison.Ordinal)).ToArray();
         Assert.Equal(2, diagnostic.Length);
-        var reads = new Reads(Views)
+        var reads = new SequencedReads(Views)
         {
             Journal = new Dictionary<string, JournalEntry[]>
             {
@@ -675,7 +678,7 @@ public sealed class KernelRunListTests
     [InlineData("""{"NativeStructure":1,"Kind":0,"At":9223372036854775807}""")]
     public async Task Standard_history_stops_at_a_malformed_structural_marker_and_timeline_ignores_legacy_strings_in_its_turn(string marker)
     {
-        var reads = new Reads(Views)
+        var reads = new SequencedReads(Views)
         {
             Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 2, 0, marker, 2_000)],
             Journal = new Dictionary<string, JournalEntry[]>
@@ -701,7 +704,7 @@ public sealed class KernelRunListTests
     [InlineData(2, 1)]
     public async Task Standard_history_requires_a_consecutive_commit_ordinal_on_a_frozen_page(long revision, int ordinal)
     {
-        var reads = new Reads(Views)
+        var reads = new SequencedReads(Views)
         {
             Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, revision, ordinal, HistoryStart, 1_200)]
         };
@@ -721,7 +724,7 @@ public sealed class KernelRunListTests
     [InlineData(1, 1)]
     public async Task Standard_history_requires_a_valid_first_retained_sequence(long retainedFrom, int ordinal)
     {
-        var reads = new Reads(Views)
+        var reads = new SequencedReads(Views)
         {
             Sequence = [new(1, 1, ordinal, HistoryStart, 1_200)],
             SequencePage = page => page with { RetainedFromSequence = retainedFrom }
@@ -737,7 +740,7 @@ public sealed class KernelRunListTests
     [InlineData(false)]
     public async Task Standard_history_refuses_an_unrepresentable_page_timestamp(bool asOf)
     {
-        var reads = new Reads(Views)
+        var reads = new SequencedReads(Views)
         {
             Sequence = [new(1, 1, 0, HistoryStart, 1_200)],
             SequencePage = page => asOf ? page with { AsOf = long.MinValue } : page with { LastRecordedAt = long.MaxValue }
@@ -751,7 +754,7 @@ public sealed class KernelRunListTests
     [Fact]
     public async Task Standard_history_normalizes_only_transient_provider_read_failures()
     {
-        var reads = new Reads(Views) { Sequence = [] };
+        var reads = new SequencedReads(Views) { Sequence = [] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
         var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
@@ -779,7 +782,7 @@ public sealed class KernelRunListTests
     {
         Exception failure = failingLookup == 1 ? new TimeoutException() : new JournalDbException(transient: true);
         var lookupCount = 0;
-        var reads = new Reads(Views)
+        var reads = new SequencedReads(Views)
         {
             Sequence = [new(1, 1, 0, HistoryStart, 1_200)],
             PointResult = _ => ++lookupCount == failingLookup ? throw failure : Views[0]

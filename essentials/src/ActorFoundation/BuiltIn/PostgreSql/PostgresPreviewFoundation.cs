@@ -16,7 +16,7 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
 {
     private readonly PostgresRootAdmission admission;
-    private readonly PostgresRootReads reads;
+    private readonly RootReads reads;
     private readonly Func<Contract.BoundScope, string, bool>? authorizeOperator;
     private readonly Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator;
     private readonly PostgresDirectRequests? directRequests;
@@ -27,7 +27,7 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
     /// <summary>The held requests of this Foundation, and the transport its owner answers through: null without held replies.</summary>
     public PostgresDirectRequests? Requests => directRequests;
 
-    internal PostgresPreviewFoundation(PostgresRootAdmission admission, PostgresRootReads reads, string actorType,
+    internal PostgresPreviewFoundation(PostgresRootAdmission admission, RootReads reads, string actorType,
         Func<Contract.BoundScope, string, bool>? authorizeOperator = null, PostgresDirectRequests? directRequests = null,
         Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator = null, bool takesKeyedRequests = false)
     {
@@ -106,21 +106,12 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
         long endedAt, bool includeValues, CancellationToken cancellationToken) =>
         reads.ReadTerminalOutputAsync(scope, actor, endedAt, includeValues, cancellationToken);
 
-    bool Contract.IActorSequencedJournalReads.SupportsSequencedJournal => reads.SupportsSequencedJournal;
-
-    bool Contract.IActorAssignmentCapture.SupportsAssignmentCapture => reads.SupportsAssignmentCapture;
-
-    bool Contract.IActorParkInboxReads.SupportsParkInbox => reads.SupportsParkInbox;
-
     ValueTask<bool> Contract.IActorParkInboxReads.CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         string selection, CancellationToken cancellationToken) => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken);
 
     ValueTask<Contract.Page<Contract.ParkInboxEntry>?> Contract.IActorParkInboxReads.ReadParkInboxAsync(
         Contract.BoundScope scope, Contract.ActorRef actor, string selection, Contract.PageToken? from,
         CancellationToken cancellationToken) => reads.ReadParkInboxAsync(scope, actor, selection, from, cancellationToken);
-
-    bool Contract.IActorPlaybackReads.SupportsPlayback => reads.SupportsPlayback;
-    bool Contract.IActorPlaybackReads.SupportsDescendantPlayback => reads.SupportsDescendantPlayback;
 
     ValueTask<Contract.ActorPlaybackPage?> Contract.IActorPlaybackReads.ReadPlaybackAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         Contract.ActorPlaybackQuery query, CancellationToken cancellationToken) => reads.ReadPlaybackAsync(scope, actor, query, cancellationToken);

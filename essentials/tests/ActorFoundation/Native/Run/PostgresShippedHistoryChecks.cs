@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text.Json;
 using Kernel.EntityFramework;
 using Kernel.Native.Preview;
@@ -43,7 +44,7 @@ internal static class PostgresShippedHistoryChecks
         // A root of the real store path: started, finished, then retired by a selected Delete.
         var tenant = EmbeddedTenant.Bind("compose");
         var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = new PostgresRootReads(cold, cursor, 12);
+        var reads = new RootReads(cold, cursor, 12);
         var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
             (scope, _) => ReferenceEquals(scope, tenant), stop, (scope, _) => ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -123,7 +124,7 @@ internal static class PostgresShippedHistoryChecks
         await ShadowedHistoryRefused();
         return 0;
 
-        async Task<EfStore.RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, "", null, null, [], null, parked,
+        async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, "", null, null, [], null, parked,
             10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
 
         // A trigger that skips the history delete leaves the row in place, so the residue check refuses the deletion marker

@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;

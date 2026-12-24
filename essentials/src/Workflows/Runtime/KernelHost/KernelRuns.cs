@@ -59,7 +59,7 @@ public sealed class KernelRuns
             : null;
 
     internal async ValueTask<bool> SupportsAssignmentCaptureAsync(CancellationToken token) =>
-        await _reads(token) is IActorAssignmentCapture { SupportsAssignmentCapture: true };
+        await _reads(token) is IActorAssignmentCapture;
 
     internal async ValueTask<IReadOnlyList<ActorAssignmentOccurrence>> ListAssignmentsAsync(ActorRef actor,
         long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
@@ -86,36 +86,32 @@ public sealed class KernelRuns
 
     /// <summary>Whether this host's selected foundation supports sequenced journal reads.</summary>
     public async ValueTask<bool> SupportsSequencedJournalAsync(CancellationToken cancellationToken = default) =>
-        await _reads(cancellationToken) is IActorSequencedJournalReads { SupportsSequencedJournal: true };
+        await _reads(cancellationToken) is IActorSequencedJournalReads;
 
     /// <summary>Whether the selected foundation can read kept delivery metadata for an exact Park.</summary>
     public async ValueTask<bool> SupportsParkInboxAsync(CancellationToken cancellationToken = default) =>
-        await _reads(cancellationToken) is IActorParkInboxReads { SupportsParkInbox: true };
+        await _reads(cancellationToken) is IActorParkInboxReads;
 
     /// <summary>Reads a kept delivery page for the selected Park in the host's bound tenant.</summary>
     public async ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(ActorRef actor, string selection, PageToken? from,
         CancellationToken cancellationToken = default)
     {
         var reads = await _reads(cancellationToken);
-        return reads is IActorParkInboxReads { SupportsParkInbox: true } inbox
+        return reads is IActorParkInboxReads inbox
             ? await inbox.ReadParkInboxAsync(Tenant, actor, selection, from, cancellationToken)
             : null;
     }
 
     /// <summary>Whether the selected foundation carries indexed playback.</summary>
     public async ValueTask<bool> SupportsPlaybackAsync(CancellationToken cancellationToken = default) =>
-        await _reads(cancellationToken) is IActorPlaybackReads { SupportsPlayback: true };
-
-    /// <summary>Whether the selected foundation indexes descendant membership.</summary>
-    public async ValueTask<bool> SupportsDescendantPlaybackAsync(CancellationToken cancellationToken = default) =>
-        await _reads(cancellationToken) is IActorPlaybackReads { SupportsDescendantPlayback: true };
+        await _reads(cancellationToken) is IActorPlaybackReads;
 
     /// <summary>Reads a ranked occurrence window in the host's tenant.</summary>
     public async ValueTask<ActorPlaybackPage?> ReadPlaybackAsync(ActorRef actor, ActorPlaybackQuery query,
         CancellationToken cancellationToken = default)
     {
         var reads = await _reads(cancellationToken);
-        return reads is IActorPlaybackReads { SupportsPlayback: true } playback
+        return reads is IActorPlaybackReads playback
             ? await playback.ReadPlaybackAsync(Tenant, actor, query, cancellationToken)
             : throw new NotSupportedException("The configured foundation does not expose indexed playback.");
     }
@@ -125,7 +121,7 @@ public sealed class KernelRuns
         long? upperSequence, int limit, CancellationToken cancellationToken = default)
     {
         var reads = await _reads(cancellationToken);
-        return reads is IActorSequencedJournalReads { SupportsSequencedJournal: true } sequenced
+        return reads is IActorSequencedJournalReads sequenced
             ? await sequenced.ReadSequencedJournalAsync(Tenant, actor, afterSequence, upperSequence, limit, cancellationToken)
             : throw new NotSupportedException("The configured foundation does not expose a sequenced journal.");
     }

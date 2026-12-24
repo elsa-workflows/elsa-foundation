@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 
@@ -5,14 +6,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    internal sealed record RootListItem(string Reference, string Type, InstanceStatus Status, long? EndedAt, long? TerminalRevision, bool SupportsSelection,
-        string TypeData, IReadOnlyDictionary<string, string> Labels, long? ParkAt, string? ParkFault)
-    {
-        internal long? ParkRevision { get; init; }
-        internal string? ParkResolution { get; init; }
-        internal string? ParentReference { get; init; }
-    }
-    internal sealed record RootListPage(IReadOnlyList<RootListItem> Items, long AsOf);
 
     internal sealed record RootListRow(string? Reference, int? Status, long? EndedAt, long? TerminalRevision, string? Header, long? ParkAt, string? ParkFault, long AsOf, bool SourceReady,
         int? StoreSchema, int? MessageProtocol, int? JournalCodec, long? ParkRevision, string? ParkResolution, string? DefinitionStamp, string? ParentReference);

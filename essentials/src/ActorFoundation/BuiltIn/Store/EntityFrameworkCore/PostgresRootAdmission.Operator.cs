@@ -119,23 +119,23 @@ internal sealed partial class PostgresRootAdmission
                 var cursor = await ReadSelectionCursorAsync(db, token);
                 if (deletion)
                 {
-                    terminal = PostgresRootSelection.OpenTerminal(cursor, selection, tenant, reference);
+                    terminal = RootSelection.OpenTerminal(cursor, selection, tenant, reference);
                     // S5b-3b: in a parked-operator set a Delete may name the root's Park instead of its terminal mark.
                     if (terminal is null && !retentionDelete && db.UsesRootParkedOperators &&
-                        PostgresRootSelection.OpenPark(cursor, selection, tenant, reference) is { Revision: > 0, At: > 0 } parkedDelete)
+                        RootSelection.OpenPark(cursor, selection, tenant, reference) is { Revision: > 0, At: > 0 } parkedDelete)
                         park = parkedDelete;
                     else if (terminal is not { Revision: > 0 }) return null;
                 }
                 else if (recover)
                 {
-                    park = PostgresRootSelection.OpenPark(cursor, selection, tenant, reference);
+                    park = RootSelection.OpenPark(cursor, selection, tenant, reference);
                     if (park is not { Revision: > 0, At: > 0 }) return null;
                 }
                 // S5b: in a parked-operator set a Terminate may name the root's Park instead of its running selection.
                 else if (db.UsesRootParkedOperators &&
-                         PostgresRootSelection.OpenPark(cursor, selection, tenant, reference) is { Revision: > 0, At: > 0 } named)
+                         RootSelection.OpenPark(cursor, selection, tenant, reference) is { Revision: > 0, At: > 0 } named)
                     park = named;
-                else if (!PostgresRootSelection.MatchesRunning(cursor, selection, tenant, reference))
+                else if (!RootSelection.MatchesRunning(cursor, selection, tenant, reference))
                     return null;
             }
             else

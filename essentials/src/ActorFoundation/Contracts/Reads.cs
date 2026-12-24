@@ -75,8 +75,6 @@ public interface IActorReads
 /// <summary>Reads kept delivery metadata for a single committed Park mark, under the host's bound tenant.</summary>
 public interface IActorParkInboxReads
 {
-    bool SupportsParkInbox { get; }
-
     /// <summary>Whether this committed Park selection has one supported and exact failed delivery to retry.</summary>
     ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
         CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
@@ -119,9 +117,6 @@ public interface IActorCommittedRetirementReads
 /// <summary>Optional bounded access to the retained, actor-local sequence of committed journal entries.</summary>
 public interface IActorSequencedJournalReads
 {
-    /// <summary>Whether this configured reader has the sequenced journal installed.</summary>
-    bool SupportsSequencedJournal { get; }
-
     /// <summary>
     /// Reads after a sequence through an optional frozen upper sequence. Null denotes a missing actor.
     /// The reader samples the retained page and sequence bounds in one snapshot.

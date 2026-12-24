@@ -61,8 +61,8 @@ internal static class RootScheduleControlChecks
         var pg = postgres ? await PostgresPreviewHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
         Contract.IIngress ingress = pg is null ? await sqlite!.OpenIngressAsync(token) : pg;
         Contract.IActorReads reads = pg is null ? sqlite!.CreateReads() : pg;
-        Require(reads is Contract.IActorSequencedJournalReads { SupportsSequencedJournal: true } &&
-            reads is Contract.IActorPlaybackReads { SupportsPlayback: true, SupportsDescendantPlayback: true },
+        Require(reads is Contract.IActorSequencedJournalReads &&
+            reads is Contract.IActorPlaybackReads,
             "the store exposes sequenced journal and descendant playback through public reads");
 
         await ProductStore.BindScheduleOwnerAsync(Open, schedule.Type, token);

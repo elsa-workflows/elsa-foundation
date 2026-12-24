@@ -1,12 +1,15 @@
 using System.Buffers.Binary;
 using System.Text;
 using Kernel.Foundation.Contracts;
-using Microsoft.EntityFrameworkCore;
+using Kernel.Durable;
 using Bookmark = Kernel.Durable.FoundationJournalPaging.Bookmark;
 
-namespace Kernel.EntityFramework;
+namespace Kernel.Foundation.Hosting;
 
-internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, int pageSize, string provider)
+/// <summary>
+/// The public reads of a store's actors: scopes, page tokens and selections. It is the same for every <see cref="IRootReadStore"/>.
+/// </summary>
+internal sealed class RootReads(IRootReadStore store, FoundationReadCursor cursor, int pageSize)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
       IActorRetentionReads, IActorParkInboxReads, IActorAssignmentCapture, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
@@ -16,7 +19,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
     public ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (scope.IsHostIsolated || !PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return ValueTask.FromResult(false);
+        if (scope.IsHostIsolated || !FoundationRootCreator.IsGeneratedReference(actor.Id)) return ValueTask.FromResult(false);
         return new(store.HasCommittedRootRetirementAsync(scope.Tenant, actor.Id, cancellationToken));
     }
 
@@ -26,17 +29,13 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
 
     private sealed record ParkInboxBookmark(FoundationParkMark Mark, long Revision, ParkPageCursor After);
 
-    public bool SupportsAssignmentCapture => store.SupportsAssignmentCapture();
-
-    public bool SupportsParkInbox => store.SupportsParkInbox();
-
     public async ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        return !scope.IsHostIsolated && PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) &&
-            PostgresRootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is { Revision: > 0, At: > 0 } mark &&
+        return !scope.IsHostIsolated && FoundationRootCreator.IsGeneratedReference(actor.Id) &&
+            RootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is { Revision: > 0, At: > 0 } mark &&
             await store.CanRetryParkDeliveryAsync(scope.Tenant, actor.Id, mark, cancellationToken);
     }
 
@@ -45,11 +44,11 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) ||
-            PostgresRootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is not { Revision: > 0, At: > 0 } mark)
+        if (!FoundationRootCreator.IsGeneratedReference(actor.Id) ||
+            RootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is not { Revision: > 0, At: > 0 } mark)
             return null;
 
-        var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new { Read = $"{provider}-root-park-inbox/1", scope.Tenant, Actor = actor.Id }));
+        var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new { Read = "root-park-inbox/1", scope.Tenant, Actor = actor.Id }));
         var after = default(ParkPageCursor);
         var revision = 0L;
         if (from is { } continuation)
@@ -96,8 +95,8 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         ActorRef actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (!scope.IsHostIsolated || !PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
-        var read = await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken, requireIsolatedTestRunProfile: true);
+        if (!scope.IsHostIsolated || !FoundationRootCreator.IsGeneratedReference(actor.Id)) return null;
+        var read = await store.ReadCommittedRootAsync(scope.Tenant, actor.Id, requireIsolatedTestRun: true, cancellationToken);
         return read is { } found ? (found.TypeData, found.State, (ActorStatus)found.Status) : null;
     }
 
@@ -109,10 +108,9 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
-        var read = await store.ReadFirstRootAsync(scope.Tenant, actor.Id, cancellationToken,
-            requireIsolatedTestRunProfile: scope.IsHostIsolated);
-        return read is { } found ? new(found.State, (ActorStatus)found.Status, found.ParkAt is not null) : null;
+        if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return null;
+        var read = await store.ReadCommittedRootAsync(scope.Tenant, actor.Id, requireIsolatedTestRun: scope.IsHostIsolated, cancellationToken);
+        return read is { } found ? new(found.State, (ActorStatus)found.Status, found.Parked) : null;
     }
 
     internal ValueTask<ActorRetentionPolicy> ReadRetentionPolicyAsync(BoundScope scope, string actorType, CancellationToken token) =>
@@ -135,7 +133,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
+        if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return null;
         return await store.ReadRootTerminalOutputAsync(scope.Tenant, actor.Id, endedAt, includeValues, cancellationToken);
     }
 
@@ -157,13 +155,13 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         scope.IsHostIsolated ? ValueTask.FromResult(0) : new(store.ExpireRootAssignmentsAsync(scope.Tenant, token));
 
     private static bool IsAssignmentRoot(BoundScope scope, ActorRef actor) =>
-        !scope.IsHostIsolated && PostgresRootAdmission.IsIssuedReferenceShape(actor.Id);
+        !scope.IsHostIsolated && FoundationRootCreator.IsGeneratedReference(actor.Id);
 
     public async ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!PostgresRootAdmission.IsIssuedReferenceShape(actor.Id)) return null;
+        if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return null;
         var read = await store.ReadRootActorAsync(scope.Tenant, actor.Id, cancellationToken);
         return read is { } found ? View(scope, found.Item, found.AsOf) : null;
     }
@@ -177,7 +175,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         var labels = query.Labels?.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray() ?? [];
         var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new
         {
-            Read = $"{provider}-actor-list/1", scope.Tenant, query.Type, query.Status, Labels = labels, query.EndedBefore, query.Parked
+            Read = "root-actor-list/1", scope.Tenant, query.Type, query.Status, Labels = labels, query.EndedBefore, query.Parked
         }));
         Span<byte> bookmark = stackalloc byte[64];
         if (from is { } token && !cursor.TryOpen(context, token.Value, bookmark))
@@ -192,32 +190,28 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         return new(items, next, page.AsOf);
     }
 
-    private ActorView View(BoundScope scope, EfStore.RootListItem row, long asOf)
+    private ActorView View(BoundScope scope, RootListItem row, long asOf)
     {
         var header = new ActorHeader(new(row.Reference), row.Type, scope.Tenant, (ActorStatus)row.Status, row.ParkFault,
             row.ParentReference is { } parent ? new ActorRef(parent) : null, row.EndedAt, row.TypeData, row.Labels);
         var selection = row switch
         {
             { SupportsSelection: true, Status: InstanceStatus.Running } =>
-                PostgresRootSelection.SealRunning(cursor, scope.Tenant, row.Reference),
+                RootSelection.SealRunning(cursor, scope.Tenant, row.Reference),
             { TerminalRevision: > 0 and var revision, EndedAt: { } at } =>
-                PostgresRootSelection.SealTerminal(cursor, scope.Tenant, row.Reference, revision, at),
+                RootSelection.SealTerminal(cursor, scope.Tenant, row.Reference, revision, at),
             { ParkAt: { } parkedAt, ParkRevision: { } parkRevision } =>
-                PostgresRootSelection.SealPark(cursor, scope.Tenant, row.Reference, parkRevision, parkedAt),
+                RootSelection.SealPark(cursor, scope.Tenant, row.Reference, parkRevision, parkedAt),
             _ => null
         };
         return new(header, selection, row.ParkAt is { } parkAt ? new(parkAt, row.ParkResolution) : null, asOf);
     }
 
-    public bool SupportsSequencedJournal => store.SupportsSequencedJournal();
-    public bool SupportsPlayback => store.SupportsPlayback();
-    public bool SupportsDescendantPlayback => store.SupportsDescendantPlayback();
-
     public ValueTask<ActorPlaybackPage?> ReadPlaybackAsync(BoundScope scope, ActorRef actor, ActorPlaybackQuery query,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        var reference = PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) ? actor.Id : "";
+        var reference = FoundationRootCreator.IsGeneratedReference(actor.Id) ? actor.Id : "";
         return new(store.ReadRootPlaybackAsync(scope.Tenant, reference, query, cancellationToken));
     }
 
@@ -225,7 +219,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         long afterSequence, long? upperSequence, int limit, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        var reference = PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) ? actor.Id : "";
+        var reference = FoundationRootCreator.IsGeneratedReference(actor.Id) ? actor.Id : "";
         return await store.ReadRootSequencedJournalAsync(scope.Tenant, reference, afterSequence, upperSequence, limit, cancellationToken);
     }
 
@@ -241,7 +235,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
 
         // Issued root references are ASCII hex. An unissued, unrepresentable reference is a
         // normal miss, and an empty read still carries the database clock.
-        var reference = PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) ? actor.Id : "";
+        var reference = FoundationRootCreator.IsGeneratedReference(actor.Id) ? actor.Id : "";
         var snapshot = await store.ReadRootJournalAsync(scope.Tenant, reference, after.Position, _pageSize + 1, cancellationToken);
         var (entries, last) = FoundationJournalPaging.Read(
             snapshot.Rows.Select(row => (row.Position, row.Revision, row.Entries)), after, _pageSize);
@@ -270,7 +264,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
-        var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new { Read = $"{provider}-root-inbox/1", scope.Tenant, Actor = actor.Id }));
+        var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new { Read = "root-inbox/1", scope.Tenant, Actor = actor.Id }));
         // The longest form is operator/ plus the reference, operation digest and occurrence GUID.
         const int occurrenceBytes = 9 + 64 + 1 + 64 + 1 + 32;
         var bookmark = new byte[sizeof(long) + occurrenceBytes];
@@ -278,7 +272,7 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
             throw new ArgumentException("The continuation does not match this actor inbox.", nameof(from));
         var afterSeq = BinaryPrimitives.ReadInt64LittleEndian(bookmark);
         var afterOccurrence = Encoding.ASCII.GetString(bookmark, sizeof(long), occurrenceBytes).TrimEnd('\0');
-        var reference = PostgresRootAdmission.IsIssuedReferenceShape(actor.Id) ? actor.Id : "";
+        var reference = FoundationRootCreator.IsGeneratedReference(actor.Id) ? actor.Id : "";
         var snapshot = await store.ReadRootInboxAsync(scope.Tenant, reference, afterSeq, afterOccurrence, _pageSize + 1, cancellationToken);
         var page = snapshot.Rows.Take(_pageSize).Select(row => new DeliveryView(
             cursor.InboxHandle(DurableKeyJson.Write(new { scope.Tenant, Reference = reference, row.Occurrence, row.Seq })),
@@ -299,29 +293,5 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
             next = new(cursor.Seal(context, bookmark));
         }
         return new(page, next, snapshot.AsOf);
-    }
-}
-
-internal sealed class PostgresRootReads(EfStore store, FoundationReadCursor cursor, int pageSize)
-    : GeneratedRootReads(store, cursor, pageSize, "postgres");
-
-public sealed partial class EfStore
-{
-    /// <summary>
-    /// Opens the public point, list and journal reads for a PostgreSQL generated-root preview.
-    /// The ordinary preview uses the public KernelDb context on an already installed database.
-    /// The trusted host supplies each BoundScope. The direct-input root profiles also expose their pending inbox metadata.
-    /// </summary>
-    public async ValueTask<IActorReads> OpenPreviewRootReadsAsync(int pageSize = 100, CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
-        ArgumentOutOfRangeException.ThrowIfEqual(pageSize, int.MaxValue);
-        if (!postgres || Engine is not null)
-            throw new NotSupportedException("Generated-root preview reads require PostgreSQL.");
-        await using var db = create();
-        if (!db.Database.IsNpgsql())
-            throw new NotSupportedException("Generated-root preview reads require PostgreSQL.");
-        var cursor = await PostgresRootAdmission.OpenJournalCursorAsync(db, cancellationToken);
-        return new PostgresRootReads(this, cursor, pageSize);
     }
 }

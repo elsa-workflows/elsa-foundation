@@ -856,7 +856,7 @@ internal static class InlineRootPromotionChecks
                     var pg = postgres ? new PostgresRootAdmission(Open, window) : null;
                     await using var db = Open();
                     var cursor = pg is not null ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
-                    var selection = PostgresRootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
+                    var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
                     var admitted = pg is not null
                         ? await pg.AdmitRootOperatorAsync(scope.Tenant, parked.Id, operation, Kinds.Recover, null, null, token, selection) is not null
                         : (await new SqliteRootAdmission(Open, window, sqliteDefinitions).OperateAsync(scope.Tenant, parked, operation,

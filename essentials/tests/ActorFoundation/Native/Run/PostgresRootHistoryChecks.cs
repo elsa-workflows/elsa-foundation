@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Postgres;
 using Kernel.Native.Preview;
@@ -26,7 +27,7 @@ internal static class PostgresRootHistoryChecks
         await reader.CreateAsync(1);
         var admissions = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         await admissions.InstallAsync(ct);
-        var journal = new PostgresRootReads(reader, await admissions.OpenJournalCursorAsync(ct), 128);
+        var journal = new RootReads(reader, await admissions.OpenJournalCursorAsync(ct), 128);
         var api = new PostgresPreviewFoundation(admissions, journal, PublicActor.ActorType);
         var reads = await reader.OpenPreviewRootReadsAsync(pageSize: 128, cancellationToken: ct);
         var scope = EmbeddedTenant.Bind("preview-history");
