@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <DefineConstants>$(DefineConstants);FLUENT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../Demo/Hosted/invoice.elsa" Link="invoice.elsa" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="Generated/**/*.cs" />
+    <Compile Include="Generated/Grammar.parlot.cs" />
+    <!-- Compile the real internal parser into the lab. No lab dependencies in ElsaScript. -->
+    <Compile Include="../Language/*.cs" />
+    <ProjectReference Include="../../../essentials/src/Primitives/Primitives/Elsa.Primitives.csproj" />
+    <ProjectReference Include="Generated/Generated.csproj" />
+    <PackageReference Include="Parlot" Version="2.5.1" />
+  </ItemGroup>
+</Project>

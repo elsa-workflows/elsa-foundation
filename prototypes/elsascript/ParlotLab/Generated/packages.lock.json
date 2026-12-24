@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "Parlot.SourceGenerator": {
+        "type": "Direct",
+        "requested": "[2.5.1, )",
+        "resolved": "2.5.1",
+        "contentHash": "2KEgEd7poJ8nA4hAs8idfzi8zSZCblLIkzDlXyr3dKnxWH3qiQDEoWk6WJ0/C82H6GGfk2xQYsAmQfSqeE3Xnw=="
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Parlot.SourceGenerator" Version="2.5.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

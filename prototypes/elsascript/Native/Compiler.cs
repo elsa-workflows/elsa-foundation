@@ -45,6 +45,13 @@ internal sealed class Lowering(Script program, ActivityFactory factory)
         return Wf.Workflow(version, root, ("output", null));
     }
 
+    internal Instruction[] Sequential(string entry)
+    {
+        var builder = new Code(this, Wf.Node<ScriptFrame>("root"));
+        builder.Body(script.Workflows[entry].Body);
+        return builder.Tape.ToArray();
+    }
+
     private Node Frame(Syntax body, string label, string scope = Local)
     {
         var node = Wf.Node<ScriptFrame>(Id(body.At, label), (nameof(ScriptFrame.Environment), Binding.Var(scope)));

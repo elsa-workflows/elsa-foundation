@@ -11,14 +11,13 @@ using System.Text.Json;
 
 var openBrowser = args.LastOrDefault() == "--open";
 if (openBrowser) args = args[..^1];
-if (args.Length < 2 || args[0] is not ("--folder" or "--package") ||
+if (args.Length < 2 || args[0] is not ("--folder" or "--package" or "--runs") ||
     args.Length > 3 || (args.Length == 3 && (args[0] != "--folder" || args[2] != "--write")))
 {
-    Console.Error.WriteLine("Use --folder DIR [--write] or --package FILE.elsapack. Append --open to open your browser.");
+    Console.Error.WriteLine("Use --folder DIR [--write], --package FILE.elsapack or --runs INSPECTION_DIRECTORY. Append --open to open your browser.");
     return 2;
 }
 
-var workspace = new Workspace(Path.GetFullPath(args[1]), args[0] == "--package", args.Length == 3);
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
 builder.WebHost.UseStaticWebAssets();
 builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
@@ -49,40 +48,50 @@ app.Use(async (http, next) =>
 });
 app.UseElsaStudio();
 var api = app.MapGroup("/innovation");
-api.MapGet("/files", workspace.List);
-api.MapGet("/template", () =>
+if (args[0] == "--runs")
 {
-    using var reader = new StreamReader(typeof(ElsaScriptFeature).Assembly.GetManifestResourceStream("ReleaseTemplate")!);
-    return new { source = reader.ReadToEnd() };
-});
-api.MapGet("/file", (string name) => workspace.Read(name));
-api.MapPost("/save", (SaveRequest req) => workspace.Save(req));
-api.MapPost("/preview", (PreviewRequest req) => Diagram.Project(req));
-var language = new LanguageService(Contracts.Create());
-api.MapPost("/language", (ToolRequest req) => language.Query(req.Source, req.Position));
-api.MapPost("/format", (ToolRequest req) => new { source = language.Format(req.Source) });
-api.MapPost("/run", async (RunRequest req, HttpContext http) =>
+    var location = Path.GetFullPath(args[1]);
+    api.MapGet("/files", () => new { inspection = true });
+    api.MapGet("/history", () => RunSnapshots.Read(location));
+}
+else
 {
-    http.Response.ContentType = "application/x-ndjson";
-    async Task Write(object item)
+    var workspace = new Workspace(Path.GetFullPath(args[1]), args[0] == "--package", args.Length == 3);
+    api.MapGet("/files", workspace.List);
+    api.MapGet("/template", () =>
     {
-        if (http.RequestAborted.IsCancellationRequested) return;
-        await http.Response.WriteAsync(JsonSerializer.Serialize(item, JsonSerializerOptions.Web) + "\n");
-        await http.Response.Body.FlushAsync();
-    }
-    try
+        using var reader = new StreamReader(typeof(ElsaScriptFeature).Assembly.GetManifestResourceStream("ReleaseTemplate")!);
+        return new { source = reader.ReadToEnd() };
+    });
+    api.MapGet("/file", (string name) => workspace.Read(name));
+    api.MapPost("/save", (SaveRequest req) => workspace.Save(req));
+    api.MapPost("/preview", (PreviewRequest req) => Diagram.Project(req));
+    var language = new LanguageService(Contracts.Create());
+    api.MapPost("/language", (ToolRequest req) => language.Query(req.Source, req.Position));
+    api.MapPost("/format", (ToolRequest req) => new { source = language.Format(req.Source) });
+    api.MapPost("/run", async (RunRequest req, HttpContext http) =>
     {
-        var result = await workspace.Run(req, Write);
-        await Write(new { result });
-    }
-    catch (Exception e) when (http.Response.HasStarted && e is InvalidDataException or InvalidOperationException or ScriptError)
-    {
-        await Write(new { error = e.Message });
-    }
-});
-api.MapGet("/pending", workspace.Pending);
-api.MapPost("/resume", (EventReply reply) => workspace.Resume(reply));
-api.MapPost("/decide", (Decision req) => workspace.Decide(req));
+        http.Response.ContentType = "application/x-ndjson";
+        async Task Write(object item)
+        {
+            if (http.RequestAborted.IsCancellationRequested) return;
+            await http.Response.WriteAsync(JsonSerializer.Serialize(item, JsonSerializerOptions.Web) + "\n");
+            await http.Response.Body.FlushAsync();
+        }
+        try
+        {
+            var result = await workspace.Run(req, Write);
+            await Write(new { result });
+        }
+        catch (Exception e) when (http.Response.HasStarted && e is InvalidDataException or InvalidOperationException or ScriptError)
+        {
+            await Write(new { error = e.Message });
+        }
+    });
+    api.MapGet("/pending", workspace.Pending);
+    api.MapPost("/resume", (EventReply reply) => workspace.Resume(reply));
+    api.MapPost("/decide", (Decision req) => workspace.Decide(req));
+}
 app.MapElsaStudio();
 await app.StartAsync();
 var url = $"{app.Urls.Single()}/elsascript";

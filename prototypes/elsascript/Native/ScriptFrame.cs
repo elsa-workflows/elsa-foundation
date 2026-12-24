@@ -55,6 +55,13 @@ internal sealed class Activation
     }
 }
 
+internal interface IFrameSink
+{
+    void Complete(JsonNode? result);
+    void Fault(ActivityFault fault);
+    void Schedule(Activation state, Instruction op, string tag, Dictionary<string, JsonNode?> scope);
+}
+
 // One Native composite per sequential scope. Only pure, bounded work is evaluated inline.
 // Every activity, workflow call and fork yields to Elsa, with the continuation in the frame.
 internal sealed class ScriptFrame : CompositeActivity
@@ -64,20 +71,33 @@ internal sealed class ScriptFrame : CompositeActivity
 
     protected override string? IterationOf(JsonNode? state, string? childTag,
         IReadOnlyDictionary<string, JsonNode?>? childScope, string? childLexicalScope) => childTag;
-    protected override void Execute(CompositeContext context) => Run(context, new() { Locals = Environment.DeepClone().AsObject() });
+    protected override void Execute(CompositeContext context) => Run(new Sink(context), new() { Locals = Environment.DeepClone().AsObject() });
     protected override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var state = context.GetState<Activation>();
         EndCall(context, state);
         state.Stack.Add(child.Result?.DeepClone());
-        Run(context, state);
+        Run(new Sink(context), state);
     }
     protected override void OnChildFaulted(CompositeContext context, ChildFaulted child)
     {
         var state = context.GetState<Activation>();
         EndCall(context, state);
-        if (Handle(context, state, child.Fault))
-            Run(context, state);
+        if (Handle(new Sink(context), state, child.Fault))
+            Run(new Sink(context), state);
+    }
+
+    private sealed class Sink(CompositeContext context) : IFrameSink
+    {
+        public void Complete(JsonNode? result) => context.Complete(result: result);
+        public void Fault(ActivityFault fault) => context.Fault(fault);
+        public void Schedule(Activation state, Instruction op, string tag, Dictionary<string, JsonNode?> scope)
+        {
+            context.SetState(state);
+            if (op.Code == Op.Call)
+                context.Record(CallMarker.Prefix + JsonSerializer.Serialize(new CallMarker(context.FrameId, op.Name, op.At, state.Sequence)));
+            context.Schedule(context.Children[op.N], tag, scope);
+        }
     }
 
     private void EndCall(CompositeContext context, Activation state)
@@ -86,7 +106,7 @@ internal sealed class ScriptFrame : CompositeActivity
             context.Record(CallMarker.Prefix + JsonSerializer.Serialize(new CallMarker(context.FrameId, null, default, state.Sequence)));
     }
 
-    private static bool Handle(CompositeContext context, Activation state, ActivityFault fault)
+    internal static bool Handle(IFrameSink context, Activation state, ActivityFault fault)
     {
         if (state.Handlers.Count == 0)
         { context.Fault(fault); return false; }
@@ -98,7 +118,7 @@ internal sealed class ScriptFrame : CompositeActivity
         return true;
     }
 
-    private void Run(CompositeContext context, Activation state)
+    internal void Run(IFrameSink context, Activation state)
     {
         var stack = state.Stack;
         var env = state.Locals;
@@ -193,10 +213,7 @@ internal sealed class ScriptFrame : CompositeActivity
                         if (op.Code == Op.Fork && op.Name.Length > 0)
                             scope["__items"] = state.Pop()?.DeepClone();
                         var tag = (++state.Sequence).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        context.SetState(state);
-                        if (op.Code == Op.Call)
-                            context.Record(CallMarker.Prefix + JsonSerializer.Serialize(new CallMarker(context.FrameId, op.Name, op.At, state.Sequence)));
-                        context.Schedule(context.Children[op.N], tag, scope);
+                        context.Schedule(state, op, tag, scope);
                         return;
                     case Op.Next:
                         state.Next(op.Name, op.Keys![0]);

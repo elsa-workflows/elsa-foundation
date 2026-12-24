@@ -5,6 +5,7 @@ import { StudioCodeEditor, jsonLanguageAdapter, plainTextLanguageAdapter } from 
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { ScriptLink, scriptAdapter, type Span, type Active, type Navigation } from "./scriptEditor";
 import { ScriptCanvas } from "./ScriptCanvas";
+import { RunHistory } from "./RunHistory";
 import "./styles.css";
 
 export function register(api: ElsaStudioModuleApi) {
@@ -13,7 +14,7 @@ export function register(api: ElsaStudioModuleApi) {
   api.routes.add({ ...page, component: Workspace });
 }
 
-type Mount = { files: string[]; location: string; writable: boolean;
+type Mount = { inspection?: boolean; files: string[]; location: string; writable: boolean;
   package?: { workflows: { id: string; file: string; entry: string; version: string }[] } };
 type FileState = { name: string; revision: string | null; source: string; writable: boolean };
 type Edit = { start: number; literal: string };
@@ -168,6 +169,7 @@ function Workspace() {
   }
   async function open(name?: string) {
     const list = await request<Mount>("files");
+    if (list.inspection) { setMount(list); return; }
     const selected = name ?? list.files.find(f => f.endsWith(".elsa")) ?? list.files[0];
     const [next, pending] = await Promise.all([
       request<FileState>("file?name=" + encodeURIComponent(selected)), request<{run?: Run}>("pending")
@@ -239,6 +241,7 @@ function Workspace() {
     display({ name, revision: null, writable: true, source: '@id("' + id + '")\n' + body });
     dialog.current?.close(); setCreating(false);
   }
+  if (mount?.inspection) return <RunHistory load={() => request("history")} />;
   return <section className="es-workspace" aria-label="ElsaScript workspace">
     <StudioShellBreadcrumbs items={[]} current={file?.name ?? "ElsaScript"} />
     <div className="es-bar">
