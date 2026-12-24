@@ -1121,6 +1121,35 @@ public sealed class KernelRunListTests
             Assert.Equal(sensitive, incident.SensitiveInputs);
             Assert.Equal(sensitive, !(incident.Message ?? "").Contains("hunter2", StringComparison.Ordinal));
         });
+        // The container's incident is on the container, in the run's list and on the selected step.
+        Assert.Equal(["greet", "root"], run.Incidents.Select(incident => incident.ExecutableNodeId));
+        Assert.Equal("root", Assert.Single(run.Selection.Execution.Incidents).ExecutableNodeId);
+    }
+
+    [Fact]
+    public async Task A_container_names_no_child_whose_fault_it_was_not_told_of()
+    {
+        // An item held for an operator's retry leaves an open incident; the container faults on its own later.
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100))
+        {
+            Journal = new Dictionary<string, JournalEntry[]>
+            {
+                ["run-1"] =
+                [
+                    .. FaultedJournal(open: true)[..6],
+                    new(3, """{"NativeStructure":1,"Kind":0,"At":1040}"""),
+                    new(3, """{"NativeStructure":1,"Kind":4,"At":1040,"Frame":"f1","Node":"root"}"""),
+                    new(3, """{"NativeStructure":1,"Kind":6,"At":1040,"Frame":"f1","Node":"root","Code":"items.refused","Message":"No items."}""")
+                ]
+            }
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+
+        var details = (await scope.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None))!;
+
+        Assert.Equal([("f2:incident:1", "Open"), ("f1:incident:1", "Blocking")], details.Incidents.Select(incident => (incident.IncidentId, incident.Status)));
+        Assert.All(details.Incidents, incident => Assert.Empty(incident.Metadata));
     }
 
     [Fact]

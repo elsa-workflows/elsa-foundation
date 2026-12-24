@@ -28,7 +28,9 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   journal the activity timeline reads, so the run and its steps report the same incidents, with the same step names and
   redaction. A container that faults with its child names the child as the cause; a reader that withholds text a sensitive
   input could be echoed in follows it. The journal is read only when the run can have an incident: the committed state of a
-  run that goes on or completed under the Fault strategy shows that none was raised. A run without a Full journal lists none.
+  run that goes on or completed under the Fault strategy shows that none was raised. When the
+  journal is needed and cannot be read, the details request fails, because an empty list would say that nothing went wrong.
+  A run without a Full journal lists none.
 - Run details mark the activity timeline for separate loading in Studio. Browse and point inspection use the Native model's committed Full journal,
   including Flowchart runs. The timeline uses turn times and shows activity order and nesting. For runs already in
   progress when this evidence was introduced, the timeline begins with the first recorded frame start.

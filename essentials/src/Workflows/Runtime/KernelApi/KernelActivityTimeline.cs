@@ -40,7 +40,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         // Warnings a step raised before its frame started (while its inputs were evaluated), by frame (#6795).
         var early = new Dictionary<string, List<ExecutionWarning>>(StringComparer.Ordinal);
         var incidents = new List<StepIncident>();
-        // Of every frame, whichever activity the read is for: how many incidents it raised, and the last one a child of it raised.
+        // Of every frame, whichever activity the read is for: how many incidents it raised, and the last blocking one a child of it raised.
         var raisedBy = new Dictionary<string, int>(StringComparer.Ordinal);
         var raisedUnder = new Dictionary<string, (string Frame, string Node, string Incident)>(StringComparer.Ordinal);
         long sequence = 0;
@@ -187,7 +187,8 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         void AddIncident(string id, string? node, string? parent, string? code, string? message, bool open, DateTimeOffset time)
         {
             var incidentId = NativeStructuralJournal.IncidentId(id, raisedBy[id] = raisedBy.GetValueOrDefault(id) + 1);
-            if (parent is not null && node is not null) raisedUnder[parent] = (id, node, incidentId);
+            // A container is not told of an open incident: its child waits for an operator's retry, or the run continues with it.
+            if (!open && parent is not null && node is not null) raisedUnder[parent] = (id, node, incidentId);
             if (!frames.TryGetValue(id, out var frame))
                 if (node is null || NeverStarted(id, node, parent, time) is not { } refused) return;
                 else frame = refused;
@@ -199,9 +200,9 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
             incidents.Add(new(id, frame.Node, incident));
         }
 
-        // Under Fault a container hears of its child's fault in the turn that raised it, and faults with it: its message can
-        // carry the child's text. The child is named, so a reader that withholds what may echo a sensitive input looks at the
-        // child's inputs too. Under ContinueWithIncidents a container never hears of the fault.
+        // Under Fault a container is told of its child's fault and may fault with it, then or in a later turn: its message can
+        // carry the child's text. The last child it was told of is named, so a reader that withholds what may echo a sensitive
+        // input looks at that child's inputs too.
         IReadOnlyDictionary<string, string> Causation(string id) => raisedUnder.TryGetValue(id, out var child)
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             {
