@@ -82,9 +82,10 @@ internal static class StructuredLogEntryFactory
             if (accumulator.Count >= options.MaxCapturedScopeDepth)
                 return;
 
-            if (scope is IReadOnlyList<KeyValuePair<string, object?>> keyed)
+            // A scope's keyed values arrive as a list (a message template) or as a dictionary.
+            if (scope is IEnumerable<KeyValuePair<string, object?>> keyed)
             {
-                var items = new List<LogProperty>(keyed.Count);
+                var items = new List<LogProperty>();
                 foreach (var pair in keyed)
                 {
                     if (string.Equals(pair.Key, OriginalFormatKey, StringComparison.Ordinal))
