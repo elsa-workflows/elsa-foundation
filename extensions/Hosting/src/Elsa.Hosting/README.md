@@ -82,5 +82,6 @@ var result = await runner.RunAsync<OrderWorkflow, OrderRequest, decimal>(new("A-
 - **Starting.** Elsa starts and stops with the host. By default it only checks its tables and refuses to start when a migration is missing. For development, `ApplyMigrationsAtStart()` applies them at start.
 - **Changing a workflow.** The app publishes its workflows when it starts. New runs use the new code. Runs that started before keep the version they started with. While two releases of an app run side by side, the one that started last decides.
 - **Renaming a workflow class** makes it a new workflow. The old one stays published.
+- **Running on a separate Elsa server.** A server knows only the types that its installed activities use as inputs or outputs. It refuses a run whose request uses any other class of yours ([#7215](https://github.com/elsa-workflows/elsa-foundation/issues/7215)). An app with `AddElsa` has no such limit.
 - **Databases.** PostgreSQL can be shared by any number of instances. SQLite is for development and single-process apps. The engine keeps its runs in a second file: `app.db` gets `app.engine.db`.
 - **Logging.** Elsa logs through the app's logging, SQL statements included. Set `Microsoft.EntityFrameworkCore` to `Warning` to leave those out.
