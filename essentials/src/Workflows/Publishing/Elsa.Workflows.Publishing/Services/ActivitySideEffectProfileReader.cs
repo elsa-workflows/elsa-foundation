@@ -1,9 +1,12 @@
+extern alias ActivityContracts;
+
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -19,6 +22,8 @@ public sealed class ActivitySideEffectProfileReader(
     IEnumerable<RuntimeActivityRegistration>? installedActivities = null) : IActivitySideEffectProfileReader
 {
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
+
+    internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
 
     public async ValueTask<SideEffectProfile?> ReadAsync(string activityVersionId, CancellationToken cancellationToken = default)
     {
@@ -39,7 +44,9 @@ public sealed class ActivitySideEffectProfileReader(
             return SideEffectProfile.External;
 
         var descriptor = new RuntimeActivityDescriptor(version.ConsumerKey, version.ConsumerSchemaVersion, version.DescriptorPayload);
-        return ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, version.Version, _installedActivities) is { } activityType
+        var activityType = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor, version.Version, _installedActivities,
+            installedRegistry: InstalledRegistry);
+        return activityType is not null
             ? ActivitySideEffectProfiles.Of(activityType)
             : null;
     }

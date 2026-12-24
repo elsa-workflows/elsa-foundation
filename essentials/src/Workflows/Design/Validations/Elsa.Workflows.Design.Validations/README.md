@@ -148,17 +148,17 @@ FR-008's seven definition entry points and the Elsa 3 collection import, admitte
 | Integration point | Entry points | On a refusal |
 |---|---|---|
 | Design API admission (`Elsa.Workflows.Design.Api`): Definitions/Add, Drafts/Replace, Definitions/Update, Versions/Add, Definitions/Submit, Drafts/Promote | draft save, add-version, submit, promote | `CredentialLiteralRefusedException` before the command runs, so nothing is stored (400, errors keyed by path) |
-| `WorkflowsVersionReconciler` (`Elsa.Workflows.Design.Reconciliation`), per item | file-based reconciliation, git import | that item only: nothing is written for it, its claim is dropped, a value-free warning is logged, and the pass goes on |
+| `WorkflowsVersionReconciler` (`Elsa.Workflows.Design.Reconciliation`), per item, as part of the whole draft validation gate | file-based reconciliation, git import | that item only: nothing is written for it, its claim is dropped, a value-free warning is logged, and the pass goes on |
 | `GitWorkflowExporter` (`Elsa.Workflows.Design.Reconciliation.Git`), per version | git export | that version only: no file, commit or tag, a value-free warning, and the pass goes on |
 | `RuntimeInputBindingCompiler.CompileAll` (`Elsa.Workflows.Publishing`), per node | publish, publish-on-reconcile, draft test runs | `CredentialLiteralRefusedException`, ahead of `VF-ACT-011`, reported as a compile error (400) |
 | `ReusableActivityCollectionImporter` (`Elsa3.Activities.Design.Import`), every node it maps, per apply | Elsa 3 collection import | the whole apply, which is all or nothing: one `CredentialLiteralRefusedException` before the commit, so no workflow or activity is committed (400, the messages in the problem's `detail`); the refusal also deletes the upload the import ledger stored, unless that delete fails (#2357, #2375) |
 
-Every caller of the first three and the last takes the rule's contract, `ICredentialLiteralValidator`
+The Design API callers, the exporter and the importer take the rule's contract, `ICredentialLiteralValidator`
 (`Elsa.Workflows.Design.Validations.Core`). A Design API caller admits the incoming or stored state through
 `WorkflowStateAdmission.AdmitAsync`, a static helper over the contract (like `DraftValidationGate`) that throws the
 refusal and holds no rule of its own. The Elsa 3 importer reads the findings for every node it maps, nested ones
-included, and throws one refusal holding all of them; the reconciler and the exporter read the findings and skip the
-item.
+included, and throws one refusal holding all of them; the exporter reads the findings and skips the item. The
+reconciler gets the rule through `DraftValidationGate`, with every other draft validator.
 Publication applies the predicate itself, because it already holds each input's declaration. Draft save blocking on this rule is the one deliberate exception to "draft save records validation
 errors without blocking": the exception is the Design API's admission, and `DraftValidating` stays non-blocking for
 every validator, this one included.
@@ -176,8 +176,8 @@ it can be stored and exported (the residual of research R7). `UnknownActivityVer
 Promote judges the draft it reads and passes that draft's `WorkflowDraftStateHash` to the promotion command, which
 refuses with a conflict (409) when the draft changed in between, so it promotes exactly what was admitted.
 
-`WorkflowDesignValidations` registers the validator once, as `ICredentialLiteralValidator` and as an `IDraftValidator`
-(so the validation panel reports the same findings; no entry point relies on that registration). `WorkflowsDesignApi`, `JsonWorkflowReconciliation` and `WorkflowsDesignGitReconciliation`
+`WorkflowDesignValidations` registers the validator once, as `ICredentialLiteralValidator`. An `IDraftValidator` reports the
+host's implementation, so the validation panel shows the same findings and file reconciliation refuses them. `WorkflowsDesignApi`, `JsonWorkflowReconciliation` and `WorkflowsDesignGitReconciliation`
 declare `DependsOn` on this feature, and so does `Elsa3ImportJsonActivities`. A host that composes a second
 `ICredentialLiteralValidator` does not start: a Prepare-phase shell initializer fails activation with
 `MultipleCredentialLiteralValidatorsException`, naming every registration, whatever order they were registered in.

@@ -15,9 +15,6 @@ internal abstract partial class RootAdmissionStatements
     internal abstract Task<CreationAddress?> ReadFirstCreationAsync(KernelDb db, string tenant, string reference,
         CancellationToken token);
 
-    /// <summary>Deletes the start receipts whose window has passed on the database clock; the number deleted.</summary>
-    internal abstract Task<int> SweepReceiptsAsync(KernelDb db, CancellationToken token);
-
     /// <summary>The creator message of a root that is still pending, untracked, or null.</summary>
     internal abstract Task<MessageEntity?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
         CancellationToken token);

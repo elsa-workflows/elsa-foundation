@@ -208,7 +208,7 @@ public static partial class PostgresPreviewHosting
         }
         if (usesPressure && pressure is null)
             pressure = await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
-        var admission = new PostgresRootAdmission(create, window, lockOrdinaryWrites: true, pressure: pressure);
+        var admission = new PostgresRootAdmission(create, window, lockOrdinaryWrites: true, pressure: pressure, wake: requests?.Wake);
         var store = new EfStore(create, postgres: true);
         return new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
             actorType, directRequests: requests, authorizeExactOperator: authorizeOperator, takesKeyedRequests: takesKeyedRequests);
@@ -243,8 +243,8 @@ public static partial class PostgresPreviewHosting
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType, protectRootStart is not null)))
             throw new ArgumentException("Held requests must match the public Event host actor type and root start protection.");
         if (db.UsesRootDueBacklog) pressure ??= RootAdmissionPressure.CreateDefault();
-        return new PostgresDirectRequests(new PostgresRootAdmission(create, window, lockOrdinaryWrites: true, pressure: pressure), new EfStore(create, postgres: true),
-            node, actorType, protectRootStart) { DeduplicationWindow = window };
+        var admission = new PostgresRootAdmission(create, window, lockOrdinaryWrites: true, pressure: pressure, wake: new OwnerWake());
+        return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart) { DeduplicationWindow = window };
     }
 
     /// <summary>
@@ -350,25 +350,27 @@ public static partial class PostgresPreviewHosting
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.
         RuntimeNode? reporter = null;
-        var publicEvents = publicEventMaintenance ? new PostgresRootAdmission(create, TimeSpan.Zero) : null;
+        var publicEvents = publicEventMaintenance ? new PostgresRootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake) : null;
         var edge = liveReplyRelay ? requestEdge : null;
         var relay = edge is null ? null : await edge.OpenLiveRepliesAsync(create,
-            error => Volatile.Read(ref reporter)?.RecordLoopError(error), cancellationToken);
+            RecordLoopError, cancellationToken);
         var workers = new WorkerOptions
         {
             Partitions = partitions, Backlog = pressure?.Backlog,
+            WakeInboxes = partitions => requestEdge?.Wake?.Send(partitions),
             WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
-            OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error)
+            OnDrainStoreError = RecordLoopError
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, replies is null ? workers : workers with { Transport = replies });
         var relayStop = relay is null ? null : new CancellationTokenSource();
         Task? relaying = null;
         var relayStopping = 0;
         var pickupReady = workerPickup is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        // One-way starts are committed by the request edge of whichever node receives the request. That node tells the
-        // owner of the start's partition, on this node or another, through PostgreSQL notifications.
+        // Starts, events and commands are committed by the edge of whichever node receives them, and an owner's commit can
+        // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or
+        // another, through PostgreSQL notifications.
         var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions,
-            error => Volatile.Read(ref reporter)?.RecordLoopError(error));
+            RecordLoopError);
         var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
@@ -384,7 +386,7 @@ public static partial class PostgresPreviewHosting
                 relaying = Task.Run(() => relay.RunAsync(relayStop!.Token), CancellationToken.None);
                 await relay.ReadyAsync(cancellationToken);
             }
-            if (wake is not null) requestEdge!.AttachStartWake(wake);
+            if (wake is not null) requestEdge!.Wake!.Attach(wake);
             await runtime.StartAsync(host, cancellationToken);
             inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
@@ -400,10 +402,12 @@ public static partial class PostgresPreviewHosting
         catch
         {
             StopRelay();
-            if (wake is not null) requestEdge!.DetachStartWake(wake);
+            if (wake is not null) requestEdge!.Wake!.Detach(wake);
             await runtime.KillAsync();
             throw;
         }
+
+        void RecordLoopError(Exception error) => Volatile.Read(ref reporter)?.RecordLoopError(error);
 
         async Task RunBesideAsync(CancellationToken stop)
         {
@@ -412,15 +416,15 @@ public static partial class PostgresPreviewHosting
             var waking = wake is null ? Task.CompletedTask : RunWakeAsync(wake, stop);
             try
             {
-                var watching = watchdog.RunAsync(stop);
-                if (pickupReady is not null) watching = Task.WhenAll(watching, RunPickupAsync(stop));
-                if (publicEvents is null) await watching;
-                else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
-                    error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
+                List<Task> loops = [watchdog.RunAsync(stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
+                if (pickupReady is not null) loops.Add(RunPickupAsync(stop));
+                if (publicEvents is not null)
+                    loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
+                await Task.WhenAll(loops);
             }
             finally
             {
-                if (wake is not null) requestEdge!.DetachStartWake(wake);
+                if (wake is not null) requestEdge!.Wake!.Detach(wake);
                 StopRelay();
                 // A node that stops closes its wake sessions before the stop returns. A watchdog that ended on its own
                 // is not held up by them.
@@ -433,14 +437,14 @@ public static partial class PostgresPreviewHosting
             await pickupReady!.Task.WaitAsync(stop);
             await workerPickup!.RunAsync(store, adapter, workerResults!.AcceptStagedAsync, partitions,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
-                reporter!.RecordLoopError, options.PollInterval, stop);
+                RecordLoopError, options.PollInterval, stop);
         }
 
         async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)
         {
             try { await signal.RunAsync(stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-            catch (Exception error) { Volatile.Read(ref reporter)?.RecordLoopError(error); }
+            catch (Exception error) { RecordLoopError(error); }
         }
 
         void StopRelay()
@@ -457,7 +461,7 @@ public static partial class PostgresPreviewHosting
             using (stop)
             {
                 try { await Task.WhenAll(stop.CancelAsync(), relaying); }
-                catch (Exception error) { Volatile.Read(ref reporter)?.RecordLoopError(error); }
+                catch (Exception error) { RecordLoopError(error); }
             }
         }
     }

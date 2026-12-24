@@ -29,14 +29,16 @@ internal static partial class Compiled
 
     internal static Native.Workflow MapRegisteredHttp(WorkflowExecutable executable)
     {
-        using var services = new ServiceCollection().BuildServiceProvider();
+        var collection = new ServiceCollection();
+        new KernelActivitiesHttpFeature().ConfigureServices(collection);
+        using var services = collection.BuildServiceProvider();
         return NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
             activityRegistry: FixtureActivityRegistry(KernelHostCapabilities.All, [HttpSource(services)]));
     }
 
     internal static Native.NativeExecutionModel HttpModel(Native.Workflow workflow, IServiceProvider services)
     {
-        var runner = new RegisteredLeafInvocation(null);
+        var runner = new RegisteredLeafInvocation();
         return new(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
         {
             RunRegisteredLeaf = (call, token) => runner.RunAsync(services, call, token)

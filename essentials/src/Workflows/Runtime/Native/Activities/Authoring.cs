@@ -5,6 +5,9 @@ using Kernel.Foundation.Contracts;
 
 namespace Kernel.Native;
 
+/// <summary>Attribution selected at admission for an exact, authenticated workflow start.</summary>
+internal sealed record ExactWorkflowStart(string Artifact, string ExecutableSelection, string Tenant, string SubjectId);
+
 /// <summary>A bound input. Leaf inputs are materialized once per activation; composites are activated per callback.</summary>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class InputAttribute : Attribute;
@@ -31,64 +34,6 @@ public sealed class EffectFreeAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class TimerWaitAttribute : Attribute;
 
-/// <summary>Elsa 4's background placement: the leaf runs as a background job (the kernel's <c>StartJob</c>), not inside the turn.</summary>
-[AttributeUsage(AttributeTargets.Class)]
-public sealed class BackgroundAttribute : Attribute
-{
-    /// <summary>The input whose time span is the job's timeout (the <c>StartJob</c> deadline), when the node sets no timeout itself.</summary>
-    public string? TimeoutInput { get; init; }
-
-    /// <summary>The job's timeout when <see cref="TimeoutInput"/> is unbound or not positive, in milliseconds; 0 for none.</summary>
-    public long DefaultTimeoutMilliseconds { get; init; }
-
-    /// <summary>The outcome the activity completes on when its job's deadline passes; without one, the deadline faults it.</summary>
-    public string? TimeoutOutcome { get; init; }
-}
-
-/// <summary>How a background activity's timeout input reads: one rule for the activity and for its job's deadline.</summary>
-public static class ActivityTimeouts
-{
-    /// <summary>The longest timeout an input may give: one day.</summary>
-    public static readonly TimeSpan MaxTimeout = TimeSpan.FromDays(1);
-
-    /// <summary>
-    /// A timeout as milliseconds (a number, or a string of one) or a time span (<c>c</c> format with a colon, as
-    /// <c>00:00:30</c>, or ISO 8601, as <c>PT30S</c>), positive and at most <paramref name="max"/>; null for an unbound one.
-    /// False for anything else. A number is read by its JSON kind, whatever CLR value an expression put behind it.
-    /// </summary>
-    public static bool TryParse(JsonNode? value, TimeSpan max, out TimeSpan? timeout)
-    {
-        timeout = null;
-        if (value is null) return true;
-        if (value is not JsonValue scalar) return false;
-        var text = scalar.GetValueKind() switch
-        {
-            System.Text.Json.JsonValueKind.Number => scalar.ToJsonString(),
-            System.Text.Json.JsonValueKind.String => scalar.TryGetValue<string>(out var s) ? s : null,
-            _ => null,
-        };
-        if (text is null) return false;
-        TimeSpan span;
-        if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds))
-        {
-            // Refused before the conversion, which overflows on a large negative number.
-            if (!double.IsFinite(milliseconds) || milliseconds <= 0 || milliseconds > max.TotalMilliseconds) return false;
-            span = TimeSpan.FromMilliseconds(milliseconds);
-        }
-        else if (!(text.Contains(':') && TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out span)) && !TryIso(text, out span)) return false;
-        if (span <= TimeSpan.Zero || span > max) return false;
-        timeout = span;
-        return true;
-
-        static bool TryIso(string text, out TimeSpan span)
-        {
-            try { span = System.Xml.XmlConvert.ToTimeSpan(text); return true; }
-            // A duration too long for a TimeSpan is refused as a malformed one is.
-            catch (Exception refused) when (refused is FormatException or OverflowException) { span = default; return false; }
-        }
-    }
-}
-
 /// <summary>Elsa 4's side-effect profile External: an attempt is not safe to replay. In Durable mode it is committed before it runs.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class ExternalAttribute : Attribute;
@@ -108,10 +53,10 @@ public sealed record ActivityFault(string Code, string Message)
 
 /// <summary>What a suspended activity waits for. The model turns each into a kernel registration.</summary>
 public abstract record Trigger;
-internal sealed record KeyTrigger(string Key, string? MatchStamp, bool? AllowsTestDelivery, bool TracksResumption,
+internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
     DateTimeOffset? MatchDeadline = null) : Trigger
 {
-    // The Native simulator also exercises pre-existing checkpoints with a second key on the same wait.
+    // Used only by the simulator fixtures, which put a second key on the same wait.
     internal string? CompatibilityKey { get; init; }
 }
 internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
@@ -235,6 +180,8 @@ public class ActivityContext
     /// <see cref="Scripts"/> from the context. Slice 3 decides where this goes when Run JavaScript becomes its module class.
     /// </remarks>
     public INativeStepState? StepState { get; internal init; }
+    internal bool HasPublishedVariableAccess { get; init; }
+    internal bool HasPublishedWorkflowStateAccess { get; init; }
 
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which <c>RunJavaScript</c> passes to <see cref="Scripts"/>.</summary>
     public bool UndefinedAsNull { get; internal init; }
@@ -265,16 +212,16 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
     string IterationPath = "")
 {
     internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal object? ActivationRegistration { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal RegisteredWaitCallback? WaitCallback { get; init; }
     internal ExactWorkflowStart? ExactStart { get; init; }
-    // Private to the existing script integration. The model creates state from the node's pinned script plan.
-    internal INativeStepState? ScriptState { get; init; }
+    internal bool UsesInvocationVariables { get; init; }
+    internal INativeStepState? InvocationVariables { get; init; }
     internal INativeStepState? ActivationWorkflowState { get; init; }
     internal bool UsesScripts { get; init; }
-    internal bool UsesDecisions { get; init; }
-    internal INativeScripts? ScriptEvaluator { get; init; }
+    internal bool UsesInvocationIdentity { get; init; }
 
 
     /// <summary>The activity version pinned by the executable, if it was admitted through the registry.</summary>
@@ -310,15 +257,14 @@ public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string
 
 // A null state denotes the first invocation. A suspended invocation stores a versioned state envelope.
 internal sealed record RegisteredWaitCallback(JsonNode? State, JsonNode? Payload, bool IsTriggerDelivery = false,
-    bool ReadVersionZeroState = false, bool Cancelled = false);
+    bool Cancelled = false);
 
 /// <summary>A stored secret, by its name and optional type and scope; never its value (spec 1263). The tenant is the run's.</summary>
 /// <remarks>Internal: a stop-gap on the installed-activity bridge, which ADR 0101 slice 3 replaces.</remarks>
 internal sealed record NativeSecretReference(string Name, string? TypeName = null, string? Scope = null);
 
 /// <summary>
-/// An installed activity's background placement (spec 1263): it runs as a background job, as an activity with
-/// <see cref="BackgroundAttribute"/> does, with the same timeout rule. All null and 0 for a node an author placed in the
+/// An installed activity's background placement (spec 1263): it runs as a background job. All null and 0 for a node an author placed in the
 /// background whose activity declares no placement: no deadline. Internal, as <see cref="NativeSecretReference"/> is.
 /// </summary>
 internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, long DefaultTimeoutMilliseconds = 0, string? TimeoutOutcome = null);
@@ -339,19 +285,15 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
 {
     internal static IReadOnlyDictionary<string, string> NoRequiredNullRefusals { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    internal Func<IServiceProvider, object>? CreateActivity { get; init; }
+    internal object? ActivationRegistration { get; init; }
     internal bool Waiting { get; init; }
-    internal bool ReadsVersionZeroWaitState { get; init; }
-    internal bool PublishStart { get; init; }
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
     internal bool AccessesWorkflowState { get; init; }
+    internal bool UsesInvocationVariables { get; init; }
     internal bool UsesScripts { get; init; }
-    internal bool UsesDecisions { get; init; }
-
-    // A module migration can preserve the discriminator of frames already committed by its Native implementation.
-    internal string? PersistedFrameType { get; init; }
+    internal bool UsesInvocationIdentity { get; init; }
 
     public string? PinnedVersion { get; init; }
 
@@ -384,11 +326,11 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         RequiredResultPaths.SequenceEqual(other.RequiredResultPaths) &&
         RequiredNullRefusals.SequenceEqual(other.RequiredNullRefusals) &&
         (ProtectedInputs ?? []).SequenceEqual(other.ProtectedInputs ?? [], StringComparer.Ordinal) &&
-        Background == other.Background && PersistedFrameType == other.PersistedFrameType &&
-        Waiting == other.Waiting && ReadsVersionZeroWaitState == other.ReadsVersionZeroWaitState &&
-        PublishStart == other.PublishStart && KeyPrefix == other.KeyPrefix &&
+        Background == other.Background &&
+        Waiting == other.Waiting && KeyPrefix == other.KeyPrefix &&
         WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
-        AccessesWorkflowState == other.AccessesWorkflowState && UsesScripts == other.UsesScripts && UsesDecisions == other.UsesDecisions &&
+        AccessesWorkflowState == other.AccessesWorkflowState && UsesInvocationVariables == other.UsesInvocationVariables &&
+        UsesScripts == other.UsesScripts && UsesInvocationIdentity == other.UsesInvocationIdentity &&
         SameSecrets(Secrets, other.Secrets);
 
     private static bool SameSecrets(IReadOnlyDictionary<string, NativeSecretReference>? left, IReadOnlyDictionary<string, NativeSecretReference>? right) =>
@@ -396,7 +338,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         (left ?? new Dictionary<string, NativeSecretReference>()).All(pair => right!.TryGetValue(pair.Key, out var other) && pair.Value == other);
 
     public override int GetHashCode() => HashCode.Combine(Activity, External, PinnedVersion, ResultRequired, Outcomes.Count,
-        AccessesWorkflowState, UsesScripts, UsesDecisions);
+        AccessesWorkflowState, UsesScripts, UsesInvocationIdentity);
 }
 
 /// <summary>
@@ -419,16 +361,17 @@ internal static class RegisteredLeaf
                 context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
             {
                 PinnedVersion = leaf.PinnedVersion,
-                CreateActivity = leaf.CreateActivity,
+                ActivationRegistration = leaf.ActivationRegistration,
                 KeyPrefix = leaf.KeyPrefix,
                 WorkflowReferenceInputs = leaf.WorkflowReferenceInputs,
                 WaitCallback = waitCallback,
                 ExactStart = context.ExactStart,
-                ScriptState = leaf.AccessesWorkflowState ? null : context.StepState,
-                ActivationWorkflowState = leaf.AccessesWorkflowState ? context.StepState : null,
+                UsesInvocationVariables = leaf.UsesInvocationVariables,
+                InvocationVariables = leaf.UsesInvocationVariables && context.HasPublishedVariableAccess ? context.StepState : null,
+                ActivationWorkflowState = (leaf.AccessesWorkflowState || leaf.UsesInvocationVariables) && context.HasPublishedWorkflowStateAccess
+                    ? context.StepState : null,
                 UsesScripts = leaf.UsesScripts,
-                UsesDecisions = leaf.UsesDecisions,
-                ScriptEvaluator = context.Scripts,
+                UsesInvocationIdentity = leaf.UsesInvocationIdentity,
                 UndefinedAsNull = context.UndefinedAsNull,
                 DefaultOnNull = context.DefaultOnNull,
                 ProtectedInputs = leaf.ProtectedInputs ?? [],

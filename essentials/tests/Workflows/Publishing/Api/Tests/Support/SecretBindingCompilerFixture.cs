@@ -72,7 +72,8 @@ internal static class SecretBindingCompilerFixture
         bool includeDeclaredInputDefaults = false,
         IActivityStructureService? structures = null,
         IReadOnlyCollection<InputDefinition>? workflowInputs = null,
-        Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null)
+        Elsa.Expressions.JavaScript.Core.Contracts.IJavaScriptScriptOutcomeAnalyzer? scriptOutcomeAnalyzer = null,
+        Elsa.Activities.IActivityRegistry? installedRegistry = null)
     {
         var registry = TestWellKnownTypeRegistry.Create();
         foreach (var activityType in activityTypes)
@@ -87,7 +88,7 @@ internal static class SecretBindingCompilerFixture
             }),
             new FakeActivityVersionStore([.. activityTypes.Select(type => ClrActivityVersion(type, includeDeclaredInputDefaults)), .. otherVersions ?? []]),
             structures ?? StructureService,
-            registry, scriptOutcomeAnalyzer: scriptOutcomeAnalyzer);
+            registry, scriptOutcomeAnalyzer: scriptOutcomeAnalyzer, installedRegistry: installedRegistry);
         return await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             "version-1",
             WorkflowExecutableReferenceScope.Published,

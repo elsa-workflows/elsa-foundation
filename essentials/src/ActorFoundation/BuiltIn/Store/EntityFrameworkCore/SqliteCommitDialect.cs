@@ -36,6 +36,10 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
         return $"""DELETE FROM "{table}" WHERE {row} IN (SELECT t.{row} FROM {source} JOIN "{table}" AS t ON {on})""";
     }
 
+    public override string DeleteExpired(string table, string until, int count, string and = "") => $"""
+        DELETE FROM "{table}" WHERE rowid IN (SELECT rowid FROM "{table}" {Expired(until, and)} ORDER BY "{until}" LIMIT {count})
+        """;
+
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
     {
         if (window is not null) throw new NotSupportedException("Commit windows are PostgreSQL's.");

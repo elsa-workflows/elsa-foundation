@@ -314,6 +314,8 @@ public sealed record Committed(bool Landed, long Now, IReadOnlyList<long> Seqs)
     // Timers minted by the commit clock rather than supplied in TurnCommit.Sent.
     internal IReadOnlyList<Stored> ParkExpiries { get; init; } = [];
     internal IReadOnlyList<RetiredReply> RetiredReplies { get; init; } = [];
+    // Partitions whose inbox the commit wrote beside the messages in TurnCommit.Sent: the deliveries of an event.
+    internal IReadOnlyCollection<int> InboxWrites { get; init; } = [];
     internal IReadOnlySet<string>? RetentionRefusals { get; init; }
     internal IReadOnlyDictionary<string, InlineRootResult>? InlineRefusals { get; init; }
     internal IReadOnlyDictionary<string, IReadOnlyList<InboxKey>>? CascadeRemovals { get; init; }
@@ -584,7 +586,10 @@ public interface IKernelStore : IMembership
     /// </summary>
     ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default);
 
-    /// <summary>Delete handled outside commands and events whose window has passed.</summary>
+    /// <summary>
+    /// Deletes a batch of the rows whose window has passed: handled outside commands, events, and the receipts of starts,
+    /// sends and operator commands. Returns how many it deleted: <see cref="ExpiredRowSweep.Batch"/> or more when there may be others.
+    /// </summary>
     ValueTask<int> SweepAsync(CancellationToken cancellationToken = default);
 }
 

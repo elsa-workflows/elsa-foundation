@@ -88,6 +88,123 @@ public sealed class ActivityConformanceTests
     }
 
     [Fact]
+    public async Task Scheduling_the_same_child_with_a_different_retry_mode_fails_replay()
+    {
+        var creations = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<ChangingRetryModeComposite>(() => new(++creations == 2), run =>
+            {
+                run.StartComposite(Context, Children);
+                return Task.CompletedTask;
+            })));
+        Assert.Equal("Composite commands changed during replay.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Conformance_distinguishes_direct_fault_from_child_fault_propagation(bool firstPropagates, bool replayPropagates)
+    {
+        var delivered = 0;
+        var fault = new ActivityFault("sample.fault", "The first child failed.", category: "Sample", faultType: "Invalid");
+
+        Task Check() => ActivityConformance.Check(new ActivityScenario<FaultingFork>(() => new((context, child) =>
+        {
+            if (++delivered == 1 ? firstPropagates : replayPropagates)
+                context.PropagateChildFault(child);
+            else
+                context.Fault(child.Fault);
+        }), run =>
+        {
+            run.StartComposite(Context, ForkChildren);
+            Assert.Equal(2, run.Running.Count);
+            var transition = run.FaultChild(Context, ForkChildren, Failed(run.Running[0], fault));
+            Assert.Equal(ActivityTransitionKind.Fault, transition!.Kind);
+            Assert.Equal(fault, transition.Fault);
+            if (firstPropagates == replayPropagates)
+            {
+                string[] expectedChildren = firstPropagates ? ["sibling"] : [];
+                Assert.Equal(expectedChildren, run.Running.Select(child => child.Child));
+            }
+            return Task.CompletedTask;
+        }));
+
+        if (firstPropagates == replayPropagates)
+            await Check();
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(Check);
+            Assert.Equal("Composite commands changed during replay.", error.Message);
+        }
+
+        Assert.Equal(2, delivered);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Conformance_refuses_a_copy_or_an_earlier_replays_child_fault(bool copy)
+    {
+        ChildFaulted? earlier = null;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<FaultingFork>(() => new((context, child) =>
+            {
+                earlier ??= child;
+                context.PropagateChildFault(copy ? child with { } : earlier);
+            }), run =>
+            {
+                run.StartComposite(Context, ForkChildren);
+                run.FaultChild(Context, ForkChildren, Failed(run.Running[0], new ActivityFault("sample.fault", "The first child failed.")));
+                return Task.CompletedTask;
+            })));
+
+        Assert.Equal("The composite can propagate only the fault delivered to its current callback.", error.Message);
+    }
+
+    [Fact]
+    public async Task Conformance_refuses_a_child_fault_from_a_previous_callback()
+    {
+        ChildFaulted? earlier = null;
+        var fault = new ActivityFault("sample.fault", "A child failed.");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<FaultingFork>(() => new((context, child) =>
+            {
+                if (child.Child == "first")
+                    earlier = child;
+                else
+                    context.PropagateChildFault(earlier!);
+            }), run =>
+            {
+                run.StartComposite(Context, ForkChildren);
+                Assert.Null(run.FaultChild(Context, ForkChildren, Failed(run.Running[0], fault)));
+                run.FaultChild(Context, ForkChildren, Failed(Assert.Single(run.Running), fault));
+                return Task.CompletedTask;
+            })));
+
+        Assert.Equal("The composite can propagate only the fault delivered to its current callback.", error.Message);
+    }
+
+    private static readonly CompositeInputs ForkChildren = new(
+        new Dictionary<string, IReadOnlyList<string>> { ["branches"] = ["first", "sibling"] },
+        new Dictionary<string, JsonElement>());
+
+    private static ChildFaulted Failed(ChildActivation child, ActivityFault fault) => new(child.Activation, child.Child, fault, child.Tag);
+
+    private sealed class FaultingFork(Action<CompositeContext, ChildFaulted> faultChild) : CompositeActivity
+    {
+        public override void Execute(CompositeContext context)
+        {
+            foreach (var child in context.Children("branches"))
+                context.Schedule(child);
+        }
+
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete();
+        public override void OnChildFaulted(CompositeContext context, ChildFaulted child) => faultChild(context, child);
+    }
+
+    [Fact]
     public async Task Conformance_compares_the_contents_of_waits()
     {
         var count = 0;
@@ -106,6 +223,56 @@ public sealed class ActivityConformanceTests
             ActivityConformance.Check(new ActivityScenario<SharedWaits>(() => new(waits, ++count), async run =>
                 await run.ExecuteAsync(Context))));
         Assert.Contains("transition changed during replay", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Audit", "Rejected")]
+    [InlineData("Approved", "Audit")]
+    public async Task Replay_snapshots_mutable_outcomes_before_the_next_execution(string replayFirst, string replaySecond)
+    {
+        var shared = new List<string>();
+        var callbacks = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<TransitionLeaf>(() => new(() =>
+                SelectOutcomes(shared, ++callbacks == 1 ? ["Audit", "Approved"] : [replayFirst, replaySecond])),
+                async run => await run.ExecuteAsync(Context))));
+
+        Assert.Equal("Activity transition changed during replay.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Audit|Approved")]
+    public Task Stable_replayed_outcomes_keep_their_presence_and_order(string? selection)
+    {
+        var expected = selection?.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var shared = new List<string>();
+        return ActivityConformance.Check(new ActivityScenario<TransitionLeaf>(() => new(() => SelectOutcomes(shared, expected)), async run =>
+        {
+            var transition = await run.ExecuteAsync(Context);
+            shared.Clear();
+            shared.Add("LaterSelection");
+
+            Assert.Equal(expected, transition.Outcomes);
+            Assert.Equal("Done", transition.Outcome);
+        }));
+    }
+
+    [Fact]
+    public async Task Replay_snapshots_mutable_outcomes_before_the_next_cancellation()
+    {
+        var shared = new List<string>();
+        var callbacks = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ActivityConformance.Check(new ActivityScenario<TransitionWait>(() => new(cancel: () =>
+                SelectOutcomes(shared, ++callbacks == 1 ? ["First"] : ["Second"])), async run =>
+            {
+                await run.ExecuteAsync(Context);
+                await run.CancelAsync(Context);
+            })));
+
+        Assert.Equal("Cancellation changed during replay.", error.Message);
     }
 
     [Fact]
@@ -210,6 +377,66 @@ public sealed class ActivityConformanceTests
         }
     }
 
+    [Theory]
+    [InlineData("execute", """["Yes"]""", """["Yes"]""")]
+    [InlineData("execute", """["Yes"]""", """["No"]""")]
+    [InlineData("resume", """["Yes"]""", """["Yes"]""")]
+    [InlineData("resume", """["Yes"]""", """["No"]""")]
+    [InlineData("cancellation", """["Yes"]""", """["Yes"]""")]
+    [InlineData("cancellation", """["Yes"]""", """["No"]""")]
+    [InlineData("execute", null, null)]
+    [InlineData("execute", "null", "null")]
+    [InlineData("execute", null, "null")]
+    public async Task Replay_captures_computed_body_exit_selections(string callback, string? first, string? second)
+    {
+        JsonDocument? document = null;
+        var callbacks = 0;
+        try
+        {
+            if (first == second)
+                await RunAsync();
+            else
+            {
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(RunAsync);
+                var phase = callback == "cancellation" ? "Cancellation" : "Activity transition";
+                Assert.Equal($"{phase} changed during replay.", error.Message);
+            }
+
+            Assert.Equal(2, callbacks);
+        }
+        finally
+        {
+            document?.Dispose();
+        }
+
+        Task RunAsync() => callback == "execute"
+            ? ActivityConformance.Check(new ActivityScenario<TransitionLeaf>(() => new(Next),
+                async run => Verify(await run.ExecuteAsync(Context))))
+            : ActivityConformance.Check(new ActivityScenario<TransitionWait>(() => new(resume: Next, cancel: Next), async run =>
+            {
+                await run.ExecuteAsync(Context);
+                var transition = callback == "resume" ? await run.ResumeAsync(Context) : await run.CancelAsync(Context);
+                Verify(transition);
+            }));
+
+        ActivityTransition Next()
+        {
+            document?.Dispose();
+            var selection = ++callbacks == 1 ? first : second;
+            document = selection is null ? null : JsonDocument.Parse(selection);
+            return new ActivityTransition(ActivityTransitionKind.Complete)
+                .With(new Effect.BodyExit("Done") { ComputedSelection = document?.RootElement });
+        }
+
+        void Verify(ActivityTransition? transition)
+        {
+            document?.Dispose();
+            var exit = Assert.IsType<Effect.BodyExit>(Assert.Single(transition!.Effects!));
+            Assert.Equal("Done", exit.Outcome);
+            Assert.Equal(first, exit.ComputedSelection?.GetRawText());
+        }
+    }
+
     [Fact]
     public async Task Replay_captures_composite_results_before_the_next_activation()
     {
@@ -270,6 +497,18 @@ public sealed class ActivityConformanceTests
     }
 
     private static ChildCompleted Complete(ChildActivation child) => new(child.Activation, child.Child, "Done", null, child.Tag);
+
+    private sealed class ChangingRetryModeComposite(bool retry) : CompositeActivity
+    {
+        public override void Execute(CompositeContext context)
+        {
+            var child = Assert.Single(context.Children("body"));
+            if (retry) context.ScheduleForRetry(child);
+            else context.Schedule(child);
+        }
+
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete();
+    }
 
     [Activity("Acme.SampleLeaf")]
     private sealed class SampleLeaf : Activity<int>
@@ -355,6 +594,34 @@ public sealed class ActivityConformanceTests
             ValueTask.FromResult<ActivityTransition?>(null);
 
         public JsonElement MigrateState(int fromVersion, JsonElement state) => state;
+    }
+
+    private static ActivityTransition SelectOutcomes(List<string> shared, IReadOnlyList<string>? selected)
+    {
+        shared.Clear();
+        if (selected is not null)
+            shared.AddRange(selected);
+        return new ActivityTransition(ActivityTransitionKind.Complete, Outcome: "Done")
+        {
+            Outcomes = selected is null ? null : shared
+        };
+    }
+
+    private sealed class TransitionLeaf(Func<ActivityTransition> select) : IActivity
+    {
+        public ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => ValueTask.FromResult(select());
+    }
+
+    private sealed class TransitionWait(Func<ActivityTransition>? resume = null, Func<ActivityTransition>? cancel = null) : StatefulActivity<int, int, int>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context, int start) =>
+            ValueTask.FromResult(Suspend(0, Wait.On("sample:cancel")));
+
+        protected override ValueTask<ActivityTransition> ResumeAsync(ActivityExecutionContext context, int state, int payload) =>
+            ValueTask.FromResult(resume?.Invoke() ?? Complete(state));
+
+        protected override ValueTask<ActivityTransition?> OnCancelled(ActivityExecutionContext context, int state) =>
+            ValueTask.FromResult(cancel?.Invoke());
     }
 
     private sealed class InvalidSuspension : IActivity

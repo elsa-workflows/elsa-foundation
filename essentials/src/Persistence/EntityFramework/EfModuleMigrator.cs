@@ -3,6 +3,7 @@ using CShells.Features;
 using Elsa.Persistence.EntityFramework.SchemaBackfill;
 using Elsa.Persistence.EntityFramework.SchemaFinalization;
 using Elsa.Persistence.Schema.SchemaFinalization;
+using Elsa.Persistence.EntityFramework.HostMigration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -37,7 +38,7 @@ public sealed class EfModuleMigrator<TContext>(
     IServiceScopeFactory scopes,
     EfModuleMigration<TContext> migration,
     IOptions<EfMigrateOptions> options,
-    IServiceProvider services) : IHostedService, IShellInitializer, IAsyncDisposable, IDisposable
+    IServiceProvider services) : IHostedService, IShellInitializer, IElsaStoreMigration, IAsyncDisposable, IDisposable
     where TContext : DbContext
 {
     private readonly SemaphoreSlim _admission = new(1, 1);
@@ -69,6 +70,16 @@ public sealed class EfModuleMigrator<TContext>(
     /// <summary>For a container disposed synchronously: the gate's loop ends as soon as it is cancelled.</summary>
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
+    bool IElsaStoreMigration.HostOwned => migration.HostComposed;
+
+    /// <summary>Applies the module's migrations and audits its post-migration actions, without admitting the module or starting its loops.</summary>
+    async Task IElsaStoreMigration.MigrateAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        if (scope.ServiceProvider.GetService<TContext>() is { } context)
+            await ApplyMigrationsAsync(context, options.Value.WithPolicy(EfMigratePolicy.AutoMigrate), cancellationToken);
+    }
+
     private async Task ApplyAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -76,12 +87,18 @@ public sealed class EfModuleMigrator<TContext>(
         var context = scope.ServiceProvider.GetService<TContext>();
         if (context is null)
             return;
-        // MigrateAsync takes EF's migration lock, and applying is idempotent, so running on both hooks is safe. A record
+        await ApplyMigrationsAsync(context, options.Value, cancellationToken);
+        await AdmitAsync(context, cancellationToken);
+    }
+
+    private async Task ApplyMigrationsAsync(TContext context, EfMigrateOptions migrate, CancellationToken cancellationToken)
+    {
+        // Applying waits for other hosts (EfMigrationLock) and is idempotent, so running on both hooks is safe. A record
         // created before a contracting migration names this host's member (#2136).
         await EfDatabaseMigrator.ApplyAsync(
             context,
             migration.ExpectedProviderName,
-            options.Value,
+            migrate,
             services.GetService<IEfSchemaFleet>()?.GetLocalStanding().Member,
             cancellationToken);
         // Under both policies, and only ever after the schema is known to be current: an audit that
@@ -93,7 +110,6 @@ public sealed class EfModuleMigrator<TContext>(
             migration.Provider,
             migration.PostMigration,
             cancellationToken);
-        await AdmitAsync(context, cancellationToken);
     }
 
     /// <summary>
@@ -316,6 +332,7 @@ public static class EfModuleMigrationServiceCollectionExtensions
             // teardown phase, ahead of anything that flushes or closes what a round reads.
             services.AddShellTerminator<StopEfModuleMigratorTerminator<TContext>>(LifecyclePhase.Start, 0);
         }
+        services.AddSingleton<IElsaStoreMigration>(provider => provider.GetRequiredService<EfModuleMigrator<TContext>>());
         // Plain hosts have no shell lifecycle; there the hosted service is what applies the migrations.
         services.AddSingleton<IHostedService>(provider => provider.GetRequiredService<EfModuleMigrator<TContext>>());
         return services;

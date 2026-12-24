@@ -16,9 +16,9 @@ The Flowchart activity is a scoped composite activity. `FlowchartExecutionEngine
 
 `FlowchartExecutionEngine` is the scoped execution seam: it owns runtime mutation, validates policy commands, records arrivals, evaluates implicit joins, creates loop/race scopes, and persists Flowchart state before deferring composite completion.
 
-`Flowchart` participates in the engine-only `IRuntimeStructuralActivity` protocol. Its initial execution and
-its child completion/fault callbacks each return one immutable `RuntimeStructuralContinuation` decision;
-the runtime alone applies that decision to complete, defer, fault, or cancel the composite.
+The registered `CompositeActivity` callbacks start the Flowchart and handle child completion and faults.
+They read the prepared graph and use the composite context to persist the checkpoint, schedule activities,
+and apply the join decision.
 
 ## Policy contract extension point
 
