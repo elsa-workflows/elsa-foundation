@@ -679,7 +679,7 @@ export function WorkflowEditor({
   }, [authoringNodes, canvas, frames, queueCanvasNodeFocus]);
 
   // History merges edits made in quick succession. A paste, a duplicate and a deletion are commands of their own, so
-  // each gets its own Undo step.
+  // each first records the edits before it.
   const editDraftAsCommand = useCallback<typeof editDraft>((...edit) => {
     flushPendingHistory();
     editDraft(...edit);
