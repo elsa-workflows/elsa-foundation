@@ -317,13 +317,16 @@
 }
 
 @container (min-width: 28rem) {
-  .workflow-run-health .workflow-dashboard-metrics {
+  /* The incident figures are optional: four figures make two rows of two. */
+  .workflow-run-health .workflow-dashboard-metrics:has(> :nth-child(5)) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 60rem) {
   .workflow-run-health .workflow-dashboard-metrics {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: none;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
   }
 }

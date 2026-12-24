@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\Design\Persistence\Core\Elsa.Workflows.Design.Persistence.Core.csproj" />
     <ProjectReference Include="..\..\Design\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />
     <ProjectReference Include="..\..\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\Runtime\Inspection\Core\Elsa.Workflows.Runtime.Inspection.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ValenceWorks.MinimalEndpoints" />

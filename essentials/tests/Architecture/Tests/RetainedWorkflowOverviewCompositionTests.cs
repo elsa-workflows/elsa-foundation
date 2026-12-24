@@ -66,7 +66,7 @@ public sealed class RetainedWorkflowOverviewCompositionTests
             Assert.Null(provider.GetService<IWorkflowSchedulerDrainer>());
             Assert.Null(provider.GetService<IWorkflowExecutionStateStore>());
             Assert.IsType<EfWorkflowPortfolioDataSource>(provider.GetRequiredService<IWorkflowPortfolioDataSource>());
-            Assert.IsType<UnavailableWorkflowRunHealthDataSource>(provider.GetRequiredService<IWorkflowRunHealthDataSource>());
+            Assert.False(Assert.IsType<RetainedWorkflowRunHealthDataSource>(provider.GetRequiredService<IWorkflowRunHealthDataSource>()).IsAvailable);
             Assert.Contains(provider.GetServices<IAttentionContributor>(), contributor => contributor.Descriptor.Id == "modularity");
             var capabilities = (await provider.GetRequiredService<IApiCapabilityCatalog>().GetAsync()).Capabilities;
             var dashboard = Assert.Single(capabilities, capability => capability.Id == "elsa.api.workflow-dashboard");

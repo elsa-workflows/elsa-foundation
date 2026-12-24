@@ -111,7 +111,7 @@ import { notifyPublishedRunOutcome, notifyUnknownRunOutcome, resolvePublishedDef
 import { LazyWorkflowTestDrivePanel } from "./lazyTestDriveUi";
 import { useSidePanelLayout } from "./useSidePanelLayout";
 import { useDraftHistory } from "./useDraftHistory";
-import { forgetRemovedNodes, useWorkflowDocument } from "./workflowDocument";
+import { editorCommandHistory, forgetRemovedNodes, useWorkflowDocument, type WorkflowDraftRecipe } from "./workflowDocument";
 import { useWorkflowCanvas } from "./useWorkflowCanvas";
 import { useWorkflowGraphOperationBatch } from "./useWorkflowGraphOperationBatch";
 import { useWorkflowPersistence } from "./useWorkflowPersistence";
@@ -563,7 +563,7 @@ export function WorkflowEditor({
     edgeActions,
     onNodesChange,
     onEdgesChange,
-    onNodesDelete,
+    onNodesDelete: deleteNodes,
     onEdgesDelete,
     isValidConnection,
     onConnect,
@@ -659,6 +659,12 @@ export function WorkflowEditor({
     else pending.focusIntent.dispose();
   }, [authoringNodes, canvas, frames, queueCanvasNodeFocus]);
 
+  // History merges edits made in quick succession. A paste, a duplicate and a deletion are commands of their own, so
+  // each first records the edits before it and is then recorded at once.
+  const editDraftAsCommand = useCallback((recipe: WorkflowDraftRecipe) => {
+    flushPendingHistory();
+    editDraft(recipe, editorCommandHistory);
+  }, [editDraft, flushPendingHistory]);
   const {
     copy: copySelectedActivities,
     paste: pasteCopiedActivities,
@@ -676,7 +682,7 @@ export function WorkflowEditor({
     // through the scope designer.
     disabled: isUnsupportedDesigner || !canAddActivitiesToCanvas || scope?.slot.id === compensationStepsSlotId,
     definitionId,
-    editDraft,
+    editDraft: editDraftAsCommand,
     select: nodeId => {
       select(nodeId);
       if (nodeId) queueCanvasNodeFocus(nodeId);
@@ -685,6 +691,10 @@ export function WorkflowEditor({
     storageScope: clipboardScope
   });
 
+  const onNodesDelete = useCallback((deletedNodes: Parameters<typeof deleteNodes>[0]) => {
+    flushPendingHistory();
+    deleteNodes(deletedNodes);
+  }, [deleteNodes, flushPendingHistory]);
   const deleteCanvasNode = useCallback((nodeId: string) => {
     const node = nodes.find(candidate => candidate.id === nodeId);
     if (!node) return;

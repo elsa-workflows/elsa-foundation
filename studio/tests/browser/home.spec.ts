@@ -297,7 +297,8 @@ test.describe("customizable Home", () => {
     expect(metrics.listScrollWidth, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.listClientWidth);
     for (const row of metrics.rows) {
       expect(row.rowScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.rowClientWidth);
-      expect(row.nameScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.nameClientWidth);
+      // The browser rounds the two widths separately, so they can differ by one pixel when every line fits.
+      expect(row.nameScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.nameClientWidth + 1);
       expect(row.nameInsideList).toBe(true);
     }
     expect(metrics.rows[0].nameText).toBe(longWorkflowName);
