@@ -10,12 +10,12 @@ namespace Elsa.Workflows.Runtime.KernelHosting;
 /// Deletes the tenant's ended runs whose retention window has passed: once a minute, page after page until none is left. Every
 /// node does so, and a run that two nodes offer is deleted once.
 /// </summary>
-internal sealed class KernelRetentionWorker(RetentionPass pass, IActorReads reads, BoundScope tenant, Func<CancellationToken, ValueTask<bool>> activate,
+internal sealed class KernelRetentionWorker(RetentionPass pass, BoundScope tenant, Func<CancellationToken, ValueTask<bool>> activate,
     Func<CancellationToken, ValueTask<bool>> refresh, Action unavailable, ILogger<KernelRetentionWorker> logger)
 {
     private static readonly TimeSpan BetweenSweeps = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(20);
-    private static readonly TimeSpan LongestPage = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(5);
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(1);
     private static readonly ActorStatus[] Ended = [ActorStatus.Finished, ActorStatus.Cancelled, ActorStatus.Faulted];
 
     internal async Task RunAsync(CancellationToken token)
@@ -57,18 +57,16 @@ internal sealed class KernelRetentionWorker(RetentionPass pass, IActorReads read
             // A manager can change the windows while a long sweep runs.
             if (!await refresh(token)) return;
             var page = await pass.RunAsync(tenant, status, next, token);
-            if (page.Last is not { } last) return;
-            await WaitUntilDeletedAsync(last, token);
+            if (page.Last is null) return;
             next = page.Next;
         } while (next is not null);
     }
 
-    // The owners delete at their own pace, between the runs they serve, so the next page waits for this one. A run can also
-    // refuse its deletion, so the wait ends.
-    private async Task WaitUntilDeletedAsync(ActorRef run, CancellationToken token)
+    // The owners delete at their own pace, between the runs they serve. A run can also refuse its deletion, so the wait ends.
+    internal static async Task WaitUntilDeletedAsync(IActorReads reads, BoundScope tenant, ActorRef run, CancellationToken token)
     {
         var started = Stopwatch.GetTimestamp();
-        while (await reads.GetAsync(tenant, run, token) is not null && Stopwatch.GetElapsedTime(started) < LongestPage)
+        while (await reads.GetAsync(tenant, run, token) is not null && Stopwatch.GetElapsedTime(started) < LongestWait)
             await Task.Delay(BetweenLooks, token);
     }
 }

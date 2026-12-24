@@ -8,7 +8,7 @@ The existing workflow HTTP options supply the route mount, timeout and maximum r
 
 Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `CancelledRetentionSeconds` or `FaultedRetentionSeconds` to opt in for a terminal status. Use the same policy on PostgreSQL hosts that share a tenant. When the shell starts, it counts already-ended runs that become eligible. A workflow runtime manager in the same tenant can read `GET /runtime/workflows/retention` for the count, effective windows, proposed windows and confirmation. The count is an upper bound because the owner may protect individual runs. A manager without a tenant claim can use the endpoint for the default tenant when authorized there. With more than 100 newly eligible runs, the proposed shortening waits for confirmation. Set `RetentionConfirmation` to the quoted receipt and restart the host to apply the change. The receipt confirms the windows, so it stays valid while more runs end. Another change of the policy needs a new receipt.
 
-The sweep reads one projected page at a time and sends an exact terminal selection. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
+Every node sweeps once a minute, oldest run first, until no expired run is left. It offers eight runs at a time, because a run waits behind the deletes that its owner already has. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
 For the standalone runtime selection, see [in-process Actor hosting](../KernelInProcessHosting/README.md).
 

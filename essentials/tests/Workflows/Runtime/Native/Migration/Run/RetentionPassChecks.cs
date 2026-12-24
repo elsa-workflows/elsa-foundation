@@ -22,7 +22,7 @@ internal static class RetentionPassChecks
         var fixture = new InMemoryActorFixture(store, "retention-pass", pageSize);
         var ingress = fixture.Ingress;
         var reads = fixture.Reads;
-        var retention = new RetentionPass(reads, actorType.Type, Window, fixture.AdmitRetentionDeleteAsync);
+        var retention = new RetentionPass(reads, actorType.Type, Window, fixture.AdmitRetentionDeleteAsync, NoWait);
         var owner = new Worker("retention-pass-owner", 0, store, fixture.Bind(actorType, Window),
             new WorkerOptions { Monotonic = () => now - endedAt });
         await using var active = await new DurableHost([owner]).ActivateAsync(0)
@@ -100,7 +100,7 @@ internal static class RetentionPassChecks
             var receipt = await fixture.AdmitRetentionDeleteAsync(scope, actor, selection, token);
             interrupt.Cancel();
             return receipt;
-        });
+        }, NoWait);
         try
         {
             await interrupting.RunAsync(red, Contract.ActorStatus.Faulted, cancellationToken: interrupt.Token);
@@ -208,6 +208,52 @@ internal static class RetentionPassChecks
 
         IEnumerable<(string Tenant, Contract.ActorRef Actor, string Id)> Pending() => fixture.PendingRetentionDeletes();
         int Markers(Contract.ActorRef reference, Contract.BoundScope scope) => fixture.CountRetirementMarkers(scope, reference);
+    }
+
+    internal static async Task OffersInGroupsAsync(Action<bool, string> check)
+    {
+        const long endedAt = 1_702_720_000_000;
+        var scope = ContractScopes.Bind("retention-groups");
+        var store = InMemoryActorFixture.CreateWithDeduplicationWindow(() => endedAt, TimeSpan.FromMilliseconds(100));
+        var actorType = new Probe();
+        var fixture = new InMemoryActorFixture(store, "retention-groups", 64);
+        var owner = new Worker("retention-groups-owner", 0, store, fixture.Bind(actorType, _ => TimeSpan.Zero), new WorkerOptions { Monotonic = () => 0 });
+        await using var active = await new DurableHost([owner]).ActivateAsync(0)
+            ?? throw new InvalidOperationException("Expected a live retention fixture owner.");
+        for (var run = 0; run < 20; run++)
+        {
+            var started = await fixture.Ingress.SendAsync(scope,
+                new Contract.Target.Start(new(actorType.Type, "ordinary", History: Contract.History.Minimal)), $"run-{run}", Contract.Kinds.Start);
+            await PumpAsync(active);
+            await fixture.Ingress.SendAsync(scope, new Contract.Target.Ref(started.Actor!.Value), "outcome", "finish");
+            await PumpAsync(active);
+        }
+
+        var offered = 0;
+        List<int> waits = [];
+        var pass = new RetentionPass(fixture.Reads, actorType.Type, _ => TimeSpan.Zero, (_, actor, _, _) =>
+        {
+            Interlocked.Increment(ref offered);
+            return new(new Contract.Admission(Contract.AdmissionOutcome.Accepted, actor));
+        }, (_, _, _) =>
+        {
+            waits.Add(offered);
+            return Task.CompletedTask;
+        });
+        await pass.RunAsync(scope, Contract.ActorStatus.Finished);
+        check(waits.SequenceEqual([8, 16, 20]), "the pass waits after every eight offers, so callers never queue behind a whole page");
+    }
+
+    private static Task NoWait(Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken token) => Task.CompletedTask;
+
+    private static async Task PumpAsync(IScopeActivation active)
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            await active.WokenAsync(null);
+            await active.RunAsync();
+            await Task.Yield();
+        }
     }
 
     private sealed class Probe : Contract.IActorType
