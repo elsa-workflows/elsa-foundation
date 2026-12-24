@@ -33,7 +33,7 @@ internal static partial class KernelAuthoredEventChecks
         registry.Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "overflow-publish", wait: false)));
         registry.Add(Wf.Workflow("overflow-publish", TestWf.Sequence("root",
             TestWf.Publish("fits", "rollback", "must-never-deliver"),
-            TestWf.Publish("too-large", "overflow", new string('x', 6 * 1024 * 1024)))));
+            TestWf.Publish("too-large", "overflow", new string('\0', 3 * 1024 * 1024)))));
         var chart = ExecutableOf("chart-wait", "chart-wait", Node("chart", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
@@ -68,11 +68,15 @@ internal static partial class KernelAuthoredEventChecks
 
             var duplicate = await ingress.SendAsync(scope, new Contract.Target.Start(Spec("publish")), "publication", Contract.Kinds.Start,
                 cancellationToken: token);
+            await MatchedAsync(open, token);
             await using (var db = open())
             {
-                var receipts = await db.Events.Where(e => e.Key == "authored-events_event:Order").ToListAsync(token);
+                var receipts = await db.Database.SqlQuery<string>($"""
+                    SELECT "EventId" AS "Value" FROM "FoundationPublicEventPublications"
+                    WHERE "Tenant" = {scope.Tenant} AND "Key" = {"authored-events_event:Order"}
+                    """).ToListAsync(token);
                 Check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && duplicate.Actor == publisher &&
-                    receipts.Count == 2 && receipts.All(e => e.Id.StartsWith('~') && e.Payload is null),
+                    receipts.Count == 2 && receipts.All(id => DurableKeyJson.Read<string>(id).StartsWith('~')),
                     "a replayed creator resolves to the same publisher and the two authored receipts have reserved stable IDs");
             }
 
@@ -145,12 +149,16 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await UntilAsync(async () => (await ViewAsync(scope, publisher))?.Park is not null);
                 await using var db = open();
-                Check((await ViewAsync(scope, publisher))?.Header.Fault?.Contains("atomic delivery limit", StringComparison.Ordinal) == true &&
-                      !await db.Events.AnyAsync(e => e.Key == "authored-events_event:overflow" ||
-                          e.Key == "authored-events_event:rollback", token) &&
+                var overflow = await db.Database.SqlQuery<int>($"""
+                    SELECT CAST(count(*) AS integer) AS "Value" FROM "FoundationPublicEventPublications"
+                    WHERE "Tenant" = {scope.Tenant} AND "Key" IN ({"authored-events_event:overflow"}, {"authored-events_event:rollback"})
+                    """).SingleAsync(token);
+                var fault = (await ViewAsync(scope, publisher))?.Header.Fault;
+                Check(fault?.Contains("must be representable in its text encoding and fit", StringComparison.Ordinal) == true && overflow == 0 &&
+                      !await db.Messages.AnyAsync(m => m.InboxScope == RootPublicEventTicket.Scope && !m.Done, token) &&
                       !await db.Messages.AnyAsync(m => m.Kind == Contract.Kinds.Event &&
                           m.Start != null && m.Start.Contains("authored-events_event:rollback"), token),
-                    "an oversized fanout Parks the publisher and rolls back an earlier event receipt and exact delivery in the same turn");
+                    "an oversized event Parks the publisher and rolls back an earlier publication in the same turn");
             }
 
             async Task<int> WaitCountAsync(Contract.BoundScope tenant, string key)
@@ -181,10 +189,9 @@ internal static partial class KernelAuthoredEventChecks
     private static async Task<(Func<KernelDb> Open, Contract.IIngress Ingress, Contract.IActorReads Reads,
         IAsyncDisposable Owner, EventStartPort? Events, Func<CancellationToken, Task<IAsyncDisposable>> Restart)>
         OpenAsync(Contract.IActorType model, string provider, string path, bool inBatch, CancellationToken token, bool eventStarts = false,
-            bool retainReceipts = false, bool orderedScan = false, bool publicStarts = false,
-            Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator = null, RootPublicEventHost? publicEventHost = null,
-            Func<IReplyTransport, IReplyTransport>? observeReplies = null, bool pagedPublicEvents = false,
-            string node = "authored-event-owner", bool attachExisting = false, bool shipped = false, bool failedDeliveryRecovery = false, TimeSpan? qualificationDeduplicationWindow = null)
+            Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator = null, bool protectsStarts = false,
+            Func<IReplyTransport, IReplyTransport>? observeReplies = null, string node = "authored-event-owner",
+            bool attachExisting = false, TimeSpan? deduplicationWindow = null)
     {
         if (eventStarts) authorizeOperator ??= Authorize;
         var loop = new LoopOptions
@@ -196,32 +203,14 @@ internal static partial class KernelAuthoredEventChecks
 
         if (provider == "sqlite")
         {
-            var sqlite = failedDeliveryRecovery ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect, null)
-                : shipped
-                ? publicEventHost?.ProtectsStarts == true ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect)
-                    : new SqliteEmbeddedFoundation(path, node, model.Type)
-                : pagedPublicEvents ? SqliteEmbeddedFoundation.ForPagedPublicEventsQualification(path, node, model.Type) :
-                publicEventHost is not null
-                ? SqliteEmbeddedFoundation.ForPublicEventHostQualification(path, node, model.Type,
-                    publicEventHost.ProtectsStarts ? Protect : null)
-                : publicStarts ? SqliteEmbeddedFoundation.ForPublicEventStartsQualification(path, node, model.Type) :
-                orderedScan ? SqliteEmbeddedFoundation.ForEventStartScanQualification(path, node, model.Type, (_, _) => ValueTask.FromResult(true)) :
-                retainReceipts ? SqliteEmbeddedFoundation.ForEventStartReceiptsQualification(path, node, model.Type, (_, _) => ValueTask.FromResult(true)) :
-                eventStarts ? SqliteEmbeddedFoundation.ForEventStartsQualification(path, node, model.Type) :
-                SqliteEmbeddedFoundation.ForAuthoredEventsQualification(path, node, model.Type);
+            var sqlite = protectsStarts ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect)
+                : new SqliteEmbeddedFoundation(path, node, model.Type);
             await sqlite.InstallAsync(token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
-            KernelDb Open() => KernelDb.ForSqliteRootShipped(options, failedDeliveryRecovery ? StoreFormat.RootFailedDeliveryRecovery :
-                shipped ? null :
-                pagedPublicEvents ? StoreFormat.RootPagedPublicEventsQualification :
-                publicEventHost is not null ? StoreFormat.RootPublicEventHostQualification :
-                publicStarts ? StoreFormat.RootPublicEventStartsQualification : orderedScan ? StoreFormat.RootEventStartScanQualification :
-                retainReceipts ? StoreFormat.RootEventStartReceiptsQualification :
-                eventStarts ? StoreFormat.RootEventStartsQualification : StoreFormat.RootAuthoredEventsQualification);
-            var bounded = failedDeliveryRecovery && authorizeOperator is not null && qualificationDeduplicationWindow is { } window
-                ? SqliteEmbeddedHosting.CreateRequests(path, node, model.Type, window,
-                    qualificationFormat: StoreFormat.RootFailedDeliveryRecovery, protectRootStart: Protect)
+            KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
+            var bounded = authorizeOperator is not null && deduplicationWindow is { } window
+                ? SqliteEmbeddedHosting.CreateRequests(path, node, model.Type, window, protectRootStart: protectsStarts ? Protect : null)
                 : null;
             var owner = await StartAsync(token);
             var ingress = authorizeOperator is null ? await sqlite.OpenIngressAsync(token) :
@@ -244,25 +233,16 @@ internal static partial class KernelAuthoredEventChecks
 
         var pg = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
-        KernelDb OpenPostgres() => failedDeliveryRecovery
-            ? PostgresPreviewHosting.CreateShippedContext(pg, model.Type, protectsStarts: true, null)
-            : shipped ? PostgresPreviewHosting.CreateShippedContext(pg, model.Type, publicEventHost?.ProtectsStarts == true) :
-            pagedPublicEvents ? KernelDb.ForPostgresRootPagedPublicEventsQualification(pg) :
-            publicEventHost is not null ? KernelDb.ForPostgresRootPublicEventHostQualification(pg, publicEventHost) :
-            publicStarts ? KernelDb.ForPostgresRootPublicEventStartsQualification(pg) :
-            orderedScan ? KernelDb.ForPostgresRootEventStartScanQualification(pg) :
-            retainReceipts ? KernelDb.ForPostgresRootEventStartReceiptsQualification(pg) :
-            eventStarts ? KernelDb.ForPostgresRootEventStartsQualification(pg) :
-            KernelDb.ForPostgresRootAuthoredEventsQualification(pg);
+        KernelDb OpenPostgres() => PostgresPreviewHosting.CreateShippedContext(pg, model.Type, protectsStarts);
         if (!attachExisting)
         {
             await using var database = OpenPostgres();
             Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the PostgreSQL fixture uses a dedicated empty database");
             await ProductStore.PrepareAsync(OpenPostgres, token);
         }
-        var requests = publicEventHost?.ProtectsStarts == true || failedDeliveryRecovery
+        var requests = protectsStarts
             ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenPostgres, node, model.Type, Protect,
-                qualificationDeduplicationWindow)
+                deduplicationWindow)
             : PostgresPreviewHosting.CreateRequests(OpenPostgres, node, model.Type);
         var foundation = authorizeOperator is null
             ? await PostgresPreviewHosting.OpenFoundationAsync(OpenPostgres, model.Type, requests, cancellationToken: token)
@@ -295,6 +275,17 @@ internal static partial class KernelAuthoredEventChecks
 
         static bool Authorize(Contract.BoundScope scope, Contract.ActorRef _, string kind) =>
             scope.Tenant == "authored-events" && kind == Contract.Kinds.Delete;
+    }
+
+    /// <summary>The owner matches a publication in pages after its author commits. Waits until no publication is pending.</summary>
+    private static async Task MatchedAsync(Func<KernelDb> open, CancellationToken token)
+    {
+        while (true)
+        {
+            await using (var db = open())
+                if (!await db.Messages.AnyAsync(message => message.InboxScope == RootPublicEventTicket.Scope && !message.Done, token)) return;
+            await Task.Delay(20, token);
+        }
     }
 
     private static void Check(bool value, string message)
