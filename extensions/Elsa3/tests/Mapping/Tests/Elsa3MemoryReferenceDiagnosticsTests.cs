@@ -8,10 +8,7 @@ namespace Elsa3.Mapping.Tests;
 public sealed class Elsa3MemoryReferenceDiagnosticsTests
 {
     [Theory]
-    [InlineData("multiple-producer", "VF-IMP-002", "$.root.activities[2].Value.memoryReference", "shared", "/root/consumer", "key:value")]
-    [InlineData("cross-subtree", "VF-IMP-003", "$.root.activities[1].activities[0].Value.memoryReference", "shared", "/root/right/consumer", "key:value")]
     [InlineData("ambiguous", "VF-IMP-002", "$.root.activities[1].Value.expression.value.id", "shared", "/root/consumer", "key:value")]
-    [InlineData("cyclic", "VF-IMP-004", "$.root.activities[0].Input.memoryReference", "b-result", "/root/a", "key:input")]
     [InlineData("mutation-script", "VF-IMP-005", "$.root.Value.expression.value", null, "/root", "key:value")]
     [InlineData("dynamic-script", "VF-IMP-006", "$.root.Value.expression.value", null, "/root", "key:value")]
     [InlineData("incompatible", "VF-IMP-008", "$.root.Value.typeName", null, "/root", "key:value")]
@@ -83,52 +80,13 @@ public sealed class Elsa3MemoryReferenceDiagnosticsTests
 
     private static InvalidImportCase CreateCase(string kind) => kind switch
     {
-        "multiple-producer" => MultipleProducerCase(),
-        "cross-subtree" => CrossSubtreeCase(),
         "ambiguous" => AmbiguousCase(),
-        "cyclic" => CyclicCase(),
         "custom" => CustomCase(),
         "mutation-script" => MutationScriptCase(),
         "dynamic-script" => DynamicScriptCase(),
         "incompatible" => IncompatibleCase(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown diagnostic fixture."),
     };
-
-    private static InvalidImportCase MultipleProducerCase()
-    {
-        var producer1 = Activity("producer-1", "Elsa.Producer", new Dictionary<string, JsonElement>
-        {
-            ["Result"] = MemoryReference("shared"),
-        });
-        var producer2 = Activity("producer-2", "Elsa.Producer", new Dictionary<string, JsonElement>
-        {
-            ["Result"] = MemoryReference("shared"),
-        });
-        var consumer = Activity("consumer", "Elsa.Consumer", new Dictionary<string, JsonElement>
-        {
-            ["Value"] = MemoryReference("shared"),
-        });
-        return Case(
-            Workflow("multiple-producer", Activity("root", "Elsa.Sequence", children: [producer1, producer2, consumer])),
-            Container(), Producer(), Consumer());
-    }
-
-    private static InvalidImportCase CrossSubtreeCase()
-    {
-        var producer = Activity("producer", "Elsa.Producer", new Dictionary<string, JsonElement>
-        {
-            ["Result"] = MemoryReference("shared"),
-        });
-        var consumer = Activity("consumer", "Elsa.Consumer", new Dictionary<string, JsonElement>
-        {
-            ["Value"] = MemoryReference("shared"),
-        });
-        var left = Activity("left", "Elsa.Sequence", children: [producer]);
-        var right = Activity("right", "Elsa.Sequence", children: [consumer]);
-        return Case(
-            Workflow("cross-subtree", Activity("root", "Elsa.Sequence", children: [left, right])),
-            Container(), Producer(), Consumer());
-    }
 
     private static InvalidImportCase AmbiguousCase()
     {
@@ -151,23 +109,6 @@ public sealed class Elsa3MemoryReferenceDiagnosticsTests
                 new Elsa3Variable { Id = "shared", Name = "shared-duplicate", TypeName = "String" },
             ]);
         return Case(definition, Container(), Producer(), Consumer());
-    }
-
-    private static InvalidImportCase CyclicCase()
-    {
-        var a = Activity("a", "Elsa.Transform", new Dictionary<string, JsonElement>
-        {
-            ["Input"] = MemoryReference("b-result"),
-            ["Output"] = MemoryReference("a-result"),
-        });
-        var b = Activity("b", "Elsa.Transform", new Dictionary<string, JsonElement>
-        {
-            ["Input"] = MemoryReference("a-result"),
-            ["Output"] = MemoryReference("b-result"),
-        });
-        return Case(
-            Workflow("cyclic", Activity("root", "Elsa.Sequence", children: [a, b])),
-            Container(), ActivityShape.Create("Elsa.Transform", inputs: ["Input"], outputs: ["Output"]));
     }
 
     private static InvalidImportCase CustomCase() => Case(

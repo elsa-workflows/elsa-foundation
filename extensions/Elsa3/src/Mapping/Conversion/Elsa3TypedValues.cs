@@ -191,29 +191,26 @@ internal static class Elsa3TypedValues
         literal.ValueKind == JsonValueKind.Null;
 
     /// <summary>
-    /// Whether the property is a literal with no value at all, <c>{ expression: { type: "Literal" } }</c>, whose memory
-    /// reference, if it has one, is the input's own slot on <paramref name="activity"/> (#6320). Elsa 3 read such a
-    /// literal as null and gave every input a slot <c>&lt;activity id&gt;:input-…</c> to keep its evaluated value in, so
-    /// the reference names no variable and no other activity's result. A reference to anything else is not this shape.
+    /// Whether <paramref name="value"/> is a wrapped value with a <c>memoryReference</c> and no <c>expression</c> (#6434).
+    /// On an output that is a capture. On an input Elsa 3 read nothing from it.
     /// </summary>
-    public static bool IsUnsetLiteral(JsonElement value, Elsa3.Models.Elsa3Activity activity)
-    {
-        if (value.ValueKind != JsonValueKind.Object ||
-            !value.TryGetProperty("expression", out var expression) ||
-            expression.ValueKind != JsonValueKind.Object ||
-            !expression.TryGetProperty("type", out var type) ||
-            type.ValueKind != JsonValueKind.String ||
-            !string.Equals(type.GetString(), Literal, StringComparison.OrdinalIgnoreCase) ||
-            expression.TryGetProperty("value", out _))
-            return false;
-        // A reference without an id names nothing, as no reference does.
-        if (!value.TryGetProperty("memoryReference", out var reference) || reference.ValueKind != JsonValueKind.Object ||
-            !reference.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String ||
-            id.GetString() is not { } slot || string.IsNullOrWhiteSpace(slot))
-            return true;
-        return new[] { activity.Id, activity.NodeId }.Any(owner =>
-            !string.IsNullOrWhiteSpace(owner) && slot.StartsWith($"{owner}:input-", StringComparison.Ordinal));
-    }
+    public static bool IsMemoryReferenceOnly(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Object && !value.TryGetProperty("expression", out _) &&
+        value.TryGetProperty("memoryReference", out var reference) && reference.ValueKind == JsonValueKind.Object &&
+        reference.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(id.GetString());
+
+    /// <summary>
+    /// Whether the property is a literal with no value at all, <c>{ expression: { type: "Literal" } }</c>, which Elsa 3
+    /// read as null (#6320). Elsa 3 did not read a memory reference beside it, whatever its id (#6434).
+    /// </summary>
+    public static bool IsUnsetLiteral(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Object &&
+        value.TryGetProperty("expression", out var expression) &&
+        expression.ValueKind == JsonValueKind.Object &&
+        expression.TryGetProperty("type", out var type) &&
+        type.ValueKind == JsonValueKind.String &&
+        string.Equals(type.GetString(), Literal, StringComparison.OrdinalIgnoreCase) &&
+        !expression.TryGetProperty("value", out _);
 
     /// <summary>
     /// An unset literal (<see cref="IsUnsetLiteral"/>) without its memory reference, or a literal in place of an expression

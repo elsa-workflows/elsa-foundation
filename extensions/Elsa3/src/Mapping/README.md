@@ -267,16 +267,16 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 
   A null output is captured by nothing, and a null member of an activity resolved by name gets no binding. An input
   holding a literal null follows that table except for the named declared-default corrections below. So does a typed
-  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null. Any `typeName` makes it
-  typed, whatever its JSON kind (`null` or a number too), because Elsa 3's `InputJsonConverter` checked only that one was
-  there; without a `typeName` Elsa 3 read no input, and the value-less literal converts as it does with no memory reference. The `<activity id>:input-…` memory reference Elsa 3's
-  editor left on such an input is the input's own slot and is dropped (#6320). Such a literal with an escaped half of a
-  character outside the Basic Multilingual Plane stays as written, because Elsa 3 could not load it. Nothing above
-  reports a warning, except one case (#3293). On an
-  alias or a verbatim catalog key, Elsa 3 ran a null with its own activity's default, which the conversion cannot see.
-  Where the Elsa 4 input declares a default, the member converts with `ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT`, which
-  names that default and says what to set to keep Elsa 3's value: the member in the Elsa 3 workflow, or the input on the
-  converted activity.
+  literal with no value at all (`"expression": { "type": "Literal" }`), which Elsa 3 read as null. Any `typeName` makes
+  it typed, whatever its JSON kind (`null` or a number too), because Elsa 3's `InputJsonConverter` checked only that
+  one was there; without a `typeName` Elsa 3 read no input, and the value-less literal converts as it does with no
+  memory reference. Elsa 3 never read an input's `memoryReference`, so one beside such a literal is dropped (#6320),
+  and an input with only a `memoryReference` converts as a null member (#6434). A value-less literal with an escaped
+  half of a character outside the Basic Multilingual Plane stays as written, because Elsa 3 could not load it. Nothing
+  above reports a warning, except one case (#3293). On an alias or a verbatim catalog key, Elsa 3 ran a null with its
+  own activity's default, which the conversion cannot see. Where the Elsa 4 input declares a default, the member
+  converts with `ELS3-BEHAVIOUR-NULL-TAKES-ELSA4-DEFAULT`, which names that default and says what to set to keep Elsa
+  3's value: the member in the Elsa 3 workflow, or the input on the converted activity.
 - **`canStartWorkflow` on a non-trigger** (a WriteLine, SetVariable, …) only picks a flowchart's start node, as in Elsa 3
   when no trigger fired. It is dropped after that, without a diagnostic. HttpEndpoint and Event carry the flag; Cron and
   Timer require it.
@@ -296,7 +296,7 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   a fraction literal, since Elsa 3 converted a computed fraction at 15 significant digits). Any
   other or unknown kind is `ELS3-UNTYPED-RESULT`, with guidance to state the kind in the script.
 - **Other untyped results into typed inputs** (#4898). The same check covers every untyped activity result, read
-  directly or through an untyped (`Object`) workflow variable the result is captured into: a ForEach's current item,
+  through the untyped (`Object`) workflow variable it is captured into: a ForEach's current item,
   an Event's payload, HTTP request or response data, any other `Object` output. Nothing in the definition shows their
   kind, so a binding to a boolean, string or number input is `ELS3-UNTYPED-RESULT`, with guidance to convert the value
   in a JavaScript expression (`String(…)`, `Boolean(…)`, …). A For loop's current value is its index, an `Int32` in
@@ -597,11 +597,11 @@ Known differences that convert without a diagnostic, because they depend on how 
 A JavaScript, Liquid or Variable expression without a script or variable converts as the typed null that Elsa 3 evaluated it
 to (#6682).
 
-The built-in map distinguishes missing/defaulted Input wrappers (`{}`, typeName-only and typed `expression:{}`)
-from a resolved typed Literal with a null or omitted value. Malformed expression metadata and memory-only input
-wrappers are refused. A valid expression takes precedence over serialized memory-reference metadata, which the
-legacy loader ignores; valid Variable expressions retain declaration-ID lowering. Explicit
-collections and the String text `"null"` cannot acquire a declared default by being classified as unbound.
+The built-in map distinguishes missing/defaulted Input wrappers (`{}`, typeName-only and typed `expression:{}`) from a
+resolved typed Literal with a null or omitted value. Malformed expression metadata is refused, and a memory-only input
+wrapper converts as null. A valid expression takes precedence over serialized memory-reference metadata, which the
+legacy loader ignores; valid Variable expressions retain declaration-ID lowering. Explicit collections and the String
+text `"null"` cannot acquire a declared default by being classified as unbound.
 
 | Member | Conversion |
 |---|---|

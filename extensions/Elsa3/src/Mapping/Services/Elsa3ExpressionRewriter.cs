@@ -2238,20 +2238,17 @@ public sealed class Elsa3ExpressionRewriter(
         {
             switch (node)
             {
-                case Script script:
-                    _definedMembers = DefinedMembers(script);
-                    break;
                 case Identifier { Name: "globalThis" } root when IsValueReference(root, parent) && !IsDeclared(root.Name) && !IsTypeOfOperand(root):
                     RefuseHidden(root.Name, DynamicIssue("JavaScript uses 'globalThis', the object that holds every global function and value, so the converter cannot tell which value is read through it."));
                     break;
                 case Identifier { Name: "eval" or "Function" } builder when IsValueReference(builder, parent) && !IsDeclared(builder.Name) && !IsInspected(builder):
                     RefuseHidden(builder.Name, CodeBuiltAtRunTime(builder.Name));
                     break;
-                case MemberExpression member when FixedKey(member) == "constructor" && !IsInspected(member) && !IsAssigned(member) && !_definedMembers.Contains("constructor"):
-                case ObjectPattern pattern when pattern.Properties.OfType<Property>().Any(property => FixedKey(property) == "constructor") && !_definedMembers.Contains("constructor"):
+                case MemberExpression member when FixedKey(member) == "constructor" && !IsInspected(member) && !IsAssigned(member):
+                case ObjectPattern pattern when pattern.Properties.OfType<Property>().Any(property => FixedKey(property) == "constructor"):
                     RefuseHidden("constructor", CodeBuiltAtRunTime("constructor"));
                     break;
-                case MemberExpression { Object: ThisExpression } member when _functions.Count > 0 && FixedKey(member) is { } key && !_definedMembers.Contains(key) && IsWorkflowAccess(key):
+                case MemberExpression { Object: ThisExpression } member when _functions.Count > 0 && FixedKey(member) is { } key && IsWorkflowAccess(key) && !ThisDefines(key):
                     RefuseHidden($"this.{key}", DynamicIssue($"JavaScript reads '{key}' through 'this', which was the object that holds every global function and value in Elsa 3. In Elsa 4 'this' is not that object there."));
                     break;
                 case VariableDeclaration { Kind: VariableDeclarationKind.Var } declaration when IsAtScriptLevel():
@@ -2265,7 +2262,20 @@ public sealed class Elsa3ExpressionRewriter(
             }
         }
 
-        private HashSet<string> _definedMembers = [];
+        /// <summary>
+        /// Whether <c>this</c> at the node being visited is an object or class instance of the script that defines
+        /// <paramref name="key"/>: the nearest function with a <c>this</c> of its own is a member of an object or class that does.
+        /// </summary>
+        private bool ThisDefines(string key)
+        {
+            var function = _syntaxParents.FindLastIndex(node => node is ClassBody or IFunction and not ArrowFunctionExpression);
+            var owner = function < 0 ? null
+                : _syntaxParents[function] is ClassBody body ? body
+                : function > 1 && _syntaxParents[function - 1] is Property or MethodDefinition or PropertyDefinition ? _syntaxParents[function - 2]
+                : null;
+            return owner is not null && DefinedMembers(owner).Contains(key);
+        }
+
         private readonly HashSet<string> _reportedHiddenAccess = new(StringComparer.Ordinal);
 
         private void RefuseHidden(string construct, Elsa3ExpressionRewriteIssue issue)

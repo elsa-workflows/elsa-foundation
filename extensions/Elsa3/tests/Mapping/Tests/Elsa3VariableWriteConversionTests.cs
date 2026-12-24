@@ -786,7 +786,6 @@ public sealed class Elsa3VariableWriteConversionTests
     [InlineData("const helpers = { eval(text) { return text; } }; return helpers.eval('read only');")]
     [InlineData("function Function(text) { this.text = text; } return new Function('read only');")]
     [InlineData("const globalThis = { setVariable(name, value) { return value; } }; return globalThis.setVariable('Total', 1);")]
-    [InlineData("const h = { constructor(value) { return value; } }; return h.constructor(1);")]
     [InlineData("function holder() {} holder.o = getVariable('Order'); return holder.o.Status;")]
     [InlineData("const o = getVariable('Order'); function holder() {} Object.defineProperty(holder, 'x', { get() { o.Status = 'Paid'; return 1; } }); return JSON.stringify(holder);")]
     [InlineData("const input = { [Symbol.iterator]() { return { next() { return { done: true }; } }; } }; return Object.fromEntries(input);")]

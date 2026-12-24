@@ -30,6 +30,9 @@ internal sealed class Elsa3GuidFlow
     // The values given to each name; null is a value that is not known here.
     private readonly Dictionary<string, List<Node?>> _writes = new(StringComparer.Ordinal);
 
+    // What the script compares by identity or asks the type of, and may be a GUID that is not followed there.
+    private readonly IReadOnlyList<Node> _compared;
+
     public Elsa3GuidFlow(Script script)
     {
         SetParents(script);
@@ -55,7 +58,27 @@ internal sealed class Elsa3GuidFlow
         FormatsUnknownValue = _parents.Keys.OfType<CallExpression>().Any(call =>
             call.Callee is MemberExpression member && FixedKey(member) is "toString" or "ToString" &&
             call.Arguments is [not NumericLiteral, ..] && OriginOf(((MemberExpression)call.Callee).Object) is null);
+        _compared = _parents.Keys.SelectMany(ComparedOperands).Where(operand => OriginOf(operand) is null && MayHoldGuid(operand, [])).ToArray();
     }
+
+    private static IEnumerable<Node> ComparedOperands(Node node) => node switch
+    {
+        BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality } comparison => [comparison.Left, comparison.Right],
+        NonUpdateUnaryExpression { Operator: Operator.TypeOf } type => [type.Argument],
+        SwitchStatement choice => [choice.Discriminant],
+        _ => []
+    };
+
+    /// <summary>Whether <paramref name="value"/> may give a GUID that the script passed on, returned or stored itself.</summary>
+    private bool MayHoldGuid(Node? value, HashSet<string> seen) => value switch
+    {
+        Literal or TemplateLiteral or BinaryExpression or UnaryExpression => false,
+        CallExpression call => MayHoldGuid(call.Callee, seen),
+        MemberExpression member => MayHoldGuid(member.Object, seen),
+        Identifier name => IsDeclared(name.Name) && seen.Add(name.Name) &&
+                           (!_writes.TryGetValue(name.Name, out var writes) || writes.Any(write => MayHoldGuid(write, seen))),
+        _ => true
+    };
 
     /// <summary>
     /// Whether the script formats a value that is not a followed GUID, as in <c>x.toString('N')</c>. A GUID that got there
@@ -107,15 +130,28 @@ internal sealed class Elsa3GuidFlow
 
     /// <summary>
     /// Whether the GUID <paramref name="value"/> gives is used where its text behaves unlike the .NET object whatever
-    /// follows: a member other than its formatting, an identity comparison or <c>typeof</c>.
+    /// follows: a member other than its formatting, an identity comparison or <c>typeof</c>. A GUID that the script passes
+    /// to its own function, returns or stores counts when the script compares a value that may be that GUID.
     /// </summary>
     public bool IsUsedAsObject(Node value) => Parent(value) switch
     {
         MemberExpression member => ReferenceEquals(member.Object, value) && !IsFormatted(member, value),
         BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality } => true,
         NonUpdateUnaryExpression { Operator: Operator.TypeOf } => true,
+        Property property => IsCompared(FixedKey(property)),
+        AssignmentExpression { Left: MemberExpression target } => IsCompared(FixedKey(target)),
+        CallExpression call => _compared.Count > 0 && MayHoldGuid(call.Callee, []),
+        ArrayExpression or ReturnStatement or ArrowFunctionExpression => _compared.Count > 0,
         _ => false
     };
+
+    /// <summary>Whether the script compares what it stored under <paramref name="key"/>; null is a key known only at run time.</summary>
+    private bool IsCompared(string? key) => _compared.Any(operand => operand switch
+    {
+        MemberExpression member => key is null || FixedKey(member) is not { } read || read == key,
+        Identifier name => key is null || name.Name == key,
+        _ => true
+    });
 
     private bool IsFormatted(MemberExpression member, Node value) =>
         ReferenceEquals(member.Object, value) && member is { Computed: false, Property: Identifier { Name: "toString" or "ToString" } } &&

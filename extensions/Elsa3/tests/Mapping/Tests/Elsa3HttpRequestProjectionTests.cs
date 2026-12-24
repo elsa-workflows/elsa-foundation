@@ -103,9 +103,7 @@ public sealed class Elsa3HttpRequestProjectionTests
     [Fact]
     public async Task A_query_captured_into_a_bare_memory_slot_gets_a_synthesized_workflow_variable()
     {
-        var root = Sequence("root",
-            Endpoint(("queryStringData", Captured("legacy:query"))),
-            Activity("direct", "Elsa.WriteLine", ("text", Captured("legacy:query"))));
+        var root = Sequence("root", Endpoint(("queryStringData", Captured("legacy:query"))));
 
         var result = await ConvertAsync(root);
 
@@ -113,8 +111,6 @@ public sealed class Elsa3HttpRequestProjectionTests
         var state = result.Value!.State;
         Assert.Contains(state.Variables, variable => variable.ReferenceKey == "http.endpoint.query");
         Assert.Equal("http.endpoint.query", Node(state, "endpoint.http-query").Intrinsic!.Variable!.ReferenceKey);
-        var direct = Input(Node(state, "direct"), "text");
-        Assert.Equal("http.endpoint.query", ((JsonElement)direct.Value.Value!).GetProperty("referenceKey").GetString());
     }
 
     [Fact]

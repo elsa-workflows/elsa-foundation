@@ -590,20 +590,18 @@ public sealed class Elsa3NodeRewriteTests
     }
 
     [Theory]
-    [InlineData("expression", Elsa3ActivityDiagnosticCodes.UnsupportedMode)]
-    [InlineData("variable", Elsa3ActivityDiagnosticCodes.UnsupportedMode)]
-    [InlineData("variable-syntax", Elsa3ActivityDiagnosticCodes.UnsupportedMode)]
-    [InlineData("memory", Elsa3ActivityDiagnosticCodes.ValueOutsideContract)]
-    public async Task Parallel_cannot_make_an_unsupported_or_unanalyzed_script_body_safe(string form, string expectedCode)
+    [InlineData("expression")]
+    [InlineData("variable")]
+    [InlineData("variable-syntax")]
+    public async Task Parallel_cannot_make_an_unsupported_or_unanalyzed_script_body_safe(string form)
     {
         const string source = "setOutcomes(['Done','Other']);";
         var script = Activity("body", "Elsa.RunJavaScript", ("script", form switch
         {
             "expression" => Expression("JavaScript", JsonSerializer.Serialize(source)),
             "variable" => Expression("JavaScript", "getVariable('code')"),
-            "variable-syntax" => JsonSerializer.SerializeToElement(new { typeName = "String",
-                expression = new { type = "Variable", value = new { id = "code-memory", name = "code", typeName = "String" } } }),
-            _ => Captured("code-memory", "String")
+            _ => JsonSerializer.SerializeToElement(new { typeName = "String",
+                expression = new { type = "Variable", value = new { id = "code-memory", name = "code", typeName = "String" } } })
         }));
         var parallel = Activity("parallel", "Elsa.Parallel");
         parallel.AdditionalProperties["activities"] = JsonSerializer.SerializeToElement(new[] { Port(script),
@@ -612,14 +610,7 @@ public sealed class Elsa3NodeRewriteTests
             [new Elsa3Variable { Id = "code-memory", Name = "code", TypeName = "String", Value = JsonSerializer.Serialize(source) }]);
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition);
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, item => item.Code == expectedCode && item.Path.Contains("cases[0].activity", StringComparison.Ordinal));
-        if (form == "memory")
-        {
-            var refusal = Assert.Single(result.Diagnostics, item => item.IsError);
-            Assert.EndsWith(".script", refusal.Path, StringComparison.Ordinal);
-            Assert.Contains("expression type Variable", refusal.Guidance, StringComparison.Ordinal);
-            Assert.DoesNotContain(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.UnsupportedMode);
-        }
+        Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ActivityDiagnosticCodes.UnsupportedMode && item.Path.Contains("cases[0].activity", StringComparison.Ordinal));
     }
 
     [Theory]

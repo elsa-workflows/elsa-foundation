@@ -9,49 +9,67 @@ namespace Elsa3.Mapping.Tests;
 
 /// <summary>
 /// #6434: Elsa 3's <c>InputJsonConverter</c> reads only an input's <c>expression</c>. An input with a
-/// <c>memoryReference</c> and no expression was no input at all, so the activity ran with the member unset, whether or
-/// not the reference's id is a workflow variable's. It converts as the same activity without the member.
+/// <c>memoryReference</c> and no expression loaded as null, whether or not the reference's id is a workflow variable's.
+/// It converts as a null member does (spec 267).
 /// </summary>
 public sealed class Elsa3MemoryOnlyInputTests
 {
     [Theory]
-    [InlineData("id-Flag", "true")]
-    [InlineData("id-Flag", "false")]
-    [InlineData("id-nothing", "true")]
-    public async Task A_condition_that_is_only_a_memory_reference_is_unset(string memoryId, string flag)
+    [InlineData("Elsa.If", "condition")]
+    [InlineData("Elsa.WriteLine", "text")]
+    [InlineData("Elsa.For", "step")]
+    [InlineData("Elsa.For", "outerBoundInclusive")]
+    [InlineData("Elsa.HttpEndpoint", "supportedMethods")]
+    [InlineData("Elsa.FlowSendHttpRequest", "method")]
+    [InlineData("Elsa.PublishEvent", "payload")]
+    [InlineData("Elsa.RunJavaScript", "script")]
+    [InlineData("Elsa.DispatchWorkflow", "workflowDefinitionId")]
+    public async Task An_input_that_is_only_a_memory_reference_converts_as_null(string type, string member)
     {
-        var variable = new Elsa3Variable { Id = "id-Flag", Name = "Flag", TypeName = "Boolean", Value = flag };
-        var only = await ConvertAsync(Activity("subject", "Elsa.If", ("condition", Captured(memoryId, "Boolean"))), variable);
-        var absent = await ConvertAsync(Activity("subject", "Elsa.If"), variable);
+        var expected = await ConvertAsync(JsonSerializer.SerializeToElement<object?>(null));
 
-        AssertSame(absent, only);
+        foreach (var memoryId in new[] { "id-Note", "id-nothing" })
+        {
+            var actual = await ConvertAsync(Captured(memoryId, "String"));
+
+            Assert.Equal(expected.Succeeded, actual.Succeeded);
+            Assert.Equal(expected.Diagnostics.Select(diagnostic => diagnostic.Code), actual.Diagnostics.Select(diagnostic => diagnostic.Code));
+            if (expected.Succeeded)
+                Assert.Equal(Inputs(expected, "subject"), Inputs(actual, "subject"));
+        }
+
+        Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(JsonElement value) =>
+            ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(
+                Sequence("root", Activity("subject", type, (member, value))),
+                variables: [new Elsa3Variable { Id = "id-Note", Name = "Note", TypeName = "String", Value = "acme" }]));
     }
 
-    [Theory]
-    [InlineData("id-Note")]
-    [InlineData("id-nothing")]
-    public async Task A_text_that_is_only_a_memory_reference_is_unset(string memoryId)
-    {
-        var variable = new Elsa3Variable { Id = "id-Note", Name = "Note", TypeName = "String", Value = "acme" };
-        var only = await ConvertAsync(Activity("subject", "Elsa.WriteLine", ("text", Captured(memoryId, "String"))), variable);
-        var absent = await ConvertAsync(Activity("subject", "Elsa.WriteLine"), variable);
-
-        AssertSame(absent, only);
-    }
-
-    [Theory]
-    [InlineData("id-Note")]
-    [InlineData("id-nothing")]
-    public async Task A_required_input_that_is_only_a_memory_reference_is_reported_as_unbound(string memoryId)
+    /// <summary>Elsa 3.6.3 finished with a null output (#6434).</summary>
+    [Fact]
+    public async Task A_workflow_output_that_is_only_a_memory_reference_is_null()
     {
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(
-            Sequence("root", Activity("subject", "Elsa.SetOutput", ("outputName", Literal("Decision")), ("outputValue", Captured(memoryId, "Object")))),
+            Sequence("root", Activity("subject", "Elsa.SetOutput", ("outputName", Literal("Decision")), ("outputValue", Captured("id-Note", "Object")))),
             variables: [new Elsa3Variable { Id = "id-Note", Name = "Note", TypeName = "String", Value = "acme" }],
             outputs: [new Elsa3WorkflowArgumentDefinition { Name = "Decision", Type = "Object" }]));
 
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.RequiredInputUnbound);
-        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.DoesNotContain("id-Note", Inputs(result, "subject"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Elsa 3.6.3 printed a blank line for both, the id being another activity's captured output (#6434).</summary>
+    [Fact]
+    public async Task Inputs_that_share_a_memory_reference_with_each_other_or_an_output_are_unset()
+    {
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root",
+            Activity("script", "Elsa.RunJavaScript", ("script", Literal("return 1;")), ("result", Captured("shared"))),
+            Activity("first", "Elsa.WriteLine", ("text", Captured("shared", "String"))),
+            Activity("second", "Elsa.WriteLine", ("text", Captured("shared", "String"))))));
+        var absent = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", Activity("first", "Elsa.WriteLine"))));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(Inputs(absent, "first"), Inputs(result, "first"));
+        Assert.Equal(Inputs(absent, "first"), Inputs(result, "second"));
     }
 
     [Fact]
@@ -63,7 +81,7 @@ public sealed class Elsa3MemoryOnlyInputTests
             new Elsa3Variable { Id = "id-Note", Name = "Note", TypeName = "String", Value = "acme" });
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.Contains("id-Note", JsonSerializer.Serialize(Node(result.Value!.State, "subject").Inputs, Elsa.Serialization.Core.JsonBaseline.Options), StringComparison.Ordinal);
+        Assert.Contains("id-Note", Inputs(result, "subject"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,15 +94,8 @@ public sealed class Elsa3MemoryOnlyInputTests
         Assert.Contains("id-Note", JsonSerializer.Serialize(Node(captured.Value!.State, "subject"), Elsa.Serialization.Core.JsonBaseline.Options), StringComparison.Ordinal);
     }
 
-    private static void AssertSame(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> expected, Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> actual)
-    {
-        Assert.True(expected.Succeeded, Describe(expected.Diagnostics));
-        Assert.True(actual.Succeeded, Describe(actual.Diagnostics));
-        Assert.Equal(expected.Diagnostics.Select(diagnostic => diagnostic.Code), actual.Diagnostics.Select(diagnostic => diagnostic.Code));
-        Assert.Equal(
-            JsonSerializer.Serialize(Node(expected.Value!.State, "subject"), Elsa.Serialization.Core.JsonBaseline.Options),
-            JsonSerializer.Serialize(Node(actual.Value!.State, "subject"), Elsa.Serialization.Core.JsonBaseline.Options));
-    }
+    private static string Inputs(Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition> result, string nodeId) =>
+        JsonSerializer.Serialize(Node(result.Value!.State, nodeId).Inputs, Elsa.Serialization.Core.JsonBaseline.Options);
 
     private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity subject, Elsa3Variable variable) =>
         ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", subject), variables: [variable]));

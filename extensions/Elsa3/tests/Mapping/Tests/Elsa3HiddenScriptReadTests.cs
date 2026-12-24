@@ -28,6 +28,7 @@ public sealed class Elsa3HiddenScriptReadTests
     [InlineData("return (function () { return this.getAcmeOrder(); })();", Elsa3ImportDiagnosticCodes.DynamicAccessor)]
     [InlineData("return (function () { return this['get' + 'AcmeOrder'](); })();", Elsa3ImportDiagnosticCodes.DynamicAccessor)]
     [InlineData("return (function () { return this.variables.AcmeOrder; })();", Elsa3ImportDiagnosticCodes.DynamicAccessor)]
+    [InlineData("const helper = { getAcmeOrder() { return 1; } }; return (function () { return this.getAcmeOrder(); })();", Elsa3ImportDiagnosticCodes.DynamicAccessor)]
     // 4. A var that kept the global of its name in Elsa 3.
     [InlineData("var variables; return variables.AcmeOrder;", Elsa3ImportDiagnosticCodes.DynamicAccessor)]
     [InlineData("if (true) { var getVariable; } return getVariable('AcmeOrder');", Elsa3ImportDiagnosticCodes.DynamicAccessor)]
@@ -42,6 +43,7 @@ public sealed class Elsa3HiddenScriptReadTests
     [InlineData("const F = Function; return F('return getAcmeOrder()')();", Elsa3ImportDiagnosticCodes.ForbiddenCapability)]
     [InlineData("return new Function('return getAcmeOrder()')();", Elsa3ImportDiagnosticCodes.ForbiddenCapability)]
     [InlineData("const e = eval; return e('getAcmeOrder()');", Elsa3ImportDiagnosticCodes.ForbiddenCapability)]
+    [InlineData("const helper = { constructor: 1 }; return (() => 1).constructor('return getAcmeOrder()')();", Elsa3ImportDiagnosticCodes.ForbiddenCapability)]
     // 6. An activity output accessor as a value.
     [InlineData("const f = getResultFromCall; return f();", Elsa3ImportDiagnosticCodes.ForbiddenCapability)]
     [InlineData("return getResultFromCall();", Elsa3ImportDiagnosticCodes.ForbiddenCapability)]
@@ -62,6 +64,7 @@ public sealed class Elsa3HiddenScriptReadTests
     [InlineData("return 'const read = getAcmeOrder; globalThis.variables';")]
     // The script's own members and names.
     [InlineData("const order = { getAcmeOrder() { return 1; }, total() { return this.getAcmeOrder(); } }; return order.total();")]
+    [InlineData("class Order { getAcmeOrder() { return 1; } total() { return [1].map(() => this.getAcmeOrder())[0]; } } return new Order().total();")]
     [InlineData("return (function (variables) { return variables.length; })([1]);")]
     [InlineData("const globalThis = { variables: 1 }; return globalThis.variables;")]
     [InlineData("return (function () { var getAcmeOrder = () => 1; return getAcmeOrder(); })();")]

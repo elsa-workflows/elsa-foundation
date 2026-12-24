@@ -60,8 +60,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var applyPolicies = options?.Value.ApplyElsa3NullPolicies ?? true;
         var plan = new Elsa3ConversionPlan(request, clone)
         {
-            ValuePolicies = new WorkflowValuePolicies(applyPolicies, applyPolicies),
-            MemoryOnlyValues = Elsa3MemoryOnlyValues.Collect(clone)
+            ValuePolicies = new WorkflowValuePolicies(applyPolicies, applyPolicies)
         };
         plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Info,
             Elsa3ActivityDiagnosticCodes.NullPolicies, applyPolicies
@@ -268,13 +267,12 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var nodePlan = new Elsa3NodePlan(node, jsonPath, parent);
         plan.Nodes[node] = nodePlan;
         node.AdditionalProperties ??= new Dictionary<string, JsonElement>();
-        // #6320: a typed literal with no value is a literal holding null, as Elsa 3 read it. Its own input slot is
-        // dropped with it, so the slot is not taken for a reference to a variable or to another activity's result.
+        // #6320: a typed literal with no value is a literal holding null, as Elsa 3 read it.
         // One with an escaped half of a character outside the Basic Multilingual Plane stays as written: Elsa 3 could not
         // load it, and the ForEach.Items check refuses it as written (on other activities, see #6679).
         // #6682: Elsa 3 evaluated an expression without a script to null, so it is a literal holding null as well.
         foreach (var (name, value) in node.AdditionalProperties.ToArray())
-            if (Elsa3TypedValues.IsBlankExpression(value) || Elsa3TypedValues.IsUnsetLiteral(value, node) && !HoldsEscapedHalfCharacter(value))
+            if (Elsa3TypedValues.IsBlankExpression(value) || Elsa3TypedValues.IsUnsetLiteral(value) && !HoldsEscapedHalfCharacter(value))
                 node.AdditionalProperties[name] = Elsa3TypedValues.AsUnset(value);
 
         if (level > MaxNodeJsonLevel)
@@ -355,7 +353,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
         var node = context.Node;
         var resolved = node.Resolved!;
         var entry = resolved.Entry;
-        DropMemoryOnlyInputs(context);
+        ClearMemoryOnlyInputs(context);
         // An Elsa 3.0 export carries 'applicationProperties' (the earlier name of customProperties). Elsa 3 no longer
         // reads the member, so nothing in it has an effect there and it is left out here.
         var properties = context.Activity.AdditionalProperties
@@ -437,22 +435,20 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
-    /// #6434: Elsa 3 made an input from its <c>expression</c> alone, so one with only a <c>memoryReference</c> was no input,
-    /// and the activity ran with the member unset. It converts as an absent member, unless another activity may store an
-    /// output under the reference's id: value-flow lowering decides that read.
+    /// #6434: Elsa 3 made an input from its <c>expression</c> alone, so one with only a <c>memoryReference</c> loaded as
+    /// null. It converts as that null member (spec 267).
     /// </summary>
-    private static void DropMemoryOnlyInputs(Elsa3RewriteContext context)
+    private static void ClearMemoryOnlyInputs(Elsa3RewriteContext context)
     {
         foreach (var (name, value) in context.Activity.AdditionalProperties.ToArray())
-            if (Elsa3MemoryOnlyValues.TryRead(value, out var memoryId) && IsInput(name) && context.Plan.MemoryOnlyValues.IsUnsetInput(memoryId))
-                context.Activity.AdditionalProperties.Remove(name);
+            if (Elsa3TypedValues.IsMemoryReferenceOnly(value) && IsInput(name))
+                context.Activity.AdditionalProperties[name] = JsonSerializer.SerializeToElement<object?>(null);
 
         bool IsInput(string name)
         {
             var resolved = context.Node.Resolved!;
             if (resolved.Entry is { } entry)
-                // A member with a rule for its unset form, or a narrowed contract, refuses this shape with its own guidance.
-                return entry.FindMember(name) is { Kind: Elsa3MemberKind.Input, Rule: not Elsa3MemberRuleKind.NarrowedContract } rule && !HasSourceCorrections(rule);
+                return entry.FindMember(name) is { Kind: Elsa3MemberKind.Input };
             return resolved.FindOutput(name) is null && resolved.Inputs.Any(input =>
                 StringComparer.OrdinalIgnoreCase.Equals(input.Name, name) || StringComparer.OrdinalIgnoreCase.Equals(input.ReferenceKey, name));
         }
@@ -1135,7 +1131,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             case Elsa3ValueContract.DispatchTarget:
                 if (isLiteral)
                     return value;
-                // Bound, but to no script: only a memory reference captures it.
                 if (!Elsa3TypedValues.IsExpression(value))
                     return Outside("is neither a literal id nor an expression that gives one", "In Elsa 3, set it to the definition id of the workflow to start, as fixed text (for example 'acme-credit-check') or as an expression that returns that id, and run the migration again.");
                 context.Warning(DispatchTargetComputed, $"Input '{propertyName}' {ComputedTargetMessage}.", ComputedTargetGuidance, propertyName);

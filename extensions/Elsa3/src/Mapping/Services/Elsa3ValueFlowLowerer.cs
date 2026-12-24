@@ -26,20 +26,19 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         Func<Elsa3Activity, string, string>? sourceNameOf = null,
         Func<Elsa3Activity, string, bool>? isScriptBody = null,
         IReadOnlySet<string>? containerVariableIds = null,
-        IReadOnlyDictionary<string, string>? memoryAliases = null,
         bool isReusable = false,
         Func<Elsa3Activity, string, TypeReference?>? inputTypeOf = null,
         Func<Elsa3Activity, IReadOnlyList<(string Name, string ScopeNodeId)>>? ancestorScopeNames = null,
         Func<Elsa3Activity, string?>? activityTypeKeyOf = null) =>
         LowerCore(definition, inventory, diagnosticMetadata, jsonPaths, sourceNameOf, isScriptBody,
-            containerVariableIds, memoryAliases, isReusable, inputTypeOf, ancestorScopeNames, null, activityTypeKeyOf);
+            containerVariableIds, isReusable, inputTypeOf, ancestorScopeNames, null, activityTypeKeyOf);
 
     internal IReadOnlyList<Elsa3MigrationDiagnostic> Lower(Elsa3ConversionPlan plan, Elsa3MemoryReferenceInventory inventory,
         Func<Elsa3Activity, IReadOnlyList<(string Name, string ScopeNodeId)>> ancestorScopeNames) =>
         LowerCore(plan.Definition, inventory, plan.Request.DiagnosticMetadata, plan.JsonPaths, plan.SourceName,
             (node, property) => plan.Find(node)?.ScriptProperty is { } script && StringComparer.Ordinal.Equals(script, property),
             plan.Nodes.Values.SelectMany(node => node.Variables).Select(variable => variable.Definition.ReferenceKey).ToHashSet(StringComparer.Ordinal),
-            plan.MemoryAliases, plan.Request.IsReusable,
+            plan.Request.IsReusable,
             (node, name) => plan.Find(node)?.Resolved?.Inputs
                 .FirstOrDefault(input => input.ReferenceKey.Equals(name, StringComparison.OrdinalIgnoreCase) ||
                                          input.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Type,
@@ -53,7 +52,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         Func<Elsa3Activity, string, string>? sourceNameOf,
         Func<Elsa3Activity, string, bool>? isScriptBody,
         IReadOnlySet<string>? containerVariableIds,
-        IReadOnlyDictionary<string, string>? memoryAliases,
         bool isReusable,
         Func<Elsa3Activity, string, TypeReference?>? inputTypeOf,
         Func<Elsa3Activity, IReadOnlyList<(string Name, string ScopeNodeId)>>? ancestorScopeNames,
@@ -174,7 +172,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 DroppedVariableNames = dropped.Keys.Where(variablesById.ContainsKey).Select(id => variablesById[id][0].Name).Order(StringComparer.Ordinal).ToArray()
             };
         }
-        var cyclicMemoryIds = FindCycleMemoryIds(inventory, variablesById, outputsByMemory, diagnostics, input);
         var hasScriptWrites = properties.Any(property => TryReadVariableExpression(property.Value, out _)) &&
             properties.Where(property => isScriptBody?.Invoke(property.Activity, property.PropertyName) == true)
                 .Any(property => property.Expression is not { } expression ||
@@ -309,9 +306,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 continue;
             }
 
-            var isInput = directions.Contains(Elsa3PropertyDirection.Input);
-            var isOutput = directions.Contains(Elsa3PropertyDirection.Output);
-            if (isOutput && !isInput)
+            if (!directions.Contains(Elsa3PropertyDirection.Input))
             {
                 // Spec 1245 FR-010: an ExecuteWorkflow result capture whose reads cannot be rewritten.
                 if (plan?.WrappedResults.GetValueOrDefault(property.MemoryReferenceId) is { } capturing &&
@@ -328,184 +323,15 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
                 continue;
             }
 
-            if (!isInput || isOutput)
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape,
-                    $"Property '{property.PropertyName}' is both an input and an output of its activity, and it points at one stored value (a 'memoryReference' in the export). Elsa 4 keeps what an activity reads apart from what it writes, so this property cannot be carried over.",
-                    "In Elsa 3, let the activity read its value through one property and store its result through another: an input bound to a variable, and an output stored in a variable. For a custom activity that is a change to the activity itself. Then run the migration again.",
-                    $"{property.JsonPath}.memoryReference",
-                    property.MemoryReferenceId));
-                continue;
-            }
-
-            if (cyclicMemoryIds.Contains(property.MemoryReferenceId))
-                continue;
-
-            if (accessors.DroppedCaptures.TryGetValue(property.MemoryReferenceId, out var capturedBy))
-            {
-                var issue = Elsa3DroppedCaptureReads.Use(DroppedSubject(property.MemoryReferenceId, variablesById), capturedBy, accessors.DroppedOtherWriters.GetValueOrDefault(capturedBy));
-                diagnostics.Add(CreateDiagnostic(input, property, issue.Code, issue.Message, issue.Guidance,
-                    $"{property.JsonPath}.memoryReference", property.MemoryReferenceId));
-                continue;
-            }
-
-            // A memory slot a synthesized workflow variable stands in for is read through that variable (plan D-13).
-            var variableMatches = variablesById.GetValueOrDefault(
-                memoryAliases?.GetValueOrDefault(property.MemoryReferenceId) ?? property.MemoryReferenceId) ?? [];
-            var producerMatches = outputsByMemory.GetValueOrDefault(property.MemoryReferenceId) ?? [];
-            // A captured output writes its variable (plan D-17), so a variable read is unambiguous however many
-            // activities write it; without a variable, the memory slot must have one producer.
-            if (variableMatches.Length > 1 || variableMatches.Length == 0 && producerMatches.Length > 1)
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.AmbiguousReference,
-                    $"Property '{property.PropertyName}' reads the stored value with id '{property.MemoryReferenceId}', and more than one thing in the workflow has that id: several variables, or several activities that store an output under it. The converter cannot tell which of them this property reads.",
-                    "In Elsa 3, make the ids unique: every variable gets an id of its own, and every activity stores its output in a variable of its own. In the export these are the 'id' of each entry in a 'variables' list and the 'id' in each 'memoryReference'. Then run the migration again.",
-                    $"{property.JsonPath}.memoryReference",
-                    property.MemoryReferenceId));
-                continue;
-            }
-
-            if (variableMatches.Length == 1 && accessors.WrappedResults.ContainsKey(variableMatches[0].Id))
-            {
-                LowerWrappedBinding(definition, input, property, variableMatches[0], outputs, nodeOrder, accessors,
-                    $"{property.JsonPath}.memoryReference", diagnostics);
-                continue;
-            }
-
-            if (variableMatches.Length == 1)
-            {
-                // A loop value read outside its loop is refused below for that reason first.
-                var heldLoop = producerMatches.FirstOrDefault(IsLoopVariable);
-                if (property.InputContract is not null && (heldLoop is null || IsCarriedValue(heldLoop, property)) &&
-                    CapturedResultRefusal(properties, inventory, variableMatches[0], producerMatches, property) is { } captured)
-                {
-                    diagnostics.Add(CreateDiagnostic(
-                        input,
-                        property,
-                        Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput,
-                        captured.Message,
-                        captured.Guidance,
-                        $"{property.JsonPath}.memoryReference",
-                        property.MemoryReferenceId));
-                    continue;
-                }
-
-                if (producerMatches.FirstOrDefault(IsLoopVariable) is { } loop)
-                {
-                    LowerLoopVariableRead(input, property, loop, diagnostics);
-                    continue;
-                }
-
-                property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
-                    property.Value,
-                    "Variable",
-                    JsonSerializer.SerializeToElement(new
-                    {
-                        referenceKey = variableMatches[0].Id,
-                        declaringScopeId = VariableReference.WorkflowScopeId,
-                    }, JsonBaseline.Options));
-                continue;
-            }
-
-            if (producerMatches.Length == 0)
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.DanglingReference,
-                    $"Property '{property.PropertyName}' reads the stored value with id '{property.MemoryReferenceId}', but the workflow has no variable with that id and no activity that stores an output under it. Usually the variable was deleted after it was selected here.",
-                    "In Elsa 3, open the activity and select an existing variable for this property, or give the property a fixed value, and run the migration again.",
-                    $"{property.JsonPath}.memoryReference",
-                    property.MemoryReferenceId));
-                continue;
-            }
-
-            var producer = producerMatches[0];
-            var producerContract = inventory.PropertyContracts.FirstOrDefault(contract =>
-                contract.Direction == Elsa3PropertyDirection.Output &&
-                contract.ActivityNodeId.Equals(producer.ActivityNodeId, StringComparison.Ordinal) &&
-                contract.StablePropertyKey.Equals(producer.StablePropertyKey, StringComparison.Ordinal));
-            if (property.InputContract is not null && producerContract is not null &&
-                UntypedResultRefusal(properties, producer, producerContract.Type, property) is { } refusal)
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput,
-                    refusal.Message,
-                    refusal.Guidance,
-                    $"{property.JsonPath}.memoryReference",
-                    property.MemoryReferenceId));
-                continue;
-            }
-
-            if (property.InputContract is not null && producerContract is not null &&
-                !TypesMatch(producerContract.Type, property.InputContract.Type))
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.IncompatibleValue,
-                    $"Property '{property.PropertyName}' takes type '{property.InputContract.Type.ToDisplayString()}', but it reads the output of another activity (stored value '{property.MemoryReferenceId}') of type '{producerContract.Type.ToDisplayString()}'. Elsa 4 does not convert one into the other here.",
-                    "In Elsa 3, make the two types the same, or convert the value in between: store the other activity's output in a variable, and set this property to a JavaScript expression that reads the variable and returns the type this property takes, for example 'String(getAcmeTotal())' for a variable 'AcmeTotal'. Then run the migration again.",
-                    $"{property.JsonPath}.memoryReference",
-                    property.MemoryReferenceId));
-                continue;
-            }
-            if (IsCarriedValue(producer, property))
-            {
-                property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
-                    property.Value,
-                    "Variable",
-                    JsonSerializer.SerializeToElement(new
-                    {
-                        declaringScopeId = producer.ActivityNodeId,
-                        referenceKey = producer.StablePropertyKey,
-                    }, JsonBaseline.Options));
-                continue;
-            }
-
-            if (!producer.StructuralFrameId.Equals(property.StructuralFrameId, StringComparison.Ordinal))
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.CrossFrameReference,
-                    $"Property '{property.PropertyName}' reads the output of an activity that sits directly inside '{producer.StructuralFrameId}', while this activity sits directly inside '{property.StructuralFrameId}' (stored value '{property.MemoryReferenceId}'). In Elsa 4 an activity reads another activity's output directly only when both sit in the same container.",
-                    "In Elsa 3, store the producing activity's output in a variable that the workflow itself declares (select that variable for the output on the producing activity), bind this property to that variable, and run the migration again. A workflow variable can be read from every activity.",
-                    $"{property.JsonPath}.memoryReference",
-                    property.MemoryReferenceId));
-                continue;
-            }
-
-            if (nodeOrder[producer.ActivityNodeId] >= nodeOrder[property.ActivityNodeId])
-            {
-                diagnostics.Add(CreateDiagnostic(
-                    input,
-                    property,
-                    Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape,
-                    $"Property '{property.PropertyName}' reads the output of an activity (stored value '{property.MemoryReferenceId}') that the export does not list before this activity in their container, so the converter cannot hand that output over directly.",
-                    "In Elsa 3, store the producing activity's output in a variable that the workflow itself declares (select that variable for the output on the producing activity), bind this property to that variable, and run the migration again. A workflow variable can be read from every activity.",
-                    $"{property.JsonPath}.memoryReference",
-                    property.MemoryReferenceId));
-                continue;
-            }
-
-            property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
-                property.Value,
-                "ActivityResult",
-                JsonSerializer.SerializeToElement(new
-                {
-                    producerNodeId = producer.ActivityNodeId,
-                    projectionKey = producer.StablePropertyKey,
-                    producerScopeId = producer.StructuralFrameId,
-                }, JsonBaseline.Options));
+            // An input that is only a memory reference is null, and normalization cleared it (#6434).
+            diagnostics.Add(CreateDiagnostic(
+                input,
+                property,
+                Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape,
+                $"Property '{property.PropertyName}' is both an input and an output of its activity, and it points at one stored value (a 'memoryReference' in the export). Elsa 4 keeps what an activity reads apart from what it writes, so this property cannot be carried over.",
+                "In Elsa 3, let the activity read its value through one property and store its result through another: an input bound to a variable, and an output stored in a variable. For a custom activity that is a change to the activity itself. Then run the migration again.",
+                $"{property.JsonPath}.memoryReference",
+                property.MemoryReferenceId));
         }
 
         return diagnostics;
@@ -649,7 +475,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         }
 
         // The normalized definition also contains generated projection state. Only an Elsa 3 declaration can satisfy
-        // an object-valued Variable expression; bare memory references keep their separate generated aliases.
+        // an object-valued Variable expression.
         var workflowMatches = (variablesById.GetValueOrDefault(id) ?? [])
             .Where(variable => plan is null || plan.WorkflowVariableTypes.ContainsKey(variable)).ToArray();
         if (workflowMatches.Length > 1)
@@ -979,7 +805,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// An output captured into a variable (plan D-17). Elsa 3 output targets are variables; Elsa 4 captures a leaf
     /// result into a workflow-scope variable through a <c>Variable</c> output binding. A capture into a container-scope
     /// variable cannot be expressed; a loop's current value has no Elsa 4 output (its readers bind to the loop
-    /// variable, and a warning says that the captured variable keeps no last value, #6932); a memory slot that is no declared variable is read through the producer's result.
+    /// variable, and a warning says that the captured variable keeps no last value, #6932); a memory slot that is no declared variable is read by nothing.
     /// </summary>
     private static void LowerOutputCapture(
         DiagnosticScope input,
@@ -1103,7 +929,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         ActivityProperty property,
         Elsa3MemoryOccurrence loop,
         List<Elsa3MigrationDiagnostic> diagnostics,
-        string? diagnosticPath = null)
+        string diagnosticPath)
     {
         if (IsCarriedValue(loop, property))
         {
@@ -1124,7 +950,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             Elsa3ActivityDiagnosticCodes.OutputNotRepresentable,
             $"Variable '{property.MemoryReferenceId}' holds loop '{loop.ActivityNodeId}''s current value, which Elsa 4 keeps only inside the loop body. This activity reads it outside that loop.",
             "In Elsa 3, read the value inside the loop's body. When a step outside the loop needs it, add a second variable, copy the loop's value into it with a Set Variable inside the loop's body, and read that second variable here. Then run the migration again.",
-            diagnosticPath ?? $"{property.JsonPath}.memoryReference",
+            diagnosticPath,
             property.MemoryReferenceId));
     }
 
@@ -2076,71 +1902,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         _ => $"'{ambient.Name}'"
     };
 
-    private static HashSet<string> FindCycleMemoryIds(
-        Elsa3MemoryReferenceInventory inventory,
-        IReadOnlyDictionary<string, Elsa3Variable[]> variablesById,
-        IReadOnlyDictionary<string, Elsa3MemoryOccurrence[]> outputsByMemory,
-        List<Elsa3MigrationDiagnostic> diagnostics,
-        DiagnosticScope input)
-    {
-        var candidates = inventory.Occurrences
-            .Where(occurrence => occurrence.Direction == Elsa3PropertyDirection.Input && occurrence.Expression is null)
-            .Select(consumer =>
-            {
-                var producers = outputsByMemory.GetValueOrDefault(consumer.MemoryReferenceId) ?? [];
-                return variablesById.ContainsKey(consumer.MemoryReferenceId) || producers.Length != 1
-                    ? null
-                    : new ReferenceEdge(producers[0], consumer);
-            })
-            .OfType<ReferenceEdge>()
-            .Where(edge => edge.Producer.StructuralFrameId.Equals(edge.Consumer.StructuralFrameId, StringComparison.Ordinal))
-            .ToArray();
-
-        var cyclicIds = new HashSet<string>(StringComparer.Ordinal);
-        ReferenceEdge? firstCycle = null;
-        foreach (var edge in candidates)
-        {
-            if (!HasPath(edge.Consumer.ActivityNodeId, edge.Producer.ActivityNodeId, candidates))
-                continue;
-            cyclicIds.Add(edge.Consumer.MemoryReferenceId);
-            firstCycle ??= edge;
-        }
-
-        if (firstCycle is not null)
-        {
-            var occurrence = firstCycle.Consumer;
-            diagnostics.Add(CreateDiagnostic(
-                input,
-                occurrence,
-                Elsa3ImportDiagnosticCodes.UnresolvableReferenceShape,
-                $"The stored value with id '{occurrence.MemoryReferenceId}' is part of a circle: an activity reads the output of an activity that, directly or through other activities, reads its own output. The converter cannot decide which of them gives its value first.",
-                "In Elsa 3, break the circle: let one of these activities read a variable that the workflow itself declares, and not the other activity's output directly. Then run the migration again.",
-                occurrence.JsonPath,
-                occurrence.MemoryReferenceId));
-        }
-
-        return cyclicIds;
-    }
-
-    private static bool HasPath(string start, string target, IReadOnlyCollection<ReferenceEdge> edges)
-    {
-        var pending = new Stack<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        pending.Push(start);
-        while (pending.TryPop(out var node))
-        {
-            if (!seen.Add(node))
-                continue;
-            foreach (var edge in edges.Where(edge => edge.Producer.ActivityNodeId.Equals(node, StringComparison.Ordinal)))
-            {
-                if (edge.Consumer.ActivityNodeId.Equals(target, StringComparison.Ordinal))
-                    return true;
-                pending.Push(edge.Consumer.ActivityNodeId);
-            }
-        }
-        return false;
-    }
-
     /// <summary>
     /// A loop's current value read inside its body: Elsa 4 exposes it as the loop's scoped variable (<c>index</c>,
     /// <c>currentItem</c>, <c>currentIndex</c>) declared by the loop node.
@@ -2417,23 +2178,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         value == member || value is CollectionKind.Array or CollectionKind.List && member is CollectionKind.Array or CollectionKind.List;
 
     /// <summary>
-    /// Spec 1228 US6 (FR-023, FR-024, research R-5), extended to every untyped producer by #4898: an untyped activity
-    /// result bound to a boolean, string or number input. Elsa 3 coerced whatever the producer returned
+    /// Spec 1228 US6 (FR-023, FR-024, research R-5) and #4898: a read of an untyped workflow variable that an activity
+    /// captures its result into, by a boolean, string or number input. Elsa 3 coerced whatever the producer wrote
     /// (<c>ObjectConverter.ConvertTo</c>: <c>"true"</c> and <c>1</c> became <c>true</c>, a fraction was rounded into an
     /// integer, a number became text); Elsa 4 converts only a value of the matching kind and refuses the rest at run time.
-    /// So the binding is kept only when the kind is known to match (a script's source shows it, or the producer is a For
-    /// loop, whose index is an Int32 in Elsa 4), and refused at import otherwise. Null when the binding is not such a case or is kept.
-    /// </summary>
-    private static (string Message, string Guidance)? UntypedResultRefusal(
-        IReadOnlyList<ActivityProperty> properties,
-        Elsa3MemoryOccurrence producer,
-        TypeReference producerType,
-        ActivityProperty consumer) =>
-        IsUntyped(producerType, SimpleName(producerType.Alias)) ? ResultRefusal(properties, producer, consumer) : null;
-
-    /// <summary>
-    /// The same check for an untyped workflow variable an activity captures its result into (#4898): the read gets
-    /// whatever the producer wrote, as Elsa 3 coerced it into the input. Only a producer whose own output is untyped (or
+    /// So the read is kept only when the kind is known to match (a script's source shows it, or the producer is a For
+    /// loop, whose index is an Int32 in Elsa 4). Only a producer whose own output is untyped (or
     /// a For loop's index) is checked: a typed output keeps its kind through the variable. The first refused producer
     /// refuses the read. A variable only Set Variable writes is not an untyped result. A typed variable is not checked
     /// either (Elsa 3 converted the value when it wrote it), except for a loop's value: Elsa 4 reads the loop's own
@@ -2724,8 +2474,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
 
     /// <summary>The caller's diagnostic metadata (input kind, source name, plan item, …) and the definition id.</summary>
     private sealed record DiagnosticScope(IReadOnlyDictionary<string, string> Metadata, string DefinitionId);
-
-    private sealed record ReferenceEdge(Elsa3MemoryOccurrence Producer, Elsa3MemoryOccurrence Consumer);
 
     /// <summary>What decides which Elsa 3 generated accessors exist: the run mode and the named activities.</summary>
     private sealed record AccessorScope(bool IsReusable, IReadOnlyList<string> ActivityNames)

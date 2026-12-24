@@ -319,18 +319,6 @@ public sealed class Elsa3HttpResultCaptureTests
     }
 
     [Fact]
-    public async Task A_direct_binding_of_a_memory_slot_that_is_no_variable_is_refused()
-    {
-        var call = Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri")), ("result", Captured("acme-slot")));
-        var publish = Activity("node", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("acme-slot")));
-
-        var result = await ConvertAsync(Sequence("root", call, publish));
-
-        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.OutputNotRepresentable);
-        Assert.Contains("memory slot 'acme-slot'", error.Message);
-    }
-
-    [Fact]
     public async Task A_computed_read_is_refused_and_names_the_variable()
     {
         var name = new Elsa3Variable { Id = "name", Name = "Name", TypeName = "String" };

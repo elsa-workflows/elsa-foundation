@@ -32,20 +32,6 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     }
 
     [Fact]
-    public async Task A_loop_item_read_directly_into_a_typed_input_is_refused()
-    {
-        // The item read through the loop's own memory slot, not a declared variable.
-        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item-slot")));
-        loop.AdditionalProperties["body"] = Port(Activity("decide", "Elsa.FlowDecision", ("condition", Captured("item-slot", "Boolean"))));
-
-        var result = await ConvertAsync(Sequence("root", loop));
-
-        var diagnostic = Assert.Single(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput);
-        Assert.Contains("current item of loop 'loop'", diagnostic.Message);
-        Assert.Contains("Boolean(…)", diagnostic.Guidance);
-    }
-
-    [Fact]
     public async Task A_loop_item_read_into_a_dynamic_input_still_converts()
     {
         var loop = ForEach(Activity("inside", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("item"))));
@@ -130,17 +116,6 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
             Activity("decide", "Elsa.FlowDecision", ("condition", VariableRead("payload", "Boolean"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "payload", Name = "payload", TypeName = "" });
-
-        Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput);
-    }
-
-    [Fact]
-    public async Task A_loop_slot_read_after_its_loop_into_a_typed_input_is_refused()
-    {
-        var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item-slot")));
-        var after = Activity("after", "Elsa.WriteLine", ("text", Captured("item-slot")));
-
-        var result = await ConvertAsync(Sequence("root", loop, after));
 
         Assert.Contains(result.Diagnostics, item => item.Code == Elsa3ImportDiagnosticCodes.UntypedResultIntoTypedInput);
     }

@@ -61,38 +61,6 @@ public sealed class Elsa3BuiltInConversionTests
         Assert.Equal("0 * * * *", Text(Input(Node(state, "cron"), "Expression")));
     }
 
-    [Fact]
-    public async Task A_captured_script_result_is_read_from_the_elsa4_result_output()
-    {
-        var script = Activity("script", "Elsa.RunJavaScript", ("script", Literal("'one'")), ("result", Captured("script-result")));
-        var write = Activity("write", "Elsa.WriteLine", ("text", Captured("script-result")));
-
-        var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", script, write));
-
-        var text = Input(Node(state, "write"), "text");
-        Assert.Equal("ActivityResult", text.Value.ExpressionType);
-        var reference = Assert.IsType<JsonElement>(text.Value.Value);
-        Assert.Equal("script", reference.GetProperty("producerNodeId").GetString());
-        Assert.Equal("result", reference.GetProperty("projectionKey").GetString());
-    }
-
-    /// <summary>Elsa 3's Event Result is the event payload; Elsa 4 hands it on as the Payload output (#3107).</summary>
-    [Fact]
-    public async Task A_captured_event_result_is_read_from_the_elsa4_payload_output()
-    {
-        var wait = Activity("wait", "Elsa.Event", ("eventName", Literal("order.approved")), ("result", Captured("approval")));
-        // A dynamic input: an event payload into a typed one is refused (#4898).
-        var write = Activity("write", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("approval")));
-
-        var state = await ConvertAsync(RealActivityCatalog.Create(), Sequence("root", wait, write));
-
-        var text = Input(Node(state, "write"), "Payload");
-        Assert.Equal("ActivityResult", text.Value.ExpressionType);
-        var reference = Assert.IsType<JsonElement>(text.Value.Value);
-        Assert.Equal("wait", reference.GetProperty("producerNodeId").GetString());
-        Assert.Equal("Payload", reference.GetProperty("projectionKey").GetString());
-    }
-
     /// <summary>
     /// Elsa 3 resumed an event wait only for an event published without a correlation id or with the run's own. Elsa 4
     /// matches the wait's Correlation Id input, so the wait gets the run's.

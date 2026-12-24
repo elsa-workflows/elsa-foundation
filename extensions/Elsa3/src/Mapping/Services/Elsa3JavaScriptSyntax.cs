@@ -25,7 +25,7 @@ internal static class Elsa3JavaScriptSyntax
     /// <summary>The key of <paramref name="property"/> when the script's text fixes it; null when it is known only at run time.</summary>
     public static string? FixedKey(Property property) => FixedKey(property.Key, property.Computed);
 
-    /// <summary>The names of the members a script defines on its own objects and classes. A class's constructor is not one.</summary>
+    /// <summary>The names of the members defined in <paramref name="root"/>, an object or class of the script.</summary>
     public static HashSet<string> DefinedMembers(Node root)
     {
         var members = new HashSet<string>(StringComparer.Ordinal);
@@ -36,9 +36,9 @@ internal static class Elsa3JavaScriptSyntax
         {
             var name = node switch
             {
-                MethodDefinition { Kind: not PropertyKind.Constructor } method => FixedKey(method.Key, method.Computed),
+                MethodDefinition method => FixedKey(method.Key, method.Computed),
                 PropertyDefinition field => FixedKey(field.Key, field.Computed),
-                AssignmentExpression { Left: MemberExpression assigned } when FixedKey(assigned) != "constructor" => FixedKey(assigned),
+                AssignmentExpression { Left: MemberExpression assigned } => FixedKey(assigned),
                 _ => null
             };
             if (name is not null)

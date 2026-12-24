@@ -112,7 +112,6 @@ internal sealed class Elsa3HttpTriggerResponseModeRewrite : IElsa3NodeRewrite
         var synthesized = $"http.{Elsa3ConversionDiagnostics.NodeId(context.Activity)}.{suffix}";
         if (!definition.Variables.Any(variable => StringComparer.Ordinal.Equals(variable.Id, synthesized)))
             definition.Variables.Add(new Elsa3Variable { Id = synthesized, Name = synthesized, TypeName = "Object" });
-        context.Plan.MemoryAliases[memoryId] = synthesized;
         return synthesized;
     }
 

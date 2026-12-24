@@ -181,17 +181,16 @@ public sealed class Elsa3UnsetLiteralTests
     }
 
     [Theory]
-    // Another activity's slot, a name no variable or result has, and a slot-like id that is not this input's.
+    // Another activity's slot, a name no variable or result has, and a slot-like id that is not this input's (#6434).
     [InlineData("other:input-2")]
     [InlineData("missing")]
     [InlineData("subject:output-1")]
-    public async Task A_reference_that_points_elsewhere_keeps_its_check(string id)
+    public async Task A_reference_that_points_elsewhere_is_not_read_either(string id)
     {
         var result = await ConvertAsync(Typed("""{ "type": "Literal" }""", $$"""{ "id": "{{id}}" }"""));
 
-        Assert.False(result.Succeeded);
-        var dangling = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference);
-        Assert.Equal(id, dangling.Metadata["MemoryReferenceId"]);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Null(Input(Subject(result), "Policy").Value.Value);
     }
 
     [Fact]
