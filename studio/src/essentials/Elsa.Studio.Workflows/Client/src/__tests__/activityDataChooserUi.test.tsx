@@ -1105,6 +1105,50 @@ describe("Choose data with member capability", () => {
     expect(changes.mock.calls[0]![0].customerId.expression).toEqual({ type: customerBinding.expressionType, value: customerBinding.value });
   });
 
+  it.each([true, false])("keeps a whole value chosen while a save lands, and stores it only if the newer answer offers it (offered: %s)", async offered => {
+    const root = { ...sources[0]!, shape: memberShape() };
+    const pending: Array<(result: ActivityDataContextResult) => void> = [];
+    let hold = false;
+    const reply = (documentRevision: string, source = root) => answer("supported", { documentRevision, memberReadsEnabled: true,
+      target: { displayName: "Customer ID", constraint: null, type: { alias: "String", collectionKind: "Single" } }, sources: [source] });
+    const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, _query?: ActivityDataSourceQuery) =>
+      hold ? new Promise<ActivityDataContextResult>(resolve => pending.push(resolve)) : reply("rev-1"));
+    const changes = vi.fn();
+    const first = host({ requestSources });
+    const container = render({ dataHost: first, onChange: changes });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Get customer")).toBeDefined());
+    flushSync(() => dataOption("Get customer")!.click());
+    const use = () => document.querySelector<HTMLButtonElement>(".wf-data-member-use");
+    await vi.waitFor(() => expect(use()?.disabled).toBe(false));
+
+    // The author presses Use whole value; the draft save that was under way lands before the answer does.
+    hold = true;
+    flushSync(() => use()!.click());
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    flushSync(() => setHost({ ...first, documentRevision: "rev-2" }));
+    await vi.waitFor(() => expect(pending.length).toBeGreaterThan(1));
+    pending[0]!(reply("rev-1"));
+    await settle();
+    expect(changes).not.toHaveBeenCalled();
+
+    hold = false;
+    requestSources.mockImplementation(async () => reply("rev-2", offered ? root : { ...root, binding: null, reasonCode: "ConditionalOccurrence" }));
+    for (const resolve of pending.splice(0)) resolve(reply("rev-2", offered ? root : { ...root, binding: null, reasonCode: "ConditionalOccurrence" }));
+    if (offered) {
+      await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+      expect(changes.mock.calls[0]![0].customerId.expression).toEqual({ type: customerBinding.expressionType, value: customerBinding.value });
+      return;
+    }
+    await settle();
+    expect(changes).not.toHaveBeenCalled();
+    // The choice is spent: a later answer that offers the source again stores nothing by itself.
+    requestSources.mockImplementation(async () => reply("rev-3"));
+    flushSync(() => setHost({ ...first, documentRevision: "rev-3" }));
+    await settle();
+    expect(changes).not.toHaveBeenCalled();
+  });
+
   it("browses Customer and stores the server's customerId member binding as one edit, then clears it", async () => {
     const changes = vi.fn();
     const { dataHost, memberBinding } = nestedHost();

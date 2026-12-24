@@ -13,8 +13,6 @@ interface Selection {
   sourceId?: string;
   label: string;
   path: string[];
-  choose: boolean;
-  documentRevision: string;
 }
 type Packet = { selection: Selection; result: ActivityDataContextResult; source: ActivityDataSourceFacts };
 
@@ -30,6 +28,9 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [literal, setLiteral] = useState("");
+  // The selection the author asked to store, until an answer settles it. A save that lands in between asks again for the
+  // same selection, so the choice is stored from the newer answer, as the whole-output list does.
+  const pendingChoice = useRef<Selection | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const literalGuidanceId = useId();
   const literalGuidanceRef = useRef<HTMLParagraphElement>(null);
@@ -63,6 +64,8 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
       const now = latest.current;
       if (now.host.ownerContext !== ownerContext || now.host.documentRevision !== revision || now.host.baseRevision !== base || now.target.nodeId !== nodeId || now.target.inputKey !== inputKey) return;
       setPending(false);
+      const chosen = pendingChoice.current === selection;
+      pendingChoice.current = null;
       if (answer.state !== "supported" && answer.state !== "empty") {
         setPacket(null);
         if (answer.state !== "invalid") { now.onRefusal(answer); return; }
@@ -91,12 +94,14 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
       const next = { selection, result: answer, source: offered };
       setPacket(next);
       const model = activityDataMemberBrowser(answer, offered.id, selection.path, { expressionType, describeActivity: now.host.describeActivity });
-      if (selection.choose && selection.documentRevision === revision && now.current && !model.reason) {
+      // The listing is still being refreshed: its answer asks for this selection again.
+      if (chosen && !now.current) { pendingChoice.current = selection; return; }
+      if (chosen && !model.reason) {
         if (expressionType && offered.parameterSource) expressionRef.current?.onSelect(answer, offered);
         else if (offered.binding) now.onSelect(offered.binding);
       }
     }, () => {
-      if (!controller.signal.aborted) { setPending(false); setPacket(null); setError("Studio couldn't load the members. Try again."); }
+      if (!controller.signal.aborted) { pendingChoice.current = null; setPending(false); setPacket(null); setError("Studio couldn't load the members. Try again."); }
     });
     return () => controller.abort();
   }, [selection, documentRevision, baseRevision, requestSources, nodeId, inputKey, result, expressionType, ownerContext, listedMemberReads]);
@@ -126,7 +131,9 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   const open = (source: ActivityDataBinding | undefined, sourceId: string | undefined, label: string, path: string[], choose = false,
     parameterSource?: ActivityDataParameterSource, snapshotHash?: string) => {
     setLiteral("");
-    setSelection({ source, sourceId, label, path, choose, parameterSource, snapshotHash, documentRevision: host.documentRevision });
+    const next = { source, sourceId, label, path, parameterSource, snapshotHash };
+    pendingChoice.current = choose ? next : null;
+    setSelection(next);
   };
   const ready = packet && !pending && current && !refreshing && packet.result.documentRevision === host.documentRevision;
   const shown = packet?.selection ?? selection;
@@ -164,7 +171,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
         onClick={() => changePath(shown.path, true)}>{shown.path.length ? "Use this value" : "Use whole value"}</StudioButton>
       {model?.typeLabel ? <p className="wf-data-chooser-note">{model.typeLabel}{model.typeKnowledge === "deferred" ? " · Checked when the workflow runs" : ""}</p> : null}
       {error ? <div className="wf-data-chooser-notice" role="alert"><span>{error}</span>
-        <StudioButton type="button" onClick={() => selection && setSelection({ ...selection, choose: false })}>Retry</StudioButton></div> : null}
+        <StudioButton type="button" onClick={() => selection && setSelection({ ...selection })}>Retry</StudioButton></div> : null}
       {!packet && pending ? <SkeletonRows rows={3} label="Loading members" /> : null}
       {model ? <>
         {model.information ? <p className="wf-data-chooser-note" role={model.reason ? "status" : undefined}>{model.information}</p> : null}
