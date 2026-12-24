@@ -20,6 +20,7 @@ import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
 import { compactInputsJourney } from "./compactInputsJourney";
+import { workflowFoldersJourney } from "./workflowFoldersJourney";
 import { executionNavigationJourney } from "./executionNavigationJourney";
 import { historyOccurrenceQualificationJourney } from "./historyOccurrenceQualificationJourney";
 import { nativeHistoryOwnersJourney } from "./nativeHistoryOwnersJourney";
@@ -1282,6 +1283,10 @@ test("compact runtime Inputs retain exact captured values and accessible technic
 
 test("variable rename updates script reads and lists the rest", async ({ page }, info) => {
   await variableRenameJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("nested workflow folders and the Recycle bin", async ({ page }, info) => {
+  await workflowFoldersJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("variable lifecycle warnings and refusals", async ({ page }, info) => {

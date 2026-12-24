@@ -370,6 +370,7 @@ public static partial class PostgresPreviewHosting
         var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
+            InitialLocalOwners = inlineStarts?.CommitOwners ?? 1,
             AfterReleaseAsync = relay is null ? null : relay.FlushAsync
         };
         Volatile.Write(ref reporter, runtime);
