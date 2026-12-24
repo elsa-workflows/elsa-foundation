@@ -336,15 +336,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         return await RootAdmissionStatements.For(db).ReadFirstCreationAsync(db, tenant, reference, cancellationToken);
     }
 
-    internal async Task<int> SweepReceiptsAsync(CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await using var pinned = db.UsesRootParkOpening ? await EfStore.BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        var removed = await RootAdmissionStatements.For(db).SweepReceiptsAsync(db, cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
-        return removed;
-    }
-
     internal static bool IsStoredCreator(string? start) => start?.StartsWith(CreatorPrefix, StringComparison.Ordinal) == true;
 
     internal async Task<Message?> ReadPendingCreatorAsync(string tenant, string reference, CancellationToken cancellationToken = default)

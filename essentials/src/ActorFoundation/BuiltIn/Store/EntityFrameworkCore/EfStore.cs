@@ -1488,10 +1488,19 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await using var db = create();
         await using var pinned = db.UsesRootParkOpening ? await BeginPinnedRootOperationAsync(db, cancellationToken) : null;
         if (pinned is null) await RequireStoreVersionsAsync(db, cancellationToken);
-        var keep = db.UsesRootParkOpening ? """ AND "FoundationKeptBy" IS NULL""" : "";
-        var removed = await db.Database.ExecuteSqlRawAsync(Q($"""DELETE FROM "Messages" WHERE "Done" <> {False} AND "KeepUntil" < {Now}{keep}; DELETE FROM "Events" WHERE "KeepUntil" < {Now}"""), cancellationToken);
+        var dialect = RequireDialect();
+        List<string> deletes =
+        [
+            Delete("Messages", "KeepUntil", $""" AND "Done" = {dialect.True}""" + (db.UsesRootParkOpening ? """ AND "FoundationKeptBy" IS NULL""" : "")),
+            Delete("Events", "KeepUntil")
+        ];
+        if (db.UsesRootOperatorProtocol)
+            deletes.AddRange([Delete("FoundationRootReceipts", "Until"), Delete("FoundationDirectReceipts", "Until"), Delete("FoundationOperatorReceipts", "Until")]);
+        var removed = await db.Database.ExecuteSqlRawAsync(Q(string.Join(";\n", deletes)), cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
         return removed;
+
+        string Delete(string table, string until, string and = "") => dialect.DeleteExpired(table, until, ExpiredRowSweep.Batch, and);
     }
 
     private MessageEntity MailKey(InboxKey key, long seen = 0, long trial = 0)

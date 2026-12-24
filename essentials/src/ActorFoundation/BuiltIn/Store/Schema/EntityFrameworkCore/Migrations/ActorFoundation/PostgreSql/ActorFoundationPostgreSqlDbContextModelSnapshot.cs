@@ -412,6 +412,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Key", "Id");
 
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_Events_KeepUntil");
+
                     b.ToTable("Events", (string)null);
                 });
 
@@ -1164,6 +1166,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasFilter("\"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%' AND NOT \"Done\"");
 
                     b.HasIndex(new[] { "Partition", "Target", "Seq" }, "IX_FoundationRootOperators_Pending").HasAnnotation("Npgsql:IndexInclude", new[] { "Due" });
+
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_Messages_KeepUntil")
+                        .HasFilter("\"Done\" AND \"FoundationKeptBy\" IS NULL");
 
                     b.HasIndex(new[] { "Partition", "Due" }, "IX_Messages_Partition_Due")
                         .HasFilter("NOT \"Done\"");

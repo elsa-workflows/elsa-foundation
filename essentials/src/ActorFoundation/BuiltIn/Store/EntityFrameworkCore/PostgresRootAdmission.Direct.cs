@@ -382,13 +382,4 @@ internal sealed partial class PostgresRootAdmission
         var published = IsPublicEvent(wire);
         return ReadDirectHeader(wire, reference, occurrence, authored, published, db.UsesRootKeyedStarts);
     }
-
-    internal async Task<int> SweepDirectReceiptsAsync(CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await using var pinned = db.UsesRootParkOpening ? await EfStore.BeginPinnedRootOperationAsync(db, cancellationToken) : null;
-        var removed = await RootAdmissionStatements.For(db).SweepDirectReceiptsAsync(db, cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
-        return removed;
-    }
 }

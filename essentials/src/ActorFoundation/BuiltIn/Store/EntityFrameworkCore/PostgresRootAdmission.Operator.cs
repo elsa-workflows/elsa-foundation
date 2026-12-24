@@ -396,12 +396,4 @@ internal sealed partial class PostgresRootAdmission
         await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, token);
         return await RootAdmissionStatements.For(db).ReadRootStatusAsync(db, tenant, reference, token);
     }
-
-    internal async Task<int> SweepOperatorReceiptsAsync(CancellationToken token)
-    {
-        await using var db = create();
-        if (!db.UsesRootOperatorProtocol) return 0;
-        await EfStore.RequireStoreVersionsAsync(db, token);
-        return await RootAdmissionStatements.For(db).SweepOperatorReceiptsAsync(db, token);
-    }
 }

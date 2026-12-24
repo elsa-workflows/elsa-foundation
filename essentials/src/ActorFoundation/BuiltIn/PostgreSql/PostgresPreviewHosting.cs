@@ -353,13 +353,13 @@ public static partial class PostgresPreviewHosting
         var publicEvents = publicEventMaintenance ? new PostgresRootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake) : null;
         var edge = liveReplyRelay ? requestEdge : null;
         var relay = edge is null ? null : await edge.OpenLiveRepliesAsync(create,
-            error => Volatile.Read(ref reporter)?.RecordLoopError(error), cancellationToken);
+            RecordLoopError, cancellationToken);
         var workers = new WorkerOptions
         {
             Partitions = partitions, Backlog = pressure?.Backlog,
             WakeInboxes = partitions => requestEdge?.Wake?.Send(partitions),
             WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
-            OnDrainStoreError = error => Volatile.Read(ref reporter)?.RecordLoopError(error)
+            OnDrainStoreError = RecordLoopError
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, replies is null ? workers : workers with { Transport = replies });
         var relayStop = relay is null ? null : new CancellationTokenSource();
@@ -370,7 +370,7 @@ public static partial class PostgresPreviewHosting
         // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or
         // another, through PostgreSQL notifications.
         var wake = wakeConnection is null ? null : new PostgresWakeSignal(wakeConnection, partitions,
-            error => Volatile.Read(ref reporter)?.RecordLoopError(error));
+            RecordLoopError);
         var runtime = new RuntimeNode(node, watched, partitions, options, wake: wake, beside: RunBesideAsync,
             beforeRelease: host.DrainEnteredTurnsAsync, onFault: onFault)
         {
@@ -407,6 +407,8 @@ public static partial class PostgresPreviewHosting
             throw;
         }
 
+        void RecordLoopError(Exception error) => Volatile.Read(ref reporter)?.RecordLoopError(error);
+
         async Task RunBesideAsync(CancellationToken stop)
         {
             // Hints are best effort and never own durable work. A wake that fails is reported at once, and the node goes
@@ -414,11 +416,11 @@ public static partial class PostgresPreviewHosting
             var waking = wake is null ? Task.CompletedTask : RunWakeAsync(wake, stop);
             try
             {
-                var watching = watchdog.RunAsync(stop);
-                if (pickupReady is not null) watching = Task.WhenAll(watching, RunPickupAsync(stop));
-                if (publicEvents is null) await watching;
-                else await Task.WhenAll(watching, RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync,
-                    error => Volatile.Read(ref reporter)?.RecordLoopError(error), stop));
+                List<Task> loops = [watchdog.RunAsync(stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
+                if (pickupReady is not null) loops.Add(RunPickupAsync(stop));
+                if (publicEvents is not null)
+                    loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
+                await Task.WhenAll(loops);
             }
             finally
             {
@@ -435,14 +437,14 @@ public static partial class PostgresPreviewHosting
             await pickupReady!.Task.WaitAsync(stop);
             await workerPickup!.RunAsync(store, adapter, workerResults!.AcceptStagedAsync, partitions,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
-                reporter!.RecordLoopError, options.PollInterval, stop);
+                RecordLoopError, options.PollInterval, stop);
         }
 
         async Task RunWakeAsync(PostgresWakeSignal signal, CancellationToken stop)
         {
             try { await signal.RunAsync(stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-            catch (Exception error) { Volatile.Read(ref reporter)?.RecordLoopError(error); }
+            catch (Exception error) { RecordLoopError(error); }
         }
 
         void StopRelay()
@@ -459,7 +461,7 @@ public static partial class PostgresPreviewHosting
             using (stop)
             {
                 try { await Task.WhenAll(stop.CancelAsync(), relaying); }
-                catch (Exception error) { Volatile.Read(ref reporter)?.RecordLoopError(error); }
+                catch (Exception error) { RecordLoopError(error); }
             }
         }
     }

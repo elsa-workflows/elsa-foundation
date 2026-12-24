@@ -586,7 +586,10 @@ public interface IKernelStore : IMembership
     /// </summary>
     ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default);
 
-    /// <summary>Delete handled outside commands and events whose window has passed.</summary>
+    /// <summary>
+    /// Deletes a batch of the rows whose window has passed: handled outside commands, events, and the receipts of starts,
+    /// sends and operator commands. Returns how many it deleted: <see cref="ExpiredRowSweep.Batch"/> or more when there may be others.
+    /// </summary>
     ValueTask<int> SweepAsync(CancellationToken cancellationToken = default);
 }
 

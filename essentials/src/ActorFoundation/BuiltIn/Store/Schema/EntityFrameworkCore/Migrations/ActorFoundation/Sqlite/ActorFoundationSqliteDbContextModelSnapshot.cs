@@ -375,6 +375,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Key", "Id");
 
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_Events_KeepUntil");
+
                     b.ToTable("Events", (string)null);
                 });
 

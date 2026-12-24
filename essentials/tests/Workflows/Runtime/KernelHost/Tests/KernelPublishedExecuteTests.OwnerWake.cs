@@ -37,7 +37,7 @@ public sealed partial class KernelPublishedExecuteTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var host = await OwnerWakeHost.StartAsync(atomicAdmission ? "durable_wake_atomic" : "durable_wake_leased", atomicAdmission,
+        await using var host = await OneNodeHost.StartAsync(atomicAdmission ? "durable_wake_atomic" : "durable_wake_leased", atomicAdmission,
             [ExecutableOf("wake", "wake", Sequence("sequence", Node("delay", Types.Delay, [Literal("Duration", "00:00:00.100", "TimeSpan")])))], token);
         // Two runs to the end first: every path is warm.
         for (var warm = 0; warm < 2; warm++) await RunAsync();
@@ -66,7 +66,7 @@ public sealed partial class KernelPublishedExecuteTests
                 var revision = await host.ReadRevisionAsync(reference, token);
                 var elapsed = Stopwatch.GetElapsedTime(asked);
                 if (revision is not null) firstTurn ??= elapsed;
-                if (revision == OwnerWakeHost.Ended) return (firstTurn!.Value, elapsed);
+                if (revision == OneNodeHost.Ended) return (firstTurn!.Value, elapsed);
                 await Task.Delay(5, token);
             }
         }
@@ -83,7 +83,7 @@ public sealed partial class KernelPublishedExecuteTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var host = await OwnerWakeHost.StartAsync("wake_" + stimulus.ToString().ToLowerInvariant(), atomicAdmission: true,
+        await using var host = await OneNodeHost.StartAsync("wake_" + stimulus.ToString().ToLowerInvariant(), atomicAdmission: true,
             [ExecutableOf("wake", "wake", Sequence("sequence", Node("wait", Types.Event, [Literal("EventName", "Changed", "String")])))], token, owners: 4);
         for (var warm = 0; warm < 2; warm++) await EndAsync();
 
@@ -125,100 +125,4 @@ public sealed partial class KernelPublishedExecuteTests
 
     private static void AssertPrompt(List<TimeSpan> ended) => Assert.True(ended.Count(elapsed => elapsed < PromptBound) >= 6,
         "Ended after (ms): " + string.Join(", ", ended.Select(elapsed => $"{elapsed.TotalMilliseconds:F0}")));
-
-    // One node on an idle store, served over HTTP, and every partition owned: no stimulus waits for a partition to be
-    // taken. It runs the last of the published workflows.
-    private sealed class OwnerWakeHost(SharedPostgresDatabase database, WebApplication app, AsyncServiceScope stores, HttpClient http, string artifact)
-        : IAsyncDisposable
-    {
-        internal const long Ended = -1;
-
-        private readonly RuntimeDbContext _runtime = stores.ServiceProvider.GetRequiredService<RuntimeDbContext>();
-
-        internal IWorkflowEvents Events { get; } = app.Services.GetRequiredService<IWorkflowEvents>();
-
-        internal static async Task<OwnerWakeHost> StartAsync(string name, bool atomicAdmission, WorkflowExecutable[] executables,
-            CancellationToken token, int owners = 1)
-        {
-            Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
-            var database = await SharedPostgresDatabase.CreateAsync(name, token);
-            var connection = database.ConnectionString;
-            var app = await BuildAtomicHostAsync(connection, connection, null, token, atomicAdmission: atomicAdmission, firstTurn: owners > 1,
-                owners: owners, configureServices: services => services.AddActivityKeys("event"));
-            var shell = app.Services.GetRequiredService<KernelShellRuntime>();
-            await shell.PrepareStoreAsync(token);
-            var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
-            var services = stores.ServiceProvider;
-            await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
-            foreach (var executable in executables)
-            {
-                var id = executable.Identity;
-                await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
-                var now = DateTimeOffset.UtcNow;
-                var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
-                    id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
-                var activated = await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
-                    new(executable, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
-                Assert.True(activated.Succeeded, activated.Diagnostic);
-            }
-
-            await shell.StartAsync(token);
-            await app.StartAsync(token);
-            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
-            var host = new OwnerWakeHost(database, app, stores, new HttpClient { BaseAddress = new(address) }, executables[^1].Identity.ArtifactId);
-            while (await host._runtime.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Partitions" WHERE "Owner" IS NULL""").SingleAsync(token) != 0)
-                await Task.Delay(50, token);
-            return host;
-        }
-
-        internal async Task<string> StartRunAsync(CancellationToken token) =>
-            Assert.IsType<string>((await ExecuteAsync(token)).WorkflowExecutionId);
-
-        internal async Task<WorkflowExecutionStartDispatchView> ExecuteAsync(CancellationToken token)
-        {
-            using var response = await PostAsync($"/runtime/workflows/executables/{artifact}/execute", token);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
-        }
-
-        internal async Task CancelAsync(string reference, CancellationToken token)
-        {
-            using var response = await PostAsync($"/runtime/workflows/instances/{reference}/cancel", token);
-            Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(token)}");
-        }
-
-        internal Task<bool> IsWaitingAsync(CancellationToken token) =>
-            _runtime.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM "Subscriptions") AS "Value" """).SingleAsync(token);
-
-        internal async Task WaitForEndAsync(string reference, CancellationToken token)
-        {
-            while (await ReadRevisionAsync(reference, token) != Ended) await Task.Delay(5, token);
-        }
-
-        /// <summary>Null before the run's first turn and <see cref="Ended"/> after its last one.</summary>
-        internal Task<long?> ReadRevisionAsync(string reference, CancellationToken token) => _runtime.Database.SqlQuery<long?>($"""
-            SELECT (SELECT CASE WHEN instance."FoundationTerminalRevision" IS NULL THEN instance."Revision" ELSE -1 END
-                FROM "Instances" instance JOIN "FoundationRootBirths" birth
-                    ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
-                WHERE birth."Reference" = {reference}) AS "Value"
-            """).SingleAsync(token);
-
-        private async Task<HttpResponseMessage> PostAsync(string path, CancellationToken token)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(new { }) };
-            request.Headers.Add("X-Fixture-Subject", "accepted");
-            request.Headers.Add("X-Fixture-Tenant", Scope.Value);
-            request.Headers.Add("X-Fixture-Manage", "yes");
-            return await http.SendAsync(request, token);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            http.Dispose();
-            await app.Services.GetRequiredService<KernelShellRuntime>().StopAsync(CancellationToken.None);
-            await stores.DisposeAsync();
-            await app.DisposeAsync();
-            await database.DisposeAsync();
-        }
-    }
 }

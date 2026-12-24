@@ -37,6 +37,7 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
         modelBuilder.Entity<MessageEntity>(b =>
         {
             b.HasIndex(x => new { x.Partition, x.Target, x.Seq }, "IX_Messages_Partition_Target_Seq").HasFilter("NOT \"Done\"");
+            b.HasIndex(x => x.KeepUntil, "IX_Messages_KeepUntil").HasFilter("\"Done\" AND \"FoundationKeptBy\" IS NULL");
             b.HasIndex(x => new { x.Partition, x.Seen, x.Due, x.Seq }, "IX_FoundationRootInbox_CohortGroups")
                 .HasFilter("\"EventMatch\" IS NULL AND NOT \"Done\" AND \"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%'")
                 .HasAnnotation("Npgsql:IndexInclude", new[] { nameof(MessageEntity.Target) });
