@@ -61,10 +61,10 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         HeldRootRequest? reply, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null, PreparedRootStart? prepared = null,
         string? eventTarget = null)
     {
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var window = ReceiptWindow(deduplicationWindow, keepFor);
         var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            prepared is not null && reply is null ? RootPreparedStarts.OneWayOperation(operation) : operation;
+            prepared is not null && reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
         var digest = FoundationRootCreator.OperationDigest(storedOperation);
         using var localAttempt = reserved is null ? pressure?.Begin(tenant, RootAdmissionKind.Start) : null;
         var attempt = reserved ?? localAttempt;
@@ -136,9 +136,9 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         string? eventTarget = null)
     {
         if (reply is { IsOpen: false }) throw new ArgumentException("A held SQLite start requires an open caller bound to its tenant.", nameof(reply));
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            reply is null ? RootPreparedStarts.OneWayOperation(operation) : operation;
+            reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
         var digest = FoundationRootCreator.OperationDigest(storedOperation);
         return WriteAsync<(string?, PreparedRootStart?, PendingRootStart?)>(async (db, ct) =>
         {

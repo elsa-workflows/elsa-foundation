@@ -27,10 +27,10 @@ internal sealed partial class PostgresRootAdmission
         TimeSpan? keepFor, DirectReply? reply, ProtectRootStartAsync protectRootStart, CancellationToken token, CancellationToken commitToken,
         string? eventTarget = null)
     {
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var windowMs = (long)ReceiptWindow(deduplicationWindow, keepFor).TotalMilliseconds;
         var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            reply is null ? RootPreparedStarts.OneWayOperation(operation) : operation;
+            reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
         var digest = FoundationRootCreator.OperationDigest(storedOperation);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
         var (duplicate, plan) = await PrepareAsync();
