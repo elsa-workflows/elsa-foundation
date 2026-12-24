@@ -8,7 +8,7 @@ import {
   type StudioNavigationContribution,
   type StudioSettingDescriptor
 } from "@elsa-workflows/studio-sdk";
-import { registerBuiltInSettingEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/shared";
+import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
 import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";

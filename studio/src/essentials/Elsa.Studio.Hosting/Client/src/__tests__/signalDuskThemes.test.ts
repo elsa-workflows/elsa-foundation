@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { allThemeModes, getTheme, getThemeModeDefinition } from "../app/themes/presets";
 import { parseOklch, read, ruleDeclarations } from "./themeTestUtils";
 
-const tokensCss = read("../app/ui/tokens.css");
+const tokensCss = read("../../../../../../ui/src/tokens.css");
 const signalCss = read("../app/themes/signal.css");
 const stylesCss = read("../app/styles.css");
 
