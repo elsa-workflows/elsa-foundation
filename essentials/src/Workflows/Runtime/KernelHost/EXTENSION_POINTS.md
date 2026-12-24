@@ -63,10 +63,12 @@ module's availability reason for the pinned activity version.
   from its `SqlitePath` and `PostgresConnectionString` settings.
 - **Add one:** register an instance from your own shell feature with
   `services.AddSingleton<IEngineStoreProvider>(new MyProvider(...))`, and set `Provider` to its name. The feature order does not
-  matter: the host selects it in `PostConfigureServices`. The provider brings its own settings and prepares its own schema.
-- **Refusals:** a name that nobody registered, a name that is registered twice, and a registration that is not an instance
+  matter: the host selects it in `PostConfigureServices`. The provider brings its own settings and prepares its own schema. The host's
+  EF migration policy (apply or validate) reaches only the two built-in providers; yours needs a setting of its own.
+- **Refusals:** a name that nobody registered, a name that is registered twice, a built-in name, and a registration that is not an instance
   fail composition. `AtomicAdmission: true` is refused for a store that cannot share a transaction.
-- **Limit:** `IEngineStore` returns ingress, reads and owners that are built on the durable engine's internal store contract. Until
+- **Limit:** a package outside this repository can wrap a built-in provider, as the host tests do, but cannot write one from
+  scratch: the owner that runs actors attaches to `InlineRootRequests` through the engine's internal store contract. Until
   [ADR 0102](../../../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) is complete, a new
   kind of database needs changes in this repository too.
 

@@ -176,11 +176,15 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
     {
         // Every feature has registered its services now, so a store provider that another feature brings can be selected.
         if (services.LastOrDefault(descriptor => descriptor.ServiceType == typeof(KernelShellStorage) && !descriptor.IsKeyedService)?
-                .ImplementationInstance is KernelShellStorage { IsSelected: false } storage)
+                .ImplementationInstance is KernelShellStorage storage)
         {
+            var late = !storage.IsSelected;
             storage.SelectRegistered(Provider, services);
-            ConfigureStoreSettings(storage);
-            AddStoreServices(services, storage);
+            if (late)
+            {
+                ConfigureStoreSettings(storage);
+                AddStoreServices(services, storage);
+            }
         }
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
         // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes

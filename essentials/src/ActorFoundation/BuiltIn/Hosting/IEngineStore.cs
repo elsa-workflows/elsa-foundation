@@ -41,6 +41,7 @@ public interface IEngineStore
     /// <summary>The store's clock, in Unix milliseconds.</summary>
     ValueTask<long> ReadClockAsync(CancellationToken token);
 
+    /// <summary>Opens ingress, reads and retention for the host's actor type.</summary>
     ValueTask<EngineStoreAccess> OpenAsync(CancellationToken token);
 
     /// <summary>Opens ingress that also takes operator commands which <paramref name="authorize"/> allows.</summary>

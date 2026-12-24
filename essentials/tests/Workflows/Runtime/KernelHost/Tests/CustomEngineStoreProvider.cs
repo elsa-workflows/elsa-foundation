@@ -4,11 +4,11 @@ using Kernel.Foundation.Sqlite;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-/// <summary>An engine store provider that the host does not know. It keeps its state in a SQLite file.</summary>
-internal sealed class CustomEngineStoreProvider(string name, string path) : IEngineStoreProvider
+/// <summary>An engine store provider that the host does not know. It wraps one of the built-in stores.</summary>
+internal sealed class CustomEngineStoreProvider(string name, IEngineStoreProvider inner) : IEngineStoreProvider
 {
-    private readonly SqliteEngineStoreProvider _inner = new(path,
-        (connection, token) => ActorFoundationMigrations.ApplySqliteAsync(connection, new(), token));
+    internal CustomEngineStoreProvider(string name, string path) : this(name, new SqliteEngineStoreProvider(path,
+        (connection, token) => ActorFoundationMigrations.ApplySqliteAsync(connection, new(), token))) { }
 
     internal int Created { get; private set; }
 
@@ -17,6 +17,6 @@ internal sealed class CustomEngineStoreProvider(string name, string path) : IEng
     public IEngineStore Create(EngineStoreHost host)
     {
         Created++;
-        return _inner.Create(host);
+        return inner.Create(host);
     }
 }

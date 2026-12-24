@@ -54,13 +54,20 @@ internal sealed class KernelShellStorage(BoundScope? publisherScope)
         return storage;
     }
 
-    /// <summary>Selects the store provider that another feature registered under <paramref name="provider"/>.</summary>
+    /// <summary>
+    /// Selects the store provider that another feature registered under <paramref name="provider"/>, unless a built-in one is
+    /// selected already. A registration that this shell could never use as it was meant is refused in both cases.
+    /// </summary>
     internal void SelectRegistered(string? provider, IServiceCollection services)
     {
         var registered = services.Where(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IEngineStoreProvider))
             .Select(descriptor => descriptor.ImplementationInstance as IEngineStoreProvider ??
                 throw new InvalidOperationException("Register a kernel store provider as an instance, so that the shell can select it."))
             .ToArray();
+        if (registered.FirstOrDefault(candidate => Names(candidate.Name, SqliteEngineStoreProvider.ProviderName) ||
+                Names(candidate.Name, PostgresEngineStoreProvider.ProviderName)) is { } reserved)
+            throw new InvalidOperationException($"The kernel store provider name '{reserved.Name}' is built in. Register yours under another name.");
+        if (IsSelected) return;
         var matches = registered.Where(candidate => Names(provider, candidate.Name)).ToArray();
         if (matches.Length > 1) throw new InvalidOperationException($"More than one kernel store provider is named '{matches[0].Name}'.");
         Select(matches.SingleOrDefault() ?? throw new InvalidOperationException(
