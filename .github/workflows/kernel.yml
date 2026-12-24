@@ -886,7 +886,7 @@ jobs:
           failed=0
           run_tests() {
             local trx="$RUNNER_TEMP/$1.trx"
-            dotnet test "$2" -c Release --filter "$3" --logger "trx;LogFileName=$trx" -- xUnit.ParallelizeTestCollections=false || failed=1
+            dotnet test "$2" -c Release -p:RestoreLockedMode=true --filter "$3" --logger "trx;LogFileName=$trx" -- xUnit.ParallelizeTestCollections=false || failed=1
             grep -qE '<Counters [^>]*passed="[1-9]' "$trx" || { echo "::error::No test passed in $2"; failed=1; }
           }
           run_tests host essentials/tests/Workflows/Runtime/KernelHost/Tests 'FullyQualifiedName~.Postgre'
