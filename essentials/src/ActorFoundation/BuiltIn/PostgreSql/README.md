@@ -20,7 +20,7 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
 - `PostgresPreviewHosting.CreateShippedContext` opens the store that hosts use. It carries operator commands, Native jobs
   with timed settlement, direct held replies, Park and workflow history. The node takes `requests` for held replies.
   `PostgresPreviewHosting.CreateRequests` makes them before the store is opened, and the host hands the same requests to
-  `OpenFoundationAsync` for its edge. A database of an earlier preview is refused; recreate it.
+  `OpenFoundationAsync` for its edge.
 - `PostgresPreviewHosting.OpenFoundationWithOperatorsAsync` lets a host authorize one-way operator commands for a
   bound scope and exact actor reference. Recover uses the selection from the Park read. A suspended Park refuses Recover
   and still accepts a selected Terminate.
@@ -32,8 +32,8 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
   history. Timer and Cron start triggers require a schedule-actor host.
 
 The shipped store's tables come from the EF migrations of the `ActorFoundation` module, and its marker holds one format
-number, `StoreFormat.RootFailedDeliveryRecovery`. A host refuses a store with another number or with pending migrations.
-Before GA, delete the engine's tables of an earlier preview and migrate again.
+number, `StoreFormat.RootFailedDeliveryRecovery`. A host refuses a store with another number, with pending migrations, or with
+a missing or altered [worker index](../../../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md#worker-indexes).
 
 ## PostgreSQL operations
 

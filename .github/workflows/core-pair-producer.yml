@@ -94,7 +94,7 @@ jobs:
           for path in .github/workflows/core-pair-producer.yml tools/docker-profiles/oci_layout.py \
               tools/docker-profiles/core_package_run.py tools/docker-profiles/core_pair.py \
               tools/docker-profiles/plan_core_pair.py tools/docker-profiles/smoke.py \
-              tools/docker-profiles/rivetline_core.py tools/docker-profiles/essentials_store_evidence.py \
+              tools/docker-profiles/rivetline_core.py tools/docker-profiles/event_resume.py \
               tools/docker-profiles/rivetline/.config/dotnet-tools.json tools/docker-profiles/rivetline/NuGet.config \
               tools/docker-profiles/profile_acceptance.py tools/docker-profiles/core_pair_signin.py \
               tools/contributor-pair-proof/core-signin.mjs tools/contributor-pair-proof/package.json \

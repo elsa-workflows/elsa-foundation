@@ -449,8 +449,8 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
             if f"{key}: ${{{{ {source} }}}}" not in block:
                 problems.append(f"{CI}: Build & test must consume {key} from {source}")
         maps_step = re.search(r"^      - name: Verify the generated maps\n        if: (.*)$", block, re.M)
-        if maps_step and not all(f"github.event_name == '{event}'" in maps_step.group(1)
-                                 for event in ("pull_request", "merge_group")):
+        if maps_step and set(maps_step.group(1).split(" || ")) != {
+                "github.event_name == 'pull_request'", "github.event_name == 'merge_group'"}:
             problems.append(f"{CI}: Build & test must verify the generated maps on pull requests and merge-queue entries")
         docs_only = block.find("DOCS_ONLY")
         for key in ("STUDIO_FRONTEND", "MAPS"):
@@ -467,6 +467,9 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
         if STUB_IF not in stubs[0] or re.search(r"^    needs:", stubs[0], re.M):
             problems.append(f"{CI}: the `{context}` stub must run with `{STUB_IF}` and need nothing, so it always reports "
                             f"on a pull request")
+    # A second suite on the same commit makes GitHub wait for the required contexts again, and repeats the whole run.
+    if "ready_for_review" in "\n".join(line.split("#", 1)[0] for line in trigger.splitlines()):
+        problems.append(f"{CI}: marking a PR ready must not start another run of the same commit")
     # #3708: the latest ready suite must execute all required contexts, not rename/skip
     # the PR tier and maps while leaving their green results in an earlier draft suite.
     for job in ("plan-tiers", "build-and-test", "generated-maps", "generated-maps-fresh", "full-tier"):
@@ -746,6 +749,12 @@ def self_test() -> int:
           bool(check_workflows(good_ci.replace("  merge_group:\n    types: [checks_requested]\n", ""), good_full)))
     check("workflows: generated maps left unchecked in the merge queue fails",
           bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'", ""), good_full)))
+    check("workflows: a maps condition that can never hold fails",
+          bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'",
+                                               " && github.event_name == 'merge_group'"), good_full)))
+    check("workflows: a second run on the ready transition fails",
+          bool(check_workflows(good_ci.replace("    branches:\n", "    types: [opened, ready_for_review]\n    branches:\n", 1),
+                               good_full)))
     check("workflows: pull requests to an initiative branch must not start CI",
           bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1), good_full)))
     check("workflows: pull requests to main must run CI",

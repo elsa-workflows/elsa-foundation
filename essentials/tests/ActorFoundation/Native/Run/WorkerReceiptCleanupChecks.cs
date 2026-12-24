@@ -362,23 +362,20 @@ internal static class WorkerReceiptCleanupChecks
 
     private static async Task CheckPostgresStartupIndexGuardsAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
     {
-        (string Name, string Shape, string Guard)[] indexes =
+        (string Name, string Shape)[] indexes =
         [
             ("IX_FoundationWorkerAssignments_OriginSlot",
-                """("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL""",
-                "worker assignment slot constraint"),
+                """("Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot") WHERE "Slot" IS NOT NULL"""),
             ("IX_FoundationWorkerAssignments_Queued",
-                """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL""",
-                "worker pickup index"),
+                """("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL"""),
             ("IX_FoundationWorkerAssignments_ReceiptDue",
-                """("Tenant", "ReceiptUntil" DESC) WHERE "ReceiptUntil" IS NOT NULL""",
-                "receipt expiry index")
+                """("Tenant", "ReceiptUntil" DESC) WHERE "ReceiptUntil" IS NOT NULL""")
         ];
 
         const string node = "receipt-startup";
         var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(open, node, Kind, Protect);
         await PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token);
-        foreach (var (name, shape, guard) in indexes)
+        foreach (var (name, shape) in indexes)
         {
             // Fixed alternatives on the disposable qualification database. The slot replacement is deliberately non-unique.
             var index = $"""
@@ -392,7 +389,7 @@ internal static class WorkerReceiptCleanupChecks
             try
             {
                 var altered = await ReadDefinitionAsync();
-                Check(original != altered, $"the {guard} keeps its name with a different definition");
+                Check(original != altered, $"{name} keeps its name with a different definition");
                 await RequireRefusalAsync(async () => { _ = await EfStore.VerifyInstalledShippedRootAsync(db, token); }, "cold install");
                 await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(open, Kind, requests, cancellationToken: token),
                     "standalone ingress");
@@ -404,7 +401,7 @@ internal static class WorkerReceiptCleanupChecks
                 await RequireRefusalAsync(() => hosted.StartAsync(token), "host startup");
                 Check(await ReadDefinitionAsync() == altered && !await db.Nodes.AnyAsync(token) &&
                     !await db.Partitions.AnyAsync(partition => partition.Owner != null || partition.Epoch != 0, token),
-                    $"the {guard} is left unrepaired and no node or owner has started");
+                    $"{name} is left unrepaired and no node or owner has started");
             }
             finally
             {
@@ -418,12 +415,12 @@ internal static class WorkerReceiptCleanupChecks
             async Task RequireRefusalAsync(Func<Task> start, string phase)
             {
                 try { await start(); }
-                catch (StoreFormatException error) when (error.Message.Contains(guard, StringComparison.Ordinal))
+                catch (StoreFormatException error) when (error.Message.Contains(name, StringComparison.Ordinal))
                 {
-                    Check(true, $"{phase} refuses the altered {guard}");
+                    Check(true, $"{phase} refuses the altered {name}");
                     return;
                 }
-                Check(false, $"{phase} refuses the altered {guard}");
+                Check(false, $"{phase} refuses the altered {name}");
             }
         }
     }
