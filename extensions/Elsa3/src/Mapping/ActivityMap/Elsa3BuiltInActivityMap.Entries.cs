@@ -88,7 +88,8 @@ internal sealed partial class Elsa3BuiltInActivityMap
     private static IEnumerable<Elsa3ActivityMapEntry> PrimitivesAndIntrinsics() =>
     [
         Catalog("WriteLine", "Elsa.WriteLine", [DefaultFlip("Text", "text", "")]),
-        Catalog("ReadLine", "Elsa.ReadLine", [CarryOutput("Result", "Result")]),
+        NoCounterpart("ReadLine", "an Elsa 4 host has no console to read a line from. Let the workflow receive the text in an HTTP request or an event.",
+            Lost("Result")),
         // Spec 1254: Elsa.Log of the Elsa.Logging module (elsa-extensions). Elsa 4 writes to the host's logging by
         // category and has no named sinks, so a step that names sinks is refused; unset, Elsa 3 used the host's defaults.
         Catalog("Log", "Elsa.Log",
