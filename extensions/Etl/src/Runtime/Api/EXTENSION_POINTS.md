@@ -49,4 +49,4 @@ next eligibility, so clients that predate `nextPollAt` show an idle shard's next
 Accepted-effect totals count settled route bodies. A receiver acknowledgement or a JSONL or CSV file publication can still
 await batch acceptance, and cancelled runs can retain owed effects. Raw URLs, continuation tokens, bodies,
 authentication details and request/effect identities are excluded. See the
-[inspection checkpoint](../../../../../specs/996-http-etl/evidence/connector-inspection-checkpoint.md).
+[inspection checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/connector-inspection-checkpoint.md).

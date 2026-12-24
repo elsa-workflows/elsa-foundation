@@ -1,6 +1,6 @@
 # Browser asset delivery contract
 
-The canonical [hosting contract](../../../docs/reports/studio-hosting-contract.md) and [asset-delivery decision](../../../docs/reports/studio-browser-asset-delivery.md) govern; this work unit implements their actual package payload.
+The canonical [hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md) and [asset-delivery decision](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-browser-asset-delivery.md) govern; this work unit implements their actual package payload.
 
 - Hosting ships standard index/app/CSS/images/fonts, `/studio/sdk/index.js` and all import-map vendors under its existing root static-web-asset base. Runtime configuration stays generated code at `/studio-runtime.js`.
 - Modules keep `/_content/<package-id>/studio/modules/...` resources, including emitted chunks/styles. Host and modules share import-map React, SDK and UI.

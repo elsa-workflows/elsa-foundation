@@ -38,7 +38,7 @@ authorizes bounded diagnosis and concrete-fix verification after #3438 reached t
 three-failure startup stop. It preserves the full delivery scope and normal acceptance, review and
 merge gates. The issue records the fresh claim, diagnostic limits and observed results.
 
-The [M0 baseline](../reports/weaver-baseline.md) records authenticated `missing-auth` diagnostics,
+The [M0 baseline](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/weaver-baseline.md) records authenticated `missing-auth` diagnostics,
 the actual loaded-module inventory, source wiring findings and the initial finite coverage matrix.
 It does not establish a successful provider turn or applied effect.
 

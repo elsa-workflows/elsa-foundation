@@ -38,7 +38,7 @@
 
 ## Hot-path viability gates
 
-Before any operational hot-path store is migrated to Groundwork, the seven gaps in the [hot-path gap analysis](../../docs/reports/groundwork-host-configurable-persistence-feasibility.md#hot-path-gap-analysis) must be closed in Groundwork and proven by tests:
+Before any operational hot-path store is migrated to Groundwork, the seven gaps in the [hot-path gap analysis](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/groundwork-host-configurable-persistence-feasibility.md#hot-path-gap-analysis) must be closed in Groundwork and proven by tests:
 
 1. Atomic claim with visibility timeout (lease-on-read).
 2. Ordered, destructive dequeue (FIFO per partition).

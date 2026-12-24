@@ -1,4 +1,5 @@
 using Elsa.Activities.Design.Api;
+using Elsa.Secrets;
 using Elsa.Weaver.Anthropic;
 using Elsa.Weaver.GitHubCopilot;
 using Elsa.Diagnostics.OpenTelemetry;
@@ -6,7 +7,6 @@ using Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore;
 using Elsa.Foundation.Identity.OpenIddict;
 using Elsa.Modularity.Nuplane.Services;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Secrets.Features;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Workbench;
 using Elsa.Workflows.Design.Reconciliation.Git;

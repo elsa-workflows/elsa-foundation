@@ -11,8 +11,8 @@
 **Program**: [Activity Data Selection #3882](https://github.com/elsa-workflows/elsa-foundation/issues/3882).
 **Specification owner**: [M2 #3885](https://github.com/elsa-workflows/elsa-foundation/issues/3885).
 **Existing feature**: [#3094](https://github.com/elsa-workflows/elsa-foundation/issues/3094).
-**Evidence**: [M1 research](../../docs/reports/activity-data-selection-m1.md).
-**Delivery sequence**: [Program plan](../../docs/plans/activity-data-selection.md).
+**Evidence**: [M1 research](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/activity-data-selection-m1.md).
+**Delivery sequence**: [Program plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -238,7 +238,7 @@ composition, a reusable public output and an activity-bearing BPMN node.
 
 - **SC-001**: Both customer golden paths complete with the correct ID after save/reopen/code Apply,
   with zero synthetic variables/captures and zero handwritten source for ordinary mapping.
-- **SC-002**: The nine production journey families in the [program acceptance matrix](../../docs/plans/activity-data-selection.md#acceptance-matrix)
+- **SC-002**: The nine production journey families in the [program acceptance matrix](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md#acceptance-matrix)
   have explicit executed outcomes covering every eligible inventory row, without substituting narrower fixture evidence.
 - **SC-003**: Every statically invalid required source/member case in the agreed matrix is rejected before
   publication or activation writes. Deferred member-presence/null/type failures are detected before consumer

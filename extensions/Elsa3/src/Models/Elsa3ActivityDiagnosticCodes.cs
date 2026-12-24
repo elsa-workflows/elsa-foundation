@@ -98,10 +98,10 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>A connection's port is not mapped, and the Elsa 4 activity does not emit it.</summary>
     public const string GraphOutcomeUnmapped = "ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED";
 
-    /// <summary>A FlowJoin Elsa 4 cannot express exactly: WaitAny with concurrent inbound paths, WaitAll with a path that may not run, or a mode set by expression.</summary>
+    /// <summary>A FlowJoin Elsa 4 cannot express exactly: WaitAny with concurrent inbound paths that do not all wait on a straight way to the join, WaitAll with a path that may not run, or a mode set by expression.</summary>
     public const string GraphJoinUnsupported = "ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED";
 
-    /// <summary>A loop (back connection) whose shape Elsa 4's flowchart rejects.</summary>
+    /// <summary>A loop (back connection) that Elsa 4's flowchart refuses or would run differently.</summary>
     public const string GraphLoopUnsupported = "ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED";
 
     /// <summary>A Start activity or a FlowFork at the start leads to more than one node; an Elsa 4 flowchart starts at one.</summary>
@@ -224,8 +224,11 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>Break does not cross Parallel or Fork branches in Elsa 4.</summary>
     public const string BreakStopsAtParallel = "ELS3-BEHAVIOUR-BREAK-STOPS-AT-PARALLEL";
 
-    /// <summary>Retired 2026-12-10, never raised: Elsa 3 also completed a WaitAny Fork on its first branch and cancelled the others. Kept, never reused.</summary>
+    /// <summary>A WaitAny Fork has a branch that may finish without waiting. Elsa 3 cancelled only waiting branches and still ran one whose turn had not come; Elsa 4 cancels both.</summary>
     public const string ForkWaitAnyCancellation = "ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION";
+
+    /// <summary>An activity from another module had <c>runAsynchronously</c> on; its Elsa 4 class decides that (#7173).</summary>
+    public const string RunAsynchronouslyNotCarried = "ELS3-BEHAVIOUR-RUN-ASYNCHRONOUSLY-NOT-CARRIED";
 
     /// <summary>ExecuteWorkflow becomes a durable dispatch instead of an in-process call.</summary>
     public const string ExecuteWorkflowDurable = "ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE";

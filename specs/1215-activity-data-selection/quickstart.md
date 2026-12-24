@@ -5,7 +5,7 @@ production acceptance instructions; no feature or journey is claimed passed. M1'
 criteria remain historical failures until explicitly retested.
 
 Use [spec.md](spec.md), [authoring-contract.md](contracts/authoring-contract.md) and
-[binding-contract.md](contracts/binding-contract.md). The [program plan](../../docs/plans/activity-data-selection.md)
+[binding-contract.md](contracts/binding-contract.md). The [program plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md)
 owns milestone sequencing. Execute the feature-specific journeys after the reviewed production tasks,
 against the exact committed candidate in isolated worktrees and disposable owned hosts/stores.
 

@@ -6,7 +6,7 @@
 
 Make the delivered direct BPMN host usable through Studio. First deliver ordinary authoring/publication and durable discovery of start → human wait → host restart → completion. Then connect the existing published native RunEtl worker, retained failure and explicit retry. Finally add exact human claiming and interruption controls. Existing native authoring remains a separate supported publication path.
 
-Use the current BPMN canvas, workflow drafts/versions, model runtime, mailbox/checkpoint receipts and ETL UI. No second interpreter, scheduler, generic execution console or editor. Source-bound decisions and actual pre-change checkpoints are in [research.md](research.md) and [evidence/preclaim/README.md](evidence/preclaim/README.md).
+Use the current BPMN canvas, workflow drafts/versions, model runtime, mailbox/checkpoint receipts and ETL UI. No second interpreter, scheduler, generic execution console or editor. Source-bound decisions and actual pre-change checkpoints are in [research.md](research.md) and [evidence/preclaim/README.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1184-direct-bpmn-studio/evidence/preclaim/README.md).
 
 ## Technical Context
 

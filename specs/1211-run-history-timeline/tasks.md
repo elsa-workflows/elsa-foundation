@@ -116,4 +116,4 @@ Parallel opportunities: after T004–T008, one worker owns EF/provider files (T0
 
 Implementation strategy: prove the approval wait/resume slice first, then exact scopes/lifecycles, delivery/failure semantics, provider recovery, long-history/access and composed acceptance. A partial slice remains In progress and cannot close #3849. This task list creates no child issues or new program.
 
-All required tasks are complete. The [resulting-main receipt](evidence/2026-11-22-resulting-main.md) records the actual merges, source-bound verification, immutable downloads and issue closeout. CI was deliberately waived by the owner.
+All required tasks are complete. The [resulting-main receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1211-run-history-timeline/evidence/2026-11-22-resulting-main.md) records the actual merges, source-bound verification, immutable downloads and issue closeout. CI was deliberately waived by the owner.

@@ -11,7 +11,7 @@ StateMachine is a native composite on a statechart engine (register, 12 November
 [execution models](decisions.md#execution-models-and-jobs)). The engine has no kernel dependency. The composite runs
 inside the workflow instance's turns and reaches the foundation only through the model contract
 ([the foundation contract](foundation-contract.md#the-model-contract-built-on-the-actor-turn)). The
-[design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md#containers-and-their-semantics-owner-decision-12-november)
+[design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#containers-and-their-semantics-owner-decision-12-november)
 left the placement for #3815's M0 to confirm. #3815 closed on 19 November without confirming it, and the owner's
 cards below do not name it. This page reads the 12 November register rule as the placement (a coordinator reading).
 
@@ -65,7 +65,7 @@ Each answer is an owner card.
 ## Invariants S1 to S4
 
 These invariants widen the sketch's S1 to S4
-([plan step 3](../reports/clean-slate-kernel/design-sketch-draft-5.md#plan)), which the prototype's witness already
+([plan step 3](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#plan)), which the prototype's witness already
 checks ([Statecharts.Run](../../essentials/tests/Workflows/Runtime/Statecharts/Run/README.md)). K7 runs them in the
 simulation under its faults, in Embedded and Cluster, at `Full` history. Each mutation must be caught.
 

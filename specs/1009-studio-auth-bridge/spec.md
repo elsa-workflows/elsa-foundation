@@ -8,7 +8,7 @@
 
 **Input**: Deliver [#3358](https://github.com/elsa-workflows/elsa-foundation/issues/3358) within
 [Program #3340](https://github.com/elsa-workflows/elsa-foundation/issues/3340), following the accepted
-[hosting contract](../../docs/reports/studio-hosting-contract.md) and base Hosting implementation #3357.
+[hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md) and base Hosting implementation #3357.
 A custom host should receive Studio's existing user-session and privileged backend relay behavior without copying Web classes.
 
 ## User Scenarios & Testing

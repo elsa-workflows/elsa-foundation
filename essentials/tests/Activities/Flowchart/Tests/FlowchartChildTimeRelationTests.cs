@@ -79,12 +79,14 @@ public sealed class FlowchartChildTimeRelationTests : IDisposable
         Assert.Equal(ActivityChildTimeRelation.FirstBeforeSecond, _structures.RelateChildren(flow, "after", "after"));
     }
 
-    [Fact]
-    public void A_loop_back_into_a_merge_node_stays_sequential()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("merge")]
+    public void A_loop_back_into_a_node_other_nodes_lead_into_stays_sequential(string? policy)
     {
         var flow = Flowchart(["start", "head", "body"],
             [("start", "head", null), ("head", "body", null), ("body", "head", null)],
-            "start", new Dictionary<string, FlowchartNodeMetadata> { ["head"] = new("merge") });
+            "start", new Dictionary<string, FlowchartNodeMetadata> { ["head"] = new(policy) });
 
         Assert.Equal(ActivityChildTimeRelation.FirstBeforeSecond, _structures.RelateChildren(flow, "body", "body"));
         Assert.NotEqual(ActivityChildTimeRelation.Unordered, _structures.RelateChildren(flow, "head", "body"));
@@ -243,12 +245,14 @@ public sealed class FlowchartChildTimeRelationTests : IDisposable
     }
 
     // A merge loop head whose fork sends both branches back runs once per returning branch, so the loop overlaps itself.
-    [Fact]
-    public void A_merge_loop_head_fed_by_two_returning_branches_overlaps_itself()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("merge")]
+    public void A_loop_head_fed_by_two_returning_branches_overlaps_itself(string? policy)
     {
         var flow = Flowchart(["start", "m", "f", "a", "b"],
             [("start", "m", null), ("m", "f", null), ("f", "a", null), ("a", "m", null), ("f", "b", null), ("b", "m", null)], "start",
-            new Dictionary<string, FlowchartNodeMetadata> { ["m"] = new("merge") });
+            new Dictionary<string, FlowchartNodeMetadata> { ["m"] = new(policy) });
 
         Assert.Equal(ActivityChildTimeRelation.Unordered, _structures.RelateChildren(flow, "a", "a"));
         Assert.Equal(ActivityChildTimeRelation.Unordered, _structures.RelateChildren(flow, "m", "m"));

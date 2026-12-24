@@ -24,7 +24,7 @@ See [witness boundaries](contracts/witness.md) for control semantics and [data m
 
 ## Qualified code baseline
 
-The [curated 76ec receipt](evidence/qualification-76ec58d00.json) and [owning issue record](https://github.com/elsa-workflows/elsa-foundation/issues/3438#issuecomment-6538498830) retain the complete witness:
+The [curated 76ec receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1174-weaver-package-witness/evidence/qualification-76ec58d00.json) and [owning issue record](https://github.com/elsa-workflows/elsa-foundation/issues/3438#issuecomment-6538498830) retain the complete witness:
 
 | Observation | Recorded result |
 |---|---|

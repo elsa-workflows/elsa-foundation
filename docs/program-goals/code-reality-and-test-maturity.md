@@ -39,11 +39,11 @@ This bucket exists so weak implementations, missing tests, TestContainers policy
 
 ## Linked Surfaces
 
-- [Executable pair observation race](../reports/executable-pair-observation-race.md), supporting [#2282](https://github.com/elsa-workflows/elsa-foundation/issues/2282); controlled real-store failures established the between-read defect, and PR #2291 delivered the correction with all six workflows passed on exact main9bba155475a5bbee5984777d99c512d50f33ad32. [Delivery proof](https://github.com/elsa-workflows/elsa-foundation/issues/2282#issuecomment-5939362790) retains earlier failures, causal mutation evidence and unrelated skips; #2282 is closed.
-- [Test maturity and weak implementation report](../reports/test-maturity-and-weak-implementation-report.md)
-- [SQLite cleanup ownership probe](../reports/sqlite-test-cleanup-probe.md), supporting [#2185](https://github.com/elsa-workflows/elsa-foundation/issues/2185); native-handle cause and cleanup-policy acceptance remain open.
-- [NotImplemented classification](../reports/notimplemented-classification.md)
-- [Unfinished work](../reports/unfinished-work.md)
+- [Executable pair observation race](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/executable-pair-observation-race.md), supporting [#2282](https://github.com/elsa-workflows/elsa-foundation/issues/2282); controlled real-store failures established the between-read defect, and PR #2291 delivered the correction with all six workflows passed on exact main9bba155475a5bbee5984777d99c512d50f33ad32. [Delivery proof](https://github.com/elsa-workflows/elsa-foundation/issues/2282#issuecomment-5939362790) retains earlier failures, causal mutation evidence and unrelated skips; #2282 is closed.
+- [Test maturity and weak implementation report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/test-maturity-and-weak-implementation-report.md)
+- [SQLite cleanup ownership probe](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/sqlite-test-cleanup-probe.md), supporting [#2185](https://github.com/elsa-workflows/elsa-foundation/issues/2185); native-handle cause and cleanup-policy acceptance remain open.
+- [NotImplemented classification](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/notimplemented-classification.md)
+- [Unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)
 - [Maps index](../maps/README.md)
 - [Skills catalog](../skills/catalog.md)
 - [Framework constitution](../../.specify/memory/constitution-framework.md)
@@ -54,7 +54,7 @@ This bucket exists so weak implementations, missing tests, TestContainers policy
 - Start from a selected verification target, not from a broad "fix tests" pass.
 - **Activity contract reality (2026-08).** The Elsa 4 activity library now has a contract-surface snapshot guard and
   an in-process behavioural drive that measures declared outcomes, outputs and required inputs against what the
-  engine actually commits ([report](../reports/elsa-4-activity-behavioural-drive-2026-08.md), issue #1119, PR #1123).
+  engine actually commits ([report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-activity-behavioural-drive-2026-08.md), issue #1119, PR #1123).
   **All 28 activities are now covered** — #1124 closed the last two (`DispatchWorkflow`, `GraphActivity`), so
   `UndrivenCoverage` is empty and its guard test is inverted to assert it stays empty. All five `DispatchWorkflow`
   outcomes are shown reachable by making a real child complete, fault, be cancelled, and become unstartable; a REST

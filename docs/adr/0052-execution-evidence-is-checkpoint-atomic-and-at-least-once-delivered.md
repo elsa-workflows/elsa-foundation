@@ -73,7 +73,7 @@ runtime post-commit intent path with both the in-memory and Groundwork checkpoin
 deterministic replay, rejection of skipped commits containing evidence work, idempotent redelivery
 after a simulated crash following the evidence write, and intact opaque kind/payload persistence in
 Groundwork. No new Runtime extension point or evidence-specific Runtime branch was required. See the
-[prototype findings](../reports/runtime-execution-evidence-seam-prototype.md).
+[prototype findings](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-execution-evidence-seam-prototype.md).
 
 ## Linked decisions
 

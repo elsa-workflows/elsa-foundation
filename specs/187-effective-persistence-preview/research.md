@@ -38,7 +38,7 @@ Baseline: main `867d5696a0e2c24b6e99b9b666fea9ede609d477`, delivered #2172 / PR 
 
 **Decision**: Show current root/shell-composed/shell-authored provenance where supplied by the existing resolver; mark exact winning-file/provider provenance unavailable. Environment/CLI/custom providers are not added by the file-only producer. Unknown local bytes stay captured and retained; portable import remains reviewed safe leaves/references only.
 
-**Rationale**: [Evidence report](../../docs/reports/runtime-composition/developer-persistence-evidence.md) disproves the suspected inline-reference leak (adapter already validates identifier-like fields), but identifies unavailable fine provenance and incomplete portable unknown export. Do not claim those broad outcomes solved.
+**Rationale**: [Evidence report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/developer-persistence-evidence.md) disproves the suspected inline-reference leak (adapter already validates identifier-like fields), but identifies unavailable fine provenance and incomplete portable unknown export. Do not claim those broad outcomes solved.
 
 **Alternatives**: Guess file origin from filenames (providers/defaults can compose differently); export arbitrary unknown values (unreviewed confidentiality policy); use an environment-enabled existing-host context (does not capture a deployed environment).
 

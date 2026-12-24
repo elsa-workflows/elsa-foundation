@@ -66,6 +66,8 @@ public sealed class KernelServing
 
     internal bool ProtectsRequestStarts { get; init; }
 
+    internal Func<Task>? PrepareExpressionAdmission { get; init; }
+
     public WorkflowRegistry Registry { get; } = new();
 
     internal Func<IReadOnlyList<KernelServedSlot>, IReadOnlyDictionary<string, IReadOnlyDictionary<string, TriggerStart>>>?

@@ -8,7 +8,7 @@
 
 **Input**: [#3359](https://github.com/elsa-workflows/elsa-foundation/issues/3359),
 [Program #3340](https://github.com/elsa-workflows/elsa-foundation/issues/3340), following the accepted
-[hosting contract](../../docs/reports/studio-hosting-contract.md) and completed infrastructure qualification.
+[hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md) and completed infrastructure qualification.
 Host developers should add package/feature administration without copying the reference application's classes.
 
 ## User Scenarios & Testing

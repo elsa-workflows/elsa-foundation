@@ -9,7 +9,7 @@
 **Input**: Deliver [#3357](https://github.com/elsa-workflows/elsa-foundation/issues/3357) within
 [Program #3340](https://github.com/elsa-workflows/elsa-foundation/issues/3340): provide standard
 Studio startup, discovery, runtime configuration and endpoint wiring without copied host infrastructure.
-Implement the relevant portion of the accepted [hosting contract](../../docs/reports/studio-hosting-contract.md).
+Implement the relevant portion of the accepted [hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md).
 
 ## User Scenarios & Testing
 
