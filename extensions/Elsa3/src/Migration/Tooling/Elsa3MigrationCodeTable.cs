@@ -159,7 +159,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ImportDiagnosticCodes.ObjectAsText] = Patch,
         [Elsa3ImportDiagnosticCodes.LiquidFileMember] = Patch,
         [Elsa3ImportDiagnosticCodes.MemoryStorageUnsupported] = new(BuildComponent, StorageDriver),
-        [Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced] = new(BuildComponent, StorageDriver),
+        [Elsa3ImportDiagnosticCodes.CustomStorageDriverUnsupported] = new(BuildComponent, StorageDriver),
         // A host function already provides the name, so nothing is left to build (spec Q11).
         [Elsa3ImportDiagnosticCodes.ReplacedFunctionReference] = Patch,
         // The input changes a value it read: the change moves into a Run JavaScript step, or onto a local copy (#5894).

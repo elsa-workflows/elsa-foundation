@@ -329,10 +329,9 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
   message. Every component diagnostic carries a `ComponentName` metadata entry (the Elsa 3 activity type, function name,
   variable type name or the trimmed Elsa 3 storage driver type). The converter attaches it to its component
   diagnostics. This specification relies on the converter's storage-driver change (see *Dependencies and boundaries*),
-  after which the converter converts a value on a custom Elsa 3 storage driver to the default `elsa.json` storage and
-  warns, and refuses one on the Memory driver. A custom driver is reported as
-  `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED`, a `storage-driver` component whose `ComponentName` is the trimmed Elsa
-  3 driver type. It is a Reconsider finding, not a blocker. The Elsa 3 memory driver is reported as
+  after which the converter refuses a value on a custom Elsa 3 storage driver or on the Memory driver. A custom driver is
+  reported as `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED`, a `storage-driver` component whose `ComponentName` is the trimmed Elsa
+  3 driver type. The Elsa 3 memory driver is reported as
   `ELS3-MEMORY-STORAGE-UNSUPPORTED`, an error and also a `storage-driver` component, whose `ComponentName` is the trimmed
   Elsa 3 memory driver type: Elsa 4 would persist a value the user chose never to persist. An Elsa 4 publication error that carries
   no structured metadata is never used to name a component. A JavaScript call, or a read of an undeclared global used as a
@@ -490,8 +489,8 @@ setting value carries a sentinel string. Search `report.json` and `report.html` 
   reference and the two wiring calls to whatever replaces the host. The CLI is temporary in the same way.
 - **Converter diagnostics this specification relies on.** The converter maps a direct call of an Elsa 3 global to the
   registered prefixed host function that carries the same member name (direct calls only), and diagnoses unregistered
-  variable types. Its storage-driver change reports `ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED` (a Reconsider
-  warning) and `ELS3-MEMORY-STORAGE-UNSUPPORTED` (an error), each carrying
+  variable types. Its storage-driver change reports `ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED` and
+  `ELS3-MEMORY-STORAGE-UNSUPPORTED` (errors), each carrying
   the driver type as `StorageDriverType` and `ComponentName`. The member-name matching and the storage-driver change
   are converter changes outside this specification, delivered by PRs #5703 and #5709.
   These supply

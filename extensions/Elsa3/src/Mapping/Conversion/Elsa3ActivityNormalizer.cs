@@ -149,7 +149,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     {
         for (var index = 0; index < (arguments?.Count ?? 0); index++)
             if (Elsa3StorageDriverCorrections.Describe(kind, arguments![index].Name, arguments[index].StorageDriverType) is { } correction)
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, correction.Severity,
+                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
                     correction.Code, correction.Message, correction.Guidance, $"$.{member}[{index}]", correction.Metadata));
     }
 
@@ -176,7 +176,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                     noticeMetadata));
             }
             if (Elsa3StorageDriverCorrections.Describe("Variable", variables[index].Name, variables[index].StorageDriverTypeName) is { } correction)
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, correction.Severity,
+                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
                     correction.Code, correction.Message, correction.Guidance, $"$.variables[{index}]", correction.Metadata));
             if (TryMapVariable(plan, variables[index], path, out var mapped, out var refusal))
             {
@@ -1408,7 +1408,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 if (Elsa3VariableMapper.DescribeUnregisteredType(wellKnownTypeRegistry, variable) is { } notice)
                     context.Info(Elsa3ImportDiagnosticCodes.VariableTypeUnregistered, notice.Message, notice.Guidance, property, metadata: notice.Metadata);
                 if (Elsa3StorageDriverCorrections.Describe("Variable", variable.Name, variable.StorageDriverTypeName) is { } correction)
-                    context.Report(correction.Severity, correction.Code, correction.Message, correction.Guidance, property, correction.Metadata);
+                    context.Error(correction.Code, correction.Message, correction.Guidance, property, metadata: correction.Metadata);
                 if (TryMapVariable(context.Plan, variable, $"{context.Node.JsonPath}{Elsa3ConversionDiagnostics.FormatProperty(property)}.value", out var mapped, out var refusal))
                     context.Node.Variables.Add(new Elsa3ContainerVariable(variable, mapped));
                 else

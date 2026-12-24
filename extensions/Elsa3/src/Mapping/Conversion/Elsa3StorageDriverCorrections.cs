@@ -4,20 +4,17 @@ using Elsa3.Mapping.Services;
 namespace Elsa3.Mapping.Conversion;
 
 /// <summary>
-/// A storage-driver finding: what the migrator must decide, or change in Elsa 3, about a member that is not stored as Elsa 3
-/// stored it. <paramref name="Metadata"/> names the member and the Elsa 3 driver type, so
-/// a report never has to parse the message.
+/// A storage-driver refusal: what the migrator must change in Elsa 3 about a member that Elsa 4 cannot store as Elsa 3 did.
+/// <paramref name="Metadata"/> names the member and the Elsa 3 driver type, so a report never has to parse the message.
 /// </summary>
-internal sealed record Elsa3StorageDriverCorrection(string Code, string Message, string Guidance, IReadOnlyDictionary<string, string> Metadata,
-    Elsa3MigrationDiagnosticSeverity Severity = Elsa3MigrationDiagnosticSeverity.Warning);
+internal sealed record Elsa3StorageDriverCorrection(string Code, string Message, string Guidance, IReadOnlyDictionary<string, string> Metadata);
 
 /// <summary>
 /// Converts Elsa 3 storage drivers to Elsa 4's default storage (<c>elsa.json</c>, stored with the workflow instance), on
 /// variables, inputs and outputs alike, reusable workflow or not. Elsa 3's Workflow Instance driver and its obsolete
 /// Workflow driver kept the value with the instance too, so they convert silently. A custom driver kept the value outside
-/// the instance: it converts with a behaviour warning, because what to do instead is the migrator's choice. The Memory
-/// driver never persisted the value, and Elsa 4 persists every variable, so it is refused. The storage-driver migration
-/// guide walks through the choices.
+/// the instance and the Memory driver never persisted it. Elsa 4 persists every such member with the instance, so both are
+/// refused. The storage-driver migration guide walks through the choices.
 /// </summary>
 internal static class Elsa3StorageDriverCorrections
 {
@@ -64,8 +61,8 @@ internal static class Elsa3StorageDriverCorrections
     }
 
     /// <summary>
-    /// The correction for a <paramref name="memberKind"/> (<c>Variable</c>, <c>Input</c> or <c>Output</c>) named
-    /// <paramref name="memberName"/> on <paramref name="storageDriverTypeName"/>, or <c>null</c> when the driver kept the
+    /// The refusal of a <paramref name="memberKind"/> (<c>Variable</c>, <c>Input</c> or <c>Output</c>) named
+    /// <paramref name="memberName"/> on <paramref name="storageDriverTypeName"/>; <c>null</c> when the driver kept the
     /// value with the workflow instance.
     /// </summary>
     internal static Elsa3StorageDriverCorrection? Describe(string memberKind, string memberName, string? storageDriverTypeName)
@@ -91,15 +88,14 @@ internal static class Elsa3StorageDriverCorrections
                 $"Elsa 4 persists every {noun} with the workflow instance.",
                 $"Decide why the Memory driver was chosen, change the workflow in Elsa 3, and run the migration again. If the value may be persisted, select the Workflow Instance storage driver for the {noun}. " +
                 $"If it must never be persisted (a secret, a token, a large or short-lived value), change the workflow so that no {noun} holds it. {Guide} walks through the choices.",
-                metadata,
-                Elsa3MigrationDiagnosticSeverity.Error);
+                metadata);
 
         return new(
-            Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced,
-            $"{memberKind} '{memberName}' used the custom Elsa 3 storage driver '{driver}', which kept its value outside the workflow instance. " +
-            $"The converter does not carry storage drivers over: the {noun} converts to Elsa 4's default storage (elsa.json), so its value is now stored with the workflow instance.",
-            $"Decide whether the value may live in the workflow instance. If it must stay in the driver's storage (such as a blob store), " +
-            $"plan an Elsa 4 solution for that need before the workflow runs in production. {Guide} walks through the choices.",
+            Elsa3ImportDiagnosticCodes.CustomStorageDriverUnsupported,
+            $"{memberKind} '{memberName}' uses the custom Elsa 3 storage driver '{driver}', which kept its value outside the workflow instance. " +
+            $"Elsa 4 persists every {noun} with the workflow instance.",
+            $"Decide whether the value may live in the workflow instance, change the workflow in Elsa 3, and run the migration again. If it may, select the Workflow Instance storage driver for the {noun}. " +
+            $"If it must stay in the driver's storage (such as a blob store), keep only a reference to it in the {noun}, and read and write the value with activities. {Guide} walks through the choices.",
             metadata);
     }
 }

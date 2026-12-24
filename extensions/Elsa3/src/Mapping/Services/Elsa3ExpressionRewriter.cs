@@ -5152,13 +5152,13 @@ public static class Elsa3ImportDiagnosticCodes
     public const string LiquidFileMember = "ELS3-BEHAVIOUR-LIQUID-FILE-MEMBER";
 
     /// <summary>
-    /// Warning: a variable, input or output used a custom Elsa 3 storage driver, which kept its value outside the workflow
-    /// instance. It converts to Elsa 4's default storage (elsa.json), so the value is now stored with the workflow
-    /// instance; the migrator plans an Elsa 4 solution if it must stay elsewhere (docs/migration/elsa3-storage-drivers.md).
+    /// Error: a variable, input or output uses a custom Elsa 3 storage driver, which kept its value outside the workflow
+    /// instance. Elsa 4 persists every such member with the instance, so the definition is refused; the migrator decides in
+    /// Elsa 3 whether it may be stored there (docs/migration/elsa3-storage-drivers.md).
     /// Metadata: VariableName, InputName or OutputName, StorageDriverType (the Elsa 3 driver type), ComponentKind
     /// (storage-driver) and ComponentName (the same driver type, for the migration report's component inventory).
     /// </summary>
-    public const string CustomStorageDriverReplaced = "ELS3-BEHAVIOUR-CUSTOM-STORAGE-DRIVER-REPLACED";
+    public const string CustomStorageDriverUnsupported = "ELS3-CUSTOM-STORAGE-DRIVER-UNSUPPORTED";
 
     /// <summary>
     /// A script uses an Elsa 3 global that a host function replaces (#5664) other than in a direct call: aliased, passed as
