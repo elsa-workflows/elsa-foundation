@@ -93,6 +93,7 @@ internal static class Elsa3MigrationCodeTable
         [Elsa3ActivityDiagnosticCodes.DispatchInputNames] = Patch,
         [Elsa3ActivityDiagnosticCodes.DispatchTargetComputed] = Patch,
         [Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed] = Patch,
+        // Retired by #6339; kept, as every retired code is.
         [Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection] = Patch,
         [Elsa3ActivityDiagnosticCodes.HttpParsedContentJson] = Patch,

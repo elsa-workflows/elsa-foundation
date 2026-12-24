@@ -94,39 +94,67 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal("north", request.Headers["X-Acme-Tenant"]);
     }
 
-    [Fact(Skip = "#6339: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted). By the kernel's code it refuses the Authorization the conversion folds into the headers, because that header carries credentials.")]
-    public async Task Headers_with_several_values_and_a_folded_script_authorization_are_sent()
+    // #6339: the host refuses these headers, so a fixed one is refused at the import and never reaches a run.
+    [Theory]
+    [InlineData("literal", "create an http connection that holds the credential")]
+    [InlineData("script", "create an http connection that holds the credential")]
+    [InlineData("variable", "create an http connection that holds the credential")]
+    [InlineData("authorization", "create an http connection that holds the credential")]
+    [InlineData("X-Api-Key", "create an http connection that uses the API key scheme")]
+    [InlineData("Cookie", "create an http connection that uses the API key scheme")]
+    [InlineData("Proxy-Authorization", "set up the proxy and its login on the Elsa 4 host")]
+    public async Task A_credential_is_refused_at_the_import_with_guidance(string source, string guidance)
     {
         await using var receiver = await Receiver.Start();
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var call = Call(receiver.Url + "/plain");
-        call["requestHeaders"] = new JsonObject { ["typeName"] = "HttpHeaders", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = """{"Accept":["application/json","text/plain"],"X-Acme-Tenant":"north"}""" } };
-        call["authorization"] = Script("String", "return 'Bearer ' + 'acme-' + 'token';");
+        var definition = Definition(Sequence(call));
+        switch (source)
+        {
+            case "literal":
+                call["authorization"] = Literal("fixture-inert");
+                break;
+            case "script":
+                call["authorization"] = Script("String", "return 'fixture-' + 'inert';");
+                break;
+            case "variable":
+                call["authorization"] = new JsonObject { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Variable", ["value"] = new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken" } } };
+                definition["variables"] = new JsonArray(new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken", ["typeName"] = "String", ["value"] = "fixture-inert" });
+                break;
+            default:
+                call["requestHeaders"] = new JsonObject { ["typeName"] = "HttpHeaders", ["expression"] = new JsonObject { ["type"] = "Literal", ["value"] = $$"""{"{{source}}":["fixture-inert"]}""" } };
+                break;
+        }
 
-        Completed(await host.RunAsync(await ImportPublish(host, Definition(Sequence(call)))));
+        var handle = await host.UploadCollectionJsonAsync(new JsonArray(definition).ToJsonString());
+        var (plan, items) = await host.AnalyzeAsync(handle);
+        var apply = await host.ApplyAsync(handle, plan, Guid.NewGuid().ToString("N"), Elsa3ImportHost.Required(Assert.Single(items), "sourceVersionId"));
 
-        var request = Assert.Single(receiver.Requests);
-        Assert.Equal("application/json, text/plain", request.Headers["Accept"]);
-        Assert.Equal("north", request.Headers["X-Acme-Tenant"]);
-        Assert.Equal("Bearer acme-token", request.Headers["Authorization"]);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, apply.StatusCode);
+        var body = apply.Body.ToJsonString();
+        Assert.Contains(guidance, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("fixture-inert", body, StringComparison.Ordinal);
+        Assert.Empty(receiver.Requests);
     }
 
-    [Fact(Skip = "#6339: the SendHttpRequest 'call' faults with http.request.invalid on the kernel host (workflow Faulted, call=Faulted). By the kernel's code it refuses the Authorization the conversion folds into the headers, because that header carries credentials.")]
-    public async Task A_script_header_map_with_single_strings_and_an_authorization_variable_are_sent()
+    // The import cannot know the names a script returns, so the host refuses them before it sends a request.
+    [Theory]
+    [InlineData("authorization")]
+    [InlineData("X-Api-Key")]
+    [InlineData("Cookie")]
+    [InlineData("Proxy-Authorization")]
+    public async Task A_credential_header_from_a_script_is_refused_by_the_host_before_any_request(string header)
     {
         await using var receiver = await Receiver.Start();
         await using var host = await Elsa3ImportHost.StartAsync(withHttp: true);
         var call = Call(receiver.Url + "/plain");
-        call["requestHeaders"] = Script("HttpHeaders", "return { 'X-Acme-Tenant': 'south' };");
-        call["authorization"] = new JsonObject { ["typeName"] = "String", ["expression"] = new JsonObject { ["type"] = "Variable", ["value"] = new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken" } } };
-        var definition = Definition(Sequence(call));
-        definition["variables"] = new JsonArray(new JsonObject { ["id"] = "token-id", ["name"] = "AcmeToken", ["typeName"] = "String", ["value"] = "Bearer acme-variable" });
+        call["requestHeaders"] = Script("HttpHeaders", $"return {{ '{header}': 'fixture-inert' }};");
 
-        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+        var run = await host.RunAsync(await ImportPublish(host, Definition(Sequence(call))));
 
-        var request = Assert.Single(receiver.Requests);
-        Assert.Equal("south", request.Headers["X-Acme-Tenant"]);
-        Assert.Equal("Bearer acme-variable", request.Headers["Authorization"]);
+        Assert.Contains("call=Faulted", run.Describe(), StringComparison.Ordinal);
+        Assert.Equal("http.request.invalid", run.Workflow?.SubStatus);
+        Assert.Empty(receiver.Requests);
     }
 
     [Theory]
