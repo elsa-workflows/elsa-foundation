@@ -9,17 +9,15 @@ namespace Kernel.Durable;
 
 internal sealed partial class ActorAdapter
 {
-    private sealed class ActorTurn : Contract.IActorTurn, IRootValueTurn, Contract.IRetainedRootResponseTurn
+    private sealed class ActorTurn : Contract.IActorTurn, Contract.IRetainedRootResponseTurn
     {
         private readonly Durable.InMemoryStore? _inMemory;
         private readonly IRootDispatchHeaders? _roots;
         private readonly Durable.FoundationSelfIssuer? _issueSelf;
         private readonly Func<string, string>? _rootJobHandle;
-        private readonly bool _rootTimedJobIssuance;
-        private readonly RootValueReader? _readRootValue;
+        private readonly bool _rootTimedJobs;
         private readonly int _terminalOutputLimit;
         private readonly string? _primaryChildType;
-        private List<Durable.FoundationValue>? _values;
         private List<Contract.ActorAssignmentCapture>? _assignments;
         private Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
         private readonly Durable.TurnInput _input;
@@ -39,15 +37,14 @@ internal sealed partial class ActorAdapter
         private bool _migrated;
 
         public ActorTurn(Durable.InMemoryStore? store, IRootDispatchHeaders? roots, Durable.TurnInput input, Contract.ActorHeader header, object? ambient,
-            Durable.FoundationSelfIssuer? issueSelf, Func<string, string>? rootJobHandle, bool rootTimedJobIssuance, RootValueReader? readRootValue,
+            Durable.FoundationSelfIssuer? issueSelf, Func<string, string>? rootJobHandle, bool rootTimedJobs,
             int terminalOutputLimit, string? primaryChildType)
         {
             _inMemory = store;
             _roots = roots;
             _issueSelf = issueSelf;
             _rootJobHandle = rootJobHandle;
-            _rootTimedJobIssuance = rootTimedJobIssuance;
-            _readRootValue = readRootValue;
+            _rootTimedJobs = rootTimedJobs;
             _terminalOutputLimit = terminalOutputLimit;
             _primaryChildType = primaryChildType;
             _input = input;
@@ -77,22 +74,6 @@ internal sealed partial class ActorAdapter
         public IReadOnlyList<Contract.Message> Inbox { get; }
         public string? State { get; set; }
         public object? Ambient { get; }
-
-        Durable.FoundationValueReference IRootValueTurn.StoreValue(ReadOnlySpan<byte> payload)
-        {
-            if (_readRootValue is null || _row.FoundationDispatchHeader is null)
-                throw new NotSupportedException("Values require a persisted root in the qualification profile.");
-            var value = new Durable.FoundationValue(payload);
-            (_values ??= []).Add(value);
-            return value.Reference;
-        }
-
-        ValueTask<byte[]?> IRootValueTurn.ReadValueAsync(Durable.FoundationValueReference reference, CancellationToken cancellationToken)
-        {
-            if (_readRootValue is null || _row.FoundationDispatchHeader is not { } header)
-                throw new NotSupportedException("Values require a persisted root in the qualification profile.");
-            return _readRootValue(header, new(_row.Id, _row.Creation), reference, cancellationToken);
-        }
 
         void Contract.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
         {
@@ -177,7 +158,7 @@ internal sealed partial class ActorAdapter
         public void StartJob(string key, string? arguments = null, TimeSpan? timeout = null)
         {
             HeaderLimits.RequireName(key, nameof(key), preservesCodeUnits: true);
-            if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobIssuance)
+            if (_rootJobHandle is not null && timeout is not null && !_rootTimedJobs)
                 throw new NotSupportedException("This PostgreSQL job profile supports untimed jobs.");
             ArgumentOutOfRangeException.ThrowIfLessThan(timeout ?? TimeSpan.Zero, TimeSpan.Zero, nameof(timeout));
             long? deadline = timeout is { } period ? checked(Now + (long)period.TotalMilliseconds) : null;
@@ -307,7 +288,6 @@ internal sealed partial class ActorAdapter
             var wasRunning = _row.Status == Durable.InstanceStatus.Running;
             var ended = wasRunning && _status != Contract.ActorStatus.Running;
             var outcome = _turn.Outcome((Durable.InstanceStatus)_status);
-            outcome.FoundationValues = _values;
             outcome.FoundationAssignmentCaptures = _assignments;
             outcome.FoundationRetainedResponse = _retainedResponse;
             var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == Contract.Kinds.Terminate) ||

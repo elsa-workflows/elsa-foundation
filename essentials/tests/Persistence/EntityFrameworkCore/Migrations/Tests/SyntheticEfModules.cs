@@ -1,3 +1,4 @@
+using Elsa.Persistence.EntityFramework.Tooling;
 using CShells.Features;
 using Elsa.Persistence.EntityFramework;
 using System.Reflection;
@@ -11,7 +12,9 @@ internal sealed record SyntheticModule(
     string HistoryModule,
     string[]? DependsOn = null,
     Type? PostgreSql = null,
-    Type[]? PostMigration = null);
+    Type? SqlServer = null,
+    Type[]? PostMigration = null,
+    bool ConnectsItself = false);
 
 /// <summary>
 /// Persisted assemblies carrying real EF module or enrolled feature metadata for synthetic producer and
@@ -37,7 +40,9 @@ internal static class SyntheticEfModules
             List<object?> values = [module.HistoryModule];
             Add(nameof(EfModuleAttribute.DependsOn), module.DependsOn);
             Add(nameof(EfModuleAttribute.PostgreSql), module.PostgreSql);
+            Add(nameof(EfModuleAttribute.SqlServer), module.SqlServer);
             Add(nameof(EfModuleAttribute.PostMigration), module.PostMigration);
+            Add(nameof(EfModuleAttribute.ConnectsItself), module.ConnectsItself ? true : null);
             return new CustomAttributeBuilder(constructor, [module.Name, typeof(object)], [.. properties], [.. values]);
 
             void Add(string name, object? value)
@@ -74,6 +79,30 @@ internal static class SyntheticEfModules
         for (var index = 0; index < moduleCount; index++)
             featureType.SetCustomAttribute(new CustomAttributeBuilder(moduleConstructor, [$"Synthetic.Legacy.Module{index:D4}"]));
 
+        featureType.CreateType();
+
+        using var image = new MemoryStream();
+        builder.Save(image);
+        return Assembly.Load(image.ToArray());
+    }
+
+    /// <summary>Emits a host file that declares <paramref name="defaults"/> as its shell-default composer, and no module or feature.</summary>
+    public static Assembly BuildHost(string directory, string assemblyName, Type defaults)
+    {
+        var constructor = typeof(EfToolingShellDefaultsAttribute).GetConstructor([typeof(Type)])!;
+        var builder = new PersistedAssemblyBuilder(new(assemblyName), typeof(object).Assembly, [new CustomAttributeBuilder(constructor, [defaults])]);
+        builder.DefineDynamicModule(assemblyName);
+        var path = Path.Join(directory, $"{assemblyName}.dll");
+        builder.Save(path);
+        return Assembly.LoadFrom(path);
+    }
+
+    /// <summary>Emits one shell feature, named after its class, that uses <paramref name="moduleName"/>.</summary>
+    public static Assembly BuildModuleFeature(string assemblyName, string featureName, string moduleName)
+    {
+        var builder = new PersistedAssemblyBuilder(new AssemblyName(assemblyName), typeof(object).Assembly, []);
+        var featureType = DefineShellFeature(builder.DefineDynamicModule(assemblyName), $"{featureName}Feature");
+        featureType.SetCustomAttribute(new CustomAttributeBuilder(typeof(UsesEfModuleAttribute).GetConstructor([typeof(string)])!, [moduleName]));
         featureType.CreateType();
 
         using var image = new MemoryStream();

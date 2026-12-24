@@ -862,19 +862,17 @@ public sealed class InstalledActivityTests
     }
 
     // Spec 1261: the shell's own Test Run namespace, as the hosting feature derives it, gets the shell tenant's connections
-    // through the one method both connection paths ask; a shell that takes no Test Runs gives that namespace none.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_shell_gives_its_own_Test_Runs_its_tenants_connections(bool takesTestRuns)
+    // through the one method both connection paths ask.
+    [Fact]
+    public void A_shell_gives_its_own_Test_Runs_its_tenants_connections()
     {
         var tenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
         var testTenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Isolate(tenant, "workflow-test-run");
         var shell = new Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime(null!, null!, null!, null!,
-            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant: takesTestRuns ? testTenant : null);
+            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant);
 
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
-        Assert.Equal(takesTestRuns ? tenant.Tenant : null, shell.ConnectionTenantFor(testTenant.Tenant));
+        Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(testTenant.Tenant));
         Assert.Null(shell.ConnectionTenantFor(Elsa.ActorFoundation.Hosting.EmbeddedTenant.Isolate(tenant, "another-purpose").Tenant));
     }
 

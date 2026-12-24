@@ -13,6 +13,4 @@ On the shipped Kernel hosting feature, set `AssignmentCaptureDefinition` to the 
 Leaving the byte budget unset disables new capture. Author the approved declaration with
 `"captureAssignments": true` and publish the version.
 
-When updating an existing shipped store, use the existing stopped-store `UpgradeActorStoreFormat` operation.
-A current store has message protocol 40. The migration keeps the released SQLite predecessor and protocol 39
-upgrade paths. Remove the upgrade switch after the provider reports the store is current.
+A store created by an earlier preview cannot be updated. Start with an empty store.

@@ -3517,6 +3517,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 StoreBatchRules.Validate(batch, ownedSets: _store.OwnedSetsAvailable, supportsJobTrialClear: _store.SupportsJobTrialClear,
                     supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true, supportsRootTimerRearms: true);
                 StoreBatchRules.RequirePhysicalCapability(batch,_store.PhysicalRetirementAvailable);
+                for (var i = 0; i < units.Count; i++)
+                    if (units[i].Slot?.Row is { } loaded && loaded.Revision == units[i].Expected) CreationProtocol.ValidateProgress(batch.Turns[i], loaded);
                 if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(batch, physicalRetirement: _store.PhysicalRetirementAvailable);
                 if (!CommitClockAvailable) CommitClockFacts.RejectUnsupported(batch);
                 if (units is [{ FoundationCatchUpBudget: { } budget }])
@@ -3738,7 +3740,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     ? new((original with { }).AsKernelTicket(), (completed.Message with { }).AsKernelTicket(),
                         completed.JobDeadline is null ? null : completed.CompletedAt) : null,
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
-            FoundationValues = unit.FoundationValues,
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
             FoundationTerminalOutput = unit.FoundationTerminalOutput,

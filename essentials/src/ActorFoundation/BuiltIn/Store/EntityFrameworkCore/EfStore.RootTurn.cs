@@ -9,7 +9,7 @@ public sealed partial class EfStore
     internal sealed record RootTurnCheckpoint(string Tenant, string Reference, RootImage Current, InstanceStatus Status,
         string State, string Header, byte[]? Wire, long Growth, int StateVersion, Message[] Inputs, FoundationSelfIssuer? Issue, string[]? Recalls,
         bool? OperatorSuspension, bool OperatorTermination, RootJobState? JobState, RootJobCompletion? JobCompletion, bool TimedJob,
-        IReadOnlyList<FoundationValue>? Values, string[]? SettledJobs = null, bool WithheldInputs = false)
+        string[]? SettledJobs = null, bool WithheldInputs = false)
         : QualifiedRootCheckpoint(checked(Current.Revision + 1))
     {
         internal RootChildEffects? ChildEffects { get; init; }
@@ -18,12 +18,12 @@ public sealed partial class EfStore
             RootCheckpointStatements.For(db).BindRootTurnAsync(db, this, cancellationToken);
 
         // The common continuation: a running root that takes its own timers or sends and nothing else. No job, child,
-        // value, recall, operator command or suspension is involved.
+        // recall, operator command or suspension is involved.
         internal bool ConsumesOnlyOwnInputs => Issue is not null && Current is { Suspended: false, Actor.Creation: 1 } && !WithheldInputs &&
             !TimedJob && JobCompletion is null && Inputs.Length > 0 &&
             Array.TrueForAll(Inputs, input => input.InboxKey is { Scope: -1, Match: null } && input.Kind is not (Kinds.Job or Kinds.Cascade)) &&
             (Recalls is null or { Length: 0 }) && (SettledJobs is null or { Length: 0 }) && OperatorSuspension is null &&
-            !OperatorTermination && (Values is null or { Count: 0 }) &&
+            !OperatorTermination &&
             // A store that takes children attaches their descriptor to every turn. One with no child work only carries the
             // registry, which the update writes as the separate statement does.
             ChildEffects is null or { Starts.Length: 0, Inputs.Length: 0, Notice: null, Cascade: null, JobPage: null, PendingBirths: null };
@@ -110,7 +110,7 @@ public sealed partial class EfStore
         IReadOnlyList<Message> inputs, PartitionFence fence, InstanceStatus status, string? state, int stateVersion,
         string typeData, IReadOnlyDictionary<string, string> labels, string? journal, string[]? recalls = null, bool? operatorSuspension = null,
         RootJobState? jobState = null, RootJobCompletion? jobCompletion = null, bool timedJob = false,
-        IReadOnlyList<FoundationValue>? values = null, bool operatorTermination = false, long terminalGrowth = 0, string[]? settledJobs = null,
+        bool operatorTermination = false, long terminalGrowth = 0, string[]? settledJobs = null,
         bool withheldInputs = false)
     {
         RequireQualifiedRootWriter();
@@ -136,7 +136,7 @@ public sealed partial class EfStore
         var image = new InstanceRow(current.Actor.Id, "", "", status, "null", checked(current.Revision + 1), null)
             .WithFoundationState(stored);
         var root = new RootTurnCheckpoint(tenant, reference, current, status, StoredState.Encode(image),
-            header, wire, terminalGrowth, stateVersion, accepted, RootSelfIssuer, recalls, operatorSuspension, operatorTermination, jobState, jobCompletion, timedJob, values,
+            header, wire, terminalGrowth, stateVersion, accepted, RootSelfIssuer, recalls, operatorSuspension, operatorTermination, jobState, jobCompletion, timedJob,
             settledJobs, withheldInputs);
         var turn = new TurnCommit(image.Id, null, null, [], [], [], [], [], journal);
         return new(turn, root);

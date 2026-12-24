@@ -66,6 +66,7 @@ public sealed partial class EfStore
         if (joined is not null)
             db.Database.SetDbConnection(joined.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
+        RequireOrdinaryJournals(db, batch, root);
         db.Database.AutoSavepointsEnabled = false;
         // An already-open connection can have a caller's active reader, which prevents unregistering a temporary function.
         var formatFunction = db.Database.IsSqlite() && !db.UsesSqliteShippedInstall &&
@@ -141,6 +142,7 @@ public sealed partial class EfStore
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
         var rows = new RowGroups(dialect, db.Model, exact)
         {
+            KeepsTenantRuns = KeepsTenantRuns(db),
             SequencedJournal = db.UsesRootSequencedJournal ? WorkflowHistoryStatements.For(db) : null,
             Playback = db.UsesRootPlayback ? db.UsesRootPlaybackDescendants ? 2 : 1 : 0
         };
@@ -594,6 +596,9 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     /// <summary>Whether the journal rows' Playback rows are written too (EfStore.RootHistoryWriter.cs): 0 no, 1 Playback, 2 Playback with descendant scopes.</summary>
     public int Playback { get; init; }
 
+    /// <summary>Whether the store holds tenants' runs, which only their checkpoint writer changes (EfStore.KeepsTenantRuns).</summary>
+    public bool KeepsTenantRuns { get; init; }
+
     /// <summary>The journal insert, up to its column list.</summary>
     public const string Journal = """INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")""";
 
@@ -622,6 +627,16 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     private static string Names(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => $"\"{c.Name}\""));
     private static string Refs(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => c.Ref("s")));
 
+    /// <summary>
+    /// The stored row an update may replace, as part of its WHERE: a retired run stays retired, only an ended run retires and
+    /// it keeps its status, and a live run's job counter never moves backwards. A refused row is a count that does not match.
+    /// <see cref="EfStore.Replaces"/> is the same rule for a commit that EF writes.
+    /// </summary>
+    private string Allowed(string stored, string retired, string status, string counter) =>
+        $"""{stored}"Retired" <> {dialect.True}{NoTenant(stored)} AND ({retired} = {dialect.True} AND {stored}"Status" <> {(int)InstanceStatus.Running} AND {stored}"Status" = {status} OR {retired} <> {dialect.True} AND ({stored}"NextJobGeneration" IS NULL OR {stored}"NextJobGeneration" <= {counter}))""";
+
+    private string NoTenant(string stored) => KeepsTenantRuns ? $""" AND {stored}"FoundationReference" IS NULL""" : "";
+
     /// <summary>Writes everything gathered to <paramref name="c"/>; <paramref name="bound"/> and <paramref name="epoch"/> are an owned set's bound and a mark's epoch.</summary>
     public void Flush(OwnedCommand c, Func<string> bound, Func<string> epoch)
     {
@@ -640,14 +655,14 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
             {
                 case Kind.InstanceDelete:
                     dialect.Checked(c, dialect.DeleteJoin("Instances", Source([C<InstanceEntity>("Id"), C<InstanceEntity>("Revision")]),
-                        """t."Id" = s."vId" AND t."Revision" = s."vRevision" """), rows.Count);
+                        $"""t."Id" = s."vId" AND t."Revision" = s."vRevision"{NoTenant("t.")} """), rows.Count);
                     break;
                 case Kind.InstanceUpdate:
                 {
                     var columns = Of<InstanceEntity>(InstanceColumns);
                     var source = Source([.. columns, C<InstanceEntity>("Id", "Actor"), C<InstanceEntity>("Revision", "Expected")]);
                     dialect.Checked(c, dialect.UpdateJoin("Instances", [.. columns.Skip(1).Select(column => (column.Name, column.Ref("s")))], source,
-                        """t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" """), rows.Count);
+                        $"""t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" AND {Allowed("t.", "s.\"vRetired\"", "s.\"vStatus\"", "s.\"vNextJobGeneration\"")}"""), rows.Count);
                     break;
                 }
                 case Kind.InstanceInsert:
@@ -672,7 +687,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 case Kind.JournalInsert:
                 {
                     var columns = Of<JournalEntity>(["Partition", "Position", "Instance", "Revision", "Entries"]);
-                    // In send order: a journal row of an actor follows its earlier ones (the Root journal triggers check it).
+                    // In send order: a journal row of an actor follows its earlier ones.
                     dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
                     // Then their sequenced journal ranges, from the entry counts the host counted (row value 5).
                     if (SequencedJournal is { } statements)
@@ -753,7 +768,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
         {
             case Kind.InstanceDelete:
                 foreach (var row in rows)
-                    dialect.Checked(c, $"""DELETE FROM "Instances" WHERE "Id" = {P(C<InstanceEntity>("Id"), row[0])} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[1])}""", 1);
+                    dialect.Checked(c, $"""DELETE FROM "Instances" WHERE "Id" = {P(C<InstanceEntity>("Id"), row[0])} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[1])}{NoTenant("")}""", 1);
                 return true;
             case Kind.InstanceUpdate:
             {
@@ -763,7 +778,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     var set = string.Join(", ", columns.Skip(1).Select((column, i) => $"\"{column.Name}\" = {P(column, row[i + 1])}"));
                     var alias = P(columns[0], row[columns.Length]);       // a provider-equal spelling (AliasUpdateGuard), or null; one text either way
                     var actor = $" AND ({alias} IS NULL OR \"Id\" = {alias})";
-                    dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])}""", 1);
+                    string Value(string name) { var i = Array.IndexOf(InstanceColumns, name); return P(columns[i], row[i]); }
+                    dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])} AND {Allowed("", Value("Retired"), Value("Status"), Value("NextJobGeneration"))}""", 1);
                 }
                 return true;
             }

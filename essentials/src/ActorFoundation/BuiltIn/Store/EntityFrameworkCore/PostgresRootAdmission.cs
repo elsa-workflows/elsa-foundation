@@ -26,7 +26,8 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         internal override bool SameStore(RootSource other) =>
             other is PinnedRootSource pin && pin.Marker == Marker && pin.Namespace == Namespace;
     }
-    // Bound the formatting and payload cost of a duplicate that loses the batched receipt claim.
+    // A repeated start with more input than this is recognized before its creator is encoded and sent, also when the encoded
+    // creator would be too large to store.
     private const int BatchedStartInputCodeUnits = 8 * 1024;
 
     internal static bool IsIssuedReferenceShape(string? reference) =>
@@ -97,8 +98,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private static async Task InstallUnderFormatFenceAsync(KernelDb db, CancellationToken cancellationToken,
-        bool existingAuthoritiesOnly = false)
+    private static async Task InstallUnderFormatFenceAsync(KernelDb db, CancellationToken cancellationToken)
     {
         await EfStore.RequirePreviewInstallSchemaAsync(db, cancellationToken);
         // A second Embedded process can open the same preview database while the first is installing.
@@ -110,8 +110,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             await EfStore.MayCreatePostgresRetainedResponseAuthorityAsync(db, cancellationToken);
         var createPreparedWaitAuthority = db.UsesPreparedWaitDelivery &&
             await MayCreatePreparedWaitAuthorityAsync(db, cancellationToken);
-        if (existingAuthoritiesOnly && (createKeyedAuthority || createPublicEventAuthority || createRetainedResponseAuthority || createPreparedWaitAuthority))
-            throw new StoreFormatException("The shipped PostgreSQL root authority is incomplete.");
         const string definitions = """
             CREATE TABLE IF NOT EXISTS "FoundationRootIssuer" (
                 "Singleton" boolean PRIMARY KEY CHECK ("Singleton"), "Key" bytea NOT NULL,
@@ -125,7 +123,7 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 WHERE "Executable" IS NOT NULL;
             CREATE TABLE IF NOT EXISTS "FoundationRootReceipts" (
                 "Tenant" text COLLATE "C" NOT NULL, "Operation" text COLLATE "C" NOT NULL,
-                "Reference" text COLLATE "C" NOT NULL REFERENCES "FoundationRootBirths" ("Reference") DEFERRABLE INITIALLY DEFERRED,
+                "Reference" text COLLATE "C" NOT NULL REFERENCES "FoundationRootBirths" ("Reference"),
                 "Until" bigint NOT NULL, PRIMARY KEY ("Tenant", "Operation"));
             CREATE INDEX IF NOT EXISTS "IX_FoundationRootReceipts_Until" ON "FoundationRootReceipts" ("Until");
             CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_Pending"
@@ -134,7 +132,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             """;
         await db.Database.ExecuteSqlRawAsync(db.UsesRootInlinePromotion
             ? RootInlineBirthRevision.Columns(definitions, sqlite: false) : definitions, cancellationToken);
-        if (db.UsesRootInlinePromotion) await RootInlineBirthRevision.InstallPostgresAsync(db, cancellationToken);
         if (db.UsesRootKeyedStarts) await RootKeyedAdmission.InstallPostgresAsync(db, createKeyedAuthority, cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -176,8 +173,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
                 """, cancellationToken);
         if (db.UsesRootParkedOperators)
             await EfStore.InstallRootParkClearingAsync(db, cancellationToken);
-        if (db.UsesRootValueProtocol)
-            await EfStore.InstallRootValuesAsync(db, cancellationToken);
         // The actor list and its one projector follow the profile's capabilities, terminal marks included.
         await EfStore.InstallRootActorListAsync(db, cancellationToken);
         if (db.UsesRootRetentionPolicy)
@@ -216,7 +211,6 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         await RootScheduleInventory.RequirePostgresDefinitionsAsync(db, token);
         await RootScheduleControls.RequirePostgresDefinitionsAsync(db, token);
         await RootScheduleLineage.RequirePostgresDefinitionsAsync(db, token);
-        await EfStore.VerifyInstalledRootSelfAsync(db, token);
 
         var references = new PostgresDefinitionReferences();
         await references.CreateAsync(db, token);
@@ -294,19 +288,21 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         }
         var reference = FoundationRootCreator.ReferenceFor(issuer.Key, tenant, new(actor.Id, 1));
         var windowMs = (long)window.TotalMilliseconds;
-        var claimFirst = spec.Input is { Length: > BatchedStartInputCodeUnits };
-        if (claimFirst && !await statements.ClaimStartReceiptAsync(db, pin, tenant, digest, reference, windowMs, cancellationToken))
-            return await Replay();
+        if (spec.Input is { Length: > BatchedStartInputCodeUnits } &&
+            await statements.ReadStartReceiptAsync(db, pin, tenant, digest, liveOnly: true, cancellationToken) is { } live)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new(live, true);
+        }
 
         var creator = FoundationRootCreator.Create(actor, operation, digest, spec, due, reply?.Address);
         var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
         var (header, payload) = EncodeCreator(creator);
-        var fits = FitsEnvelope(header, payload, reply?.Address);
+        if (!FitsEnvelope(header, payload, reply?.Address)) throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
 
-        var write = await statements.WriteStartAsync(db, pin, new(tenant, digest, reference, windowMs, claimFirst,
-            creator, fingerprint, fits, header, payload, reply?.Address), cancellationToken);
+        var write = await statements.WriteStartAsync(db, pin, new(tenant, digest, reference, windowMs,
+            creator, fingerprint, header, payload, reply?.Address), cancellationToken);
         if (!write.Claimed) return await Replay();
-        if (!fits) throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
         if (!write.Enqueued)
             throw new InvalidOperationException("A generated root start must commit its creator with the receipt.");
         await transaction.CommitAsync(cancellationToken);

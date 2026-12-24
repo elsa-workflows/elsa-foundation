@@ -146,13 +146,13 @@ public sealed partial class EfStore
             SELECT to_regclass('"FoundationActorList"') IS NOT NULL
                 AND (NOT {installed} OR to_regclass('"FoundationWorkflowHistory"') IS NOT NULL)
                 AND EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_trigger source
-                    JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                    JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                        AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                    WHERE source.tgrelid = to_regclass('"Instances"')
-                        AND source.tgname::text = ANY({required}) AND source.tgenabled IN ('O', 'A')
-                    GROUP BY source.tgrelid HAVING count(*) = {required.Length}
+                    SELECT 1 FROM pg_catalog.pg_class relation
+                    WHERE relation.oid = to_regclass('"Instances"') AND {required.Length} = (
+                        SELECT count(*) FROM pg_catalog.pg_trigger source
+                        JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
+                            AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
+                        WHERE source.tgrelid = relation.oid
+                            AND source.tgname::text = ANY({required}) AND source.tgenabled IN ('O', 'A'))
                 ) AS "Value"
             """).SingleAsync(token))
             throw new StoreFormatException("The installed workflow history source or one of its projection triggers is incomplete.");

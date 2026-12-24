@@ -10,27 +10,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workbench.Qualification;
 
-internal static partial class WorkbenchPostgresPreview
+internal static partial class WorkbenchChecks
 {
-    internal static async Task RunShippedChildrenAsync(string executable, bool postgres, bool stock)
+    internal static async Task RunChildrenAsync(string executable, bool postgres)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var token = deadline.Token;
         var requestTimeout = TimeSpan.FromSeconds(4);
         var workspace = Directory.CreateTempSubdirectory("elsa-workbench-children-");
         var sqlite = postgres ? null : Path.Combine(workspace.FullName, "kernel.sqlite");
-        var connectionKey = stock ? "KERNEL_WORKBENCH_ACTOR_POSTGRES" : "KERNEL_PREVIEW_POSTGRES";
         var connection = postgres
-            ? Environment.GetEnvironmentVariable(connectionKey) ?? throw new InvalidOperationException("Supply a disposable PostgreSQL database.")
+            ? Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES") ?? throw new InvalidOperationException("Supply a disposable PostgreSQL database.")
             : "";
         try
         {
-            using var host = stock
-                ? WorkbenchProcess.StartStock(executable, workspace, sqlite, requestTimeout)
-                : WorkbenchProcess.Start(executable, connection, enabled: true, "publications", null, sqlite, workspace);
+            using var host = WorkbenchProcess.Start(executable, workspace, sqlite, requestTimeout);
             await host.WaitReadyAsync(token);
-            if (!stock)
-                await host.WaitForKernelServingAsync(token);
             var address = new Uri(await host.ListeningAsync(token));
             Require(address.IsLoopback && address.Port != 5095, "the Workbench uses a dedicated loopback listener");
             using var client = new HttpClient(new HttpClientHandler { CookieContainer = new(), AllowAutoRedirect = false }) { BaseAddress = address };
@@ -57,22 +52,19 @@ internal static partial class WorkbenchPostgresPreview
             await WaitForFinishedAsync(detachedChild.Ref);
             await RequireChildOutputAsync(detachedChild.Ref, "detached output");
 
-            if (stock)
-            {
-                const string lateOutput = "child completed after the request deadline";
-                var lateChildDefinition = await PublishChildAsync("deadline-child", lateOutput, "00:00:08");
-                var lateParentDefinition = await PublishParentAsync("deadline-parent", lateChildDefinition, wait: true, flowchart: false);
-                using (var response = await PostParentAsync("deadline-parent"))
-                    Require(response.StatusCode == HttpStatusCode.RequestTimeout,
-                        $"the original requester receives HTTP 408 at the configured {requestTimeout.TotalSeconds}-second deadline");
+            const string lateOutput = "child completed after the request deadline";
+            var lateChildDefinition = await PublishChildAsync("deadline-child", lateOutput, "00:00:08");
+            var lateParentDefinition = await PublishParentAsync("deadline-parent", lateChildDefinition, wait: true, flowchart: false);
+            using (var response = await PostParentAsync("deadline-parent"))
+                Require(response.StatusCode == HttpStatusCode.RequestTimeout,
+                    $"the original requester receives HTTP 408 at the configured {requestTimeout.TotalSeconds}-second deadline");
 
-                var lateParent = await FindRunAsync(lateParentDefinition);
-                var lateChild = await FindRunAsync(lateChildDefinition);
-                Require(lateParent.Ref != lateChild.Ref,
-                    "the HTTP deadline leaves distinct parent and child runs inspectable");
-                await WaitForFinishedAsync(lateParent.Ref);
-                await RequireChildOutputAsync(lateChild.Ref, lateOutput);
-            }
+            var lateParent = await FindRunAsync(lateParentDefinition);
+            var lateChild = await FindRunAsync(lateChildDefinition);
+            Require(lateParent.Ref != lateChild.Ref,
+                "the HTTP deadline leaves distinct parent and child runs inspectable");
+            await WaitForFinishedAsync(lateParent.Ref);
+            await RequireChildOutputAsync(lateChild.Ref, lateOutput);
             await host.StopAsync();
 
             // The provider inspection runs after Workbench releases its database file.

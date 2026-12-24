@@ -18,6 +18,9 @@ internal static partial class KernelAuthoredEventChecks
         internal string? Payload => RootAdmissionWire.DecodePayload(StoredPayload, PayloadEscaped);
     }
 
+    private sealed record PendingPublication(string Occurrence, string Tenant, string EventId, string? Payload, bool PayloadEscaped,
+        long KeepUntil);
+
     private sealed record PublicationEncoding(string? Ledger, bool LedgerEscaped, string? Target, bool TargetEscaped, string Reference);
 
     internal static async Task<int> RunPublicStartsAsync(string provider, bool inBatch)
@@ -32,7 +35,7 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var path = Path.Combine(directory.FullName, "store.db");
-            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, inBatch, token, publicStarts: true);
+            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, inBatch, token);
             await using var owned = owner;
             CheckDirectNullHeaders();
             var initial = new Contract.StartSpec(model.Type, "starter", "first\0template");
@@ -78,20 +81,17 @@ internal static partial class KernelAuthoredEventChecks
             var outside = await ingress.SendAsync(scope, target, "event\0id", Contract.Kinds.Recover, "outside payload", options, token);
             var replay = await ingress.SendAsync(scope, target, "event\0id", "different kind", "retry content", options, token);
             Check(invalid is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InvalidEventId } &&
-                outside is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Matched } &&
+                outside is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending } &&
                 outside.Publication is { CorrelationKey: key, EventId: "event\0id" } &&
-                replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Publication == outside.Publication,
+                replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Publication?.Incarnation == outside.Publication.Incarnation,
                 "outside send ignores kind, refuses a reserved id and returns the original incarnation and receipt on replay");
+            await MatchedAsync(open, token);
             var third = (await CapturedAsync()).Single(item => item.Wait == "outside" && item.EventId == "event\0id");
             var sibling = (await CapturedAsync()).Single(item => item.Wait == "outside-also" && item.EventId == "event\0id");
             Check(sibling.Reference != third.Reference, "one publication gives each registered start a distinct exact root");
             await VerifyDeliveryAsync(live, "one live waiter", "live", "outside payload", "event\0id");
             await VerifyDeliveryAsync(new(third.Reference), replacement.Input!, "outside", "outside payload", "event\0id");
             await VerifyDeliveryAsync(new(sibling.Reference), initial.Input!, "outside-also", "outside payload", "event\0id");
-            var tooWide = await ingress.SendAsync(scope, target, "too-wide", "ignored", new string('x', 9 * 1024 * 1024), options, token);
-            Check(tooWide is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InboxFull, Publication: null } &&
-                (await CapturedAsync()).All(item => item.EventId != "too-wide"), "a shared fanout overflow creates no extra target or accepted receipt");
-
             await using (var db = open())
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -101,6 +101,7 @@ internal static partial class KernelAuthoredEventChecks
                     """, token);
             }
             var recreated = await ingress.SendAsync(scope, target, "event\0id", "ignored", "second incarnation", options, token);
+            await MatchedAsync(open, token);
             var fourth = (await CapturedAsync()).Single(item => item.Wait == "outside" && item.EventId == "event\0id" && item.Reference != third.Reference);
             Check(recreated is { Outcome: Contract.AdmissionOutcome.Accepted, Publication: not null } &&
                 recreated.Publication.Incarnation != outside.Publication!.Incarnation && fourth.Registration == third.Registration,
@@ -159,6 +160,7 @@ internal static partial class KernelAuthoredEventChecks
             var startsKeeper = await ingress.SendAsync(scope, new Contract.Target.Event(selfCatchUp), "already-delivered",
                 "ignored", "same occurrence", options, token);
             Check(startsKeeper.Outcome == Contract.AdmissionOutcome.Accepted, "a retained publication creates a registered keeping actor");
+            await MatchedAsync(open, token);
             var keepingStart = (await CapturedAsync()).Single(item => item.EventId == "already-delivered");
             await UntilAsync(async () =>
             {
@@ -250,7 +252,7 @@ internal static partial class KernelAuthoredEventChecks
                     """).SingleAsync(token);
             });
             var quietReplay = await ingress.SendAsync(scope, quiet, "retained", "ignored", "ignored", quietOptions, token);
-            Check(quietReplay.Outcome == Contract.AdmissionOutcome.Duplicate && quietReplay.Publication == kept.Publication,
+            Check(quietReplay.Outcome == Contract.AdmissionOutcome.Duplicate && quietReplay.Publication?.Incarnation == kept.Publication.Incarnation,
                 "cleanup drops the expired payload after cold catch-up and preserves the exact replay receipt");
             await using (var db = open())
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -321,6 +323,19 @@ internal static partial class KernelAuthoredEventChecks
                 return new(true, tenant, key, wait, registration);
             }
 
+            // The owner is stopped, so the caller's transaction runs the first start page of the owner's match step.
+            async Task MatchStartsAsync(KernelDb db, string qualified, Func<FormattableString, FormattableString>? bind)
+            {
+                var stored = await db.Database.SqlQuery<PendingPublication>($"""
+                    SELECT "Occurrence", "Tenant", "EventId", "Payload", "PayloadEscaped", "KeepUntil"
+                    FROM "FoundationPublicEventPublications" WHERE "Key" = {qualified}
+                    """).SingleAsync(token);
+                var page = await RootPublicEventStarts.MatchPageAsync(db, new(stored.Occurrence, stored.Tenant, qualified,
+                    DurableKeyJson.Read<string>(stored.EventId), (stored.Payload, stored.PayloadEscaped), stored.KeepUntil,
+                    RootPublicEventDispatch.Cursor.Initial with { LiveComplete = true }), bind, token);
+                if (!page.Complete) throw new InvalidOperationException("One start needs one page.");
+            }
+
             async Task CheckPayloadEncodingAsync()
             {
                 var encodingScope = ContractScopes.Bind("public-event-encoding");
@@ -344,6 +359,7 @@ internal static partial class KernelAuthoredEventChecks
                 var candidate = await ReadStartCatchUpAsync(db, encodingScope.Tenant, Qualify(escapedKey), "after");
                 Check(await RootPublicEventStarts.CatchUpAsync(db, candidate, bound, token),
                     "late start catch-up captures the escaped publication");
+                await MatchStartsAsync(db, Qualify(rawKey), bound);
                 await VerifyStoredPayloadAsync(rawKey, raw, escaped: false);
                 await VerifyStoredPayloadAsync(escapedKey, escaped, escaped: true);
                 await transaction.RollbackAsync(token);
@@ -466,9 +482,11 @@ internal static partial class KernelAuthoredEventChecks
                     WHERE "Tenant" = {zeroScope.Tenant} AND "Key" = {zeroOutsideKey}
                     """).SingleAsync(token) ?? throw new InvalidOperationException("An ordinary zero-window Event has a keep deadline.");
                 await RootPublicEventStarts.SetAsync(db, zeroScope.Tenant, zeroAuthoredKey, "initial", replacement, zeroAt, bind, token);
-                await RootEventAdmission.PublishAuthoredAsync(db,
-                    [new EventRow(zeroAuthoredKey, "~authored-zero", "authored zero payload", 0) { FoundationTenant = zeroScope.Tenant }],
-                    zeroAt, bind, token);
+                var authored = FoundationRootCreator.OperationDigest("authored-zero");
+                await RootPublicEventPublications.InsertAsync(db, zeroScope.Tenant, zeroAuthoredKey, "~authored-zero", authored, Guid.NewGuid(),
+                    authored, "authored zero payload", zeroAt, receiveThrough: null, zeroAt, sql => RootPublicEventStarts.Bind(sql, bind), token);
+                await MatchStartsAsync(db, zeroOutsideKey, bind);
+                await MatchStartsAsync(db, zeroAuthoredKey, bind);
                 var recorded = await db.Database.SqlQuery<bool>($"""
                     SELECT count(*) = 2 AS "Value"
                     FROM "FoundationPublicEventPublications" p JOIN "FoundationPublicEventLiveReceipts" r ON r."Occurrence" = p."Occurrence"
@@ -476,7 +494,7 @@ internal static partial class KernelAuthoredEventChecks
                         AND ((p."Key" = {zeroOutsideKey} AND p."Payload" = {"outside zero payload"})
                             OR (p."Key" = {zeroAuthoredKey} AND p."Payload" = {"authored zero payload"}))
                     """).SingleAsync(token);
-                Check(recorded, "outside and authored zero-window Events retain their exact deadlines, payloads and immediate match receipts");
+                Check(recorded, "outside and authored zero-window Events retain their exact deadlines, payloads and match receipts");
 
                 await VerifyZeroCatchUpAsync(zeroOutsideKey, zeroAt - 1, "outside zero payload");
                 await VerifyZeroCatchUpAsync(zeroAuthoredKey, zeroAt, "authored zero payload");
@@ -506,6 +524,12 @@ internal static partial class KernelAuthoredEventChecks
                     SELECT "Ordinal" AS "Value" FROM "FoundationPublicEventPublications" WHERE "Tenant" = {clockScope.Tenant}
                         AND "Key" = {Qualify("swept")}
                     """).SingleAsync(token);
+                Check(!await RootPublicEventPublications.CleanupAsync(db, new(true, clockScope.Tenant, Qualify("swept"), swept),
+                    anchor + 500, bind, token), "the sweep keeps an expired publication that is still waiting for its match step");
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE "FoundationPublicEventDispatch" SET "Status" = 1 WHERE "Occurrence" IN (
+                        SELECT "Occurrence" FROM "FoundationPublicEventPublications" WHERE "Tenant" = {clockScope.Tenant})
+                    """, token);
                 Check(await RootPublicEventPublications.CleanupAsync(db, new(true, clockScope.Tenant, Qualify("swept"), swept),
                     anchor + 500, bind, token), "the bounded sweep closes only the selected retained publication");
                 foreach (var candidate in new[] { "swept", "retained" })
@@ -552,29 +576,11 @@ internal static partial class KernelAuthoredEventChecks
                 var afterReinstall = await ingress.SendAsync(scope, heldTarget, "held-id", "ignored", "ignored", cancellationToken: token);
                 Check(afterReinstall.Outcome == Contract.AdmissionOutcome.Duplicate && afterReinstall.Publication == heldReplay.Publication,
                     "reinstalling a complete public Event store preserves the exact publication receipt");
-
-                await using var db = open();
-                await db.Database.ExecuteSqlRawAsync("""DROP TABLE "FoundationPublicEventLiveReceipts" """, token);
-                var rejected = false;
-                try { await ReinstallAsync(); }
-                catch (StoreFormatException error) when (error.Message.Contains(provider == "postgres"
-                    ? "missing an authoritative relation" : "installed SQLite store definitions differ", StringComparison.Ordinal))
-                {
-                    rejected = true;
-                }
-                var stillMissing = provider == "postgres"
-                    ? await db.Database.SqlQueryRaw<bool>("""
-                        SELECT pg_catalog.to_regclass('"FoundationPublicEventLiveReceipts"') IS NULL AS "Value"
-                        """).SingleAsync(token)
-                    : await db.Database.SqlQueryRaw<bool>("""
-                        SELECT NOT EXISTS (SELECT 1 FROM main.sqlite_schema WHERE name = 'FoundationPublicEventLiveReceipts') AS "Value"
-                        """).SingleAsync(token);
-                Check(rejected && stillMissing, "reinstallation refuses to recreate missing live receipts in an initialized public Event store");
             }
 
             Task ReinstallAsync() => provider == "postgres"
-                ? new EfStore(open, postgres: true).InstallPreviewRootSchemaAsync(token)
-                : SqliteEmbeddedFoundation.ForPublicEventStartsQualification(path, "authored-event-owner", model.Type).InstallShippedAsync(token);
+                ? ProductStore.PrepareAsync(open, token)
+                : new SqliteEmbeddedFoundation(path, "authored-event-owner", model.Type).InstallAsync(token);
 
             async Task<long> ReadClockAsync()
             {
@@ -594,6 +600,7 @@ internal static partial class KernelAuthoredEventChecks
                 var actor = await StartAsync("publisher", operation);
                 Contract.ActorView? view = null;
                 await UntilAsync(async () => (view = await reads.GetAsync(scope, actor, token))?.Header.Status == Contract.ActorStatus.Finished);
+                await MatchedAsync(open, token);
                 return view!.Header.TypeData;
             }
 

@@ -55,7 +55,7 @@ internal static class WorkerReceiptCleanupChecks
                     await store.CreateAsync(1);
                     await store.InstallPreviewRootSchemaAsync(token);
                 }
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                else await ProductStore.InstallSqliteAsync(db, 1, token);
 
                 await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
                 await SeedReceiptsAsync(db, OtherTenant, "due", Due, 1, token);
@@ -64,6 +64,13 @@ internal static class WorkerReceiptCleanupChecks
                 if (postgres) await CheckPostgresStartupIndexGuardsAsync(Open, db, token);
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 64 &&
                     await CountReceiptsAsync(db, Tenant, Due, token) == 1, "one cleanup call removes at most one page");
+                if (!postgres)
+                {
+                    var plan = probe.SqlitePlan ?? [];
+                    Check(plan.Any(line => line.Contains("USING INTEGER PRIMARY KEY (rowid=?)", StringComparison.Ordinal)) &&
+                        plan.Count(line => line.Contains("IX_FoundationWorkerAssignments_ReceiptDue", StringComparison.Ordinal)) == 1,
+                        $"SQLite deletes by rowid and uses the receipt expiry index only to select the page ({string.Join(" | ", plan)})");
+                }
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 1 &&
                     await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 0 &&
                     await CountReceiptsAsync(db, Tenant, Due, token) == 0 &&
@@ -435,12 +442,13 @@ internal static class WorkerReceiptCleanupChecks
         internal readonly TaskCompletionSource Canceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal DbCommandInterceptor Commands => new DeleteProbe(this);
         internal int Deletes => Volatile.Read(ref _deletes);
+        internal IReadOnlyList<string>? SqlitePlan { get; private set; }
         internal void Arm() => Volatile.Write(ref _armed, 1);
 
         public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default)
         {
-            if (!ReferenceEquals(transaction, Volatile.Read(ref _first))) return;
+            if (!ReferenceEquals(transaction, Interlocked.CompareExchange(ref _first, null, transaction))) return;
             Committed.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { Canceled.TrySetResult(); throw; }
@@ -448,17 +456,42 @@ internal static class WorkerReceiptCleanupChecks
 
         private sealed class DeleteProbe(HeldCleanup hold) : DbCommandInterceptor
         {
+            public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+                CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+            {
+                if (command is not SqliteCommand || hold.SqlitePlan is not null || !IsReceiptSweep(command)) return result;
+
+                await using var explain = command.Connection!.CreateCommand();
+                explain.Transaction = command.Transaction;
+                explain.CommandText = "EXPLAIN QUERY PLAN " + command.CommandText;
+                foreach (DbParameter parameter in command.Parameters)
+                {
+                    var copy = explain.CreateParameter();
+                    copy.ParameterName = parameter.ParameterName;
+                    copy.DbType = parameter.DbType;
+                    copy.Value = parameter.Value;
+                    explain.Parameters.Add(copy);
+                }
+                var plan = new List<string>();
+                await using var reader = await explain.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken)) plan.Add(reader.GetString(3));
+                hold.SqlitePlan = plan;
+                return result;
+            }
+
             public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
                 int result, CancellationToken cancellationToken = default)
             {
-                if (Volatile.Read(ref hold._armed) != 0 &&
-                    command.CommandText.Contains("DELETE FROM \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
-                    command.CommandText.Contains("ORDER BY \"ReceiptUntil\" LIMIT", StringComparison.Ordinal))
+                if (Volatile.Read(ref hold._armed) != 0 && IsReceiptSweep(command))
                 {
                     if (Interlocked.Increment(ref hold._deletes) == 1) Volatile.Write(ref hold._first, command.Transaction);
                 }
                 return ValueTask.FromResult(result);
             }
+
+            private static bool IsReceiptSweep(DbCommand command) =>
+                command.CommandText.Contains("DELETE FROM \"FoundationWorkerAssignments\"", StringComparison.Ordinal) &&
+                command.CommandText.Contains("ORDER BY \"ReceiptUntil\" LIMIT", StringComparison.Ordinal);
         }
     }
 

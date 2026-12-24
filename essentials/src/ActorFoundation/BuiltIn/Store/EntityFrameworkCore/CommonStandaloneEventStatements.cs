@@ -11,14 +11,14 @@ namespace Kernel.EntityFramework;
 internal abstract class CommonStandaloneEventStatements : StandaloneEventStatements
 {
     /// <summary>The locking clause that holds the publisher scope until the transaction ends, or empty.</summary>
-    private protected abstract string LockHost(bool allowsDisabled);
+    private protected abstract string LockHost { get; }
 
     internal override Task<int> InsertHostAsync(KernelDb db, string? tenant, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "FoundationAuthoredStandaloneEventHost" ("Singleton", "Tenant") VALUES (true, {tenant})
             """, token);
 
-    internal override Task<HostSelection> ReadHostAsync(KernelDb db, bool allowsDisabled, Func<FormattableString, FormattableString>? bind,
+    internal override Task<HostSelection> ReadHostAsync(KernelDb db, Func<FormattableString, FormattableString>? bind,
         CancellationToken token)
     {
         FormattableString query = $"""
@@ -29,7 +29,7 @@ internal abstract class CommonStandaloneEventStatements : StandaloneEventStateme
             SELECT source."SourceReady", authority."Singleton" AS "Installed", authority."Tenant"
             FROM source LEFT JOIN authority ON true
             """;
-        if (LockHost(allowsDisabled) is { Length: > 0 } lockHost)
+        if (LockHost is { Length: > 0 } lockHost)
             query = FormattableStringFactory.Create(query.Format.Replace("/*lock-host*/", lockHost, StringComparison.Ordinal),
                 query.GetArguments());
         return db.Database.SqlQuery<HostSelection>(Bind(query, bind)).SingleAsync(token);
@@ -87,7 +87,7 @@ internal sealed class PostgresStandaloneEventStatements : CommonStandaloneEventS
 
     private PostgresStandaloneEventStatements() { }
 
-    private protected override string LockHost(bool allowsDisabled) => allowsDisabled ? "FOR SHARE OF host" : "";
+    private protected override string LockHost => "FOR SHARE OF host";
 }
 
 /// <summary>
@@ -99,5 +99,5 @@ internal sealed class SqliteStandaloneEventStatements : CommonStandaloneEventSta
 
     private SqliteStandaloneEventStatements() { }
 
-    private protected override string LockHost(bool allowsDisabled) => "";
+    private protected override string LockHost => "";
 }

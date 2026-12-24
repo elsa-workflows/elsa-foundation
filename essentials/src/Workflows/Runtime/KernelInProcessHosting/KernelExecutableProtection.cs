@@ -36,7 +36,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     private static readonly TimeSpan ReleaseSweepCadence = TimeSpan.FromMinutes(1);
     private string? _releaseCursor;
     private DateTimeOffset _nextReleaseSweep;
-    private sealed record SharedAdmission(Func<DbTransaction, CancellationToken, ValueTask<bool>> Write, Func<bool>? CanCommit, CancellationToken Caller);
+    private sealed record SharedAdmission(Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> Write, Func<bool>? CanCommit, CancellationToken Caller);
 
     internal async Task RequireAsync(CancellationToken token)
     {
@@ -63,7 +63,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 return ChildBirthProtectionOutcome.Refused;
             if (selected.TestStart is { } test)
             {
-                if (!foundation.TakesAttachedTestRuns || testActors is not { IsHostIsolated: true } isolated || birth.Tenant != isolated.Tenant ||
+                if (testActors is not { IsHostIsolated: true } isolated || birth.Tenant != isolated.Tenant ||
                     birth.Parent is not { } parent || selected.Executable is not { } child ||
                     KernelExecutableSelection.Read(parent.Type, parent.TypeData) is not
                         { Executable: not null, TestStart: { } parentTest } parentSelection ||
@@ -160,13 +160,13 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     }
 
     internal ValueTask<bool> ProtectAndCommitAsync(PendingRootStart start,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller) =>
+        Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write, CancellationToken token, CancellationToken caller) =>
         ProtectAndCommitAsync([start], write, null, token, caller);
 
     // The first turns of one local owner's step, or of a group of steps several owners commit together (#6350), which
     // can start more than one publication.
     internal ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token) =>
+        Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token) =>
         starts.Count > 0 && starts.Any(start => start.Type != starts[0].Type || start.TypeData != starts[0].TypeData)
             ? ProtectPublicationsAsync(starts, write, canCommit, token)
             : ProtectAndCommitAsync(starts, write, canCommit, token, token);
@@ -177,7 +177,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     // A group then commits its steps on their own, and a refused step of several publications tries again with one step
     // per publication (EfStore.RootWorker.cs), where each takes the single-publication path above with its own retries.
     private async ValueTask<bool> ProtectPublicationsAsync(IReadOnlyList<PendingRootStart> starts,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token)
+        Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token)
     {
         if (scope.Value != actors.Tenant) return false;
         var publications = new List<(IReadOnlyCollection<RuntimeKernelExecutablePin> Pins, AtomicPublishedExecutableAuthority Authority)>();
@@ -200,7 +200,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             !store.HasPhysicalPublicationAuthority(services.GetRequiredService<IWorkflowActivationAuthority>(),
                 services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>()))
             return false;
-        try { return await store.TryAdmitProtectedAsync(publications, write, canCommit, bounded.Token, token); }
+        try { return await store.TryAdmitProtectedAsync(publications, Joined(write), canCommit, bounded.Token, token); }
         catch (Exception error) when (error is WorkflowExecutableDependencyGraphException or InvalidDataException)
         {
             // Raised before COMMIT, as on the single-publication path: the selection or a protection row is refused.
@@ -210,7 +210,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
     }
 
     private async ValueTask<bool> ProtectAndCommitAsync(IReadOnlyList<PendingRootStart> starts,
-        Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool>? canCommit, CancellationToken token, CancellationToken caller)
+        Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write, Func<bool>? canCommit, CancellationToken token, CancellationToken caller)
     {
         if (starts.Count == 0 || scope.Value != actors.Tenant ||
             KernelExecutableSelection.Read(starts[0].Type, starts[0].TypeData) is not { Executable: { } exact, PublishedStart: not null } selected ||
@@ -330,7 +330,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins,
                 new(selected.Definition, publication.SlotName, publication.SourceReferenceId,
                     (slot, source) => MatchesSlot(slot) && MatchesSource(source)),
-                atomic.Write, atomic.CanCommit, bounded.Token, atomic.Caller);
+                Joined(atomic.Write), atomic.CanCommit, bounded.Token, atomic.Caller);
 
         var source = await sources.FindAsync(publication.SourceReferenceId, bounded.Token);
         if (source is null || !MatchesSource(source)) return false;
@@ -338,13 +338,17 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
         if (slot is null || !MatchesSlot(slot)) return false;
         if (shared is { } observed)
             return await ((IAtomicPublishedExecutablePins)store).TryPinAndAdmitAsync(pins, slot, source,
-                observed.Write, observed.CanCommit, bounded.Token, observed.Caller);
+                Joined(observed.Write), observed.CanCommit, bounded.Token, observed.Caller);
         return await store.TryPinPublishedAsync(pins.Single(), slot, source, bounded.Token);
 
         bool MatchesSource(WorkflowExecutableSourceReference source) => MatchesPublishedSource(selected, publication, source);
 
         bool MatchesSlot(WorkflowActivationSlot slot) => MatchesPublishedSlot(publication, slot);
     }
+
+    // Hands the Runtime store's open transaction to the actor store. Neither side's transaction type is known here.
+    private static Func<RuntimeStoreTransaction, CancellationToken, ValueTask<bool>> Joined(Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write) =>
+        (transaction, token) => write(new(transaction.ProviderTransaction), token);
 
     private bool MatchesPublishedSource(KernelExecutableSelection selected, WorkflowPublishedStart publication, WorkflowExecutableSourceReference source) =>
             source.ArtifactId == selected.Workflow && source.DefinitionId == selected.Definition &&
@@ -385,7 +389,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             using var timer = new PeriodicTimer(CleanupCadence, clock);
             do
             {
-                if (foundation.TakesPreparedStarts) await PrunePreparedStartsAsync(token);
+                await PrunePreparedStartsAsync(token);
                 // Before the pin page: a pass with no open pins ends the iteration early.
                 await ReleaseProtectionsAsync(token);
                 try
@@ -515,7 +519,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             if (PendingRootStart.OwnsIssuance(exact.Issuance))
             {
                 var selectedTenant = exact.IsolatedTenant is null ? actors : testActors;
-                if (!foundation.TakesPreparedStarts || selectedTenant is null ||
+                if (selectedTenant is null ||
                     exact.IsolatedTenant is { } isolated && isolated != selectedTenant.Tenant)
                     return RuntimeKernelExecutablePinProof.Unresolved;
                 var root = await foundation.ConfirmPreparedStartAsync(selectedTenant, new(exact.ActorReference), exact.Issuance, cancellationToken);
@@ -528,8 +532,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             }
 
             var childTenant = exact.IsolatedTenant is null ? actors : testActors;
-            if (childTenant is null || exact.IsolatedTenant is { } childIsolated &&
-                (!foundation.TakesAttachedTestRuns || childTenant.Tenant != childIsolated))
+            if (childTenant is null || exact.IsolatedTenant is { } childIsolated && childTenant.Tenant != childIsolated)
                 return RuntimeKernelExecutablePinProof.Unresolved;
             var proof = await foundation.ConfirmChildBirthAsync(childTenant, new(exact.ActorReference), exact.Issuance, cancellationToken);
             return proof switch

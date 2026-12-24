@@ -45,8 +45,7 @@ internal static class WorkerAssignmentAdmissionChecks
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db"), ForeignKeys = true }.ToString());
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
-            var parkProbe = new ParkCascadeProbe(cascadeCut);
-            options.AddInterceptors(observe, txProbe, parkProbe);
+            options.AddInterceptors(observe, txProbe);
             var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, false);
             KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
@@ -67,7 +66,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await store.CreateAsync(partitions);
                     await store.InstallPreviewRootSchemaAsync(token);
                 }
-                else await EfStore.InstallSqliteShippedAsync(db, partitions, token);
+                else await ProductStore.InstallSqliteAsync(db, partitions, token);
             }
             await RequireIncompatibleRefusalAsync();
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
@@ -1258,12 +1257,6 @@ internal static class WorkerAssignmentAdmissionChecks
                     var terminalRevision = parked.Revision + 1;
                     var rolledBack = false;
                     var opened = false;
-                    var guardRefused = false;
-                    if (parkProbe.Enabled)
-                    {
-                        Check(count == CascadeProtocol.PageLimit + 1 && hasNext, "guard perturbations use a single protected job after the first page");
-                        parkProbe.Arm(target.Id, terminalRevision, parent.Actor.Id, rows.First(row => row.JobGeneration == last.Generation).Id);
-                    }
                     Grant? refill = null;
                     control.Write = (batch, ct) => ObserveParkEndAsync(store, owner, batch, ct);
                     async ValueTask<Committed> ObserveParkEndAsync(EfStore backing, Worker writer, CommitBatch batch, CancellationToken ct)
@@ -1291,14 +1284,7 @@ internal static class WorkerAssignmentAdmissionChecks
                             }
                         }
 
-                        Committed result;
-                        try { result = await backing.CommitAsync(batch, ct); }
-                        catch (StoreException error) when (parkProbe.Applied && IsOutcomeConstraint(error))
-                        {
-                            // Stop after the rejected physical transaction so a clean retry cannot hide the refusal.
-                            guardRefused = true;
-                            return new Committed(false, 0, []);
-                        }
+                        var result = await backing.CommitAsync(batch, ct);
                         if (!result.Landed) return result;
                         opened = true;
                         Check(await store.ReadFirstRootAsync(Tenant, target.Id, token) is
@@ -1328,20 +1314,6 @@ internal static class WorkerAssignmentAdmissionChecks
                             Check(await store.TryGrantWorkerJobAsync(carrierIdentity, "free-slot-probe", 1, TimeSpan.FromMinutes(2), token) is null,
                                 "the protected tail still holds the exact slot until its continuation discharges it");
                         return result;
-                    }
-                    if (parkProbe.Enabled)
-                    {
-                        try { await DriveAsync(owner, () => Task.FromResult(guardRefused || opened)); }
-                        catch (InvalidOperationException) when (guardRefused && !opened && !owner.Owns) { }
-                        Check(guardRefused && !opened, "the physical deferred outcome guard refused the perturbed commit");
-                        var restored = await store.ReadFirstRootAsync(Tenant, target.Id, token);
-                        Check(restored is { TerminalRevision: null, Status: InstanceStatus.Faulted } && restored.ParkAt == parked.ParkAt &&
-                            restored.Revision == parked.Revision && restored.Jobs == parked.Jobs && restored.Children == parked.Children,
-                            "guard rollback preserves the Park, revision, and both registries");
-                        await CheckParkedPageAsync(0, 0, pending: false);
-                        Check(await store.ReadFirstRootAsync(Tenant, childRefs.Single().Id, token) is { Status: InstanceStatus.Running, TerminalRevision: null },
-                            "guard rollback leaves the exact descendant running");
-                        return 0;
                     }
                     if (rollback)
                     {
@@ -2616,87 +2588,6 @@ internal static class WorkerAssignmentAdmissionChecks
     {
         if (!success) throw new InvalidOperationException(witness);
         Console.WriteLine("ok " + witness);
-    }
-
-    private static bool IsOutcomeConstraint(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-        {
-            if (current is SqliteException { SqliteExtendedErrorCode: 787 } ||
-                current is Npgsql.PostgresException { SqlState: "23514" } postgres &&
-                postgres.MessageText == "A recover outcome entry requires the checkpoint write at its revision") return true;
-        }
-        return false;
-    }
-
-    private sealed class ParkCascadeProbe(string cut) : DbCommandInterceptor
-    {
-        private string? _control;
-        private string? _reference;
-        private string? _actor;
-        private string? _tail;
-
-        internal bool Applied { get; private set; }
-        internal bool Enabled => cut is "park-attached-stale-ledger" or "park-attached-wrong-ledger" or
-            "park-attached-missing-ledger" or "park-attached-wrong-control" or "park-attached-missing-control" or "park-attached-missing-protection";
-
-        internal void Arm(string reference, long revision, string actor, string tail)
-        {
-            _control = EfStore.ChildCascadePrefix(reference) + FormattableString.Invariant($"{revision}.{CascadeProtocol.PageLimit}");
-            _reference = reference;
-            _actor = actor;
-            _tail = tail;
-        }
-
-        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (_control is null || !command.CommandText.StartsWith("INSERT INTO \"Messages\"", StringComparison.Ordinal)) return result;
-            var parameters = command.Parameters.Cast<DbParameter>();
-            var id = parameters.SingleOrDefault(parameter => Equals(parameter.Value, _control));
-            if (id is null || !parameters.Any(parameter => Equals(parameter.Value, EfStore.RootChildCascadeWire))) return result;
-            Check(command.Transaction is not null, "the selected continuation is being inserted in the real terminal transaction");
-            _control = null;
-            if (cut == "park-attached-missing-control")
-            {
-                Applied = true;
-                return InterceptionResult<int>.SuppressWithResult(1);
-            }
-            if (cut == "park-attached-wrong-control")
-            {
-                id.Value = (string)id.Value! + "-wrong";
-                Applied = true;
-                return result;
-            }
-
-            await using var mutation = command.Connection!.CreateCommand();
-            mutation.Transaction = command.Transaction;
-            mutation.CommandText = cut switch
-            {
-                "park-attached-stale-ledger" => """UPDATE "FoundationRootChildCascades" SET "Revision" = "Revision" - 1 WHERE "Reference" = @reference""",
-                "park-attached-wrong-ledger" => """UPDATE "FoundationRootChildCascades" SET "Cursor" = "Cursor" - 1 WHERE "Reference" = @reference""",
-                "park-attached-missing-ledger" => """DELETE FROM "FoundationRootChildCascades" WHERE "Reference" = @reference""",
-                "park-attached-missing-protection" => """DELETE FROM "FoundationProtectedTimedJobs" WHERE "Actor" = @actor AND "Id" = @tail""",
-                _ => throw new InvalidOperationException("Expected a known guard perturbation.")
-            };
-            if (cut == "park-attached-missing-protection")
-            {
-                AddParameter("actor", _actor!);
-                AddParameter("tail", _tail!);
-            }
-            else AddParameter("reference", _reference!);
-            Check(await mutation.ExecuteNonQueryAsync(cancellationToken) == 1, "the probe changed exactly one row before the deferred guard");
-            Applied = true;
-            return result;
-
-            void AddParameter(string name, string value)
-            {
-                var parameter = mutation.CreateParameter();
-                parameter.ParameterName = name;
-                parameter.Value = value;
-                mutation.Parameters.Add(parameter);
-            }
-        }
     }
 
     private sealed class TransactionProbe(BeginProbe transaction) : DbCommandInterceptor

@@ -501,7 +501,6 @@ public sealed class KernelInstalledEventStartsTests
             if (waitOnly)
             {
                 await using var app = OpenShell(priorCapabilities: true);
-                Assert.False(app.Services.GetRequiredService<KernelShellStorage>().TakesEventStarts);
                 var services = app.Services.GetRequiredService<IServiceScopeFactory>();
                 await MigrateAsync(services);
 
@@ -629,7 +628,7 @@ public sealed class KernelInstalledEventStartsTests
             await using (var staging = OpenShell())
             {
                 var storage = staging.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
                 gate.InterruptRevision = original.Slot.Revision + 1;
                 interrupted = await PublishAsync(staging.Services.GetRequiredService<IServiceScopeFactory>(),
                     replacement, original.Slot.Revision, Tenant.Tenant);
@@ -728,7 +727,7 @@ public sealed class KernelInstalledEventStartsTests
             await using (var staging = OpenShell())
             {
                 var storage = staging.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
                 gate.InterruptRevision = interrupted.Slot.Revision + 1;
                 gate.FailBeforeCommit = true;
                 await using var scope = await staging.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
@@ -761,7 +760,7 @@ public sealed class KernelInstalledEventStartsTests
             await using (var withdrawal = OpenShell())
             {
                 var storage = withdrawal.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
                 var services = withdrawal.Services.GetRequiredService<IServiceScopeFactory>();
                 var subscriber = ExecutableOf("subscriber-withdrawal", Definition,
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
@@ -804,7 +803,7 @@ public sealed class KernelInstalledEventStartsTests
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
                 await using var competitor = OpenShell();
                 var storage = competitor.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
                 var competitorScopes = competitor.Services.GetRequiredService<IServiceScopeFactory>();
                 var published = await PublishAsync(competitorScopes, previous, 0, Tenant.Tenant);
                 Assert.True(published.Succeeded, published.Failure?.Message);
@@ -875,7 +874,7 @@ public sealed class KernelInstalledEventStartsTests
                 var executable = ExecutableOf(definition, definition,
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
                 await using var competitor = OpenShell();
-                await competitor.Services.GetRequiredService<KernelShellStorage>().InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                await competitor.Services.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
                 var competitorScopes = competitor.Services.GetRequiredService<IServiceScopeFactory>();
                 gate.InterruptRevision = 1;
                 gate.FailBeforeCommit = true;
@@ -908,7 +907,7 @@ public sealed class KernelInstalledEventStartsTests
                 await using var old = OpenShell();
                 var oldScopes = old.Services.GetRequiredService<IServiceScopeFactory>();
                 await MigrateAsync(oldScopes);
-                await old.Services.GetRequiredService<KernelShellStorage>().InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                await old.Services.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
                 gate.InterruptRevision = 1;
                 gate.FailBeforeCommit = true;
                 var retained = await PublishAsync(oldScopes, first, 0, Tenant.Tenant);
@@ -937,7 +936,7 @@ public sealed class KernelInstalledEventStartsTests
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
                 await using var staging = OpenShell();
                 var storage = staging.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
                 var scopes = staging.Services.GetRequiredService<IServiceScopeFactory>();
                 gate.InterruptRevision = 1;
                 gate.FailBeforeCommit = true;
@@ -969,7 +968,7 @@ public sealed class KernelInstalledEventStartsTests
                     // If this is the first read, the competitor also completes adoption as part of republishing.
                     await using var competitor = OpenShell();
                     var storage = competitor.Services.GetRequiredService<KernelShellStorage>();
-                    await storage.InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                    await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
                     var services = competitor.Services.GetRequiredService<IServiceScopeFactory>();
                     successor = await PublishAsync(services, replacement, published.Slot.Revision, null);
                     Assert.True(successor.Succeeded, successor.Failure?.Message);
@@ -1005,7 +1004,7 @@ public sealed class KernelInstalledEventStartsTests
                 }
                 else
                 {
-                    await adopting.Services.GetRequiredService<KernelShellStorage>().InstallAsync(token, (_, _) => ValueTask.FromResult(false));
+                    await adopting.Services.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
                     await using var caller = await adopting.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                     var result = await caller.ServiceProvider.GetRequiredService<PublicationActivator>()
                         .CompleteAsync(Definition, KernelServing.DefaultSlotName, token);
@@ -1551,29 +1550,24 @@ public sealed class KernelInstalledEventStartsTests
                 new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
                 new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
                 var hosting = new WorkflowsRuntimeKernelHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation };
-                if (publicEventHost)
-                    hosting.ConfigureServices(services, KernelShellStorage.CreatePublicEventHostQualification(provider, path, foundation),
-                        protectChildExecutables: true);
-                else if (shipped && !priorCapabilities)
-                    hosting.ConfigureServices(services);
-                else
+                // A host without stored Event starts refuses them and registers no Event publications.
+                if (priorCapabilities) services.AddSingleton(new RuntimeTriggerCapabilities(false));
+                hosting.ConfigureServices(services);
+                if (priorCapabilities)
                 {
-                    // The prior-capability shell seeds Runtime publications only. The shipped owner installs the Foundation store.
-                    var storage = priorCapabilities ? KernelShellStorage.CreatePreparedStartsQualification(provider, path, foundation)
-                        : KernelShellStorage.CreateEventStartScanQualification(provider, path, foundation);
-                    hosting.ConfigureServices(services, storage, protectChildExecutables: true);
+                    services.RemoveAll<KernelEventPublicationRelay>();
+                    services.RemoveAll<IKernelEventPublicationRegistration>();
                 }
-                if (!priorCapabilities)
+                else
                 {
                     Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(KernelEventPublicationRelay));
                     services.Replace(ServiceDescriptor.Singleton(sp =>
                     {
                         var storage = sp.GetRequiredService<KernelShellStorage>();
-                        Assert.Equal(shipped, storage.TakesInlineStarts);
                         return new KernelEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(), Scope,
                             Tenant, sp.GetRequiredService<KernelServing>().Capabilities, () => new PausableAdmissions(storage.BindEventStarts(Tenant), gate),
-                            TimeProvider.System, sp.GetRequiredService<ILogger<KernelEventPublicationRelay>>(), storage.RetainsEventStartReceipts,
-                            storage.TakesOrderedEventScan, adoptExisting: storage.TakesInlineStarts && storage.TakesOrderedEventScan);
+                            TimeProvider.System, sp.GetRequiredService<ILogger<KernelEventPublicationRelay>>(), retainsReceipts: true,
+                            orderedScan: true, adoptExisting: true);
                     }));
                 }
                 if (adoptionRace is not null)

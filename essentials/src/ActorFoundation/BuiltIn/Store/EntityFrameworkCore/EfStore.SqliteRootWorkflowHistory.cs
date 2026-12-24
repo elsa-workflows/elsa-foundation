@@ -13,7 +13,7 @@ public sealed partial class EfStore
             "Revision" INTEGER NOT NULL CHECK ("Revision" > 0),
             "UpdatedAt" INTEGER NOT NULL CHECK ("UpdatedAt" > 0),
             PRIMARY KEY ("Tenant", "Reference"),
-            FOREIGN KEY ("Tenant", "Reference") REFERENCES "FoundationActorList" ("Tenant", "Reference") ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
+            FOREIGN KEY ("Tenant", "Reference") REFERENCES "FoundationActorList" ("Tenant", "Reference") ON DELETE CASCADE
             """);
         yield return Index("IX_FoundationWorkflowHistory_Chronology", "FoundationWorkflowHistory", """("Tenant", "UpdatedAt" DESC, "Reference")""");
         if (WritesRootList(db)) yield break;

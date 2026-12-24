@@ -239,7 +239,7 @@ unqualified.** So the byte saving is shown, the WAL saving is inferred, and the 
 
 ### Same-database value comparison
 
-The `pg-root-value-volume` qualification runs the PostgreSQL `pad=` comparison for decision 10 on the same-database
+The `pg-root-value-volume` qualification ran the PostgreSQL `pad=` comparison for decision 10 on the same-database
 writer. Each arm uses a fresh database on a dedicated disposable PostgreSQL 17.12 server in Docker, with 8 KiB blocks,
 full-page writes and autovacuum enabled, WAL compression off, and default table settings. A single local owner runs
 one partition with the owned SQL writer, the in-batch fence and Full history. Both paths use qualification protocol 8.
@@ -275,13 +275,8 @@ Reusing the reference reduced measured WAL per turn by about 81%. A changing ref
 out-of-line values. Its smaller WAL total reflects these binary value rows and this inline JSON encoding.
 Public value APIs, qualified actor erasure and measurement on the final release schema remain open.
 
-Use a fresh database for each of the four `inline|reference` and `reused|changing` combinations. Point
-`KERNEL_PREVIEW_POSTGRES` at the disposable server over plaintext loopback with `Host=127.0.0.1` and
-`SSL Mode=Disable`, then run from `prototypes/kernel-model`.
-
-```sh
-dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Native/Run -- pg-root-value-volume reference reused pad=4096 turns=64
-```
+The runner and the value table were removed with the store formats that no host uses
+([#7095](https://github.com/elsa-workflows/elsa-foundation/issues/7095)). The figures stay as the record behind decision 10.
 
 ## Partitioned inbox: fit report
 

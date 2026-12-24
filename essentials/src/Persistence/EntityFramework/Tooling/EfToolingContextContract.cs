@@ -58,6 +58,7 @@ internal sealed class EfToolingContextResponse
     public EfToolingApplyPayload? Apply { get; init; }
     public EfToolingValidatePayload? Validate { get; init; }
     public EfToolingPostMigratePayload? PostMigrate { get; init; }
+    public IReadOnlyList<string>? Skipped { get; init; }
     public EfToolingConfigurationContextFacts? ConfigurationContext { get; init; }
     public EfToolingErrorPayload? Error { get; init; }
 }

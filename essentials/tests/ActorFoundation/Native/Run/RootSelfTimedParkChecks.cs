@@ -3,7 +3,6 @@ using Kernel.Durable;
 using Kernel.EntityFramework;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
@@ -28,56 +27,16 @@ internal static class RootSelfTimedParkChecks
                 }.ConnectionString);
 
             var definitions = new SqliteAdmissionDefinitions();
-            DbContextOptions<KernelDb>? shadowOptions = null;
             var eventHost = new RootPublicEventHost(Probe.ActorType, false);
-            KernelDb Open() => (postgres, rearm, retryFailed) switch
-            {
-                (true, _, true) => KernelDb.ForPostgresFailedDeliveryRecovery(options.Options, eventHost),
-                (false, _, true) => KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootFailedDeliveryRecovery, eventHost),
-                (true, false, false) => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options),
-                (true, true, false) => KernelDb.ForPostgresRootTimerRearmQualification(shadowOptions ?? options.Options),
-                (false, false, false) => KernelDb.ForSqliteRootSelfTimedParkQualification(options.Options, definitions),
-                _ => KernelDb.ForSqliteRootTimerRearmQualification(options.Options, definitions)
-            };
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
+                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
             var ingress = new PostgresRootIngress(pg, Probe.ActorType, authorizeRecover: (_, _) => true);
-            if (postgres)
-            {
-                await store.CreateAsync(1);
-                if (retryFailed) await store.InstallPreviewRootSchemaAsync(token);
-                else await pg.InstallAsync(token);
-            }
-            else await EfStore.InstallSqliteShippedAsync(db, 1, token);
-
-            var priorProfiles = postgres
-                ? new List<Func<KernelDb>> { () => KernelDb.ForPostgresRootShipped(options.Options),
-                    () => KernelDb.ForPostgresRootSelfTimedQualification(options.Options) }
-                : [() => KernelDb.ForSqliteRootShipped(options.Options),
-                    () => KernelDb.ForSqliteRootSelfTimedQualification(options.Options, definitions),
-                    () => KernelDb.ForSqliteParkRecoveryQualification(options.Options, definitions),
-                    () => KernelDb.ForSqliteParkArrivalsQualification(options.Options, definitions)];
-            if (rearm)
-                priorProfiles.Add(postgres
-                    ? () => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options)
-                    : () => KernelDb.ForSqliteRootSelfTimedParkQualification(options.Options, definitions));
-            foreach (var openPrior in priorProfiles)
-            {
-                await using var prior = openPrior();
-                try
-                {
-                    if (postgres) await EfStore.RequireStoreVersionsAsync(prior, token);
-                    else await EfStore.InstallSqliteShippedAsync(prior, 1, token);
-                    throw new InvalidOperationException("An earlier profile attached to the mixed Park qualification database.");
-                }
-                catch (StoreFormatException error) when (error.Message.StartsWith("Unsupported kernel store versions.", StringComparison.Ordinal))
-                {
-                    Console.WriteLine($"ok {prior.RequiredFormat} refuses {db.RequiredFormat}");
-                }
-            }
+            await ProductStore.PrepareAsync(db, token);
 
             await store.EnableRootSelfSendsAsync(token);
             await store.EnableRootJobsAsync(token);
@@ -141,29 +100,10 @@ internal static class RootSelfTimedParkChecks
                     "the Park includes both a missing and an ordinarily Done timer in its saved recipes");
                 if (postgres)
                 {
-                    var source = await db.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_schema() AS "Value" """).SingleAsync(token);
-                    await db.Database.ExecuteSqlRawAsync("""
-                        CREATE SCHEMA timer_rearm_shadow;
-                        CREATE VIEW timer_rearm_shadow."FoundationRootMessages" AS
-                            SELECT * FROM "FoundationRootMessages" WHERE false;
-                        """, token);
-                    var connection = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
-                    {
-                        SearchPath = "timer_rearm_shadow," + new NpgsqlCommandBuilder().QuoteIdentifier(source)
-                    }.ConnectionString;
-                    try
-                    {
-                        shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-                        var timer = DurableKeyJson.Read<Contract.TimerSpec[]>(parked.State!)[4];
-                        var recipe = new ParkTimerRecipe(timer.Id, timer.Kind, "changed", timer.Due);
-                        Check(!await store.RootSelfIssuer!.CheckTimerRearms!(parked.Actor.Id, 0, [recipe], token),
-                            "the recovery preflight checks the Done body in the marker schema despite a shadow private view");
-                    }
-                    finally
-                    {
-                        shadowOptions = null;
-                        await db.Database.ExecuteSqlRawAsync("DROP SCHEMA timer_rearm_shadow CASCADE", token);
-                    }
+                    var timer = DurableKeyJson.Read<Contract.TimerSpec[]>(parked.State!)[4];
+                    var recipe = new ParkTimerRecipe(timer.Id, timer.Kind, "changed", timer.Due);
+                    Check(!await store.RootSelfIssuer!.CheckTimerRearms!(parked.Actor.Id, 0, [recipe], token),
+                        "the recovery preflight compares the Done body");
                 }
             }
 
@@ -206,21 +146,6 @@ internal static class RootSelfTimedParkChecks
                 var completed = await DriveAsync(reopened, row => row.Status == InstanceStatus.Finished);
                 Check(completed.Revision > running.Revision && probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Results == 1,
                     "another owner finishes the same root without replaying the recovered timer or unrelated arrivals");
-                if (postgres)
-                {
-                    await reopened.DisposeAsync();
-                    await db.Database.ExecuteSqlRawAsync("""DROP TABLE "FoundationParkSkippedEvents" """, token);
-                    try
-                    {
-                        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(options.Options,
-                            Probe.ActorType, protectsStarts: false, publisherScope: null, sharedDatabase: false, token);
-                        throw new InvalidOperationException("The installed protocol opened with an incomplete suppression schema.");
-                    }
-                    catch (StoreFormatException error) when (error.Message.Contains("failed-delivery recovery table", StringComparison.Ordinal))
-                    {
-                        Console.WriteLine("ok the established PostgreSQL installer refuses a missing suppression table");
-                    }
-                }
                 return 0;
             }
             probe.ChangeRecipe = true;

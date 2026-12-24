@@ -57,7 +57,7 @@ internal static class PostgresWriteBudget
         // This command measures on an already-running Embedded owner. Keep its startup cost visible separately.
         var baseline = Read();
         var node = await PostgresNativeRootOwner.PreparePartitionAsync(store, $"write-budget-{Environment.ProcessId}",
-            0, registry, 1, stop);
+            0, registry, 1, stop, plain: true);
         await using var owner = await node.TryActivateAsync(stop) ?? throw new InvalidOperationException("The owner could not acquire the partition.");
         Report("bind, heartbeat and take", Read() - baseline);
 
