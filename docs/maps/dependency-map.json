@@ -1319,8 +1319,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Primitives",
-          "path": "essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Elsa.Activities.Primitives.csproj"
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
         },
         {
           "type": "internal",
@@ -1417,6 +1417,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
@@ -1498,11 +1503,6 @@
           "type": "internal",
           "id": "Elsa.Activities.Contracts",
           "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Activities.Runtime.Core",
-          "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
         {
           "type": "internal",
@@ -7610,6 +7610,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Publishing.Releases.Runtime.Core",
           "path": "essentials/src/Workflows/Publishing/Releases/Runtime/Core/Elsa.Workflows.Publishing.Releases.Runtime.Core.csproj"
         },
@@ -9177,6 +9182,11 @@
       "package_id": "Elsa.Workflows.Runtime.Publications",
       "line": "B",
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Workflows.Runtime.Core",
@@ -24357,6 +24367,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Design.Persistence.Core",
           "path": "essentials/src/Activities/Design/Persistence/Core/Elsa.Activities.Design.Persistence.Core.csproj"
         },
@@ -25153,13 +25168,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Design.Core",
-          "path": "essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Activities.Runtime.Core",
-          "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
         },
         {
           "type": "internal",
