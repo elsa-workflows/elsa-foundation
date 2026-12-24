@@ -44,7 +44,7 @@ Behavioral registration-order controls cover core-first and distribution-first c
 actor implementations retain their own transport/scheduling responsibilities; this signal never grants authority. An
 already executing activity is not interrupted. In-memory waiter isolation and real SQLite External/ReplaySafe loop
 cases cover all modes, resumption convergence, and deliberate scheduler/fusion/cleanup/flush mutations. See the
-[continuation receipt](../../docs/reports/native-runtime-performance-program-2026-11-01.md).
+[continuation receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/native-runtime-performance-program-2026-11-01.md).
 
 ## M4 retained native root design (#2586)
 

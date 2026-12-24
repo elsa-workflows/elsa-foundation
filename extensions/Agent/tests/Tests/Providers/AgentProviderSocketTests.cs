@@ -16,6 +16,8 @@ using Elsa.Agent.Core.Models;
 using Elsa.Agent.Core.Contracts;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
+using Elsa.Secrets;
+using Elsa.Secrets.Core.Encryption;
 using Microsoft.EntityFrameworkCore;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -27,8 +29,6 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
-using Elsa.Secrets.Features;
-using Elsa.Secrets.Core.Contracts;
 using Xunit;
 using static Elsa.Agent.Tests.Providers.AgentConnectionProviderTests;
 

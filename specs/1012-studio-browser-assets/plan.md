@@ -1,7 +1,7 @@
 # Implementation Plan: Prebuilt Studio Browser Assets
 
 **Branch**: `agent/codex/3361-studio-browser-assets` | **Date**: 2026-10-26 | **Spec**: [spec.md](spec.md)
-**Input**: Program3340 task3361, accepted [hosting contract](../../docs/reports/studio-hosting-contract.md) and [asset-delivery decision](../../docs/reports/studio-browser-asset-delivery.md).
+**Input**: Program3340 task3361, accepted [hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md) and [asset-delivery decision](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-browser-asset-delivery.md).
 
 ## Summary
 

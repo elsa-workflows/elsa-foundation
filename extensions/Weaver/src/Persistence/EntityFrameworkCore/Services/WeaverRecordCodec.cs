@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Elsa.Secrets.Core.Contracts;
+using Elsa.Secrets.Core.Encryption;
 
 namespace Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 

@@ -23,7 +23,7 @@ using Admission = Kernel.Foundation.Contracts.Admission;
 
 namespace Elsa.Workflows.Runtime.KernelHosting;
 
-internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, IServiceScopeFactory scopes,
+internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServing serving, PortableNativeExpressions expressions, IServiceScopeFactory scopes,
     ILoggerFactory logs, PersistenceScope persistenceScope, BoundScope tenant, KernelRetentionActivation retention, TimeProvider clock,
     BoundScope testTenant, KernelEventPublicationRelay? events = null,
     bool preparedStandaloneStarts = false, NativeAssignmentCapturePolicy? assignmentCapture = null)
@@ -67,6 +67,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     internal async Task PreparePublicationsAsync(CancellationToken token)
     {
         if (_prepared) return;
+        await expressions.LoadLanguagesAsync();
         await storage.ResolveAtomicModeAsync(scopes, persistenceScope, logs.CreateLogger<KernelShellRuntime>(), token);
 
         if (preparedStandaloneStarts)
@@ -94,11 +95,6 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         var schedules = _schedules;
         if (events is not null) await events.RestoreAsync(token);
 
-        var expressions = new PortableNativeExpressions(() =>
-        {
-            var scope = scopes.CreateAsyncScope();
-            return (scope.ServiceProvider, scope);
-        }, new LoggedExecutionWarnings(logs.CreateLogger<PortableNativeExpressions>()));
         var model = new NativeExecutionModel(serving.Registry, new NativeExecutionOptions
         {
             RunRegisteredLeaf = RunRegisteredLeafAsync,

@@ -2,7 +2,7 @@
 
 **Branch**: `codex/2013-file-bridge-plan` | **Date**: 2026-09-25 | **Spec**: [spec.md](spec.md)
 
-**Input**: [Task #2013](https://github.com/elsa-workflows/elsa-foundation/issues/2013), the [file bridge v1 contract](contracts/file-bridge-v1.md), and the [source-boundary investigation](../../docs/reports/runtime-composition/import-export-boundary.md).
+**Input**: [Task #2013](https://github.com/elsa-workflows/elsa-foundation/issues/2013), the [file bridge v1 contract](contracts/file-bridge-v1.md), and the [source-boundary investigation](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/import-export-boundary.md).
 
 ## Summary
 

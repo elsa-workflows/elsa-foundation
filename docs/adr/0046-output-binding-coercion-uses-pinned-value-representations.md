@@ -8,7 +8,7 @@ accepted, it settles the representation taxonomy that this ADR leaves proposed. 
 V9 and the *Adapter rules* table were clarified on 2026-11-20, decision unchanged: accepting a precision loss at a write is
 host-wide, through the precision policy the host installs. No workflow or published executable records an acceptance.
 
-Product requirements are captured in [Typed Output Binding Coercion PRD](../plans/output-binding-coercion-prd.md).
+Product requirements are captured in [Typed Output Binding Coercion PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/output-binding-coercion-prd.md).
 
 ## Decision status
 
@@ -16,7 +16,7 @@ The broader coercion model remains **proposed**. The **output-capture slice** �
 output → workflow-variable captures are compiled, engine-owned binding edges resolved through the shared
 coercion seam (this ADR's paragraphs 3-4) rather than activity-code writes — is **accepted** for
 implementation. This scoped acceptance unblocks extending the existing capture pipeline from reusable-activity
-boundaries to ordinary activities; see [Author-time activity output → variable capture](../plans/activity-output-capture-authoring.md).
+boundaries to ordinary activities; see [Author-time activity output → variable capture](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-output-capture-authoring.md).
 Acceptance of this slice does not ratify the wider `ValueRepresentation` taxonomy, `Auto` conversion policy,
 or profile-registration decisions, which stay proposed pending the specs 060/061 reconciliation called out in
 [ADR 0045](0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md).
