@@ -227,6 +227,9 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>A WaitAny Fork has a branch that may finish without waiting. Elsa 3 cancelled only waiting branches and still ran one whose turn had not come; Elsa 4 cancels both.</summary>
     public const string ForkWaitAnyCancellation = "ELS3-BEHAVIOUR-FORK-WAIT-ANY-CANCELLATION";
 
+    /// <summary>An activity from another module had <c>runAsynchronously</c> on; its Elsa 4 class decides that (#7173).</summary>
+    public const string RunAsynchronouslyNotCarried = "ELS3-BEHAVIOUR-RUN-ASYNCHRONOUSLY-NOT-CARRIED";
+
     /// <summary>ExecuteWorkflow becomes a durable dispatch instead of an in-process call.</summary>
     public const string ExecuteWorkflowDurable = "ELS3-BEHAVIOUR-EXECUTE-WORKFLOW-DURABLE";
 

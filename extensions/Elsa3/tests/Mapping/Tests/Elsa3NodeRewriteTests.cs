@@ -57,6 +57,27 @@ public sealed class Elsa3NodeRewriteTests
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation);
     }
 
+    /// <summary>A request that ran asynchronously left its turn, so the first branch to finish could still cancel it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_fork_whose_first_branch_wins_treats_a_request_as_waiting_only_when_it_ran_asynchronously(bool runAsynchronously)
+    {
+        var request = Activity("a", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")));
+        request.CustomProperties = new Elsa3ActivityCustomProperties { RunAsynchronously = runAsynchronously };
+        var fork = Activity("fork", "Elsa.Fork", ("joinMode", JsonSerializer.SerializeToElement("WaitAny")));
+        fork.AdditionalProperties["branches"] = JsonSerializer.SerializeToElement(new[]
+        {
+            Port(request),
+            Port(Activity("b", "Elsa.WriteLine", ("text", Literal("b"))))
+        });
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", fork)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(runAsynchronously ? JsonValueKind.Number : JsonValueKind.Null, Node(result.Value!.State, "fork").Structure!.Payload.GetProperty("threshold").ValueKind);
+    }
+
     [Theory]
     [InlineData("WaitAny", false, true)]
     [InlineData("WaitAny", true, false)]
@@ -760,5 +781,34 @@ public sealed class Elsa3NodeRewriteTests
             .Select((condition, index) => new { label = $"case{index}", condition = new { expression = new { type = "JavaScript", value = condition } } })
             .ToArray());
         return ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", @switch)));
+    }
+
+    /// <summary>#7173: Elsa 3 ran a WriteLine in line all the same, and Elsa 4 always sends an HTTP request in the background.</summary>
+    [Theory]
+    [InlineData("Elsa.WriteLine", "text")]
+    [InlineData("Elsa.SendHttpRequest", "url")]
+    public async Task A_built_in_activity_converts_with_runAsynchronously_on(string type, string input)
+    {
+        var result = await ConvertInBackgroundAsync(RealActivityCatalog.Create(), type, (input, Literal("https://example.org")));
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Message)));
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried);
+    }
+
+    [Fact]
+    public async Task An_activity_of_another_module_warns_that_runAsynchronously_is_not_carried_over()
+    {
+        var result = await ConvertInBackgroundAsync(RealActivityCatalog.CreateWith(typeof(RetryOrderActivity).Assembly), "Acme.RetryOrder");
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Message)));
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried);
+        Assert.Contains("[Background]", warning.Guidance, StringComparison.Ordinal);
+    }
+
+    private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertInBackgroundAsync(RealActivityCatalog catalog, string type, params (string, JsonElement)[] inputs)
+    {
+        var activity = Activity("work", type, inputs);
+        activity.CustomProperties = new Elsa3ActivityCustomProperties { RunAsynchronously = true };
+        return ConversionServices.ConvertAsync(catalog, ConversionServices.Definition(Sequence("root", activity)));
     }
 }

@@ -15,16 +15,22 @@ internal static class Elsa3FirstBranchWins
     private const string ParallelType = "Elsa.Parallel";
     private const string SequenceType = "Elsa.Sequence";
     private const string DelayType = "Elsa.Delay";
+    private const string SendHttpRequestType = "Elsa.SendHttpRequest";
     private const string BreakType = "Elsa.Break";
     private const string BranchSlot = "Parallel.Branch";
     private const string ActivitiesSlot = "Sequence.Activities";
     private const string Threshold = "threshold";
-    /// <summary>Elsa 3 activities that finish in the same burst of execution, unless they run asynchronously.</summary>
+
+    /// <summary>
+    /// Elsa 3 activities that finish in the same burst of execution. SendHttpRequest does not when runAsynchronously is on;
+    /// Elsa 3 ignored that setting on the others.
+    /// </summary>
     private static readonly HashSet<string> ImmediateTypes = new(StringComparer.Ordinal)
     {
         "Elsa.WriteLine", "Elsa.Log", "Elsa.SetVariable", "Elsa.SetOutput", "Elsa.SetName", "Elsa.Correlate",
-        "Elsa.RunJavaScript", "Elsa.PublishEvent", "Elsa.SendHttpRequest", "Elsa.WriteHttpResponse"
+        "Elsa.RunJavaScript", "Elsa.PublishEvent", SendHttpRequestType, "Elsa.WriteHttpResponse"
     };
+
     private static readonly HashSet<string> LoopTypes = new(StringComparer.Ordinal) { "Elsa.While", "Elsa.DoWhile", "Elsa.For", "Elsa.ForEach", "Elsa.ParallelForEach" };
 
     /// <summary>Whether <paramref name="node"/> certainly waits: a delay, a trigger in the middle of the workflow, or a Sequence that holds one.</summary>
@@ -46,7 +52,7 @@ internal static class Elsa3FirstBranchWins
     /// </summary>
     public static bool AllRun(Elsa3ConversionPlan plan, IEnumerable<Elsa3Activity> branches) =>
         plan.IncidentStrategy != IncidentStrategyBuiltIns.ContinueWithIncidentsReference &&
-        branches.All(node => ImmediateTypes.Contains(node.Type) && node.CustomProperties?.RunAsynchronously != true);
+        branches.All(node => ImmediateTypes.Contains(node.Type) && !(node.Type == SendHttpRequestType && node.CustomProperties?.RunAsynchronously == true));
 
     /// <summary>Whether <paramref name="node"/> holds a Break for a loop around it; a Parallel would stop that Break.</summary>
     public static bool BreaksOut(Elsa3Activity node) =>

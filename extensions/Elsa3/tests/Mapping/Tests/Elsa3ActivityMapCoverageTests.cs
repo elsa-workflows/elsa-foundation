@@ -381,6 +381,8 @@ public sealed class Elsa3ActivityMapCoverageTests
             Elsa3ActivityDiagnosticCodes.RequestSizeNoOutcome,
             // Raised once every branch of a Fork is normalized, for one whose first branch wins and may not wait.
             Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation,
+            // Only an activity without a map entry raises it (#7173).
+            Elsa3ActivityDiagnosticCodes.RunAsynchronouslyNotCarried,
             // Spec 1246: the Switch rewrite raises it for a JavaScript mode.
             Elsa3ActivityDiagnosticCodes.SwitchModeAtRunTime,
             // Spec 1250: the SendHttpRequest authorization rewrite raises the first two when it folds an Authorization;

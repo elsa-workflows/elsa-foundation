@@ -280,6 +280,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **`canStartWorkflow` on a non-trigger** (a WriteLine, SetVariable, …) only picks a flowchart's start node, as in Elsa 3
   when no trigger fired. It is dropped after that, without a diagnostic. HttpEndpoint and Event carry the flag; Cron and
   Timer require it.
+- **`runAsynchronously`** is dropped on a built-in activity. Elsa 3 read it only for an activity of kind Task: the HTTP
+  requests and the workflow dispatches, which Elsa 4 never runs in line. On an activity from another module it reports
+  `ELS3-BEHAVIOUR-RUN-ASYNCHRONOUSLY-NOT-CARRIED`: its Elsa 4 class declares `[Background]` or not.
 - **Declared types.** Value-flow lowering compares a value with the Elsa 4 member in the shape normalization gave it:
   `HttpStatusCode` is an integer, `HttpHeaders` a dictionary of string arrays, `ObjectDictionary` a dictionary, and
   `List<T>` a list of `T`. A declared type that still does not fit is `VF-IMP-008`. A lowered expression declares the

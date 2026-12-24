@@ -37,7 +37,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | `metadata` (designer position, size, display text) | layout sibling (out of scope) | R9 |
 | `type`, `version` | `ActivityVersionId` via resolution (spec FR-007, FR-008) | R1 |
 | `customProperties.canStartWorkflow` | `CanStartWorkflow` input on HttpEndpoint and Event; Cron and Timer are start-only | R1 where the input exists; on Cron/Timer `true` is required (else R6, mid-flow wait). Elsewhere (a non-trigger) R8: Elsa 3 only uses the flag to pick a flowchart's start when no trigger fired (`Flowchart.GetStartActivity`, 3.5.3), so graph conversion reads it for `startNodeId` and it is then dropped (spec 248; was R3, amended 2026-10-19 with the maintainer) |
-| `customProperties.runAsynchronously` | — | R3 (default false) |
+| `customProperties.runAsynchronously` | — | dropped: Elsa 3 read it only for an activity of kind Task, and Elsa 4 runs none of the built-in ones in line (#7173) |
 | `customProperties.commitStrategy` | — | R3 (default absent) |
 | output `converter {id, settings}` | `ArgumentState.Conversion` (Auto/None/Json/Xml/Profile) | R5: Auto/None/Json/Xml carried; any other converter id → unconvertible |
 

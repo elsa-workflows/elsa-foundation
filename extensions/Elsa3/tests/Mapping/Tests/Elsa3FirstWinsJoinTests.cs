@@ -65,21 +65,16 @@ public sealed class Elsa3FirstWinsJoinTests
 
     [Theory]
     [InlineData("longer-branch")]
-    [InlineData("runs-asynchronously")]
     [InlineData("continues-after-an-incident")]
     public async Task Branches_that_never_wait_are_refused_when_the_join_may_run_before_one_of_them(string shape)
     {
-        var first = Write("a");
-        var chart = Race(true, first, Write("b"), Write("c"));
+        var chart = Race(true, Write("a"), Write("b"), Write("c"));
         chart.Connections = [.. Start(true, "a", "b"), Connect("a", "Done", "join"), Connect("b", "Done", "join"), Connect("join", "Done", "end")];
         var definition = ConversionServices.Definition(chart);
         switch (shape)
         {
             case "longer-branch":
                 Reconnect(chart, ("b", "join"), Connect("b", "Done", "c"), Connect("c", "Done", "join"));
-                break;
-            case "runs-asynchronously":
-                first.CustomProperties = new Elsa3ActivityCustomProperties { RunAsynchronously = true };
                 break;
             case "continues-after-an-incident":
                 definition.Options = new Elsa3WorkflowOptions { IncidentStrategyType = "Elsa.Workflows.IncidentStrategies.ContinueWithIncidentsStrategy, Elsa.Workflows.Core" };
