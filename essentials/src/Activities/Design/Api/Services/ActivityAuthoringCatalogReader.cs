@@ -29,7 +29,7 @@ public sealed class ActivityAuthoringCatalogReader(
     IOptions<ActivityAvailabilityOptions>? availability = null,
     IActivityRegistry? activityRegistry = null) : IActivityAuthoringCatalogReader
 {
-    private static readonly JsonSerializerOptions DescriptorOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions DescriptorOptions = new(JsonBaseline.Options)
     {
         AllowOutOfOrderMetadataProperties = true
     };

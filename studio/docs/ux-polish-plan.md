@@ -181,7 +181,7 @@ C1 (shared primitive layer) first — it absorbs and standardizes everything fro
 
 ### Token work summary
 
-- **Reuse existing host tokens:** `--radius-sm/--radius/--radius-md/--radius-xl` (A2), `--shadow-sm/md/lg/xl` (A3), `--studio-*-size` type tokens (A4), `--transition-fast/base/slow` (already used). The shell already defines these in `Elsa.Studio.Hosting/Client/src/app/ui/tokens.css` and `app/styles.css` — the workflow module just needs to consume them.
+- **Reuse existing host tokens:** `--radius-sm/--radius/--radius-md/--radius-xl` (A2), `--shadow-sm/md/lg/xl` (A3), `--studio-*-size` type tokens (A4), `--transition-fast/base/slow` (already used). The shell already defines these in `ui/src/tokens.css` and the host's `app/styles.css` — the workflow module just needs to consume them.
 - **Add new `--wf-*` tokens:** `--wf-text-2xs` (A4), `--wf-shadow-node/overlay/menu` (A3), `--wf-activity-terminal/composite/runtime/trigger` (A5), `--wf-label-weight`/`--wf-label-transform` (A1), `--wf-disabled-text` (A7), `--wf-radius-*` aliases if a local mapping is cleaner than referencing host tokens directly (A2).
 
 ---

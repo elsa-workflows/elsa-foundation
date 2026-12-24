@@ -19,6 +19,7 @@ public sealed class Elsa3ConversionDiagnosticsTests
         { "no-counterpart:StartAt", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:StateMachine", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:ParallelForEach", Elsa3ActivityDiagnosticCodes.NoCounterpart },
+        { "no-counterpart:ReadLine", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:RunTask", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:DownloadHttpFile", Elsa3ActivityDiagnosticCodes.NoCounterpart },
         { "no-counterpart:WriteFileHttpResponse", Elsa3ActivityDiagnosticCodes.NoCounterpart },
@@ -43,8 +44,6 @@ public sealed class Elsa3ConversionDiagnosticsTests
     /// <summary>The behaviour warnings plain workflows raise; the two reusable-outcome warnings are spec 236 US4's.</summary>
     public static TheoryData<string> WarningCases() =>
     [
-        Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
-        Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
         Elsa3ActivityDiagnosticCodes.ForZeroStepFaults,
         Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel,
         Elsa3ActivityDiagnosticCodes.ExecuteWorkflowDurable,
@@ -218,11 +217,6 @@ public sealed class Elsa3ConversionDiagnosticsTests
     {
         switch (code)
         {
-            case Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated:
-                return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Expression("JavaScript", "return 'Bearer x';"))));
-            case Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection:
-                return Sequence("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Expression("JavaScript", "return 'Bearer x';")),
-                    ("disableAuthorizationHeaderValidation", Literal("true", "Boolean"))));
             case Elsa3ActivityDiagnosticCodes.ForZeroStepFaults:
                 return Sequence("root", Activity("node", "Elsa.For", ("start", Literal("0", "Int32")), ("end", Literal("1", "Int32")), ("step", Literal("0", "Int32"))));
             case Elsa3ActivityDiagnosticCodes.BreakStopsAtParallel:

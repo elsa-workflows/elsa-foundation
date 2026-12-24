@@ -27,15 +27,15 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class RegisteredControlFlowTests
 {
     [Theory]
-    [InlineData(typeof(If), "Elsa.If", "1.0.0", true, false)]
-    [InlineData(typeof(While), "Elsa.While", "1.0.0", true, true)]
-    [InlineData(typeof(Do), "Elsa.Do", "1.0.0", false, true)]
-    [InlineData(typeof(For), "Elsa.For", "1.0.0", true, false)]
-    [InlineData(typeof(Switch), "Elsa.Switch", "4.1.0", true, false)]
-    [InlineData(typeof(ForEach), "Elsa.ForEach", "1.0.0", true, false)]
-    [InlineData(typeof(SequenceActivity), "Elsa.Sequence", "1.0.0", false, false)]
+    [InlineData(typeof(If), "Elsa.If", true, false)]
+    [InlineData(typeof(While), "Elsa.While", true, true)]
+    [InlineData(typeof(Do), "Elsa.Do", false, true)]
+    [InlineData(typeof(For), "Elsa.For", true, false)]
+    [InlineData(typeof(Switch), "Elsa.Switch", true, false)]
+    [InlineData(typeof(ForEach), "Elsa.ForEach", true, false)]
+    [InlineData(typeof(SequenceActivity), "Elsa.Sequence", false, false)]
     public void The_installed_class_registration_preserves_the_composite_descriptor_and_retry_boundaries(
-        Type type, string key, string pin, bool retryOnStart, bool retryOnBodyCompleted)
+        Type type, string key, bool retryOnStart, bool retryOnBodyCompleted)
     {
         using var services = RegisteredParallelTests.Host.BuildServices();
         using var scope = services.CreateScope();
@@ -52,7 +52,7 @@ public sealed class RegisteredControlFlowTests
         Assert.Equal(previous.Unavailable, current.Unavailable);
         Assert.Equal((retryOnStart, retryOnBodyCompleted), current.CompositeInputRetry);
         Assert.Equal(previous.CompositeInputRetry, current.CompositeInputRetry);
-        Assert.Same(current, registry.Find(key, pin));
+        Assert.Same(current, registry.Find(key, VersionOf(key)));
         Assert.Equal(type, current.Create(scope.ServiceProvider).GetType());
     }
 

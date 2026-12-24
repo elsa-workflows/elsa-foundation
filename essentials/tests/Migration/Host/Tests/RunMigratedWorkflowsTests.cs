@@ -26,6 +26,31 @@ public sealed class RunMigratedWorkflowsTests
         await AssertGreets(host, "Hello from the Elsa 3 migration host");
     }
 
+    /// <summary>A file made for an earlier build runs, and keeps doing so after a restart (#7181).</summary>
+    [Fact]
+    public async Task A_file_that_names_earlier_activity_versions_is_served()
+    {
+        var folder = InProcessRun.NewMigratedFolder(withSample: true);
+        var file = Path.Combine(folder.WorkflowsFolder, "hello.json");
+        File.WriteAllText(file, File.ReadAllText(file)
+            .Replace("Elsa.Sequence@4.0.0-dev", "Elsa.Sequence@4.0.0-alpha", StringComparison.Ordinal)
+            .Replace("Elsa.HttpEndpoint@1.3.0", "Elsa.HttpEndpoint@1.0.0", StringComparison.Ordinal));
+        var host = await InProcessRun.StartAsync(folder);
+        try
+        {
+            await AssertGreets(host, "Hello from the Elsa 3 migration host");
+
+            host = await host.RestartAsync(folder);
+
+            await AssertGreets(host, "Hello from the Elsa 3 migration host");
+            Assert.DoesNotContain(host.Logs.Lines, line => line.Contains("different content", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await host.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task An_invalid_upgrade_changes_nothing_and_its_correction_under_the_same_version_is_served()
     {
@@ -41,7 +66,7 @@ public sealed class RunMigratedWorkflowsTests
             await AssertGreets(host, "Hello from the Elsa 3 migration host");
             var before = await CatalogEntry(host);
 
-            File.WriteAllText(file, upgrade.Replace(CatalogIds.VersionIdOf(typeof(WriteHttpResponse)), "actver_unknown", StringComparison.Ordinal));
+            File.WriteAllText(file, upgrade.Replace(CatalogIds.VersionIdOf(typeof(WriteHttpResponse)), "Elsa.Unknown@1.0.0", StringComparison.Ordinal));
             host = await host.RestartAsync(folder);
 
             await AssertReady(host);

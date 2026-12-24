@@ -6,6 +6,7 @@ using ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Kernel;
 using Elsa.Activities.Http.Models;
 using Elsa.Http.Core;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -18,7 +19,7 @@ internal sealed partial class HttpTestRunDriver : ITestRunRequestDriver<EventRep
 
     public JsonElement EncodeStimulus(JsonElement? stimulus)
     {
-        if (stimulus?.Deserialize<HttpRequestModel>(HttpWorkflowRequest.WireOptions) is not { Method.Length: > 0, Path: not null } request)
+        if (stimulus?.Deserialize<HttpRequestModel>(JsonBaseline.Options) is not { Method.Length: > 0, Path: not null } request)
             throw new ArgumentException("The selected HTTP Test Run is missing its request.");
 
         var headers = HttpFields.RequestHeaders(Flatten(request.Headers));
@@ -34,7 +35,7 @@ internal sealed partial class HttpTestRunDriver : ITestRunRequestDriver<EventRep
             RouteValues = HttpFields.RouteValues(request.RouteData),
             Files = request.Files,
             FormBody = formBody
-        }, HttpWorkflowRequest.WireOptions);
+        }, JsonBaseline.Options);
     }
 
     public WorkflowTestRunHeldReply CaptureReply(EventReply reply, bool ownerAccepted) =>

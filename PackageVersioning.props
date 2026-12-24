@@ -23,8 +23,9 @@
         file as a build input of every package and refuses an import whose path it cannot resolve statically.
       - Dev. Without that file PackageVersion is <the project's line's major.minor>.0-dev, from ElsaVersion or
         ElsaContractsVersion in VersionLines.props, which sorts below every version the calculator computes on that
-        line. Version is left to the SDK's default, so a dev build's informational version, and every activity version
-        derived from it, stay what they were before package versions were computed.
+        line. Version takes it too: a class without [Version] gets its activity version from the assembly, and a workflow
+        file written by a source build pins that version. As the lowest of its line, it runs on every published host of
+        that line and later minors (ADR 0101 section 1).
 
     Either way, AssemblyVersion is <the project's line's major>.0.0.0, today 4.0.0.0 on both lines (#2150, ADR 0067
     amended 2026-09-29). A host shares an Elsa assembly with the packages it loads through a Nuplane
@@ -67,7 +68,7 @@
     <_ElsaPackageVersion>$(_ElsaLineVersion).0-dev</_ElsaPackageVersion>
     <_ElsaPackageVersion Condition="'$(Version)' != ''">$(Version)</_ElsaPackageVersion>
     <_ElsaPackageVersion Condition="'$(ElsaComputedPackageVersion)' != ''">$(ElsaComputedPackageVersion)</_ElsaPackageVersion>
-    <Version Condition="'$(ElsaComputedPackageVersion)' != ''">$(ElsaComputedPackageVersion)</Version>
+    <Version>$(_ElsaPackageVersion)</Version>
     <PackageVersion>$(_ElsaPackageVersion)</PackageVersion>
     <AssemblyVersion>$(_ElsaAssemblyVersion)</AssemblyVersion>
     <RepositoryCommit Condition="'$(ElsaVersionComputationCommit)' != ''">$(ElsaVersionComputationCommit)</RepositoryCommit>

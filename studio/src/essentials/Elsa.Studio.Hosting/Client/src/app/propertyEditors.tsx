@@ -1,4 +1,4 @@
-import { StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   readActivityInputOptionsProvider,
@@ -8,7 +8,6 @@ import {
   type StudioActivityPropertyEditorContribution,
   type StudioActivityPropertyEditorProps
 } from "../sdk";
-import { StudioButton } from "./ui/forms/Button";
 
 const textLikeTypes = new Set(["string", "system.string", "text"]);
 

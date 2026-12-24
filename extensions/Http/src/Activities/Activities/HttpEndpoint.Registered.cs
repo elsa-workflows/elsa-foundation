@@ -2,6 +2,7 @@ extern alias ActivityContracts;
 
 using System.Text.Json;
 using Elsa.Activities.Http.Kernel;
+using Elsa.Serialization.Core;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Http.Activities;
@@ -49,9 +50,9 @@ public sealed partial class HttpEndpoint : Contracts.IStatefulActivity
     {
         try
         {
-            if (payload?.Deserialize<HttpWorkflowRequest>(HttpWorkflowRequest.WireOptions) is { Method.Length: > 0, Path: not null } request)
+            if (payload?.Deserialize<HttpWorkflowRequest>(JsonBaseline.Options) is { Method.Length: > 0, Path: not null } request)
                 return new(Contracts.ActivityTransitionKind.Complete,
-                    JsonSerializer.SerializeToElement(request.Result(), HttpWorkflowRequest.WireOptions));
+                    JsonSerializer.SerializeToElement(request.Result(), JsonBaseline.Options));
         }
         catch (JsonException)
         {

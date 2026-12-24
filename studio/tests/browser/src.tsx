@@ -29,10 +29,10 @@ import { useWorkflowDefinitionBrowseSession } from "../../src/essentials/Elsa.St
 import { setDialogs } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/dialogs";
 import { setNotifications } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/notifications";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
+import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { createLocalNotificationStorage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/notificationStorage";
-import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/ToastHost";
-import { NotificationCenter } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/feedback/NotificationCenter";
+import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
+import { NotificationCenter } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/NotificationCenter";
 import { useRunDetailLayout } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/useRunDetailLayout";
 import {
   createEndpointContext,
@@ -80,9 +80,9 @@ import type {
 } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityDefinitionTypes";
 import { getTheme, themeTokenNames } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/presets";
 import { applyMaterialVariables } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/tokens.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/forms/Field.css";
-import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/disclosure/disclosure.css";
+import "../../ui/src/tokens.css";
+import "../../ui/src/forms/Field.css";
+import "../../ui/src/disclosure/disclosure.css";
 import "../../src/essentials/Elsa.Studio.Workflows/Client/src/styles.css";
 import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
 import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
@@ -1951,7 +1951,7 @@ const root = createRoot(document.getElementById("root")!);
 
 async function renderRequestedFixture() {
   // Toast, bell and sheet styles live in the shared primitives sheet; load it only where they render.
-  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || moveDefinitionsFixture || dictionaryFixture || folderRestructureFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
+  if (searchParams.get("mode") === "compensation-scope" || reusableBoundaryFixture || moveDefinitionsFixture || dictionaryFixture || folderRestructureFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../ui/src/components.css");
   if (searchParams.get("mode") === "intrinsic-labels") {
     const { IntrinsicLabelsFixture } = await import("./intrinsicLabelsFixture");
     root.render(<IntrinsicLabelsFixture />);
@@ -1963,13 +1963,13 @@ async function renderRequestedFixture() {
     return;
   }
   if (searchParams.get("mode") === "decision-inputs") {
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
+    await import("../../ui/src/components.css");
     const { DecisionInputsFixture } = await import("./decisionInputsFixture");
     root.render(<DecisionInputsFixture />);
     return;
   }
   if (searchParams.get("mode") === "decision-grid") {
-    await import("../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/components.css");
+    await import("../../ui/src/components.css");
     const { DecisionGridFixture } = await import("./decisionGridFixture");
     root.render(<DecisionGridFixture />);
     return;

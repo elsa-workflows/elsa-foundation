@@ -4,8 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createNotificationController, type StudioNotificationController } from "../sdk";
 import { useCompactNavigation } from "../app/navigation/useCompactNavigation";
-import { StudioField } from "../app/ui/forms/Field";
-import { ToastHost } from "../app/ui/feedback/ToastHost";
+import { StudioField } from "@elsa-workflows/studio-ui";
+import { ToastHost } from "../app/feedback/ToastHost";
 
 let container: HTMLDivElement, root: Root;
 async function update(action: () => void) {

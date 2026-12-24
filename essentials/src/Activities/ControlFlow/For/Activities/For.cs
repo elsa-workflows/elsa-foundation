@@ -7,6 +7,7 @@ using Elsa.Activities.For.Internal;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Contracts = ActivityContracts::Elsa.Activities;
 
@@ -141,7 +142,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
 
     public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
     {
-        var range = state?.Deserialize<RegisteredRange>(RegisteredLoop.StateJson);
+        var range = state?.Deserialize<RegisteredRange>(JsonBaseline.Options);
         if (range is not { Body.Length: > 0, Step: not 0 } || range.Body != child.Child ||
             child.Tag != RegisteredLoop.Iteration(range.Index) || child.Variables.Count != 1 ||
             !child.Variables.TryGetValue(IndexVariableName, out var index) || index.ValueKind != JsonValueKind.Number ||
@@ -153,7 +154,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
 
     internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
     {
-        if (version != 1 || state.Deserialize<RegisteredRange>(RegisteredLoop.StateJson) is not
+        if (version != 1 || state.Deserialize<RegisteredRange>(JsonBaseline.Options) is not
                 { Ordinal: >= 0 and <= uint.MaxValue } range ||
             range.Body != child.Child || child.Tag != RegisteredLoop.Iteration(range.Index) ||
             range.Step == 0 || !ForRange.Create(range.Index, range.End, range.Step, range.Inclusive).HasFirst ||

@@ -232,8 +232,8 @@ definitions folder and enable the `JsonWorkflowReconciliation` feature:
 ```
 
 Each `*.json` file is an array of workflow-version envelopes; **pin `definitionId`** in every envelope
-(an omitted id is regenerated per restart, duplicating the definition) and use resolved `actver_*`
-activity ids — authoring rules and the id recipe live in the
+(an omitted id is regenerated per restart, duplicating the definition) and name each activity by its type
+and version, such as `Elsa.WriteLine@4.0.0`. The authoring rules are in the
 [feature README](../essentials/src/Workflows/Design/Reconciliation/Json/README.md).
 
 > **Readiness:** deployment completes during shell activation. Wait on **`GET /health/ready`**

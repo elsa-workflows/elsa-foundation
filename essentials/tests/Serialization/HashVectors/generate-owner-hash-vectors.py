@@ -17,7 +17,7 @@ def generate():
         ('number','{"OwnerKey":"René","n":9007199254740992,"rows":[1,null]}')]
     owners=[
         ('delivery','Elsa.Workflows.Runtime.Core','Elsa.Workflows.Runtime.Core.Models.RuntimeDeliveryFingerprint','Compute','domain'),
-        ('trigger','Elsa.Workflows.Runtime.Api','Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerManagement','Fingerprint','json'),
+        ('trigger','Elsa.Workflows.Runtime.Api.StandaloneTriggers','Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerManagement','Fingerprint','json'),
         ('dashboard-resource','Elsa.Studio.Dashboard.Management','Elsa.Studio.Dashboard.Management.Resources.DashboardResourceService','Fingerprint','json'),
         ('release-manifest','Elsa.Workflows.Publishing.Releases','Elsa.Workflows.Publishing.Releases.ReleaseManifest','HashManifest','json'),
         ('release-member','Elsa.Workflows.Publishing.Releases','Elsa.Workflows.Publishing.Releases.ReleaseManifest','Hash','utf8')]

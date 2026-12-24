@@ -123,12 +123,12 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     [Fact]
     public async Task A_typed_result_captured_into_an_untyped_variable_is_not_checked()
     {
-        // ReadLine's result is a string in Elsa 3 and Elsa 4; the Object variable carries it as it is.
+        // The status code is an Int32 in Elsa 3 and Elsa 4; the Object variable carries it as it is.
         var root = Sequence("root",
-            Activity("read", "Elsa.ReadLine", ("result", Captured("line"))),
-            Activity("write", "Elsa.WriteLine", ("text", VariableRead("line"))));
+            Activity("send", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("statusCode", Captured("status"))),
+            Activity("count", "Elsa.For", ("start", VariableRead("status")), ("end", Literal("600", "Int32"))));
 
-        var result = await ConvertAsync(root, new Elsa3Variable { Id = "line", Name = "line", TypeName = "Object" });
+        var result = await ConvertAsync(root, new Elsa3Variable { Id = "status", Name = "status", TypeName = "Object" });
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
     }
@@ -249,7 +249,7 @@ public sealed class Elsa3UntypedResultIntoTypedInputTests
     public async Task A_captured_variable_needs_positive_compatible_kind_evidence(string scenario)
     {
         var producer = scenario == "typed"
-            ? Activity("calc", "Elsa.ReadLine", ("result", Captured("ok")))
+            ? Activity("calc", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("statusCode", Captured("ok")))
             : Activity("calc", "Elsa.RunJavaScript", ("script", Literal(scenario == "unclassified" ? "42" : "true")), ("result", Captured("ok")));
         var consumer = scenario == "unclassified"
             ? Activity("consume", "Elsa.Delay", ("timeSpan", VariableRead("ok", "TimeSpan")))

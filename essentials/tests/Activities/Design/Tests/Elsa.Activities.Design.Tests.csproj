@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- The version of the activities under test, so a lookalike in this assembly is a duplicate of one. -->
+    <Version>$(ElsaVersion).0-dev</Version>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
