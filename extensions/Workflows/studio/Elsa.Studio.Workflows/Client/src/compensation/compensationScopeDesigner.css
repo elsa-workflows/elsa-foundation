@@ -428,7 +428,7 @@ button.wf-compensation-state {
   align-items: center;
   gap: .3rem;
   margin: 0;
-  color: var(--studio-danger);
+  color: var(--studio-danger-fg);
   font-size: .75rem;
 }
 

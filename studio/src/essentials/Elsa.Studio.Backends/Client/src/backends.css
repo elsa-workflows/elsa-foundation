@@ -39,7 +39,7 @@
 .backend-switcher-popover-header { padding:10px 12px 8px; font-size:12px; font-weight:600; color:var(--studio-text-muted); letter-spacing:0.5px; }
 .backend-switcher-popover-profiles { padding:4px 8px; }
 .backend-switcher-popover-profile { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; text-align:left; padding:8px; margin:0; border-radius:var(--studio-radius-sm); }
-.backend-switcher-popover-profile:hover:not(:disabled) { background:var(--studio-surface-hover); }
+.backend-switcher-popover-profile:hover:not(:disabled) { background:var(--studio-row-hover); }
 .backend-switcher-popover-profile:disabled { opacity:0.5; }
 .backend-switcher-popover-profile-info { min-width:0; flex:1; }
 .backend-switcher-popover-profile-info strong { display:block; font-size:13px; overflow-wrap:anywhere; }

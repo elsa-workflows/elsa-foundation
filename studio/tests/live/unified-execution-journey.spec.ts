@@ -9,18 +9,14 @@ test.use({ contextOptions: { reducedMotion: "reduce" } });
 test.skip(!process.env.ELSA_STUDIO_URL || !definitionId,
   "Set ELSA_STUDIO_URL and ELSA_UNIFIED_EXECUTION_DEFINITION_ID to an owned Event -> Fault definition.");
 
-for (const [theme, width] of [["Light", 1440], ["Dark", 390]] as const) {
+for (const [theme, width] of [["light", 1440], ["dark", 390]] as const) {
   test(`both normal live views retain exact evidence with reduced motion (${theme}, ${width}px)`, async ({ page }, testInfo) => {
     test.setTimeout(240_000);
     page.setDefaultTimeout(15_000);
     await page.setViewportSize({ width, height: 1000 });
+    await page.emulateMedia({ colorScheme: theme });
     await signIn(page);
     await page.goto(`/workflows/definitions?definition=${encodeURIComponent(definitionId!)}`);
-    await page.getByRole("button", { name: "Select theme", exact: true }).press("Enter");
-    const themeOption = page.getByRole("menuitemradio", { name: theme, exact: true });
-    await themeOption.press("Enter");
-    await expect(themeOption).toHaveAttribute("aria-checked", "true");
-    await themeOption.press("Escape");
     await expect(page.getByRole("button", { name: "1. Event", exact: true })).toBeVisible();
     await startTestRun(page);
 

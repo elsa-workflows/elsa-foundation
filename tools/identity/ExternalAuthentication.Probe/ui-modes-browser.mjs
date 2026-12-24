@@ -120,7 +120,7 @@ try {
   }
   const light = await accessibility(); expect(light).toEqual([]);
   await page.screenshot({ path: join(root, "mode-light.png"), fullPage: false });
-  const modes = page.getByRole("radiogroup", { name: "Colour mode", exact: true });
+  const modes = page.getByRole("radiogroup", { name: "Mode", exact: true });
   await modes.getByRole("radio", { name: "Light", exact: true }).focus(); await page.keyboard.press("ArrowRight");
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "dark");
   await page.evaluate(() => Promise.all(globalThis.document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getComputedTiming().iterations)).map(animation => animation.finished.catch(() => {}))));

@@ -101,7 +101,7 @@ html[data-workspace-style="minimal"] .wf-definitions-list .wf-definition-grid:no
   --wf-definition-selection-track: 28px;
   --wf-definition-column-gap: 10px;
   /* These minimums leave room for the one-line date beside the sidebar on a 1440px screen. Longer versions wrap. */
-  grid-template-columns: var(--wf-definition-selection-track) minmax(140px, 1fr) minmax(108px, .6fr) 62px minmax(126px, .35fr) minmax(104px, .28fr) max-content 60px;
+  grid-template-columns: var(--wf-definition-selection-track) minmax(131px, 1fr) minmax(108px, .6fr) 62px minmax(126px, .35fr) minmax(104px, .28fr) max-content 60px;
   column-gap: var(--wf-definition-column-gap);
   min-width: 936px;
   overflow: visible;

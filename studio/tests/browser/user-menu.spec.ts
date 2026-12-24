@@ -46,12 +46,9 @@ type UserMenuOptions = {
   theme?: "light" | "dark";
   displayName?: string;
   signedIn?: boolean;
-  navigation?: "left" | "top" | "theme";
   weaver?: boolean | "dense";
-  appearance?: boolean;
   account?: boolean;
   authEnabled?: boolean;
-  backend?: "long";
   branding?: StudioBrandingConfig;
 };
 
@@ -64,16 +61,13 @@ async function openShell(page: Page, options: UserMenuOptions = {}) {
   const query = new URLSearchParams({
     mode: "user-menu",
     theme,
-    navigation: options.navigation ?? "left",
     weaver: options.weaver === "dense" ? "dense" : options.weaver ? "1" : "0",
-    appearance: options.appearance === false ? "off" : "on",
     auth: options.authEnabled === false ? "off" : "on",
-    account: options.account === false ? "off" : "on",
-    backend: options.backend ?? "local"
+    account: options.account === false ? "off" : "on"
   });
   await page.goto(`/dashboard?${query}`);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "classic");
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", theme);
+  await expect(page.locator(".main-frame")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   return state;
 }
@@ -107,7 +101,6 @@ async function readShellGeometry(page: Page) {
     const describeAll = (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector), dimensions);
     return {
       layout: {
-        navigation: document.documentElement.getAttribute("data-nav-mode"),
         appearance: document.documentElement.getAttribute("data-theme-appearance"),
         fonts: document.fonts.status,
         body: { ...dimensions(document.body), margin: bodyStyle.margin, padding: bodyStyle.padding, overflow: bodyStyle.overflow },
@@ -124,7 +117,6 @@ async function readShellGeometry(page: Page) {
         weaver: describe(".topbar-actions .weaver-launcher"),
         github: describe('.topbar-actions a[aria-label="GitHub"]'),
         documentation: describe('.topbar-actions a[aria-label="Documentation"]'),
-        appearance: describe(".topbar-actions .theme-selector-button"),
         account: describe(".topbar-actions .user-menu-button")
       },
       weaverBadges: describeAll(".topbar-actions .weaver-session-indicator > span")
@@ -207,7 +199,7 @@ test.describe("shell user menu", () => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
       const displayName = "Administrator";
-      await openShell(page, { displayName, navigation: "left", weaver: true });
+      await openShell(page, { displayName, weaver: true });
 
       const before = await readShellGeometry(page);
       const beforeScreenshot = await page.screenshot();
@@ -267,8 +259,6 @@ test.describe("shell user menu", () => {
         frameScrollAfterEscape: before.frame.scrollLeft,
         contentLeftAfterEscape: before.content.left
       });
-      await expect(page.locator(".theme-mode-toggle")).toBeHidden();
-      await expect(page.getByRole("button", { name: "Select theme" })).toBeVisible();
       await expect(page.locator(".topbar-actions .user-menu-name")).toBeHidden();
       await expect(account(page, displayName)).toHaveAttribute("aria-label", `Account: ${displayName}`);
 
@@ -278,51 +268,7 @@ test.describe("shell user menu", () => {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name: "Documentation" })).toBeFocused();
       await page.keyboard.press("Tab");
-      await expect(page.getByRole("button", { name: "Select theme" })).toBeFocused();
-      await page.keyboard.press("Tab");
       await expect(account(page, displayName)).toBeFocused();
-
-      const themeTrigger = page.getByRole("button", { name: "Select theme" });
-      await themeTrigger.focus();
-      await page.keyboard.press("Enter");
-      const themeMenu = page.locator(".theme-dropdown");
-      // Light and Dark also name Sidebar color options, so modes are read from the Appearance group.
-      const appearanceGroup = themeMenu.getByRole("group", { name: "Appearance", exact: true });
-      const navigationGroup = themeMenu.getByRole("group", { name: "Navigation", exact: true });
-      await expect(themeMenu).toBeVisible();
-      for (const mode of ["Light", "Dark", "Dim", "High contrast"]) {
-        await expect(appearanceGroup.getByRole("menuitemradio", { name: mode, exact: true })).toBeVisible();
-      }
-      const themeBounds = await themeMenu.boundingBox();
-      expect(themeBounds).not.toBeNull();
-      expect(themeBounds!.x).toBeGreaterThanOrEqual(0);
-      expect(themeBounds!.x + themeBounds!.width).toBeLessThanOrEqual(width);
-      for (const navigation of ["Theme default", "Left", "Top"]) {
-        await expect(navigationGroup.getByRole("menuitemradio", { name: navigation })).toBeVisible();
-      }
-      for (const sidebarColor of ["Theme default", "Light", "Dark"]) {
-        await expect(themeMenu.getByRole("group", { name: "Sidebar color", exact: true }).getByRole("menuitemradio", { name: sidebarColor, exact: true })).toBeVisible();
-      }
-      await expect(appearanceGroup.getByRole("menuitemradio", { name: "Light", exact: true })).toHaveAttribute("aria-checked", "true");
-      await appearanceGroup.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
-      await expect(appearanceGroup.getByRole("menuitemradio", { name: "Dark", exact: true })).toHaveAttribute("aria-checked", "true");
-      for (const navigation of ["Top", "Theme default", "Left"]) {
-        await navigationGroup.getByRole("menuitemradio", { name: navigation }).click();
-        await expect(navigationGroup.getByRole("menuitemradio", { name: navigation })).toHaveAttribute("aria-checked", "true");
-        await expect(page.locator("html")).toHaveAttribute("data-nav-mode", navigation === "Top" ? "top" : "left");
-        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-        const afterNavigation = await readShellGeometry(page);
-        expectHeaderToFit(afterNavigation, width);
-        expect(afterNavigation.frame.scrollLeft).toBe(before.frame.scrollLeft);
-        expect(afterNavigation.content.left).toBe(before.content.left);
-      }
-      await appearanceGroup.getByRole("menuitemradio", { name: "High contrast", exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "high-contrast");
-      await expect(appearanceGroup.getByRole("menuitemradio", { name: "High contrast", exact: true })).toHaveAttribute("aria-checked", "true");
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("menu")).toHaveCount(0);
-      await expect(themeTrigger).toBeFocused();
     });
   }
 
@@ -333,10 +279,8 @@ test.describe("shell user menu", () => {
       const geometry = await readShellGeometry(page);
       expectHeaderToFit(geometry, width);
       if (width > 640) {
-        await expect(page.locator(".theme-mode-toggle")).toBeVisible();
         await expect(page.locator(`${width > 1024 ? ".sidebar-account" : ".topbar-actions"} .user-menu-name`)).toBeVisible();
       } else {
-        await expect(page.locator(".theme-mode-toggle")).toBeHidden();
         await expect(page.locator(".topbar-actions .user-menu-name")).toBeHidden();
       }
       const accountBounds = await account(page, "Administrator").boundingBox();
@@ -346,92 +290,16 @@ test.describe("shell user menu", () => {
     });
   }
 
-  test("selects appearance options and signs out with the keyboard at 320px", async ({ page }) => {
+  test("signs out with the keyboard at 320px", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
     const state = await openShell(page);
-    const themeTrigger = page.getByRole("button", { name: "Select theme" });
-    await themeTrigger.focus();
-    await page.keyboard.press("Enter");
-    const themeMenu = page.locator(".theme-dropdown");
-    const workspaceGroup = themeMenu.getByRole("group", { name: "Workspace style", exact: true });
-    // Light and Dark also name Sidebar color options, so modes are read from the Appearance group.
-    const appearanceGroup = themeMenu.getByRole("group", { name: "Appearance", exact: true });
-    const groupOf = (name: string) => ["Light", "Dark", "Dim", "High contrast"].includes(name) ? appearanceGroup : workspaceGroup;
-    const navigationGroup = themeMenu.getByRole("group", { name: "Navigation", exact: true });
-    await expect(workspaceGroup.getByRole("menuitemradio", { name: "Linen", exact: true })).toBeFocused();
-    for (const name of ["Minimal", "Quiet Studio", "Focus Canvas", "Open Studio", "Theme default", "Light"]) {
-      await page.keyboard.press("ArrowDown");
-      await expect(groupOf(name).getByRole("menuitemradio", { name, exact: true })).toBeFocused();
-    }
-    await page.keyboard.press("ArrowDown");
-    await expect(appearanceGroup.getByRole("menuitemradio", { name: "Dark", exact: true })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "dark");
-
-    await page.keyboard.press("Home");
-    await expect(workspaceGroup.getByRole("menuitemradio", { name: "Linen", exact: true })).toBeFocused();
-    for (const name of ["Minimal", "Quiet Studio", "Focus Canvas", "Open Studio", "Theme default", "Light", "Dark", "Dim", "High contrast"]) {
-      await page.keyboard.press("ArrowDown");
-      await expect(groupOf(name).getByRole("menuitemradio", { name, exact: true })).toBeFocused();
-    }
-    await page.keyboard.press("ArrowDown");
-    await expect(themeMenu.getByRole("menuitem", { name: "Follow system appearance", exact: true })).toBeFocused();
-    for (const name of ["Theme default", "Left", "Top"]) {
-      await page.keyboard.press("ArrowDown");
-      await expect(navigationGroup.getByRole("menuitemradio", { name, exact: true })).toBeFocused();
-    }
-    const top = navigationGroup.getByRole("menuitemradio", { name: "Top", exact: true });
-    await expect(top).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(top).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator("html")).toHaveAttribute("data-nav-mode", "top");
-    expectHeaderToFit(await readShellGeometry(page), 320);
-
-    await page.keyboard.press("m");
-    await expect(themeMenu.getByRole("menuitemradio", { name: "Meridian", exact: true })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "meridian");
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "classic");
-    await page.keyboard.press("Escape");
-    await expect(themeMenu).toBeHidden();
-    await expect(themeTrigger).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(workspaceGroup.getByRole("menuitemradio", { name: "Linen", exact: true })).toBeFocused();
-    await page.keyboard.press("c");
-    await expect(themeMenu.getByRole("menuitemradio", { name: "Classic", exact: true })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "classic");
-    await page.keyboard.press("Escape");
-    await expect(themeTrigger).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(account(page)).toBeFocused();
+    await account(page).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Backend sign-in page" })).toBeVisible();
     expect(state.logoutCalls).toEqual([`/_elsa/identity/logout/${provider}`]);
   });
-
-  for (const width of [320, 360]) {
-    test(`keeps top navigation within ${width}px with a long backend endpoint`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await openShell(page, { backend: "long" });
-      const before = await readShellGeometry(page);
-      await page.getByRole("button", { name: "Select theme" }).click();
-      await page.getByRole("menuitemradio", { name: "Top", exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-nav-mode", "top");
-      const status = page.locator(".studio-statusbar");
-      await expect(status).toContainText("workflow-runtime.internal.example.org:18443");
-      await expect(status.locator("span[title]")).toHaveAttribute("title", "Configured backend endpoint; connectivity is not measured");
-      const after = await readShellGeometry(page);
-      await attachShellGeometry("long-backend-top-navigation", after, await page.screenshot());
-      expectHeaderToFit(after, width);
-      expect(after.frame.scrollLeft).toBe(before.frame.scrollLeft);
-      expect(after.content.left).toBe(before.content.left);
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("button", { name: "Select theme" })).toBeFocused();
-    });
-  }
 
   test("keeps a dense Weaver status summary and each badge inside the 320px viewport", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
@@ -451,11 +319,10 @@ test.describe("shell user menu", () => {
     }
   });
 
-  test("keeps remaining controls usable when the shell omits appearance and account actions", async ({ page }) => {
+  test("keeps remaining controls usable when the shell omits the account action", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
-    await openShell(page, { account: false, appearance: false, weaver: true });
+    await openShell(page, { account: false, weaver: true });
     await expect(page.locator(".user-menu-button")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Select theme" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/elsa-workflows/elsa-foundation");
     await expect(page.getByRole("link", { name: "Documentation" })).toHaveAttribute("href", "https://docs.elsaworkflows.io");
     expectHeaderToFit(await readShellGeometry(page), 320);
@@ -465,7 +332,6 @@ test.describe("shell user menu", () => {
     await page.setViewportSize({ width: 320, height: 900 });
     await openShell(page, { authEnabled: false, weaver: true });
     await expect(page.locator(".user-menu-button")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Select theme" })).toBeVisible();
     expectHeaderToFit(await readShellGeometry(page), 320);
   });
 
@@ -475,7 +341,6 @@ test.describe("shell user menu", () => {
       await openShell(page, { displayName: "Administrator", weaver: true });
       await expect(page.locator(".sidebar-account .user-menu-button")).toBeVisible();
       await expect(page.locator(".topbar-actions .user-menu-button")).toBeHidden();
-      await expect(page.locator(".theme-mode-toggle")).toBeVisible();
       await expect(page.locator(".sidebar-account .user-menu-name")).toBeVisible();
       const bounds = await page.locator(".sidebar-account .user-menu-button").boundingBox();
       expect(bounds).not.toBeNull();
@@ -501,20 +366,20 @@ test.describe("shell user menu", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`Classic ${theme}: the open menu has no serious accessibility violations`, async ({ page }) => {
+    test(`${theme}: the open menu has no serious accessibility violations`, async ({ page }) => {
       await openShell(page, { theme });
       await account(page).click();
       await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
 
-      // Color contrast is part of the axe run, so this is also the legibility check for the theme.
+      // Color contrast is part of the axe run, so this is also the legibility check for the mode.
       await expectNoSeriousAxeViolations(page);
 
       const shot = await page.screenshot({ clip: { x: 760, y: 0, width: 680, height: 240 } });
-      await test.info().attach(`user-menu-classic-${theme}.png`, { body: shot, contentType: "image/png" });
+      await test.info().attach(`user-menu-${theme}.png`, { body: shot, contentType: "image/png" });
       if (process.env.USER_MENU_SCREENSHOT_DIR) {
         const dir = resolve(process.cwd(), process.env.USER_MENU_SCREENSHOT_DIR);
         await mkdir(dir, { recursive: true });
-        await writeFile(resolve(dir, `user-menu-classic-${theme}.png`), shot);
+        await writeFile(resolve(dir, `user-menu-${theme}.png`), shot);
       }
     });
   }
@@ -537,7 +402,6 @@ test.describe("host branding resource links", () => {
     await expect(page.locator(".topbar-actions > a")).toHaveCount(0);
     await page.locator(".weaver-launcher").focus();
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Select theme", exact: true })).toBeFocused();
     expectHeaderToFit(await readShellGeometry(page), 320);
   });
 

@@ -1,9 +1,11 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { AnonymousAuthProvider } from "@elsa-workflows/studio-sdk";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { FeatureManagementPage, register } from "../../../extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client/src/module";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 function createFeature(id: string, enabled = false, categories = ["Fixture"], advanced = false) {
   return {
@@ -189,9 +191,7 @@ if (Number.isFinite(moduleWidth) && moduleWidth > 0) {
 }
 
 createRoot(rootElement).render(
-  <ThemeProvider>
-    <AnonymousAuthProvider>
-      <FeatureManagementPage />
-    </AnonymousAuthProvider>
-  </ThemeProvider>
+  <AnonymousAuthProvider>
+    <FeatureManagementPage />
+  </AnonymousAuthProvider>
 );

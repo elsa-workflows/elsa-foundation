@@ -2,11 +2,10 @@ import { useMemo } from "react";
 import { AnonymousAuthProvider, type StudioAiContributionApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { WorkflowManagementPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { writeAppearancePreferences } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/themes/appearance";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import type { WorkflowDefinitionSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 type DefinitionFixtureOverrides = Pick<WorkflowDefinitionSummary, "id" | "name" | "description">
   & Partial<Omit<WorkflowDefinitionSummary, "id" | "name" | "description">>;
@@ -102,13 +101,7 @@ export function DefinitionVersionsFixture() {
   const parameters = new URLSearchParams(window.location.search);
   const scenario = parameters.get("scenario");
   const theme = parameters.get("theme");
-  const workspaceStyle = parameters.get("workspaceStyle");
-  writeAppearancePreferences({
-    themeId: theme === "space" ? "space" : "classic",
-    ...(workspaceStyle === "linen" || workspaceStyle === "minimal" ? { workspaceStyle } : {}),
-    mode: theme === "dark" || parameters.get("appearance") === "dark" ? "dark" : "light",
-    navigation: "left"
-  });
+  setAppearanceMode(theme === "dark" || parameters.get("appearance") === "dark" ? "dark" : "light");
   setDialogs({ confirm: async () => false, prompt: async () => null, alert: async () => undefined });
   const context = useMemo(() => ({
     baseUrl: "definition-versions-browser",
@@ -153,9 +146,9 @@ export function DefinitionVersionsFixture() {
     { id: "workflows", label: "Workflows", path: "/workflows/definitions", order: 20, placement: "main" },
     { id: "runs", label: "Runs", path: "/workflows/instances", order: 30, placement: "main" }
   ]);
-  return <ThemeProvider><AnonymousAuthProvider>
+  return <AnonymousAuthProvider>
     <ShellFrame navigation={navigation} panels={[]} path="/workflows/definitions" title="Workflows" backendBaseUrl="https://backend.example/" enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={() => undefined}>
       <WorkflowManagementPage context={context} ai={ai} propertyEditors={[]} expressionEditors={[]} runInputEditors={[]} workflowDesignerPanels={[]} />
     </ShellFrame>
-  </AnonymousAuthProvider></ThemeProvider>;
+  </AnonymousAuthProvider>;
 }

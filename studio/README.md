@@ -197,15 +197,14 @@ and `@xyflow/react` (`^12`) additionally for `@elsa-workflows/studio-workflows`.
 **Styles:** the same public CSS imports work in the workspace and in a consuming application.
 
 ```ts
-import "@elsa-workflows/studio-ui/styles.css";     // tokens, defaults and shared component rules
+import "@elsa-workflows/studio-ui/styles.css";     // design tokens and shared component rules
 import "@elsa-workflows/studio-code-editor/style.css"; // only if using the editor
-import "./theme.css";                            // optional theme overrides
 import "@xyflow/react/dist/style.css";             // only if using studio-workflows
 import "@elsa-workflows/studio-workflows/style.css";
 ```
 
 The Studio host loads shared UI styles once. A module installed in Studio imports components from
-the public package and inherits the active theme. A standalone host imports `styles.css` once;
+the public package and inherits its look. A standalone host imports `styles.css` once;
 `tokens.css` remains available for consumers that need only the token layer. No copied component
 CSS is required. See [building module UIs](docs/module-ui.md) for composition and examples.
 

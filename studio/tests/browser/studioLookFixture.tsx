@@ -3,8 +3,6 @@ import { createRoot } from "react-dom/client";
 import "@xyflow/react/dist/style.css";
 import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ShellFrame, getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/App";
-import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
-import { ThemeSwitcher } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeSwitcher";
 import { UserMenu } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/UserMenu";
 import { AuthContext } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/auth/AuthContext";
 import { AppearancePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/AppearancePage";
@@ -17,8 +15,9 @@ import { WorkflowTemplatesFixture } from "./workflowTemplatesFixture";
 import { WorkflowLibraryFixture } from "./workflowLibraryFixture";
 import { minimalWorkflowNames } from "./minimalStudioData";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/settings.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
-import "./workspaceAppearanceFixture.css";
+import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
+
+startAppearance();
 
 // Theme/layout fixture: Workflows and Runs stay direct `main` links so the selected-nav accent is always rendered; this is not the product grouping (see studio/docs/module-ui.md#navigation).
 const navigation = getStudioNavigation([
@@ -27,7 +26,7 @@ const navigation = getStudioNavigation([
   { id: "runs", label: "Runs", path: "/workflows/instances", placement: "main", order: 30 },
   { id: "templates", label: "Templates", path: "/workflows/templates", placement: "build" },
   { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", placement: "build" }
-], { includeThemeBuilder: false });
+]);
 
 registerLogs({
   navigation: { add() {} }, routes: { add() {} }, panels: { add() {} },
@@ -60,10 +59,10 @@ function Runs() {
 function Fixture() {
   const [view, setView] = useState(new URLSearchParams(location.search).get("screen") ?? new URLSearchParams(location.search).get("view") ?? "appearance");
   const path = view === "appearance" ? "/settings/appearance" : view === "runs" || view === "inspection" ? "/workflows/instances" : view === "templates" ? "/workflows/templates" : view === "logs" ? "/diagnostics/structured-logs" : "/workflows/definitions";
-  return <ThemeProvider><ShellFrame navigation={navigation} panels={[]} path={path} title={view === "appearance" ? "Appearance" : view === "runs" || view === "inspection" ? "Runs" : "Workflows"}
-    backendBaseUrl="https://backend.example/" themeAction={<ThemeSwitcher />} accountAction={<AuthContext.Provider value={{ session: { status: "authenticated", displayName: "Administrator", roles: [], permissions: [] }, capabilities: null, login: async () => undefined, logout: async () => undefined, refresh: async () => ({ status: "authenticated", roles: [], permissions: [] }) }}><UserMenu /></AuthContext.Provider>} onNavigate={next => setView(next.startsWith("/settings") ? "appearance" : next.includes("instances") ? "runs" : next.includes("templates") ? "templates" : next.includes("diagnostics") ? "logs" : "list")}>
-    {view === "appearance" ? <SettingsShell activeId="appearance" groups={[{ id: "studio", label: "Studio", sections: [{ id: "appearance", label: "Appearance", path: "/settings/appearance" }] }]} onNavigate={() => undefined}><AppearancePage onNavigate={() => undefined} /></SettingsShell> : view === "list" ? <WorkflowDefinitionBrowseFixture /> : view === "library" ? <WorkflowLibraryFixture /> : view === "runs" ? <Runs /> : view === "templates" ? <WorkflowTemplatesFixture /> : view === "logs" ? <StructuredLogsPage /> : view === "logs-panel" ? <StructuredLogsPanel /> : <ActivityDuplicateEditorFixture />}
-  </ShellFrame></ThemeProvider>;
+  return <ShellFrame navigation={navigation} panels={[]} path={path} title={view === "appearance" ? "Appearance" : view === "runs" || view === "inspection" ? "Runs" : "Workflows"}
+    backendBaseUrl="https://backend.example/" accountAction={<AuthContext.Provider value={{ session: { status: "authenticated", displayName: "Administrator", roles: [], permissions: [] }, capabilities: null, login: async () => undefined, logout: async () => undefined, refresh: async () => ({ status: "authenticated", roles: [], permissions: [] }) }}><UserMenu /></AuthContext.Provider>} onNavigate={next => setView(next.startsWith("/settings") ? "appearance" : next.includes("instances") ? "runs" : next.includes("templates") ? "templates" : next.includes("diagnostics") ? "logs" : "list")}>
+    {view === "appearance" ? <SettingsShell activeId="appearance" groups={[{ id: "studio", label: "Studio", sections: [{ id: "appearance", label: "Appearance", path: "/settings/appearance" }] }]} onNavigate={() => undefined}><AppearancePage /></SettingsShell> : view === "list" ? <WorkflowDefinitionBrowseFixture /> : view === "library" ? <WorkflowLibraryFixture /> : view === "runs" ? <Runs /> : view === "templates" ? <WorkflowTemplatesFixture /> : view === "logs" ? <StructuredLogsPage /> : view === "logs-panel" ? <StructuredLogsPanel /> : <ActivityDuplicateEditorFixture />}
+  </ShellFrame>;
 }
 
 createRoot(document.getElementById("root")!).render(<Fixture />);

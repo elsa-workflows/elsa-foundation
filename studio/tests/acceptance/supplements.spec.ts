@@ -43,20 +43,17 @@ async function capture(page: Page, info: TestInfo, name: string) {
   const touch = Boolean(info.project.use.hasTouch);
   const width = page.viewportSize()?.width ?? 0;
   if (touch || width <= 1024) {
-    // Touch: no two navigation targets may overlap in either axis. An open top-navigation panel or search result
-    // surface is an overlay, so its targets are compared with each other rather than with the strip underneath.
+    // Touch: no two navigation targets may overlap in either axis.
     // Fine-pointer narrow layouts keep the ordinary journeys' horizontal-strip rule.
     const overlaps = await page.locator(".sidebar .nav-section a, .sidebar .nav-group-toggle").evaluateAll((nodes, coarse) => {
-      const top = document.documentElement.dataset.navMode === "top";
-      const targets = nodes.map(node => {
-        const overlay = top ? node.closest(".nav-group-panel, .nav-search-results") : null;
-        return { text: node.textContent?.trim() ?? "", layer: overlay ? overlay.id || overlay.className : "sidebar", box: node.getBoundingClientRect() };
-      }).filter(item => item.box.width > 0 && item.box.height > 0);
+      const targets = nodes
+        .map(node => ({ text: node.textContent?.trim() ?? "", box: node.getBoundingClientRect() }))
+        .filter(item => item.box.width > 0 && item.box.height > 0);
       if (!coarse) {
         const strip = targets.sort((a, b) => a.box.left - b.box.left);
         return strip.slice(1).flatMap((item, index) => item.box.left < strip[index].box.right - 1 ? [`${strip[index].text} overlaps ${item.text}`] : []);
       }
-      return targets.flatMap((a, index) => targets.slice(index + 1).filter(b => a.layer === b.layer &&
+      return targets.flatMap((a, index) => targets.slice(index + 1).filter(b =>
         Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 1 &&
         Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 1).map(b => `${a.text} overlaps ${b.text}`));
     }, touch);
@@ -135,17 +132,14 @@ function relation(document: Awaited<ReturnType<typeof capabilities>>["body"], id
 }
 
 test.beforeEach(async ({ page }, info) => {
-  await page.addInitScript(({ mode }) => {
-    localStorage.removeItem("elsa-studio-theme");
-    localStorage.setItem("elsa-studio-workspace-style", "linen");
-    localStorage.setItem("elsa-studio-theme-mode", mode);
+  await page.addInitScript(() => {
     const log: PointerRecord[] = [];
     Object.defineProperty(window, "__uxPointer", { value: log, configurable: false });
     addEventListener("pointerdown", event => log.push({
       pointerType: event.pointerType, x: Math.round(event.clientX), y: Math.round(event.clientY),
       target: event.target instanceof Element ? event.target.tagName : ""
     }), true);
-  }, { mode: info.project.use.colorScheme ?? "light" });
+  });
   const errors: string[] = [];
   pageErrors.set(page, errors);
   page.on("pageerror", error => errors.push(error.message));
@@ -237,98 +231,25 @@ test("coarse pointer grouped navigation", async ({ page }, info) => {
   await expect(link("Settings")).toHaveAttribute("aria-current", "page");
   await capture(page, info, "touch-settings-section");
 
-  await activateSettingsSection(page, "Appearance", tap);
-  await tap(page.getByRole("radiogroup", { name: "Navigation", exact: true }).getByRole("radio", { name: "Top", exact: true }), "Top navigation choice", false);
-  await expect(page.locator("html")).toHaveAttribute("data-nav-mode", "top");
-  await tap(group("Build"), "Top Build open");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
-  const buildMenu = sidebar.getByRole("navigation", { name: "Build", exact: true });
-  await measure(buildMenu.getByRole("link", { name: "Workflows", exact: true }), "Top Build Workflows destination");
-  await capture(page, info, "touch-top-group-open");
-  await tap(group("Build"), "Top Build close");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "false");
-
-  await measure(sidebar.locator("label.sidebar-search"), "Top search field");
   await tap(search, "Search Studio input", false);
   await search.fill("templates");
-  const results = page.getByRole("navigation", { name: "Search results", exact: true });
-  const templates = results.getByRole("link", { name: "Templates", exact: true });
-  await measure(templates, "Templates search result");
-  await capture(page, info, "touch-top-search");
-  await tap(templates, "Templates search result");
+  await measure(link("Templates"), "Templates search result");
+  await capture(page, info, "touch-search");
+  await tap(link("Templates"), "Templates search result");
   await expect(page).toHaveURL(/\/workflows\/templates(?:\?|$)/);
-  // Top navigation keeps Build as a closed menu, so the page header shows where the result led.
-  await expect(page.getByRole("banner").getByRole("heading", { name: "Templates", level: 1, exact: true })).toBeVisible();
 
-  await tap(search, "Search Studio input again", false);
-  const stripHeight = await sidebar.evaluate(node => node.getBoundingClientRect().height);
   const absent = "no-such-navigation-coarse-pointer";
   await search.fill(absent);
-  const noMatch = results.getByRole("status");
-  await expect(noMatch).toHaveText(`No destinations match "${absent}".`);
-  await expect(noMatch).toBeInViewport({ ratio: 1 });
-  expect(await noMatch.evaluate(node => {
-    const range = document.createRange(); range.selectNodeContents(node);
-    const surface = node.closest(".nav-search-results")!.getBoundingClientRect();
-    return Array.from(range.getClientRects()).every(rect => rect.left >= 0 && rect.right <= innerWidth &&
-      rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= surface.left && rect.right <= surface.right &&
-      rect.top >= surface.top && rect.bottom <= surface.bottom &&
-      node.contains(document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2))) &&
-      node.scrollWidth <= node.clientWidth + 1;
-  }), "The complete no-match message must wrap inside the visible search surface").toBe(true);
-  expect(Math.abs(await sidebar.evaluate(node => node.getBoundingClientRect().height) - stripHeight), "No-match feedback must not resize the strip").toBeLessThanOrEqual(1);
+  await expect(sidebar.getByRole("status")).toHaveText(`No destinations match "${absent}".`);
   await capture(page, info, "touch-search-no-match");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
 
-  // A tap on inert page content outside the search surface dismisses results and keeps the query.
-  const outside = await page.evaluate(() => {
-    const main = document.querySelector("main, [role=main]");
-    const surface = document.querySelector(".nav-search-results");
-    if (!main) return null;
-    const box = main.getBoundingClientRect();
-    const interactive = "a, button, input, select, textarea, label, summary, [role=button], [role=link], [role=tab], [tabindex]:not([tabindex='-1'])";
-    for (let y = Math.max(box.top, 0) + 8; y < Math.min(box.bottom, innerHeight) - 4; y += 12) {
-      for (let x = Math.max(box.left, 0) + 8; x < Math.min(box.right, innerWidth) - 4; x += 12) {
-        const hit = document.elementFromPoint(x, y);
-        if (!hit || !main.contains(hit) || surface?.contains(hit) || hit.closest(interactive)) continue;
-        return { x, y, target: hit.tagName };
-      }
-    }
-    return null;
-  });
-  expect(outside, "An inert point outside the search surface").not.toBeNull();
-  const beforeOutside = await page.evaluate(() => window.__uxPointer!.length);
-  await page.touchscreen.tap(outside!.x, outside!.y);
-  const outsideEvents = await page.evaluate(from => window.__uxPointer!.slice(from), beforeOutside);
-  evidence.dismissal = { point: outside, events: outsideEvents };
-  expect(outsideEvents.some(event => event.pointerType === "touch")).toBe(true);
-  await expect(results).toBeHidden();
-  await expect(search).toHaveValue(absent);
-  await capture(page, info, "touch-search-outside-dismissed");
-
-  // Keyboard operation recovers after touch use: results, the top menu and its return focus.
-  await search.fill("templates");
-  await expect(templates).toBeVisible();
-  await search.press("Tab");
-  await expect(templates).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(results).toBeHidden();
-  await expect(search).toBeFocused();
-  await expect(search).toHaveValue("templates");
-  await search.fill("");
-  await keyboardTo(page, group("Build"));
-  await page.keyboard.press("Enter");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
-  await keyboardTo(page, buildMenu.getByRole("link", { name: "Workflows", exact: true }));
+  // Keyboard operation recovers after touch use.
+  await keyboardTo(page, link("Workflows"));
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/workflows\/definitions(?:\?|$)/);
   await expect(page.getByRole("heading", { name: "Workflow definitions", exact: true })).toBeVisible();
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "false");
-  await keyboardTo(page, group("Build"));
-  await page.keyboard.press("Enter");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "true");
-  await page.keyboard.press("Escape");
-  await expect(group("Build")).toHaveAttribute("aria-expanded", "false");
-  await expect(group("Build")).toBeFocused();
   await capture(page, info, "touch-keyboard-recovery");
   await attachJson(info, "touch-evidence.json", { ...evidence, finalMedia: await pointerMedia(page) });
 });
@@ -681,11 +602,6 @@ async function subsetJourney(page: Page, browser: Browser, info: TestInfo, plane
     const combinedBackend = required("ELSA_WORKBENCH_URL");
     const context = await browser.newContext({ baseURL: combinedStudio, viewport: info.project.use.viewport, colorScheme: info.project.use.colorScheme });
     try {
-      await context.addInitScript(() => {
-        localStorage.removeItem("elsa-studio-theme");
-        localStorage.setItem("elsa-studio-workspace-style", "linen");
-        localStorage.setItem("elsa-studio-theme-mode", "light");
-      });
       const combined = await context.newPage();
       const combinedErrors: string[] = [];
       combined.on("pageerror", error => combinedErrors.push(error.message));

@@ -370,7 +370,7 @@
   bottom: 2px;
   min-width: 2px;
   border-radius: var(--studio-radius-pill);
-  background: var(--chart-1);
+  background: var(--studio-chart-1);
 }
 
 .otel-waterfall-bar[data-status="error"] {

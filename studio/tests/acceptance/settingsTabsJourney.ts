@@ -125,63 +125,6 @@ export async function settingsTabsJourney(page: Page, info: TestInfo, capture: (
     });
     expect(violations).toEqual([]);
   }
-
-  await page.goto("/settings/theme-builder");
-  const theme = page.locator(".theme-builder-page:visible");
-  const views = theme.getByRole("tablist", { name: "Theme builder views", exact: true });
-  await expect(views).toBeVisible();
-  await assertLinkedTabs(theme);
-  await capture(page, info, "theme-overview");
-  await read("theme-overview-content", theme.getByRole("textbox", { name: "Name", exact: true }));
-  await theme.getByRole("button", { name: "Theme actions" }).click();
-  await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-  const name = theme.getByRole("textbox", { name: "Name", exact: true });
-  await expect(name).toBeEditable();
-  const edited = `Panel navigation ${info.project.name}`;
-  await name.fill(edited);
-  await selectByKey(views, "ArrowRight", /^Tokens$/);
-  const primary = theme.getByRole("textbox", { name: "primary", exact: true });
-  const editedPrimary = "oklch(0.5 0.15 250)";
-  await primary.fill(editedPrimary);
-  await assertLinkedTabs(theme);
-  await capture(page, info, "theme-tokens");
-  await read("theme-tokens-content", primary);
-  const modes = theme.getByRole("tablist", { name: "Theme mode", exact: true });
-  for (const [key, label] of [["Home", "Light"], ["ArrowRight", "Dark"], ["ArrowRight", "Dim"], ["End", "High contrast"]]) {
-    await selectByKey(modes, key, new RegExp(`^${label}$`));
-    await assertLinkedTabs(theme);
-  }
-  await capture(page, info, "theme-mode-last");
-  await read("theme-mode-last-content", primary);
-  await selectByKey(modes, "Home", /^Light$/);
-  await expect(primary).toHaveValue(editedPrimary);
-  await selectByKey(views, "ArrowRight", /^Assets$/);
-  await assertLinkedTabs(theme);
-  await capture(page, info, "theme-assets");
-  await selectByKey(views, "End", /^Preview$/);
-  await assertLinkedTabs(theme);
-  await capture(page, info, "theme-preview");
-  await read("theme-preview-content", theme.locator(".theme-preview-card"));
-  await read("theme-preview-validation", theme.getByRole("button", { name: "Preview theme", exact: true }));
-  await selectByKey(views, "Home", /^Overview$/);
-  await expect(name).toHaveValue(edited);
-  await assertLinkedTabs(theme);
-  await capture(page, info, "theme-edited");
-  await selectByKey(views, "ArrowRight", /^Tokens$/);
-  await expect(primary).toHaveValue(editedPrimary);
-  await selectByKey(views, "Home", /^Overview$/);
-  await expect(name).toHaveValue(edited);
-  await theme.getByRole("button", { name: "Theme actions" }).click();
-  await page.getByRole("menuitem", { name: "Delete theme", exact: true }).click();
-  await page.getByRole("dialog", { name: "Delete theme", exact: true }).getByRole("button", { name: "Delete theme", exact: true }).click();
-  await expect(name).toBeDisabled();
-  await assertLinkedTabs(theme);
-  await page.addScriptTag({ content: axe.source });
-  const violations = await theme.evaluate(async element => {
-    const result = await (window as unknown as Window & { axe: typeof axe }).axe.run(element, { runOnly: { type: "rule", values: ["aria-valid-attr-value"] } });
-    return result.violations.map(violation => violation.id);
-  });
-  expect(violations).toEqual([]);
 }
 
 async function checkFeedIconActions(page: Page, section: Locator, capture: (name: string) => Promise<void>) {

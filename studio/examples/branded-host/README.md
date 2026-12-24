@@ -1,7 +1,7 @@
 # Northstar branded host
 
-This example publishes and runs the real standard Studio host with application-owned branding assets
-and Linen defaults. It uses the existing modular host and theme store, rather than copying the SPA.
+This example publishes and runs the real standard Studio host with its own name, logo and
+brand color, rather than a copy of the SPA.
 The separate credential host uses the same product name and the bundled local artwork.
 
 From the repository root (with the documented .NET/Node/pnpm prerequisites):
@@ -12,7 +12,7 @@ pnpm --dir studio build
 studio/examples/branded-host/run-studio.sh
 ```
 
-Open `http://127.0.0.1:7086`. `LINEN_STUDIO_URL`, `LINEN_BACKEND_URL` and `LINEN_HOST_OUTPUT` optionally
+Open `http://127.0.0.1:7086`. `STUDIO_URL`, `BACKEND_URL` and `HOST_OUTPUT` optionally
 select the listen URL, existing backend URL and publish directory. The script publishes into a temporary
 application folder and copies logo.svg into that application's static files. It leaves your source and
 other running hosts alone. Remove the temporary folder after stopping the sample.
@@ -39,7 +39,4 @@ images or fonts.
 
 Switch Layout to `reverse`, `immersive` or `editorial`, Palette to `tidal`, `daybreak` or `canopy`, and
 Artwork independently. Follow [Brand Studio and sign-in](../../docs/branding.md) for custom photos,
-responsive cropping, palettes, shared module roles, accessibility and the renderer replacement example.
-
-All settings are host defaults: an explicit browser preference wins. Use Settings → Appearance → Reset
-to inspect a fresh host-default experience.
+responsive cropping, palettes, accessibility and the renderer replacement example.

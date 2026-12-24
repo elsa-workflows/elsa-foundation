@@ -36,8 +36,8 @@ internal static class StudioRuntimeScript
                 ["hostApiEnabled"] = configuration.GetValue("Studio:Attention:HostApiEnabled", defaultValue: false)
             },
             ["dashboard"] = BuildDashboardRuntimeConfig(configuration),
-            ["branding"] = PublicPresentation(configuration, "Studio:Branding", ["ProductName", "Subtitle", "LogoUrl", "FaviconUrl", "HelpUrl", "PrivacyUrl"]),
-            ["appearance"] = PublicPresentation(configuration, "Studio:Appearance", ["WorkspaceStyle", "PaletteId", "Mode", "Navigation"])
+            ["branding"] = PublicPresentation(configuration, "Studio:Branding", ["ProductName", "Subtitle", "AccentColor", "LogoUrl", "FaviconUrl", "HelpUrl", "PrivacyUrl"]),
+            ["appearance"] = PublicPresentation(configuration, "Studio:Appearance", ["Mode"])
         };
 
     /// <summary>Renders the full <c>/studio-runtime.js</c> body.</summary>
