@@ -185,19 +185,23 @@ class WorkflowScopeTests(unittest.TestCase):
                 if event_name == 'push':
                     self.assertIn('studio=true', output_path.read_text())
 
-    def test_main_skips_every_filter_of_a_tested_push(self):
+    def test_a_tested_push_skips_the_filters_unless_an_earlier_push_never_validated(self):
         import tempfile
-        with tempfile.TemporaryDirectory() as tmp:
-            event_path, output_path = Path(tmp, 'event.json'), Path(tmp, 'output')
-            event_path.write_text('{}')
-            env = {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_EVENT_NAME': 'push', 'GITHUB_SHA': 'h' * 40,
-                   'GITHUB_OUTPUT': str(output_path)}
-            with patch.dict(scope.os.environ, env), patch.object(scope, 'already_tested', return_value=True), \
-                    patch.object(scope, 'last_validated_push') as history:
-                scope.main()
-            history.assert_not_called()
-            self.assertEqual({'already-tested=true', *(f'{name}=false' for name in self.patterns)},
-                             set(output_path.read_text().split()))
+        parent = 'p' * 40
+        for push_base, studio in ((parent, 'false'), ('a' * 40, 'true'), (None, 'true')):
+            with self.subTest(push_base=push_base), tempfile.TemporaryDirectory() as tmp:
+                event_path, output_path = Path(tmp, 'event.json'), Path(tmp, 'output')
+                event_path.write_text('{}')
+                env = {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_EVENT_NAME': 'push', 'GITHUB_SHA': 'h' * 40,
+                       'GITHUB_OUTPUT': str(output_path)}
+                with patch.dict(scope.os.environ, env), patch.object(scope, 'already_tested', return_value=True), \
+                        patch.object(scope, 'first_parent', return_value=parent), \
+                        patch.object(scope, 'last_validated_push', return_value=push_base), \
+                        patch.object(scope, 'changed_paths', side_effect=lambda *args: ['studio/package.json'] if args[3] else None):
+                    scope.main()
+                output = output_path.read_text().split()
+                self.assertIn('already-tested=true', output)
+                self.assertIn(f'studio={studio}', output)
 
 
 if __name__ == '__main__':

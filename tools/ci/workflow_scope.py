@@ -69,6 +69,10 @@ def is_ancestor(commit: str, head: str) -> bool:
                           capture_output=True).returncode == 0
 
 
+def first_parent(head: str) -> str:
+    return subprocess.run(['git', 'rev-parse', f'{head}^1'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
+
 def last_validated_push(head: str, fetch: Callable[[str], dict] = github_json,
                         ancestor: Callable[[str, str], bool] = is_ancestor) -> str | None:
     """The head of the newest earlier push run of this workflow on this branch that validated its change (#4713).
@@ -132,11 +136,14 @@ def main() -> None:
     head = os.environ['GITHUB_SHA']
     patterns = json.loads(PATHS.read_text())
     tested = already_tested(event_name, head)
+    push_base = last_validated_push(head) if event_name == 'push' else None
     if tested:
         print(f'Build & test already passed on {head} in the merge queue: not repeated.')
+    # The queue ran the filtered checks for this commit's own change only. An earlier push that never validated, such as
+    # a replaced pending one, still needs them.
+    if tested and push_base == first_parent(head):
         selected = dict.fromkeys(patterns, False)
     else:
-        push_base = last_validated_push(head) if event_name == 'push' else None
         selected = select(event_name, changed_paths(event_name, event, head, push_base), patterns)
     selected['already-tested'] = tested
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
