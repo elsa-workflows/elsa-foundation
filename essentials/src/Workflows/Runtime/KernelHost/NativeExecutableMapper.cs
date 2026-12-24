@@ -202,7 +202,10 @@ public static partial class NativeExecutableMapper
     private static bool SupportsStructure(Registration registration, ExecutableActivityStructure structure) =>
         registration.Descriptor.Structure is { } current && current.Kind == structure.Kind &&
         (current.SchemaVersion == structure.SchemaVersion ||
-            LegacyActivitySource.CompositeFor(registration)?.ReadsVersion(structure.SchemaVersion) == true);
+            ReadCompositeCompatibility(registration)?.ReadsVersion(structure.SchemaVersion) == true);
+
+    internal static CompositeCompatibility? ReadCompositeCompatibility(Registration registration) =>
+        CompositeCompatibility.ForExactRegistration(registration) ?? LegacyActivitySource.BridgeFor(registration)?.Composite;
 
     private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
     {
@@ -992,7 +995,7 @@ public static partial class NativeExecutableMapper
             return new(descriptor.Type, External: false)
             {
                 PinnedVersion = source.ActivityTypeVersion,
-                PersistedFrameType = LegacyActivitySource.CompositeFor(registration)?.PersistedFrameType,
+                PersistedFrameType = ReadCompositeCompatibility(registration)?.PersistedFrameType,
                 Outcomes = [.. outcomes.Order(StringComparer.Ordinal)]
             };
         }
@@ -1060,7 +1063,7 @@ public static partial class NativeExecutableMapper
             {
                 if (source.Structure?.ScopeDeclarations is { } declared)
                     return DeclarationProjector.ProjectDeclarations(declared);
-                return LegacyActivitySource.CompositeFor(registration)?.ReadsPayloadDeclarations == true
+                return ReadCompositeCompatibility(registration)?.ReadsPayloadDeclarations == true
                     ? DeclarationProjector.ProjectDeclarations(source)
                     : null;
             }
@@ -1576,7 +1579,7 @@ public static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Activity(node,
                     "The composite's published iteration declarations cannot be read. Republish the workflow.");
             }
-            var visibility = LegacyActivitySource.CompositeFor(registrations![node])?.IterationVisibilityRules(names) ?? [];
+            var visibility = ReadCompositeCompatibility(registrations![node])?.IterationVisibilityRules(names) ?? [];
             var hidden = visibility
                 .Where(rule => HasFalseLiteral(node, rule.Input))
                 .Select(rule => rule.Name).ToHashSet(StringComparer.Ordinal);

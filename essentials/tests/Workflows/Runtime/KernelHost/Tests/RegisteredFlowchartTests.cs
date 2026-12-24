@@ -35,7 +35,7 @@ public sealed class RegisteredFlowchartTests
         Assert.Equal(typeof(FlowchartActivity), registration.BindingImplementationType);
         Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
         Assert.Equal(previous.Unavailable, registration.Unavailable);
-        Assert.Equal("Kernel.Native.Flowchart", LegacyActivitySource.CompositeFor(registration)?.PersistedFrameType);
+        Assert.Equal("Kernel.Native.Flowchart", NativeExecutableMapper.ReadCompositeCompatibility(registration)?.PersistedFrameType);
         Assert.IsType<FlowchartActivity>(registration.Create(provider));
     }
 

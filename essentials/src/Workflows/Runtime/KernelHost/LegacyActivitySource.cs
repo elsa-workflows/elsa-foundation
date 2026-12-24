@@ -16,7 +16,6 @@ namespace Elsa.Workflows.Runtime.KernelHost;
 internal sealed class LegacyActivitySource : Contracts.IActivitySource
 {
     private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, LegacyActivityBridge> Bridges = new();
-    private static readonly ConditionalWeakTable<Contracts.ActivityRegistration, CompositeCompatibility> ClassCompatibility = new();
 
     internal static Contracts.ActivityRegistration Register(Contracts.ActivityRegistration registration, Type activityType,
         RuntimeActivityRegistration? declaration = null, Func<IRuntimeActivityCapabilities, string?>? runAvailability = null)
@@ -32,40 +31,6 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
 
     internal sealed record LegacyActivityBridge(Type ActivityType, RuntimeActivityRegistration? Declaration,
         Func<IRuntimeActivityCapabilities, string?>? RunAvailability, CompositeCompatibility? Composite);
-
-    internal static CompositeCompatibility? CompositeFor(Contracts.ActivityRegistration registration)
-    {
-        if (BridgeFor(registration)?.Composite is { } legacy) return legacy;
-
-        // Only the exact class selected for a composite may disclose how it reads older material.
-        if (registration is not
-            {
-                FactoryBindsDeclaredImplementation: true,
-                ImplementationType: { } implementation,
-                Descriptor.Kind: Contracts.ActivityKind.Composite
-            } ||
-            registration.BindingImplementationType != implementation || !typeof(Contracts.CompositeActivity).IsAssignableFrom(implementation))
-            return null;
-
-        return ClassCompatibility.GetValue(registration, static entry => new CompositeCompatibility(entry.ImplementationType!));
-    }
-
-    // Keep the module's declarations about older compiled material with the installed registration.
-    internal sealed class CompositeCompatibility(Type activityType)
-    {
-        public string? PersistedFrameType { get; } = Contracts.CompositeStructureCompatibility.LegacyFrameType(activityType);
-        public bool ReadsPayloadDeclarations { get; } = Contracts.CompositeStructureCompatibility.ReadsPayloadDeclarations(activityType);
-
-        public bool ReadsVersion(string version) => Contracts.CompositeStructureCompatibility.ReadsVersion(activityType, version);
-
-        // Older artifacts can list an iteration value whose module disabled it in the compiled input.
-        public IEnumerable<(string Name, string Input)> IterationVisibilityRules(IReadOnlyList<string> names)
-        {
-            foreach (var name in names)
-                if (Contracts.CompositeStructureCompatibility.HiddenIterationInput(activityType, name) is { } input)
-                    yield return (name, input);
-        }
-    }
 
     private readonly RuntimeActivityRegistration[] _declarations;
     private readonly IServiceProvider _services;

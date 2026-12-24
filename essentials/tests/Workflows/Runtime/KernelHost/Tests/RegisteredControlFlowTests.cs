@@ -66,7 +66,11 @@ public sealed class RegisteredControlFlowTests
             registration => registration.Descriptor.Type == key);
         var descriptor = installed.Descriptor;
         var exact = new Activities.ActivityRegistration(type, descriptor, ForbiddenFactory);
-        var compatibility = Assert.IsType<LegacyActivitySource.CompositeCompatibility>(LegacyActivitySource.CompositeFor(exact));
+        var compatibility = Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForExactRegistration(exact));
+        Assert.Null(LegacyActivitySource.BridgeFor(installed));
+        var installedCompatibility = Assert.IsType<CompositeCompatibility>(CompositeCompatibility.ForExactRegistration(installed));
+        Assert.Same(installedCompatibility, NativeExecutableMapper.ReadCompositeCompatibility(installed));
+        Assert.Same(compatibility, NativeExecutableMapper.ReadCompositeCompatibility(exact));
 
         if (type == typeof(Switch))
         {
@@ -79,14 +83,16 @@ public sealed class RegisteredControlFlowTests
                 Assert.Single(compatibility.IterationVisibilityRules(["currentItem", "currentIndex"])));
         }
 
-        Assert.Null(LegacyActivitySource.CompositeFor(new(descriptor, ForbiddenFactory)));
-        Assert.Null(LegacyActivitySource.CompositeFor(new(type, descriptor, ForbiddenFactory, hasOpaqueFactory: true)));
-        Assert.Null(LegacyActivitySource.CompositeFor(new(type, descriptor, ForbiddenFactory, invocationType: typeof(If))));
-        Assert.Null(LegacyActivitySource.CompositeFor(new(type, descriptor with { Kind = Activities.ActivityKind.Leaf }, ForbiddenFactory)));
-        Assert.Null(LegacyActivitySource.CompositeFor(new(typeof(InstalledCompositeTests.LeafActivity), descriptor, ForbiddenFactory)));
+        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(descriptor, ForbiddenFactory)));
+        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(type, descriptor, ForbiddenFactory, hasOpaqueFactory: true)));
+        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(type, descriptor, ForbiddenFactory, invocationType: typeof(If))));
+        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(type, descriptor with { Kind = Activities.ActivityKind.Leaf }, ForbiddenFactory)));
+        Assert.Null(NativeExecutableMapper.ReadCompositeCompatibility(new(typeof(InstalledCompositeTests.LeafActivity), descriptor, ForbiddenFactory)));
 
-        var fallback = Assert.Single(new LegacyActivitySource([new(type)], services).Activities());
-        Assert.IsType<LegacyActivitySource.CompositeCompatibility>(LegacyActivitySource.CompositeFor(fallback));
+        var fallback = LegacyActivitySource.Register(new Activities.ActivityRegistration(type, descriptor, ForbiddenFactory, hasOpaqueFactory: true), type);
+        Assert.Null(CompositeCompatibility.ForExactRegistration(fallback));
+        Assert.Same(Assert.IsType<CompositeCompatibility>(LegacyActivitySource.BridgeFor(fallback)?.Composite),
+            NativeExecutableMapper.ReadCompositeCompatibility(fallback));
 
         static Activities.IActivityImplementation ForbiddenFactory(IServiceProvider _) =>
             throw new InvalidOperationException("Historical metadata must not activate a factory.");
