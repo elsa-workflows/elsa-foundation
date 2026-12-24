@@ -9,7 +9,7 @@ import { UserMenu } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/ap
 import { AuthContext } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/auth/AuthContext";
 import { AppearancePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/AppearancePage";
 import { SettingsShell } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsShell";
-import { WorkflowInstancesPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/pages";
+import { WorkflowInstancesPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
 import { StructuredLogsPage, StructuredLogsPanel, register as registerLogs } from "../../../extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Client/src/module";
 import { WorkflowDefinitionBrowseFixture } from "./workflowDefinitionBrowseFixture";
 import { ActivityDuplicateEditorFixture } from "./activityDuplicateEditorFixture";
@@ -17,7 +17,7 @@ import { WorkflowTemplatesFixture } from "./workflowTemplatesFixture";
 import { WorkflowLibraryFixture } from "./workflowLibraryFixture";
 import { minimalWorkflowNames } from "./minimalStudioData";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/settings.css";
-import "../../src/essentials/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
+import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workspaceAppearance.css";
 import "./workspaceAppearanceFixture.css";
 
 // Theme/layout fixture: Workflows and Runs stay direct `main` links so the selected-nav accent is always rendered; this is not the product grouping (see studio/docs/module-ui.md#navigation).

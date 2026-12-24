@@ -1,23 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlowProvider, type NodeProps } from "@xyflow/react";
-import { ActivityCanvasContextMenu } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/ActivityCanvasContextMenu";
+import { ActivityCanvasContextMenu } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/ActivityCanvasContextMenu";
 import {
   matchActivityClipboardShortcut,
   pasteActivitiesIntoDraft,
   snapshotSelectedActivities,
   type ActivityClipboardSnapshot
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/duplicateActivities";
-import { isWorkflowEditorKeyboardTarget } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/activityClipboardShortcuts";
-import { WorkflowActivityNode } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflow-editor/graph";
-import { indexActivityPresentation, resolveActivityLabel } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/activityPresentation";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/clipboard/duplicateActivities";
+import { isWorkflowEditorKeyboardTarget } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/clipboard/activityClipboardShortcuts";
+import { WorkflowActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
+import { indexActivityPresentation, resolveActivityLabel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activities/activityPresentation";
 import {
   flowchartActivity,
   flowchartNode,
   leafNode,
   writeLine
-} from "../../src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
-import type { ActivityNode, WorkflowDraft } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
-import type { WorkflowNodeData } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowAdapter";
+} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+import type { ActivityNode, WorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { WorkflowNodeData } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 
 const catalog = new Map([
   [writeLine.activityVersionId, writeLine],

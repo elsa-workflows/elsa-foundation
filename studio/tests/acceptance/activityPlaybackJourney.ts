@@ -3,9 +3,9 @@ import { rangePositionX } from "./rangePosition";
 import { expect, request, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
-import type { PlaybackPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/api/activityPlayback";
-import type { RuntimeHistoryBookmarkPage, RuntimeHistoryPage } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/runtimeHistoryTypes";
-import type { ActivityExecutionInspection, WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
+import type { PlaybackPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/activityPlaybackApi";
+import type { RuntimeHistoryBookmarkPage, RuntimeHistoryPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
+import type { ActivityExecutionInspection, WorkflowInstanceDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
