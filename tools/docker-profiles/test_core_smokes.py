@@ -207,6 +207,17 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertNotIn("Secrets__EncryptionKey", environment)
         self.assertNotIn("ModuleManagement", environment)
 
+    def test_postgresql_shell_settings_match_the_preset(self):
+        """The migration tool reads the providers from the JSON file, the host from the environment preset."""
+        prefix, suffix = smoke.SHELL_FEATURES, "__Provider"
+        preset = {name[len(prefix):-len(suffix)]: value
+                  for name, _, value in (line.partition("=") for line in
+                                         (smoke.ESSENTIALS_PRESETS / "postgresql.env").read_text().splitlines())
+                  if name.startswith(prefix) and name.endswith(suffix)}
+        settings = json.loads((ROOT / "docker/profiles/essentials/shells.PostgreSql.json").read_text())
+        features = settings["CShells"]["Shells"]["default"]["Features"]
+        self.assertEqual({name: feature["Provider"] for name, feature in features.items()}, preset)
+
     def test_variants_are_the_canonical_profile_names(self):
         """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""
         self.assertEqual(smoke.ESSENTIALS, "essentials")
