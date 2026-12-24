@@ -29,7 +29,7 @@ public enum PublishMode
     [JsonStringEnumMemberName("bootstrap")] Bootstrap,
 
     /// <summary>
-    /// A manually dispatched build of the packages <see cref="ReleasePackages"/> lists, at final versions without a
+    /// A manually dispatched build of the packages <see cref="ReleasePackages"/> reads, at final versions without a
     /// prerelease label, from a release branch: packed for qualification, never pushed (spec 150 GA-002).
     /// </summary>
     [JsonStringEnumMemberName("candidate")] Candidate

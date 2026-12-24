@@ -19,9 +19,9 @@ name: Packages
 #                /p:Version (FR-005) or --skip-duplicate (FR-011), settles conflicts by fingerprint (FR-018), and
 #                writes the record back with this workflow's GITHUB_TOKEN (FR-017). A manual run can force-advance
 #                named packages (FR-003). Force inputs alone do not authorize a push.
-#   - candidate  a manual run from a release branch with candidate: true: packs the packages listed in
-#                tools/versioning/release-packages.txt, and what they reference, at final versions for the run's
-#                artifact. It never pushes, and image builds take only runs from main (spec 150 GA-002).
+#   - candidate  a manual run from a release branch with candidate: true: packs the packages the server images
+#                ship, and what they reference, at final versions for the run's artifact. It never pushes, and
+#                image builds take only runs from main (spec 150 GA-002).
 #
 # A push to main first waits for that commit's own CI push run (#4002, tools/ci/await_ci_result.py). CI used to race
 # this workflow: 4.0.23-preview was published from a commit whose CI failed half an hour later. If the commit's CI

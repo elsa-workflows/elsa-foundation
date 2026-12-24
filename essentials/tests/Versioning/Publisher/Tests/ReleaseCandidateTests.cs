@@ -1,5 +1,4 @@
-using System.Text.RegularExpressions;
-using System.Xml.Linq;
+using System.Text.Json;
 using Elsa.Versioning.Calculator;
 using Elsa.Versioning.Calculator.Tests.Support;
 using Elsa.Versioning.Publisher.Tests.Support;
@@ -7,12 +6,24 @@ using Elsa.Versioning.Publisher.Tests.Support;
 namespace Elsa.Versioning.Publisher.Tests;
 
 /// <summary>
-/// A release candidate (spec 150 GA-001, GA-002): the listed packages and what they reference, at final versions, built
+/// A release candidate (spec 150 GA-001, GA-002): what the images ship and what that references, at final versions, built
 /// from a release branch and never pushed.
 /// </summary>
 public sealed class ReleaseCandidateTests : PublishingHistory
 {
     private const string ReleaseBranch = "refs/heads/release/4.0";
+
+    private readonly SyntheticProject host;
+
+    /// <summary>Moves the synthetic projects to today's roots, beside a Foundation host and the other files that define the images.</summary>
+    public ReleaseCandidateTests()
+    {
+        Repo.MoveDirectory("src", "essentials/src");
+        Repo.MoveDirectory("tests", "essentials/tests");
+        host = Repo.AddProject(ReleasePackages.HostProjectPath, packable: false);
+        WriteDefaultFeed();
+        CommitReleaseList("");
+    }
 
     /// <summary>
     /// <c>Elsa.Tasks</c> brings <c>Elsa.Primitives</c>, and that brings the rest of Line A. <c>Elsa.Http</c> changed too, but
@@ -22,7 +33,7 @@ public sealed class ReleaseCandidateTests : PublishingHistory
     public async Task A_candidate_holds_the_listed_packages_and_their_references_at_final_versions()
     {
         await BootstrapAsync();
-        Edit("src/Http/Http.cs");
+        Edit("essentials/src/Http/Http.cs");
         CommitReleaseList("Elsa.Tasks # why it ships");
 
         var run = PlanAndPack(reference: ReleaseBranch, candidate: true);
@@ -71,7 +82,7 @@ public sealed class ReleaseCandidateTests : PublishingHistory
     {
         await BootstrapAsync();
         Repo.PrereleaseLabel = "";
-        Edit("src/Http/Http.cs");
+        Edit("essentials/src/Http/Http.cs");
         CommitAndPush();
         var pushes = Feed.Pushes.Count;
 
@@ -79,26 +90,42 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         Assert.Equal(pushes, Feed.Pushes.Count);
     }
 
-    /// <summary>The images we ship must not end up on preview packages because a profile or the host gained a package the list lacks.</summary>
     [Fact]
-    public void The_release_list_names_every_package_the_shipped_images_are_composed_from()
+    public async Task A_candidate_holds_what_the_images_ship()
     {
-        var root = RepositoryRoot.Path;
-        var profiles = Path.Join(root, "docker", "profiles");
-        var manifests = new[] { "core", "essentials", "elsa3-import" }.Select(profile => Path.Join(profiles, profile, "packages.txt"))
-            .Concat(Directory.EnumerateFiles(Path.Join(profiles, "packs"), "*.txt"));
-        var composed = manifests.SelectMany(File.ReadLines).Where(line => Regex.IsMatch(line, @"^Elsa3?\."))
-            .Concat(XDocument.Load(Path.Join(root, "server", "apps", "Elsa.Foundation.Host", "Elsa.Foundation.Host.csproj"))
-                .Descendants("ProjectReference").Select(reference => Path.GetFileNameWithoutExtension((string)reference.Attribute("Include")!)));
+        await BootstrapAsync();
+        Repo.Write($"{ReleasePackages.ProfilesDirectory}core/packages.txt", "@pack\nElsa.Http # why\nNpgsql [10.0.0]");
+        host.References.Add("essentials/src/Events/Core/Elsa.Events.Core.csproj");
+        WriteDefaultFeed("Jint [4.9.1]", "Elsa.Specifications.PackageManifests [0.0.1]", "Elsa.Tasks [4.0.0-preview]");
+        Repo.Write(ReleasePackages.AdditionsPath, "dotnet-elsa");
+        CommitAndPush();
 
-        var listed = ReleasePackages.Parse(File.ReadAllText(Path.Join(root, ReleasePackages.RelativePath)));
+        Assert.Equal(["Elsa.Events.Core", "Elsa.Http", "Elsa.Tasks", "dotnet-elsa"],
+            ReleasePackages.Read(new GitRepository(Repo.Root), Repo.Head).Order(StringComparer.Ordinal));
+    }
 
-        Assert.Empty(composed.Except(listed));
+    /// <summary>
+    /// Deleting or renaming a package must fail here, not when the release is cut. The Foundation host's default feed is
+    /// left out: it pins published versions and only moves to new packages once those are published.
+    /// </summary>
+    [Fact]
+    public void Every_package_the_images_are_built_from_exists_in_this_commit()
+    {
+        var git = new GitRepository(RepositoryRoot.Path);
+        var ids = ReleasePackages.ReadBuiltFromSource(git, "HEAD");
+
+        var candidate = VersionCalculator.ComputeCandidate(git, "HEAD", new PublishedVersions(null, []), ids);
+
+        Assert.Empty(ids.Except(candidate.Packages.Select(package => package.PackageId), StringComparer.OrdinalIgnoreCase));
     }
 
     private void CommitReleaseList(string list)
     {
-        Repo.Write(ReleasePackages.RelativePath, list);
+        Repo.Write(ReleasePackages.AdditionsPath, list);
         CommitAndPush();
     }
+
+    private void WriteDefaultFeed(params string[] patterns) =>
+        Repo.Write(ReleasePackages.HostSettingsPath,
+            JsonSerializer.Serialize(new { Nuplane = new { Setup = new { Feeds = new[] { new { IncludePatterns = patterns } } } } }));
 }

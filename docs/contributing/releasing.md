@@ -16,8 +16,10 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
    to pack with NU5104.
 4. Settle whether Line A is retired ([#2576](https://github.com/elsa-workflows/elsa-foundation/issues/2576)). It changes
    which packages move together.
-5. Review [`release-packages.txt`](../../tools/versioning/release-packages.txt). A listed package becomes stable and its
-   public API is a promise from then on.
+5. Review the packages that become stable: the packages table in the summary of a trial **Packages** run with
+   `candidate: true`. The list follows the server images
+   ([how](../../tools/versioning/README.md#release-candidate)). From the release on, the public API of each one is a
+   promise.
 6. Give every package in the candidate an API baseline
    ([#6735](https://github.com/elsa-workflows/elsa-foundation/issues/6735)): `PublicAPI.Shipped.txt` holds the surface
    being released. Do this after the code is restructured, or the baselines are written twice.
