@@ -48,6 +48,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 using Native = Kernel.Native;
 
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 /// <summary>A kernel shell's Runs list: the kernel's runs in the host's tenant, through the runtime API's own list.</summary>
@@ -57,8 +59,13 @@ public sealed class KernelRunListTests
     private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
 
     /// <summary>The foundation's reads over fixed views, two to a page, so a list reads every page.</summary>
-    private sealed class Reads(params ActorView[] views) : IActorReads, IActorSequencedJournalReads, IActorTerminalOutputReads
+    private sealed class Reads(params ActorView[] views) : IActorReads, IActorSequencedJournalReads, IActorTerminalOutputReads, IActorCommittedStateReads
     {
+        public string? CommittedState { get; init; }
+
+        public ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<CommittedActorCheckpoint?>(CommittedState is null ? null : new(CommittedState, ActorStatus.Finished, false));
+
         public List<ActorQuery> Queries { get; } = [];
         public List<(BoundScope Scope, ActorRef Actor)> Gets { get; } = [];
         public List<(BoundScope Scope, ActorRef Actor)> Tails { get; } = [];
@@ -226,14 +233,18 @@ public sealed class KernelRunListTests
         var ordinary = new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(new Reads()));
         var tests = new Reads(actor with { Header = actor.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } })
         {
+            CommittedState = """{"Mode":"Ephemeral","StoredValues":{"r:root/receipt":{"Driver":"Acme.BlobStorageDriver","Encoding":{"blob":"blob-1"}}}}""",
             TerminalOutput = new(1500, """["outputs","outcome"]""", false,
                 """{"outputs":{"echo":"benign"},"outcome":"Accepted"}"""u8.ToArray())
         };
-        var reader = new KernelRunReader(ordinary, new InMemoryWorkflowExecutableStore(), new Access(HostTenant),
+        var executables = new InMemoryWorkflowExecutableStore();
+        await executables.SaveAsync(ExecutableOf("activity-artifact", "activity-definition", Sequence("root")));
+        var driver = new RememberingStorageDriver { Stored = { ("r:root/receipt", "\"in the blob store\"") } };
+        var reader = new KernelRunReader(ordinary, executables, new Access(HostTenant),
             new KernelTestRuns(new KernelRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
             new RetainedTestScopeStore(record));
         var results = new KernelPublishedActivityTestRunReader(reader, new KernelActivityTimeline(ordinary),
-            new HidesRuns(), new KernelRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([])));
+            new HidesRuns(), new KernelRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([driver])));
 
         var evidence = await results.ReadAsync(record, "activity-artifact", "activity-definition", "activity-v1", CancellationToken.None);
         var inspection = await reader.GetAsync("bound-actor", CancellationToken.None);
@@ -243,6 +254,7 @@ public sealed class KernelRunListTests
             Assert.Equal(inspection.State.WorkflowExecutionId, evidence?.Execution.WorkflowExecutionId);
             Assert.Equal("Accepted", evidence?.Outcome);
             Assert.Equal("benign", evidence?.Outputs?.GetProperty("echo").GetString());
+            Assert.Equal("in the blob store", evidence?.Outputs?.GetProperty("receipt").GetString());
         }
         else
         {

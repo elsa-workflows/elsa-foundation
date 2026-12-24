@@ -115,6 +115,21 @@ public sealed class HostStorageDriverTests
     }
 
     [Fact]
+    public async Task A_published_activitys_Test_Run_records_its_outputs_without_the_one_that_a_driver_keeps()
+    {
+        var run = await BurstRun.StartAsync(Modes.Ephemeral, Host with { TestsPublishedActivity = true },
+            MappingStructureTests.Graph("approve", out _, outputDriver: RememberingStorageDriver.Key, amount: Literal("amount", 715, "Int32")),
+            Variable("v-out", "out"));
+
+        Assert.Equal("""{"echo":715,"result":715}""", Sorted(run.Turn.Output!["outputs"]!));
+        Assert.Equal("""{"echo":715}""", Sorted(run.Turn.RecordedOutput!["outputs"]!));
+        Assert.Contains("r:approve/result", _driver.Stored.Select(value => value.Location));
+
+        static string Sorted(JsonNode outputs) =>
+            new JsonObject(outputs.AsObject().OrderBy(output => output.Key).Select(output => KeyValuePair.Create(output.Key, output.Value?.DeepClone()))).ToJsonString();
+    }
+
+    [Fact]
     public async Task A_driver_that_fails_fails_the_turn_so_that_the_engine_runs_it_again()
     {
         var run = await BurstRun.StartAsync(Modes.Balanced, Host, Sequence("root", Wait(), WriteLine("after", VariableRead("text", "card"))),

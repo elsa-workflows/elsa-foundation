@@ -23,6 +23,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
         public JsonObject? Input { get; init; }
         public WorkflowDeclaredInput[] Inputs { get; init; } = [];
         public Dictionary<string, string>? OutputDrivers { get; init; }
+        public bool TestsPublishedActivity { get; init; }
         public IRuntimeDurableValueStorageDriver[] Drivers { get; init; } = [];
     }
 
@@ -54,7 +55,8 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
             HostedComposites = new InstalledComposites(new ServiceCollection().AddSingleton(Registry).BuildServiceProvider()
                 .GetRequiredService<IServiceScopeFactory>())
         });
-        var run = new BurstRun(executable, model, console, await NativeTurn.StartAsync(model, workflow, options.Input, mode));
+        var run = new BurstRun(executable, model, console, await NativeTurn.StartAsync(model, workflow, options.Input, mode,
+            testScopeId: options.TestsPublishedActivity ? "test-1" : null));
         await run.FinishBurstAsync();
         return run;
     }
@@ -62,7 +64,8 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
     public static WorkflowExecutable Compile(Options options, ExecutableNode root, params RuntimeVariableDeclaration[] variables)
     {
         var plain = Compiled.Executable(root, variables);
-        return new WorkflowExecutable(plain.Identity, root, plain.ResumeTargets, plain.CreatedAt, plain.CompatibilityMetadata,
+        return new WorkflowExecutable(plain.Identity, root, plain.ResumeTargets, plain.CreatedAt,
+            options.TestsPublishedActivity ? new Dictionary<string, string> { ["runtime.scope"] = IPublishedActivityTestRunReader.ExecutableScope } : plain.CompatibilityMetadata,
             new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, options.Inputs), dependencies: null,
             runtimeRequirements: null, storageDriverRequirements: null, plain.IncidentStrategy, options.Mode, variables, valuePolicies: null,
             options.OutputDrivers);
