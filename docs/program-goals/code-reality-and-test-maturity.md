@@ -58,7 +58,7 @@ This bucket exists so weak implementations, missing tests, TestContainers policy
   **All 28 activities are now covered** — #1124 closed the last two (`DispatchWorkflow`, `GraphActivity`), so
   `UndrivenCoverage` is empty and its guard test is inverted to assert it stays empty. All five `DispatchWorkflow`
   outcomes are shown reachable by making a real child complete, fault, be cancelled, and become unstartable; a REST
-  suite drives the three that REST can reach in the [pinned classic Workbench checkout](../contributing/workbench-compatibility-tests.md#classic-dispatch-and-called-workflow-control). Open
+  suite drives the three that REST can reach in the [pinned classic Workbench checkout](https://github.com/elsa-workflows/elsa-foundation/blob/8e0ab0d6382ffc7eee819c4d5716fe16042e9fad/docs/contributing/workbench-compatibility-tests.md#classic-dispatch-and-called-workflow-control). Open
   follow-up from that unit: [#1127](https://github.com/elsa-workflows/elsa-foundation/issues/1127) — a workflow
   root activity's completion outcome is recorded durably but dropped from the inspection projection after a resume.
 - Runtime-specific execution decisions should come from the Runtime Execution Seam bucket first.

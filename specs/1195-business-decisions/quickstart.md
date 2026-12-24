@@ -1,6 +1,6 @@
 # Business decisions qualification
 
-Run the workflow and browser commands from the [pinned classic Workbench checkout](../../docs/contributing/workbench-compatibility-tests.md#classic-composed-studio-and-decision-runtime) with .NET 10, Node/pnpm and Playwright Chromium installed. Use the normal build-slot wrapper. All host witnesses own temporary processes, home directories and SQLite stores; they do not use a running developer host.
+Run the workflow and browser commands from the [pinned classic Workbench checkout](https://github.com/elsa-workflows/elsa-foundation/blob/8e0ab0d6382ffc7eee819c4d5716fe16042e9fad/docs/contributing/workbench-compatibility-tests.md#classic-composed-studio-and-decision-runtime) with .NET 10, Node/pnpm and Playwright Chromium installed. Use the normal build-slot wrapper. All host witnesses own temporary processes, home directories and SQLite stores; they do not use a running developer host.
 
 ```sh
 pnpm --dir studio install --frozen-lockfile

@@ -214,7 +214,8 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
           const nextDescription = next.description ?? "";
           const nextXml = next.xml ?? "";
           setName(next.name); setDescription(nextDescription); setSensitive(next.isSensitive); setXml(nextXml);
-          lastRequestedSignatureRef.current = draftSignature({ name: next.name, description: nextDescription, xml: nextXml, isSensitive: next.isSensitive });
+          latestDraftRef.current = { name: next.name, description: nextDescription, xml: nextXml, isSensitive: next.isSensitive };
+          lastRequestedSignatureRef.current = draftSignature(latestDraftRef.current);
           dirtyRef.current = caseDirtyRef.current;
           setAutosaveState("saved");
           setLastSaveSource(source === "autosave" ? "autosave" : "manual");
@@ -223,7 +224,6 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
           setAutosaveState("idle");
         }
         if (source === "manual") api.notifications?.notify({ level: "success", title: "Decision saved" });
-        if (!current) savedNavigation(path(next.id));
         return next;
       } catch (failure) {
         if (ticket === generation.current) {
@@ -238,7 +238,9 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
         if (ticket === generation.current && queuedSavesRef.current === 0) {
           setSaving(false);
           setSavingSource(null);
-          if (!dirtyRef.current && !writing.current && !casePending.current) notifyStudioNavigationGuardReleased();
+          // Only now does the page's own guard let it leave, and edits typed during the create stay until they are saved too.
+          if (isNew && assetRef.current && lastRequestedSignatureRef.current === draftSignature(latestDraftRef.current)) savedNavigation(path(assetRef.current.id));
+          else if (!dirtyRef.current && !writing.current && !casePending.current) notifyStudioNavigationGuardReleased();
         }
       }
     };

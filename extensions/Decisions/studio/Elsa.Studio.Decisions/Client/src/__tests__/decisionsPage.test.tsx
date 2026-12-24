@@ -6,7 +6,7 @@ import { CasePanel } from "../CasePanel";
 import { DecisionDiagnostics } from "../DecisionDiagnostics";
 import { DecisionVersionEditor } from "../DecisionVersionEditor";
 import { EvaluationPanel } from "../EvaluationPanel";
-import { createNotificationController, studioNavigationRequestedEvent, studioWorkspaceTabRequestedEvent, type StudioWorkspaceTabRequest } from "@elsa-workflows/studio-sdk";
+import { createNotificationController, requestStudioNavigation, studioNavigationRequestedEvent, studioWorkspaceTabRequestedEvent, type StudioWorkspaceTabRequest } from "@elsa-workflows/studio-sdk";
 import { editTable, newDecisionXml, parseTable } from "../decisionXml";
 import { decisionFailure, failureMessage } from "../decisionsApi";
 import { decisionDiagnosticMessage } from "../decisionDiagnosticMessage";
@@ -190,6 +190,23 @@ describe("Decisions Studio journeys", () => {
     expect(api.notifications.notify).toHaveBeenCalledTimes(2);
   });
 
+  it("opens a new decision after its first save through a host that asks the page before it navigates", async () => {
+    const api = stubApi(); let finishCreate!: (value: unknown) => void;
+    api.backend.http.postJson.mockReturnValue(new Promise(resolve => { finishCreate = resolve; }) as never);
+    const navigate = vi.fn((path: string) => { if (requestStudioNavigation("/decisions?new=1", path)) update(<DecisionsPage api={api} navigate={navigate} assetId={asset.id} />); });
+    const { host, update } = mount(<DecisionsPage api={api} navigate={navigate} isNew />);
+    await beginDecision();
+    await vi.waitFor(() => expect(host.querySelector('[role="grid"]')).not.toBeNull());
+    const name = Array.from(host.querySelectorAll<HTMLInputElement>("input")).find(input => input.labels?.[0]?.textContent === "Name")!;
+    type(name, "Purchase approval"); click(button(host, "Save"));
+    await vi.waitFor(() => expect(api.backend.http.postJson).toHaveBeenCalledOnce());
+    type(name, "Purchase approval for teams"); finishCreate(asset);
+    await vi.waitFor(() => expect(button(host, "Save").disabled).toBe(false));
+    expect(navigate).not.toHaveBeenCalled(); expect(name.value).toBe("Purchase approval for teams");
+    api.backend.http.putJson.mockResolvedValue({ ...asset, name: "Purchase approval for teams" } as never);
+    click(button(host, "Save"));
+    await vi.waitFor(() => expect(host.querySelector("h1#decision-title")?.textContent).toBe(asset.name));
+  });
   it("distinguishes a populated collection, an unmatched search and an empty collection", async () => {
     const api = stubApi(), navigate = vi.fn(), { host, update } = mount(<DecisionsPage api={api} navigate={navigate} />);
     await vi.waitFor(() => expect(host.textContent).toContain("Purchase approval"));

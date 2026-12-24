@@ -6,7 +6,6 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
 - The host registers `KernelRuns` with the selected Actor store and tenant. An ordinary Runs list
   shows that tenant's Actor runs, filtered by definition, status, date and run kind. The shared Runtime
   HTTP projection applies paging and per-run authorization.
-- To replay the earlier mixed preview, use the [pinned compatibility source](../../../../../docs/contributing/workbench-compatibility-tests.md).
 - Each run maps to a `WorkflowExecutionState`. Its actor reference is the execution id. The executable it pins comes
   from the shell's executable store, by the workflow the run executes (an artifact on a publishing host); an artifact
   the store does not hold shows no version or hash. Its status

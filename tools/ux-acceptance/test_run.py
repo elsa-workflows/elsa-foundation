@@ -205,14 +205,6 @@ class VerdictTests(unittest.TestCase):
         spec['tests'].append(copy.deepcopy(spec['tests'][0]) | {'projectName': 'narrow-light'})
         with self.assertRaises(ValueError): acceptance.verdict(report, self.root)
 
-    def test_compact_inputs_preserve_inherited_named_journeys(self):
-        required = {'collections and connection creation', 'agent authoring and navigation',
-                    'executable designer parity',
-                    'compact runtime Inputs retain exact captured values and accessible technical details'}
-        self.assertTrue(required <= acceptance.JOURNEYS)
-        self.assertEqual(['reference', 'compact-values', 'technical-details', 'nested-values', 'details-closed', 'technical-details-320', 'compact-values-320'],
-                         acceptance.CAPTURES['compact runtime Inputs retain exact captured values and accessible technical details'])
-
     def test_scoped_run_requires_every_project_and_rejects_extra_or_unknown_journeys(self):
         journey = 'feature filtering and settings dialogs'
         report = copy.deepcopy(self.report)
@@ -476,14 +468,10 @@ class VerdictTests(unittest.TestCase):
         acceptance.configure_dashboard_qualification(settings, shells)
         self.assertFalse(settings['Elsa']['Readiness']['WarmDefaultShell'])
         qualification = settings['Qualification']
-        self.assertEqual(2, len(qualification['Principals']))
+        self.assertEqual(1, len(qualification['Principals']))
         self.assertEqual('default', qualification['Principals'][0]['tenant'])
         profiles = qualification['GrantProfiles']
-        self.assertEqual({'dashboard-native-reader', 'dashboard-native-no-source', 'history-reader', 'history-no-structure'}, set(profiles))
-        self.assertEqual({'workflows/activity-executions:inspect'},
-                         set(profiles['history-reader']) - set(profiles['history-no-structure']))
-        self.assertEqual({'api-capabilities:read', 'workflows/runtime:read'}, set(profiles['history-no-structure']))
-        self.assertEqual('history-reader', qualification['Principals'][1]['username'])
+        self.assertEqual({'dashboard-native-reader', 'dashboard-native-no-source'}, set(profiles))
         self.assertEqual({'workflows/dashboard-queries:read', 'workflows/activity-executions:inspect'},
                          set(profiles['dashboard-native-reader']) - set(profiles['dashboard-native-no-source']))
         self.assertFalse(any('*' in grant or 'agent' in grant or grant.endswith(':manage') or grant.endswith(':share')
@@ -888,8 +876,8 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(('workbench', 'Elsa.Workbench.Host.dll', 'backend-restricted-seed.log', acceptance.RESTRICTED_USER), (seed[1], seed[2], seed[4], seed[5]))
         self.assertEqual(('stop', 'workbench', 'Elsa.Workbench.Host.dll'), events[1], 'The seed boot stops before any acceptance host starts')
         self.assertEqual(0, seed[7], 'The first-boot seed must not create the Dashboard reader before grant narrowing')
-        self.assertEqual(2, owned[0][7], 'Combined acceptance has only the independent Dashboard and history readers')
-        self.assertEqual(('dashboard-reader', 'history-reader'), owned[0][9])
+        self.assertEqual(1, owned[0][7], 'Combined acceptance has only the independent Dashboard reader')
+        self.assertEqual(('dashboard-reader',), owned[0][9])
         self.assertEqual('/__qualification/ready', owned[0][8])
         self.assertEqual(0, owned[2][7], 'The runtime-only subset does not receive Dashboard qualification principals')
         self.assertEqual(('restrict', 'workbench'), events[2])
@@ -965,8 +953,6 @@ class OrchestrationTests(unittest.TestCase):
 class ActivityDataCompositionTests(unittest.TestCase):
     def test_defaults_and_explicit_inventory(self):
         self.assertEqual(acceptance.NORMAL_JOURNEYS, acceptance.selected_journeys())
-        with self.assertRaisesRegex(ValueError, 'pinned classic Workbench checkout'):
-            acceptance.selected_journeys(['recorded activity playback transport'])
         for mode in ('minimal', 'member-reads-off'):
             with self.assertRaises(ValueError): acceptance.selected_journeys(None, mode)
         for choices in ([], ['unknown'], ['choose nested activity data'] * 2):
@@ -1204,7 +1190,7 @@ class ExpressionProofTests(unittest.TestCase):
                 with self.assertRaises(ValueError): acceptance.validate_expression_preservation(wrong_native, broken)
 
     def test_mode_inventory_keeps_all_normal_titles_and_requires_actual_native_controls(self):
-        self.assertEqual(acceptance.JOURNEYS - acceptance.CLASSIC_JOURNEYS - {'preserve expression data without optional modules'}, acceptance.selected_journeys())
+        self.assertEqual(acceptance.JOURNEYS - {'preserve expression data without optional modules'}, acceptance.selected_journeys())
         self.assertTrue(acceptance.EXPRESSION_JOURNEYS <= acceptance.selected_journeys())
         expected = {'choose data for activity outputs', 'insert JavaScript activity data'}
         self.assertEqual(expected, acceptance.selected_journeys(expected, 'member-reads-off'))
