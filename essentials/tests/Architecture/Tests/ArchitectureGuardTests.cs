@@ -389,7 +389,10 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Workflows.Runtime.KernelHost",
             "Elsa.Workflows.Runtime.KernelApi",
             "Elsa.Workflows.Runtime.KernelHosting",
-            "Elsa.Workflows.Runtime.KernelInProcessHosting"
+            "Elsa.Workflows.Runtime.KernelInProcessHosting",
+            "Elsa.Workflows.Runtime.PreparedSchedules",
+            // Standalone reaches both the artifacts and shared schema projects.
+            "Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore"
         ];
         var violations = kernelProjects.Select(name => projects[name])
             .SelectMany(root => ReachableProjects(root).Prepend(root)

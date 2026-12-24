@@ -191,6 +191,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             typeof(Elsa.Workflows.Runtime.ActivationChannels.WorkflowsActivationChannelsFeature).Assembly,
             typeof(Kernel.Durable.WorkerOptions).Assembly,
             typeof(Kernel.EntityFramework.EfStore).Assembly,
+            typeof(Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationDbContext).Assembly,
             typeof(Kernel.Runtime.PartitionRuntime).Assembly,
             typeof(Kernel.Runtime.Hosting.RuntimeNode).Assembly,
             typeof(Kernel.Foundation.Sqlite.SqliteEmbeddedFoundation).Assembly,
