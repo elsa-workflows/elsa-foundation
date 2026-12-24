@@ -97,6 +97,7 @@ public sealed class KernelActivitiesHttpFeature : IWebShellFeature, IMiddlewareS
         services.AddSingleton(SendHttpRequest.GuardedRegistration);
         services.AddKeyedSingleton<ObjectFactory<Contracts.IActivity>>(typeof(SendHttpRequest),
             static (scope, _) => SendHttpRequest.CreateGuardedInvocation(scope));
+        services.AddKeyedSingleton<Contracts.ActivityRegistrationOptions>(typeof(SendHttpRequest), SendHttpRequest.GuardedOptions());
 
         services.AddElsaEndpoints();
 

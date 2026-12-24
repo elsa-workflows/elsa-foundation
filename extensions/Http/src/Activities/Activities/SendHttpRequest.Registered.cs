@@ -6,7 +6,9 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Elsa.Activities.Http.Constants;
+using Elsa.Activities.Http.Serialization;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -39,7 +41,7 @@ public sealed partial class SendHttpRequest
         }
     };
 
-    // Preserve the name-only input in queued job material. The authored reference can also carry its declared type.
+    // The transport guard reads a Connection by name. The authored reference can also carry its declared type.
     private static JsonNode? NormalizeConnection(JsonNode? value) => value switch
     {
         JsonValue scalar when Text(scalar) is { } name && !string.IsNullOrWhiteSpace(name) => JsonValue.Create(name),
@@ -49,12 +51,19 @@ public sealed partial class SendHttpRequest
         _ => null
     };
 
+    internal static Registered.ActivityRegistrationOptions GuardedOptions()
+    {
+        var options = new Registered.ActivityRegistrationOptions();
+        options.BindInvocation<GuardedInvocation>();
+        return options;
+    }
+
     internal static Registered.IActivity CreateGuardedInvocation(IServiceProvider services) => new GuardedInvocation(
         ActivatorUtilities.CreateInstance<SendHttpRequest>(services), services.GetService<WorkflowConnectionAdmission>(),
         services.GetService<IWorkflowExecutionPartitionAccessor>());
 
     // Use standard invocation input hydration while retaining the committed JSON shape for the transport guard.
-    // The extra bindings are only for previously queued Core jobs. The catalog still describes SendHttpRequest.
+    // The catalog still describes SendHttpRequest, so an input with a member converter declares the same one here.
     private sealed class GuardedInvocation(SendHttpRequest activity, WorkflowConnectionAdmission? admission,
         IWorkflowExecutionPartitionAccessor? partition) : Registered.IActivity
     {
@@ -62,13 +71,11 @@ public sealed partial class SendHttpRequest
         [Registered.ActivityInput] public JsonElement? Method { get; set; }
         [Registered.ActivityInput] public JsonElement? Content { get; set; }
         [Registered.ActivityInput] public JsonElement? ContentType { get; set; }
-        [Registered.ActivityInput] public JsonElement? RequestHeaders { get; set; }
+        [Registered.ActivityInput, JsonConverter(typeof(HttpHeaderValuesJsonConverter))]
+        public IDictionary<string, string[]>? RequestHeaders { get; set; }
         [Registered.ActivityInput, Registered.ActivityConnection(ConnectionType = "http")] public JsonElement? Connection { get; set; }
         [Registered.ActivityInput] public JsonElement? ExpectedStatusCodes { get; set; }
         [Registered.ActivityInput] public JsonElement? Timeout { get; set; }
-        [Registered.ActivityInput] public JsonElement? Body { get; set; }
-        [Registered.ActivityInput] public JsonElement? Headers { get; set; }
-        [Registered.ActivityInput] public JsonElement? DesignerResult { get; set; }
 
         public ValueTask<Registered.ActivityTransition> ExecuteAsync(Registered.ActivityExecutionContext context)
         {
@@ -77,15 +84,12 @@ public sealed partial class SendHttpRequest
             Add(nameof(Method), Method);
             Add(nameof(Content), Content);
             Add(nameof(ContentType), ContentType);
-            Add(nameof(RequestHeaders), RequestHeaders);
             Add(nameof(Connection), Connection);
             Add(nameof(ExpectedStatusCodes), ExpectedStatusCodes);
             Add(nameof(Timeout), Timeout);
-            Add(nameof(Body), Body);
-            Add(nameof(Headers), Headers);
             var tenant = admission is { Applies: true } && Connection is { ValueKind: JsonValueKind.String }
                 ? partition?.Current.Value : null;
-            return activity.ExecuteGuardedAsync(inputs, tenant, context.EffectKey, context.CancellationToken);
+            return activity.ExecuteGuardedAsync(inputs, RequestHeaders, tenant, context.EffectKey, context.CancellationToken);
 
             void Add(string name, JsonElement? value)
             {
@@ -95,7 +99,7 @@ public sealed partial class SendHttpRequest
     }
 
     private async ValueTask<Registered.ActivityTransition> ExecuteGuardedAsync(JsonObject inputs,
-        string? admittedConnectionTenant, string effectKey, CancellationToken cancellationToken)
+        IDictionary<string, string[]>? requestHeaders, string? admittedConnectionTenant, string effectKey, CancellationToken cancellationToken)
     {
         if (inputs.ContainsKey(nameof(Url)) && inputs[nameof(Url)] is null)
             return RefuseNull(nameof(Url));
@@ -110,7 +114,7 @@ public sealed partial class SendHttpRequest
             return InvalidRequest(nameof(ExpectedStatusCodes), "Use HTTP status codes between 100 and 599.");
 
         using var request = new HttpRequestMessage();
-        if (ConfigureRequest(request, inputs, effectKey) is { } invalid)
+        if (ConfigureRequest(request, inputs, requestHeaders, effectKey) is { } invalid)
             return InvalidRequest(invalid.Input, invalid.Message);
 
         var connection = Text(inputs[nameof(Connection)]);
@@ -220,7 +224,8 @@ public sealed partial class SendHttpRequest
         return true;
     }
 
-    private static (string Input, string Message)? ConfigureRequest(HttpRequestMessage request, JsonObject inputs, string effectKey)
+    private static (string Input, string Message)? ConfigureRequest(HttpRequestMessage request, JsonObject inputs,
+        IDictionary<string, string[]>? requestHeaders, string effectKey)
     {
         var url = Text(inputs[nameof(Url)]) ?? "";
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target) || target.Scheme is not ("http" or "https"))
@@ -231,7 +236,7 @@ public sealed partial class SendHttpRequest
         try { request.Method = new HttpMethod(method); }
         catch (FormatException) { return (nameof(Method), "Use a valid HTTP method."); }
 
-        var hasContent = inputs.TryGetPropertyValue(nameof(Content), out var content) || inputs.TryGetPropertyValue("Body", out content);
+        var hasContent = inputs.TryGetPropertyValue(nameof(Content), out var content);
         var contentType = inputs.TryGetPropertyValue(nameof(ContentType), out var media)
             ? Text(media)
             : hasContent ? "text/plain" : null;
@@ -248,25 +253,16 @@ public sealed partial class SendHttpRequest
             request.Content.Headers.ContentType = mediaType;
         }
 
-        var value = inputs.TryGetPropertyValue(nameof(RequestHeaders), out var headers) ? headers : inputs["Headers"];
-        if (value is not (null or JsonObject))
-            return (nameof(RequestHeaders), "The request headers must be an object.");
-        foreach (var (name, header) in (JsonObject?)value ?? [])
+        foreach (var (name, values) in requestHeaders ?? new Dictionary<string, string[]>())
         {
             if (string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase))
                 return (nameof(RequestHeaders), "The body's media type is the ContentType input, not a header.");
             if (CredentialHeaders.Contains(name))
                 return (nameof(RequestHeaders), "A credential header must be supplied by a Connection, which the host resolves when the job runs.");
 
-            var line = header is JsonValue item ? item.GetValueKind() switch
-            {
-                JsonValueKind.String => item.GetValue<string>(),
-                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => item.ToJsonString(),
-                _ => null
-            } : null;
-            if (line is null || line.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0 ||
-                !request.Headers.TryAddWithoutValidation(name, line) && request.Content?.Headers.TryAddWithoutValidation(name, line) != true)
-                return (nameof(RequestHeaders), "Use valid request headers with string, number or boolean values.");
+            if (values is null || values.Any(value => value is null || value.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0) ||
+                !request.Headers.TryAddWithoutValidation(name, values) && request.Content?.Headers.TryAddWithoutValidation(name, values) != true)
+                return (nameof(RequestHeaders), "Use valid request headers with text values.");
         }
 
         if (!request.Headers.Contains(IdempotencyKeyHeader))
