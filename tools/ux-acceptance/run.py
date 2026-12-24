@@ -128,9 +128,9 @@ COPY_ASSET_PREFIX = '/_content/Elsa.Studio.Workflows/studio/modules/workflows/'
 COPY_JOURNEYS = {'copy activity data pairs', 'copy sequence activity data pairs', 'copy scoped and portable activity data', 'preserve external activity references on copy'}
 CAPTURES.update({
     'copy activity data pairs': ['reference', *[f'{role}-{state}' for role in ('whole', 'member') for state in
-        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'copied-start', 'reopened', 'runtime')], 'copy-reference-320'],
+        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'two-pastes', 'two-pastes-undo-one', 'two-deletes', 'two-deletes-undo-one', 'copied-start', 'reopened', 'runtime')], 'copy-reference-320'],
     'copy sequence activity data pairs': ['reference', *[f'{role}-{state}' for role in ('whole', 'member') for state in
-        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'copied-source', 'reopened', 'reopened-source', 'runtime')], 'copy-reference-320'],
+        ('original', 'duplicated', 'pasted', 'paste-undo', 'paste-redo', 'two-pastes', 'two-pastes-undo-one', 'copied-source', 'reopened', 'reopened-source', 'runtime')], 'copy-reference-320'],
     'copy scoped and portable activity data': ['reference', 'scope-pasted', 'scope-paste-undo', 'scope-paste-redo', 'scope-copied-reference', 'portable-copied-preserved', 'switch-copied-condition'],
     'preserve external activity references on copy': ['reference', 'external-valid-original', 'external-valid-copy',
         'foreign-resource-clipboard-cleared', 'external-invalid-original', 'external-invalid-copy',
