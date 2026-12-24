@@ -10,11 +10,11 @@ namespace Elsa.Activities.Design.Tests.Unit;
 public sealed class ActivityCatalogStableIdsTests
 {
     [Theory]
-    [InlineData("Elsa.Activities.Primitives.WriteLine", "1.0.0", "actver_8snkC6AmFiyn9vhwUA93wnAkS138G_1LbjN-pjz3Z4w")]
-    [InlineData("Elsa.Activities.Http.SendHttpRequest", "2.3.4", "actver_np0zlCUZB29eSvfPEJERTmvHCV5-FUHgtkPZ5lKtGf4")]
-    [InlineData("Acme.Activities.Approve", "1.0.0-beta.2", "actver_impkMynzN-WD_TJ736g75Vz9r7naqc73gEGtByTqV_4")]
-    [InlineData("Acme.Activities.Approve", "1.0.0", "actver_yPTxZKhcz9-VEraBO-yQOAOt83RhFhmSPFvPPzYTnNU")]
-    [InlineData("Acme.Activities.Approve", "1.0.0+sha.abc", "actver_yPTxZKhcz9-VEraBO-yQOAOt83RhFhmSPFvPPzYTnNU")]
+    [InlineData("Elsa.Activities.Primitives.WriteLine", "1.0.0", "Elsa.Activities.Primitives.WriteLine@1.0.0")]
+    [InlineData("Elsa.Activities.Http.SendHttpRequest", "2.3.4", "Elsa.Activities.Http.SendHttpRequest@2.3.4")]
+    [InlineData("Acme.Activities.Approve", "1.0.0-beta.2", "Acme.Activities.Approve@1.0.0-beta.2")]
+    [InlineData("Acme.Activities.Approve", "1.0.0", "Acme.Activities.Approve@1.0.0")]
+    [InlineData("Acme.Activities.Approve", "1.0.0+sha.abc", "Acme.Activities.Approve@1.0.0")]
     public void VersionId_IsPinned(string activityTypeKey, string version, string expected) =>
         Assert.Equal(expected, ActivityCatalogStableIds.VersionId(activityTypeKey, version));
 
