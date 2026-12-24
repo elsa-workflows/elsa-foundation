@@ -93,7 +93,7 @@ public sealed class UserTaskOutcomePublicationTests
         {
             RegisteredClrVersions = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                [CreateUserTask.ActivityType] = "2.0.1"
+                [CreateUserTask.ActivityType] = "2.0.2"
             }
         });
         var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
@@ -101,6 +101,8 @@ public sealed class UserTaskOutcomePublicationTests
         var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == CreateUserTask.ActivityType);
         Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ProviderKey);
         Assert.Equal("elsa.activity-registry", entry.ConsumerKey);
+        Assert.Equal("Create User Task", entry.DisplayName);
+        Assert.Equal("User Tasks", entry.Category);
         var assignee = Assert.Single(entry.Inputs, input => input.ReferenceKey == nameof(CreateUserTask.AssigneeId));
         Assert.Equal("Assignee ID", assignee.DisplayName);
         Assert.Equal("user-task-user", assignee.UiHint);

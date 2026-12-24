@@ -12,7 +12,7 @@ internal static class RegisteredActivityCatalogModel
     public const string SchemaVersion = "1";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor, ActivityVersionReconciliationModel? legacy = null)
+    public static ActivityVersionReconciliationModel From(ActivityDescriptor descriptor, ActivityVersionReconciliationModel? legacy)
     {
         var facets = Facets(descriptor).ToArray();
         if (legacy is null)

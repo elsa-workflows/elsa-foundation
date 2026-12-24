@@ -21,8 +21,7 @@ A workflow takes a request and returns a result. Both are ordinary C# types. An 
 
 ```csharp
 using Elsa.Activities;
-using Elsa.Workflows.Design.CodeGeneration.Generated; // a method per activity, such as PriceOrder(...)
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows; // brings a method per activity, such as PriceOrder(...)
 
 public sealed record OrderRequest(string OrderId, int Quantity);
 
@@ -40,7 +39,7 @@ public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, decimal>
 {
     protected override void Build(IWorkflowBuilder<OrderRequest, decimal> workflow)
     {
-        var total = workflow.Sequence.PriceOrder(
+        var total = workflow.PriceOrder(
             orderId: workflow.From(order => order.OrderId),
             quantity: workflow.From(order => order.Quantity));
         workflow.Return(total.Result);
@@ -49,6 +48,26 @@ public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, decimal>
 ```
 
 `Build` describes the workflow. It runs when the app starts, not when the workflow runs, so read request values with `From` and step results with `Result`.
+
+A workflow that has no result derives from `WorkflowDefinition<OrderRequest>`. One that promises a result but never calls `Return` is refused when the app starts.
+
+## Branches, loops and expressions
+
+```csharp
+var total = workflow.Variable("Total", 0m);
+workflow.ForEach(workflow.From(order => order.Lines), (body, line) =>
+{
+    var price = body.PriceLine(line: line);
+    body.Set(total, workflow.Expression<decimal>("JavaScript", "variables.Total + args.price", ("price", price.Result)));
+});
+workflow.If(
+    workflow.Expression<bool>("JavaScript", "variables.Total > 1000"),
+    then => then.Event(eventName: "order-approved"));
+workflow.Return(total.Value);
+```
+
+- `If`, `Switch`, `While`, `DoWhile`, `For`, `ForEach` and `Parallel` take their branches and bodies as delegates. A delegate describes the steps once. The condition is evaluated when the workflow runs.
+- A small computation is a JavaScript expression. It reads variables as `variables.Name`, and what you pass to it as `args.name`. Property names are in camel case there, as in JSON: `args.line.quantity`. Everything larger belongs in an activity, which is plain C#.
 
 ## Run it
 

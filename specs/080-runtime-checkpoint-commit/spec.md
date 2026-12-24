@@ -134,7 +134,7 @@ A runtime maintainer can reason about one provider-facing checkpoint commit adap
 ## Assumptions
 
 - Breaking runtime checkpoint adapter changes are acceptable for this work unit.
-- The accepted decision source is [ADR 0020](../../docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md).
+- The accepted decision source is [ADR 0020](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0020-runtime-checkpoint-commit-post-commit-work.md).
 - The canonical domain term is `Runtime checkpoint commit` in [docs/glossary/elsa.md](../../docs/glossary/elsa.md).
 - The work belongs to the [Runtime Execution Seam](../../docs/program-goals/runtime-execution-seam.md) program-goal bucket.
 - Runtime checkpoint commit remains a runtime-core concern in the first slice.

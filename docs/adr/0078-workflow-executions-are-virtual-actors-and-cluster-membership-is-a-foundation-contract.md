@@ -34,7 +34,7 @@ virtual-actor system**, though no decision record says so:
   `RuntimeStaleFencingTokenException`. The feature's own description says it plainly — "double execution is
   prevented by the single-writer fencing token at checkpoint commit."
 - Work arrives through a durable work-item queue that acts as each execution's mailbox, and
-  [ADR 0031](0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) drains it
+  [ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) drains it
   single-writer, turn by turn, with in-process memory as a cache that is never a correctness dependency.
 
 That is the virtual-actor model — stable identity, activation on demand anywhere, one fenced writer,
@@ -262,7 +262,7 @@ approximates virtual actors with the most ceremony.
 
 ## Linked decisions
 
-- [ADR 0031](0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) — the
+- [ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md) — the
   single-writer drain and the durable-first invariant this model is bounded by
 - [ADR 0073](0073-ef-core-is-the-only-first-party-persistence-family.md) — why persistence stays EF under any
   provider
