@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.Persistence.EntityFramework;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
@@ -83,7 +85,7 @@ internal static class MigratedWorkerPairChecks
             if (postgres)
             {
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
-                await ProductStore.PrepareAsync(db, token, partitions: 1);
+                await PreparePostgresWithIndexChecksAsync(open, db, token);
             }
             else await ProductStore.InstallSqliteAsync(path, Kind, protectsStarts: true, token);
         }
@@ -143,6 +145,47 @@ internal static class MigratedWorkerPairChecks
             return (reference, receipts);
         }
         finally { actor.Release.TrySetResult(); }
+    }
+
+    private static async Task PreparePostgresWithIndexChecksAsync(Func<KernelDb> open, KernelDb db, CancellationToken token)
+    {
+        var connection = db.Database.GetConnectionString()!;
+        await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, token);
+        var indexDefinition = await db.Database.SqlQueryRaw<string>("""
+            SELECT pg_get_indexdef(to_regclass('"IX_FoundationWorkerAssignments_ReceiptDue"')) AS "Value"
+            """).SingleAsync(token);
+        const string drop = """DROP INDEX "IX_FoundationWorkerAssignments_ReceiptDue" """;
+
+        await db.Database.ExecuteSqlRawAsync(drop, token);
+        try
+        {
+            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.Validate }, token);
+            Check(true, "the damaged database still has the current migration history");
+            var refused = await RefusesMissingIndexAsync(() => EfStore.PrepareMigratedStoreAsync(db, 1, token));
+            var seeds = await db.Database.SqlQueryRaw<string>("""
+                SELECT concat_ws('/', (SELECT count(*) FROM "Partitions"), (SELECT count(*) FROM "Projections"),
+                    (SELECT count(*) FROM "FoundationRootIssuer")) AS "Value"
+                """).SingleAsync(token);
+            Check(seeds == "0/0/0", $"preparation left partitions/projections/issuer at {seeds}");
+            Check(refused, "preparation refused the missing receipt index");
+        }
+        finally { await db.Database.ExecuteSqlRawAsync(indexDefinition, token); }
+
+        await EfStore.PrepareMigratedStoreAsync(db, 1, token);
+        await db.Database.ExecuteSqlRawAsync(drop, token);
+        try
+        {
+            Check(await RefusesMissingIndexAsync(() => PostgresPreviewHosting.OpenFoundationAsync(open, Kind, cancellationToken: token)),
+                "opening still refuses a receipt index dropped after preparation");
+        }
+        finally { await db.Database.ExecuteSqlRawAsync(indexDefinition, token); }
+
+        static async Task<bool> RefusesMissingIndexAsync(Func<Task> operation)
+        {
+            try { await operation(); }
+            catch (StoreFormatException error) when (error.Message == "The receipt expiry index differs from this build.") { return true; }
+            return false;
+        }
     }
 
     private static Task<AssignmentRow[]> ReadAssignmentsAsync(KernelDb db, CancellationToken token) =>
