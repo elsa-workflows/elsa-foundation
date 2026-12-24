@@ -18,6 +18,8 @@ internal static class DotnetElsaTool
     private static readonly string Configuration =
         typeof(DotnetElsaTool).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
 
+    private const string ConnectionVariable = "ELSA_EF_CONNECTION";
+
     private static readonly string RepoRoot = FindRepoRoot();
 
     /// <summary>The tool's own build output, which is also where its worker sits -- the shipped layout.</summary>
@@ -37,7 +39,20 @@ internal static class DotnetElsaTool
         "--modules", string.Join(',', modules),
         "--output", output);
 
-    private static ToolRun Run(params string[] arguments)
+    /// <summary>Migrates one module's database from a host's build output, with the connection string in the environment as an operator passes it.</summary>
+    public static ToolRun Apply(string host, string provider, string module, string connectionString) => Run(
+        [
+            "persistence", "apply",
+            "--host", host,
+            "--provider", provider,
+            "--modules", module,
+            "--connection-env", ConnectionVariable
+        ],
+        connectionString);
+
+    private static ToolRun Run(params string[] arguments) => Run(arguments, connectionString: null);
+
+    private static ToolRun Run(string[] arguments, string? connectionString)
     {
         var startInfo = new ProcessStartInfo(DotnetMuxer())
         {
@@ -49,6 +64,8 @@ internal static class DotnetElsaTool
         startInfo.ArgumentList.Add(ToolAssembly);
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
+        if (connectionString is not null)
+            startInfo.Environment[ConnectionVariable] = connectionString;
 
         using var process = Process.Start(startInfo)!;
         var output = process.StandardOutput.ReadToEnd();
