@@ -129,7 +129,7 @@ public sealed class EfCoreDependencyGuardTests
             ["essentials/src/Workflows/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj"] =
                 BuiltInActorFoundationEfPackages,
             // #6544: AddElsa() chooses the database for an app that embeds Elsa.
-            ["essentials/src/Hosting/Elsa.Hosting.csproj"] =
+            ["extensions/Hosting/src/Elsa.Hosting/Elsa.Hosting.csproj"] =
                 BuiltInActorFoundationEfPackages
         };
 

@@ -92,12 +92,12 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
             if ((await runs.GetAsync(run, cancellationToken)).Run?.View.Header is { EndedAt: { } endedAt } ended)
                 return ended.Status switch
                 {
-                    ActorStatus.Finished => new(run.Id, WorkflowRunStatus.Completed, await ReadResultAsync<TResult>(runs, run, endedAt, cancellationToken), null),
-                    ActorStatus.Cancelled => new(run.Id, WorkflowRunStatus.Cancelled, default, null),
-                    _ => new(run.Id, WorkflowRunStatus.Faulted, default, ended.Fault ?? await runs.ReadFaultAsync(run, cancellationToken))
+                    ActorStatus.Finished => new() { RunId = run.Id, Status = WorkflowRunStatus.Completed, Output = await ReadResultAsync<TResult>(runs, run, endedAt, cancellationToken) },
+                    ActorStatus.Cancelled => new() { RunId = run.Id, Status = WorkflowRunStatus.Cancelled },
+                    _ => new() { RunId = run.Id, Status = WorkflowRunStatus.Faulted, Fault = ended.Fault ?? await runs.ReadFaultAsync(run, cancellationToken) }
                 };
             if (await runs.IsWaitingAsync(run, cancellationToken))
-                return new(run.Id, WorkflowRunStatus.Suspended, default, null);
+                return new() { RunId = run.Id, Status = WorkflowRunStatus.Suspended };
             await Task.Delay(pause, cancellationToken);
         }
     }

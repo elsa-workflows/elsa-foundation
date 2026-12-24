@@ -8,4 +8,4 @@ The [web hosting package](https://github.com/elsa-workflows/elsa-foundation/blob
 
 ## Embed Elsa in an app
 
-An app that only wants to run workflows does not compose this feature itself. It calls `AddElsa` from the [`Elsa.Hosting` package](https://github.com/elsa-workflows/elsa-foundation/tree/main/essentials/src/Hosting).
+An app that only wants to run workflows does not compose this feature itself. It calls `AddElsa` from the [`Elsa.Hosting` package](https://github.com/elsa-workflows/elsa-foundation/tree/main/extensions/Hosting/src/Elsa.Hosting).

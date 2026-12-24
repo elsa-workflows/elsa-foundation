@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CShells.Features;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Stores;
@@ -13,6 +14,7 @@ namespace Elsa.Hosting;
 /// installed classes, so an embedded app needs no authoring tables.
 /// <see cref="ElsaServiceCollectionExtensions.AddElsa"/> enables this feature. It is public because CShells finds only public features.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 [ShellFeature(name: "ElsaEmbeddedWorkflows", DependsOn = new object[] { "WorkflowsPublishing", "ClrActivityReconciliation", "Tasks" })]
 public sealed class EmbeddedWorkflowsFeature : IShellFeature
 {

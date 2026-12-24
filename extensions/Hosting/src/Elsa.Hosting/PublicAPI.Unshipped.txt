@@ -2,7 +2,6 @@
 Elsa.Hosting.ElsaBuilder
 Elsa.Hosting.ElsaBuilder.AddActivity<TActivity>() -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.AddWorkflow<TWorkflow>() -> Elsa.Hosting.ElsaBuilder!
-Elsa.Hosting.ElsaBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 Elsa.Hosting.ElsaBuilder.UseEmbedded(System.Action<Elsa.Hosting.ElsaEmbeddedOptions!>? configure = null) -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.UsePostgreSql(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
 Elsa.Hosting.ElsaBuilder.UseSqlite(string! connectionString) -> Elsa.Hosting.ElsaBuilder!
@@ -21,7 +20,6 @@ Elsa.Hosting.IWorkflowRunner
 Elsa.Hosting.IWorkflowRunner.RunAsync<TWorkflow, TRequest, TResult>(TRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Hosting.WorkflowRunResult<TResult>!>!
 Elsa.Hosting.WorkflowRunResult<TResult>
 Elsa.Hosting.WorkflowRunResult<TResult>.<Clone>$() -> Elsa.Hosting.WorkflowRunResult<TResult>!
-Elsa.Hosting.WorkflowRunResult<TResult>.Deconstruct(out string! RunId, out Elsa.Hosting.WorkflowRunStatus Status, out TResult? Output, out string? Fault) -> void
 Elsa.Hosting.WorkflowRunResult<TResult>.Equals(Elsa.Hosting.WorkflowRunResult<TResult>? other) -> bool
 Elsa.Hosting.WorkflowRunResult<TResult>.Fault.get -> string?
 Elsa.Hosting.WorkflowRunResult<TResult>.Fault.init -> void
@@ -31,7 +29,7 @@ Elsa.Hosting.WorkflowRunResult<TResult>.RunId.get -> string!
 Elsa.Hosting.WorkflowRunResult<TResult>.RunId.init -> void
 Elsa.Hosting.WorkflowRunResult<TResult>.Status.get -> Elsa.Hosting.WorkflowRunStatus
 Elsa.Hosting.WorkflowRunResult<TResult>.Status.init -> void
-Elsa.Hosting.WorkflowRunResult<TResult>.WorkflowRunResult(string! RunId, Elsa.Hosting.WorkflowRunStatus Status, TResult? Output, string? Fault) -> void
+Elsa.Hosting.WorkflowRunResult<TResult>.WorkflowRunResult() -> void
 Elsa.Hosting.WorkflowRunStatus
 Elsa.Hosting.WorkflowRunStatus.Cancelled = 3 -> Elsa.Hosting.WorkflowRunStatus
 Elsa.Hosting.WorkflowRunStatus.Completed = 0 -> Elsa.Hosting.WorkflowRunStatus

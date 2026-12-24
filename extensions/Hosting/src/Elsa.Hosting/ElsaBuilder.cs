@@ -9,14 +9,12 @@ namespace Elsa.Hosting;
 /// <summary>Chooses what Elsa runs with in this app. See <see cref="ElsaServiceCollectionExtensions.AddElsa"/>.</summary>
 public sealed class ElsaBuilder
 {
+    private readonly IServiceCollection _services;
     private readonly EmbeddedWorkflows _workflows = new();
     private ElsaEmbeddedOptions? _embedded;
     private Action<ShellBuilder>? _database;
 
-    internal ElsaBuilder(IServiceCollection services) => Services = services;
-
-    /// <summary>The app's own services.</summary>
-    public IServiceCollection Services { get; }
+    internal ElsaBuilder(IServiceCollection services) => _services = services;
 
     /// <summary>Runs the workflow engine inside this app, for one tenant.</summary>
     public ElsaBuilder UseEmbedded(Action<ElsaEmbeddedOptions>? configure = null)
@@ -60,7 +58,7 @@ public sealed class ElsaBuilder
             throw new InvalidOperationException("AddElsa needs a database. Call UseSqlite(...) or UsePostgreSql(...).");
 
         var policy = _embedded.SchemaMode == ElsaSchemaMode.ApplyMigrations ? EfMigratePolicy.AutoMigrate : EfMigratePolicy.Validate;
-        Services.Configure<EfMigrateOptions>(options => options.Policy = policy);
+        _services.Configure<EfMigrateOptions>(options => options.Policy = policy);
         return shell =>
         {
             EmbeddedShell.Configure(shell, _workflows);

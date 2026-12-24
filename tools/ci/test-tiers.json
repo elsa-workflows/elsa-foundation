@@ -326,13 +326,13 @@
       "medianMinutes": 0.01
     },
     {
-      "project": "essentials/tests/Hosting/Tests/Elsa.Hosting.Tests.csproj",
+      "project": "extensions/Hosting/tests/Tests/Elsa.Hosting.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": 0.5
     },
     {
-      "project": "essentials/tests/Hosting/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
+      "project": "extensions/Hosting/tests/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
@@ -881,7 +881,7 @@
       {
         "name": "pr-2",
         "units": [
-          "essentials/tests/Hosting/Tests/Elsa.Hosting.Tests.csproj",
+          "extensions/Hosting/tests/Tests/Elsa.Hosting.Tests.csproj",
           "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
           "essentials/tests/Activities/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj",
           "essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
@@ -1139,7 +1139,7 @@
     },
     {
       "suite": "hosting",
-      "project": "essentials/tests/Hosting/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
+      "project": "extensions/Hosting/tests/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
       "require": ""
     },
     {
