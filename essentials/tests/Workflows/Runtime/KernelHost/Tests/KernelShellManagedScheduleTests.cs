@@ -11,13 +11,11 @@ using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -38,9 +36,7 @@ public sealed class KernelShellManagedScheduleTests
     [SkippableFact]
     public Task PostgreSql_shell_reloads_and_fires_durable_schedules()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KERNEL_SCHEDULE_RUNTIME_POSTGRES")),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(postgres: true);
     }
 
@@ -48,23 +44,8 @@ public sealed class KernelShellManagedScheduleTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-managed-schedules-");
-        try
-        {
-            var provider = postgres ? "PostgreSql" : "Sqlite";
-            var foundation = postgres ? Connection("KERNEL_PREVIEW_POSTGRES") : null;
-            var runtime = postgres ? Connection("KERNEL_SCHEDULE_RUNTIME_POSTGRES") : new SqliteConnectionStringBuilder
-            {
-                DataSource = Path.Combine(directory!.FullName, "runtime.db"),
-                Pooling = false
-            }.ToString();
-            if (foundation is not null)
-                Require(new NpgsqlConnectionStringBuilder(foundation).Database != new NpgsqlConnectionStringBuilder(runtime).Database,
-                    "PostgreSQL qualification requires separate dedicated Foundation and Runtime databases");
-            var path = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
-            await RunCoreAsync(provider, foundation, runtime, path, token);
-        }
-        finally { directory?.Delete(recursive: true); }
+        await using var stores = await KernelTestStores.CreateAsync(postgres, token);
+        await RunCoreAsync(stores.Provider, stores.Foundation, stores.Runtime, stores.FoundationPath, token);
     }
 
     private static async Task RunCoreAsync(string provider, string? foundation, string runtime, string? path, CancellationToken token)
@@ -354,9 +335,6 @@ public sealed class KernelShellManagedScheduleTests
         return entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("NativeStructure", out var version) && version.GetInt32() == 1 &&
             entry.GetProperty("Kind").GetInt32() == 3 && entry.GetProperty("Node").GetString() == After;
     }
-
-    private static string Connection(string variable) => Environment.GetEnvironmentVariable(variable) is { Length: > 0 } value
-        ? value : throw new InvalidOperationException($"Set {variable} to a dedicated empty PostgreSQL database.");
 
     private static void Require(bool passed, string message)
     {

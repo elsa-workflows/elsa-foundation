@@ -38,7 +38,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -69,11 +68,10 @@ public sealed partial class KernelPublishedExecuteTests
     {
         var file = Environment.GetEnvironmentVariable("KERNEL_HISTORY_SNAPSHOT");
         Skip.If(string.IsNullOrWhiteSpace(file), "Set KERNEL_HISTORY_SNAPSHOT to a file to record the history reads.");
-        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase);
-        Skip.If(string.IsNullOrWhiteSpace(maintenance), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("history_snapshot", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("history_snapshot", token);
         await using var app = await BuildAtomicHostAsync(database.ConnectionString, database.ConnectionString, null, token, firstTurn: true);
         WorkflowExecutable[] shapes =
         [

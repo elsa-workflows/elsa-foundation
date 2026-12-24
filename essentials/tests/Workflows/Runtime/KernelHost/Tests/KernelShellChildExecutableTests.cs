@@ -16,12 +16,10 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using KernelWorkflowActor = Kernel.WorkflowActor.WorkflowActor;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -38,9 +36,7 @@ public sealed class KernelShellChildExecutableTests
     [SkippableFact]
     public Task PostgreSql_shell_pins_the_canonical_material_of_a_child()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KERNEL_CHILD_RUNTIME_POSTGRES")),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(postgres: true);
     }
 
@@ -48,20 +44,8 @@ public sealed class KernelShellChildExecutableTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-child-executable-");
-        try
-        {
-            var provider = postgres ? "PostgreSql" : "Sqlite";
-            var path = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
-            var foundation = postgres ? Connection("KERNEL_PREVIEW_POSTGRES") : null;
-            var runtime = postgres ? Connection("KERNEL_CHILD_RUNTIME_POSTGRES")
-                : new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
-            if (foundation is not null)
-                Check(new NpgsqlConnectionStringBuilder(foundation).Database != new NpgsqlConnectionStringBuilder(runtime).Database,
-                    "Foundation and Runtime use independent databases");
-            await RunAsync(provider, foundation, runtime, path, token);
-        }
-        finally { directory?.Delete(recursive: true); }
+        await using var stores = await KernelTestStores.CreateAsync(postgres, token);
+        await RunAsync(stores.Provider, stores.Foundation, stores.Runtime, stores.FoundationPath, token);
     }
 
     private static async Task RunAsync(string provider, string? foundation, string runtime, string? path, CancellationToken token)
@@ -282,9 +266,6 @@ public sealed class KernelShellChildExecutableTests
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await new StopKernelShell(shell).TerminateAsync(stop.Token);
     }
-
-    private static string Connection(string name) => Environment.GetEnvironmentVariable(name)
-        ?? throw new InvalidOperationException($"Supply a dedicated test database in {name}.");
 
     private static void Check(bool passed, string description)
     {

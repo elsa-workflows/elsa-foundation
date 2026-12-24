@@ -39,7 +39,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -54,8 +53,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// <summary>Atomic admission (PostgreSQL): a published start's birth commits in the transaction that share-locks its activation's open protection row, with no pin (#6350).</summary>
 public sealed partial class KernelPublishedExecuteTests
 {
-    private const string SharedDatabase = "KERNEL_EXECUTE_SHARED_POSTGRES";
-
     [Fact]
     public void Atomic_admission_is_refused_at_composition_without_the_PostgreSQL_kernel()
     {
@@ -69,11 +66,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_admission_refuses_to_start_on_separate_stores()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var app = await BuildAtomicHostAsync(Environment.GetEnvironmentVariable(FoundationDatabase)!,
-            Environment.GetEnvironmentVariable(RuntimeDatabase)!, null, deadline.Token);
+        await using var stores = await KernelTestStores.CreateAsync(postgres: true, deadline.Token);
+        await using var app = await BuildAtomicHostAsync(stores.Foundation!, stores.Runtime, null, deadline.Token);
         await using (var runtime = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
             await runtime.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(deadline.Token);
         var shell = app.Services.GetRequiredService<KernelShellRuntime>();
@@ -88,10 +84,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_admission_commits_the_birth_under_the_protection_row_and_refuses_at_the_commit_edge()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_admission", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("atomic_admission", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token);
@@ -214,46 +210,6 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private sealed record AtomicRows(long Pins, long Births, long Prepared);
-
-    private const string SharedDatabaseRequired =
-        "Requires KERNEL_EXECUTE_SHARED_POSTGRES: a PostgreSQL connection that may create and drop databases.";
-
-    // Runtime and the kernel share one database in these tests. Each test creates its own and drops it afterwards.
-    private sealed class SharedPostgresDatabase(string maintenance, string name) : IAsyncDisposable
-    {
-        public string ConnectionString { get; } = new Npgsql.NpgsqlConnectionStringBuilder(maintenance) { Database = name }.ToString();
-
-        public static async Task<SharedPostgresDatabase> CreateAsync(string prefix, CancellationToken token)
-        {
-            var maintenance = Environment.GetEnvironmentVariable(SharedDatabase)!;
-            var name = $"{prefix}_{Guid.NewGuid():N}";
-            await ExecuteAsync(maintenance, $"CREATE DATABASE \"{name}\"", token);
-            return new(maintenance, name);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            Npgsql.NpgsqlConnection.ClearAllPools();
-            await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", CancellationToken.None);
-        }
-
-        /// <summary>Lets <paramref name="user"/> read and write the tables that exist now, but not change the schema.</summary>
-        public Task GrantDataAccessAsync(string user, CancellationToken token) => ExecuteAsync(ConnectionString, $"""
-            REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-            GRANT USAGE ON SCHEMA public TO {user};
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {user};
-            GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {user};
-            """, token);
-
-        internal static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
-        {
-            await using var connection = new Npgsql.NpgsqlConnection(connectionString);
-            await connection.OpenAsync(token);
-            await using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            await command.ExecuteNonQueryAsync(token);
-        }
-    }
 
     // A null foundation shares the Runtime store's connection; a null setting leaves it to the host's defaults (#6350).
     private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
