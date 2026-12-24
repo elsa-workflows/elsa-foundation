@@ -10,10 +10,16 @@ using Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
 
-/// <summary>Reads the effective mode and workflow variables from the same committed Native checkpoint.</summary>
+/// <summary>Reads the effective mode, the workflow variables and whether the run can have an incident from the same committed Native checkpoint.</summary>
 internal sealed class KernelRunInspection(KernelRuns runs)
 {
-    internal async ValueTask<(PersistenceMode? Mode, VariableFrameState? Variables)> ReadAsync(
+    /// <param name="HasNoIncident">
+    /// The checkpoint shows that no step of the run raised an incident, so its journal need not be read for one. False
+    /// when it may have one, or when the checkpoint could not be read.
+    /// </param>
+    internal readonly record struct Result(PersistenceMode? Mode, VariableFrameState? Variables, bool HasNoIncident);
+
+    internal async ValueTask<Result> ReadAsync(
         KernelRunReader.Run run, CancellationToken cancellationToken)
     {
         if (run.Header.Model != NativeExecutionModel.ModelKey) return default;
@@ -30,7 +36,7 @@ internal sealed class KernelRunInspection(KernelRuns runs)
 
             if (executable is null)
                 return JsonSerializer.Deserialize<CommittedMode>(state) is { } metadata
-                    ? (ReadMode(metadata.Mode), null)
+                    ? new(ReadMode(metadata.Mode), null, HasNoIncident: false)
                     : default;
 
             if (JsonSerializer.Deserialize<CommittedInspection>(state) is not { } retained)
@@ -38,7 +44,7 @@ internal sealed class KernelRunInspection(KernelRuns runs)
             var variables = retained.Variables is { } committed
                 ? ProjectVariables(committed, executable, run.State.WorkflowExecutionId)
                 : null;
-            return (ReadMode(retained.Mode), variables);
+            return new(ReadMode(retained.Mode), variables, HasNoIncident(executable, checkpoint.Status, retained));
         }
         catch (JsonException)
         {
@@ -51,6 +57,13 @@ internal sealed class KernelRunInspection(KernelRuns runs)
             return default;
         }
     }
+
+    // Under Fault the first incident's fault stays in the state until it ends the run, faulted. A step an operator can retry
+    // leaves an incident on a run that goes on, and so does ContinueWithIncidents.
+    private static bool HasNoIncident(WorkflowExecutable executable, ActorStatus status, CommittedInspection state) =>
+        status is ActorStatus.Running or ActorStatus.Finished &&
+        executable.IncidentStrategy.Equals(IncidentStrategyBuiltIns.FaultReference) &&
+        state is { InterventionEnabled: false, PendingFault: null };
 
     private static PersistenceMode? ReadMode(JsonElement value) => value.ValueKind switch
     {
@@ -83,5 +96,6 @@ internal sealed class KernelRunInspection(KernelRuns runs)
     }
     // Decode only the named fields. Published activity Test Runs and unheld artifacts need no variable payload.
     private sealed record CommittedMode(JsonElement Mode);
-    private sealed record CommittedInspection(JsonElement Mode, Dictionary<string, JsonNode?>? Variables);
+    private sealed record CommittedInspection(JsonElement Mode, Dictionary<string, JsonNode?>? Variables,
+        bool InterventionEnabled, JsonElement? PendingFault);
 }

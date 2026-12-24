@@ -24,6 +24,13 @@ Serves the workflow runtime API's Runs list, run summaries and activity timeline
   outputs are; a sensitive declaration is redacted for every reader. A run whose state or executable cannot be read
   (a store read that timed out or failed transiently included), and an activity's Test Run, carry no
   `variables`.
+- Run details list the run's incidents, each on the step that raised it, in the order they were raised. They come from the
+  journal the activity timeline reads, so the run and its steps report the same incidents, with the same step names and
+  redaction. A container that faults with its child names the child as the cause; a reader that withholds text a sensitive
+  input could be echoed in follows it. The journal is read only when the run can have an incident: the committed state of a
+  run that goes on or completed under the Fault strategy shows that none was raised. When the
+  journal is needed and cannot be read, the details request fails, because an empty list would say that nothing went wrong.
+  A run without a Full journal lists none.
 - Run details mark the activity timeline for separate loading in Studio. Browse and point inspection use the Native model's committed Full journal,
   including Flowchart runs. The timeline uses turn times and shows activity order and nesting. For runs already in
   progress when this evidence was introduced, the timeline begins with the first recorded frame start.
@@ -63,7 +70,7 @@ A run without a source reference, a reference of another executable (a Test Run'
 step without a name read as stored. An id is read whole, among every step of the run's executable, before its name is
 looked up: a named id inside a longer one that has no name is not named.
 
-The kernel run summary defers activities and leaves incidents empty. Workbench retains named JSON results at the terminal
+The kernel run details defer activities. Workbench retains named JSON results at the terminal
 workflow history checkpoint, up to the checkpoint byte and JSON depth limits. Final results are available even when
 optional diagnostic history capture is off. The run details authorize inspection before reading values. Structure-only
 callers see redacted output names. Retirement removes the result with its history. Actor headers and journal reads carry

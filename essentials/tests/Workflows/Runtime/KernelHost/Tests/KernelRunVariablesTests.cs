@@ -318,7 +318,7 @@ public sealed class KernelRunVariablesTests
         var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
 
-        var (_, frame) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
+        var (_, frame, _) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
             .ReadAsync(run, CancellationToken.None);
 
         Assert.Empty(ordinary.StateReads);
@@ -331,6 +331,31 @@ public sealed class KernelRunVariablesTests
         Assert.NotNull(frame);
         Assert.Equal(15, frame.Values["v-total"].InlineValue!.Value.GetInt32());
         Assert.Equal([(isolatedScope, new ActorRef("test"))], isolated.StateReads);
+    }
+
+    [Theory]
+    // Under Fault, the state of a run that goes on or completed shows that no step raised an incident.
+    [InlineData(ActorStatus.Running, "Fault", "{}", false)]
+    [InlineData(ActorStatus.Finished, "Fault", "{}", false)]
+    // One waits for the run's other work to end, or an operator can retry the step that raised it.
+    [InlineData(ActorStatus.Running, "Fault", """{"PendingFault":{"Code":"a","Message":"b"}}""", true)]
+    [InlineData(ActorStatus.Running, "Fault", """{"InterventionEnabled":true}""", true)]
+    [InlineData(ActorStatus.Finished, "Fault", """{"InterventionEnabled":true}""", true)]
+    [InlineData(ActorStatus.Faulted, "Fault", "{}", true)]
+    [InlineData(ActorStatus.Cancelled, "Fault", "{}", true)]
+    [InlineData(ActorStatus.Finished, "ContinueWithIncidents", "{}", true)]
+    // Nothing is known of a run whose state cannot be read.
+    [InlineData(ActorStatus.Finished, "Fault", null, true)]
+    [InlineData(ActorStatus.Finished, "Fault", "not json", true)]
+    public async Task Details_read_the_journal_for_incidents_only_when_the_run_can_have_one(ActorStatus status, string strategy, string? state, bool read)
+    {
+        var executable = WithIncidentStrategy(Orders(), new(strategy, "1"));
+        var reads = new Reads((Run("run", status, executable.Identity.ArtifactId, endedAt: status == ActorStatus.Running ? null : 2_000), state));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        Assert.Empty((await DetailsAsync(shell, "run")).Incidents);
+
+        Assert.Equal(read ? [new ActorRef("run")] : [], reads.Tails);
     }
 
     private static string[] Describe(WorkflowInstanceDetailsView view) => view.Variables!.Select(variable =>
@@ -408,8 +433,13 @@ public sealed class KernelRunVariablesTests
         public ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public ValueTask<Page<JournalEntry>> TailAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public List<ActorRef> Tails { get; } = [];
+
+        public ValueTask<Page<JournalEntry>> TailAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default)
+        {
+            Tails.Add(actor);
+            return ValueTask.FromResult(new Page<JournalEntry>([], null, 3_000) { JournalHeadRevision = 1 });
+        }
 
         public ValueTask<Page<DeliveryView>> InboxAsync(BoundScope scope, ActorRef actor, PageToken? from = null, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

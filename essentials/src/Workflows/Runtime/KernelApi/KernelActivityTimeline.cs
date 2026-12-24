@@ -2,6 +2,7 @@ using Elsa.Expressions.Core.Models;
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
@@ -13,7 +14,13 @@ namespace Elsa.Workflows.Runtime.KernelApi;
 
 internal sealed class KernelActivityTimeline(KernelRuns runs)
 {
-    internal sealed record Snapshot(InMemoryActivityExecutionInspectionStore Activities, long? Revision);
+    /// <summary>The causation kind of an incident a container raised because its child faulted.</summary>
+    internal const string ChildFault = "child-fault";
+
+    /// <param name="Incidents">Each incident of <paramref name="Activities"/> with the step it is on, in the order the journal records them.</param>
+    internal sealed record Snapshot(InMemoryActivityExecutionInspectionStore Activities, long? Revision, IReadOnlyList<StepIncident> Incidents);
+
+    internal sealed record StepIncident(string ActivityExecutionId, string ExecutableNodeId, ActivityExecutionIncidentSummary Incident);
 
     internal static bool Supports(WorkflowRunHeader? run) =>
         run is { Model: NativeExecutionModel.ModelKey, History: Kernel.Foundation.Contracts.History.Full };
@@ -24,7 +31,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         var result = new InMemoryActivityExecutionInspectionStore(browseByExecutionSequence: true);
         var header = run.Header;
         if (!Supports(header))
-            return upperRevision is null ? new Snapshot(result, null) : null;
+            return upperRevision is null ? new Snapshot(result, null, []) : null;
 
         var source = run.IsolatedReads ?? runs;
         var frames = new Dictionary<string, JournalFrame>(StringComparer.Ordinal);
@@ -32,6 +39,10 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         var started = new HashSet<string>(StringComparer.Ordinal);
         // Warnings a step raised before its frame started (while its inputs were evaluated), by frame (#6795).
         var early = new Dictionary<string, List<ExecutionWarning>>(StringComparer.Ordinal);
+        var incidents = new List<StepIncident>();
+        // Of every frame, whichever activity the read is for: how many incidents it raised, and the last blocking one a child of it raised.
+        var raisedBy = new Dictionary<string, int>(StringComparer.Ordinal);
+        var raisedUnder = new Dictionary<string, (string Frame, string Node, string Incident)>(StringComparer.Ordinal);
         long sequence = 0;
         long? revision = null;
         DateTimeOffset? turnTime = null;
@@ -112,7 +123,7 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
                 Warnings = frame.Warnings is { Count: > 0 } warnings ? warnings : null
             }, cancellationToken);
         }
-        return new Snapshot(result, upperRevision);
+        return new Snapshot(result, upperRevision, incidents);
 
         bool Apply(string entry)
         {
@@ -175,13 +186,32 @@ internal sealed class KernelActivityTimeline(KernelRuns runs)
         // it: blocking under Fault, open under ContinueWithIncidents. This host resolves none.
         void AddIncident(string id, string? node, string? parent, string? code, string? message, bool open, DateTimeOffset time)
         {
+            var incidentId = NativeStructuralJournal.IncidentId(id, raisedBy[id] = raisedBy.GetValueOrDefault(id) + 1);
+            // A container is not told of an open incident: its child waits for an operator's retry, or the run continues with it.
+            if (!open && parent is not null && node is not null) raisedUnder[parent] = (id, node, incidentId);
             if (!frames.TryGetValue(id, out var frame))
                 if (node is null || NeverStarted(id, node, parent, time) is not { } refused) return;
                 else frame = refused;
-            var incident = new ActivityExecutionIncidentSummary(NativeStructuralJournal.IncidentId(id, (frame.Incidents?.Count ?? 0) + 1), IncidentSeverity.Error,
-                open ? IncidentStatus.Open : IncidentStatus.Blocking, null, code ?? "", message ?? "", time, null, !open, FrozenDictionary<string, string>.Empty);
+            var metadata = open ? FrozenDictionary<string, string>.Empty : Causation(id);
+            var incident = new ActivityExecutionIncidentSummary(incidentId, IncidentSeverity.Error,
+                open ? IncidentStatus.Open : IncidentStatus.Blocking, null, code ?? "", message ?? "", time, null, !open, metadata,
+                ActivityExecutionIncidentCausation.From(metadata));
             frames[id] = frame with { Incidents = [.. frame.Incidents ?? [], incident] };
+            incidents.Add(new(id, frame.Node, incident));
         }
+
+        // Under Fault a container is told of its child's fault and may fault with it, then or in a later turn: its message can
+        // carry the child's text. The last child it was told of is named, so a reader that withholds what may echo a sensitive
+        // input looks at that child's inputs too.
+        IReadOnlyDictionary<string, string> Causation(string id) => raisedUnder.TryGetValue(id, out var child)
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [RuntimeMetadataKeys.CausalIncidentId] = child.Incident,
+                [RuntimeMetadataKeys.CausalActivityExecutionId] = child.Frame,
+                [RuntimeMetadataKeys.CausalExecutableNodeId] = child.Node,
+                [RuntimeMetadataKeys.CausationKind] = ChildFault
+            }
+            : FrozenDictionary<string, string>.Empty;
 
         // A warning on a step's execution (#6795). One raised while the step's inputs were evaluated precedes its start, so it
         // waits for the frame.
