@@ -51,7 +51,7 @@ internal static class WorkerIndexStartupChecks
         if (postgres)
         {
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the check uses a fresh PostgreSQL database");
-            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, token);
+            await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, cancellationToken: token);
         }
         else await ProductStore.MigrateSqliteAsync(connection, token);
 
@@ -82,7 +82,7 @@ internal static class WorkerIndexStartupChecks
         {
             if (postgres)
             {
-                await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Validate, token);
+                await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Validate, cancellationToken: token);
                 await PostgresPreviewHosting.PrepareStoreAsync(options.Options, actor.Type, false, null, token, partitions: 1);
             }
             else

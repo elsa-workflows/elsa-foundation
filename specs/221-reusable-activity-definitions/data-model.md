@@ -226,8 +226,7 @@ applies only to versions successfully published under this contract.
 | `ReferenceKey` | string | Stable identity used for binding and diffing. |
 | `Name` | string | Current author-facing name. |
 | `Type` | `TypeReference` | Alias-based provider-neutral type. |
-| `IsRequired` | bool | Absence fails when no default applies. Independent from `IsNullable`. |
-| `IsNullable` | bool | Explicitly permits a present null value. Required on every canonical mutable and immutable wire shape and allowed only when the selected type capability has `SupportsNull`. |
+| `IsRequired` | bool | Absence fails when no default applies. A present null is accepted whatever the type (ADR 0045). |
 | `Default` | `ActivityInputDefault?` | Caller-side binding template. |
 | `StorageDriverKey` | string | Stable durability driver key; public boundary defaults to durable-required. |
 | `Durability` | enum | `Required` in the first slice; future stronger policies may be additive. |
@@ -244,7 +243,7 @@ The consuming workflow artifact stores the compiled binding. Defaults are applie
 
 ### 2.4 `ActivityOutputContract`
 
-Same stable identity, name, type, explicit nullability, storage-driver, durability, requiredness, and presentation principles as inputs. `IsRequired` means the implementation must produce the output; `IsNullable` independently determines whether the produced value may be null. A required output must be assigned and durably captured before successful boundary completion.
+Same stable identity, name, type, storage-driver, durability, requiredness, and presentation principles as inputs. `IsRequired` means the implementation must produce the output; `IsNullable` independently determines whether the produced value may be null. A required output must be assigned and durably captured before successful boundary completion.
 
 ### 2.5 `ActivityOutcomeContract`
 

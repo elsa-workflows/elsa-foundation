@@ -60,7 +60,7 @@ public sealed class ActivityCallGeneratorTests
 
             namespace Elsa.Workflows.Design.CodeGeneration.Generated;
 
-            public static partial class ActivityCallExtensions
+            internal static partial class ActivityCallExtensions
             {
                 public static ChargeCardCall ChargeCard(
                     this global::Elsa.Workflows.Design.Core.Authoring.ISequenceBuilder sequence,
@@ -83,7 +83,7 @@ public sealed class ActivityCallGeneratorTests
                 }
             }
 
-            public sealed class ChargeCardCall
+            internal sealed class ChargeCardCall
             {
                 private readonly global::Elsa.Workflows.Design.Core.Authoring.ActivityCall<global::GeneratorConsumer.ChargeCardResult> _call;
 
@@ -100,7 +100,7 @@ public sealed class ActivityCallGeneratorTests
                 public ChargeCardOutcomeSources Outcomes { get; }
             }
 
-            public sealed class ChargeCardOutputSources
+            internal sealed class ChargeCardOutputSources
             {
                 private readonly global::Elsa.Workflows.Design.Core.Authoring.ActivityCall<global::GeneratorConsumer.ChargeCardResult> _call;
 
@@ -111,7 +111,7 @@ public sealed class ActivityCallGeneratorTests
                 public global::Elsa.Workflows.Design.Core.Authoring.ActivityResultSource<string> ReceiptId => _call.Output<string>("receipt-id");
             }
 
-            public sealed class ChargeCardOutcomeSources
+            internal sealed class ChargeCardOutcomeSources
             {
                 private readonly global::Elsa.Workflows.Design.Core.Authoring.ActivityCall<global::GeneratorConsumer.ChargeCardResult> _call;
 

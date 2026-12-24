@@ -253,8 +253,9 @@ function isText(input: PlaygroundInput) {
 }
 
 /**
- * An empty optional input is sent as null when it can be null. Draft Test Runs cannot leave an input out yet (#3768), so
- * an empty optional input that cannot be null still needs a value.
+ * Draft Test Runs cannot leave an input out yet (#3768), so an empty optional input is sent with its declared literal
+ * default, or as null without one: a contract member accepts null whatever its type (ADR 0045 §2). A default that is
+ * an expression cannot be worked out here, so that input still needs a value.
  */
 export function parseInputs(inputs: PlaygroundInput[], raw: Record<string, string>) {
   const values: Record<string, unknown> = {};
@@ -263,8 +264,9 @@ export function parseInputs(inputs: PlaygroundInput[], raw: Record<string, strin
     const text = raw[input.referenceKey] ?? "";
     if (!text.trim()) {
       if (input.isRequired) errors[input.referenceKey] = "Enter a value.";
-      else if (input.isNullable) values[input.referenceKey] = null;
-      else errors[input.referenceKey] = "Enter a value; a test run cannot leave this input out yet.";
+      else if (!input.default) values[input.referenceKey] = null;
+      else if (input.default.syntax.toLowerCase() === "literal") values[input.referenceKey] = input.default.value;
+      else errors[input.referenceKey] = "Enter a value; a test run cannot work out this input's default yet.";
       continue;
     }
     if (isText(input)) { values[input.referenceKey] = text; continue; }

@@ -497,7 +497,7 @@ public sealed class WorkflowExecutableInspector : IWorkflowExecutableInspector
                         input.Name,
                         input.Type,
                         input.IsRequired,
-                        input.DefaultValue?.Clone()) { HasDefaultValue = input.DefaultValue.HasValue, SupportsNull = input.IsNullable })
+                        input.DefaultValue?.Clone()) { HasDefaultValue = input.DefaultValue.HasValue })
                     .ToArray());
 
     // A member read names its source and then each exact member, so it never reads as a whole-value read.

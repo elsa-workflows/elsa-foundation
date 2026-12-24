@@ -50,13 +50,11 @@ public sealed class WorkflowInputDefaultSerializationTests : IDisposable
     {
         var input = Deserialize<WorkflowDeclaredInput>(DeclaredInputJson(literal), serializer);
 
-        Assert.False(input.IsNullable);
         Assert.False(input.IsRequired);
         AssertDefault(input.DefaultValue, literal);
         var serialized = Serialize(input, serializer);
         AssertDeclaredDefaultField(serialized, literal);
         var restored = Deserialize<WorkflowDeclaredInput>(serialized, serializer);
-        Assert.False(restored.IsNullable);
         Assert.False(restored.IsRequired);
         AssertDefault(restored.DefaultValue, literal);
     }
@@ -70,7 +68,6 @@ public sealed class WorkflowInputDefaultSerializationTests : IDisposable
         var contract = Deserialize<WorkflowExecutableInputContract>(json, serializer);
 
         var input = Assert.Single(contract.Inputs);
-        Assert.False(input.IsNullable);
         Assert.False(input.IsRequired);
         AssertDefault(input.DefaultValue, literal);
         var serialized = Serialize(contract, serializer);
@@ -121,7 +118,6 @@ public sealed class WorkflowInputDefaultSerializationTests : IDisposable
         foreach (var declaration in new[] { input, Assert.Single(contract.Inputs) })
         {
             Assert.Null(declaration.DefaultValue);
-            Assert.False(declaration.IsNullable);
             Assert.False(declaration.IsRequired);
             var serialized = Serialize(declaration, serializer);
             AssertDeclaredDefaultField(serialized, null);
@@ -144,19 +140,11 @@ public sealed class WorkflowInputDefaultSerializationTests : IDisposable
         AssertDefault(definition.DefaultValue, literal);
         AssertDefault(Deserialize<InputDefinition>(Serialize(definition, serializer), serializer).DefaultValue, literal);
 
-        foreach (var declaration in new[]
-                 {
-                     new WorkflowDeclaredInput("value", new TypeReference("String"), false, value),
-                     new WorkflowDeclaredInput("value", new TypeReference("String"), false, value, isNullable: true)
-                 })
-        {
-            AssertDefault(declaration.DefaultValue, literal);
-            var serialized = Serialize(declaration, serializer);
-            AssertDeclaredDefaultField(serialized, literal);
-            var restored = Deserialize<WorkflowDeclaredInput>(serialized, serializer);
-            AssertDefault(restored.DefaultValue, literal);
-            Assert.Equal(declaration.IsNullable, restored.IsNullable);
-        }
+        var declaration = new WorkflowDeclaredInput("value", new TypeReference("String"), false, value);
+        AssertDefault(declaration.DefaultValue, literal);
+        var serialized = Serialize(declaration, serializer);
+        AssertDeclaredDefaultField(serialized, literal);
+        AssertDefault(Deserialize<WorkflowDeclaredInput>(serialized, serializer).DefaultValue, literal);
     }
 
     [Theory]
@@ -174,19 +162,14 @@ public sealed class WorkflowInputDefaultSerializationTests : IDisposable
     [InlineData("Payload")]
     [InlineData("Web")]
     [InlineData("Metadata")]
-    public void Explicit_nullability_flags_round_trip(string serializer)
+    public void An_explicit_nullability_flag_round_trips(string serializer)
     {
         var definition = Deserialize<InputDefinition>(
             """{"referenceKey":"value","name":"value","type":{"alias":"String"},"displayName":"Value","isNullable":true,"isRequired":false}""",
             serializer);
-        var declaration = Deserialize<WorkflowDeclaredInput>(
-            """{"name":"value","type":{"alias":"String"},"isNullable":true,"isRequired":false}""",
-            serializer);
 
         Assert.True(definition.IsNullable);
-        Assert.True(declaration.IsNullable);
         Assert.True(Deserialize<InputDefinition>(Serialize(definition, serializer), serializer).IsNullable);
-        Assert.True(Deserialize<WorkflowDeclaredInput>(Serialize(declaration, serializer), serializer).IsNullable);
     }
 
     private static string DeclaredInputJson(string? literal) =>

@@ -13,6 +13,14 @@ using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Encryption;
 using Elsa.Secrets.Expressions;
 using Elsa.Secrets.Management;
+using Elsa.Secrets.Management.Create;
+using Elsa.Secrets.Management.Delete;
+using Elsa.Secrets.Management.Get;
+using Elsa.Secrets.Management.List;
+using Elsa.Secrets.Management.Revoke;
+using Elsa.Secrets.Management.Rotate;
+using Elsa.Secrets.Management.Test;
+using Elsa.Secrets.Management.Update;
 using Elsa.Secrets.Naming;
 using Elsa.Secrets.Persistence;
 using Elsa.Secrets.Resolution;
@@ -62,9 +70,19 @@ public static class SecretsServiceCollectionExtensions
             new LoggingSecretAuditSink((sp.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger<LoggingSecretAuditSink>()));
         services.TryAddSingleton<SecretLifecyclePolicy>();
         services.TryAddSingleton<SecretModelMapper>();
-        // These operation facades consume the host-selected repository, which is scoped for durable providers.
-        // Keeping the facades scoped prevents one request from capturing another request's access context.
-        services.TryAddScoped<ISecretManager, DefaultSecretManager>();
+        // The operations consume the host-selected repository, which is scoped for durable providers.
+        // Keeping them scoped prevents one request from capturing another request's access context.
+        services.TryAddScoped<SecretAuditTrail>();
+        services.TryAddScoped<SecretEditor>();
+        services.TryAddScoped<CreateSecret>();
+        services.TryAddScoped<GetSecret>();
+        services.TryAddScoped<ListSecrets>();
+        services.TryAddScoped<UpdateSecret>();
+        services.TryAddScoped<RotateSecret>();
+        services.TryAddScoped<RevokeSecret>();
+        services.TryAddScoped<DeleteSecret>();
+        services.TryAddScoped<TestSecret>();
+        services.TryAddScoped<ISecretManager, SecretManager>();
         services.TryAddScoped<ISecretValueResolver, DefaultSecretValueResolver>();
         services.TryAddSingleton<ISecretStoreRegistry, SecretStoreRegistry>();
         services.TryAddSingleton<ISecretScopeRegistry, SecretScopeRegistry>();

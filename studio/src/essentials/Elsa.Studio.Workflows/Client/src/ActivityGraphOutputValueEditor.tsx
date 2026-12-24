@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { StudioActivityDefinitionImplementationEditorProps, StudioActivityDiagnosticFocusResult } from "@elsa-workflows/studio-sdk";
 import { StudioButton } from "@elsa-workflows/studio-ui";
-import type { ActivityContractTypeCapability, ActivityOutputContract } from "./activityDefinitionTypes";
+import type { ActivityOutputContract } from "./activityDefinitionTypes";
 import { useWorkflowActivities } from "./api/activityDesign";
 import { activityGraphDocumentAdapter } from "./activityGraphDocumentAdapter";
 import { getActivityGraphOutputSetters } from "./activityGraphOutputSources";
@@ -9,9 +9,8 @@ import { ActivityGraphOutputMappingEditor, normalizeActivityGraphPayload, useAct
 import { indexActivityPresentation, resolveActivityLabel } from "./activityPresentation";
 import { WorkflowReferenceAuthoringProvider } from "./workflowReferenceAuthoring";
 
-export function ActivityGraphOutputValueEditor({ output, typeCapabilities, onRevealStep, ...props }: StudioActivityDefinitionImplementationEditorProps & {
+export function ActivityGraphOutputValueEditor({ output, onRevealStep, ...props }: StudioActivityDefinitionImplementationEditorProps & {
   output: ActivityOutputContract;
-  typeCapabilities: readonly ActivityContractTypeCapability[];
   onRevealStep(nodeId: string): Promise<StudioActivityDiagnosticFocusResult>;
 }) {
   const { context, contract, value, expressionEditors = [], readOnly, onChange } = props;
@@ -30,7 +29,7 @@ export function ActivityGraphOutputValueEditor({ output, typeCapabilities, onRev
     const name = resolveActivityLabel(presentation.get(nodeId), undefined, "Set Output");
     return assigned.length + orphaned.length > 1 ? `${name} ${setters.findIndex(setter => setter.nodeId === nodeId) + 1}` : name;
   };
-  const workflowInputs = (contract?.inputs ?? []).map(input => toWorkflowInput(input, typeCapabilities));
+  const workflowInputs = (contract?.inputs ?? []).map(toWorkflowInput);
   const visibleVariables = payload.variables.flatMap(toVisibleGraphVariable);
   const workflowState = { inputs: workflowInputs, outputs: contract?.outputs ?? [], rootActivity: root, variables: toWorkflowVariables(payload.variables) };
   const stepList = (steps: typeof assigned) => <ul className="ad-output-setters">{steps.map(setter => <li key={setter.nodeId}>

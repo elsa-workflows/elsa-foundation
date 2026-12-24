@@ -213,6 +213,24 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         Assert.DoesNotContain("KernelStoreVersions", await database.DescribeAsync());
     }
 
+    /// <summary>A configured schema is the only one the command looks in, and it may need quotes.</summary>
+    [SkippableFact]
+    public async Task A_configured_schema_holds_the_store_whatever_the_default_one_holds()
+    {
+        const string schema = "Engine";
+        var database = await servers.CreateAsync("PostgreSql");
+        await CreateIncompatibleAsync(database, OtherVersion);
+        var before = await database.DescribeAsync();
+
+        Assert.Equal(EfToolingExitCode.NegativeResult, (await RunAsync("validate", database, schema: schema)).ExitCode);
+        Assert.NotEmpty(Applied((await RunAsync("apply", database, schema: schema)).Response));
+        Assert.Empty(Applied((await RunAsync("apply", database, schema: schema)).Response));
+        Assert.Equal(EfToolingExitCode.Success, (await RunAsync("validate", database, schema: schema)).ExitCode);
+
+        Assert.Contains("KernelStoreVersions", await database.RowsAsync($"SELECT tablename::text FROM pg_tables WHERE schemaname = '{schema}'"));
+        Assert.Equal(before, await database.DescribeAsync());
+    }
+
     [SkippableTheory]
     [InlineData(null, EfToolingExitCode.Success)]
     [InlineData(OtherVersion, EfToolingExitCode.NegativeResult)]
@@ -251,7 +269,8 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         [.. response.GetProperty("apply").GetProperty("modules").EnumerateArray().Single().GetProperty("applied").EnumerateArray().Select(id => id.GetString()!)];
 
     /// <summary>Runs the command as the CLI's worker does: a request in, a response and its exit code out.</summary>
-    private static async Task<(int ExitCode, JsonElement Response)> RunAsync(string command, Database database, CancellationToken token = default)
+    private static async Task<(int ExitCode, JsonElement Response)> RunAsync(string command, Database database, CancellationToken token = default,
+        string? schema = null)
     {
         using var request = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -259,7 +278,8 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
             command,
             provider = database.Provider,
             selection = new { kind = "modules", modules = new[] { Module } },
-            connection = database.ConnectionString
+            connection = database.ConnectionString,
+            schema
         }));
         using var response = new MemoryStream();
         var exitCode = await EfToolingHost.RunAsync(request, response, [typeof(ActorFoundationDbContext).Assembly], token);

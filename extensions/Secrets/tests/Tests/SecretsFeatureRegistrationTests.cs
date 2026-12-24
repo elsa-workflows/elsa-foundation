@@ -27,7 +27,7 @@ public sealed class SecretsFeatureRegistrationTests
     {
         using var provider = new ServiceCollection().AddSecrets().BuildServiceProvider();
 
-        Assert.IsType<DefaultSecretManager>(provider.GetRequiredService<ISecretManager>());
+        Assert.IsType<SecretManager>(provider.GetRequiredService<ISecretManager>());
         Assert.IsType<DefaultSecretValueResolver>(provider.GetRequiredService<ISecretValueResolver>());
         Assert.IsType<InMemorySecretRepository>(provider.GetRequiredService<ISecretRepository>());
         Assert.Contains(provider.GetServices<ISecretStore>(), x => x is EncryptedSecretStore);
@@ -51,7 +51,7 @@ public sealed class SecretsFeatureRegistrationTests
         using var provider = services.AddSecrets().BuildServiceProvider();
 
         Assert.IsType<CustomValueResolver>(provider.GetRequiredService<ISecretValueResolver>());
-        Assert.IsType<DefaultSecretManager>(provider.GetRequiredService<ISecretManager>());
+        Assert.IsType<SecretManager>(provider.GetRequiredService<ISecretManager>());
     }
 
     [Fact]

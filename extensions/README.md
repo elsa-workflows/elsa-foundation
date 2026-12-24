@@ -24,7 +24,8 @@ structured logs, and console streaming keep their backend and Studio projects in
 The shared diagnostics persistence library lives under `Diagnostics/`. BPMN lives under `Bpmn/`,
 and saved Dashboards and Questions live under `Dashboard/` with their Studio module.
 `Git/` contains the shared Git client and workflow design reconciliation. `Http/` contains
-the HTTP services, workflow activities and runtime endpoint integration. The Secrets backend
+the HTTP services, workflow activities and runtime endpoint integration. `Hosting/` contains
+`AddElsa`, which adds Elsa to an app of your own. The Secrets backend
 and Studio module live together under `Secrets/`.
 
 Capability-specific backend tests live alongside their modules under `tests/`. Cross-capability

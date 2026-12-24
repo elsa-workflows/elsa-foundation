@@ -16,6 +16,7 @@ import { dashboardHomeJourney } from "./dashboardHomeJourney";
 import { activityDefinitionTitleJourney } from "./activityDefinitionTitleJourney";
 import { activityVersionChangeJourney } from "./activityVersionChangeJourney";
 import { collectionVariableDefaultsJourney } from "./collectionVariableDefaultsJourney";
+import { installedActivityTestRunJourney } from "./installedActivityTestRunJourney";
 import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourney";
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
@@ -156,6 +157,7 @@ test("nullability defaults and execution diagnostics", async ({ page }, info) =>
 });
 
 test("exact published activity Test Run shows committed results", async ({ page }, info) => publishedActivityTestRunJourney(page, info, capture));
+test("installed activity runs on its own from Studio", async ({ page }, info) => installedActivityTestRunJourney(page, info, capture));
 
 test("activity definition identity survives reopening", async ({ page }, info) => activityDefinitionTitleJourney(page, info, capture));
 test("review and apply an exact activity version change", async ({ page }, info) => {

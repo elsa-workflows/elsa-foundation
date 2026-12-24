@@ -1,6 +1,7 @@
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
+using Elsa.Secrets.Management.Revoke;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -47,6 +48,6 @@ internal static class SecretsComposition
     internal static async Task RevokeAsync(this IServiceProvider services, string name, string tenantId = HostTenantId)
     {
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ISecretManager>().RevokeAsync(tenantId, name);
+        await scope.ServiceProvider.GetRequiredService<RevokeSecret>().HandleAsync(tenantId, name, CancellationToken.None);
     }
 }

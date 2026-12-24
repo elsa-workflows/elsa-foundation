@@ -21,7 +21,7 @@ internal sealed class ClrActivityContractCapabilityCatalog : IActivityContractCa
             .Select(x => new ActivityContractTypeCapability(
                 x.Alias, x.DisplayName, x.Category, x.DefaultEditor,
                 new HashSet<Elsa.Primitives.Models.CollectionKind>(x.SupportedCollectionKinds),
-                x.SupportsNull, x.SupportsDurability,
+                x.SupportsDurability,
                 x.CompatibleStorageDriverKeys.Where(activatedDrivers.Contains).ToHashSet(StringComparer.Ordinal)))
             .ToArray();
     }

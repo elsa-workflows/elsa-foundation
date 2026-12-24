@@ -2325,7 +2325,7 @@ describe("workflows module", () => {
     });
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith("/expressions/variable-types")) return response({ items: [{ alias: "String", supportsNull: true }] });
+      if (url.endsWith("/expressions/variable-types")) return response({ items: [{ alias: "String" }] });
       if (init?.method === "POST") return response({
         workflowExecutionId: "wfexec-published-1", persistenceOutcome: "Committed", actorStatus: "Faulted"
       });
@@ -2899,7 +2899,7 @@ describe("workflows module", () => {
     });
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith("/expressions/variable-types")) return response({ items: [{ alias: "String", supportsNull: true }] });
+      if (url.endsWith("/expressions/variable-types")) return response({ items: [{ alias: "String" }] });
       if (init?.method === "POST" && url.endsWith("/executables/artifact-1/execute")) {
         return outcomeUnknown
           ? response({ persistenceOutcome: "Unknown", reason: "InlineStartOutcomeUnknown" }, 504)

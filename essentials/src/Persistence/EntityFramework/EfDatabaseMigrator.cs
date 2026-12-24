@@ -123,7 +123,7 @@ public static class EfDatabaseMigrator
                 $"{contextType.Name} has pending migrations: {string.Join(", ", pending)}. " +
                 $"Apply them out of process (dotnet elsa persistence apply), with this app's own MigrateElsaAsync step if it has one, or set {policy}.");
 
-        var command = EfPersistenceCommand.Apply(host: null, module, ProviderOf(expectedProviderName));
+        var command = EfPersistenceCommand.Apply(host: null, module, ProviderOf(expectedProviderName), EfSchemaOptionsExtension.Find(context));
         return new EfPendingMigrationsException(
             module,
             pending,
