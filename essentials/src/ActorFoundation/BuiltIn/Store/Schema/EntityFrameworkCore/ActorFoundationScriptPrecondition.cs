@@ -25,13 +25,15 @@ internal static class ActorFoundationScriptPrecondition
         return $"""
             DO $ELSA$
             DECLARE
+                -- Where the migrations create their tables. A store in a later schema of the search path is another store.
+                schema text := quote_ident(current_schema()) || '.';
                 unknown text;
                 existing text;
                 latest text;
                 expected text;
                 actual text;
             BEGIN
-                IF to_regclass('{history}') IS NOT NULL THEN
+                IF to_regclass(schema || '{history}') IS NOT NULL THEN
                     SELECT string_agg("MigrationId", ', ' ORDER BY "MigrationId") INTO unknown FROM {history}
                         WHERE "MigrationId" NOT IN ({string.Join(", ", markers.Keys.Select(id => $"'{id}'"))});
                     SELECT max("MigrationId" COLLATE "C") INTO latest FROM {history};
@@ -42,7 +44,7 @@ internal static class ActorFoundationScriptPrecondition
                 END IF;
                 IF latest IS NULL THEN
                     SELECT string_agg(name, ', ' ORDER BY name) INTO existing FROM unnest(ARRAY[{string.Join(", ", tables)}]) AS name
-                        WHERE to_regclass(quote_ident(current_schema()) || '.' || name) IS NOT NULL;
+                        WHERE to_regclass(schema || name) IS NOT NULL;
                     IF existing IS NOT NULL THEN
                         RAISE EXCEPTION 'This database holds engine tables without a migration history: %. An earlier Elsa preview may have created them, and they cannot be upgraded.', existing
                             USING HINT = 'Use a new database, or delete these tables if they are the engine''s.';
@@ -52,7 +54,7 @@ internal static class ActorFoundationScriptPrecondition
                 expected := CASE latest
                     {string.Join("\n        ", markers.Select(marker => $"WHEN '{marker.Key}' THEN '{marker.Value}'"))}
                 END;
-                IF to_regclass('"KernelStoreVersions"') IS NOT NULL THEN
+                IF to_regclass(schema || '"KernelStoreVersions"') IS NOT NULL THEN
                     SELECT concat_ws('/', "StoreSchema", "MessageProtocol", "JournalCodec") INTO actual FROM "KernelStoreVersions" WHERE "Id" = 1;
                 END IF;
                 IF actual IS DISTINCT FROM expected THEN

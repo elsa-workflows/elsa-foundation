@@ -33,17 +33,30 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         Assert.Equal(created, await server.DumpAsync(database));
     }
 
-    /// <summary>The migrations create their tables in the first schema of the search path, so the same name in a later one is no conflict.</summary>
+    /// <summary>The migrations create their tables in the first schema of the search path. A store in a later one is another store.</summary>
     [SkippableFact]
-    public async Task It_creates_the_store_beside_another_schema_with_a_table_of_the_same_name()
+    public async Task It_creates_the_store_beside_an_incompatible_store_in_another_schema()
     {
-        var database = await server.CreateDatabaseAsync();
-        Assert.Equal((0, ""), await server.RunAsync(database,
-            $"CREATE TABLE \"Messages\" (); CREATE SCHEMA engine; ALTER DATABASE {database} SET search_path = engine, public;"));
+        var (database, _) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
+        await UseEngineSchemaAsync(database);
 
         Assert.Equal((0, ""), await server.RunAsync(database, await ScriptAsync()));
 
         Assert.Contains("CREATE TABLE engine.\"KernelStoreVersions\"", await server.DumpAsync(database), StringComparison.Ordinal);
+    }
+
+    [SkippableFact]
+    public async Task It_does_not_take_the_version_marker_of_a_store_in_another_schema()
+    {
+        var (database, _) = await CreateStoreAsync("SELECT 1 WHERE false");
+        await UseEngineSchemaAsync(database);
+        Assert.Equal((0, ""), await server.RunAsync(database, await ScriptAsync()));
+        Assert.Equal((0, ""), await server.RunAsync(database, "DROP TABLE engine.\"KernelStoreVersions\";"));
+
+        var (exitCode, error) = await server.RunAsync(database, await ScriptAsync());
+
+        Assert.Equal(3, exitCode);
+        Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
     }
 
     [SkippableTheory]
@@ -105,6 +118,9 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         Assert.Equal(before, await server.DumpAsync(database));
         Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
     }
+
+    private async Task UseEngineSchemaAsync(string database) => Assert.Equal((0, ""), await server.RunAsync(database,
+        $"CREATE SCHEMA engine; ALTER DATABASE {database} SET search_path = engine, public;"));
 
     private async Task<(string Database, string Dump)> CreateStoreAsync(string damage)
     {
