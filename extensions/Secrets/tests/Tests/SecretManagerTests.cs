@@ -1,7 +1,9 @@
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Exceptions;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Extensions;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Persistence;
+using Elsa.Secrets.Core.Resolution;
+using Elsa.Secrets.Core.Stores;
+using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Tests.Support;
 using Elsa.Secrets.Types;
 using Microsoft.Extensions.Configuration;

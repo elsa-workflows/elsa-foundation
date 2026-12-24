@@ -207,8 +207,7 @@ dotnet_diagnostic.CA1848.severity = none
 dotnet_diagnostic.CA1727.severity = none
 
 # CA1515: this repo ships ~148 NuGet packages, so public types are frequently
-# intentional. Narrowing the surface is tracked as its own work unit
-# (docs/reports/simplification-review-2026-07.md finding A1) rather than being
+# intentional. Narrowing the surface is tracked as its own work unit rather than being
 # driven by an analyzer that cannot tell a contract from an implementation.
 dotnet_diagnostic.CA1515.severity = none
 

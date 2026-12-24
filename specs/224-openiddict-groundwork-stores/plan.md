@@ -32,7 +32,7 @@ Replace the EF-backed OpenIddict persistence integration with one concrete `Elsa
 
 *GATE: Passed before Phase 0 research. Re-checked after Phase 1 design.*
 
-The Elsa and framework constitutions are draft/provisional. This matters because Elsa §E2.5 still describes a temporary EF capability. [ADR 0042](../../docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) is accepted and governs the repository-product decision; this work follows its narrow provider boundary without silently amending constitutional text.
+The Elsa and framework constitutions are draft/provisional. This matters because Elsa §E2.5 still describes a temporary EF capability. [ADR 0042](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) is accepted and governs the repository-product decision; this work follows its narrow provider boundary without silently amending constitutional text.
 
 | Gate | Result | Plan consequence |
 |---|---|---|

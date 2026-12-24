@@ -325,7 +325,7 @@ def _pr_bases(trigger: str) -> list[str]:
 
 
 BUILD_NEEDS = ("plan", "pr-shard", "architecture-guards", "generated-maps", "studio-lint-and-test")
-BUILD_IF = "if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci' && inputs.tier != 'full') }}"
+BUILD_IF = "if: ${{ !cancelled() && inputs.tier != 'full' }}"
 
 
 def check_workflows(ci: str) -> list[str]:

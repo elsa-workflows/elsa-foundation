@@ -86,7 +86,8 @@ Target ports and `vertices` are never read. Connection ids are not emitted; Elsa
   executes nothing.
 - **Start** `S`: removed; its `Done` target becomes the start candidate (R-7).
 - Chains (fork into join, join into join) collapse to a fixed point, processing constructs in document order.
-- A back edge into a fork or join → `GRAPH-LOOP-UNSUPPORTED` (FR-009), checked before collapsing.
+- A back edge into a construct that does not lead to exactly one node → `GRAPH-LOOP-UNSUPPORTED` (FR-009), checked
+  before collapsing.
 
 ## R-6 Join checks (G-4, G-5)
 
@@ -102,7 +103,15 @@ Computed on the Elsa 3 graph before collapsing, over forward edges only (R-8).
   distinct outgoing edges `f1`, `f2` with the source of `e1` reachable from `f1` and the source of `e2` from `f2`
   (reachability over forward edges, not through the join). Different entry points (triggers) are never concurrent:
   one run starts at one of them.
-- **`WaitAny`** converts when no two inbound edges are concurrent; else `GRAPH-JOIN-UNSUPPORTED`.
+- **`WaitAny`** converts when no two inbound edges are concurrent. Concurrent edges convert when every branch starts at
+  one fan-out point and passes only nodes with one way in and one unconditional way out, and
+  - every branch holds a node that certainly waits (a delay or a mid-flow trigger): a Parallel with a threshold of one
+    takes the join's place and id and holds the branches. Elsa 3.6.3 cancels the waiting activities of the other
+    branches when the first arrives (`Flowchart.CancelRemainingInboundActivitiesAsync`), as the Parallel does; or
+  - every branch is one activity that never waits: an implicit join. Elsa 3.6.3 takes activities from a queue, so all of
+    them run before the join (the JTest `join-wait-any-tests.json` expects this too).
+
+  Otherwise `GRAPH-JOIN-UNSUPPORTED`: with a mix, Elsa 3 still runs a branch whose turn had not come, up to its wait.
 - **`WaitAll`** converts when all inbound edges are pairwise concurrent from one common fan-out point `F`, and every
   node on every forward path from `F` to the join is *unconditional*: exactly one outgoing edge, on `Done`, and its
   Elsa 4 outcomes are only `Done` (and `Break`, which ends the flowchart in both engines). Else
@@ -111,7 +120,7 @@ Computed on the Elsa 3 graph before collapsing, over forward edges only (R-8).
 - **Mode by expression**: `GRAPH-JOIN-UNSUPPORTED`. Mode literal is read case-insensitively as the enum name or its
   integer (`WaitAll = 0`, `WaitAllActive = 1`, `WaitAny = 2`, elsa-core `FlowJoinMode.cs`).
 - **Rationale**: conservative and decidable; the corpus' `WaitAll` (fork into three single-activity branches) and the
-  mutually exclusive `WaitAny` joins pass, the two fork-into-`WaitAny` joins are refused, as agreed.
+  mutually exclusive `WaitAny` joins pass, the two fork-into-`WaitAny` joins, whose branches never wait, become implicit joins.
 
 ## R-7 Start node
 
@@ -128,8 +137,10 @@ Computed on the Elsa 3 graph before collapsing, over forward edges only (R-8).
 - Forward edges: a depth-first walk from the entry points (the start node, then every other child with no inbound
   connection, in document order); an edge to a node on the current walk stack is a back edge. This mirrors Elsa 4's
   `FlowchartReachabilityAnalyzer` and, with spec 238, its loop classification from each trigger (238 D7).
-- A back edge converts only when its target is the start node and the start node has no other inbound connection
-  (Elsa 4 rejects a loop target with several inbound connections at run time). Else `GRAPH-LOOP-UNSUPPORTED`.
+- Both engines run a back edge's target at once and count only forward edges at a join (Elsa 3.6.3 `FlowGraph` and
+  `FlowScope`; Elsa 4 `FlowchartJoinCoordinator`). They stop agreeing at a join that a path reaches around the loop:
+  Elsa 3's visit counts no longer match from the second pass, so it never runs the join, and Elsa 4 refuses the graph
+  (`FlowchartReachabilityAnalyzer.ValidateLoopJoins`). Such a loop is `GRAPH-LOOP-UNSUPPORTED`.
 
 ## R-9 IElsa3NodeConverter after this spec
 

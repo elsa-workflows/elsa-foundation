@@ -37,7 +37,6 @@ Elsa.Locking.FileSystem
 Elsa.Mediator
 Elsa.Primitives.Hosting
 Elsa.Secrets
-Elsa.Secrets.Api
 Elsa.Secrets.Persistence.EntityFrameworkCore
 Elsa.Secrets.Workflows
 Elsa.Serialization.SystemText

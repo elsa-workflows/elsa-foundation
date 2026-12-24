@@ -89,7 +89,7 @@ configuration is the initial designer; a bespoke free-form graph needs evidence 
    finite revision/approval lifecycle and normal runtime-only package consumers. M5–M7 remain open.
    The first [package separation increment #3615](https://github.com/elsa-workflows/elsa-foundation/pull/3615)
    has a bounded independent package receipt at candidate `6a39aba21` (50 packages/70 stages), including
-   authoring-only, runtime-only and combined hosts. The [source-bound follow-up](../reports/elsa-agents-publication-research.md#m4-package-boundary-follow-up)
+   authoring-only, runtime-only and combined hosts. The [source-bound follow-up](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-agents-publication-research.md#m4-package-boundary-follow-up)
    records its status and limits; review, final-head qualification and the remaining editorial tasks stay distinct.
 
 

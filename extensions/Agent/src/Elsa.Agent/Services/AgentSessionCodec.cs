@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 using System.Text.Encodings.Web;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.JsonSchema;
-using Elsa.Secrets.Core.Contracts;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Secrets.Core.Encryption;
 using Microsoft.Extensions.AI;
 using static Elsa.Agent.Services.AgentModelRunner;
 

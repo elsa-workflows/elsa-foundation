@@ -74,7 +74,7 @@ Interchange also refers to runtime constants/activity identities; simply moving 
 not create an independent authoring deployment. Runtime `BpmnGraphAdapter` consumes retained-condition
 refusal vocabulary. The M0 native consumer is Design-free; its BPMN consumer contains two Design.Core
 assemblies, accurately recorded `ObservedUnresolved` at its original source. The
-[M4 follow-up](../../docs/reports/elsa-agents-publication-research.md#m4-package-boundary-follow-up)
+[M4 follow-up](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-agents-publication-research.md#m4-package-boundary-follow-up)
 records the independent package separation proof and its exact candidate; the original M0 receipt is not relabelled.
 
 **Implementation consequence**: Core owns shared graph records and frozen identifiers; Design owns
@@ -191,7 +191,7 @@ team patterns and actual MAF turn execution. Keep #2912's shared production reco
 **Evidence**: Microsoft's [agent lifecycle](https://learn.microsoft.com/en-in/azure/foundry/agents/concepts/development-lifecycle?view=foundry)
 separates testing, versioning, tools/data, evaluation and publishing. [MAF checkpoint documentation](https://learn.microsoft.com/en-us/agent-framework/workflows/checkpoints)
 describes workflow superstep state; it does not establish atomicity with Elsa checkpoints/effects.
-The [reviewed #2913 witness](../../docs/reports/unified-execution/witness-review-2026-10-17.md#agent-collaboration-2913)
+The [reviewed #2913 witness](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unified-execution/witness-review-2026-10-17.md#agent-collaboration-2913)
 contains bounded native/MAF semantic evidence, not production model/effect/host acceptance.
 
 **Alternative rejected**: A second workflow runtime or bespoke team graph is not required by the

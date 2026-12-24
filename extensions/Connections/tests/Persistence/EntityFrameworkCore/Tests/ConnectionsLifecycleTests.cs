@@ -10,7 +10,7 @@ using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Features;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Secrets.Features;
+using Elsa.Secrets;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.AspNetCore.Builder;

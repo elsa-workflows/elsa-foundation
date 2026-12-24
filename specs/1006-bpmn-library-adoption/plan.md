@@ -2,7 +2,7 @@
 
 **Branch**: `agent/codex/2735-bpmn-switch` | **Date**: 2026-10-25 | **Spec**: [spec.md](spec.md)
 
-**Input**: #2735 part 2; [delivered parity](../../docs/reports/evidence/bpmn-adoption-0.5.0/README.md), frozen authoring baseline and the owner's continuation. Independent correctness, standards and acceptance reviews found the specification ready before this plan was written. No package or runtime switch has happened.
+**Input**: #2735 part 2; [delivered parity](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/evidence/bpmn-adoption-0.5.0/README.md), frozen authoring baseline and the owner's continuation. Independent correctness, standards and acceptance reviews found the specification ready before this plan was written. No package or runtime switch has happened.
 
 ## Summary
 
@@ -164,4 +164,4 @@ Gate A closed on actual artifacts from capture source `d81a4c88a2924708ea8afcc2d
 
 ## Current broadcast qualification checkpoint
 
-The implementation and owned-host/native/fresh-EF work in T049/T050/T051 is complete as reconciled in [the current broadcast receipt](evidence/broadcast-delivery-reconciliation.md). Earlier plan-review and bounded implementation checkpoints retain their historical limits; they are not the current remaining-work queue. Supported redrive applicability, current affected whole-project results, restored behavioral mutations and frozen authoring are explicit. Remaining native-composite/T045, actual historical upgrade/final Studio, semantic deletion/guards and final full-PR/protected delivery/resulting-main/ADR/program gates remain open.
+The implementation and owned-host/native/fresh-EF work in T049/T050/T051 is complete as reconciled in [the current broadcast receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1006-bpmn-library-adoption/evidence/broadcast-delivery-reconciliation.md). Earlier plan-review and bounded implementation checkpoints retain their historical limits; they are not the current remaining-work queue. Supported redrive applicability, current affected whole-project results, restored behavioral mutations and frozen authoring are explicit. Remaining native-composite/T045, actual historical upgrade/final Studio, semantic deletion/guards and final full-PR/protected delivery/resulting-main/ADR/program gates remain open.

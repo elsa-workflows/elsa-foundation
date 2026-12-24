@@ -622,6 +622,75 @@ public sealed class KernelRunListTests
         Assert.All(timeline.Page.Items, item => Assert.Equal(ActivityExecutionStatus.Completed, item.Execution.Status));
     }
 
+    [Theory]
+    [InlineData(ActorStatus.Faulted)]
+    [InlineData(ActorStatus.Cancelled)]
+    public async Task Selected_outcomes_follow_exact_frames_and_survive_a_sibling_termination(ActorStatus termination)
+    {
+        var choice = Native.TestWf.Switch("choice", null,
+            (Native.TestWf.Case("Approved", Native.Binding.Expr("index < 1")), null),
+            (Native.TestWf.Case("Audit", Native.Binding.Expr("index >= 1")), null));
+        var loop = Native.TestWf.For("loop", Native.Binding.Literal(0), Native.Binding.Literal(2), choice);
+        var interrupted = termination == ActorStatus.Cancelled
+            ? Native.TestWf.Delay("interrupted", Native.Binding.Literal(1_000))
+            : Native.TestWf.Switch("interrupted", null, (Native.TestWf.Case("Unreachable", Native.Binding.Literal(123)), null));
+        var workflow = new Native.Workflow("frame-outcomes", Native.TestWf.Sequence("root", loop, interrupted));
+        var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new() { UseStructuralJournal = true });
+        var first = await NativeTurn.StartAsync(model, workflow);
+        var terminal = first;
+        if (termination == ActorStatus.Cancelled)
+        {
+            Assert.Equal(ActorStatus.Running, first.Status);
+            terminal = await first.DeliverAtAsync(model, first.Now + 100, new Message("cancel", Native.NativeKinds.Cancel));
+        }
+        Assert.Equal(termination, terminal.Status);
+        var journal = first.Recorded.Select(row => new JournalEntry(1, row.GetRawText()));
+        if (first != terminal)
+            journal = journal.Concat(terminal.Recorded.Select(row => new JournalEntry(2, row.GetRawText())));
+        using var shell = Shell(JournalReads(Run("run-1", termination, "orders@1", "orders", 1_000, 1_500), [.. journal]), HostTenant);
+        using var scope = shell.CreateScope();
+        var services = scope.ServiceProvider;
+        var browse = services.GetRequiredService<IActivityExecutionBrowseSource>();
+        var point = services.GetRequiredService<IActivityExecutionInspectionService>();
+        var run = (await browse.FindWorkflowAsync("run-1", CancellationToken.None))!;
+        var page = (await run.BrowseAsync(new("run-1", 20), null, CancellationToken.None))!.Page;
+        var history = Assert.IsType<RuntimeHistoryPageView>(
+            await services.GetRequiredService<IRuntimeHistoryPageReader>().ReadAsync(new("run-1", Limit: 100)));
+
+        var choices = history.Items.Where(row => row.ExecutableNodeId == "choice" && row.Name == "ActivityCompleted").ToArray();
+        Assert.Equal(2, choices.Length);
+        Assert.NotEqual(choices[0].ActivityExecutionId, choices[1].ActivityExecutionId);
+        string[] selected = ["Approved", "Audit"];
+        for (var i = 0; i < selected.Length; i++)
+        {
+            var historyRow = choices[i];
+            var activity = Assert.Single(page.Items, item => item.Execution.ActivityExecutionId == historyRow.ActivityExecutionId).Execution;
+            Assert.Equal("choice", activity.ExecutableNodeId);
+            Assert.Equal(ActivityExecutionStatus.Completed, activity.Status);
+            Assert.Equal([selected[i]], activity.OutcomeNames);
+            var detail = (await point.GetAsync(new("run-1", activity.ActivityExecutionId), CancellationToken.None))!;
+            Assert.Equal((activity.ActivityExecutionId, "choice"), (detail.ActivityExecutionId, detail.ExecutableNodeId));
+            Assert.Equal([selected[i]], detail.OutcomeNames);
+            Assert.Equal(JsonSerializer.Serialize(new[] { selected[i] }), historyRow.Metadata["history.outcomeNames"]);
+        }
+
+        var rejected = Assert.Single(page.Items, item => item.Execution.ExecutableNodeId == "interrupted").Execution;
+        Assert.Equal(termination.ToString(), rejected.Status.ToString());
+        Assert.Empty(rejected.OutcomeNames);
+        var rejectedDetail = (await point.GetAsync(new("run-1", rejected.ActivityExecutionId), CancellationToken.None))!;
+        Assert.Equal(termination.ToString(), rejectedDetail.Status);
+        Assert.Empty(rejectedDetail.OutcomeNames);
+        var terminalRow = Assert.Single(history.Items, row => row.ActivityExecutionId == rejected.ActivityExecutionId &&
+            row.Name != "ActivityStarted");
+        Assert.Equal(("Activity" + termination, "interrupted"), (terminalRow.Name, terminalRow.ExecutableNodeId));
+        Assert.DoesNotContain("history.outcomeNames", terminalRow.Metadata.Keys);
+        var terminalKind = termination == ActorStatus.Cancelled ? Native.NativeJournalKind.Cancelled : Native.NativeJournalKind.Faulted;
+        var recorded = Assert.Single(terminal.Recorded, entry =>
+            Native.NativeStructuralJournal.Read(entry, out var row) && row is not null &&
+            row.Frame == rejected.ActivityExecutionId && row.Kind == terminalKind);
+        Assert.False(recorded.TryGetProperty(nameof(Native.NativeStructuralJournal.OutcomeNames), out _));
+    }
+
     [Fact]
     public async Task Workflow_state_receipts_follow_each_loop_occurrence_and_exclude_graph_local_and_legacy_rows()
     {
@@ -639,16 +708,12 @@ public sealed class KernelRunListTests
 
         const string oldStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"old","Node":"old-node"}""";
         const string oldEnd = """{"NativeStructure":1,"Kind":3,"At":1200,"Frame":"old","Node":"old-node"}""";
+        const string oldNullStart = """{"NativeStructure":1,"Kind":2,"At":1201,"Frame":"old-null","Node":"old-null-node"}""";
+        const string oldNullEnd = """{"NativeStructure":1,"Kind":3,"At":1202,"Frame":"old-null","Node":"old-null-node","OutcomeNames":null}""";
         const string invalidStart = """{"NativeStructure":1,"Kind":2,"At":1300,"Frame":"invalid","Node":"invalid-node"}""";
         const string invalidEnd = """{"NativeStructure":1,"Kind":3,"At":1400,"Frame":"invalid","Node":"invalid-node","WorkflowStateReceipt":{"Attempt":0,"Kinds":128}}""";
-        var reads = new Reads(Views)
-        {
-            Journal = new Dictionary<string, JournalEntry[]>
-            {
-                ["run-1"] = [.. typed.Recorded.Select(entry => new JournalEntry(1, entry.GetRawText())),
-                    new(2, oldStart), new(2, oldEnd), new(3, invalidStart), new(3, invalidEnd)]
-            }
-        };
+        var reads = JournalReads(Views[0], [.. typed.Recorded.Select(entry => new JournalEntry(1, entry.GetRawText())),
+            new(2, oldStart), new(2, oldEnd), new(2, oldNullStart), new(2, oldNullEnd), new(3, invalidStart), new(3, invalidEnd)]);
         using var shell = Shell(reads, HostTenant, new InspectionAccess(structure: true, values: false));
         using var scope = shell.CreateScope();
         var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
@@ -666,14 +731,38 @@ public sealed class KernelRunListTests
             Assert.Equal("Completion", receipt.Transition);
         }
 
-        foreach (var node in new[] { "graph-write", "old-node", "invalid-node" })
+        foreach (var node in new[] { "graph-write", "old-node", "old-null-node", "invalid-node" })
         {
             var activity = Assert.Single(activities, item => item.ExecutableNodeId == node);
             Assert.Equal(ActivityExecutionStatus.Completed, activity.Status);
             Assert.Empty(StepWorkflowStateEffects.Read(activity.Metadata));
             Assert.Empty(StepWorkflowStateEffects.ReadReceipts(activity.Metadata));
         }
+
+        var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        foreach (var frame in new[] { "old", "old-null" })
+        {
+            Assert.Empty(Assert.Single(activities, item => item.ActivityExecutionId == frame).OutcomeNames);
+            var detail = (await point.GetAsync(new("run-1", frame), CancellationToken.None))!;
+            Assert.Equal("Completed", detail.Status);
+            Assert.Empty(detail.OutcomeNames);
+            var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(
+                new("run-1", ActivityExecutionId: frame, Name: "ActivityCompleted")));
+            var completion = Assert.Single(page.Items);
+            Assert.Equal(frame, completion.ActivityExecutionId);
+            Assert.DoesNotContain("history.outcomeNames", completion.Metadata.Keys);
+        }
     }
+
+    private static Reads JournalReads(ActorView view, JournalEntry[] entries) => new(view)
+    {
+        Journal = new Dictionary<string, JournalEntry[]> { [view.Header.Ref.Id] = entries },
+        Sequence = entries.GroupBy(entry => entry.Revision)
+            .SelectMany(commit => commit.Select((entry, ordinal) => (entry, ordinal)))
+            .Select((item, index) => new SequencedJournalEntry(index + 1, item.entry.Revision, item.ordinal, item.entry.Entry, 1_500))
+            .ToList()
+    };
 
     [Theory]
     [InlineData("""{"NativeStructure":2}""")]
@@ -849,9 +938,11 @@ public sealed class KernelRunListTests
         var view = Assert.IsType<Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceDetailsView>(
             await details.GetAsync(new("run-1"), CancellationToken.None));
 
-        Assert.Equal((Scope, new ActorRef("run-1")), Assert.Single(reads.Gets));
+        // Once for the run, and once after its journal was read, to see that it still exists.
+        Assert.Equal([(Scope, new ActorRef("run-1")), (Scope, new ActorRef("run-1"))], reads.Gets);
         Assert.Empty(reads.Queries);
-        Assert.Empty(reads.Tails);
+        // This host reads no committed state, which would rule an incident out, so the journal is read for one.
+        Assert.Equal((Scope, new ActorRef("run-1")), Assert.Single(reads.Tails));
         Assert.Equal(("run-1", "Completed", executable.Identity.ArtifactHash, Tenant),
             (view.Instance.WorkflowExecutionId, view.Instance.Status, view.Instance.ArtifactHash, view.Instance.TenantId));
         Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1_000), view.Instance.StartedAt);
@@ -952,6 +1043,7 @@ public sealed class KernelRunListTests
         var refreshed = (await run.BrowseAsync(new("run-1", 10), null, CancellationToken.None))!;
         Assert.Equal(6, refreshed.JournalHeadRevision);
         Assert.Equal(4, refreshed.Page.TotalCount);
+        Assert.All(refreshed.Page.Items, item => Assert.Empty(item.Execution.OutcomeNames));
 
         var children = (await run.BrowseAsync(new("run-1", 10, ancestorActivityExecutionId: "f1"), first.JournalHeadRevision,
             CancellationToken.None))!.Page;
@@ -969,6 +1061,10 @@ public sealed class KernelRunListTests
             child.StartedAt!.Value.ToUnixTimeMilliseconds(), child.CompletedAt!.Value.ToUnixTimeMilliseconds()));
         // f2 faulted, so its turn is read to the end, where an incident it raised would be (#6727): two pages more.
         Assert.Equal(7, reads.Tails.Count);
+        Assert.Empty(child.OutcomeNames);
+        var root = (await point.GetAsync(new("run-1", "f1"), CancellationToken.None))!;
+        Assert.Equal("Completed", root.Status);
+        Assert.Empty(root.OutcomeNames);
         Assert.Null(await point.GetAsync(new("run-1", "old"), CancellationToken.None));
         var minimal = (await browse.FindWorkflowAsync("minimal", CancellationToken.None))!;
         Assert.Empty((await minimal.BrowseAsync(new("minimal", 10), null, CancellationToken.None))!.Page.Items);
@@ -1023,8 +1119,153 @@ public sealed class KernelRunListTests
         // The container shows its child's fault as the child does.
         Assert.Equal("root", container.ExecutableNodeId);
         Assert.Equal(expected, Assert.Single(container.Incidents).Message);
+        // The run's own incidents (#6963) read as the steps' do.
+        var run = (await scope.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None))!;
+        Assert.Equal([("f2:incident:1", "f2", "greet", expected), ("f1:incident:1", "f1", "root", expected)],
+            run.Incidents.Select(incident => (incident.IncidentId, incident.ActivityExecutionId!, incident.ExecutableNodeId!, incident.Message)));
         Assert.Contains(expected.Contains("Look up", StringComparison.Ordinal) ? "another step ('Look up the customer' (lookup))" : "another step ('lookup')",
             Assert.Single(container.Warnings!).Message, StringComparison.Ordinal);
+    }
+
+    private const string RefusedText = "Input 'text' refused 'hunter2'.";
+
+    // A step refused before it started, and the container that faults with it; then a second step's fault, which this
+    // container does not repeat.
+    private static JournalEntry[] FaultedJournal(bool open = false)
+    {
+        var left = open ? ",\"Open\":true" : "";
+        return
+        [
+            new(1, """{"NativeStructure":1,"Kind":0,"At":1000}"""),
+            new(1, """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"root"}"""),
+            new(1, """{"NativeStructure":1,"Kind":1,"At":1010,"Frame":"f2"}"""),
+            new(2, """{"NativeStructure":1,"Kind":0,"At":1020}"""),
+            new(2, """{"NativeStructure":1,"Kind":4,"At":1020,"Frame":"f2","Node":"greet","Parent":"f1"}"""),
+            new(2, $$"""{"NativeStructure":1,"Kind":6,"At":1020,"Frame":"f2","Node":"greet","Parent":"f1","Code":"input.refused","Message":"{{RefusedText}}"{{left}}}"""),
+            new(2, """{"NativeStructure":1,"Kind":4,"At":1030,"Frame":"f1","Node":"root"}"""),
+            new(2, $$"""{"NativeStructure":1,"Kind":6,"At":1030,"Frame":"f1","Node":"root","Code":"input.refused","Message":"{{RefusedText}}"{{left}}}""")
+        ];
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Details_list_the_incidents_the_activity_timeline_records(bool values)
+    {
+        // #6963: the run listed none while its steps reported them.
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100))
+            { Journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = FaultedJournal() } };
+        using var shell = Shell(reads, HostTenant, new InspectionAccess(structure: true, values));
+        using var scope = shell.CreateScope();
+        var services = scope.ServiceProvider;
+
+        var incidents = (await services.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None))!.Incidents;
+
+        Assert.Equal([("f2:incident:1", "f2", "greet", 1_020L), ("f1:incident:1", "f1", "root", 1_030L)], incidents.Select(incident =>
+            (incident.IncidentId, incident.ActivityExecutionId!, incident.ExecutableNodeId!, incident.CreatedAt.ToUnixTimeMilliseconds())));
+        Assert.All(incidents, incident => Assert.Equal(("run-1", "Error", "Blocking", true, "input.refused", null),
+            (incident.WorkflowExecutionId, incident.Severity, incident.Status, incident.IsBlocking, incident.FailureType, incident.ResolvedAt)));
+        Assert.All(incidents, incident => Assert.Equal(values ? RefusedText : "Incident details are redacted.", incident.Message));
+
+        // Each step's own read shows the same incident.
+        var point = services.GetRequiredService<IActivityExecutionInspectionService>();
+        foreach (var incident in incidents)
+        {
+            var own = Assert.Single((await point.GetAsync(new("run-1", incident.ActivityExecutionId!), CancellationToken.None))!.Incidents);
+            Assert.Equal((incident.IncidentId, incident.Status, incident.FailureType, incident.Message, incident.CreatedAt),
+                (own.IncidentId, own.Status, own.FailureType, own.Message, own.CreatedAt));
+            Assert.Equal(incident.Metadata, own.Metadata);
+            // The container names the child that made it fault, also where it alone is read.
+            Assert.Equal(own.IncidentId == "f1:incident:1" ? new("f2:incident:1", "f2", "greet", "child-fault") : (ActivityExecutionIncidentCausationView?)null,
+                own.Causation);
+        }
+    }
+
+    [Fact]
+    public async Task An_incident_the_workflow_continues_with_is_open_and_names_no_child_as_its_cause()
+    {
+        var reads = new Reads(Run("run-1", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_100))
+            { Journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = FaultedJournal(open: true) } };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+
+        var details = (await scope.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None))!;
+
+        Assert.Equal(2, details.Incidents.Count);
+        Assert.All(details.Incidents, incident =>
+        {
+            Assert.Equal(("Open", false), (incident.Status, incident.IsBlocking));
+            Assert.Empty(incident.Metadata);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_containers_incident_is_withheld_when_the_child_it_repeats_has_a_sensitive_input(bool sensitive)
+    {
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100))
+            { Journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = FaultedJournal() } };
+        using var shell = Shell(reads, HostTenant, references: new InMemoryWorkflowExecutableSourceReferenceStore());
+        await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(Compiled.ExecutableOf("orders@1", "orders",
+            Compiled.Sequence("root", Compiled.WriteLine("greet", Compiled.VariableRead("text", "v-token",
+                policy: new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: sensitive))))));
+        using var scope = shell.CreateScope();
+        var inspection = scope.ServiceProvider.GetRequiredService<IWorkflowRunInspection>();
+
+        var run = (await inspection.GetAsync(new("run-1", ActivityExecutionId: "f1"), CancellationToken.None))!;
+
+        Assert.Equal(["f2", "f1"], run.Incidents.Select(incident => incident.ActivityExecutionId));
+        Assert.All(run.Incidents.Concat(run.Selection!.Execution!.Incidents), incident =>
+        {
+            Assert.Equal(sensitive, incident.SensitiveInputs);
+            Assert.Equal(sensitive, !(incident.Message ?? "").Contains("hunter2", StringComparison.Ordinal));
+        });
+        // The container's incident is on the container, in the run's list and on the selected step.
+        Assert.Equal(["greet", "root"], run.Incidents.Select(incident => incident.ExecutableNodeId));
+        Assert.Equal("root", Assert.Single(run.Selection.Execution.Incidents).ExecutableNodeId);
+    }
+
+    [Fact]
+    public async Task A_container_names_no_child_whose_fault_it_was_not_told_of()
+    {
+        // An item held for an operator's retry leaves an open incident; the container faults on its own later.
+        var reads = new Reads(Run("run-1", ActorStatus.Faulted, "orders@1", "orders", 1_000, 1_100))
+        {
+            Journal = new Dictionary<string, JournalEntry[]>
+            {
+                ["run-1"] =
+                [
+                    .. FaultedJournal(open: true)[..6],
+                    new(3, """{"NativeStructure":1,"Kind":0,"At":1040}"""),
+                    new(3, """{"NativeStructure":1,"Kind":4,"At":1040,"Frame":"f1","Node":"root"}"""),
+                    new(3, """{"NativeStructure":1,"Kind":6,"At":1040,"Frame":"f1","Node":"root","Code":"items.refused","Message":"No items."}""")
+                ]
+            }
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+
+        var details = (await scope.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None))!;
+
+        Assert.Equal([("f2:incident:1", "Open"), ("f1:incident:1", "Blocking")], details.Incidents.Select(incident => (incident.IncidentId, incident.Status)));
+        Assert.All(details.Incidents, incident => Assert.Empty(incident.Metadata));
+    }
+
+    [Fact]
+    public async Task Details_of_a_run_retired_while_its_incidents_are_read_are_not_found()
+    {
+        var retired = false;
+        var reads = new Reads
+        {
+            PointResult = _ => retired ? null : Views[0],
+            Journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = FaultedJournal() },
+            ReadTail = () => retired = true
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("run-1"), CancellationToken.None));
     }
 
     [Theory]

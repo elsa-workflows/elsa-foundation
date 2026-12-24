@@ -19,7 +19,7 @@ using Elsa.Locking.Core;
 using Elsa.Locking.FileSystem;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Models;
-using Elsa.Secrets.Features;
+using Elsa.Secrets;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.SystemText;
 using Elsa.Workflows.Design.Core.Services;

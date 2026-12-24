@@ -15,6 +15,7 @@ using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.Liquid;
+using Elsa.Secrets;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Api.Capabilities;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -36,7 +37,7 @@ public sealed class DomainApiCapabilityRegistrationTests
     {
         { typeof(Elsa.Workflows.Dashboard.WorkflowsDashboardRetainedFeature), new("elsa.api.workflow-dashboard",1,[new("workflow-portfolio","_elsa/workflows/dashboard/definitions"),new("workflow-run-health","_elsa/workflows/dashboard/runs")],"WorkflowsDashboardRetained") },
         { typeof(Elsa.Connections.Api.Features.ConnectionsApiFeature), new("elsa.api.connections",1,[new("connections","connections"),new("connection-picker","connections/picker")],"ConnectionsApi") },
-        { typeof(Elsa.Secrets.Api.Features.SecretsApiFeature), new("elsa.api.secrets",1,[new("secrets","secrets"),new("secret-picker","secrets/picker")],"SecretsApi") },
+        { typeof(Elsa.Secrets.SecretsApiFeature), new("elsa.api.secrets",1,[new("secrets","secrets"),new("secret-picker","secrets/picker")],"SecretsApi") },
         { typeof(Elsa.Attention.Api.AttentionApiFeature), new("elsa.api.attention",1,[new("attention-items","_elsa/attention/items")],"AttentionApi") },
         { typeof(Elsa.Weaver.Api.WeaverApiFeature), new("elsa.api.weaver",1,[new("weaver-bootstrap","_elsa/weaver/bootstrap"),new("weaver-sessions","_elsa/weaver/sessions")],"WeaverApi") },
         { typeof(Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature), new("elsa.api.open-telemetry",1,[new("telemetry-resources","diagnostics/opentelemetry/resources/search")],"DiagnosticsOpenTelemetry") },
@@ -88,7 +89,7 @@ public sealed class DomainApiCapabilityRegistrationTests
 
     [Theory]
     [InlineData(typeof(Elsa.Attention.Api.AttentionApiFeature))]
-    [InlineData(typeof(Elsa.Secrets.Api.Features.SecretsApiFeature))]
+    [InlineData(typeof(Elsa.Secrets.SecretsApiFeature))]
     [InlineData(typeof(Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature))]
     [InlineData(typeof(Elsa.Diagnostics.StructuredLogs.StructuredLogsFeature))]
     public async Task A_standalone_contributor_discovers_and_activates_its_capability_dependency(Type featureType)

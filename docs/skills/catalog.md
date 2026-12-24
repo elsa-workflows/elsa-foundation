@@ -5,12 +5,10 @@ This catalog defines the workflows agents and engineers should follow. AI-provid
 ## Skill Layer Rules
 
 - Skills describe repeatable workflows: trigger, inputs, steps, and output.
-- Skills link to constitutions for gates, glossary for meanings, maps for generated facts ([Maps index](../maps/README.md)), reports for findings, and reference docs for rationale.
+- Skills link to constitutions for gates, glossary for meanings, maps for generated facts ([Maps index](../maps/README.md)), GitHub issues for findings, and reference docs for rationale.
 - Skills should not duplicate long concept explanations. If a workflow needs a term, use [Glossary Lookup](#glossary-lookup).
 - AI-provider wrappers should stay thin and point back to this catalog.
 - Plan first for decisions. Act as follow-through for obligations: before starting a new architecture-affecting unit, produce a plan/checklist and wait for approval; after an approved unit is underway, complete required tests, extension-point catalog updates, dependency-map refreshes, and small docs follow-through without a second approval unless the follow-through changes architecture meaning.
-
-The current skill audit lives in [skills-stabilization-audit.md](../reports/skills-stabilization-audit.md).
 
 ## AI-Provider Wrapper Validation
 
@@ -60,7 +58,7 @@ The validation compares `.claude/skills/elsa-*/SKILL.md` against this catalog an
 
 **Use when:** a user asks what is unfinished, unratified, weakly implemented, or ready for the next work unit.
 
-**Workflow:** read the [program goals and drift guard](../contributing/program-goals-and-drift-guard.md), then inspect [../program-goals/](../program-goals/) to identify the current program-goal state when it affects ranking or is unclear: a named bucket, `none/free-flow`, or temporarily `unknown/not-assessed`. Use [../reports/unfinished-work.md](../reports/unfinished-work.md) as an inventory of findings and candidate concerns, not as the active queue. Do not invent a bucket just because one is missing; use `none/free-flow` when the work should remain outside a mid-term coordination bucket. Check whether any short-term roadmap notes in the active program-goal file have already been implemented or captured in their normal source-of-truth layers; if so, retire, replace, or mark completed objectives before relying on them for ranking. Refresh with searches for `TODO`, `DEFERRED`, `pending`, `stub`, `placeholder`, and specs marked superseded or retained-for-intent. Rank candidates by current program-goal state when applicable, user intent, local severity, and unblock value. Before turning a report finding into substantial durable planning, implementation, or a multi-session handoff, add or move the item to the relevant program-goal bucket, or explicitly keep it `none/free-flow`. Also read `.agent-prefs/session-execution-model.md` when it exists; if it prefers fresh workers or ask-each-time, ask whether to plan/execute here or prepare a reviewed handoff prompt for a fresh agent/thread.
+**Workflow:** read the [program goals and drift guard](../contributing/program-goals-and-drift-guard.md), then inspect [../program-goals/](../program-goals/) to identify the current program-goal state when it affects ranking or is unclear: a named bucket, `none/free-flow`, or temporarily `unknown/not-assessed`. Use the open issues as an inventory of findings and candidate concerns, not as the active queue. Do not invent a bucket just because one is missing; use `none/free-flow` when the work should remain outside a mid-term coordination bucket. Check whether any short-term roadmap notes in the active program-goal file have already been implemented or captured in their normal source-of-truth layers; if so, retire, replace, or mark completed objectives before relying on them for ranking. Refresh with searches for `TODO`, `DEFERRED`, `pending`, `stub`, `placeholder`, and specs marked superseded or retained-for-intent. Rank candidates by current program-goal state when applicable, user intent, local severity, and unblock value. Before turning a finding into substantial durable planning, implementation, or a multi-session handoff, add or move the item to the relevant program-goal bucket, or explicitly keep it `none/free-flow`. Also read `.agent-prefs/session-execution-model.md` when it exists; if it prefers fresh workers or ask-each-time, ask whether to plan/execute here or prepare a reviewed handoff prompt for a fresh agent/thread.
 
 **Output:** prioritized list of next candidates, with whether each is architecture, docs, tests, or code, the program-goal route for any selected item, the program-goal state when it was used for ranking, any completed short-term objective that was removed or superseded, and the recommended execution route. If the recommended next unit is substantial and the local session execution model calls for fresh-worker control-room behavior, stop at the route question or produce the requested handoff prompt instead of silently planning in the current session.
 
@@ -146,7 +144,7 @@ When a session helps anyone take part in a proposal PR or issue, it offers to re
 
 **Use when:** content may be in the wrong layer, duplicate concept explanations appear, constitution text needs thinning, or new knowledge/workflow/rule material needs a canonical home.
 
-**Workflow:** read [../../AGENTS.md](../../AGENTS.md#source-of-truth-layers) and [../reports/knowledge-inventory.md](../reports/knowledge-inventory.md); classify content as gate, glossary term, reference explanation, report finding, generated map, skill workflow, spec, or code; identify duplication, drift, missing links, and proposed moves.
+**Workflow:** read [../../AGENTS.md](../../AGENTS.md#source-of-truth-layers); classify content as gate, glossary term, reference explanation, issue, generated map, skill workflow, spec, or code; identify duplication, drift, missing links, and proposed moves.
 
 **Output:** findings and a proposed relocation/update plan. Do not change constitutional meaning while moving explanatory material.
 
@@ -431,7 +429,7 @@ It proposes and never builds. Every proposal is a product question for a maintai
 
 **Workflow:** parse `.csproj` files for `ProjectReference` and `PackageReference`; record package ID/version; group by domain; flag direct version clusters and reference signals.
 
-**Output:** a map generated locally under `docs/maps/` (git-ignored, also published on the `generated-maps` branch; see [Maps index](../maps/README.md)), or a hand-written point-in-time finding under `docs/reports/`.
+**Output:** a map generated locally under `docs/maps/` (git-ignored, also published on the `generated-maps` branch; see [Maps index](../maps/README.md)).
 
 ### Refresh Generated Maps
 
@@ -445,7 +443,7 @@ It proposes and never builds. Every proposal is a product question for a maintai
 
 **Use when:** a user wants to compose an API/shell from selected Elsa features.
 
-**Workflow:** identify required capabilities; map them to projects/features; use [../reports/cshells-composition-evidence.md](../reports/cshells-composition-evidence.md#reviewed-classification-v1) for dependency/settings classification boundaries; include only required activations backed by evidence or explicit review; flag optional companions, provider/default choices, endpoint/API features, bridge features, host-loading needs, and external package/version compatibility concerns; propose a minimal shell composition before generating config.
+**Workflow:** identify required capabilities; map them to projects/features; use [../reports/cshells-composition-evidence.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/cshells-composition-evidence.md#reviewed-classification-v1) for dependency/settings classification boundaries; include only required activations backed by evidence or explicit review; flag optional companions, provider/default choices, endpoint/API features, bridge features, host-loading needs, and external package/version compatibility concerns; propose a minimal shell composition before generating config.
 
 **Output:** selected feature set, dependency rationale, missing decisions, and config-generation inputs.
 
@@ -453,7 +451,7 @@ It proposes and never builds. Every proposal is a product question for a maintai
 
 **Use when:** a user has selected features and wants appsettings JSON for a CShells/Nuplane shell.
 
-**Workflow:** scan feature activation patterns and dependencies; consume only explicit feature IDs and reviewed classification evidence from [../reports/cshells-composition-evidence.md](../reports/cshells-composition-evidence.md#reviewed-classification-v1); generate JSON from selected features only when required activations, feature-bound settings, shell-wide settings, and host-loading outputs are classified; mark optional features separately; block generation on duplicate concrete feature IDs or unknown required settings.
+**Workflow:** scan feature activation patterns and dependencies; consume only explicit feature IDs and reviewed classification evidence from [../reports/cshells-composition-evidence.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/cshells-composition-evidence.md#reviewed-classification-v1); generate JSON from selected features only when required activations, feature-bound settings, shell-wide settings, and host-loading outputs are classified; mark optional features separately; block generation on duplicate concrete feature IDs or unknown required settings.
 
 **Output:** appsettings JSON and a note on how it was derived. Do not guess feature IDs, activation requirements, required setting values, secrets, host-loading output, or appsettings keys when the repo does not expose or classify them.
 
