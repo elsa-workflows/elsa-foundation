@@ -30,7 +30,7 @@ implementation of the same behavior; they no longer drive `dotnet ef` themselves
 because it needs no host closure, only this tooling project's own compiled model. `[modules]` selects by the
 CLI's own canonical module names (`dotnet elsa persistence list`), comma-separated — not the context-name
 regex this script used to take — and defaults to every module except the engine (`ActorFoundation`). A host finds the
-engine's database through settings of its own, so run it by name, with its own connection and without a schema.
+engine's database through settings of its own, so run it by name, with its own connection and the same `--schema`, if any.
 
 Elsa is pre-release with no production data, so a module keeps a single `Initial` migration per provider
 that is regenerated whenever its model changes; Secrets keeps its historical chain. The generator rewrites

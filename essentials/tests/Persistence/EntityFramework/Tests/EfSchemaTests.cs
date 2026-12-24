@@ -72,6 +72,7 @@ public sealed class EfSchemaTests
     [InlineData("elsa.runtime")]
     [InlineData("elsa\"; DROP TABLE x; --")]
     [InlineData("[elsa]")]
+    [InlineData("elsa$runtime")]
     public void A_schema_that_is_not_a_plain_identifier_is_refused(string schema)
     {
         var failure = Assert.Throws<InvalidOperationException>(() => EfSchema.Normalize("Test", "PostgreSql", schema));

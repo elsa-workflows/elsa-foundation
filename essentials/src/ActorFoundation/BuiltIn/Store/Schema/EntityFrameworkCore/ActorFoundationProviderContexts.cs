@@ -13,7 +13,8 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
     string? IEfMigrationPrecondition.GetScriptSql() => ActorFoundationScriptPrecondition.PostgreSql(this);
 
     Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => ActorFoundationStorePrecondition.GetRefusalAsync(
-        this, "SELECT to_regclass('\"KernelStoreVersions\"') IS NOT NULL AS \"Value\"", cancellationToken);
+        this, $"SELECT to_regclass('{ActorFoundationStorePrecondition.Table(this, ActorFoundationStorePrecondition.MarkerTable)}') IS NOT NULL AS \"Value\"",
+        cancellationToken);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
