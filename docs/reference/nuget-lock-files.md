@@ -145,5 +145,5 @@ first commit of the lock files.
   ([Pinning and integrity](../host-feeds/pinning-and-closures.md#pinning-and-integrity)).
 - **Repository-local .NET tools.** `dotnet tool restore` reads `.config/dotnet-tools.json`, which pins each tool's version
   and has no lock file.
-- **Projects listed in neither solution**, such as the repros under `docs/reports/repros/`. A lock file generated
+- **Projects listed in neither solution**. A lock file generated
   by restoring one stays uncommitted, except for standalone prototypes covered by the rule above.

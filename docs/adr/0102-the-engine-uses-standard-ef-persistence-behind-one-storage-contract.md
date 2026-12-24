@@ -59,7 +59,7 @@ and fires each at its time (`BuiltIn/Durable/Worker.cs`). This design keeps that
 
 ## Evidence
 
-The [measurement report](../reports/clean-slate-kernel/ef-versus-custom-sql-2026-12-23.md) has the method, numbers and limits.
+The [measurement report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/ef-versus-custom-sql-2026-12-23.md) has the method, numbers and limits.
 
 - **EF can describe every table.** One model and one migration per database create the engine's tables, columns, indexes and
   keys on PostgreSQL and SQLite. EF cannot model foreign keys that are checked only when the transaction commits, nor the view, the sequence

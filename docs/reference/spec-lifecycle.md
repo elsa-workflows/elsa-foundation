@@ -10,7 +10,7 @@ status strings. Nothing was ever wrong with any single spec; there was simply no
 spec stops being live, so none of them ever did.
 
 See also: [Spec status map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/spec-status-map.md) (generated, published on the `generated-maps` branch; see the [maps index](../maps/README.md)), and
-[the simplification review](../reports/simplification-review-2026-07.md) §D2 for the finding that
+[the simplification review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/simplification-review-2026-07.md) §D2 for the finding that
 prompted this.
 
 ## Numbering

@@ -2,7 +2,7 @@
 
 **Status**: Implemented in finishing delivery [#4585](https://github.com/elsa-workflows/elsa-foundation/pull/4585), following [#4580](https://github.com/elsa-workflows/elsa-foundation/pull/4580), [#4582](https://github.com/elsa-workflows/elsa-foundation/pull/4582) and [#4584](https://github.com/elsa-workflows/elsa-foundation/pull/4584). Actual merge/resulting-main receipts are recorded on the finishing PR. Use committed candidates and owned disposable hosts/stores; commands alone do not establish a pass.
 
-**Scoped owner exception (22 November 2026):** The owner explicitly instructed “Skip CI and stick to self review only. Self merge when done.” For this delivery only, CI and independent review are waived; Codex performs source/visual self-review, local validation and personal-account self-merge. Waived checks are not passing checks. Normal contributor requirements below remain the default for later changes. See [delivery receipt](evidence/delivery-2026-11-22.md).
+**Scoped owner exception (22 November 2026):** The owner explicitly instructed “Skip CI and stick to self review only. Self merge when done.” For this delivery only, CI and independent review are waived; Codex performs source/visual self-review, local validation and personal-account self-merge. Waived checks are not passing checks. Normal contributor requirements below remain the default for later changes. See [delivery receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1217-standalone-triggers/evidence/delivery-2026-11-22.md).
 
 ## Preparation
 

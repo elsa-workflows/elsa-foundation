@@ -238,7 +238,7 @@ public static partial class ExternalAuthenticationApi
         var projected = record with
         {
             Settings = record.Protocol == "oidc" ? record.Settings.Where(pair => OidcSettingNames.Contains(pair.Key)).ToDictionary() : new Dictionary<string, string>(),
-            Secrets = record.Protocol == "oidc" ? record.Secrets.Where(pair => pair.Key == "clientSecret").ToDictionary() : new Dictionary<string, Elsa.Secrets.Core.Models.SecretReference>()
+            Secrets = record.Protocol == "oidc" ? record.Secrets.Where(pair => pair.Key == "clientSecret").ToDictionary() : new Dictionary<string, Elsa.Secrets.Core.SecretReference>()
         };
         var editable = view.Source == ConnectionSource.Database && record.ArchivedAt is null &&
             context.RequestServices.GetRequiredService<IOptions<ExternalAuthenticationOptions>>().Value.AllowDatabaseManagement &&

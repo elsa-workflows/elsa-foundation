@@ -275,7 +275,7 @@ input, and one workflow input supplied as `null`.
 
   Qualified at `4f3416436711e97fe1ca6b70f078c4c241efd1d2`: all six appearances pass 43 required capture pairs each.
   Independent local UX and actual shared-archive privacy/integrity audits return zero verified findings.
-  [Downloadable proof and retained scopes](../../docs/reports/evidence/spec-1232-null-policies/README.md).
+  [Downloadable proof and retained scopes](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/evidence/spec-1232-null-policies/README.md).
 
 ## Phase 10: User Story 6 - A computed variable name that matches nothing (P3)
 

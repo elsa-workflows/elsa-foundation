@@ -1,7 +1,6 @@
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Core.Options;
-using Elsa.Secrets.Options;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Stores;
+using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Stores;
 using Microsoft.Extensions.Options;
 

@@ -20,7 +20,7 @@ using Elsa.Cluster.Readability;
 using Elsa.Cluster.Core.Contracts;
 using Elsa.Cluster.Core.Models;
 using Elsa.Locking.FileSystem;
-using Elsa.Secrets.Features;
+using Elsa.Secrets;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.SystemText;
 using Elsa.Tasks;

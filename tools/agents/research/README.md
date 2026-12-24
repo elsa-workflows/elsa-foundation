@@ -62,4 +62,4 @@ must match the current source dependency graph. It is not a packaged/custom-host
 qualification, and it does not modify Foundation's package pins.
 
 Full research findings and the remaining integration questions belong to
-[the research report](../../../docs/reports/elsa-agents-research.md).
+[the research report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-agents-research.md).

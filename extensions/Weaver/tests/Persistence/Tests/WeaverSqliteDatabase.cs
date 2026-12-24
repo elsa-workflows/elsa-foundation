@@ -1,14 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using Elsa.Secrets.Core.Encryption;
+using Elsa.Secrets.Encryption;
 using Elsa.Weaver.Core.Contracts;
 using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Weaver.Tests;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

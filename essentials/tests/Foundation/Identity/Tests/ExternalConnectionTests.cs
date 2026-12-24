@@ -1,11 +1,11 @@
 using System.Globalization;
-using Elsa.Secrets.Core.Models;
 using System.Security.Claims;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Foundation.Identity.ExternalAuthentication;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
+using Elsa.Secrets.Core;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.Tests;
@@ -71,7 +71,7 @@ public sealed class ExternalConnectionTests
         var baseline = Record("company", enabled: true) with
         {
             Settings = new Dictionary<string, string> { ["ready"] = "yes", ["baseline-only"] = "no-inheritance" },
-            Secrets = new Dictionary<string, Elsa.Secrets.Core.Models.SecretReference> { ["clientSecret"] = new("deployment-secret") },
+            Secrets = new Dictionary<string, Elsa.Secrets.Core.SecretReference> { ["clientSecret"] = new("deployment-secret") },
             Admission = new AdmissionPolicy { Type = "create-user", DefaultRoleIds = ["deployment-role"] }
         };
         var catalog = new MemoryCatalog();

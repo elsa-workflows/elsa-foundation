@@ -17,7 +17,7 @@
 > is deleted rather than left looking like a live decision.
 >
 > **Consequence for the zero-EF programme:** `Microsoft.EntityFrameworkCore*` is now permanent in this
-> repository via `OpenIddict.EntityFrameworkCore`. See [ADR 0042](../../docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md),
+> repository via `OpenIddict.EntityFrameworkCore`. See [ADR 0042](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md),
 > whose completion criterion this contradicts and which needs a targeted amendment.
 
 # Feature Specification: OpenIddict Groundwork Stores

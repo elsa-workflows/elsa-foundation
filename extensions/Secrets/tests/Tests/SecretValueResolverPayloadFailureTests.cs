@@ -1,10 +1,11 @@
 using System.ComponentModel;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Extensions;
-using Elsa.Secrets.Options;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Encryption;
+using Elsa.Secrets.Core.Persistence;
+using Elsa.Secrets.Core.Resolution;
+using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

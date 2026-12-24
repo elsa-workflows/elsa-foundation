@@ -16,7 +16,7 @@ Tracking:
 - [Decide where EF's built-in retry replaces the application-level retry loops #1818](https://github.com/elsa-workflows/elsa-foundation/issues/1818)
 - [Program #1665](https://github.com/elsa-workflows/elsa-foundation/issues/1665)
 - [#1801](https://github.com/elsa-workflows/elsa-foundation/pull/1801) and [#1816](https://github.com/elsa-workflows/elsa-foundation/pull/1816), the wrapped-transient fixes that prompted the question
-- [Transaction topology spike](../reports/ef-core-persistence/transaction-topology-spike.md)
+- [Transaction topology spike](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/transaction-topology-spike.md)
 
 [ADR 0073](0073-ef-core-is-the-only-first-party-persistence-family.md) D6 explicitly did not select a
 retry or execution-strategy design and required the topology spike to resolve it. This is the

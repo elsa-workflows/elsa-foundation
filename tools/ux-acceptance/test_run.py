@@ -1007,6 +1007,7 @@ class ActivityDataCompositionTests(unittest.TestCase):
         self.assertEqual({'Keep', 'ActivityDataSelectionProofTypes'}, set(backend['CShells']['Shells']['default']['Features']))
         self.assertTrue(acceptance.PROOF_TYPE_JOURNEYS <= acceptance.NORMAL_JOURNEYS)
         self.assertFalse(acceptance.PROOF_TYPE_JOURNEYS & acceptance.DATA_JOURNEYS)
+        self.assertTrue({'Double activity output binds to text', 'repair scoped JavaScript references'} <= acceptance.PROOF_TYPE_JOURNEYS)
 
     def test_live_minimal_graph_and_descriptors_are_non_vacuous(self):
         observation = {'features': [

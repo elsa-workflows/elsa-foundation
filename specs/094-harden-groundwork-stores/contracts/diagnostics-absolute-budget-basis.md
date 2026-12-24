@@ -2,7 +2,7 @@
 
 Status: **MEASUREMENT SHAPE RATIFIED 2026-09-03 — numeric policies still need first measurements and ratification.**
 Proposed by the EF-Core-oracle scoping analysis
-([`docs/reports/ef-core-oracle-scoping-2026-08.md`](../../../docs/reports/ef-core-oracle-scoping-2026-08.md), PR #1279).
+([`docs/reports/ef-core-oracle-scoping-2026-08.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-oracle-scoping-2026-08.md), PR #1279).
 Independent reviewer: **#646 control-room review, recorded in PR #1514.** Numeric values:
 **deliberately absent** — see
 [The numbers are not in this document](#the-numbers-are-not-in-this-document).
@@ -100,7 +100,7 @@ is the substance of Route 2, and it is a real feature, not a configuration chang
 ## The output shape already exists — as retained evidence, not as code
 
 Spec 093 solved this exact problem once. Its result artifact is committed at
-[`docs/reports/evidence/093-design-benchmarks/gates.json`](../../../docs/reports/evidence/093-design-benchmarks/gates.json)
+[`docs/reports/evidence/093-design-benchmarks/gates.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/evidence/093-design-benchmarks/gates.json)
 and is **pure absolute — no ratios, no oracle**:
 
 ```json
