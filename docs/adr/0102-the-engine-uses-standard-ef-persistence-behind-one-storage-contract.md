@@ -111,8 +111,11 @@ Business rules stay above the contract, in C#, once. A provider only guarantees 
 - `dotnet elsa persistence ... --all` fails today when a module lacks the chosen provider. Until slice 6 adds SQL Server and MySQL, it skips
   the engine on those two and says so. A host that selects the engine there still refuses to start.
 - Startup goes through `EfDatabaseMigrator`. `AutoMigrate` applies migrations. `Validate` throws `EfPendingMigrationsException`,
-  which names the module, the pending migrations and the command to run. Nothing new is needed for that.
-- The version marker keeps one job: stop an older application from running against data written by a newer one.
+  which names the module, the pending migrations and the command to run.
+- The version marker has one job: stop an application from running against data of another version. `EfDatabaseMigrator` compares it
+  with the version that the store's migration history leaves, before it applies or validates anything. So startup,
+  `persistence apply` and `persistence validate` all refuse such a store. A newer migration that keeps the version is accepted, so two
+  versions of a host can run side by side during an upgrade.
 - **No version on each engine row.** [#2119](https://github.com/elsa-workflows/elsa-foundation/issues/2119) gives
   every table of an EF module a version column with its own index. The engine's tables have none: the marker versions the whole
   store. Adding the column costs an extra index write for every row in the tables the engine writes most. The engine keeps the marker
@@ -126,7 +129,8 @@ Startup checks four indexes on `FoundationWorkerAssignments`: `OriginSlot`, `Que
 them has a complete migration history and still goes wrong. Without the unique `OriginSlot`, two workers can hold the same slot of one
 workflow. Without the others, workers scan the table each time they look for work.
 
-- A host refuses to start when one is missing or its definition differs. The message names the index.
+- A host refuses to start when one is missing or its definition differs. The message names the index. On PostgreSQL, storage options
+  such as `fillfactor` may differ.
 - The check runs before the first write to a new store, and again before a node takes ownership. It does not depend on whether the
   host runs workers, because every store has the table. An index that is dropped later is not guaranteed to be noticed until the next start.
 - Indexes that an operator adds are ignored, so the fault in [#6906](https://github.com/elsa-workflows/elsa-foundation/issues/6906) does not return.

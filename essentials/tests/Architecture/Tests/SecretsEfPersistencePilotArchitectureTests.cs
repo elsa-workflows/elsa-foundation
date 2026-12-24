@@ -59,6 +59,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "essentials/src/Persistence/EntityFramework/EfDatabaseMigrator.cs",
         "essentials/src/Persistence/EntityFramework/EfHostConfigurationReader.cs",
         "essentials/src/Persistence/EntityFramework/EfHostStoreOptions.cs",
+        "essentials/src/Persistence/EntityFramework/EfIncompatibleStoreException.cs",
         "essentials/src/Persistence/EntityFramework/EfMigrateOptions.cs",
         "essentials/src/Persistence/EntityFramework/EfMigratePolicy.cs",
         "essentials/src/Persistence/EntityFramework/EfMigrationHistoryRepository.cs",

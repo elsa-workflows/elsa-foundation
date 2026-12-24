@@ -2476,7 +2476,7 @@ jobs:
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
               "kernel-http-waits postgres checked" "kernel-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
               "playback-observations postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
-              "pg-root-worker atomic-admission"; do
+              "pg-root-worker atomic-admission" "worker-index-startup postgres"; do
             db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"
             echo "::group::$run"
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
