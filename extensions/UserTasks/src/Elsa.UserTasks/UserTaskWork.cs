@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Serialization.Core;
 using Elsa.UserTasks.Durability;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Contracts = ActivityContracts::Elsa.Activities;
@@ -52,7 +53,7 @@ internal sealed class CloseUserTaskWork(ModuleUserTaskRuntime runtime) : Contrac
 
     public async ValueTask<JsonElement?> RunAsync(Contracts.ActivityWorkContext context, CancellationToken token)
     {
-        if (context.Arguments?.Deserialize<UserTaskSignal>(JsonSerializerOptions.Web) is { } request)
+        if (context.Arguments?.Deserialize<UserTaskSignal>(JsonBaseline.Options) is { } request)
             await runtime.CloseAsync(context.RunId, request.TaskId, token);
         return null;
     }

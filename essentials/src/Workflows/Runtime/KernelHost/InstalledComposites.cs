@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,9 +38,6 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     internal const string InputInvalidCode = "hosted.input-invalid";
 
     private const string VersionMember = "version", StateMember = "state";
-
-    // The contract's value profile (Elsa.Activities' own ActivityValues): web names, strict numbers.
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.Strict };
 
     private static readonly ConcurrentDictionary<Type, (string Key, PropertyInfo Property)[]> InputProperties = new();
     private readonly ConcurrentDictionary<(string Type, string? Version), Contracts.ActivityRegistration> _registrations = new();
@@ -337,19 +333,19 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         public override IReadOnlyList<string> Children(string slot) =>
             [.. native.Node.Children.Where(child => StringComparer.Ordinal.Equals(child.Slot, slot)).Select(child => child.Id)];
 
-        public override T? Structure<T>() where T : default => native.Structure is { } structure ? structure.Deserialize<T>(Json) : default;
+        public override T? Structure<T>() where T : default => native.Structure is { } structure ? structure.Deserialize<T>(JsonBaseline.Options) : default;
 
         public override JsonElement? Input(string key) => native.Node.Inputs.ContainsKey(key)
             ? ToElement(ReadInput(activity.GetType(), native, key)) ?? NullStructure
             : null;
 
         public override T? GetState<T>() where T : default =>
-            native.RawState is JsonObject envelope && envelope[StateMember] is { } state ? state.Deserialize<T>(Json) : default;
+            native.RawState is JsonObject envelope && envelope[StateMember] is { } state ? state.Deserialize<T>(JsonBaseline.Options) : default;
 
         public override void SetState<T>(T state)
         {
             RequireLive();
-            native.RawState = Envelope(activity.StateVersion, JsonSerializer.SerializeToElement(state, Json));
+            native.RawState = Envelope(activity.StateVersion, JsonSerializer.SerializeToElement(state, JsonBaseline.Options));
         }
 
         public override void Schedule(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>

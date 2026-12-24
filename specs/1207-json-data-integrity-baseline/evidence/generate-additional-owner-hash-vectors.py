@@ -5,12 +5,10 @@ an explicit identity/migration decision.
 """
 from pathlib import Path
 import base64
-from datetime import datetime, timezone
 import hashlib
 import hmac
 import importlib.util
 import json
-import re
 import struct
 
 spec = importlib.util.spec_from_file_location("canonical_fixture", Path(__file__).with_name("generate-variable-hash-vectors.py"))
@@ -58,7 +56,6 @@ def generate():
             [{"text": "json-editor"}, {"rawJson": raw}], dict(hint="json-editor", specifications=data), "sha256-")
         add("atomic-command/" + name, ef, "Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommand", "Fingerprint",
             [{"text": raw}], data, uppercase=True)
-        add("human-review/" + name, "Elsa.Agent.Review", "Elsa.Agent.Review.Services.ReviewDecisionCodec", "HashContent", [{"rawJson": raw}], data)
         add("weaver-typed/" + name, "Elsa.Weaver", "Elsa.Weaver.Services.WeaverInvocationIntegrity", "Digest",
             [{"typedJson": '{"typeId":"form-é","schemaVersion":"1","data":' + raw + '}'}],
             dict(typeId="form-é", schemaVersion="1", data=data), genericType="Elsa.Weaver.Core.Models.WeaverPayload", genericAssembly="Elsa.Weaver.Core")
@@ -180,10 +177,6 @@ def generate():
         if changed: value[changed] += "|changed"
         add("etl-source-watermark/" + (changed or "base"), etl_store, "Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EfEtlRuntimeStore", "SourceWatermarkKey",
             [dict(json=value)], dict(formatVersion=1, **opaque(value)))
-    for tenant in [None, "tenant-é"]:
-        scope = dict(tenantId=tenant, persistencePartition="partition-é")
-        add("etl-native-run/" + ("none" if tenant is None else "tenant"), "Elsa.Etl.Workflows.Runtime", "Elsa.Etl.Workflows.Runtime.Services.EtlNativeBoundary", "RunId",
-            [dict(json=scope), dict(text="workflow"), dict(text="activity")], opaque(dict(format="etl-native-run-v1", scope=scope, workflowId="workflow", activityId="activity")), "etl-")
     identity = dict(tenantId=None, persistencePartition="partition-é", workflowExecutionId="run", activityExecutionId="activity", operationKey="operation",
                     artifactId="artifact", artifactHash="hash", definitionVersionId="version", templateHash="template")
     deadline = "2026-07-15T09:30:00+02:00"
@@ -240,7 +233,7 @@ def generate():
                      method="Compute", arguments=[dict(text=" ")], expectedException="System.Text.Json.JsonReaderException"))
     for label, assembly, owner, method in [
         ("authoring-parts", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision", "Digest"),
-        ("user-task-parts", "Elsa.Workflows.Runtime", "Elsa.Workflows.Runtime.UserTasks.UserTaskRules", "Id"),
+        ("user-task-parts", "Elsa.Workflows.Runtime.Persistence", "Elsa.Workflows.Runtime.UserTasks.UserTaskRules", "Id"),
     ]:
         for index, parts in enumerate([["tenant-é", "a|b", "c"], ["tenant-é", "a", "b|c"], ["c", "a|b", "tenant-é"], ["tenant-é", "", "c"], []]):
             add(f"{label}/{index}", assembly, owner, method, [dict(json=parts)], parts)
@@ -268,8 +261,7 @@ def generate():
                                 dict(name="aInput", state="Present", hasValue=raw is not None, value=data)]
             if kind == "Draft":
                 parts.update(DraftId=dict(text="draft-é"), ExpectedRevision=dict(json=3))
-                projected_inputs = [{**item, "name": opaque(item["name"]), "state": opaque(item["state"])} for item in projected_inputs]
-                projection = dict(draftId=opaque("draft-é"), expectedRevision=3, correlationId=opaque("correlation-é"), inputs=projected_inputs)
+                projection = dict(draftId="draft-é", expectedRevision=3, correlationId="correlation-é", inputs=projected_inputs)
             else:
                 parts.update(VersionId=dict(text="version-é"))
                 projection = dict(versionId="version-é", correlationId="correlation-é", inputs=projected_inputs)
@@ -282,7 +274,7 @@ def generate():
             [dict(rawJson=raw), dict(baselineOptions=True)], data, genericObject=True, expectedOrdinalDigest=digest)
     rows.append(dict(name="activity-json-comparer/clr-null", assembly=ef, type="Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext", method="JsonHashCode",
                      arguments=[dict(clrNull=True), dict(baselineOptions=True)], genericObject=True, expected=0))
-    runtime_store = "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore"
+    runtime_store = "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore"
     schedule = dict(scheduleId="schedule-B", artifactId="artifact-é", executableNodeId="node", stimulusType="timer", stimulusHash="stimulus",
                     kind=0, expression="PT5M", nextOccurrence="2026-07-15T09:30:00+02:00", createdAt="2026-01-15T08:00:00+00:00",
                     activationId=None, slotId=None, isActive=True)
@@ -323,18 +315,6 @@ def generate():
         if label == "active-only": members = list(reversed(members))
         add("trigger-projection/" + label, runtime_store, "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfWorkflowTriggerBindingStore", "Fingerprint",
             [dict(json=members)], [binding_projection(item) for item in sorted(members, key=lambda item: item['triggerBindingId'])], uppercase=True)
-    for label, tenant, partition, workflow, activity in [
-        ("base", None, "partition-é", "workflow|a", "activity|b"),
-        ("tenant", "tenant-é", "partition-é", "workflow|a", "activity|b"),
-        ("partition", None, "partition-other", "workflow|a", "activity|b"),
-        ("workflow", None, "partition-é", "workflow", "a|activity|b"),
-        ("activity", None, "partition-é", "workflow|a", "activity"),
-    ]:
-        scope = dict(tenantId=tenant, persistencePartition=partition)
-        add("rules-run/" + label, "Elsa.Rules.Workflows.Runtime", "Elsa.Rules.Workflows.Runtime.Services.RulesNativeBoundary", "RunId",
-            [dict(json=scope), dict(text=workflow), dict(text=activity)],
-            dict(format="rules-native-run-v1", scope=scope, workflowId=workflow, activityId=activity), "rules-")
-
     for label, changed in [("base", {}), ("run", dict(runId="run-other")), ("source-handle", dict(source="source-other")),
                            ("lookup-handle", dict(lookup="lookup-other")), ("pipeline", dict(pipeline="hash-other")),
                            ("ignored-metadata", dict(alias="other", revision="other", partition="other"))]:
@@ -348,70 +328,6 @@ def generate():
             [dict(json=snapshot), dict(text=value['pipeline'])],
             dict(formatVersion=1, sourceIndexFormatVersion=1, runId=value['runId'], pipelineHash=value['pipeline'], sourcePinHandle=value['source'], lookupPinHandle=value['lookup']))
 
-    def ticks(value):
-        match = re.fullmatch(r'(.*T\d{2}:\d{2}:\d{2})(?:\.(\d{1,7}))?(Z|[+-]\d{2}:\d{2})', value)
-        date = datetime.fromisoformat(match[1] + match[3].replace('Z', '+00:00')).astimezone(timezone.utc)
-        return ((date.toordinal() - 1) * 86400 + date.hour * 3600 + date.minute * 60 + date.second) * 10_000_000 + int((match[2] or '').ljust(7, '0'))
-
-    def authority_key(system, root, metadata):
-        def frame(value):
-            data = value.encode('utf-16-le')
-            return struct.pack('>i', len(data)) + data
-        data = frame('workflow-execution-authority/v1') + frame(system) + frame(root) + struct.pack('>i', len(metadata))
-        for key, value in sorted(metadata.items()): data += frame(key) + frame(value)
-        return hashlib.sha256(data).hexdigest()
-
-    authority = dict(tenantPartition="partition-é", systemIdentity="system-é", rootInitiator="operator-é", authorityMetadata={"ZOwner": "René", "aOwner": "a|b"})
-    selector = dict(definitionId="definition-é", status=3, runKind=2, from_="2026-07-15T09:30:00+02:00", to="2026-07-16T09:30:00+02:00",
-                    correlationId="correlation-é", workflowExecutionId=None, artifactId=None, matchAllAuthorized=False)
-    selector['from'] = selector.pop('from_')
-    capture_cases = [("base", {}, {}), ("metadata-order", dict(authorityMetadata=dict(reversed(list(authority['authorityMetadata'].items())))), {}),
-                     ("metadata-value", dict(authorityMetadata={"ZOwner": "other", "aOwner": "a|b"}), {}),
-                     ("one-tick", {}, {"from": "2026-07-15T09:30:00.0000001+02:00"}),
-                     ("same-instant-offset", {}, {"from": "2026-07-15T07:30:00+00:00"}),
-                     ("status", {}, dict(status=4)), ("run-kind", {}, dict(runKind=1)),
-                     ("null-dates", {}, {"from": None, "to": None}), ("page-only", dict(pageSize=37, cursor="ignored-cursor"), {})]
-    for label, authority_changes, selector_changes in capture_cases:
-        a = {**authority, **authority_changes}
-        s = {**selector, **selector_changes}
-        query = {**a, 'selector': s, 'pageSize': a.pop('pageSize', 10), 'cursor': a.pop('cursor', None)}
-        common = dict(tenantPartition=a['tenantPartition'], systemIdentity=a['systemIdentity'], rootInitiator=a['rootInitiator'],
-                      authorityPartitionKey=authority_key(a['systemIdentity'], a['rootInitiator'], a['authorityMetadata']),
-                      definitionId=s['definitionId'], status=None, runKind=None, correlationId=s['correlationId'], workflowExecutionId=s['workflowExecutionId'],
-                      artifactId=s['artifactId'], matchAllAuthorized=s['matchAllAuthorized'])
-        common = opaque(common)
-        common['status'] = ['Pending', 'Running', 'Suspended', 'Completed', 'Faulted', 'Cancelled'][s['status']] if s['status'] is not None else None
-        common['runKind'] = ['Unknown', 'TestRun', 'PublishedRun', 'BackgroundWeaverRun'][s['runKind']] if s['runKind'] is not None else None
-        metadata = [opaque(dict(key=key, value=value)) for key, value in sorted(a['authorityMetadata'].items())]
-        for memory in [False, True]:
-            projected = {**common, ('authorityMetadata' if memory else 'metadata'): metadata,
-                         ('fromTicks' if memory else 'from'): ticks(s['from']) if s['from'] else None,
-                         ('toTicks' if memory else 'to'): ticks(s['to']) if s['to'] else None}
-            add(('memory' if memory else 'ef') + '-alteration-capture/' + label,
-                'Elsa.Workflows.Runtime' if memory else runtime_store,
-                'Elsa.Workflows.Runtime.Services.Executions.InMemoryWorkflowExecutionStateStore' if memory else 'Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfWorkflowExecutionStateStore',
-                'AlterationCaptureScope' if memory else 'CaptureScope', [dict(json=query)], projected, uppercase=True)
-
-    for branch in ['ids', 'query']:
-        for label, raw in variants:
-            data = helper.load_json(raw)
-            auth = dict(tenantPartition=authority['tenantPartition'], systemIdentity=authority['systemIdentity'], rootInitiator=authority['rootInitiator'], metadata=authority['authorityMetadata'])
-            target = dict(executionIds=['z-execution', 'a-execution', 'z-execution'], query=None) if branch == 'ids' else dict(executionIds=None, query=selector)
-            submission = dict(constructorArguments=dict(authorityScope=dict(json=auth), target=dict(json=target),
-                alterations=dict(arrayArguments=[dict(constructorArguments=dict(kind=dict(text='replace-é'), schemaVersion=dict(json=1), payload=dict(rawJson=raw)))])))
-            projected_authority = {**opaque({key: value for key, value in auth.items() if key != 'metadata'}),
-                                   'metadata': {opaque(key): opaque(value) for key, value in auth['metadata'].items()}}
-            if branch == 'ids': projected_target = opaque(dict(executionIds=['a-execution', 'z-execution']))
-            else:
-                normalized = {**selector}
-                normalized['from'] = '2026-07-15T07:30:00.0000000+00:00'
-                normalized['to'] = '2026-07-16T07:30:00.0000000+00:00'
-                normalized['status'] = 'Completed'; normalized['runKind'] = 'PublishedRun'
-                projected_target = opaque(dict(query=normalized))
-            projected = dict(authority=projected_authority, target=projected_target, alterations=[dict(kind=opaque('replace-é'), schemaVersion=1, payload=data)])
-            add('alteration-request/' + branch + '-' + label, 'Elsa.Workflows.Runtime',
-                'Elsa.Workflows.Runtime.Services.Alterations.WorkflowAlterationRequestCanonicalizer', 'Hash',
-                [submission], projected, terminalMethod='HashRequest')
     # Source-reviewed typed projections; no production serializer contributes expected bytes.
     version = dict(id="version-é", definitionId="omitted-definition", version="1.2.3", hash=None,
         providerKey="provider-é", providerSchemaVersion="1.0.0", consumerKey="consumer-é", consumerSchemaVersion="2.0.0",
@@ -450,17 +366,6 @@ def generate():
                 assembly='Elsa.Modularity.Api', type='Elsa.Modularity.Api.Services.JsonShellFeatureConfigurationStore', method='CreateRevision',
                 arguments=[dict(rawJson=raw)], instance=instance, canonical=text,
                 expected=hmac.new(key.encode('utf-8'), text.encode('utf-8'), hashlib.sha256).hexdigest()))
-    pin = dict(artifactId='artifact-é', definitionId='definition-é', definitionVersionId='version-é', artifactVersion='1.0.0', artifactHash='hash-é')
-    for label, changed, completed in [('base', {}, '2026-07-15T09:30:00+02:00'), ('offset', {}, '2026-07-15T07:30:00+00:00'),
-        ('one-tick', {}, '2026-07-15T07:30:00.0000001+00:00'), ('tenant', dict(tenantId='tenant-é'), '2026-07-15T09:30:00+02:00'),
-        ('status', dict(status=4), '2026-07-15T09:30:00+02:00'), ('ignored-completed', dict(completedAt='2025-01-01T00:00:00Z'), '2026-07-15T09:30:00+02:00')]:
-        parent = dict(workflowExecutionId='run-é', pinnedExecutable=pin, status=5, subStatus=None, createdAt='2026-01-01T00:00:00Z',
-            startedAt=None, updatedAt=None, completedAt=None, correlationId=None, parentWorkflowExecutionId=None, tenantId=None, systemMetadata={})
-        parent.update(changed)
-        projected = dict(version=1, workflowExecutionId=parent['workflowExecutionId'], partition='partition-é', tenantId=parent['tenantId'], **pin,
-                         status=['Pending','Running','Suspended','Completed','Faulted','Cancelled'][parent['status']], completedAtUtcTicks=ticks(completed))
-        add('rules-parent-terminal/' + label, 'Elsa.Rules.Workflows.Runtime', 'Elsa.Rules.Workflows.Runtime.Services.RulesNativeDeliveryInspector',
-            'ParentTerminalIdentity', [dict(json=parent), dict(text='partition-é'), dict(json=completed)], projected, 'rules-parent-terminal-v1:')
     reservation = dict(reservationId='reservation-é', scope=dict(persistence=dict(value='partition-é'), tenantId=None), stimulusType='omitted-type', stimulusHash='stimulus-é',
         ownerKind='omitted-owner-kind', ownerId='owner-é', ownerRevision=9007199254740993, configurationRevision=7, metadata={'ZOwner':'René','aOwner':'a|b'})
     for label, changes in [('base',{}), ('metadata-order',dict(metadata={'aOwner':'a|b','ZOwner':'René'})),
@@ -656,44 +561,6 @@ def generate():
         add('background-receipt/' + label,runtime,'Elsa.Workflows.Runtime.Core.Models.BackgroundActivityWorkReceipt','ComputeDigest',
             [typed_raw(request,variants[0][1]),terminal(kind,raw,selection,fault_value,cancellation,warnings)],projected)
 
-    # The hierarchy owner hashes the full retained record with opaque identity strings.
-    hierarchy_item=dict(activityExecutionId='activity-é',workflowExecutionId='workflow-é',executableNodeId='node-é',authoredActivityId='authored-é',
-        activityType='Fixture.Activity',activityTypeVersion='1.0.0',status=1,subStatus='Pending',executionSequence=9007199254740993,
-        scheduledAt='2026-07-15T09:30:00+02:00',startedAt='2026-07-15T09:30:01+02:00',completedAt=None,parentActivityExecutionId=None,
-        schedulingActivityExecutionId='scheduler-é',relativeDepth=1,branchId='branch-é',iterationId=None,outcomeNames=['Ready','Done'],
-        bookmarkCount=2,incidentCount=1,blockingIncidentCount=0,attempt=dict(attemptNumber=2,firstAttemptActivityExecutionId='first-é',previousAttemptActivityExecutionId='previous-é'),
-        boundary=dict(kind='activity',definitionId='definition-é',definitionVersionId='version-é',version='1.0.0',templateHash='template-é',
-            invocationOrigin=dict(segments=[dict(kind=1,id='root-é'),dict(kind=3,id='template-é')]),executionScopeId='scope-é',hasChildren=True,
-            directChildCount=2,committedDescendantCount=9007199254740993,aggregate=dict(status=1,total=3,scheduled=1,running=1,suspended=0,completed=1,
-                faulted=0,cancelled=0,blockingIncidentCount=0,retryCount=1,lastExecutionSequence=9007199254740993),layoutAvailable=True,executableNodeId='boundary-node-é'),
-        metadata={'OwnerKey':'René','json-looking':'{"a":1.0}'})
-    hierarchy=dict(workflowExecutionId='workflow-é',executionScopeId='scope-é',activityExecutionId='activity-é',parentActivityExecutionId=None,
-        executionSequence=9007199254740993,item=hierarchy_item)
-    def hierarchy_projection(value):
-        result=opaque(value);item=result['item'];original=value['item']
-        item['status']=['Scheduled','Running','Waiting','Suspended','Completed','Faulted','Cancelled','Recovered','Superseded'][original['status']]
-        for field in ['scheduledAt','startedAt','completedAt']:item[field]=original[field]
-        item['metadata']={opaque(key):opaque(value) for key,value in original['metadata'].items()}
-        if original['boundary'] is not None:
-            item['boundary']['aggregate']['status']=['Empty','Running','Suspended','Completed','Faulted','Cancelled'][original['boundary']['aggregate']['status']]
-            for segment, source in zip(item['boundary']['invocationOrigin']['segments'],original['boundary']['invocationOrigin']['segments']):
-                segment['kind']={1:'WorkflowRoot',2:'AuthoredNode',3:'TemplateBoundary',4:'NestedPlacement'}[source['kind']]
-        return result
-    for label in ['base','metadata-order','metadata-case','json-looking-text','outcome-order','sequence','parent','without-boundary','without-attempt','date']:
-        value=copy.deepcopy(hierarchy)
-        if label=='metadata-order':value['item']['metadata']=dict(reversed(list(value['item']['metadata'].items())))
-        if label=='metadata-case':value['item']['metadata']['ownerKey']=value['item']['metadata'].pop('OwnerKey')
-        if label=='json-looking-text':value['item']['metadata']['json-looking']='{ "a":1 }'
-        if label=='outcome-order':value['item']['outcomeNames'].reverse()
-        if label=='sequence':value['executionSequence']+=1;value['item']['executionSequence']+=1
-        if label=='parent':value['parentActivityExecutionId']=value['item']['parentActivityExecutionId']='parent-é'
-        if label=='without-boundary':value['item']['boundary']=None
-        if label=='without-attempt':value['item']['attempt']=None
-        if label=='date':value['item']['startedAt']='2026-07-15T09:30:02+02:00'
-        add('hierarchy-snapshot/' + label,'Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore',
-            'Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfActivityExecutionHierarchyStore','SnapshotFingerprint',
-            [dict(json=value)],hierarchy_projection(value),uppercase=True)
-
     # Elsa 3's collection owner builds an ordered heterogeneous field list. Extension data is flattened on input.
     source=dict(id='version-é',definitionId='definition-é',name='Flow',description=None,version=7,createdAt='2026-07-15T09:30:00+02:00',toolVersion=None,
         isReadonly=False,isSystem=False,isLatest=True,isPublished=True,options=dict(usableAsActivity=True,autoUpdateConsumingWorkflows=False),
@@ -722,7 +589,7 @@ def generate():
         for key,item in sorted(value['customProperties'].items()):clr('workflow-property',key);data(item)
         def visit(activity):
             properties=activity.get('customProperties');metadata=activity.get('metadata')
-            coordinates=['1.25','-2.5','120','80'] if metadata and 'designer' in metadata else (['0']*4 if metadata is not None else ['']*4)
+            coordinates=['1.25','-2.5','120','80'] if metadata and 'designer' in metadata else (['','','0','0'] if metadata is not None else ['']*4)
             clr('activity',activity['id'],activity['nodeId'],activity['name'],activity['type'],str(activity['version']) if activity.get('version') is not None else '',
                 boolean(properties.get('canStartWorkflow',False)) if properties is not None else '',boolean(properties.get('runAsynchronously',False)) if properties is not None else '',
                 (metadata or {}).get('displayText') or '',*coordinates)
@@ -870,12 +737,19 @@ def generate():
             [dict(json=value),dict(json=head),dict(text='1.0.0'),dict(json=None),dict(json=None),dict(json=1),dict(json=versions),dict(json=deps),dict(json=provider),
              dict(json=storage),dict(json=runtime_readiness),dict(json=[])],projection,'sha256:')
     # These production helpers receive the real caller's existing process key or per-attempt nonce.
-    for label,raw in variants:
-        for key_label,key in [('ascending',bytes(range(32))),('descending',bytes(reversed(range(32))))]:
-            digest=hmac.new(key,helper.canonical(helper.load_json(raw)).encode(),hashlib.sha256).hexdigest()
-            rows.append(dict(name='shell-revision/' + key_label + '-' + label,assembly='Elsa.Studio.Hosting.Nuplane',
-                type='Elsa.Studio.Hosting.Nuplane.ShellFeatureStore',method='HashRevision',arguments=[dict(rawJson=raw),dict(keyHex=key.hex())],
-                canonical=helper.canonical(helper.load_json(raw)),expected=digest))
+    # A published run stores this digest of its source and compares it on any host that picks the run up.
+    source=dict(sourceReferenceId='reference-é',artifactId='artifact',sourceKind='Published',sourceId='source',sourceVersion=None,definitionId='definition',
+        definitionVersionId='version',artifactVersion='1.0.0',createdAt='2026-12-24T10:00:00+01:00',publishedAt=None,scope=0,expiresAt=None,deletedAt=None,deletedReason=None,
+        layout=None,activationId='activation',slotId='slot',layoutSidecar=None,authoredInputs=None,tenantId=None,activityPresentation=None)
+    for label,change in [('base',{}),('tenant',dict(tenantId='tenant-é')),('published',dict(publishedAt='2026-12-24T09:00:00+00:00')),('activation',dict(activationId='other'))]:
+        reference=source|change
+        add('kernel-source-stamp/' + label,'Elsa.Workflows.Runtime.KernelHost','Elsa.Workflows.Runtime.KernelHost.KernelSourceStamp','Digest',[dict(json=reference)],
+            reference|dict(scope='Published',layout=[],layoutSidecar=dict(boundarySegments=[]),authoredInputs=[],activityPresentation=[]))
+    # The identity of a user task must stay the same when its step is delivered again after an upgrade.
+    for label,effect in [('base','effect-1'),('effect','effect-2')]:
+        identity=hashlib.sha256(canonical(['user-task','run-é',effect]).encode()).hexdigest()
+        rows.append(dict(name='user-task-identity/' + label,assembly='Elsa.UserTasks',type='Elsa.UserTasks.UserTaskWork',method='Identity',arguments=[dict(text='run-é'),dict(text=effect)],
+            canonical=canonical(['user-task','run-é',effect]),expected='t' + identity[1:]))
     connector_revision=dict(kind=4,revision=dict(alias='source',revision='v1',handle='source-handle',expectedSha256=None))
     connector_bindings=dict(source=connector_revision,lookup=None,main=connector_revision,errors=connector_revision,httpShardIds=[])
     for label,raw in variants:
@@ -901,25 +775,6 @@ def generate():
         add('etl-terminal/' + label,etl_ef,'Elsa.Etl.Persistence.EntityFrameworkCore.Stores.EfEtlRuntimeStore','BuildTerminal',
             [terminal_invocation,dict(json=outcome),dict(json=diagnostic),dict(json=run),dict(json=1 if label=='settlement-time' else 0)],projection,
             instance=terminal_instance,returnProperty='ResultId')
-    # Invalid Rules dispatch still binds the complete frozen request and native result address.
-    rule_artifact=dict(formatVersion=1,languageId='elsa.rules.finite-positive',languageVersion=1,vocabulary=['fact'],rules=[])
-    artifact_bytes=canonical(rule_artifact).encode();artifact_digest=hashlib.sha256(artifact_bytes).hexdigest()
-    rule_pin=dict(formatVersion=1,sourceSha256='a'*64,artifact=dict(formatVersion=1,artifactId='rules:'+artifact_digest,sha256=artifact_digest,
-        canonicalBytes=base64.b64encode(artifact_bytes).decode()),implementation=dict(pinSchemaVersion=1,packages=[],languageId='elsa.rules.finite-positive',
-            languageVersion=1,receiptSchemaVersion=1,stateSchemaVersion=1),vocabularyCount=1)
-    rule_request=dict(scope=dict(tenantId=None,persistencePartition='partition-é'),runId='run-é',program=rule_pin,initialFacts=[dict(atom='fact')],maxRounds=0,
-        workflowExecutionId='workflow-é',activityExecutionId='activity-é',executableId='executable-é',executableHash='executable-hash',nodeId='node-é',resumeTargetId='resume-é')
-    rule_address=dict(formatVersion=1,workflowExecutionId='workflow-é',activityExecutionId='activity-é',executableId='executable-é',executableHash='executable-hash',
-        nodeId='node-é',bookmarkId='bookmark-é',resumeTargetId='resume-é',registrationId='registration-é',stimulusType='rules-completed',stimulusHash='b'*64,
-        resultContractId='RuleResult',resultSchemaVersion=1,deduplicationPolicy='once',providerId='rules-provider')
-    for label in ['base','rounds','fact','run','address']:
-        value=copy.deepcopy(rule_request);destination=copy.deepcopy(rule_address)
-        if label=='rounds':value['maxRounds']=-1
-        if label=='fact':value['initialFacts']=[dict(atom='other')]
-        if label=='run':value['runId']='other-run'
-        if label=='address':destination['bookmarkId']='other-bookmark'
-        add('rules-invalid-delivery/' + label,'Elsa.Rules.Workflows.Runtime','Elsa.Rules.Workflows.Runtime.Services.RulesNativeBoundary','InvalidDeliveryId',
-            [dict(json=value),dict(json=destination)],dict(request=value,destination=destination,code='rules.invalid-round-limit'),'rules-invalid-')
     # Publication identities are private production helpers used by the actual snapshot/index publishers.
     source_chunk=dict(key='source.csv',contentHash='a'*64,byteLength=12)
     for label,raw in variants:

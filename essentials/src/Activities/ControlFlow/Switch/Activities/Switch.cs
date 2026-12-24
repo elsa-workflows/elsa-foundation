@@ -10,6 +10,7 @@ using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Switch.Internal;
 using Elsa.Activities.Switch.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Contracts = ActivityContracts::Elsa.Activities;
 
@@ -102,7 +103,7 @@ public sealed class Switch : Contracts.CompositeActivity, IActivity, IActivityRe
     public override IReadOnlyList<string> StartChildren(JsonElement? structure)
     {
         if (structure is not { } json) return [];
-        var compiled = json.Deserialize<SwitchExecutableStructure>(StateJson) ?? new();
+        var compiled = json.Deserialize<SwitchExecutableStructure>(JsonBaseline.Options) ?? new();
         if (compiled.Mode is not (null or SwitchModes.MatchAny))
             throw new Contracts.CompositeStructureException("Switch mode must be MatchFirst or MatchAny. Choose one of them.");
         if (SwitchCaseRules.DuplicateMatches(compiled.Cases.Select(item => item.Match)).Any())
@@ -180,7 +181,7 @@ public sealed class Switch : Contracts.CompositeActivity, IActivity, IActivityRe
     {
         // Switch schedules its selected children without tags. Keep the original selection and remaining children.
         if (child.Tag is not null) return null;
-        var selection = state?.Deserialize<Selection>(StateJson);
+        var selection = state?.Deserialize<Selection>(JsonBaseline.Options);
         return selection?.Pending?.Contains(child.Child, StringComparer.Ordinal) == true ? state : null;
     }
 
@@ -198,8 +199,6 @@ public sealed class Switch : Contracts.CompositeActivity, IActivity, IActivityRe
         if (state.Pending.Count == 0) context.CompleteWithOutcomes(state.Names);
         else context.SetState(state);
     }
-
-    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
 
     private sealed record Selection(IReadOnlyList<string> Names, List<string> Pending);
 }

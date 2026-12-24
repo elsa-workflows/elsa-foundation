@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 
 namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 
@@ -10,7 +11,6 @@ internal static class RegisteredActivityCatalogModel
 {
     private const string Provider = ActivityRegistry.CatalogConsumer;
     private const string SchemaVersion = "1";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static ActivityVersionReconciliationModel From(
         ActivityDescriptor descriptor, string? category, ActivityVersionReconciliationModel? legacy)
@@ -55,8 +55,8 @@ internal static class RegisteredActivityCatalogModel
     private static InputDefinition Input(ActivityInputDescriptor input)
     {
         JsonElement? ui = input.OptionsProvider is { } provider
-            ? JsonSerializer.SerializeToElement(new { optionsProvider = new { key = provider, dependsOn = input.OptionsProviderDependencies } }, Json)
-            : input.Options.Count == 0 ? null : JsonSerializer.SerializeToElement(new { options = input.Options }, Json);
+            ? JsonSerializer.SerializeToElement(new { optionsProvider = new { key = provider, dependsOn = input.OptionsProviderDependencies } }, JsonBaseline.Options)
+            : input.Options.Count == 0 ? null : JsonSerializer.SerializeToElement(new { options = input.Options }, JsonBaseline.Options);
         return new(input.Key, input.Key, Type(input.Type, input.CollectionKind), null, input.DisplayName ?? input.Key,
             input.Category, input.IsNullable, Description: input.Description, Order: input.Order, UiHint: input.UIHint,
             UISpecifications: ui, IsRequired: input.Required, DefaultValue: input.DefaultValue, DefaultSyntax: input.DefaultSyntax,
@@ -109,5 +109,5 @@ internal static class RegisteredActivityCatalogModel
     }
 
     private static ActivityDesignFacet Facet<T>(string kind, string version, T payload) =>
-        new(kind, version, JsonSerializer.SerializeToElement(payload, Json));
+        new(kind, version, JsonSerializer.SerializeToElement(payload, JsonBaseline.Options));
 }
