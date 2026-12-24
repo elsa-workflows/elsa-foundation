@@ -112,122 +112,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.ToTable("Views", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentOccurrenceEntity", b =>
-                {
-                    b.Property<string>("Tenant")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Reference")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("ActivityExecution")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Declaration")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<int>("Disposition")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("RecordedAt")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Tenant", "Reference", "Revision", "Ordinal");
-
-                    b.ToTable("FoundationAssignmentOccurrences", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Disposition", "\"Disposition\" BETWEEN 0 AND 3");
-
-                            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Ordinal", "\"Ordinal\" > 0");
-
-                            t.HasCheckConstraint("CK_FoundationAssignmentOccurrences_Revision", "\"Revision\" > 0");
-                        });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentPayloadEntity", b =>
-                {
-                    b.Property<string>("Tenant")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Reference")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("ExpiresAt")
-                        .HasColumnType("bigint");
-
-                    b.Property<byte[]>("Payload")
-                        .IsRequired()
-                        .HasColumnType("bytea");
-
-                    b.HasKey("Tenant", "Reference", "Revision", "Ordinal");
-
-                    b.HasIndex(new[] { "Tenant", "ExpiresAt", "Reference", "Revision", "Ordinal" }, "IX_FoundationAssignmentPayloads_Expiry");
-
-                    b.ToTable("FoundationAssignmentPayloads", (string)null);
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentPayloadReadEntity", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Correlation")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("ReadAt")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Reference")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Subject")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<string>("Tenant")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex(new[] { "Tenant", "Reference", "Revision", "Ordinal" }, "IX_FoundationAssignmentPayloadReads_Occurrence");
-
-                    b.ToTable("FoundationAssignmentPayloadReads", (string)null);
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AuthoredEventHostEntity", b =>
                 {
                     b.Property<bool>("Singleton")
@@ -1653,6 +1537,105 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         });
                 });
 
+            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueEntity", b =>
+                {
+                    b.Property<string>("Tenant")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<string>("Reference")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ActivityExecution")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<long?>("ExpiresAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Payload")
+                        .HasColumnType("bytea");
+
+                    b.Property<long>("RecordedAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Tenant", "Reference", "Revision", "Ordinal");
+
+                    b.HasIndex(new[] { "Tenant", "ExpiresAt" }, "IX_RecordedValues_Expiry")
+                        .HasFilter("\"ExpiresAt\" IS NOT NULL");
+
+                    b.ToTable("RecordedValues", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordedValues_Ordinal", "\"Ordinal\" > 0");
+
+                            t.HasCheckConstraint("CK_RecordedValues_Revision", "\"Revision\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueReadEntity", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<string>("Correlation")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ReadAt")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.Property<string>("Tenant")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .UseCollation("C");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Tenant", "Reference", "Revision", "Ordinal" }, "IX_RecordedValueReads_Value");
+
+                    b.ToTable("RecordedValueReads", (string)null);
+                });
+
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ReferenceIssuerEntity", b =>
                 {
                     b.Property<bool>("Singleton")
@@ -2303,33 +2286,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.ToTable("__ElsaSchemaFinalization_ElsaActorFoundation", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentOccurrenceEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.WorkflowHistoryEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Tenant", "Reference")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentPayloadEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentOccurrenceEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Tenant", "Reference", "Revision", "Ordinal")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentPayloadReadEntity", b =>
-                {
-                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AssignmentOccurrenceEntity", null)
-                        .WithMany()
-                        .HasForeignKey("Tenant", "Reference", "Revision", "Ordinal")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AuthoredEventHostEntity", b =>
                 {
                     b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ReferenceIssuerEntity", null)
@@ -2530,6 +2486,24 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .WithMany()
                         .HasForeignKey("Singleton")
                         .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueEntity", b =>
+                {
+                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.WorkflowHistoryEntity", null)
+                        .WithMany()
+                        .HasForeignKey("Tenant", "Reference")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueReadEntity", b =>
+                {
+                    b.HasOne("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.RecordedValueEntity", null)
+                        .WithMany()
+                        .HasForeignKey("Tenant", "Reference", "Revision", "Ordinal")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

@@ -168,7 +168,7 @@ public class KernelDb : DbContext
     internal bool UsesRootPrivateParkInputs => UsesRootSelfProtocol && UsesRootParkArrivals && UsesRootComposedParkRecovery;
     internal bool UsesRootTimerRearm => UsesRootPrivateParkInputs && Has(RootCapabilities.TimerRearm);
     internal bool UsesRootTerminalOutput => Has(RootCapabilities.TerminalOutput);
-    internal bool UsesRootAssignmentCapture => Has(RootCapabilities.AssignmentCapture);
+    internal bool UsesRecordedValues => Has(RootCapabilities.RecordedValues);
     internal bool UsesRetainedRootResponse => Has(RootCapabilities.RetainedRootResponse);
     internal bool UsesPreparedWaitDelivery => Has(RootCapabilities.PreparedWaitDelivery);
     internal bool UsesRootSequencedJournal => Has(RootCapabilities.SequencedJournal);

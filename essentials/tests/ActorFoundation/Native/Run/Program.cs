@@ -36,9 +36,9 @@ if (args is ["workbench-children", var childrenProvider and ("sqlite" or "postgr
     await Elsa.Workbench.Qualification.WorkbenchChecks.RunChildrenAsync(childrenWorkbench, childrenProvider == "postgres");
     return 0;
 }
-if (args is ["workbench-assignment-capture", var captureProvider and ("sqlite" or "postgres"), var captureWorkbench])
+if (args is ["workbench-recorded-values", var recordingProvider and ("sqlite" or "postgres"), var recordingWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchChecks.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunRecordedValuesAsync(recordingWorkbench, recordingProvider == "postgres");
     return 0;
 }
 if (args is ["worker-index-startup", var indexProvider and ("postgres" or "sqlite")])
@@ -477,7 +477,7 @@ Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-varian
     "history-audit <sqlite|postgres> <SQLite file or PostgreSQL connection> [from position] [to position] | playback-writer-parity <sqlite|postgres> | " +
     "playback-observations <sqlite|postgres> | terminal-output-encoding <sqlite|postgres> | " +
     "workbench-http-waits <sqlite|postgres> <executable> | workbench-children <sqlite|postgres> <executable> | " +
-    "workbench-assignment-capture <sqlite|postgres> <executable> | " +
+    "workbench-recorded-values <sqlite|postgres> <executable> | " +
     "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");
 return 2;
 

@@ -15,7 +15,7 @@ namespace Elsa3.Activities.Design.Import.Integration.Tests;
 /// <summary>Spec1232 SC004: independently authored native and Elsa3 documents through real import/publication/runtime.</summary>
 public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper output)
 {
-    [Theory(Skip = "#6801: the expectations predate the kernel's null rules (spec 1232). A consumed undefined result reads null instead of faulting with VF-UNDEF-001, and a sparse array records no VF-UNDEF-003 warning.")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Equal_pinned_policies_produce_equal_values_refusals_and_diagnostics(bool enabled)
@@ -31,20 +31,20 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             // A typed variable is written by the script: a capture of the script's Object result into a typed variable
             // is refused at the import (ELS3-CAPTURE-INTO-ANOTHER-TYPE), so it has no imported side to compare.
             new Case("nullable", "String", "variables.captured = null; return 1;", "null", "null", Setter: true),
-            new Case("undefined", "Any", "return undefined;", null, "null", "VF-UNDEF-001"),
-            new Case("partial", "Any", "if (false) return 1;", null, "null", "VF-UNDEF-001", ImportBody: "return undefined;", EditConvertedBody: true),
+            new Case("undefined", "Any", "return undefined;", "null", "null"),
+            new Case("partial", "Any", "if (false) return 1;", "null", "null", ImportBody: "return undefined;", EditConvertedBody: true),
             new Case("deep", "Any", "return {customer:{order:{discount:undefined}}};", "{\"customer\":{\"order\":{}}}", "{\"customer\":{\"order\":{\"discount\":null}}}", OnWarnings: [], OffWarnings: ["VF-UNDEF-002"]),
             new Case("sparse", "Any", "return [1,,undefined];", "[1,null,null]", "[1,null,null]", OnWarnings: ["VF-UNDEF-003"], OffWarnings: ["VF-UNDEF-003"]),
             new Case("nan", "Any", "return NaN;", "null", "null", OnWarnings: ["VF-NUM-001"], OffWarnings: ["VF-NUM-001"]),
             new Case("infinity", "Any", "return Infinity;", "null", "null", OnWarnings: ["VF-NUM-001"], OffWarnings: ["VF-NUM-001"]),
             new Case("negative-infinity", "Any", "return -Infinity;", "null", "null", OnWarnings: ["VF-NUM-001"], OffWarnings: ["VF-NUM-001"]),
             new Case("stringify", "Any", "return JSON.stringify({discount:undefined,n:NaN});", "\"{\\\"n\\\":null}\"", "\"{\\\"n\\\":null}\""),
-            new Case("complete-undefined", "Any", "return complete(undefined, []);", null, "null", "VF-UNDEF-001", ImportBody: "return undefined;", EditConvertedBody: true),
+            new Case("complete-undefined", "Any", "return complete(undefined, []);", "null", "null", ImportBody: "return undefined;", EditConvertedBody: true),
             new Case("member-write", "Any", "variables.captured = {}; variables.captured.discount = undefined; return 1;", "{}", "{\"discount\":null}", OffWarnings: ["VF-UNDEF-002"], Setter: true,
                 ImportBody: "setVariable('captured', {}); getVariable('captured').discount = undefined; return 1;"),
-            new Case("missing-member-write", "String", "const order = {}; variables.captured = order.discount; return 1;", null, "null", "VF-UNDEF-001", Setter: true,
+            new Case("missing-member-write", "String", "const order = {}; variables.captured = order.discount; return 1;", "null", "null", Setter: true,
                 ImportBody: "const order = {}; setVariable('captured', order.discount); return 1;"),
-            new Case("undefined-write", "String", "variables.captured = undefined; return 1;", null, "null", "VF-UNDEF-001", Setter: true),
+            new Case("undefined-write", "String", "variables.captured = undefined; return 1;", "null", "null", Setter: true),
             new Case("null-write", "Int32", "variables.captured = null; return 1;", "null", "null", Setter: true)
         };
         foreach (var item in cases)
@@ -116,7 +116,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             // Materialization is refused before Started. The incident remains available for operator recovery.
             Assert.NotEqual(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
             var refused = Assert.Single(run.Activities, state => state.AuthoredActivityId == "subject");
-            Assert.Null(refused.StartedAt); Assert.NotEqual(ActivityExecutionStatus.Completed, refused.Status); Assert.Equal(0, refused.ValueSnapshotCount);
+            Assert.Null(refused.StartedAt); Assert.NotEqual(ActivityExecutionStatus.Completed, refused.Status);
             var fault = await host.ReadFaultMessagesAsync(run);
             Assert.Contains("VF-ACT-004", fault, StringComparison.Ordinal);
             Assert.Contains("EventName", fault);
@@ -175,7 +175,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         }
     }
 
-    [Theory(Skip = "#6764: the kernel host records no step inputs, so inspection has no value to read.")]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Expression_and_statement_completion_input_boundaries_match_for_native_and_converted_workflows(bool enabled)
@@ -199,7 +199,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             var submitted = await host.PostAsync("design/workflows/definitions/submit", new JsonObject { ["name"] = "native binding " + alias, ["state"] = new JsonObject {
                 ["variables"] = new JsonArray(), ["inputs"] = new JsonArray(), ["outputs"] = new JsonArray(), ["rootActivity"] = node,
                 ["strategyOptions"] = new JsonObject { ["nullHandling"] = new JsonObject { ["defaultOnNull"] = enabled, ["undefinedAsNull"] = enabled } } } });
-            var native = await host.RunAsync(await host.PublishWorkflowAsync(Elsa3ImportHost.Required(submitted, "version", "id")));
+            var native = await host.RunAsync(await host.PublishWithRecordedValuesAsync(Elsa3ImportHost.Required(submitted, "version", "id")));
             var original = JsonNode.Parse(Elsa3ImportHost.Collection("null-members-script"))!.AsArray()[0]!.DeepClone();
             original["id"] = Guid.NewGuid().ToString("N"); original["definitionId"] = Guid.NewGuid().ToString("N"); original["variables"] = new JsonArray();
             var originalNode = new JsonObject { ["id"] = "subject", ["nodeId"] = "subject", ["type"] = alias == "Int32" ? "Elsa.For" : alias == "Boolean" ? "Elsa.PublishEvent" : "Elsa.WriteLine", ["version"] = 1,
@@ -215,7 +215,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             var (plan, items) = await host.AnalyzeAsync(handle); var selected = Assert.Single(items);
             var applied = await host.ApplyAsync(handle, plan, Guid.NewGuid().ToString("N"), Elsa3ImportHost.Required(selected, "sourceVersionId"));
             Assert.Equal(HttpStatusCode.Created, applied.StatusCode);
-            var converted = await host.RunAsync(await host.PublishWorkflowAsync(Elsa3ImportHost.Required(selected, "workflowVersionId")));
+            var converted = await host.RunAsync(await host.PublishWithRecordedValuesAsync(Elsa3ImportHost.Required(selected, "workflowVersionId")));
             var refused = !enabled && (alias != "String" || source.Contains("undefined", StringComparison.Ordinal));
             foreach (var run in new[] { native, converted })
             {
@@ -223,16 +223,17 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
                 if (refused)
                 {
                     var code = source.Contains("undefined", StringComparison.Ordinal) ? "VF-UNDEF-001" : "VF-ACT-004";
-                    Assert.Null(subject.StartedAt); Assert.Equal(0, subject.ValueSnapshotCount);
+                    // A leaf reads its optional inputs as it runs, so its null is refused after its start. A loop's is refused before.
+                    Assert.Equal(alias == "Boolean" && code == "VF-ACT-004", subject.StartedAt is not null);
                     Assert.Contains(code, await host.ReadFaultMessagesAsync(run), StringComparison.Ordinal);
                 }
                 else
                 {
                     Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
+                    // A leaf replaces a null by the type's default as it runs, after its inputs are recorded. A loop does it as it reads them.
                     var value = await host.ReadStepValueAsync(subject, ActivityExecutionInspectionValueSubject.ActivityInput, member);
-                    if (alias == "String") Assert.Null(value);
-                    else if (alias == "Boolean") Assert.False(value!.GetValue<bool>());
-                    else Assert.Equal(0, value!.GetValue<int>());
+                    Assert.Equal(alias == "Int32" ? 0 : null, value?.GetValue<int>());
+                    Assert.Equal(alias != "String", (await Warnings(host, run)).Any(warning => (string?)warning["code"] == "VF-NULL-001"));
                 }
             }
             Assert.Equal(await Diagnostics(host, native), await Diagnostics(host, converted));

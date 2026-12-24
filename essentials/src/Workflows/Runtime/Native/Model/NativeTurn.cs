@@ -34,7 +34,8 @@ internal interface INativeTurn
     string? TestScopeId => null;
     /// <summary>The tenant the foundation admitted this instance under, when the turn has one (#6396).</summary>
     string? Tenant => null;
-    bool CapturesPublishedAssignments => false;
+    /// <summary>Whether this turn commits recorded values: a published executable's run that keeps history.</summary>
+    bool KeepsRecordedValues => false;
     ExactWorkflowStart? ExactStart => null;
     long Now { get; }
     NativeState State { get; }
@@ -64,7 +65,7 @@ internal interface INativeTurn
     void Publish(string key, string? payload, TimeSpan keep);
     void Emit(string channel, object? item);
     void Record(string entry);
-    void CaptureAssignment(Contract.ActorAssignmentCapture assignment) { }
+    void RecordValue(Contract.ActorValueRecord value) { }
     void RecordFrameScheduled(string frame, int attempt) => Record($"a:{frame}:{attempt}");
     void RecordFrameStart(Frame frame) { }
     void RecordFrameOutcome(NativeJournalKind kind, Frame frame, IReadOnlyList<string>? outcomeNames = null) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");

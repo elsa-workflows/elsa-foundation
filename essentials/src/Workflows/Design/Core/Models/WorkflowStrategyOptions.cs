@@ -9,6 +9,9 @@ public sealed class WorkflowStrategyOptions
     /// <summary>Explicit, portable null and undefined policies, compiled into the executable.</summary>
     public WorkflowNullHandling? NullHandling { get; set; }
 
+    /// <summary>What runs of the published workflow record of their values, or <see langword="null"/> to record none.</summary>
+    public WorkflowValueRecording? ValueRecording { get; set; }
+
     /// <summary>
     /// The alias of the <see cref="IWorkflowActivationStrategy"/> to apply when new instances are requested to be created.
     /// </summary>

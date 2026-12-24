@@ -40,12 +40,13 @@ internal interface IRootReadStore
     Task<Contract.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, long expectedRevision,
         Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);
 
-    Task<IReadOnlyList<Contract.ActorAssignmentOccurrence>> ListRootAssignmentsAsync(string tenant, string reference, long afterRevision, int afterOrdinal,
-        int limit, CancellationToken token);
-    Task<Contract.ActorAssignmentPayload?> ReadRootAssignmentAsync(string tenant, string reference, long revision, int ordinal, string subject,
-        string correlation, CancellationToken token);
-    Task<bool> EraseRootAssignmentAsync(string tenant, string reference, long revision, int ordinal, CancellationToken token);
-    Task<int> ExpireRootAssignmentsAsync(string tenant, CancellationToken token);
+    /// <summary>The values one activity execution recorded, in the order the actor wrote them.</summary>
+    Task<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(string tenant, string reference, string activityExecution,
+        CancellationToken token);
+    Task<Contract.ActorRecordedValuePayload?> ReadRecordedValueAsync(string tenant, string reference, string activityExecution, long revision,
+        int ordinal, string subject, string correlation, CancellationToken token);
+    Task<bool> EraseRecordedValueAsync(string tenant, string reference, string activityExecution, long revision, int ordinal, CancellationToken token);
+    Task<int> ExpireRecordedValuesAsync(string tenant, CancellationToken token);
 }
 
 /// <summary>An actor's state as its last commit left it.</summary>

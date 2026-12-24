@@ -138,7 +138,7 @@ public static partial class NativeExecutableMapper
                     ExecutableSelection = JsonSerializer.Serialize(executable.Identity),
                     UndefinedAsNull = executable.ValuePolicies.UndefinedAsNull,
                     VariableLabels = mapping.VariableLabels(),
-                    CapturedVariable = mapping.CapturedVariable(),
+                    Recording = executable.ValueRecording is { } recording ? new(recording.RetentionDays) : null,
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
                     ReturnRootResult = IsActivityTest(executable),
@@ -159,6 +159,7 @@ public static partial class NativeExecutableMapper
                     if ((reason ?? mapping.RefuseFixture(capabilities, workflow, node)) is { } refusal)
                         throw NativeMappingRefusedException.Activity(node.Id, refusal);
                 }
+            workflow.Recordable = new(() => mapping.RecordableValues(workflow));
             return workflow;
         }
         catch (NativeMappingRefusedException refused) when (refused.DisplayName is null &&
@@ -473,15 +474,9 @@ public static partial class NativeExecutableMapper
             .DistinctBy(pair => pair.Key, StringComparer.Ordinal)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 
-        public Native.NativeCapturedVariable? CapturedVariable()
-        {
-            var selected = executable.WorkflowVariables.Where(variable => variable.CaptureAssignments).ToArray();
-            if (selected.Length == 0) return null;
-            if (selected is not [var variable] || variable.Policy.HidesValue())
-                throw NativeMappingRefusedException.Activity(executable.RootActivity.ExecutableNodeId,
-                    "Assignment capture requires one ordinary workflow-root variable.");
-            return new(variable.VariableKey, NativeName(variable.Name), variable.Type.CollectionKind == CollectionKind.Single);
-        }
+        public Native.RecordableValues RecordableValues(Native.Workflow workflow) =>
+            RecordableValuePlan.Create(executable, workflow, registrations, NativeName,
+                node => IterationNames(node, typeof(Native.HostedComposite)).Select(name => IterationVariableNames.Store(node, name)));
 
         public IReadOnlyDictionary<string, JsonNode?> WorkflowVariables()
         {

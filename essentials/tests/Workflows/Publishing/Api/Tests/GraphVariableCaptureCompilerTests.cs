@@ -53,4 +53,23 @@ public sealed class GraphVariableCaptureCompilerTests
         Assert.Equal(CollectionKind.Array, capture.ConversionPlan!.TargetType.CollectionKind);
         Assert.Equal("node-boundary", capture.Metadata[RuntimeMetadataKeys.CaptureTargetScopeId]);
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    public void An_output_that_the_author_marks_sensitive_keeps_the_mark_on_its_capture(bool? sensitive, bool expected)
+    {
+        var output = new ArgumentState("token",
+            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "v-token", declaringScopeId = "workflow" }), "Variable"),
+            null, null, null, IsSensitive: sensitive);
+        var inBody = _compiler.CompileGraphVariableOutputs("lookup",
+            [new ActivityResultProjectionContract("token", "$", new ValueTypeDescriptor("String"), isRequired: false, ActivityValuePolicy.Default)], [output],
+            [new GraphVariableCaptureTarget("v-token", "Token", JsonSerializer.SerializeToElement(new { alias = "String" }), WellKnownRuntimeDurableValueStorageDrivers.Json)], "boundary");
+        var atBoundary = _compiler.CompileBoundaryOutputs("reusable",
+            [new Elsa.Activities.Design.Core.Models.ActivityOutputContract("token", "Token", new TypeReference("String"), IsRequired: false, IsNullable: true, WellKnownRuntimeDurableValueStorageDrivers.Json)],
+            [output], [new VariableDefinition("v-token", "Token", new TypeReference("String"), null, null)]);
+
+        Assert.Equal(expected, inBody["token"].Metadata.ContainsKey(RuntimeMetadataKeys.IsSensitive));
+        Assert.Equal(expected, atBoundary["token"].Metadata.ContainsKey(RuntimeMetadataKeys.IsSensitive));
+    }
 }

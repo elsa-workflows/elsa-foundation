@@ -301,7 +301,7 @@ public sealed class TurnOutcome(string instance)
     internal IReadOnlyList<Message>? FoundationRootChildSends;
     internal IReadOnlyList<Message>? FoundationRootPublications;
     internal TerminalOutput? FoundationTerminalOutput;
-    internal IReadOnlyList<Foundation.Contracts.ActorAssignmentCapture>? FoundationAssignmentCaptures;
+    internal IReadOnlyList<Foundation.Contracts.ActorValueRecord>? FoundationRecordedValues;
     internal RetainedRootResponse? FoundationRetainedResponse;
     public List<Message> Sent = [];
     public HashSet<InboxKey> Fresh = [], Volatile = [];

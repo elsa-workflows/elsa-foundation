@@ -12,7 +12,7 @@ namespace Kernel.Foundation.Postgres;
 /// </summary>
 public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IActorReads, Contract.IActorTerminalOutputReads,
     Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-    Contract.IActorRetentionReads, Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorAssignmentCapture, ICommittedRootStateReads,
+    Contract.IActorRetentionReads, Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
     Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
 {
     private readonly PostgresRootAdmission admission;
@@ -87,20 +87,20 @@ public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IAct
         KeyValuePair<string, string>? definitionLabel, long? asOf, CancellationToken cancellationToken) =>
         reads.ReadRetentionQuoteAsync(scope, actorType, previous, proposed, definitionLabel, asOf, cancellationToken);
 
-    ValueTask<IReadOnlyList<Contract.ActorAssignmentOccurrence>> Contract.IActorAssignmentCapture.ListAssignmentsAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        long afterRevision, int afterOrdinal, int limit, CancellationToken token) =>
-        reads.ListAssignmentsAsync(scope, actor, afterRevision, afterOrdinal, limit, token);
+    ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> Contract.IActorRecordedValues.ListRecordedValuesAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, string activityExecution, CancellationToken token) =>
+        reads.ListRecordedValuesAsync(scope, actor, activityExecution, token);
 
-    ValueTask<Contract.ActorAssignmentPayload?> Contract.IActorAssignmentCapture.ReadAssignmentAsync(Contract.BoundScope scope, Contract.ActorRef actor, long revision,
-        int ordinal, string subject, string correlation, CancellationToken token) =>
-        reads.ReadAssignmentAsync(scope, actor, revision, ordinal, subject, correlation, token);
+    ValueTask<Contract.ActorRecordedValuePayload?> Contract.IActorRecordedValues.ReadRecordedValueAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, string activityExecution, long revision, int ordinal, string subject, string correlation, CancellationToken token) =>
+        reads.ReadRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, subject, correlation, token);
 
-    ValueTask<bool> Contract.IActorAssignmentCapture.EraseAssignmentAsync(Contract.BoundScope scope, Contract.ActorRef actor, long revision,
-        int ordinal, CancellationToken token) =>
-        reads.EraseAssignmentAsync(scope, actor, revision, ordinal, token);
+    ValueTask<bool> Contract.IActorRecordedValues.EraseRecordedValueAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        string activityExecution, long revision, int ordinal, CancellationToken token) =>
+        reads.EraseRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, token);
 
-    ValueTask<int> Contract.IActorAssignmentCapture.ExpireAssignmentsAsync(Contract.BoundScope scope, CancellationToken token) =>
-        reads.ExpireAssignmentsAsync(scope, token);
+    ValueTask<int> Contract.IActorRecordedValues.ExpireRecordedValuesAsync(Contract.BoundScope scope, CancellationToken token) =>
+        reads.ExpireRecordedValuesAsync(scope, token);
 
     ValueTask<Contract.ActorTerminalOutput?> Contract.IActorTerminalOutputReads.ReadTerminalOutputAsync(Contract.BoundScope scope, Contract.ActorRef actor,
         long endedAt, bool includeValues, CancellationToken cancellationToken) =>

@@ -160,8 +160,7 @@ public sealed record WorkflowRunInspectionActivitySummary(
     DateTimeOffset? CompletedAt,
     IReadOnlyList<string> OutcomeNames,
     int BookmarkCount,
-    int IncidentCount,
-    int ValueSnapshotCount);
+    int IncidentCount);
 
 /// <summary>
 /// The selected activity execution: read (<see cref="Execution"/>), or not read for <see cref="UnavailableReason"/>. When

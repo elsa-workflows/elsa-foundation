@@ -96,8 +96,8 @@ public class NativeExecutionOptions
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
-    /// <summary>The host's positive approval and bounds for assignment history.</summary>
-    public NativeAssignmentCapturePolicy? AssignmentCapture { get; init; }
+    /// <summary>What the host lets runs record, or null when it lets them record nothing.</summary>
+    public ValueRecordingLimits? ValueRecording { get; init; }
 
     /// <summary>Lets a host deliver an explicitly selected Event start with no payload.</summary>
     public bool AuthoredEventStarts { get; init; }
@@ -607,6 +607,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 TimeLimit = TimeLimit(node.BackgroundPlacement!, jobInputs)
             };
             turn.RecordFrameStart(frame);
+            RecordInputs(frame, jobInputs);
             var jobTimeout = node.JobTimeout ?? NoDeadline;
             _s.Waits[wait] = new WaitEntry(frame.Id, "job", wait)
             {
@@ -622,6 +623,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             var inputs = pinned ?? Hydrator.Snapshot(node, b => Evaluate(b, scope));
             turn.RecordFrameStart(frame);
+            RecordInputs(frame, inputs);
             RecordExternalAttempt(node, frame);
             var context = Context(frame);
             RegisteredWaitCallback? waitCallback = null;
@@ -640,9 +642,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             await ApplyAsync(frame, transition);
             return;
         }
+        if (RecordsValues)
+            pinned ??= Hydrator.Snapshot(node, b => Evaluate(b, scope), _wf.DefaultOnNull, target => Warn(frame, NullDefaulted(target)));
         var activity = CreateActivity(frame, node, pinned, scope);
         if (activity is null) return;
-        if (activity is not CompositeActivity) turn.RecordFrameStart(frame);
+        if (activity is not CompositeActivity)
+        {
+            turn.RecordFrameStart(frame);
+            RecordInputs(frame, pinned);
+        }
         switch (activity)
         {
             case IIntrinsic set:
@@ -657,6 +665,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 // A composite reads its inputs itself, some only later or never. Its start is recorded at its first act, so one
                 // whose input does not evaluate before that is refused without having started, as any other node is.
                 _starting = frame;
+                _startingInputs = null;
                 try
                 {
                     var context = new CompositeContext(this, frame, node);
@@ -689,12 +698,23 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     /// <summary>The composite whose first callback runs and whose start is not recorded yet.</summary>
     private Frame? _starting;
+    private JsonObject? _startingInputs;
+
+    /// <summary>
+    /// Keeps an input that a composite read before its first act, to record with its start. A loop reads its condition again
+    /// on every pass; those later reads are not the inputs it started with.
+    /// </summary>
+    internal void NoteStartingInput(Frame frame, string key, JsonNode? value)
+    {
+        if (RecordsValues && ReferenceEquals(_starting, frame)) (_startingInputs ??= [])[key] = value?.DeepClone();
+    }
 
     private void RecordStarting()
     {
         if (_starting is not { } frame) return;
         _starting = null;
         turn.RecordFrameStart(frame);
+        RecordInputs(frame, _startingInputs);
     }
 
     private void RecordExternalAttempt(Node node, Frame frame)
@@ -1319,6 +1339,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         foreach (var (variable, value) in script?.Writes ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, outcomes ?? [outcome]);
+        RecordOutputs(frame, result, MissingCapture);
         NotifyParent(frame, outcome, result, outcomes, explicitNull: explicitNull);
     }
 
@@ -1693,7 +1714,9 @@ public sealed partial class CompositeContext
     {
         if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
         // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
-        return _compositeInputReads is { } reads ? reads.Read(key, Read) : Read();
+        var value = _compositeInputReads is { } reads ? reads.Read(key, Read) : Read();
+        _burst.NoteStartingInput(_frame, key, value);
+        return value;
 
         JsonNode? Read()
         {

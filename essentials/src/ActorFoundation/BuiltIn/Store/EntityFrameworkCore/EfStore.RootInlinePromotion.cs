@@ -167,7 +167,7 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationRootPublications = turn.FoundationRootPublications,
             FoundationTerminalOutput = row.Status == InstanceStatus.Finished ? turn.FoundationTerminalOutput : null,
-            FoundationAssignmentCaptures = turn.FoundationAssignmentCaptures
+            FoundationRecordedValues = turn.FoundationRecordedValues
         };
         var expected = new InstanceRow(binding.Actor, spec.Model, spec.Definition, row.Status,
             row.State, row.Revision, Parent: null, Fault: parked ? row.Fault : null, Jobs: RootJobsEnabled ? row.Jobs : null,
@@ -262,7 +262,7 @@ public sealed partial class EfStore : IInlineRootStore
             new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
                 physical, (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
                 turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
-                turn.FoundationAssignmentCaptures is { } assignments ? new RootAssignmentCheckpoint(root, row.Revision, assignments) : null,
+                turn.FoundationRecordedValues is { } values ? new RecordedValuesCheckpoint(root, row.Revision, values) : null,
                 park, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
@@ -315,7 +315,7 @@ public sealed partial class EfStore : IInlineRootStore
     private static bool IsAtomicInline(TurnCommit turn) =>
         turn is { Row: { Revision: 1, Parent: null } row,
             FoundationInlinePark: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
-            FoundationAssignmentCaptures: null,
+            FoundationRecordedValues: null,
             FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
         (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
             : row is { Status: InstanceStatus.Running, Jobs: null } &&
@@ -358,7 +358,7 @@ public sealed partial class EfStore : IInlineRootStore
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         (uint Marker, uint Namespace, long Table)? Postgres, long ReceiptWindow, long Position, string Journal, long Epoch,
-        Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RootAssignmentCheckpoint? Assignments,
+        Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RecordedValuesCheckpoint? RecordedValues,
         InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
@@ -412,7 +412,7 @@ public sealed partial class EfStore : IInlineRootStore
             // The bound root's list and history rows, before the terminal output and Park bindings that read them.
             await WriteRootListAsync(db, Stage.Actor, First.Header, token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
-                (Assignments is null || await Assignments.BindCheckpointAsync(db, token)) &&
+                (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&
                 (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
                 (Park is null || await BindParkAsync(db, origin, Park, now, token)) &&
                 await ReadInlineClockAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&

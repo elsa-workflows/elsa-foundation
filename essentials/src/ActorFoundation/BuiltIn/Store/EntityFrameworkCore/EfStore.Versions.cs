@@ -99,7 +99,7 @@ internal enum RootCapabilities : long
     AuthoredStandaloneEvents = 1L << 48,
     PreparedWaitDelivery = 1L << 49,
     UserTaskWaits = 1L << 50,
-    AssignmentCapture = 1L << 51,
+    RecordedValues = 1L << 51,
     FailedDeliveryRecovery = 1L << 52,
     ProtectedPublicEventStarts = 1L << 53
 }
@@ -125,7 +125,7 @@ internal static class RootProfiles
         RootCapabilities.DirectTestRuns | RootCapabilities.KeyedStarts | RootCapabilities.PublicEventHost |
         RootCapabilities.PagedPublicEvents | RootCapabilities.HeldEphemeralRequestTestRuns | RootCapabilities.RetainedRootResponse |
         RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery | RootCapabilities.UserTaskWaits |
-        RootCapabilities.AssignmentCapture | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts;
+        RootCapabilities.RecordedValues | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts;
 }
 
 // The state family of a capability set: the prefix its qualified root writers put before each checkpoint state, which

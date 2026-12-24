@@ -141,19 +141,25 @@ public sealed class RuntimeOutputCaptureCompiler(
                 DurableValueLifecycle.Instance,
                 DurableValueStorage.Custom,
                 captureOnSuccessfulCompletion: true,
-                new Dictionary<string, string>(StringComparer.Ordinal)
+                WithSensitivity(output, new(StringComparer.Ordinal)
                 {
                     ["referenceKey"] = output.ReferenceKey,
                     [RuntimeMetadataKeys.TargetVariableReferenceKey] = variable.ReferenceKey,
                     [RuntimeMetadataKeys.VariableName] = variable.Name,
                     [RuntimeMetadataKeys.StorageDriverKey] = variable.StorageDriverKey,
                     [RuntimeMetadataKeys.CaptureTargetScopeId] = graphScopeId
-                },
+                }),
                 variable.StorageDriverKey,
                 conversionPlan));
         }
 
         return captures;
+    }
+
+    private static Dictionary<string, string> WithSensitivity(ArgumentState output, Dictionary<string, string> metadata)
+    {
+        if (output.IsSensitive == true) metadata[RuntimeMetadataKeys.IsSensitive] = bool.TrueString;
+        return metadata;
     }
 
     private static CollectionKind CollectionKindOf(System.Text.Json.JsonElement type) =>
@@ -251,13 +257,13 @@ public sealed class RuntimeOutputCaptureCompiler(
                 DurableValueLifecycle.Instance,
                 DurableValueStorage.Custom,
                 captureOnSuccessfulCompletion: true,
-                new Dictionary<string, string>(StringComparer.Ordinal)
+                WithSensitivity(output, new(StringComparer.Ordinal)
                 {
                     ["referenceKey"] = definition.ReferenceKey,
                     [RuntimeMetadataKeys.TargetVariableReferenceKey] = variable.ReferenceKey,
                     [RuntimeMetadataKeys.VariableName] = variable.Name,
                     [RuntimeMetadataKeys.StorageDriverKey] = definition.StorageDriverKey
-                },
+                }),
                 definition.StorageDriverKey,
                 conversionPlan));
         }

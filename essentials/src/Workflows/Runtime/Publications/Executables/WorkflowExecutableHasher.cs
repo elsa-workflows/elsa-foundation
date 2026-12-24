@@ -47,9 +47,10 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
-        WorkflowValuePolicies valuePolicies) =>
+        WorkflowValuePolicies valuePolicies,
+        ValueRecordingPolicy? valueRecording = null) =>
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
-            incidentStrategy, valuePolicies);
+            incidentStrategy, valuePolicies, valueRecording);
 
     public bool MatchesHash(WorkflowExecutable executable)
     {
@@ -62,7 +63,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             return false;
 
         return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies), executable.Identity.ArtifactHash);
+            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies, executable.ValueRecording), executable.Identity.ArtifactHash);
     }
 
     private static string ComputeBehavioralHash(
@@ -72,7 +73,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
-        WorkflowValuePolicies? valuePolicies = null)
+        WorkflowValuePolicies? valuePolicies = null,
+        ValueRecordingPolicy? valueRecording = null)
     {
         ArgumentNullException.ThrowIfNull(rootActivity);
         ArgumentNullException.ThrowIfNull(inputContract);
@@ -88,7 +90,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 persistenceMode,
                 workflowVariables,
                 incidentStrategy ?? IncidentStrategyBuiltIns.FaultReference,
-                valuePolicies);
+                valuePolicies,
+                valueRecording);
 
         return Hash(stream.ToArray());
     }
@@ -287,7 +290,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference incidentStrategy,
-        WorkflowValuePolicies? valuePolicies)
+        WorkflowValuePolicies? valuePolicies,
+        ValueRecordingPolicy? valueRecording)
     {
         writer.WriteStartObject();
         writer.WriteNumber("schemaVersion", inputContract.Inputs.Count == 0 ? 2 : 3);
@@ -312,6 +316,13 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         if (persistenceMode is { } mode)
             writer.WriteString("persistenceMode", mode.ToString());
 
+        if (valueRecording is not null)
+        {
+            writer.WriteStartObject("valueRecording");
+            if (valueRecording.RetentionDays is { } days) writer.WriteNumber("retentionDays", days);
+            writer.WriteEndObject();
+        }
+
         // Workflow-scope variable declarations are behavioral content (#972): they define the root variable
         // frame's key set, types, and defaults, so equal-hash must imply an equal workflow scope. Written only
         // when declared, so a workflow without state.Variables hashes byte-identically to before this field
@@ -326,8 +337,6 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 writer.WriteString("name", variable.Name);
                 writer.WriteString("type", FormatType(variable.Type));
                 writer.WriteString("policy", FormatPolicy(variable.Policy));
-                if (variable.CaptureAssignments)
-                    writer.WriteBoolean("captureAssignments", true);
                 writer.WriteString("initialBinding", variable.InitialBinding is { Literal: { } literal }
                     ? FormatEnvelope(literal)
                     : string.Empty);
@@ -357,6 +366,7 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 WriteCanonicalJson(writer, defaultValue);
             else
                 writer.WriteNullValue();
+            if (input.IsSensitive) writer.WriteBoolean("isSensitive", true);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
