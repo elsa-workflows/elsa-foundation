@@ -193,7 +193,7 @@ for (const theme of ["light", "dark"]) {
       const inputsTab = authoringViews.getByRole("tab", { name: /^Inputs/ });
       const publicationTrigger = page.locator(".studio-split-button-primary");
       await expect(publicationTrigger).toBeVisible();
-      // The button fades from its busy color, so read it until it settles.
+      // The button fades from its busy color, so only a settled reading counts.
       const publicationContrast = () => publicationTrigger.evaluate(element => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 1;
@@ -211,7 +211,9 @@ for (const theme of ["light", "dark"]) {
         const style = getComputedStyle(element);
         const foreground = luminance(style.color);
         const background = luminance(style.backgroundColor);
-        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        const settled = !element.getAnimations().some(animation => animation instanceof CSSTransition);
+        return settled ? ratio : 0;
       });
       await expect.poll(publicationContrast).toBeGreaterThanOrEqual(4.5);
       const canvas = page.locator(".ad-graph-canvas");
@@ -2301,6 +2303,16 @@ test("Activity Graph diagnostics focus accessible root context while the exact c
   await expect(page.getByText(/Focused the provider-owned Activity Graph location/)).toBeVisible();
   state.releaseCatalog();
 });
+
+for (const width of [360, 390, 1440]) {
+  test(`keeps the graph editor Save icon compact at ${width}px`, async ({ page }) => {
+    await mockActivityDefinitionAuthoring(page);
+    await page.setViewportSize({ width, height: 900 });
+    await createBrowserActivity(page);
+    await expect(page.locator(".ad-draft-editor")).toHaveClass(/is-graph-designer/);
+    await expect(page.locator(".ad-authoring-toolbar-actions > .wf-save-button")).toHaveCSS("width", "32px");
+  });
+}
 
 for (const theme of ["light", "dark"]) {
   for (const width of [320, 768, 1024, 1440, 2048]) {

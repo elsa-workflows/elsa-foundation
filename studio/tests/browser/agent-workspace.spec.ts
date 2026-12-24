@@ -69,6 +69,9 @@ for (const width of [360, 390, 1440]) {
     expect(actions).toHaveLength(5);
     // An action squeezed below its icon is unreadable and hard to tap.
     expect(actions.filter(action => action.right - action.left < 26)).toEqual([]);
+    // Save is an icon, so it must not take a whole row.
+    const save = actions.find(action => action.name === "Save")!;
+    expect(save.right - save.left).toBe(32);
     expect(actions.filter(action => !action.inside)).toEqual([]);
     const tooClose = actions.flatMap((first, index) => actions.slice(index + 1)
       .filter(second => first.group !== second.group
