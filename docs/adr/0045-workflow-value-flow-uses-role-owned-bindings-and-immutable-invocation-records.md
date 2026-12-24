@@ -198,15 +198,11 @@ policy. Such execution cannot suspend, migrate, or depend on durable retry. Reco
 burst-local caches from [ADR 0031](https://github.com/elsa-workflows/elsa-foundation/blob/1daa9ec49d57237090aa2db76a5e9ced57d1d41f/docs/adr/0031-runtime-burst-execution-sticky-single-writer-drain-with-in-process-fast-path.md)
 remain optimizations and are not workflow value sources.
 
-**Amendment (issue #977): opt-in per-pass input re-materialization for structural evaluations.** A
-structural composite may implement the marker `IRuntimeRematerializeInputsOnChildCompletion` to have
-its inputs re-materialized from live committed variable frames before each child-completion/child-fault
-evaluation, so a loop condition observes state its body committed (an [ADR 0027](0027-scoped-variable-references-include-declaring-scope.md)
+**Amendment (issue #977, restated for [ADR 0101](0101-unobtrusive-activities-on-the-kernel.md)): a loop reads its condition once per pass.** The
+engine gives a composite its inputs when the composite requests them. `While` and `Do` request their condition
+again after each pass, so the condition observes state the body committed (an [ADR 0027](0027-scoped-variable-references-include-declaring-scope.md)
 scope mutation written back per pass; iteration identity per [ADR 0028](0028-loop-body-runs-in-a-per-iteration-variable-scope.md)).
-The pinned invocation record is unchanged: the committed `InputSnapshot` stays immutable and the
-re-materialized snapshot is transient — recomputed deterministically from committed frame state on any
-redelivery — so retries and history retain the original record. `While` is the sole implementer; all
-other composites keep the immutable-snapshot behavior above.
+Every value already read for an earlier pass stays as recorded.
 
 ### 4. Use explicit lexical variables and structured results
 

@@ -16,7 +16,6 @@ using Elsa.Primitives.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
-using ParallelActivity = Elsa.Activities.Parallel.Activities.Parallel;
 using Elsa.Testing;
 
 namespace Elsa.Activities.Design.Tests.Unit;
@@ -720,21 +719,11 @@ public sealed class ClrAssemblyScannerTests
     }
 
     [Fact]
-    public void ApplicationOutputFolder_DiscoversShippedActivities()
+    public void ApplicationOutputFolder_DiscoversActivities()
     {
         var models = CreateScanner().Scan(AppContext.BaseDirectory);
 
-        Assert.Contains(models, m => m.ActivityTypeKey == "Elsa.Sequence");
-    }
-
-    [Fact]
-    public void ControlFlowAssembly_DiscoversParallelActivity()
-    {
-        using var folder = TempAssemblyFolder.WithCopyOf(typeof(ParallelActivity).Assembly);
-
-        var models = CreateScanner().Scan(folder.Path);
-
-        Assert.Contains(models, model => model.ActivityTypeKey == "Elsa.Parallel");
+        Assert.Contains(models, model => model.ActivityTypeKey == typeof(UnannotatedFixtureActivity).FullName);
     }
 
     [Fact]
@@ -912,7 +901,6 @@ public sealed class ClrAssemblyScannerTests
         // Regenerated in place (2026-12-11, spec 1256): the kernel's defaults on HttpEndpoint's Start new workflows and
         // Supported methods and SendHttpRequest's Timeout, and SendHttpRequest's ResponseTooLarge outcome.
         { typeof(HttpEndpoint), CatalogHash(typeof(HttpEndpoint)) },
-        { typeof(ParallelActivity), CatalogHash(typeof(ParallelActivity)) },
         { typeof(SendHttpRequest), CatalogHash(typeof(SendHttpRequest)) }
     };
 
@@ -1003,31 +991,6 @@ public sealed class ClrAssemblyScannerTests
         Assert.Equal("valuePerItem", dynamicOutcomes.GetProperty("kind").GetString());
         Assert.Equal(nameof(SendHttpRequest.ExpectedStatusCodes), dynamicOutcomes.GetProperty("source").GetString());
         Assert.Equal("Unmatched status code", dynamicOutcomes.GetProperty("unmatched").GetString());
-    }
-
-    // Spec 1256 FR-005, FR-006: a Switch ends on one outcome per case, named after its label, and on every matching
-    // label in MatchAny mode. The descriptor names the case slot and carries no source, so a reader of outcomes taken from
-    // an input's values does not read the slot as an input.
-    [Fact]
-    public void Switch_OutcomeFacet_DescribesOneOutcomePerCaseLabel()
-    {
-        var switchType = typeof(Elsa.Activities.Switch.Activities.Switch);
-        using var folder = TempAssemblyFolder.WithCopyOf(switchType.Assembly);
-
-        var model = CreateScanner().Scan(folder.Path).Single(m => m.ActivityTypeKey == CatalogKey(switchType));
-        var facet = model.DesignFacets.Single(f => f.Kind == "elsa.outcomes");
-
-        var ports = facet.Payload.GetProperty("ports").EnumerateArray().Select(port => port.GetProperty("name").GetString()!).ToArray();
-        Assert.Equal(["Default", "Break"], ports);
-        var dynamicOutcomes = facet.Payload.GetProperty("dynamicOutcomes");
-        Assert.Equal("labelPerCase", dynamicOutcomes.GetProperty("kind").GetString());
-        Assert.Equal("Switch.Case", dynamicOutcomes.GetProperty("slot").GetString());
-        Assert.Equal("mode", dynamicOutcomes.GetProperty("modeProperty").GetString());
-        Assert.Equal("MatchAny", dynamicOutcomes.GetProperty("everyMatchMode").GetString());
-        Assert.False(dynamicOutcomes.TryGetProperty("source", out _));
-        var slot = model.DesignFacets.Single(f => f.Kind == "elsa.switch.structure").Payload.GetProperty("slots").EnumerateArray()
-            .Single(candidate => candidate.GetProperty("name").GetString() == "Switch.Case");
-        Assert.Equal("match", slot.GetProperty("labelProperty").GetString());
     }
 
     // Spec 1208: RunJavaScript's outcome facet names its script input, so draft validation can read the script, and

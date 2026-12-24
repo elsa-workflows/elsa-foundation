@@ -151,7 +151,8 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
                     "The registered composite cannot continue the saved input evaluation."));
                 return;
             }
-            Bind(activity, context);
+            // A class that declares repeatable inputs reads each one where its callback needs it.
+            if (retry == default) Bind(activity, context);
             var adapted = new Context(context, composite, activity, deliveredFault);
             callback(activity, testContext?.Invoke(context, adapted) ?? adapted);
         }
@@ -373,26 +374,37 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
 
         public override void Complete(string outcome = "Done", JsonElement? result = null)
         {
-            Finish([outcome]);
+            Finish([outcome], result);
             native.Complete(outcome, ToNode(result));
         }
 
         public override void CompleteWithOutcomes(IReadOnlyList<string> outcomes, JsonElement? result = null)
         {
             ArgumentNullException.ThrowIfNull(outcomes);
-            Finish(outcomes);
+            Finish(outcomes, result);
             native.Complete(outcomes, ToNode(result));
         }
 
-        private void Finish(IReadOnlyList<string> outcomes)
+        private void Finish(IReadOnlyList<string> outcomes, JsonElement? result)
         {
             RequireLive();
+            if (result is not null && !DeclaresResult(activity.GetType()))
+                throw new Refusal(new("hosted.result-undeclared",
+                    $"'{composite.Activity}' completed with a result, which it does not declare. Derive it from CompositeActivity<TResult>."));
             foreach (var outcome in outcomes)
                 if (composite.Outcomes.Count > 0 && !composite.Outcomes.Contains(outcome, StringComparer.Ordinal))
                     throw new Refusal(new("hosted.outcome-undeclared",
                         $"'{composite.Activity}' completed on outcome '{outcome}', which it does not declare. It declares: {string.Join(", ", composite.Outcomes)}."));
             // A capture can still fail while completing, so cancel the remaining children before recording completion.
             foreach (var activation in native.Activations) native.Cancel(activation.Frame);
+        }
+
+        private static bool DeclaresResult(Type type)
+        {
+            for (var candidate = type; candidate is not null; candidate = candidate.BaseType)
+                if (candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(Contracts.CompositeActivity<>))
+                    return true;
+            return false;
         }
 
         private static JsonNode? ToNode(JsonElement? value) => value is { } json ? JsonNode.Parse(json.GetRawText()) : null;

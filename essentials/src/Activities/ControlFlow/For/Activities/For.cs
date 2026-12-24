@@ -1,15 +1,9 @@
-extern alias ActivityContracts;
-
 using System.Text.Json;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.ControlFlow.Loops;
 using Elsa.Activities.For.Internal;
-using Elsa.Activities.Runtime.Core.Attributes;
-using Elsa.Activities.Runtime.Core.Contracts;
-using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.For.Activities;
 
@@ -45,16 +39,13 @@ namespace Elsa.Activities.For.Activities;
 [RefusesSecretBinding(nameof(Start), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(End), SecretBindingRefusalReason.PersistedByActivity)]
 [RefusesSecretBinding(nameof(Step), SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RepeatableCompositeInputs]
-[Activity(TypeKey, Icon = Icon)]
+[RepeatableCompositeInputs]
+[Activity("Elsa.For", Icon = "Repeat1")]
 [ActivityStructure("elsa.for.structure", "1.0.0")]
 [ActivityChildSlot("For.Body", "body", "Body", ActivityChildSlotCardinalities.Single)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePublicationValidation, IActivity, IActivityResult<ActivityUnit>
+public sealed class For : CompositeActivity, ICompositePublicationValidation
 {
-    private const string TypeKey = "Elsa.For";
-    private const string Icon = "Repeat1";
-
     public const string BodySlotName = "For.Body";
     public const string StructureKind = "elsa.for.structure";
     public const string StructureSchemaVersion = "1.0.0";
@@ -66,15 +57,15 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
     public const string IndexVariableName = "index";
 
     /// <summary>The first index (inclusive). Defaults to <c>0</c> when unbound.</summary>
-    [ActivityInput(Key = nameof(Start), Order = 0)]
+    [ActivityInput(Order = 0)]
     public int Start { get; set; }
 
     /// <summary>The end index. Exclusive unless <see cref="EndInclusive"/> is set. Defaults to <c>0</c> when unbound.</summary>
-    [ActivityInput(Key = nameof(End), Order = 10)]
+    [ActivityInput(Order = 10)]
     public int End { get; set; }
 
     /// <summary>The amount each pass advances the index by. Defaults to <c>1</c> when unbound; must be non-zero.</summary>
-    [ActivityInput(Key = nameof(Step), Order = 20, DefaultValue = "1", DefaultSyntax = "Literal")]
+    [ActivityInput(Order = 20, DefaultValue = "1", DefaultSyntax = "Literal")]
     public int Step { get; set; } = 1;
 
     /// <summary>
@@ -88,34 +79,15 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
     /// finish an empty range without running the body. Elsa 4 faults before checking the bounds.
     /// </para>
     /// </summary>
-    [ActivityInput(Key = nameof(EndInclusive), Order = 30)]
+    [ActivityInput(Order = 30)]
     public bool EndInclusive { get; set; }
 
-    internal static Contracts.ActivityRegistration Register() => ControlFlowRegistration.Create<For>(
-        TypeKey, Icon, new(StructureKind, StructureSchemaVersion),
-        [
-            ControlFlowRegistration.Input<int>(nameof(Start)) with { SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity },
-            ControlFlowRegistration.Input<int>(nameof(End)) with { Order = 10, SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity },
-            ControlFlowRegistration.Input<int>(nameof(Step)) with
-            {
-                Order = 20,
-                DefaultValue = JsonSerializer.SerializeToElement(1),
-                DefaultSyntax = "Literal",
-                SecretBindingRefusal = Contracts.SecretBindingRefusalReason.PersistedByActivity
-            },
-            ControlFlowRegistration.Input<bool>(nameof(EndInclusive)) with { Order = 30 }
-        ],
-        [new(BodySlotName, ActivityChildSlotCardinalities.Single, "body", "Body")]);
+    public override string? IterationOf(JsonElement? state, ChildActivation child) => child.Tag;
 
-    ValueTask<ActivityTransition> IActivity.ExecuteAsync(ActivityExecutionContext context) =>
-        throw new InvalidOperationException("For must be invoked through its structural callbacks.");
-
-    public override string? IterationOf(JsonElement? state, Contracts.ChildActivation child) => child.Tag;
-
-    void Contracts.ICompositePublicationValidation.ValidatePublication(Contracts.CompositePublication publication) =>
+    void ICompositePublicationValidation.ValidatePublication(CompositePublication publication) =>
         RegisteredLoop.ValidateBody(publication, nameof(For), BodySlotName);
 
-    public override void Execute(Contracts.CompositeContext context)
+    public override void Execute(CompositeContext context)
     {
         var start = RegisteredLoop.Read(context, nameof(Start), 0);
         var end = RegisteredLoop.Read(context, nameof(End), 0);
@@ -131,7 +103,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         else Schedule(context, new RegisteredRange(body, start, end, step, inclusive, Ordinal: 0));
     }
 
-    public override void OnChildCompleted(Contracts.CompositeContext context, Contracts.ChildCompleted child)
+    public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var range = context.GetState<RegisteredRange>();
         if (range?.Body != child.Child || child.Tag != RegisteredLoop.Iteration(range.Index) || RegisteredLoop.Stop(context, child)) return;
@@ -140,7 +112,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         else context.Complete();
     }
 
-    public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
+    public override JsonElement? PrepareRetry(JsonElement? state, ChildActivation child)
     {
         var range = state?.Deserialize<RegisteredRange>(JsonBaseline.Options);
         if (range is not { Body.Length: > 0, Step: not 0 } || range.Body != child.Child ||
@@ -152,7 +124,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         return state;
     }
 
-    internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
+    internal static long? RecoveryPosition(int version, JsonElement state, ChildActivation child)
     {
         if (version != 1 || state.Deserialize<RegisteredRange>(JsonBaseline.Options) is not
                 { Ordinal: >= 0 and <= uint.MaxValue } range ||
@@ -166,7 +138,7 @@ public sealed class For : Contracts.CompositeActivity, Contracts.ICompositePubli
         return start is >= int.MinValue and <= int.MaxValue ? range.Ordinal : null;
     }
 
-    private static void Schedule(Contracts.CompositeContext context, RegisteredRange range)
+    private static void Schedule(CompositeContext context, RegisteredRange range)
     {
         context.SetState(range);
         context.Schedule(range.Body, RegisteredLoop.Iteration(range.Index),

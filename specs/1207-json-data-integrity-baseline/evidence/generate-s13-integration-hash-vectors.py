@@ -143,7 +143,7 @@ def generate():
         return dict(executableNodeId='parent' if parent else 'node', authoredActivityId='parent' if parent else 'authored',
                     activityType='test.container' if parent else 'test.activity', activityTypeVersion='1', descriptorType='test',
                     descriptorSchemaVersion='1', descriptorPayload={} if payload is None else payload, inputBindings={}, outputCaptures={},
-                    metadata=metadata, childSlots=[] if child is None else [dict(name='body', activities=[child], operatorSchedulingCapability=None)],
+                    metadata=metadata, childSlots=[] if child is None else [dict(name='body', activities=[child])],
                     structure=None, activityContract=contract, intrinsicKind=None, intrinsicVariable=None)
 
     def template_behavior(root):

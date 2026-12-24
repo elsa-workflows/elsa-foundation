@@ -76,6 +76,8 @@ public abstract class CompositeContext
     public virtual void ScheduleForRetry(string child, string? tag = null, IReadOnlyDictionary<string, JsonElement>? variables = null) =>
         throw new NotSupportedException("This host does not support selectively retryable children.");
     public abstract void Cancel(string activation);
+
+    /// <summary>Completes on an outcome. Only a <see cref="CompositeActivity{TResult}"/> may give a result.</summary>
     public abstract void Complete(string outcome = "Done", JsonElement? result = null);
 
     /// <summary>Completes with an ordered selection. An empty selection takes no outcome.</summary>
@@ -100,6 +102,10 @@ public abstract class CompositeContext
 
     public abstract void Record(JsonElement entry);
 }
+
+/// <summary>A composite that completes with a value: pass it as the result of <see cref="CompositeContext.Complete"/>.</summary>
+/// <typeparam name="TResult">The type the catalog declares for that value, as for <see cref="Activity{TResult}"/>.</typeparam>
+public abstract class CompositeActivity<TResult> : CompositeActivity;
 
 /// <summary>One live occurrence of a child, identified independently of the child node.</summary>
 public sealed record ChildActivation(

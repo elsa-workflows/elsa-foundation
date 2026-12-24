@@ -443,13 +443,6 @@ Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryUnavailableException.Runtim
 Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryUnavailableException.WorkflowExecutionId.get -> string!
 Elsa.Workflows.Runtime.Core.Exceptions.RuntimeHistoryUnavailableException.Operation.get -> string!
 const Elsa.Workflows.Runtime.Core.Constants.RuntimeCheckpointNames.NativeModelWorkStartRetired = "NativeModelWorkStartRetired" -> string!
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationContext
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationContext.MaterializeAsync(string! inputKey, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.ValueEnvelope!>
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationContext.Node.get -> Elsa.Workflows.Runtime.Core.Models.ExecutableNode!
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationPolicy
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationPolicy.Kind.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationPolicy.MaterializeAsync(Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeStructureInputMaterializationPolicy.SchemaVersion.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState.OperationKey.get -> string!
 Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState.TargetOperationKey.get -> string?
 Elsa.Workflows.Runtime.Core.Models.RuntimeChildControlContext.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.RuntimeChildControlContext!
@@ -509,12 +502,6 @@ Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.Incidents.get -> 
 Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.Incidents.init -> void
 Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.WorkflowExecution.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState!
 Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.WorkflowExecution.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.IOperatorActivitySchedulingPolicy
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.IOperatorActivitySchedulingPolicy.Evaluate(Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext! context) -> Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.IOperatorActivitySchedulingPolicy.PolicyKey.get -> string!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.IOperatorActivitySchedulingPolicy.SchemaVersion.get -> int
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.IOperatorActivitySchedulingPolicyRegistry
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.IOperatorActivitySchedulingPolicyRegistry.Find(string! policyKey, int schemaVersion) -> Elsa.Workflows.Runtime.Core.Contracts.Alterations.IOperatorActivitySchedulingPolicy?
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.IWorkflowAlterationActorCommandExecutor
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.IWorkflowAlterationActorCommandExecutor.ExecuteAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionCommandEnvelope! envelope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.IWorkflowAlterationCheckpointWriter
@@ -569,34 +556,6 @@ Elsa.Workflows.Runtime.Core.Contracts.Alterations.IWorkflowAlterationStore.SealA
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.IWorkflowAlterationStore.ValidateTerminalJobChangeAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowAlterationJobTerminalChange! change, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.IWorkflowMigrationQuiescenceProbe
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.IWorkflowMigrationQuiescenceProbe.ProbeAsync(string! workflowExecutionId, Elsa.Workflows.Runtime.Core.Models.RuntimeExecutionFence? currentActorFence, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.Alterations.WorkflowMigrationQuiescenceReport!>
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.ActivityExecutions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState!>!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.ActivityExecutions.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Capability.get -> Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Capability.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Child.get -> Elsa.Workflows.Runtime.Core.Models.ExecutableNode!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Child.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Deconstruct(out Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! Workflow, out Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState! Parent, out Elsa.Workflows.Runtime.Core.Models.ExecutableNode! Child, out Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability! Capability, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState!>! ActivityExecutions) -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Equals(Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext? other) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.OperatorActivitySchedulingPolicyContext(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState! Workflow, Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState! Parent, Elsa.Workflows.Runtime.Core.Models.ExecutableNode! Child, Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability! Capability, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState!>! ActivityExecutions) -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Parent.get -> Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Parent.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Workflow.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutionState!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Workflow.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.<Clone>$() -> Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision!
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Code.get -> string?
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Code.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Deconstruct(out bool IsAccepted, out string? Code, out string? Message, out Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance? Provenance) -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Equals(Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision? other) -> bool
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.IsAccepted.get -> bool
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.IsAccepted.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Message.get -> string?
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Message.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.OperatorActivitySchedulingPolicyDecision(bool IsAccepted, string? Code, string? Message, Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance? Provenance) -> void
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Provenance.get -> Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance?
-Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Provenance.init -> void
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointAcknowledgementLostException
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointAcknowledgementLostException.CheckpointCommitId.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointAcknowledgementLostException.WorkflowAlterationCheckpointAcknowledgementLostException(string! checkpointCommitId) -> void
@@ -826,8 +785,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore.ReleaseClai
 Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore.RenewClaimAsync(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerOccurrenceClaim! claim, System.DateTimeOffset now, System.TimeSpan visibilityTimeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RecurringTriggerOccurrenceClaim?>
 Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore.SaveAsync(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerSchedule! schedule, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RecurringTriggerSchedule!>
 Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore.SettleClaimAsync(Elsa.Workflows.Runtime.Core.Models.RecurringTriggerOccurrenceClaim! claim, System.DateTimeOffset nextOccurrence, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Workflows.Runtime.Core.Contracts.IReplaySafeSuccessorRoutingProbe
-Elsa.Workflows.Runtime.Core.Contracts.IReplaySafeSuccessorRoutingProbe.TryGetInboundCount(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! parentCompositeNode, string! successorNodeId) -> int?
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeAcceptsRescheduledFaultedChild
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeActivityCheckpointParticipant
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeActivityCheckpointParticipant.PrepareCompletionCheckpointAsync(Elsa.Workflows.Runtime.Core.Contracts.IRuntimeActivityExecutionContext! context, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.DurableValueState!>! persistedValues, System.DateTimeOffset capturedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Contracts.RuntimeActivityCompletionCheckpointPreparation!>
@@ -986,7 +943,6 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoverySweepCursorStore
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoverySweepCursorStore.Clear(string! scope, string! scanner) -> void
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoverySweepCursorStore.Get(string! scope, string! scanner) -> Elsa.Workflows.Runtime.Core.Models.RuntimeRecoverySweepCursor?
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoverySweepCursorStore.Set(string! scope, string! scanner, Elsa.Workflows.Runtime.Core.Models.RuntimeRecoverySweepCursor! cursor) -> void
-Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRematerializeInputsOnChildCompletion
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRequirementChecker
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRequirementChecker.Check(Elsa.Workflows.Runtime.Core.Models.RuntimeRequirementCheckSubject! subject) -> Elsa.Workflows.Runtime.Core.Models.RuntimeRequirementCheckResult!
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimeResumptionService
@@ -3394,9 +3350,8 @@ Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplateOccurrenceOverlay.S
 Elsa.Workflows.Runtime.Core.Models.ExecutableActivityTemplateOccurrenceOverlay.Structure.get -> Elsa.Workflows.Runtime.Core.Models.ExecutableActivityStructure?
 Elsa.Workflows.Runtime.Core.Models.ExecutableChildSlot
 Elsa.Workflows.Runtime.Core.Models.ExecutableChildSlot.Activities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ExecutableNode!>!
-Elsa.Workflows.Runtime.Core.Models.ExecutableChildSlot.ExecutableChildSlot(string! name, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ExecutableNode!>! activities, Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability? operatorSchedulingCapability = null) -> void
+Elsa.Workflows.Runtime.Core.Models.ExecutableChildSlot.ExecutableChildSlot(string! name, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.ExecutableNode!>! activities) -> void
 Elsa.Workflows.Runtime.Core.Models.ExecutableChildSlot.Name.get -> string!
-Elsa.Workflows.Runtime.Core.Models.ExecutableChildSlot.OperatorSchedulingCapability.get -> Elsa.Activities.Runtime.Core.Models.OperatorActivitySchedulingCapability?
 Elsa.Workflows.Runtime.Core.Models.ExecutableLayoutBoundarySegment
 Elsa.Workflows.Runtime.Core.Models.ExecutableLayoutBoundarySegment.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.ExecutableLayoutBoundarySegment!
 Elsa.Workflows.Runtime.Core.Models.ExecutableLayoutBoundarySegment.BoundaryOrigin.get -> Elsa.Workflows.Runtime.Core.Models.ActivityInvocationOrigin!
@@ -7513,12 +7468,6 @@ const Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.Maxim
 override Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest.ToString() -> string!
@@ -8304,12 +8253,6 @@ static Elsa.Workflows.Runtime.Core.Contracts.ActivityExecutionStateStoreExtensio
 static Elsa.Workflows.Runtime.Core.Contracts.ActivityExecutionStateStoreExtensions.ListAllByParentAsync(this Elsa.Workflows.Runtime.Core.Contracts.IActivityExecutionStateStore! store, string! workflowExecutionId, string! parentActivityExecutionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionState!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.operator !=(Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext? left, Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext.operator ==(Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext? left, Elsa.Workflows.Runtime.Core.Contracts.ActivityStateViewContext? right) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.operator !=(Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext? right) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext.operator ==(Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyContext? right) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Accepted(Elsa.Workflows.Runtime.Core.Models.ActivitySchedulingProvenance! provenance) -> Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision!
-static Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.Rejected(string! code, string! message) -> Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision!
-static Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.operator !=(Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision? right) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision.operator ==(Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.OperatorActivitySchedulingPolicyDecision? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest.operator !=(Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest.operator ==(Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteRequest? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteResult.operator !=(Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteResult? left, Elsa.Workflows.Runtime.Core.Contracts.Alterations.WorkflowAlterationCheckpointWriteResult? right) -> bool
