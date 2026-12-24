@@ -86,8 +86,8 @@ public sealed class KernelShellStoreConfigurationTests
     [InlineData(true)]
     public void A_registered_store_for_several_hosts_gets_what_a_built_in_one_gets(bool useWebHost)
     {
-        var builtIn = Compose(new PostgresEngineStoreProvider(null, (_, _) => Task.CompletedTask), custom: false);
-        var registered = Compose(new PostgresEngineStoreProvider(null, (_, _) => Task.CompletedTask), custom: true);
+        var builtIn = Compose(new PostgresEngineStoreProvider((_, _) => Task.CompletedTask), custom: false);
+        var registered = Compose(new PostgresEngineStoreProvider((_, _) => Task.CompletedTask), custom: true);
 
         Assert.Equal(builtIn.Order(StringComparer.Ordinal), registered.Order(StringComparer.Ordinal));
         Assert.Contains(typeof(KernelPeerRouteGuard).FullName, registered);

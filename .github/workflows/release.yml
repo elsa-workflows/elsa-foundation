@@ -90,6 +90,16 @@ jobs:
               --source-ref "$GITHUB_REF" --source-digest "$(jq -r .commit release/release-manifest.json)"
           done
 
+      # The images carry no signature of their own, so the run they came from is what ties them to the packages.
+      - name: Require images built from the same commit
+        env:
+          IMAGES_RUN: ${{ inputs.images_run_id }}
+        run: |
+          commit=$(jq -r .commit release/release-manifest.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$IMAGES_RUN" | jq -e --arg commit "$commit" \
+            '(.path | split("@")[0]) == ".github/workflows/release-images.yml" and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
+            { echo "::error::Run $IMAGES_RUN is not a successful release-images.yml run of $commit."; exit 1; }
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release

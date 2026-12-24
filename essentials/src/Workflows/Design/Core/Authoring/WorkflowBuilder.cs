@@ -3,6 +3,7 @@ extern alias ActivityContracts;
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Text.Json;
 using System.Reflection;
+using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
@@ -111,6 +112,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     private readonly HashSet<string> _nodeIds = new(StringComparer.Ordinal) { "root" };
     private readonly SequenceBuilder _root;
     private int _nodeOrdinal;
+    private bool _returnsResult;
 
     public WorkflowBuilder() => _root = new SequenceBuilder(this, "root", "root", null, isWorkflowRoot: true);
 
@@ -124,7 +126,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
     {
         ArgumentNullException.ThrowIfNull(member);
         var path = ReadMemberPath(member.Body);
-        var memberKey = ToStableKey(path.Split('.')[0]);
+        var memberKey = StableKey.From(path.Split('.')[0]);
         var directMember = member.Body is System.Linq.Expressions.MemberExpression access &&
             ReferenceEquals(access.Expression, member.Parameters[0]);
         return new WorkflowRequestRead<T>(memberKey, path, lowerAsWholeMember: directMember);
@@ -181,13 +183,22 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         // WorkflowDefinitionState also owns the declarations at document scope. Keep the mirrored
         // authored representation until the publisher consumes the document-level declarations.
         var root = _root.Lower("elsa.sequence@1");
-        return new WorkflowDefinitionState(_root.Variables.ToArray(), root, [], [], null);
+        return new WorkflowDefinitionState(_root.Variables.ToArray(), root, WorkflowRequestInputs.Declare(typeof(TRequest)), _returnsResult ? [ResultOutput()] : [], null);
     }
+
+    private static OutputDefinition ResultOutput() => new(
+        ICodeFirstWorkflow.ResultOutputName,
+        ICodeFirstWorkflow.ResultOutputName,
+        TypeReferenceFactory.FromClrType(typeof(TResult), TypeAliasConvention.CanonicalAlias),
+        StorageDriverType: null,
+        DisplayName: "Result",
+        Category: null,
+        IsNullable: false);
 
     private string AllocateNodeId(Type activityType, string? requestedNodeId)
     {
         var ordinal = ++_nodeOrdinal;
-        var nodeId = requestedNodeId ?? $"{ToStableKey(activityType.Name)}-{ordinal}";
+        var nodeId = requestedNodeId ?? $"{StableKey.From(activityType.Name)}-{ordinal}";
         if (!_nodeIds.Add(nodeId))
             throw new InvalidOperationException($"Activity node id '{nodeId}' is already used.");
         return nodeId;
@@ -204,7 +215,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
 
     private string AllocateRegionNodeId(string ownerNodeId, string regionKey, string? requestedNodeId)
     {
-        var nodeId = requestedNodeId ?? $"{ownerNodeId}-{ToStableKey(regionKey)}";
+        var nodeId = requestedNodeId ?? $"{ownerNodeId}-{StableKey.From(regionKey)}";
         if (!_nodeIds.Add(nodeId))
             throw new InvalidOperationException($"Activity node id '{nodeId}' is already used.");
         return nodeId;
@@ -222,13 +233,6 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         if (expression is not System.Linq.Expressions.ParameterExpression || members.Count == 0)
             throw new ArgumentException("A workflow request source must be a direct request member path.");
         return string.Join('.', members);
-    }
-
-    private static string ToStableKey(string value)
-    {
-        var characters = value.SelectMany((character, index) =>
-            char.IsUpper(character) && index > 0 ? new[] { '-', char.ToLowerInvariant(character) } : new[] { char.ToLowerInvariant(character) });
-        return new string(characters.ToArray()).Replace('_', '-');
     }
 
     private sealed class SequenceBuilder(
@@ -250,7 +254,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             if (!isWorkflowRoot && nodeId == VariableReference.WorkflowScopeId)
                 throw new InvalidOperationException($"Node id '{nodeId}' is reserved for workflow variables and cannot declare local variables.");
-            var referenceKey = ToStableKey(name);
+            var referenceKey = StableKey.From(name);
             if (_variables.Any(variable => StringComparer.Ordinal.Equals(variable.ReferenceKey, referenceKey)))
                 throw new InvalidOperationException($"Variable key '{referenceKey}' is already declared in scope '{ScopeId}'.");
 
@@ -307,13 +311,10 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
         public void Return<T>(WorkflowValue<T> result)
         {
             ArgumentNullException.ThrowIfNull(result);
-            EnsureVisible(result.Scope);
-            AddIntrinsic(
-                WorkflowIntrinsicAuthoringIds.Return,
-                new AuthoredWorkflowIntrinsic(
-                    AuthoredWorkflowIntrinsicKind.Return,
-                    TypeReferenceFactory.FromClrType(typeof(T), TypeAliasConvention.CanonicalAlias)),
-                [new ArgumentState(WorkflowIntrinsicAuthoringInputKeys.Value, result.Lower(), null, null, null, null)]);
+            // The engine has no Return step: a return is the workflow's result output, and then the end.
+            owner._returnsResult = true;
+            SetOutput(ICodeFirstWorkflow.ResultOutputName, result);
+            Finish();
         }
 
         public void Control(string outcomeKey)
@@ -491,7 +492,7 @@ internal sealed class WorkflowBuilder<TRequest, TResult> : IWorkflowBuilder<TReq
             ArgumentNullException.ThrowIfNull(build);
             ArgumentException.ThrowIfNullOrWhiteSpace(activityVersionId);
             var regionNodeId = owner.AllocateRegionNodeId(nodeId, regionKey, requestedNodeId);
-            var regionScopeId = $"{parent.ScopeId}/{nodeId}:{ToStableKey(regionKey)}";
+            var regionScopeId = $"{parent.ScopeId}/{nodeId}:{StableKey.From(regionKey)}";
             var region = new SequenceBuilder(owner, regionScopeId, regionNodeId, parent);
             build(region);
             return region.Lower(activityVersionId);
@@ -504,7 +505,6 @@ internal static class WorkflowIntrinsicAuthoringIds
     public const string Set = "elsa.intrinsic.set@1";
     public const string Merge = "elsa.intrinsic.merge@1";
     public const string Reduce = "elsa.intrinsic.reduce@1";
-    public const string Return = "elsa.intrinsic.return@1";
     public const string Control = "elsa.intrinsic.control@1";
     public const string SetCorrelationId = "elsa.intrinsic.set-correlation-id@1";
     public const string SetInstanceName = "elsa.intrinsic.set-instance-name@1";

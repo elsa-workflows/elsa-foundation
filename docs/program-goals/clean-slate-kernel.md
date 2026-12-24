@@ -25,8 +25,7 @@ plan: the ADR's non-goals for release 1, and anything not named there.
 Sipke trimmed the program to the **Actor Foundation** and the **Elsa engine**. He set the goal as end-to-end delivery
 through gate 4, the default switch, and gate 5, old-core removal, with his decision at each gate
 ([owner decision](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7142657677)). This section
-replaces the release 1 scope of ADR 0099 section 10 where the two differ,
-until the ADR is amended to match. Milestone acceptance, including K13's "K1 to
+is how ADR 0099 section 10, which states the current scope, was first trimmed. Milestone acceptance, including K13's "K1 to
 K12 accepted on main", is measured against the rows as trimmed here.
 
 His decisions:

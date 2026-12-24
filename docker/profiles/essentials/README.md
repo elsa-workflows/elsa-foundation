@@ -68,7 +68,6 @@ docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_
   see the provider settings in the environment preset.
 - For SQLite, use `--provider Sqlite` without `--environment`, mount the data volume at `/app/data`, and point the
   connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-kernel.db`.
-- Leave `--schema` out. The engine uses the default schema of its connection.
 
 ## Workflow execution
 

@@ -324,11 +324,15 @@ export Elsa__Persistence__EntityFramework__Schema=elsa
 ```
 
 A module that splits onto its own database can override it on its own feature (`Schema`), which wins over
-the host-wide key. Unset means what every deployment has today: the provider's own default schema.
+the host-wide key; the workflow engine has no such override. Unset means what every deployment has today: the provider's own default schema.
 
 - **SQL Server and PostgreSQL** apply it, and create it: on both, EF's own migrations-history script creates
   the schema before it creates `__EFMigrationsHistory_<Module>` inside it, which is the first thing a migrate
   does. Nothing has to exist beforehand but the database.
+  On PostgreSQL the host-wide schema also becomes the connection's `Search Path`, in place of any that the connection
+  string sets, because the workflow engine's own SQL does not name a schema. PgBouncer refuses that startup parameter by default, and
+  must not be told to ignore it. Behind one, leave the setting out, create the schema, and give the database user the path
+  instead: `ALTER ROLE <user> SET search_path = elsa`.
 - **SQLite** ignores it. SQLite has no schemas, and a qualified name there addresses an attached database
   file. One appsettings file can therefore name a schema and still run the SQLite developer shell.
 - **MySQL refuses it.** A MySQL schema *is* a database, so the setting would mean something different there

@@ -1,3 +1,5 @@
+using Elsa.Hosting;
+
 namespace Elsa.Persistence.EntityFramework.HostMigration;
 
 /// <summary>What one <see cref="ElsaMigrationHostExtensions.MigrateElsaAsync"/> call has migrated so far.</summary>

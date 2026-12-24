@@ -263,6 +263,12 @@ activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution 
 `VF-UNDEF-002`, `VF-UNDEF-003` and `VF-NUM-001` (spec 1232). A step whose inputs are refused
 faults before it starts, and the run read shows no start for it.
 
+**Testing one installed activity (spec 221).** A published .NET activity can run on its own, as the root of a Test Run.
+It must be a leaf that is declared `ReplaySafe`, and the host must run exactly the selected version. A workflow may move
+to a newer compatible version; a test never does. The start request is refused with `activity-test.refused` and the
+reason, which Studio shows. An accepted run that no longer finds its version faults with the same code. The result holds
+the declared outputs the activity produced: one produced as null stays null, one not produced is left out.
+
 **Picked members (#6949).** A binding that reads one member of a result, a variable or a workflow input keeps its source
 and the picked names apart (`MemberRead`). A member the value lacks fails the step before it starts with `VF-SEL-001`,
 unless the input is optional and accepts null, which the node's pinned contract says, or the activity's registration

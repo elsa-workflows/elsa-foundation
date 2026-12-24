@@ -419,7 +419,8 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         source.AppendLine();
         source.AppendLine("namespace Elsa.Workflows.Design.CodeGeneration.Generated;");
         source.AppendLine();
-        source.AppendLine("public static partial class ActivityCallExtensions");
+        // Internal: every project that writes workflows generates its own, and one can reference another.
+        source.AppendLine("internal static partial class ActivityCallExtensions");
         source.AppendLine("{");
 
         var activityIndex = 0;
@@ -501,7 +502,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static void RenderCallHandle(StringBuilder source, ActivityMetadata activity)
     {
         var resultType = DisplayType(activity.ResultType);
-        source.Append("public sealed class ").Append(activity.CallTypeName).AppendLine();
+        source.Append("internal sealed class ").Append(activity.CallTypeName).AppendLine();
         source.AppendLine("{");
         source.Append("    private readonly global::Elsa.Workflows.Design.Core.Authoring.ActivityCall<")
             .Append(resultType).AppendLine("> _call;");
@@ -525,7 +526,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static void RenderOutputs(StringBuilder source, ActivityMetadata activity)
     {
         var resultType = DisplayType(activity.ResultType);
-        source.Append("public sealed class ").Append(activity.OutputsTypeName).AppendLine();
+        source.Append("internal sealed class ").Append(activity.OutputsTypeName).AppendLine();
         source.AppendLine("{");
         source.Append("    private readonly global::Elsa.Workflows.Design.Core.Authoring.ActivityCall<")
             .Append(resultType).AppendLine("> _call;");
@@ -548,7 +549,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static void RenderOutcomes(StringBuilder source, ActivityMetadata activity)
     {
         var resultType = DisplayType(activity.ResultType);
-        source.Append("public sealed class ").Append(activity.OutcomesTypeName).AppendLine();
+        source.Append("internal sealed class ").Append(activity.OutcomesTypeName).AppendLine();
         source.AppendLine("{");
         source.Append("    private readonly global::Elsa.Workflows.Design.Core.Authoring.ActivityCall<")
             .Append(resultType).AppendLine("> _call;");

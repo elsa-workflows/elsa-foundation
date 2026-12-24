@@ -58,6 +58,23 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
     }
 
+    /// <summary>The connection that runs the script knows nothing of the configured schema.</summary>
+    [SkippableFact]
+    public async Task It_creates_and_checks_the_store_in_a_configured_schema()
+    {
+        var (database, _) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
+        var script = await ScriptAsync("Engine");
+
+        Assert.Equal((0, ""), await server.RunAsync(database, script));
+        Assert.Equal((0, ""), await server.RunAsync(database, script));
+        Assert.Contains("CREATE TABLE \"Engine\".\"KernelStoreVersions\"", await server.DumpAsync(database), StringComparison.Ordinal);
+
+        Assert.Equal((0, ""), await server.RunAsync(database, "DELETE FROM \"Engine\".\"KernelStoreVersions\";"));
+        var (exitCode, error) = await server.RunAsync(database, script);
+        Assert.Equal(3, exitCode);
+        Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
+    }
+
     [SkippableTheory]
     [InlineData($"DROP TABLE {History}", OtherVersion)]
     [InlineData($"DELETE FROM {History}", OtherVersion)]
@@ -128,11 +145,12 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         return (database, await server.DumpAsync(database));
     }
 
-    private static Task<string> ScriptAsync() => ScriptAsync(typeof(ActorFoundationEfModule).Assembly, ActorFoundationEfModule.ModuleName);
+    private static Task<string> ScriptAsync(string? schema = null) =>
+        ScriptAsync(typeof(ActorFoundationEfModule).Assembly, ActorFoundationEfModule.ModuleName, schema);
 
     private static Task<string> LaterScriptAsync() => ScriptAsync(typeof(LaterDbContext).Assembly, LaterDbContext.ModuleName);
 
-    private static async Task<string> ScriptAsync(Assembly assembly, string module)
+    private static async Task<string> ScriptAsync(Assembly assembly, string module, string? schema = null)
     {
         var name = assembly.GetName().Name!;
         var output = Directory.CreateTempSubdirectory("elsa-script-");
@@ -143,6 +161,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
                 version = 1,
                 command = "script",
                 provider = "PostgreSql",
+                schema,
                 selection = new { kind = "modules", modules = new[] { module } },
                 output = output.FullName,
                 host = new { name = "tests", providerAgreement = "not-checked", environment = "Production" },

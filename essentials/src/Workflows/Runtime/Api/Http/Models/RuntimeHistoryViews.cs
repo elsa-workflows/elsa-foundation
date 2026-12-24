@@ -18,6 +18,9 @@ public sealed record RuntimeHistoryPageView(RuntimeHistoryCoverageView Coverage,
     long UpperSequence, long ScannedThroughSequence, int ScannedCount, string? NextContinuationToken,
     string? CatchUpToken, bool ScopeComplete, string? ScopeLimitation, DateTimeOffset ReadAt);
 
+/// <summary>One retained event with the coverage of the history it was read from.</summary>
+public sealed record RuntimeHistoryEventDetailsView(RuntimeHistoryCoverageView Coverage, RuntimeHistoryEventView Event, DateTimeOffset ReadAt);
+
 public sealed record RuntimeHistoryEventView(string HistoryEventId, string WorkflowExecutionId, long Sequence,
     int SchemaVersion, string Name, string Category, string Authority, DateTimeOffset? OccurredAt,
     DateTimeOffset? RecordedAt, string? ActivityExecutionId, string? ExecutableNodeId, string? CheckpointId,

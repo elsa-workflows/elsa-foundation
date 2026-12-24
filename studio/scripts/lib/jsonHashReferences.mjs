@@ -537,5 +537,5 @@ function scanResolvedReferences({ repoRoot, rootNames, options = {}, gateways = 
     };
     visit(file);
   }
-  return { references, moduleEdges, errors, sourceFiles: program.getSourceFiles().map(file => file.fileName) };
+  return { references, moduleEdges, errors };
 }

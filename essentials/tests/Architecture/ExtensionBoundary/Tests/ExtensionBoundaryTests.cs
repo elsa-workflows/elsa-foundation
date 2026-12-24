@@ -78,6 +78,8 @@ public sealed class ExtensionBoundaryTests
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Secrets.Core"),
         ("Elsa.Integrations.Sdk", "Elsa.Secrets.Core"),
         ("Elsa.Weaver.Persistence.EntityFrameworkCore", "Elsa.Secrets.Core"),
+        // An app that embeds Elsa publishes its workflows in a startup task.
+        ("Elsa.Hosting", "Elsa.Tasks"),
         // The two EF adapters reuse diagnostics retention infrastructure, which uses both telemetry contracts.
         ("Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore", "Elsa.Diagnostics.Persistence"),
         ("Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore", "Elsa.Diagnostics.Persistence"),
