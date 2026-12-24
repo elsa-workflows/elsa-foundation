@@ -78,7 +78,7 @@ try {
     cases.push({ name: `${kind}-${profile}`, expected: loop ? "3" : parameter ? "43" : "42", loop, ownerId: body.nodeId, variables,
       context: { document, scope, referenceContext: [variables], sourceKey: context.sourceKey, canEdit: true }, request, grouped: applied.document, ungrouped: inverse.document });
   }
-  const output = resolve(repository, "specs/1204-named-embedded-blocks/contracts/native-result-transfer-cases.json");
+  const output = resolve(repository, "studio/src/essentials/Elsa.Studio.Workflows/Client/src/__tests__/fixtures/native-result-transfer-cases.json");
   const bytes = JSON.stringify({ formatVersion: 1, kind: "pure-planner-golden-documents-not-runtime-evidence", catalog, versions: {
     [fixtures.sequenceActivity.activityVersionId]: "Elsa.Sequence",
     [fixtures.flowchartActivity.activityVersionId]: "Elsa.Flowchart",

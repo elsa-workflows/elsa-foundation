@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
 import axe from "axe-core";
-
-const screenshotDir = resolve(process.cwd(), process.env.HOME_SCREENSHOT_DIR ?? "../docs/pr-assets/2758");
 
 async function expectNoSeriousAxeViolations(page: import("@playwright/test").Page) {
   await page.addScriptTag({ content: axe.source });
@@ -468,31 +464,5 @@ test.describe("customizable Home", () => {
       return layout?.widgets?.find(entry => entry.id === "fixture.settings")?.options;
     });
     expect(options).toEqual({ message: "ready" });
-  });
-
-  test("captures Classic light and dark before/after screenshots when asked", async ({ page }) => {
-    test.skip(!process.env.HOME_SCREENSHOTS, "Screenshot capture is opt-in.");
-    await mkdir(screenshotDir, { recursive: true });
-
-    await page.goto("/?mode=home-before");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toHaveCount(0);
-    await page.screenshot({ path: resolve(screenshotDir, "before-classic-light.png"), fullPage: false });
-
-    await page.goto("/?mode=home-before&theme=dark");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "before-classic-dark.png"), fullPage: false });
-
-    await page.goto("/?mode=home");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-light.png"), fullPage: false });
-
-    await page.goto("/?mode=home&theme=dark");
-    await expect(page.getByRole("heading", { level: 2, name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Quick actions" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-dark.png"), fullPage: false });
   });
 });

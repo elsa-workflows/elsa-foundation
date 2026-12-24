@@ -1,9 +1,5 @@
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace Elsa.Activities.Design.Persistence.Core.Services;
 
@@ -20,12 +16,6 @@ namespace Elsa.Activities.Design.Persistence.Core.Services;
 /// </remarks>
 public sealed class DefaultActivityDefinitionHasher : IActivityDefinitionHasher
 {
-    private static readonly HashSet<string> ExcludedPropertyNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        nameof(Primitives.Entities.Entity.LastModifiedAt),
-        nameof(Primitives.Entities.Entity.CreatedAt),
-        nameof(Primitives.Entities.Entity.RowNumber),
-    };
     public string Hash(IActivityDefinition definition, IActivityDefinitionVersion version)
     {
         var payload = new

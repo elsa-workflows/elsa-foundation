@@ -65,6 +65,6 @@
     <Compile Include="..\..\..\Tests\Fixtures\ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../../../../../../specs/1207-json-data-integrity-baseline/evidence/nested-binding-hash-vectors.json" LogicalName="S9NestedBindingVectors.json" />
+    <EmbeddedResource Include="../../../../../Serialization/HashVectors/nested-binding-hash-vectors.json" LogicalName="S9NestedBindingVectors.json" />
   </ItemGroup>
 </Project>

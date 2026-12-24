@@ -12,7 +12,7 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -55,8 +55,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -111,8 +111,8 @@
       ],
       "goldenEvidence": [
         "extensions/Bpmn/tests/Interchange/Tests/BpmnAuthoredDirectPublisherTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/bpmn-publication-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-bpmn-publication-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/bpmn-publication-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-bpmn-publication-hash-vectors.py"
       ],
       "sites": [
         {
@@ -284,8 +284,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -309,8 +309,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -360,8 +360,7 @@
         "essentials/src/Activities/Design/Api/Services/HmacTokenCodec.cs"
       ],
       "goldenEvidence": [
-        "essentials/tests/Activities/Design/Tests/Api/ActivityTokenWireFormatTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "essentials/tests/Activities/Design/Tests/Api/ActivityTokenWireFormatTests.cs"
       ],
       "sites": [
         {
@@ -382,8 +381,7 @@
         "essentials/src/Activities/Design/Api/Services/HmacTokenCodec.cs"
       ],
       "goldenEvidence": [
-        "essentials/tests/Activities/Design/Tests/Api/ActivityTokenWireFormatTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "essentials/tests/Activities/Design/Tests/Api/ActivityTokenWireFormatTests.cs"
       ],
       "sites": [
         {
@@ -470,8 +468,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -495,8 +493,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -518,8 +516,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -542,9 +540,9 @@
       "goldenEvidence": [
         "essentials/tests/Activities/Design/Tests/ActivityNodePresentationTests.cs",
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -630,8 +628,8 @@
       "goldenEvidence": [
         "essentials/tests/Activities/Design/Tests/ActivityVersionDiffTests.cs",
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -654,8 +652,8 @@
       "goldenEvidence": [
         "essentials/tests/Activities/Design/Tests/ActivityVersionDiffTests.cs",
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -680,8 +678,8 @@
       "goldenEvidence": [
         "essentials/tests/Activities/Design/Tests/ActivityVersionDiffTests.cs",
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -725,8 +723,8 @@
       "goldenEvidence": [
         "essentials/tests/Activities/Design/Tests/ActivityVersionDiffTests.cs",
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -749,8 +747,8 @@
       "goldenEvidence": [
         "essentials/tests/Activities/Design/Tests/ActivityVersionDiffTests.cs",
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -869,9 +867,9 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Activities/Design/Tests/Unit/ClrAssemblyScannerTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/catalog-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/catalog-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-catalog-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/catalog-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/catalog-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-catalog-hash-vectors.py"
       ],
       "sites": [
         {
@@ -914,8 +912,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -975,8 +973,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1037,8 +1035,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1100,8 +1098,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1291,11 +1289,8 @@
         "essentials/tests/Workflows/Publishing/Api/Tests/WorkflowExecutableCompilerGoldenTests.cs",
         "essentials/tests/Workflows/Publishing/Api/Tests/WorkflowExecutableCompilerTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-s13-integration-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/generate-s13-integration-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -1375,8 +1370,8 @@
       ],
       "goldenEvidence": [
         "extensions/Agent/tests/Tests/Providers/AgentConnectionHashGoldens.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/agent-provider-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-agent-provider-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/agent-provider-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-agent-provider-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1400,8 +1395,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1425,8 +1420,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1476,8 +1471,8 @@
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "extensions/Agent/tests/Tests/Composition/HumanReviewContentTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1500,8 +1495,8 @@
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "extensions/Agent/tests/Tests/Composition/HumanReviewContentTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1542,8 +1537,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1567,8 +1562,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1592,8 +1587,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1675,8 +1670,8 @@
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "extensions/Decisions/tests/Design/Tests/DecisionLifecycleTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1701,8 +1696,8 @@
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "extensions/Decisions/tests/Design/Tests/DecisionLifecycleTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1753,8 +1748,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1805,8 +1800,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -1941,8 +1936,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2039,8 +2034,8 @@
       ],
       "goldenEvidence": [
         "extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/StructuredLogAppendFingerprintTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-structured-log-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/structured-log-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-structured-log-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/structured-log-hash-vectors.json"
       ],
       "sites": [
         {
@@ -2088,8 +2083,7 @@
         "extensions/Etl/src/Api/EtlCursorCodec.cs"
       ],
       "goldenEvidence": [
-        "extensions/Etl/tests/Tests/EtlCursorCodecTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "extensions/Etl/tests/Tests/EtlCursorCodecTests.cs"
       ],
       "sites": [
         {
@@ -2110,8 +2104,7 @@
         "extensions/Etl/src/Api/EtlCursorCodec.cs"
       ],
       "goldenEvidence": [
-        "extensions/Etl/tests/Tests/EtlCursorCodecTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "extensions/Etl/tests/Tests/EtlCursorCodecTests.cs"
       ],
       "sites": [
         {
@@ -2153,8 +2146,7 @@
       "goldenEvidence": [
         "extensions/Etl/tests/Tests/EtlArtifactTests.cs",
         "extensions/Etl/tests/Tests/EtlContinuousRunPolicyTests.cs",
-        "extensions/Etl/tests/Tests/EtlV2ArtifactIdentityTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/etl-hash-vectors.json"
+        "extensions/Etl/tests/Tests/EtlV2ArtifactIdentityTests.cs"
       ],
       "sites": [
         {
@@ -2233,8 +2225,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2256,8 +2248,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2298,8 +2290,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2337,8 +2329,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2407,8 +2399,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2444,8 +2436,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2477,8 +2469,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2500,8 +2492,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2523,8 +2515,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2556,8 +2548,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2604,8 +2596,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2629,8 +2621,7 @@
       ],
       "goldenEvidence": [
         "extensions/Etl/tests/Tests/EtlBatchBuilderTests.cs",
-        "extensions/Etl/tests/Tests/EtlJsonHashBaselineTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/etl-hash-vectors.json"
+        "extensions/Etl/tests/Tests/EtlJsonHashBaselineTests.cs"
       ],
       "sites": [
         {
@@ -2687,8 +2678,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2729,8 +2720,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2788,8 +2779,8 @@
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "extensions/Etl/tests/Tests/EtlHttpPageCacheTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2812,8 +2803,8 @@
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "extensions/Etl/tests/Tests/EtlHttpPageCacheTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -2855,8 +2846,8 @@
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
         "extensions/Etl/tests/Tests/EtlHttpPageCacheTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3107,8 +3098,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3132,8 +3123,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3157,8 +3148,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3182,8 +3173,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3318,8 +3309,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3343,8 +3334,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3368,8 +3359,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3703,8 +3694,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -3965,8 +3956,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -3998,8 +3989,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -4061,8 +4052,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -4407,8 +4398,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -4432,8 +4423,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -4457,8 +4448,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -4945,8 +4936,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -4968,8 +4959,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -4993,8 +4984,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -5039,8 +5030,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -5102,8 +5093,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py",
         "studio/tests/Elsa.Studio.Tests/Administration/FeatureAdministrationTests.cs"
       ],
       "sites": [
@@ -5187,8 +5178,8 @@
       ],
       "goldenEvidence": [
         "extensions/Weaver/tests/Dashboard/Tests/DashboardWeaverHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/dashboard-weaver-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-dashboard-weaver-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/dashboard-weaver-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-dashboard-weaver-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5269,8 +5260,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5353,7 +5344,7 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -5415,8 +5406,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5440,8 +5431,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5463,8 +5454,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5486,8 +5477,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5536,8 +5527,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5567,8 +5558,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/EfWorkflowDesignPersistenceTests.OperationHash.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/design-operation-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-design-operation-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/design-operation-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-design-operation-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5590,8 +5581,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/EfWorkflowDesignPersistenceTests.OperationHash.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/design-operation-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-design-operation-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/design-operation-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-design-operation-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5615,8 +5606,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/EfWorkflowDesignPersistenceTests.OperationHash.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/design-operation-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-design-operation-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/design-operation-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-design-operation-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5672,7 +5663,7 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/EfWorkflowDesignPersistenceTests.LibraryHash.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/workflow-library-binding-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/workflow-library-binding-hash-vectors.json"
       ],
       "sites": [
         {
@@ -5703,8 +5694,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/EfWorkflowDesignPersistenceTests.SavedViewHash.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-nested-binding-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/nested-binding-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-nested-binding-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/nested-binding-hash-vectors.json"
       ],
       "sites": [
         {
@@ -5728,8 +5719,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5751,8 +5742,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5831,8 +5822,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5873,8 +5864,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5906,8 +5897,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -5950,8 +5941,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6059,7 +6050,7 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6081,8 +6072,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6104,8 +6095,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6127,8 +6118,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6150,8 +6141,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6173,8 +6164,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6196,8 +6187,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6269,8 +6260,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py",
         "essentials/tests/Workflows/Publishing/Releases/NativeCapture/Tests/NativeCatalogAcquisitionTests.cs"
       ],
       "sites": [
@@ -6340,8 +6331,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6405,12 +6396,9 @@
         "essentials/tests/Workflows/Publishing/Api/Tests/ScopedActivityResultHashTests.cs",
         "essentials/tests/Workflows/Publishing/Api/Tests/WholeValueBindingHashTests.cs",
         "essentials/tests/Workflows/Publishing/Releases/Runtime/Tests/ActivityTemplateHasherTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-template-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/generate-template-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/template-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/template-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6442,9 +6430,9 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Publishing/Releases/Runtime/Tests/ActivityTemplateHasherTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-template-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-template-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/template-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/template-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6468,9 +6456,9 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Publishing/Releases/Runtime/Tests/ActivityTemplateHasherTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-template-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-template-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/template-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/template-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6492,8 +6480,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6544,8 +6532,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-checkpoint-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-checkpoint-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6577,8 +6565,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-checkpoint-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-checkpoint-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6720,8 +6708,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-checkpoint-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-checkpoint-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6751,8 +6739,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-checkpoint-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-checkpoint-hash-vectors.py"
       ],
       "sites": [
         {
@@ -6784,8 +6772,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-owner-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/owner-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-owner-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/owner-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6819,8 +6807,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeHistoryHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-history-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/history-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-history-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/history-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6862,9 +6850,9 @@
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-s13-integration-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-s13-integration-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6887,9 +6875,9 @@
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-s13-integration-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-s13-integration-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6914,9 +6902,9 @@
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-s13-integration-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-s13-integration-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -6961,12 +6949,9 @@
         "essentials/tests/Workflows/Publishing/Api/Tests/WholeValueBindingHashTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-s13-integration-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-s13-integration-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7001,9 +6986,9 @@
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/checkpoint-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-s13-integration-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/checkpoint-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-s13-integration-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7047,8 +7032,8 @@
       "goldenEvidence": [
         "extensions/Bpmn/tests/Tests/BpmnServiceFaultPolicyTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/RuntimeModelMaterialTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-model-material-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/model-material-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-model-material-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/model-material-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7167,8 +7152,8 @@
         "essentials/tests/Workflows/Publishing/Api/Tests/WholeValueBindingHashTests.cs",
         "essentials/tests/Workflows/Publishing/Releases/Runtime/Tests/ActivityTemplateHasherTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/VariableLifecycle/VariableValueDigestGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/variable-value-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/template-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/variable-value-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7192,8 +7177,8 @@
         "essentials/tests/Workflows/Publishing/Api/Tests/WholeValueBindingHashTests.cs",
         "essentials/tests/Workflows/Publishing/Releases/Runtime/Tests/ActivityTemplateHasherTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/VariableLifecycle/VariableValueDigestGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/template-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/variable-value-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/template-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/variable-value-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7215,8 +7200,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/VariableLifecycle/VariableValueDigestGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-variable-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/variable-value-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-variable-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/variable-value-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7258,8 +7243,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/VariableLifecycle/VariableValueDigestGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-variable-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/variable-value-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-variable-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/variable-value-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7476,8 +7461,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -7501,8 +7486,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -7547,8 +7532,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/Tests/RuntimeRecoveryBindingHashTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-nested-binding-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/nested-binding-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-nested-binding-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/nested-binding-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7574,8 +7559,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -7599,8 +7584,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -7642,8 +7627,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -7765,8 +7750,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -7806,8 +7791,7 @@
         "essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/ActivityExecutions/HmacActivityExecutionHierarchyCursorCodec.cs"
       ],
       "goldenEvidence": [
-        "essentials/tests/Workflows/Runtime/Tests/ActivityExecutionHierarchyTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "essentials/tests/Workflows/Runtime/Tests/ActivityExecutionHierarchyTests.cs"
       ],
       "sites": [
         {
@@ -7828,8 +7812,7 @@
         "essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/ActivityExecutions/HmacActivityExecutionHierarchyCursorCodec.cs"
       ],
       "goldenEvidence": [
-        "essentials/tests/Workflows/Runtime/Tests/ActivityExecutionHierarchyTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "essentials/tests/Workflows/Runtime/Tests/ActivityExecutionHierarchyTests.cs"
       ],
       "sites": [
         {
@@ -7870,8 +7853,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-s13-integration-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/generate-s13-integration-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -7931,8 +7914,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -7953,8 +7936,7 @@
         "essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Coalescing/CoalescingRuntimeStoreContinuation.cs"
       ],
       "goldenEvidence": [
-        "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointCoalescingTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointCoalescingTests.cs"
       ],
       "sites": [
         {
@@ -7975,8 +7957,7 @@
         "essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/Services/Coalescing/CoalescingRuntimeStoreContinuation.cs"
       ],
       "goldenEvidence": [
-        "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointCoalescingTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json"
+        "essentials/tests/Workflows/Runtime/Tests/RuntimeCheckpointCoalescingTests.cs"
       ],
       "sites": [
         {
@@ -8003,10 +7984,10 @@
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.NullPolicies.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-compiler-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/compiler-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/compiler-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-compiler-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -8034,13 +8015,10 @@
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.NullPolicies.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-compiler-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/compiler-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/compiler-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-compiler-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -8074,13 +8052,10 @@
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.NullPolicies.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-compiler-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/compiler-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/compiler-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-compiler-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -8108,13 +8083,10 @@
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.NullPolicies.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-compiler-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/compiler-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/compiler-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-compiler-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -8148,13 +8120,10 @@
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.NullPolicies.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-compiler-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/compiler-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/compiler-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-compiler-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -8188,13 +8157,10 @@
         "essentials/tests/Workflows/Runtime/Tests/S13IntegrationHashGoldenTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.NullPolicies.cs",
         "essentials/tests/Workflows/Runtime/Tests/WorkflowExecutableHashContractTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-inputs.json",
-        "specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-compiler-hash-vectors.py",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/s13-integration-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Serialization/HashVectors/compiler-hash-inputs.json",
+        "essentials/tests/Serialization/HashVectors/compiler-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-compiler-hash-vectors.py",
+        "essentials/tests/Serialization/HashVectors/s13-integration-hash-vectors.json"
       ],
       "sites": [
         {
@@ -8218,8 +8184,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -8318,8 +8284,7 @@
       "goldenEvidence": [
         "essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/Tests/RuntimeRecoveryBindingHashTests.cs",
         "essentials/tests/Workflows/Runtime/Tests/RuntimeRecoveryScannerTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/cursor-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/nested-binding-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/nested-binding-hash-vectors.json"
       ],
       "sites": [
         {
@@ -8476,10 +8441,7 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Workflows/Publishing/Api/Tests/WholeValueBindingHashTests.cs",
-        "essentials/tests/Workflows/Runtime/Tests/MemberReadMaterializationTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-publishing-schema-presence-inputs.py",
-        "specs/1207-json-data-integrity-baseline/evidence/publishing-schema-presence-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/test_publishing_schema_presence_inputs.py"
+        "essentials/tests/Workflows/Runtime/Tests/MemberReadMaterializationTests.cs"
       ],
       "sites": [
         {
@@ -8530,8 +8492,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {
@@ -8555,8 +8517,8 @@
       ],
       "goldenEvidence": [
         "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3ImportContentHashTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/elsa3-import-content-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-elsa3-import-content-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/elsa3-import-content-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-elsa3-import-content-hash-vectors.py"
       ],
       "sites": [
         {
@@ -8578,8 +8540,8 @@
       ],
       "goldenEvidence": [
         "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3ImportContentHashTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/elsa3-import-content-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-elsa3-import-content-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/elsa3-import-content-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-elsa3-import-content-hash-vectors.py"
       ],
       "sites": [
         {
@@ -8601,8 +8563,8 @@
       ],
       "goldenEvidence": [
         "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3ImportContentHashTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/elsa3-import-content-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-elsa3-import-content-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/elsa3-import-content-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-elsa3-import-content-hash-vectors.py"
       ],
       "sites": [
         {
@@ -8662,8 +8624,8 @@
       ],
       "goldenEvidence": [
         "essentials/tests/Architecture/Tests/JsonHashOwnerGoldenTests.cs",
-        "specs/1207-json-data-integrity-baseline/evidence/additional-owner-hash-vectors.json",
-        "specs/1207-json-data-integrity-baseline/evidence/generate-additional-owner-hash-vectors.py"
+        "essentials/tests/Serialization/HashVectors/additional-owner-hash-vectors.json",
+        "essentials/tests/Serialization/HashVectors/generate-additional-owner-hash-vectors.py"
       ],
       "sites": [
         {

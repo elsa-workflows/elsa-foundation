@@ -247,7 +247,6 @@ public sealed class Elsa3MemoryReferenceImportTests
 
     private static ActivityShape Consumer() => ActivityShape.Create("Elsa.Consumer", inputs: ["Value"]);
     private static ActivityShape Producer() => ActivityShape.Create("Elsa.Producer", outputs: ["ReceiptId"]);
-    private static ActivityShape ForEach() => ActivityShape.Create("Elsa.ForEach", outputs: ["CurrentValue"]);
 
     private static string FormatDiagnostics(IEnumerable<Elsa3MigrationDiagnostic> diagnostics) =>
         string.Join(Environment.NewLine, diagnostics.Select(x => $"{x.Code}: {x.Message}"));

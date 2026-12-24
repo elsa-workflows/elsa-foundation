@@ -29,7 +29,7 @@ function refuse(plan: NativeBlockPlan, code: string) { expect(plan).toMatchObjec
 describe("BPMN resource proposals", () => {
   it("matches all six production-planner documents consumed by the actual native runtime proof", () => {
     const moduleUrl = import.meta.url;
-    const fixture = JSON.parse(readFileSync(new URL("../../../../../../../specs/1204-named-embedded-blocks/contracts/bpmn-result-transfer-cases.json", moduleUrl), "utf8")) as {
+    const fixture = JSON.parse(readFileSync(new URL("./fixtures/bpmn-result-transfer-cases.json", moduleUrl), "utf8")) as {
       catalog: NativeBlockContext["catalog"]; cases: { context: Omit<NativeBlockContext, "catalog">; request: Parameters<typeof planExtractBpmnBlock>[1]; selection: string[]; grouped: unknown; ungrouped: unknown }[];
     };
     expect(fixture.cases).toHaveLength(6);

@@ -9,14 +9,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-/// <summary>Spec 1196: current continuous history survives schema checks, resumes and compacts. The historical writer is retained separately.</summary>
+/// <summary>Spec 1196: current continuous history survives schema checks, resumes and compacts.</summary>
 public sealed partial class EtlRuntimeJourneyTests
 {
     [Fact]
     public async Task A_current_continuous_run_keeps_its_rows_and_compacts_its_history_on_resume()
     {
         var fixture = Path.Combine(EtlV1CompatibilityFixture.FindRepositoryRoot(),
-            "specs", "1207-json-data-integrity-baseline", "evidence", "fixtures", "etl", "current-continuous", "runtime.db");
+            "extensions", "Etl", "tests", "Shared", "Fixtures", "Continuous", "runtime.db");
         await using var files = new RuntimeFiles(CsvJourneySource, new("tenant-fixture", "compaction-1192"));
         var database = Path.Combine(Path.GetDirectoryName(files.SnapshotRoot)!, "runtime.db");
         File.Copy(fixture, database);
@@ -43,7 +43,7 @@ public sealed partial class EtlRuntimeJourneyTests
         foreach (var (id, name) in new[] { (1L, "Cleo"), (2L, "Finn") }) feed.Append("b", id, name);
         await using var endpoint = await EtlHttpLoopbackServer.StartAsync((request, token) =>
             request.Method == "POST" ? ValueTask.FromResult(new EtlHttpLoopbackResponse(204, "")) : feed.RespondAsync(request, token),
-            fixedPort: Continuous1192FixturePort);
+            fixedPort: 29196);
         var host = await files.StartHostAsync(EfMigratePolicy.AutoMigrate, configureRuntime: runtime =>
             ConfigureConnectorBindings(runtime, files.Scope, endpoint, csvSource: false, httpMain: true, httpErrors: true));
         const string runId = "compaction-1192";

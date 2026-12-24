@@ -120,10 +120,8 @@ const activityIconsFixture = searchParams.get("mode") === "activity-icons";
 const activityDuplicateFixture = searchParams.get("mode") === "activity-duplicate";
 const activityDuplicateEditorFixture = searchParams.get("mode") === "activity-duplicate-editor";
 const navPlacementFixture = searchParams.get("mode") === "nav-placement";
-const navBeforeFixture = searchParams.get("mode") === "nav-before";
 const homeDashboardFixture = searchParams.get("mode") === "home-dashboard";
-const homeFixture = searchParams.get("mode") === "home" || searchParams.get("mode") === "home-before";
-const settingsBeforeFixture = searchParams.get("mode") === "settings-before";
+const homeFixture = searchParams.get("mode") === "home";
 const settingsFixture = searchParams.get("mode") === "settings";
 const userMenuFixture = searchParams.get("mode") === "user-menu";
 const expressionCodeIntelligenceFixture = searchParams.get("mode") === "expression-code-intelligence";
@@ -1921,7 +1919,7 @@ const darkVariant = searchParams.get("theme") === "dark";
 const materialVariant = searchParams.get("theme") === "material";
 const classicVariant = searchParams.get("theme") === "classic";
 const fixtureTheme = classicVariant || activityIconsFixture || activityDuplicateFixture || activityDuplicateEditorFixture || activityInspectorTabsFixture || validationLabelsFixture ? "classic" : "meridian";
-if (searchParams.get("mode") !== "activity-authoring" && !navPlacementFixture && !navBeforeFixture && !settingsBeforeFixture && !settingsFixture && !homeFixture && !homeDashboardFixture && searchParams.get("mode") !== "definition-versions" && !userMenuFixture) {
+if (searchParams.get("mode") !== "activity-authoring" && !navPlacementFixture && !settingsFixture && !homeFixture && !homeDashboardFixture && searchParams.get("mode") !== "definition-versions" && !userMenuFixture) {
   document.documentElement.dataset.theme = fixtureTheme;
   document.documentElement.dataset.themeLayout = "classic";
   document.documentElement.dataset.themeMode = darkVariant ? "dark" : "light";
@@ -2032,16 +2030,6 @@ async function renderRequestedFixture() {
   if (searchParams.get("mode") === "workflow-library") {
     const { WorkflowLibraryFixture } = await import("./workflowLibraryFixture");
     root.render(<WorkflowLibraryFixture />);
-    return;
-  }
-  if (navBeforeFixture) {
-    const { NavBeforeFixture } = await import("./navBeforeFixture");
-    root.render(<NavBeforeFixture />);
-    return;
-  }
-  if (settingsBeforeFixture) {
-    const { SettingsBeforeFixture } = await import("./settingsBeforeFixture");
-    root.render(<SettingsBeforeFixture />);
     return;
   }
   if (settingsFixture) {

@@ -1151,9 +1151,6 @@ public sealed partial class ActivityTemplatePlacementTests
 
     private static JsonElement Json(string value) => JsonDocument.Parse(value).RootElement.Clone();
 
-    private static ActivityInvocationOrigin ReadOrigin(ExecutableNode node) => new(
-        JsonSerializer.Deserialize<ActivityInvocationOriginSegment[]>(node.Metadata["activity.invocationOrigin"]) ?? []);
-
     private sealed class ConstantHasher : IActivityPlacementHasher
     {
         public string ComputeHash(byte[] canonicalOrigin) => new('a', 64);

@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="../../../../../../specs/1207-json-data-integrity-baseline/evidence/compiler-hash-vectors.json" LogicalName="compiler-hash-vectors.json" />
+    <EmbeddedResource Include="../../../../Serialization/HashVectors/compiler-hash-vectors.json" LogicalName="compiler-hash-vectors.json" />
     <!-- Required to self-host a minimal FastEndpoints app for endpoint-routing tests. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
@@ -13,8 +13,7 @@
   <ItemGroup>
     <!-- W30b (#418): compiler characterization goldens; copied so the harness can assert against them. -->
     <Content Include="Fixtures\CompilerGoldens\**\*.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../../../../../specs/1204-named-embedded-blocks/contracts/block-promotion-cases.json"
-          Link="Fixtures/native-blocks/block-promotions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/block-promotion-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

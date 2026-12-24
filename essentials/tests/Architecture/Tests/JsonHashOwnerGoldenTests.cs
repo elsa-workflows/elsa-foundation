@@ -131,7 +131,7 @@ public sealed class JsonHashOwnerGoldenTests : IDisposable
     {
         foreach (var name in new[] { "owner-hash-vectors.json", "additional-owner-hash-vectors.json" })
         {
-            using var stream = File.OpenRead(Path.Join(RepoPaths.RepoRoot, "specs/1207-json-data-integrity-baseline/evidence", name));
+            using var stream = File.OpenRead(Path.Join(RepoPaths.RepoRoot, "essentials/tests/Serialization/HashVectors", name));
             using var document = JsonDocument.Parse(stream);
             foreach (var vector in document.RootElement.EnumerateArray()) yield return vector.Clone();
         }

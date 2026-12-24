@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa3.Migration.Tooling.Report;
 
-// The report.json model, schema version 1 (spec 1237 FR-018 to FR-022, contracts/report.schema.json). It is serialized
+// The report.json model, schema version 1 (spec 1237 FR-018 to FR-022, report.schema.json). It is serialized
 // with the JSON baseline (ADR 0091); optional members are left out rather than written as null.
 
 internal sealed record MigrationReport(

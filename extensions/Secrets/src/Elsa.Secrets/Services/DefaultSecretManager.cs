@@ -240,17 +240,6 @@ public sealed class DefaultSecretManager(
         return result;
     }
 
-    private async ValueTask<Secret> GetExistingSecretAsync(string tenantId, string name, CancellationToken cancellationToken)
-    {
-        var normalizedName = nameValidator.Normalize(name);
-        var secret = await repository.FindAsync(tenantId, normalizedName, cancellationToken);
-
-        if (!IsPublicOperationAllowed(secret))
-            throw new InvalidOperationException("Secret not found.");
-
-        return secret;
-    }
-
     private async ValueTask<SecretRevisionedRecord> GetExistingSecretWithRevisionAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
         var loaded = await TryGetExistingSecretWithRevisionAsync(tenantId, name, cancellationToken);

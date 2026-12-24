@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
 import axe from "axe-core";
-
-const screenshotDir = resolve(process.cwd(), process.env.SETTINGS_SCREENSHOT_DIR ?? "../docs/pr-assets/2720");
 
 async function expectNoSeriousAxeViolations(page: import("@playwright/test").Page) {
   await page.addScriptTag({ content: axe.source });
@@ -26,14 +22,6 @@ test.describe("settings shell", () => {
   test.use({
     viewport: { width: 1600, height: 1000 },
     deviceScaleFactor: 2
-  });
-
-  test("captures the pre-S4 Classic light empty /settings route when asked", async ({ page }) => {
-    test.skip(!process.env.SETTINGS_SCREENSHOTS || !process.env.SETTINGS_BEFORE, "Before screenshots are captured once from main.");
-    await mkdir(screenshotDir, { recursive: true });
-    await page.goto("/?mode=settings-before");
-    await expect(page.getByText("No Studio route is registered for /settings.")).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "before-classic-light.png"), fullPage: false });
   });
 
   test("opens /settings with a section list, Appearance, and a sidebar Settings entry", async ({ page }) => {
@@ -85,19 +73,5 @@ test.describe("settings shell", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: "Light" })).toBeFocused();
     await expect(page.getByRole("radiogroup", { name: "Colour mode" }).getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
-  });
-
-  test("captures after screenshots when asked", async ({ page }) => {
-    test.skip(!process.env.SETTINGS_SCREENSHOTS, "Screenshot capture is opt-in.");
-    await mkdir(screenshotDir, { recursive: true });
-
-    await page.goto("/settings/appearance?mode=settings");
-    await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-light.png"), fullPage: false });
-
-    await page.goto("/settings/appearance?mode=settings&appearance=dark");
-    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
-    await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await page.screenshot({ path: resolve(screenshotDir, "after-classic-dark.png"), fullPage: false });
   });
 });

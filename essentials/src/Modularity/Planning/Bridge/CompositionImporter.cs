@@ -49,8 +49,6 @@ public sealed class CompositionImportException(string code, string message) : Ex
 /// <summary>Projects a frozen, selected host composition into reviewed authored intent without activating a host.</summary>
 public static class CompositionImporter
 {
-    private static readonly StringComparer s_pathComparer = StringComparer.OrdinalIgnoreCase;
-
     public static CompositionImportResult Import(
         string baseShellsJson,
         string? overlayShellsJson,

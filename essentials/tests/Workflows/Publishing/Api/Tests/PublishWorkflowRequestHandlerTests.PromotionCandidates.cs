@@ -43,7 +43,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     public async Task A_reviewed_promotion_candidate_publishes_and_places_two_calls_with_their_own_native_local(string name)
     {
         var fixture = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,
-            "Fixtures", "native-blocks", "block-promotions.json")))!;
+            "Fixtures", "block-promotion-cases.json")))!;
         Assert.Equal("pure-planner-golden-documents-not-runtime-evidence", fixture["kind"]!.GetValue<string>());
         var entry = Assert.Single(fixture["cases"]!.AsArray(), item => item!["name"]!.GetValue<string>() == name)!;
 

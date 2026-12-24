@@ -434,7 +434,7 @@
       "reason": "lowerhex SHA256 of UTF8(canonicalJsonText(json)); exact number tokens and unique-member projection contract.",
       "goldenEvidence": [
         "studio/src/essentials/Elsa.Studio.Hosting/Client/src/__tests__/jsonHashInput.test.ts",
-        "specs/1207-json-data-integrity-baseline/evidence/json-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/json-hash-vectors.json"
       ],
       "sites": [
         {
@@ -451,7 +451,7 @@
       "reason": "Canonicalize before await; SHA-256 WebCrypto over UTF8 canonical text or identical sha256Hex fallback; lowerhex.",
       "goldenEvidence": [
         "studio/src/essentials/Elsa.Studio.Hosting/Client/src/__tests__/jsonHashInput.test.ts",
-        "specs/1207-json-data-integrity-baseline/evidence/json-hash-vectors.json"
+        "essentials/tests/Serialization/HashVectors/json-hash-vectors.json"
       ],
       "sites": [
         {
@@ -1259,5 +1259,5 @@
   ],
   "rootCount": 850,
   "sourceCount": 1644,
-  "goldenSignature": "da41766fc8d1f3a0db865d3bf369141ee085e9f1e0760b25afc53cde2349e606"
+  "goldenSignature": "0d04be74aa6f607092c696187029e7b16ac2bffadc91d527db3c475ba3c59a74"
 }

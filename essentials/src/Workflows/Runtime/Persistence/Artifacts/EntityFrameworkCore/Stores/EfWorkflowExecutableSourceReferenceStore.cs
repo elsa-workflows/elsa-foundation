@@ -1,7 +1,6 @@
 using System.Text;
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -551,7 +550,6 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
     // Admits privileged maintenance of one partition, as every runtime artifact store does.
     private string RequireScope() => access.Current.RequireScope(admitPrivileged: true).Value;
 
-    private string ScopeForRead() => RequireScope();
     private string ScopeForWrite(WorkflowExecutableSourceReference reference)
     {
         var scope = RequireScope();

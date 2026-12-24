@@ -1960,9 +1960,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     private static ActivityDefinitionVersion ActivityVersion(string id, string inputName, TypeReference inputType) =>
         ActivityVersion(id, "Test.WriteLine", [new InputDefinition(inputName, inputName, inputType, null, inputName, null, false)]);
 
-    private static ActivityDefinitionVersion ActivityVersion(string id, string activityTypeKey) =>
-        ActivityVersion(id, activityTypeKey, []);
-
     private static ActivityDefinitionVersion ActivityVersion(string id, string activityTypeKey, IReadOnlyCollection<InputDefinition> inputs, params ActivityDesignFacet[] designFacets) =>
         new("1.0.0", "activity-definition-1")
         {

@@ -12,9 +12,7 @@ namespace Kernel.Native.Run;
 
 internal static class SqliteShippedInstallChecks
 {
-    private const int SqliteError = 1;
     private const int CheckConstraint = 275;
-    private const int ForeignKeyConstraint = 787;
     private const int TriggerConstraint = 1811;
     // Since #6350 the owned writer writes the ranges; a second range at one revision breaks the table's unique key.
     private const string IncreasingJournalRevisions = "UNIQUE constraint failed: FoundationSequencedJournal.Partition, FoundationSequencedJournal.Actor, FoundationSequencedJournal.Revision";

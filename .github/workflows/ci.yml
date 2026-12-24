@@ -103,6 +103,11 @@ jobs:
           python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
           if [[ -n "$BASE_SHA" ]]; then python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"; fi
 
+      - name: Check that the hash vectors match their generators
+        run: |
+          for generator in essentials/tests/Serialization/HashVectors/generate-*.py; do python3 "$generator"; done
+          git diff --exit-code -- essentials/tests/Serialization/HashVectors
+
       # The merge queue lands the very commit it tested, so a push whose head already has a green Build & test is not
       # built and tested again. A direct merge has no such result and gets the whole gate.
       - name: Apply the path filters
@@ -1099,6 +1104,9 @@ jobs:
         # Run one workspace at a time so these tests stay deterministic under the hosted runner.
         run: pnpm --recursive --workspace-concurrency=1 test
         working-directory: studio
+
+      - name: Check that the block fixtures match the planner
+        run: for generator in tools/blocks/*.mjs; do node "$generator" --check; done
 
       - name: Check Workflows bundle budget
         run: pnpm check:bundle:workflows

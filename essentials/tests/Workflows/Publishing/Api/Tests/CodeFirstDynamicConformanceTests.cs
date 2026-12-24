@@ -38,7 +38,6 @@ public sealed class CodeFirstDynamicConformanceTests
     private const string ConsumerVersionId = "actver_Y5CcEH_PHxAHMVlKY8akaR3uJhPUUhRg30v4Rtppyk0";
     private const string MemberVersionId = "member-scoped@1";
     private static readonly DateTimeOffset CompiledAt = new(2026, 7, 16, 12, 0, 0, TimeSpan.Zero);
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [Fact]
     public async Task Generated_public_activity_call_uses_the_installed_catalog_version_and_input_key()

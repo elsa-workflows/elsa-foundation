@@ -36,7 +36,7 @@ internal sealed record EtlV1CompatibilityManifest(
     long OutstandingBytesBeforeAcceptance,
     IReadOnlyList<EtlV1CompatibilityFile> Files);
 
-/// <summary>Reads the retained producer-era V1 payloads without invoking current fixture producers.</summary>
+/// <summary>Reads the captured V1 payloads without running the code that wrote them.</summary>
 internal sealed class EtlV1CompatibilityFixture
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
@@ -53,12 +53,9 @@ internal sealed class EtlV1CompatibilityFixture
     public string SnapshotRoot => Path.Combine(RuntimeDirectory, "snapshots");
     public string OutputRoot => Path.Combine(RuntimeDirectory, "output");
 
-    public static EtlV1CompatibilityFixture Open() => OpenAt(Path.Combine(FindRepositoryRoot(), "extensions", "Etl", "tests", "Shared", "Fixtures", "V1", "data"));
-
-    public static EtlV1CompatibilityFixture OpenCurrent() => OpenAt(Path.Combine(FindRepositoryRoot(), "specs", "1207-json-data-integrity-baseline", "evidence", "fixtures", "etl", "current-v1"));
-
-    private static EtlV1CompatibilityFixture OpenAt(string root)
+    public static EtlV1CompatibilityFixture Open()
     {
+        var root = Path.Combine(FindRepositoryRoot(), "extensions", "Etl", "tests", "Shared", "Fixtures", "V1");
         var manifestPath = Path.Combine(root, "manifest.json");
         var manifest = JsonSerializer.Deserialize<EtlV1CompatibilityManifest>(File.ReadAllBytes(manifestPath), WebJson)
             ?? throw new InvalidDataException("The retained ETL V1 compatibility manifest is empty.");
@@ -79,8 +76,8 @@ internal sealed class EtlV1CompatibilityFixture
     }
 
     /// <summary>
-    /// Restores a captured file that the repository keeps as a lossless gzip copy, because spec evidence files are
-    /// capped at 2 MiB. The manifest still records the byte length and SHA-256 of the captured bytes, so
+    /// Restores a captured file that the repository keeps as a lossless gzip copy, because CI refuses
+    /// files over 2 MB. The manifest still records the byte length and SHA-256 of the captured bytes, so
     /// <see cref="VerifyFiles"/> checks the restored copy. The copy lives outside the repository.
     /// </summary>
     private static string RestoreCompressed(string compressedPath)

@@ -65,7 +65,7 @@ function compensationContext(kind: "sequence" | "flowchart", withHandler = true,
 describe("pure native block planning", () => {
   it("matches the exact planner documents consumed by real publication and runtime regressions", () => {
     const moduleUrl = import.meta.url;
-    const fixture = JSON.parse(readFileSync(new URL("../../../../../../../specs/1204-named-embedded-blocks/contracts/native-result-transfer-cases.json", moduleUrl), "utf8")) as {
+    const fixture = JSON.parse(readFileSync(new URL("./fixtures/native-result-transfer-cases.json", moduleUrl), "utf8")) as {
       catalog: NativeBlockContext["catalog"];
       cases: { context: Omit<NativeBlockContext, "catalog">; request: Parameters<typeof planExtractNativeBlock>[1]; grouped: unknown; ungrouped: unknown }[];
     };

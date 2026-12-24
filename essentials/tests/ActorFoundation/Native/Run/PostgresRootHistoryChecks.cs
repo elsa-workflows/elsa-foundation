@@ -42,6 +42,8 @@ internal static class PostgresRootHistoryChecks
         {
             var delayed = history == Contract.History.Full;
             var originalPosition = await Position();
+            // Full history records the clock of every turn, so the unmatched input adds a row there and none in Minimal.
+            var unmatchedPosition = originalPosition + (delayed ? 2 : 1);
             var due = delayed ? await Clock() + 4_000 : (long?)null;
             var workflow = NativeExecutionModel.Start(DirectApprovalWorkflow.Definition) with { History = history };
             var started = await api.SendAsync(scope, new Contract.Target.Start(PublicActor.Start(workflow)), "start-" + history,
@@ -134,8 +136,10 @@ internal static class PostgresRootHistoryChecks
                     throw new InvalidOperationException($"An already-open reader accepted a changed codec for {operation}.");
                 }
             }
-            Check(startPage.Items.Count > 0 && startPage.Items.All(e => e.Revision == 1) && startPage.Next is not null &&
-                await Position() == originalPosition + 1, $"{history} journal contains only the start revision");
+            Check(startPage.Items.Any(e => e.Revision == 1) && startPage.Next is not null && await Position() == unmatchedPosition &&
+                (delayed ? startPage.Items.Where(e => e.Revision != 1).ToArray() is [{ Revision: 2 } clock] && clock.Entry.StartsWith("\"t:", StringComparison.Ordinal)
+                    : startPage.Items.All(e => e.Revision == 1)),
+                $"{history} journal contains the start revision{(delayed ? " and the clock of the unmatched turn" : "")}");
             if (!delayed)
                 await Send("approval-1", CompositeSignal.Kind, Json.Write(new CompositeSignal(frame, "approve", "Ada")));
             var silent = await Drive(2);
@@ -143,16 +147,17 @@ internal static class PostgresRootHistoryChecks
             Check(silent.Revision == 2 && silent.Status == InstanceStatus.Running && silent.History == (History)history &&
                 approvals.Count == (delayed ? 0 : 1) && (delayed || approvals[0]!.GetValue<string>() == "Ada") &&
                 (await admissions.ReadPendingDirectAsync(scope.Tenant, actor.Id, ct)).Count == 0 &&
-                (await reads.TailAsync(scope, actor, startPage.Next, ct)).Items.Count == 0 && await Position() == originalPosition + 1,
-                $"{history} no-record turn consumes its input, advances the revision and preserves the journal position and tail");
+                (await reads.TailAsync(scope, actor, startPage.Next, ct)).Items.Count == 0 && await Position() == unmatchedPosition,
+                $"{history} silent turn consumes its input, advances the revision and preserves the journal position and tail");
             await Send("next", CompositeSignal.Kind, Json.Write(new CompositeSignal(frame, "approve", "Grace")));
             var next = await Drive(3);
             var physical = await reader.ReadRootJournalAsync(scope.Tenant, actor.Id, 0, 10, ct);
             var suffix = await reads.TailAsync(scope, actor, startPage.Next, ct);
             Check(next.Revision == 3 && next.Status == (delayed ? InstanceStatus.Running : InstanceStatus.Finished) &&
-                physical.Rows.Select(r => r.Revision).SequenceEqual([1L, 3L]) &&
-                physical.Rows.Select(r => r.Position).SequenceEqual([originalPosition + 1, originalPosition + 2]) &&
-                suffix.Items.Count > 0 && suffix.Items.All(e => e.Revision == 3) && await Position() == originalPosition + 2,
+                physical.Rows.Select(r => r.Revision).SequenceEqual(delayed ? [1L, 2L, 3L] : [1L, 3L]) &&
+                physical.Rows.Select(r => r.Position).SequenceEqual(delayed
+                    ? [originalPosition + 1, unmatchedPosition, unmatchedPosition + 1] : [unmatchedPosition, unmatchedPosition + 1]) &&
+                suffix.Items.Count > 0 && suffix.Items.All(e => e.Revision == 3) && await Position() == unmatchedPosition + 1,
                 $"{history} next recorded turn appends the contiguous position and resumes the saved public tail");
         }
         await CheckReaderOpenAsync(Open, admissions, ct);

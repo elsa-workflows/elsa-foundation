@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { canonicalJsonText, hashJson, hashJsonText, hashJsonTextAsync } from "../sdk/jsonHashInput";
 import { sha256 } from "../sdk/sha256";
-import vectorsJson from "../../../../../../../specs/1207-json-data-integrity-baseline/evidence/json-hash-vectors.json?raw";
+import vectorsJson from "../../../../../../../essentials/tests/Serialization/HashVectors/json-hash-vectors.json?raw";
 
 const vectors = JSON.parse(vectorsJson) as
   { name: string; json: string; canonical: string; sha256: string }[];

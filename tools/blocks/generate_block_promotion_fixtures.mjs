@@ -45,7 +45,7 @@ try {
       inputs: ctx.publicInputs, callSite: { ...plan.callSite, activityVersionId: "published-version", structure: null }, replacement: replaced.document,
       outputReferenceKey: plan.candidate.contract.outputs[0].referenceKey, expected: ["one", "two", "one"] });
   }
-  const output = resolve(repository, "specs/1204-named-embedded-blocks/contracts/block-promotion-cases.json");
+  const output = resolve(repository, "essentials/tests/Workflows/Publishing/Api/Tests/Fixtures/block-promotion-cases.json");
   const bytes = JSON.stringify({ formatVersion: 1, kind: "pure-planner-golden-documents-not-runtime-evidence", versions, cases }, null, 2) + "\n";
   if (process.argv.includes("--check")) { if (await readFile(output, "utf8") !== bytes) throw new Error("Promotion fixtures are stale. Regenerate and review them."); }
   else { await mkdir(dirname(output), { recursive: true }); await writeFile(output, bytes); }

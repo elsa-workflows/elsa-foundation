@@ -1,8 +1,4 @@
-using System.Text.Json;
 using System.Runtime.CompilerServices;
-using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
-using Elsa.Activities.DispatchWorkflow.Runtime.Models;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -11,7 +7,6 @@ namespace Elsa.Activities.DispatchWorkflow.Runtime.Services;
 /// <summary>Records provider-atomic child cancellation responsibility from workflow or activity cancellation checkpoints.</summary>
 public sealed class WorkflowDispatchCancellationEnricher : IRuntimeCheckpointCommitEnricher
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private readonly IWorkflowDispatchStore _store;
     private readonly IPostCommitOutboxLookupStore? _outboxLookupStore;
 

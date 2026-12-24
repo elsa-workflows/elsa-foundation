@@ -143,7 +143,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": false,
               "default": null,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
@@ -159,7 +158,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": true,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
             }
@@ -322,7 +320,6 @@
           "referenceKey": "greeting",
           "name": "Greeting",
           "isRequired": true,
-          "isNullable": false,
           "type": {
             "alias": "String",
             "collectionKind": "Single"
@@ -563,7 +560,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": false,
               "default": null,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
@@ -579,7 +575,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": true,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
             }
@@ -755,7 +750,6 @@
           "referenceKey": "greeting",
           "name": "Greeting",
           "isRequired": true,
-          "isNullable": false,
           "type": {
             "alias": "String",
             "collectionKind": "Single"
@@ -999,7 +993,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": false,
               "default": null,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
@@ -1015,7 +1008,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": true,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
             }
@@ -1204,7 +1196,6 @@
           "referenceKey": "greeting",
           "name": "Greeting",
           "isRequired": true,
-          "isNullable": false,
           "type": {
             "alias": "String",
             "collectionKind": "Single"
@@ -1461,7 +1452,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": false,
               "default": null,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
@@ -1477,7 +1467,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": true,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
             }
@@ -1679,7 +1668,6 @@
           "referenceKey": "greeting",
           "name": "Greeting",
           "isRequired": true,
-          "isNullable": false,
           "type": {
             "alias": "String",
             "collectionKind": "Single"
@@ -1973,7 +1961,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": false,
               "default": null,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
@@ -1989,7 +1976,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": true,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
             }
@@ -2259,7 +2245,6 @@
           "referenceKey": "greeting",
           "name": "Greeting",
           "isRequired": true,
-          "isNullable": false,
           "type": {
             "alias": "String",
             "collectionKind": "Single"
@@ -2566,7 +2551,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": false,
               "default": null,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
@@ -2582,7 +2566,6 @@
                 "collectionKind": "Single"
               },
               "isRequired": true,
-              "isNullable": true,
               "storageDriverKey": "elsa.json",
               "durability": "Required"
             }
@@ -2865,7 +2848,6 @@
           "referenceKey": "greeting",
           "name": "Greeting",
           "isRequired": true,
-          "isNullable": false,
           "type": {
             "alias": "String",
             "collectionKind": "Single"

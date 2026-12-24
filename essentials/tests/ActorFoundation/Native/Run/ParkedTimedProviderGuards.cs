@@ -187,8 +187,8 @@ internal static partial class StockParkWorkerChecks
         public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
             CancellationToken cancellationToken = default)
         {
-            if (Actor is not { } actor || !command.CommandText.Contains("INSERT INTO \"Messages\"", StringComparison.Ordinal) ||
-                !command.Parameters.Cast<DbParameter>().Any(parameter => Equals(parameter.Value, Kinds.JobFinished))) return result;
+            // Deleting the ticket and its deadline is the exchange's last write.
+            if (Actor is not { } actor || !command.CommandText.Contains("DELETE FROM \"Messages\"", StringComparison.Ordinal)) return result;
             Actor = null;
             await using var probe = command.Connection!.CreateCommand();
             probe.Transaction = command.Transaction;
@@ -202,7 +202,7 @@ internal static partial class StockParkWorkerChecks
             parameter.ParameterName = "actor";
             parameter.Value = actor;
             probe.Parameters.Add(parameter);
-            Check(result == 1 && Convert.ToInt32(await probe.ExecuteScalarAsync(cancellationToken)) == 1,
+            Check(result == 2 && Convert.ToInt32(await probe.ExecuteScalarAsync(cancellationToken)) == 1,
                 "the exchange and replacement reference are visible inside the fenced transaction before rollback");
             RolledBack = true;
             throw new InvalidOperationException(message);
