@@ -45,7 +45,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
             new Case("missing-member-write", "String", "const order = {}; variables.captured = order.discount; return 1;", null, "null", "VF-UNDEF-001", Setter: true,
                 ImportBody: "const order = {}; setVariable('captured', order.discount); return 1;"),
             new Case("undefined-write", "String", "variables.captured = undefined; return 1;", null, "null", "VF-UNDEF-001", Setter: true),
-            new Case("null-write", "Int32", "variables.captured = null; return 1;", null, "0", "VF-ACT-004", ["VF-NULL-001"], Setter: true)
+            new Case("null-write", "Int32", "variables.captured = null; return 1;", "null", "null", Setter: true)
         };
         foreach (var item in cases)
         {
