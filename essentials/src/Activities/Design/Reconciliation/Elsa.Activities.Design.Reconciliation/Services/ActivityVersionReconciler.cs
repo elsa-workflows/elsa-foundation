@@ -495,10 +495,12 @@ public sealed class ActivityVersionReconciler(
     {
         var existingStripped = WithStrippedInputPresentation(existingVersion, definition);
         var incomingStripped = WithStrippedInputPresentation(incomingVersion, incomingVersion.Definition);
+        // The refresh keeps the stored activity versions, so the source may not ask for later ones.
         return string.Equals(
-            hasher.Hash(definition, existingStripped),
-            hasher.Hash(incomingVersion.Definition, incomingStripped),
-            StringComparison.Ordinal);
+                hasher.Hash(definition, existingStripped),
+                hasher.Hash(incomingVersion.Definition, incomingStripped),
+                StringComparison.Ordinal)
+            && ActivityPins.AreMetBy(incomingVersion.DescriptorPayload, existingVersion.DescriptorPayload);
     }
 
     /// <summary>The stored version holds the activity versions of the host that stored it, so both sides move to the installed ones.</summary>

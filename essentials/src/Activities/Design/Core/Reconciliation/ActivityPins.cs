@@ -51,6 +51,12 @@ public static class ActivityPins
         return new(replacements.Count == 0 ? json : Replace(json, replacements), replacements.Count > 0, unresolved);
     }
 
+    /// <summary>Whether <paramref name="stored"/>, which has the same activities, meets every version that <paramref name="json"/> pins.</summary>
+    public static bool AreMetBy(JsonElement json, JsonElement stored) =>
+        Pins(json).Zip(Pins(stored)).All(pin => pin.First == pin.Second ||
+            ActivityCatalogStableIds.TryParseVersionId(pin.First, out _, out var asked) &&
+            ActivityCatalogStableIds.TryParseVersionId(pin.Second, out _, out var kept) && asked <= kept);
+
     private static IEnumerable<string> Pins(JsonElement json) => json.ValueKind switch
     {
         JsonValueKind.Object => json.EnumerateObject().Where(member => !DataMembers.Contains(member.Name))

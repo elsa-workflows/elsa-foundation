@@ -2666,4 +2666,5 @@ static Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.operator
 static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator !=(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
 static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator ==(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
 Elsa.Activities.Design.Core.Reconciliation.ActivityPins
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.AreMetBy(System.Text.Json.JsonElement json, System.Text.Json.JsonElement stored) -> bool
 static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.MoveToInstalled(System.Text.Json.JsonElement json, Elsa.Activities.IActivityRegistry? registry) -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!

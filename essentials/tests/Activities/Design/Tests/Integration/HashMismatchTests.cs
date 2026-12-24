@@ -250,6 +250,20 @@ public sealed class HashMismatchTests
         Assert.Equal(ActivityInputTiers.Optional, Assert.Single(Assert.Single(store.Versions).Inputs).Tier);
     }
 
+    /// <summary>The refresh keeps the stored activity versions, so it can't be how a graph comes to require a later one.</summary>
+    [Fact]
+    public async Task AGraphStoredByAnEarlierHost_RefusesALaterActivityVersion()
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        await InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph("4.0.1")), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.0.1"))).Reconcile(CancellationToken.None);
+
+        await Assert.ThrowsAsync<ActivityVersionHashMismatchException>(() =>
+            InMemoryReconcilerHarness.BuildReconciler(store, Source(Graph("4.0.2")), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"))).Reconcile(CancellationToken.None));
+
+        static ActivityVersionReconciliationModel Graph(string writeLine) =>
+            Model(inputs: []) with { Descriptor = new { root = new { activityVersionId = $"Elsa.WriteLine@{writeLine}" } } };
+    }
+
     /// <summary>The runtime stores a version id in a 128-character column, so a longer one is refused before anything is stored.</summary>
     [Theory]
     [InlineData(122, true)]
