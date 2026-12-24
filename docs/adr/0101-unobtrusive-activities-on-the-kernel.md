@@ -126,7 +126,8 @@ by hand, so this form is fixed from 4.0 on. When a host loads a file, it replace
 rule above gives, so a file runs on every build that can run its published workflow. A reusable activity keeps the exact
 version its author gave it. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
 release of that line, so files they write load there too. An activity's own `[Version]` is part of this contract: its
-major must not change between releases without keeping the earlier major registered.
+major must not change between releases without keeping the earlier major registered and in the catalog. An id has at
+most 128 characters.
 
 ### 2. One public registration contract
 

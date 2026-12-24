@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Reconciliation.Exceptions;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation;
@@ -231,6 +232,24 @@ public sealed class HashMismatchTests
         await InMemoryReconcilerHarness.BuildReconciler(store, Source(graph), activityRegistry: InstalledActivities.Registry(("Elsa.WriteLine", "4.1.0"))).Reconcile(CancellationToken.None);
 
         Assert.Equal("Elsa.WriteLine@4.0.1", Assert.Single(store.Versions).DescriptorPayload.GetProperty("root").GetProperty("activityVersionId").GetString());
+    }
+
+    /// <summary>The runtime stores a version id in a 128-character column, so a longer one is refused before anything is stored.</summary>
+    [Theory]
+    [InlineData(122, true)]
+    [InlineData(123, false)]
+    public async Task AVersionIdThatNoRuntimeColumnHolds_IsRefusedByName(int keyLength, bool accepted)
+    {
+        var store = new InMemoryReconcilerHarness.CatalogStore();
+        var model = Model() with { ActivityTypeKey = new string('a', keyLength), Version = "1.0.0" };
+        var reconcile = InMemoryReconcilerHarness.BuildReconciler(store, Source(model)).Reconcile(CancellationToken.None);
+
+        if (accepted)
+            await reconcile;
+        else
+            Assert.Contains($"{model.ActivityTypeKey}@1.0.0", (await Assert.ThrowsAsync<InvalidActivityVersionReconciliationEntryException>(() => reconcile)).Message);
+
+        Assert.Equal(accepted ? 1 : 0, store.Versions.Count);
     }
 
     private static IActivityReconciliationSource Source(ActivityVersionReconciliationModel model) =>
