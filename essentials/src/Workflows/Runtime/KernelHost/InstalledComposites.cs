@@ -245,7 +245,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     {
         foreach (var (key, property) in InputProperties.GetOrAdd(activity.GetType(), Discover))
         {
-            if (AdmittedInput(activity.GetType(), context, key) is not { } value) continue;
+            if (ReadInput(activity.GetType(), context, key) is not { } value) continue;
             object? converted;
             try { converted = JsonConversionContract.For(property.PropertyType, property).Read(JsonSerializer.SerializeToElement(value), property.PropertyType, report: null); }
             catch (Exception error) when (error is JsonException or NotSupportedException or InvalidOperationException)
@@ -258,17 +258,17 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
 
     // Spec 1232 (FR-003, FR-012): a null for an input that does not accept null takes the type's default under DefaultOnNull,
     // where it has one, and otherwise faults the composite as a binding that does not evaluate does.
-    private static JsonNode? AdmittedInput(Type activity, Native.CompositeContext context, string key)
+    private static JsonNode? ReadInput(Type activity, Native.CompositeContext context, string key) => context.Input(key, value =>
     {
-        if (context.Input(key) is { } value && value.GetValueKind() != JsonValueKind.Null) return value;
-        if (!context.Node.Inputs.ContainsKey(key) || !RegisteredLeafInvocation.RefusesNull(activity, key, out var type)) return null;
+        if (value is not null && value.GetValueKind() != JsonValueKind.Null) return value;
+        if (!RegisteredLeafInvocation.RefusesNull(activity, key, out var type)) return null;
         var target = $"{activity.Name}'s input '{key}'";
         if (!context.DefaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(type, out var typeDefault))
             throw new Native.NativeExpressionException($"{Native.NullContract.RefusedCode}: {target} does not accept null.")
-                { Input = key, Code = Native.NullContract.RefusedCode };
+                { Code = Native.NullContract.RefusedCode };
         context.WarnNullDefaulted(target);
         return JsonSerializer.SerializeToNode(typeDefault, type);
-    }
+    });
 
     private static (string Key, PropertyInfo Property)[] Discover(Type type) =>
         [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -340,7 +340,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
         public override T? Structure<T>() where T : default => native.Structure is { } structure ? structure.Deserialize<T>(Json) : default;
 
         public override JsonElement? Input(string key) => native.Node.Inputs.ContainsKey(key)
-            ? ToElement(AdmittedInput(activity.GetType(), native, key)) ?? NullStructure
+            ? ToElement(ReadInput(activity.GetType(), native, key)) ?? NullStructure
             : null;
 
         public override T? GetState<T>() where T : default =>

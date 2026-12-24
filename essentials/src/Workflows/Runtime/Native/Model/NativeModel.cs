@@ -1771,8 +1771,11 @@ public sealed partial class CompositeContext
     internal JsonNode? Structure => Node.PreparedStructure ?? Node.Structure;
     /// <summary>The committed state as it is stored, or null before the first write.</summary>
     internal JsonNode? RawState { get => _frame.State; set => _frame.State = value; }
-    /// <summary>This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.</summary>
-    internal JsonNode? Input(string key)
+    /// <summary>
+    /// This node's input under <paramref name="key"/>, evaluated where the node runs now; null when it is not bound.
+    /// <paramref name="admit"/> refuses or replaces the value as part of the read, so a refused one can be repaired and read again.
+    /// </summary>
+    internal JsonNode? Input(string key, Func<JsonNode?, JsonNode?>? admit = null)
     {
         if (!Node.Inputs.TryGetValue(key, out var binding)) return null;
         // A binding that does not evaluate faults the node naming the input, as a hydrated input's does.
@@ -1780,7 +1783,11 @@ public sealed partial class CompositeContext
 
         JsonNode? Read()
         {
-            try { return Evaluate(binding); }
+            try
+            {
+                var value = Evaluate(binding);
+                return admit is null ? value : admit(value);
+            }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(key); }
         }
     }
