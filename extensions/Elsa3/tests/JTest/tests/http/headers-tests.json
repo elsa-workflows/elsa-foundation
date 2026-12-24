@@ -218,12 +218,12 @@
                         },
                         {
                             "op": "exists",
-                            "actualValue": "{{ $.this.activityState.ResponseHeaders['Correlation-ID'] }}",
+                            "actualValue": "{{ $.this.activityState.ResponseHeaders{{ $.env.storedCorrelationHeader }} }}",
                             "description": "Response header 'Correlation-ID' is returned as-is"
                         },
                         {
                             "op": "equals",
-                            "actualValue": "{{ $.this.activityState.ResponseHeaders['Correlation-ID'] }}",
+                            "actualValue": "{{ $.this.activityState.ResponseHeaders{{ $.env.storedCorrelationHeader }} }}",
                             "expectedValue": "{{ $.globals.correlationId }}",
                             "description": "Correlation ID in response header equals the one returned in the request body"
                         }
