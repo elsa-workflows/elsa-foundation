@@ -58,7 +58,7 @@ internal static class ShippedDelayRecoveryChecks
             KernelDb Open() => OpenWith(options.Options);
             KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
                 ? sequencedJournal ? KernelDb.ForPostgresRootSequencedJournalQualification(configuration)
-                    : PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
+                    : ProductStore.Open(configuration, PublicActor.ActorType, protectsStarts: false)
                 : KernelDb.ForSqliteRootRuntime(configuration, definitions, qualification);
 
             var cold = new EfStore(Open, postgres);
@@ -66,8 +66,7 @@ internal static class ShippedDelayRecoveryChecks
             {
                 await using var database = Open();
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
-                await cold.CreateAsync(1);
-                await cold.InstallPreviewRootSchemaAsync(token);
+                await ProductStore.PrepareAsync(Open, token);
             }
             else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification,
                 publicEventHost: new(PublicActor.ActorType, ProtectsStarts: false));
@@ -132,7 +131,7 @@ internal static class ShippedDelayRecoveryChecks
             };
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == (qualification ?? StoreFormat.RootShipped), "the journey verifies its exact store marker");
+            Check(marker.Format == (qualification ?? StoreFormat.RootFailedDeliveryRecovery), "the journey verifies its exact store marker");
             Check(await runs.SupportsSequencedJournalAsync(token),
                 "the sequenced reader is available on the selected store profile");
             var sequencedPrefixes = new Dictionary<Contract.ActorRef, Contract.ActorSequencedJournalPage>();
@@ -267,7 +266,7 @@ internal static class ShippedDelayRecoveryChecks
                 {
                     if (postgres)
                     {
-                        var ordinary = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options.Options), postgres: true);
+                        var ordinary = new EfStore(() => KernelDb.ForPostgresFailedDeliveryRecovery(options.Options), postgres: true);
                         await ordinary.InstallPreviewRootSchemaAsync(token);
                     }
                     else await SqliteEmbeddedHosting.InstallShippedAsync(path, PublicActor.ActorType, protectsStarts: false, token);

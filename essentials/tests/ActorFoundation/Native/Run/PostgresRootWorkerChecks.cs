@@ -30,10 +30,10 @@ internal static class PostgresRootWorkerChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: true);
+        KernelDb Open() => ProductStore.Open(options, PublicActor.ActorType, protectsStarts: true);
         await using var db = Open();
         Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use an empty atomic admission database.");
-        await PostgresPreviewHosting.InstallShippedAsync(options, PublicActor.ActorType, protectsStarts: true, publisherScope: null, stop);
+        await ProductStore.PrepareAsync(() => ProductStore.Open(options, PublicActor.ActorType, protectsStarts: true), stop, Defaults.ServerPartitions);
         await db.Database.ExecuteSqlRawAsync("""CREATE TABLE "AtomicPinFixture" ("Actor" text PRIMARY KEY)""", stop);
 
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));

@@ -32,7 +32,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 : await OpenSqliteAsync(Path.Combine(directory!.FullName, "kernel.db"), scope, token);
             await using var database = open();
             var marker = await database.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.RootShipped, "the installed store has the shipped root format");
+            Check(marker.Format == StoreFormat.RootFailedDeliveryRecovery, "the installed store has the shipped root format");
             var cold = new EfStore(open, postgres);
             var runtime = new WorkflowRuntime(ingress, reads);
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
@@ -184,12 +184,11 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: false);
+        KernelDb Open() => ProductStore.Open(options, PublicActor.ActorType, protectsStarts: false);
         await using var database = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(token);
+        await ProductStore.PrepareAsync(Open, token);
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
             (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
         return (Open, foundation, foundation);

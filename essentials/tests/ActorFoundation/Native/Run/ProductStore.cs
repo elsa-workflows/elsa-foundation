@@ -1,6 +1,7 @@
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Postgres;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.Native.Run;
@@ -16,6 +17,16 @@ internal static class ProductStore
         if (db.Database.IsNpgsql()) await ActorFoundationMigrations.ApplyPostgreSqlAsync(connection, Migrate, token);
         else await MigrateSqliteAsync(connection, token);
         await EfStore.PrepareMigratedStoreAsync(db, partitions, token);
+    }
+
+    /// <summary>The PostgreSQL store a host opens.</summary>
+    internal static KernelDb Open(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts) =>
+        PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(options, actorType, protectsStarts, publisherScope: null);
+
+    internal static async Task PrepareAsync(Func<KernelDb> open, CancellationToken token, int partitions = 1)
+    {
+        await using var db = open();
+        await PrepareAsync(db, token, partitions);
     }
 
     internal static Task MigrateSqliteAsync(string connection, CancellationToken token) =>

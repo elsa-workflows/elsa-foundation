@@ -247,7 +247,7 @@ internal static partial class KernelAuthoredEventChecks
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
         KernelDb OpenPostgres() => failedDeliveryRecovery
             ? PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(pg, model.Type, protectsStarts: true, null)
-            : shipped ? PostgresPreviewHosting.CreateShippedContext(pg, model.Type, publicEventHost?.ProtectsStarts == true) :
+            : shipped ? ProductStore.Open(pg, model.Type, publicEventHost?.ProtectsStarts == true) :
             pagedPublicEvents ? KernelDb.ForPostgresRootPagedPublicEventsQualification(pg) :
             publicEventHost is not null ? KernelDb.ForPostgresRootPublicEventHostQualification(pg, publicEventHost) :
             publicStarts ? KernelDb.ForPostgresRootPublicEventStartsQualification(pg) :
@@ -263,8 +263,7 @@ internal static partial class KernelAuthoredEventChecks
             else
             {
                 var cold = new EfStore(OpenPostgres, postgres: true);
-                await cold.CreateAsync(1);
-                await cold.InstallPreviewRootSchemaAsync(token);
+                await ProductStore.PrepareAsync(OpenPostgres, token);
             }
         }
         var requests = publicEventHost?.ProtectsStarts == true || failedDeliveryRecovery

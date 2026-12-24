@@ -22,7 +22,7 @@ internal static class PostgresChildWorkflowChecks
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
         KernelDb Open() => shipped
-            ? PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
+            ? ProductStore.Open(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
             : KernelDb.ForPostgresRootChildrenQualification(options);
         await using (var empty = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
@@ -30,13 +30,12 @@ internal static class PostgresChildWorkflowChecks
         var store = new EfStore(Open, postgres: true);
         if (shipped)
         {
-            await PostgresPreviewHosting.InstallShippedAsync(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false, token);
+            await ProductStore.PrepareAsync(() => ProductStore.Open(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
             Check(PostgresPreviewHosting.TakesChildren(Open), "the PostgreSQL shipped host advertises owned child starts");
         }
         else
         {
-            await store.CreateAsync(2);
-            await store.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(Open, token, 2);
         }
 
         var aliases = new WorkflowRegistry()
@@ -105,7 +104,7 @@ internal static class PostgresChildWorkflowChecks
         var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
         var parentProbe = new EfStore(() => shipped
-            ? PostgresPreviewHosting.CreateShippedContext(plannedOptions, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
+            ? ProductStore.Open(plannedOptions, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
             : KernelDb.ForPostgresRootChildrenQualification(plannedOptions), postgres: true);
         await ParentReferenceReadChecks.VerifyAsync(postgres: true, db, parentProbe, parentPlans, scope.Tenant, childReference.Id,
             reference.Id, Check, token);

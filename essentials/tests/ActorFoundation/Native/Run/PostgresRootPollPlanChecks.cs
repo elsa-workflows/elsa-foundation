@@ -80,7 +80,7 @@ internal static class PostgresRootPollPlanChecks
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var plans = new PollPlans();
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(plans).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootShipped(options, new(PublicActor.ActorType, false));
+        KernelDb Open() => ProductStore.Open(options, PublicActor.ActorType, protectsStarts: false);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var stop = timeout.Token;
         await using var db = Open();

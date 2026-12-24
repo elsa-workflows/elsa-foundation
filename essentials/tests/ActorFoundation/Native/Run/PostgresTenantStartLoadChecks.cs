@@ -27,10 +27,10 @@ internal static class PostgresTenantStartLoadChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
-        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false);
+        KernelDb Open() => ProductStore.Open(options, actor.Type, protectsStarts: false);
         await using (var empty = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "The fixture database must start empty.");
-        await PostgresPreviewHosting.InstallShippedAsync(options, actor.Type, protectsStarts: false, token);
+        await ProductStore.PrepareAsync(() => ProductStore.Open(options, actor.Type, protectsStarts: false), token, Defaults.ServerPartitions);
 
         var pressure = limited ? RootAdmissionPressure.CreateDefault() : new RootAdmissionPressure(
             new(250_000, 200_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),
@@ -43,7 +43,7 @@ internal static class PostgresTenantStartLoadChecks
         await using var observer = Open();
         var marker = await observer.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
         var partitionCount = await observer.Partitions.CountAsync(token);
-        Require(marker.Format == StoreFormat.RootShipped && observer.UsesRootDueBacklog && partitionCount > 0,
+        Require(marker.Format == StoreFormat.RootFailedDeliveryRecovery && observer.UsesRootDueBacklog && partitionCount > 0,
             "Expected the shipped pressure profile and installed partitions.");
         while (await observer.Partitions.CountAsync(row => row.Owner == Node, token) != partitionCount)
             await Task.Delay(100, token);

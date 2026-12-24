@@ -33,15 +33,14 @@ internal static class RootAdmissionPressureChecks
 
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type, false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
+            KernelDb Open() => postgres ? KernelDb.ForPostgresFailedDeliveryRecovery(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres);
             await using var db = Open();
             if (postgres)
             {
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
-                await store.CreateAsync(1);
-                await store.InstallPreviewRootSchemaAsync(token);
+                await ProductStore.PrepareAsync(Open, token);
             }
             else
                 await EfStore.InstallSqliteShippedAsync(db, 1, token);
@@ -190,7 +189,7 @@ internal static class RootAdmissionPressureChecks
 
                 KernelDb OpenWithOwnedConnection()
                 {
-                    var context = KernelDb.ForPostgresRootShipped(singleOptions);
+                    var context = KernelDb.ForPostgresFailedDeliveryRecovery(singleOptions);
                     try
                     {
                         context.Database.OpenConnection();

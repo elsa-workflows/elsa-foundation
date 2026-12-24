@@ -1,3 +1,4 @@
+using Kernel.Native.Run;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Postgres;
@@ -71,7 +72,7 @@ internal static partial class WorkbenchPostgresPreview
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ConnectionString).Options;
         KernelDb Open() => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false)
+            ? ProductStore.Open(options, actor.Type, protectsStarts: false)
             : KernelDb.ForSqliteRootShipped(options);
         try
         {
@@ -80,7 +81,7 @@ internal static partial class WorkbenchPostgresPreview
             {
                 await using (var empty = Open())
                     Require(await Kernel.Native.Run.PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
-                await PostgresPreviewHosting.InstallShippedAsync(options, actor.Type, protectsStarts: false, token);
+                await ProductStore.PrepareAsync(() => ProductStore.Open(options, actor.Type, protectsStarts: false), token, Defaults.ServerPartitions);
             }
             else
             {

@@ -44,7 +44,7 @@ internal static class PostgresLiveRemoteHttpChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootShipped(options, new(LiveWorkflowActor.ActorType, false));
+        KernelDb Open() => ProductStore.Open(options, LiveWorkflowActor.ActorType, protectsStarts: false);
         var ownerConnection = new NpgsqlConnectionStringBuilder(connection)
         {
             ApplicationName = "elsa-live-reply-owner",
@@ -55,8 +55,7 @@ internal static class PostgresLiveRemoteHttpChecks
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the PostgreSQL database is empty");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
 
         const string owner = "a-workflow-owner";
         const string caller = "z-http-caller";
@@ -197,7 +196,7 @@ internal static class PostgresLiveRemoteHttpChecks
 
         KernelDb OpenOwner()
         {
-            var context = KernelDb.ForPostgresRootShipped(ownerOptions);
+            var context = KernelDb.ForPostgresFailedDeliveryRecovery(ownerOptions);
             try
             {
                 context.Database.OpenConnection();

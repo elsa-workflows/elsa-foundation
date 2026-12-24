@@ -71,7 +71,7 @@ internal static class ShippedWriteBudget
         var definitions = new SqliteAdmissionDefinitions();
         IDisposable? sqliteFile = null;
         DbContextOptions<KernelDb>? hostedOptions = null;
-        KernelDb At(DbContextOptions<KernelDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType, protectsStarts: false)
+        KernelDb At(DbContextOptions<KernelDb> settings) => postgres ? ProductStore.Open(settings, PublicActor.ActorType, protectsStarts: false)
             : KernelDb.ForSqliteRootRuntime(settings, definitions);
         KernelDb Open() => At(hostedOptions ?? options.Options);
         KernelDb Observe() => At(observerOptions.Options);
@@ -87,8 +87,7 @@ internal static class ShippedWriteBudget
             {
                 await using var empty = Observe();
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "The PostgreSQL database must be empty.");
-                await observer.CreateAsync(1);
-                await observer.InstallPreviewRootSchemaAsync(token);
+                await ProductStore.PrepareAsync(Observe, token);
                 var requests = PostgresPreviewHosting.CreateRequests(Open, Node, PublicActor.ActorType);
                 var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, PublicActor.ActorType, requests, cancellationToken: token);
                 (ingress, reads, transport, pressure) = (foundation, foundation, requests, requests.Pressure);
@@ -107,7 +106,7 @@ internal static class ShippedWriteBudget
                 var markers = await db.StoreVersions.AsNoTracking()
                     .Where(row => row.Id == StoreVersionEntity.MarkerId || row.Id == StoreDefinitionsRevision.MarkerId)
                     .OrderBy(row => row.Id).ToListAsync(token);
-                Check(markers is [var family, _] && family.Format == StoreFormat.RootShipped && db.UsesRootDueBacklog,
+                Check(markers is [var family, _] && family.Format == StoreFormat.RootFailedDeliveryRecovery && db.UsesRootDueBacklog,
                     "The fixture must run the shipped profile with its pressure capability.");
                 Console.WriteLine($"{(postgres ? "PostgreSQL" : "SQLite")} shipped {markers[0].Format}, definitions " +
                     $"{markers[1].StoreSchema}/{markers[1].MessageProtocol}/{markers[1].JournalCodec}, owned SQL, " +

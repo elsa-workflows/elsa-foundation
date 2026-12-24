@@ -225,7 +225,7 @@ internal static class KernelHttpWaitChecks
             var race = new PostgresEventRace();
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
-            KernelDb Open() => shipped ? KernelDb.ForPostgresRootShipped(options, new(PublicWorkflow.ActorType, false)) :
+            KernelDb Open() => shipped ? ProductStore.Open(options, PublicWorkflow.ActorType, protectsStarts: false) :
                 KernelDb.ForPostgresRootLiveEventQualification(options);
             race.IsBlockingAsync = async (pid, ct) =>
             {
@@ -238,8 +238,7 @@ internal static class KernelHttpWaitChecks
             await using var database = Open();
             Require(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the PostgreSQL event fixture uses a dedicated empty database");
             var cold = new EfStore(Open, postgres: true);
-            await cold.CreateAsync(1);
-            await cold.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(Open, token);
             var requests = PostgresPreviewHosting.CreateRequests(Open, node, model.Type);
             var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, model.Type, Authorize,
                 requests, cancellationToken: token);
