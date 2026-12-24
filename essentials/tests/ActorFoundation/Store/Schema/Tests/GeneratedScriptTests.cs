@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
@@ -68,7 +69,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     public async Task It_upgrades_a_store_when_a_later_migration_moves_the_version_marker()
     {
         var (database, _) = await CreateStoreAsync("SELECT 1 WHERE false");
-        var later = LaterMigration.Script();
+        var later = await LaterScriptAsync();
 
         Assert.Equal((0, ""), await server.RunAsync(database, later));
         var upgraded = await server.DumpAsync(database);
@@ -84,7 +85,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     {
         var (database, before) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = 41");
 
-        var (_, error) = await server.RunAsync(database, LaterMigration.Script(), stopOnError: false);
+        var (_, error) = await server.RunAsync(database, await LaterScriptAsync(), stopOnError: false);
 
         Assert.Equal(before, await server.DumpAsync(database));
         Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
@@ -98,9 +99,12 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         return (database, await server.DumpAsync(database));
     }
 
-    private static async Task<string> ScriptAsync()
+    private static Task<string> ScriptAsync() => ScriptAsync(typeof(ActorFoundationEfModule).Assembly, ActorFoundationEfModule.ModuleName);
+
+    private static Task<string> LaterScriptAsync() => ScriptAsync(typeof(LaterDbContext).Assembly, LaterDbContext.ModuleName);
+
+    private static async Task<string> ScriptAsync(Assembly assembly, string module)
     {
-        var assembly = typeof(ActorFoundationEfModule).Assembly;
         var name = assembly.GetName().Name!;
         var output = Directory.CreateTempSubdirectory("elsa-script-");
         try
@@ -110,7 +114,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
                 version = 1,
                 command = "script",
                 provider = "PostgreSql",
-                selection = new { kind = "modules", modules = new[] { ActorFoundationEfModule.ModuleName } },
+                selection = new { kind = "modules", modules = new[] { module } },
                 output = output.FullName,
                 host = new { name = "tests", providerAgreement = "not-checked", environment = "Production" },
                 engine = new { package = "Npgsql.EntityFrameworkCore.PostgreSQL", version = "0-test", source = "host-deps-file" },

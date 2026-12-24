@@ -2,12 +2,18 @@ using System.Reflection;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tooling;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
+
+[assembly: EfModule(
+    Elsa.ActorFoundation.Store.Schema.Tests.LaterDbContext.ModuleName,
+    typeof(ActorFoundationDbContext),
+    HistoryModule = ActorFoundationEfModule.HistoryModuleName,
+    PostgreSql = typeof(Elsa.ActorFoundation.Store.Schema.Tests.LaterDbContext),
+    ConnectsItself = true)]
 
 namespace Elsa.ActorFoundation.Store.Schema.Tests;
 
@@ -31,21 +37,23 @@ internal sealed class LaterMigration : Migration
         b.ToTable("KernelStoreVersions");
         b.HasData(new { Id = 1, StoreSchema = 3, MessageProtocol, JournalCodec = 1 });
     });
+}
 
-    /// <summary>The engine's script with this migration added, made the way the persistence tool makes it.</summary>
-    public static string Script()
-    {
-        var builder = new DbContextOptionsBuilder<ActorFoundationPostgreSqlDbContext>();
-        EfRelationalProviderBinding.UseMigrationsFrom(builder, "PostgreSql", "Host=localhost;Database=elsa",
-            ActorFoundationEfModule.HistoryTableName, typeof(ActorFoundationEfModule).Assembly);
-        builder.ReplaceService<IMigrationsAssembly, WithLaterMigration>();
-        using var context = new ActorFoundationPostgreSqlDbContext(builder.Options);
-        return EfPostgreSqlScript.Rewrite(
-            ActorFoundationEfModule.ModuleName,
-            context.GetService<IMigrator>().GenerateScript(null, null, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent),
-            context.GetService<IHistoryRepository>().GetCreateIfNotExistsScript(),
-            ((IEfMigrationScriptPrecondition)context).GetMigrationScriptPrecondition());
-    }
+/// <summary>
+/// The engine's module with <see cref="LaterMigration"/> added, so that the persistence tool generates its script as it does the
+/// engine's own.
+/// </summary>
+internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) : ActorFoundationDbContext(options), IEfMigrationScriptPrecondition
+{
+    public const string ModuleName = "ActorFoundationLater";
+
+    string IEfMigrationScriptPrecondition.GetMigrationScriptPrecondition() => ActorFoundationScriptPrecondition.PostgreSql(this);
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.ReplaceService<IMigrationsAssembly, WithLaterMigration>();
+
+    // The script comes from the migrations, not from this model.
+    protected override void ConfigureProvider(ModelBuilder modelBuilder) { }
 
 #pragma warning disable EF1001 // Elsa's own migrations assembly extends the same EF type.
     private sealed class WithLaterMigration(
@@ -55,8 +63,13 @@ internal sealed class LaterMigration : Migration
         IDiagnosticsLogger<DbLoggerCategory.Migrations> logger)
         : MigrationsAssembly(currentContext, options, idGenerator, logger)
     {
-        public override IReadOnlyDictionary<string, TypeInfo> Migrations =>
-            new SortedDictionary<string, TypeInfo>(base.Migrations.ToDictionary(), StringComparer.Ordinal) { [Id] = typeof(LaterMigration).GetTypeInfo() };
+        public override IReadOnlyDictionary<string, TypeInfo> Migrations { get; } = new SortedDictionary<string, TypeInfo>(
+            typeof(ActorFoundationPostgreSqlDbContext).Assembly.DefinedTypes
+                .Where(type => type.IsSubclassOf(typeof(Migration)) &&
+                    type.GetCustomAttribute<DbContextAttribute>()?.ContextType == typeof(ActorFoundationPostgreSqlDbContext))
+                .Append(typeof(LaterMigration).GetTypeInfo())
+                .ToDictionary(type => type.GetCustomAttribute<MigrationAttribute>()!.Id),
+            StringComparer.Ordinal);
     }
 #pragma warning restore EF1001
 }

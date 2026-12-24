@@ -11,7 +11,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// </summary>
 internal static class ActorFoundationScriptPrecondition
 {
-    public static string PostgreSql(ActorFoundationPostgreSqlDbContext context)
+    public static string PostgreSql(ActorFoundationDbContext context)
     {
         var migrations = context.GetService<IMigrationsAssembly>();
         var markers = migrations.Migrations.ToDictionary(
