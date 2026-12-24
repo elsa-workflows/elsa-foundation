@@ -49,7 +49,6 @@ CORE_FILTER = "Elsa.Server.Core.slnf"
 
 # Every shard reads these before or while it builds, or they decide what a shard is. A change selects everything.
 SHARED_PREFIXES = (".github/", "tools/ci/", "tools/maps/", "tools/architecture/", "tools/solution-filters/")
-SHARED_FILES = ("tools/bpmn/restore_evidence.py",)
 SHARED_NAMES = ("global.json", "nuget.config", ".editorconfig", "packages.lock.json")
 SHARED_SUFFIXES = (".sln", ".slnx", ".globalconfig", ".ruleset")
 # A spec's published contracts (change_scope EXCLUDE). The one test that reads one, ManagementApiOperationInventoryTests,
@@ -475,7 +474,7 @@ def shared_input(path: str, graph: Graph | None = None, *, single_test_owner: bo
     if path.startswith(PROTOTYPES):
         # Other prototype-local build inputs are scoped to their consumers, rather than every server shard.
         return None
-    if path.startswith(SHARED_PREFIXES) or path in SHARED_FILES:
+    if path.startswith(SHARED_PREFIXES):
         return "CI, map or build tooling"
     if name.startswith("Directory.") and name.endswith((".props", ".targets", ".rsp")):
         return "a shared MSBuild file"
@@ -627,7 +626,6 @@ def fixture_tree() -> Tree:
         "studio/package.json": "",
         "studio/Directory.Build.props": "<Project />",
         "tools/ci/test-tiers.json": "{}",
-        "tools/bpmn/restore_evidence.py": "",
         "README.md": "",
         "website/index.html": "",
         "EXTENSION_POINTS.md": "",
@@ -683,7 +681,7 @@ def self_test() -> int:
         "tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj"}))
     for path in ("Directory.Build.props", "VersionLines.props", "studio/Directory.Build.props", "global.json",
                  "NuGet.config", "Elsa.Server.slnx", "tools/ci/test-tiers.json",
-                 ".github/workflows/ci.yml", "tools/maps/x.cs", "tools/bpmn/restore_evidence.py", "packages.lock.json",
+                 ".github/workflows/ci.yml", "tools/maps/x.cs", "packages.lock.json",
                  ".editorconfig"):
         check(f"shared input selects everything: {path}", run(path, "src/Leaf/Leaf.cs").everything)
     check("a project every project gets from Directory.Build.props selects everything",
