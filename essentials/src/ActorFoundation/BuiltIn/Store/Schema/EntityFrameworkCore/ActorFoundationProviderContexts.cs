@@ -5,9 +5,12 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 
-public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFoundationPostgreSqlDbContext> options) : ActorFoundationDbContext(options)
+public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFoundationPostgreSqlDbContext> options) : ActorFoundationDbContext(options),
+    IEfMigrationScriptPrecondition
 {
     public const string ExpectedProviderName = EfProviderNames.PostgreSql;
+
+    string IEfMigrationScriptPrecondition.GetMigrationScriptPrecondition() => ActorFoundationScriptPrecondition.PostgreSql(this);
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

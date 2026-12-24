@@ -1,0 +1,102 @@
+using System.Text;
+using System.Text.Json;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.Persistence.EntityFramework.Tooling;
+using Xunit;
+
+namespace Elsa.ActorFoundation.Store.Schema.Tests;
+
+/// <summary>
+/// The PostgreSQL script that <c>dotnet elsa persistence script</c> writes, run with <c>psql</c> as a deployment pipeline runs it.
+/// Npgsql would hide a statement that runs before the transaction: it sends the whole file at once, and PostgreSQL then takes the
+/// earlier statements into the transaction.
+/// </summary>
+public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<PsqlServer>
+{
+    private const string History = "\"__EFMigrationsHistory_ElsaActorFoundation\"";
+    private const string NoHistory = "holds engine tables without a migration history";
+    private const string UnknownMigration = "has migrations this script does not know";
+    private const string OtherVersion = "expected 3/42/1";
+
+    [SkippableFact]
+    public async Task It_creates_the_store_and_a_second_run_changes_nothing()
+    {
+        var database = await server.CreateDatabaseAsync();
+        var script = await ScriptAsync();
+
+        Assert.Equal((0, ""), await server.RunAsync(database, script));
+        var created = await server.DumpAsync(database);
+        Assert.Contains("KernelStoreVersions", created, StringComparison.Ordinal);
+        Assert.Equal((0, ""), await server.RunAsync(database, script));
+
+        Assert.Equal(created, await server.DumpAsync(database));
+    }
+
+    [SkippableTheory]
+    [InlineData($"DROP TABLE {History}", NoHistory)]
+    [InlineData($"DELETE FROM {History}", NoHistory)]
+    [InlineData($"UPDATE {History} SET \"MigrationId\" = '20261201000000_Initial'", UnknownMigration)]
+    [InlineData($"INSERT INTO {History} VALUES ('20990101000000_Newer', '10.0.10')", UnknownMigration)]
+    [InlineData("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = 41", OtherVersion)]
+    [InlineData("DELETE FROM \"KernelStoreVersions\"", OtherVersion)]
+    [InlineData("DROP TABLE \"KernelStoreVersions\"", OtherVersion)]
+    public async Task It_refuses_an_incompatible_store_and_changes_nothing(string damage, string reason)
+    {
+        var (database, before) = await CreateStoreAsync(damage);
+
+        var (exitCode, error) = await server.RunAsync(database, await ScriptAsync());
+
+        Assert.Equal(before, await server.DumpAsync(database));
+        Assert.Equal(3, exitCode);
+        Assert.Contains(reason, error, StringComparison.Ordinal);
+    }
+
+    /// <summary>Without <c>ON_ERROR_STOP</c>, psql runs every later statement and exits 0. The failed transaction must refuse them all.</summary>
+    [SkippableFact]
+    public async Task It_changes_nothing_when_psql_continues_after_the_refusal()
+    {
+        var (database, before) = await CreateStoreAsync($"DROP TABLE {History}");
+
+        var (_, error) = await server.RunAsync(database, await ScriptAsync(), stopOnError: false);
+
+        Assert.Equal(before, await server.DumpAsync(database));
+        Assert.Contains(NoHistory, error, StringComparison.Ordinal);
+    }
+
+    private async Task<(string Database, string Dump)> CreateStoreAsync(string damage)
+    {
+        var database = await server.CreateDatabaseAsync();
+        Assert.Equal((0, ""), await server.RunAsync(database, await ScriptAsync()));
+        Assert.Equal((0, ""), await server.RunAsync(database, damage + ";"));
+        return (database, await server.DumpAsync(database));
+    }
+
+    private static async Task<string> ScriptAsync()
+    {
+        var assembly = typeof(ActorFoundationEfModule).Assembly;
+        var name = assembly.GetName().Name!;
+        var output = Directory.CreateTempSubdirectory("elsa-script-");
+        try
+        {
+            using var request = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                version = 1,
+                command = "script",
+                provider = "PostgreSql",
+                selection = new { kind = "modules", modules = new[] { ActorFoundationEfModule.ModuleName } },
+                output = output.FullName,
+                host = new { name = "tests", providerAgreement = "not-checked", environment = "Production" },
+                engine = new { package = "Npgsql.EntityFrameworkCore.PostgreSQL", version = "0-test", source = "host-deps-file" },
+                packages = new[] { new { assembly = name, id = name, version = "0-test", source = "host-deps-file" } }
+            }));
+            using var response = new MemoryStream();
+            var exitCode = await EfToolingHost.RunAsync(request, response, [assembly]);
+            Assert.True(exitCode == 0, Encoding.UTF8.GetString(response.ToArray()));
+            return await File.ReadAllTextAsync(Assert.Single(output.GetFiles("*.sql")).FullName);
+        }
+        finally
+        {
+            output.Delete(recursive: true);
+        }
+    }
+}

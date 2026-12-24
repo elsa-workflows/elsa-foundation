@@ -847,6 +847,15 @@ public static class EfToolingHost
                 // composes them: Idempotent alone drops the batch separators each engine's own client needs.
                 ? context.GetService<IMigrator>().GenerateScript(null, null, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent)
                 : null;
+            if (script is not null && provider == "PostgreSql")
+            {
+                script = EfPostgreSqlScript.Rewrite(
+                    descriptor.Name,
+                    script,
+                    context.GetService<IHistoryRepository>().GetCreateIfNotExistsScript(),
+                    (context as IEfMigrationScriptPrecondition)?.GetMigrationScriptPrecondition());
+            }
+
             return (new EfModulePlanEntry(order, descriptor, contextType.Name, ids, actions[descriptor.Name]), script);
         }
         catch (Exception failure) when (failure is not EfToolingRefusal and not OperationCanceledException)

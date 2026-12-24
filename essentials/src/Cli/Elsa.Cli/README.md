@@ -348,6 +348,22 @@ Both exit 1.
 conditional statement to wrap a migration in — and a plain script would sit in the same directory looking
 identical to every other file while being unsafe to re-run.
 
+## PostgreSQL
+
+Run each file with `psql -X -v ON_ERROR_STOP=1 -f <file>`. Without `ON_ERROR_STOP`, `psql` prints an error and still exits 0, so a
+pipeline would report success.
+
+The file creates the module's migration history table inside its first transaction, so a failure there leaves nothing behind. Each
+migration has a transaction of its own: when a later one fails, the earlier ones stay.
+
+The `ActorFoundation` file first checks the database, and stops without changes when:
+
+- the engine's tables exist without a migration history, as earlier previews created them;
+- the history holds a migration the file does not know, such as one from a newer Elsa version; or
+- the version marker in `KernelStoreVersions` differs from what the latest applied migration wrote.
+
+It does not compare the tables themselves, so a missing index or column goes unnoticed.
+
 ## MySQL
 
 A MySQL `.sql` file carries one `elsa_migrate_<module-slug>` stored procedure, which it creates, calls and

@@ -1,0 +1,69 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+
+/// <summary>
+/// Stops the generated script on a database that is not this engine's store. The script itself looks only at migration names, so it
+/// would report success on a store with another version (#6906).
+/// </summary>
+internal static class ActorFoundationScriptPrecondition
+{
+    public static string PostgreSql(ActorFoundationPostgreSqlDbContext context)
+    {
+        var migrations = context.GetService<IMigrationsAssembly>();
+        var markers = migrations.Migrations.ToDictionary(
+            migration => migration.Key,
+            migration => Marker(migration.Key, migrations.CreateMigration(migration.Value, ActorFoundationPostgreSqlDbContext.ExpectedProviderName)));
+        var history = $"\"{ActorFoundationEfModule.HistoryTableName}\"";
+
+        return $"""
+            DO $ELSA$
+            DECLARE
+                unknown text;
+                latest text;
+                expected text;
+                actual text;
+            BEGIN
+                IF to_regclass('{history}') IS NOT NULL THEN
+                    SELECT string_agg("MigrationId", ', ' ORDER BY "MigrationId") INTO unknown FROM {history}
+                        WHERE "MigrationId" NOT IN ({string.Join(", ", markers.Keys.Select(id => $"'{id}'"))});
+                    SELECT max("MigrationId" COLLATE "C") INTO latest FROM {history};
+                END IF;
+                IF unknown IS NOT NULL THEN
+                    RAISE EXCEPTION 'The workflow engine''s database has migrations this script does not know: %.', unknown
+                        USING HINT = 'Use a new database, or the Elsa version that created this one.';
+                END IF;
+                IF latest IS NULL THEN
+                    IF to_regclass('"KernelStoreVersions"') IS NOT NULL THEN
+                        RAISE EXCEPTION 'This database holds engine tables without a migration history. An earlier Elsa preview created them, and they cannot be upgraded.'
+                            USING HINT = 'Use a new database, or delete the engine''s tables.';
+                    END IF;
+                    RETURN;
+                END IF;
+                expected := CASE latest
+                    {string.Join("\n        ", markers.Select(marker => $"WHEN '{marker.Key}' THEN '{marker.Value}'"))}
+                END;
+                IF to_regclass('"KernelStoreVersions"') IS NOT NULL THEN
+                    SELECT concat_ws('/', "StoreSchema", "MessageProtocol", "JournalCodec") INTO actual FROM "KernelStoreVersions" WHERE "Id" = 1;
+                END IF;
+                IF actual IS DISTINCT FROM expected THEN
+                    RAISE EXCEPTION 'The workflow engine''s store has version %, expected %.', coalesce(actual, 'none'), expected
+                        USING HINT = 'Use a new database, or the Elsa version that created this one.';
+                END IF;
+            END $ELSA$;
+            """;
+    }
+
+    /// <summary>The version marker the store holds once <paramref name="migration"/> is its latest, from the rows the migration's own model seeds.</summary>
+    private static string Marker(string id, Migration migration)
+    {
+        var marker = migration.TargetModel.FindEntityType(typeof(StoreVersionEntity).FullName!)?.GetSeedData()
+            .SingleOrDefault(row => row[nameof(StoreVersionEntity.Id)] is 1);
+        return marker is null
+            ? throw new InvalidOperationException($"Migration '{id}' has no version marker, so a script cannot check the store it leaves.")
+            : $"{marker[nameof(StoreVersionEntity.StoreSchema)]}/{marker[nameof(StoreVersionEntity.MessageProtocol)]}/{marker[nameof(StoreVersionEntity.JournalCodec)]}";
+    }
+}
