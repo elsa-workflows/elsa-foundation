@@ -69,7 +69,7 @@ internal static partial class Elsa3FlowchartGraphBuilder
 
             var start = StartCandidate(inbound);
             var forward = RemoveLoops(edges, start);
-            var races = CheckJoins(edges, forward);
+            var races = CheckJoins(edges, forward, start);
             if (_failed)
                 return;
 
@@ -534,17 +534,20 @@ internal static partial class Elsa3FlowchartGraphBuilder
         /// A loopback runs its target again at once in both engines, and a join counts only its other connections. Refused:
         /// a loop into a construct that leads to several activities; two loopbacks one completion follows, which Elsa 3 ran
         /// twice; and a join a branch reaches around the loop, whose arrivals no longer match up after the first pass.
+        /// Constructs become connections, so a loopback counts from and to the activities behind them.
         /// </summary>
         private void CheckLoop(Edge loopback, HashSet<Edge> back, List<Edge> forward)
         {
             var head = loopback.Target;
-            if (Construct(head) is not null && forward.Count(edge => ReferenceEquals(edge.Source, head)) != 1)
+            var targets = Targets(loopback, forward);
+            if (targets.Count != 1)
                 EdgeError(GraphLoopUnsupported, loopback,
                     $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}' ({head.Type}), which does not lead to exactly one activity. Elsa 4 has no activity there to loop back to.",
                     "In Elsa 3, put one activity where the loop starts and connect the loop to it, and run the migration again.");
-            else if (back.Any(other => other.Index < loopback.Index && ReferenceEquals(other.Source, loopback.Source) && ReferenceEquals(other.Target, head) && FollowedTogether(other, loopback)))
+            else if (back.Any(other => other.Index < loopback.Index && Targets(other, forward).SetEquals(targets) &&
+                                       Origins(other, forward).Any(first => Origins(loopback, forward).Any(second => FollowedTogether(first, second)))))
                 EdgeError(GraphLoopUnsupported, loopback,
-                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}', as another connection does that '{NodeId(loopback.Source)}' can follow at the same time. Elsa 3 then ran '{NodeId(head)}' twice; Elsa 4 runs it once.",
+                    $"Connection {loopback.Index} from '{NodeId(loopback.Source)}' loops back to '{NodeId(head)}', as another connection does that is followed at the same time. Elsa 3 then ran '{NodeId(head)}' twice; Elsa 4 runs it once.",
                     "In Elsa 3, keep only one of the connections, and run the migration again.");
             else if (JoinReachedAround(head, forward) is { } join)
                 EdgeError(GraphLoopUnsupported, loopback,
@@ -552,10 +555,23 @@ internal static partial class Elsa3FlowchartGraphBuilder
                     $"In Elsa 3, give the path that does not pass '{NodeId(head)}' its own copy of '{NodeId(join)}' and what follows it, or use a While, For or ForEach activity for the loop. Then run the migration again.");
         }
 
+        /// <summary>The activities <paramref name="edge"/> leads to, through any constructs.</summary>
+        private HashSet<Elsa3Activity> Targets(Edge edge, List<Edge> forward)
+        {
+            var reached = Reach(edge.Target, node => Construct(node) is null ? [] : forward.Where(next => ReferenceEquals(next.Source, node)).Select(next => next.Target));
+            reached.RemoveWhere(node => Construct(node) is not null);
+            return reached;
+        }
+
+        /// <summary>The connections that leave an activity and lead, through any constructs, into <paramref name="edge"/>, or the connection itself.</summary>
+        private IEnumerable<Edge> Origins(Edge edge, List<Edge> forward) =>
+            Construct(edge.Source) is null ? [edge] : forward.Where(previous => ReferenceEquals(previous.Target, edge.Source)).SelectMany(previous => Origins(previous, forward));
+
         /// <summary>Whether one completion can follow both connections: they share an Elsa 4 port, or leave a switch that can match several cases.</summary>
         private static bool FollowedTogether(Edge first, Edge second) =>
-            StringComparer.Ordinal.Equals(first.Source.Type, FlowSwitchType) ||
-            first.Elsa4Ports.Intersect(second.Elsa4Ports, StringComparer.Ordinal).Any();
+            ReferenceEquals(first.Source, second.Source) &&
+            (StringComparer.Ordinal.Equals(first.Source.Type, FlowSwitchType) ||
+             first.Elsa4Ports.Intersect(second.Elsa4Ports, StringComparer.Ordinal).Any());
 
         /// <summary>The first join inside or behind the loop at <paramref name="head"/> that a path reaches without passing the head; Elsa 4 refuses such a graph.</summary>
         private Elsa3Activity? JoinReachedAround(Elsa3Activity head, List<Edge> forward)

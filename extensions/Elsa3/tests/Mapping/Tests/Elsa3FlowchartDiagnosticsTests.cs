@@ -31,6 +31,8 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         { "duplicate-id-unconnected", Elsa3ActivityDiagnosticCodes.GraphDuplicateNodeId, "$.root.activities[1]", "dup" },
         { "fork-at-start", Elsa3ActivityDiagnosticCodes.GraphStartAmbiguous, "$.root.activities[0]", "fork" },
         { "loop-into-fork", Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported, "$.root.connections[2]", "x" },
+        { "loop-into-fork-behind-fork", Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported, "$.root.connections[4]", "a" },
+        { "two-loopbacks-at-once-through-forks", Elsa3ActivityDiagnosticCodes.GraphLoopUnsupported, "$.root.connections[3]", "fork" },
     };
 
     [Theory]
@@ -403,6 +405,15 @@ public sealed class Elsa3FlowchartDiagnosticsTests
             case "loop-into-fork":
                 chart = Flowchart("root", Write("a"), Activity("fork", "Elsa.FlowFork", ("branches", Expression("Object", "[\"b\",\"c\"]", "String[]"))), Write("x"), Write("y"));
                 chart.Connections = [Connect("a", "Done", "fork"), Connect("fork", "b", "x"), Connect("x", "Done", "fork"), Connect("fork", "c", "y")];
+                break;
+            case "loop-into-fork-behind-fork":
+                chart = Flowchart("root", Write("start"), Activity("outer", "Elsa.FlowFork"), Activity("inner", "Elsa.FlowFork"), Write("a"), Write("b"));
+                chart.Connections = [Connect("start", "Done", "outer"), Connect("outer", "Done", "inner"), Connect("inner", "Done", "a"),
+                    Connect("inner", "Done", "b"), Connect("a", "Done", "outer")];
+                break;
+            case "two-loopbacks-at-once-through-forks":
+                chart = Flowchart("root", Write("start"), Write("a"), Activity("fork", "Elsa.FlowFork"));
+                chart.Connections = [Connect("start", "Done", "a"), Connect("a", "Done", "a"), Connect("a", "Done", "fork"), Connect("fork", "Done", "a")];
                 break;
             case "start-trigger-with-inbound":
                 // Spec 238 D8: a run started by 'second' cannot begin there, because 'a' leads into it.

@@ -38,6 +38,19 @@ public sealed class Elsa3FirstWinsJoinTests
     }
 
     [Fact]
+    public async Task A_longer_branch_gets_an_id_no_other_activity_has()
+    {
+        var chart = Race(true, Write("remind"), Wait("approved"), Delay("deadline"), Sequence("other", Write("join.branch-1")));
+        chart.Connections = [.. Start(true, "remind", "deadline", "other"), Connect("remind", "Done", "approved"),
+            Connect("approved", "Done", "join"), Connect("deadline", "Done", "join"), Connect("join", "Done", "end")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("join.branch-1-2", Node(result.Value!.State, "join").Structure!.Payload.GetProperty("branches")[0].GetProperty("activity").GetProperty("nodeId").GetString());
+    }
+
+    [Fact]
     public async Task A_branch_that_leads_elsewhere_stays_beside_the_race()
     {
         var chart = Race(true, Wait("approved"), Delay("deadline"), Write("log"));
@@ -95,6 +108,8 @@ public sealed class Elsa3FirstWinsJoinTests
     [InlineData("branch-with-a-break")]
     [InlineData("branch-that-starts-the-workflow")]
     [InlineData("loop-back-to-the-join")]
+    [InlineData("branch-that-holds-the-start")]
+    [InlineData("join-that-is-the-start")]
     public async Task Any_other_shape_is_refused(string shape)
     {
         var chart = Race(true, Wait("approved"), Delay("deadline"));
@@ -126,7 +141,15 @@ public sealed class Elsa3FirstWinsJoinTests
                 Reconnect(chart, ("approved", "join"), Connect("approved", "Done", "stop"), Connect("stop", "Done", "join"));
                 break;
             case "branch-that-starts-the-workflow":
-                chart.Activities!.Single(activity => activity.Id == "approved").CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
+                Flag(chart, "approved");
+                break;
+            case "branch-that-holds-the-start":
+                Add(chart, Write("remind"));
+                Reconnect(chart, ("fork", "approved"), Connect("fork", "Done", "remind"), Connect("remind", "Done", "approved"));
+                Flag(chart, "remind");
+                break;
+            case "join-that-is-the-start":
+                Flag(chart, "join");
                 break;
             case "loop-back-to-the-join":
                 chart.Connections.Add(Connect("end", "Done", "join"));
@@ -145,6 +168,9 @@ public sealed class Elsa3FirstWinsJoinTests
     private static IEnumerable<Elsa3Connection> Start(bool withFork, params string[] branches) => withFork
         ? [Connect("start", "Done", "fork"), .. branches.Select(branch => Connect("fork", "Done", branch))]
         : branches.Select(branch => Connect("start", "Done", branch));
+
+    private static void Flag(Elsa3Activity chart, string nodeId) =>
+        chart.Activities!.Single(activity => activity.Id == nodeId).CustomProperties = new Elsa3ActivityCustomProperties { CanStartWorkflow = true };
 
     private static void Add(Elsa3Activity chart, Elsa3Activity activity) => chart.Activities = [.. chart.Activities!, activity];
 

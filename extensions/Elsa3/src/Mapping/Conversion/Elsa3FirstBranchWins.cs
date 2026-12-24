@@ -89,6 +89,7 @@ internal static class Elsa3FirstBranchWins
         if (await ResolveAsync(ParallelType) is not { } parallelType || await ResolveAsync(SequenceType) is not { } sequenceType)
             return null;
 
+        plan.Nodes.Remove(join.Node);
         var parallel = Add(join.Node.NodeId ?? join.Node.Id, ParallelType, parallelType, flowchart.Node);
         parallel.Node.Name = join.Node.Name;
         parallel.Node.Metadata = join.Node.Metadata;
@@ -117,7 +118,7 @@ internal static class Elsa3FirstBranchWins
 
         Elsa3Activity Chain(IReadOnlyList<Elsa3Activity> activities, int number)
         {
-            var sequence = Add($"{parallel.Node.NodeId}.branch-{number}", SequenceType, sequenceType, parallel.Node);
+            var sequence = Add(UnusedId($"{parallel.Node.NodeId}.branch-{number}"), SequenceType, sequenceType, parallel.Node);
             foreach (var activity in activities)
             {
                 sequence.Slots.Add(new Elsa3SlotChild(ActivitiesSlot, null, Move(activity, sequence)));
@@ -125,6 +126,12 @@ internal static class Elsa3FirstBranchWins
             }
 
             return sequence.Node;
+        }
+
+        string UnusedId(string id)
+        {
+            var taken = plan.Nodes.Keys.Select(Elsa3ConversionDiagnostics.NodeId).ToHashSet(StringComparer.Ordinal);
+            return Enumerable.Range(1, int.MaxValue).Select(attempt => attempt == 1 ? id : $"{id}-{attempt}").First(candidate => !taken.Contains(candidate));
         }
 
         Elsa3Activity Move(Elsa3Activity activity, Elsa3NodePlan container)

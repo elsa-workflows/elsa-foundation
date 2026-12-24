@@ -404,7 +404,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     branches is the exception: a `Parallel` takes its place.
   - Joins: an implicit join and `WaitAllActive` convert. `WaitAny` converts when its branches cannot run at the same
     time. When they can, they must start at one point and lead straight to the join. If each waits for something on the
-    way (an event, a delay), they become a `Parallel` with a threshold of one, which cancels the others. If each is one
+    way (an event, a delay) and the workflow starts before them, they become a `Parallel` with a threshold of one, which
+    cancels the others. If each is one
     activity that never waits, Elsa 3 ran them all before the join, so they become an implicit join. `WaitAll` converts
     when every branch provably runs. Otherwise `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`.
   - A loop converts wherever it starts, also with several ways back and inside another loop. Refused with

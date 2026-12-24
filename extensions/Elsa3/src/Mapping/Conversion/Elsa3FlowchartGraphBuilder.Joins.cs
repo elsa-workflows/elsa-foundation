@@ -15,7 +15,7 @@ internal static partial class Elsa3FlowchartGraphBuilder
     private sealed partial class Graph
     {
         /// <summary>Refuses each join Elsa 4 cannot run alike, and returns the first-wins joins that become a Parallel.</summary>
-        private List<(Elsa3Activity Join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> Branches)> CheckJoins(List<Edge> edges, List<Edge> forward)
+        private List<(Elsa3Activity Join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> Branches)> CheckJoins(List<Edge> edges, List<Edge> forward, Elsa3Activity? start)
         {
             var races = new List<(Elsa3Activity Join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> Branches)>();
             foreach (var join in _children.Where(child => Construct(child) == Elsa3GraphConstructKind.Join))
@@ -34,12 +34,14 @@ internal static partial class Elsa3FlowchartGraphBuilder
                 {
                     case JoinMode.WaitAny when ConcurrentPair(forward, join, inbound):
                         var branches = StraightBranches(edges, join);
-                        if (branches?.All(branch => branch.Any(node => Elsa3FirstBranchWins.Waits(plan, node))) == true)
+                        // The start node must stay an activity of the flowchart itself.
+                        var movesStart = ReferenceEquals(join, start) || branches?.Any(branch => branch.Contains(start)) == true;
+                        if (!movesStart && branches?.All(branch => branch.Any(node => Elsa3FirstBranchWins.Waits(plan, node))) == true)
                             races.Add((join, branches));
                         else if (branches?.All(branch => branch.Count == 1 && Elsa3FirstBranchWins.AllRun(plan, branch)) != true)
                             JoinError(joinPlan,
-                                $"Join '{NodeId(join)}' goes on with the first branch that arrives and cancels the others. That converts only when the branches start at one point and lead straight to the join, and either each waits for something on the way or each is one activity that never waits.",
-                                "In Elsa 3, let every branch start at the same activity or fork, hold a waiting activity (an event or a delay, for example), and reach the join without a decision, a loop or a connection from elsewhere: put a decision after the join, or inside an If. Or set the join to WaitAll or WaitAllActive. Then run the migration again.");
+                                $"Join '{NodeId(join)}' goes on with the first branch that arrives and cancels the others. That converts only when the branches start at one point and lead straight to the join, and either each waits for something on the way or each is one activity that never waits. The workflow must start before the branches.",
+                                "In Elsa 3, let every branch start at the same activity or fork, hold a waiting activity (an event or a delay, for example), and reach the join without a decision, a loop or a connection from elsewhere: put a decision after the join, or inside an If. Clear 'Can start workflow' on the join and on the activities of its branches. Or set the join to WaitAll or WaitAllActive. Then run the migration again.");
                         break;
                     case JoinMode.WaitAll when !AllBranchesRun(forward, join, inbound):
                         JoinError(joinPlan,
