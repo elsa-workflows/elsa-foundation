@@ -1,7 +1,8 @@
 using Elsa.Studio.Dashboard.Core.Query;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
 using Elsa.Studio.Dashboard.Core.Resources;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Sessions;
 using Microsoft.Extensions.Hosting;
 
 namespace Elsa.Weaver.Dashboard;

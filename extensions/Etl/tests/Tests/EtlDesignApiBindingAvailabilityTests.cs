@@ -3,7 +3,6 @@ using Elsa.Etl.Core;
 using Elsa.Etl.Core.Runtime;
 using Elsa.Etl.Design;
 using Elsa.Etl.Design.Api;
-using Elsa.Etl.Design.Api.Models;
 using Elsa.Etl.Runtime.Bindings;
 using Microsoft.Extensions.DependencyInjection;
 

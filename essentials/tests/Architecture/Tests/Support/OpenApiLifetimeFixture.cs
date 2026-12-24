@@ -1,6 +1,5 @@
 using Elsa.Api.AspNetCore;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.OpenApi;
@@ -13,7 +12,6 @@ using Microsoft.Extensions.Primitives;
 using Microsoft.OpenApi;
 using MinimalEndpoints;
 using System.Collections.Concurrent;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text;

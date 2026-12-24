@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Elsa.Etl.Runtime.Api.Models;
+using Elsa.Etl.Runtime.Api;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

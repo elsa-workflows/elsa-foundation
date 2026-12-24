@@ -3,7 +3,6 @@ using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Models;
 using CShells.AspNetCore.Features;
 using CShells.Features;
-using Elsa.Weaver.Api.Extensions;
 using Elsa.Api.AspNetCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.AspNetCore.Routing;

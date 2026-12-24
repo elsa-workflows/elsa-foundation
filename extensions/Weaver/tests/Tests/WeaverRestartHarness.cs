@@ -1,8 +1,17 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
-using Elsa.Weaver.Services;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Audit;
+using Elsa.Weaver.Core.Policy;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Providers;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Storage;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Core.Turns;
+using Elsa.Weaver.Proposals;
+using Elsa.Weaver.Sessions;
+using Elsa.Weaver.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -236,7 +245,7 @@ internal sealed class HeldTurnProvider : IRecoveryTestProvider
         }
         if (hold is { } held)
         {
-            yield return new(Core.Services.WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.MessageDelta, "Partial ", null, null, DateTimeOffset.UtcNow, WeaverResultKind.Message);
+            yield return new(WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.MessageDelta, "Partial ", null, null, DateTimeOffset.UtcNow, WeaverResultKind.Message);
             held.Entered.TrySetResult();
             await held.Release.Task.WaitAsync(cancellationToken);
         }
@@ -301,7 +310,7 @@ internal sealed class HeldDelegatedProvider : IRecoveryTestProvider, IWeaverHarn
             var dispatch = await request.ToolInvoker!.DispatchAsync(invocation, request.Policy, cancellationToken);
             if (dispatch.Outcome == WeaverToolDispatchOutcome.ProposalCreated && dispatch.Proposal is { } proposal)
             {
-                yield return new(Core.Services.WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.ProposalCreated, null, proposal.Id, null, DateTimeOffset.UtcNow,
+                yield return new(WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.ProposalCreated, null, proposal.Id, null, DateTimeOffset.UtcNow,
                     WeaverResultKind.Proposal, proposal);
                 yield break;
             }
@@ -324,7 +333,7 @@ internal sealed class HeldDelegatedProvider : IRecoveryTestProvider, IWeaverHarn
         => new DeterministicWeaverProvider().GetDiagnosticsAsync(cancellationToken);
 
     private static WeaverStreamEvent Delta(string content)
-        => new(Core.Services.WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.MessageDelta, content, null, null, DateTimeOffset.UtcNow, WeaverResultKind.Message);
+        => new(WeaverProviderPrimitives.NewId(), WeaverStreamEventKind.MessageDelta, content, null, null, DateTimeOffset.UtcNow, WeaverResultKind.Message);
 }
 
 /// <summary>

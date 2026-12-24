@@ -1,4 +1,4 @@
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core.Sessions;
 
 namespace Elsa.Weaver.Tests;
 

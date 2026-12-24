@@ -1,10 +1,12 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Elsa.Weaver.Anthropic;
-using Elsa.Weaver.Anthropic.Options;
-using Elsa.Weaver.Anthropic.Services;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core;
+using Elsa.Weaver.Core.Context;
+using Elsa.Weaver.Core.Providers;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Tools;
+using Elsa.Weaver.Core.Turns;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

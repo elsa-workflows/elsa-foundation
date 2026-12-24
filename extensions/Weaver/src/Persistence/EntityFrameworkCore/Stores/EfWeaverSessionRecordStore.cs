@@ -1,6 +1,8 @@
 using System.Globalization;
-using Elsa.Weaver.Core.Contracts;
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core.Contributions;
+using Elsa.Weaver.Core.Proposals;
+using Elsa.Weaver.Core.Sessions;
+using Elsa.Weaver.Core.Storage;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Persistence.EntityFramework;

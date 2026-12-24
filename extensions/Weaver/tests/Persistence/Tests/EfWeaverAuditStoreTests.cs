@@ -1,4 +1,4 @@
-using Elsa.Weaver.Core.Models;
+using Elsa.Weaver.Core.Audit;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 
