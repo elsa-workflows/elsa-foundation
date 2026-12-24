@@ -1,6 +1,7 @@
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Integrations.Connectors.OAuth2.Tests;

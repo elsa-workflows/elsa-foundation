@@ -1,10 +1,10 @@
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Resolution;
 using Microsoft.Extensions.DependencyInjection;
 using Nuplane.Feeds.Credentials;
 // Both modules call their reference type SecretReference, and this is the one file that names both
 // namespaces. The alias picks Elsa's, which is the only one this file constructs.
-using SecretReference = Elsa.Secrets.Core.Models.SecretReference;
+using SecretReference = Elsa.Secrets.Core.SecretReference;
 
 namespace Elsa.Secrets.Nuplane;
 

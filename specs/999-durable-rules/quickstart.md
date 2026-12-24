@@ -1,6 +1,6 @@
 # Durable Rules acceptance quickstart
 
-Sections 1–3 are runnable for semantics, direct host composition, four-provider store contracts and the package consumer. Section 3 also runs PostgreSQL process replacement, live-successor stale acceptance and isolated persistence controls. Section 4 describes the package-backed host runner; execution receipts, not these instructions, establish its acceptance. See the [direct-runtime checkpoint](evidence/direct-runtime-checkpoint.md), [provider checkpoint](evidence/provider-checkpoint.md) and [package checkpoint](evidence/package-checkpoint.md) and [process qualification checkpoint](evidence/process-checkpoint.md) for executed evidence; this document alone is not evidence that a command ran. Run heavy commands through the normal build-slot wrapper. Do not parallelize full builds on the shared machine.
+Sections 1–3 are runnable for semantics, direct host composition, four-provider store contracts and the package consumer. Section 3 also runs PostgreSQL process replacement, live-successor stale acceptance and isolated persistence controls. Section 4 describes the package-backed host runner; execution receipts, not these instructions, establish its acceptance. See the [direct-runtime checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/direct-runtime-checkpoint.md), [provider checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/provider-checkpoint.md) and [package checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/package-checkpoint.md) and [process qualification checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/process-checkpoint.md) for executed evidence; this document alone is not evidence that a command ran. Run heavy commands through the normal build-slot wrapper. Do not parallelize full builds on the shared machine.
 
 ## 1. Focused semantics and direct-runtime tests
 
@@ -78,8 +78,8 @@ script uses Python 3 to capture read-only native/Rules SQLite snapshots after bo
 polls. This tests unavailable admission, not an injected resume-reader outage.
 
 The separate persisted C# journeys cover resume-reader unavailability, consumed-child redelivery
-and proof-before-ack regression controls; see the [compiled-runtime](evidence/native-compiled-runtime-checkpoint.md)
-and [native recovery](evidence/native-recovery-acceptance-checkpoint.md) checkpoints. Only cases named
+and proof-before-ack regression controls; see the [compiled-runtime](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/native-compiled-runtime-checkpoint.md)
+and [native recovery](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/native-recovery-acceptance-checkpoint.md) checkpoints. Only cases named
 in an execution receipt are proved by that run; the [task list](tasks.md) tracks final delivery gates.
 
 The Workbench stage also runs `e2e-tests/rules/Test-NativeRulesInstallation.ps1`. It first starts
@@ -130,7 +130,7 @@ Run the affected build/tests, architecture guard, public-surface/solution-filter
 
 ## 6. Native parent restart witnesses
 
-In-process host-rebuild witnesses for a native parent waiting on `RunRules` ([evidence](evidence/native-parent-restart.md)):
+In-process host-rebuild witnesses for a native parent waiting on `RunRules` ([evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/999-durable-rules/evidence/native-parent-restart.md)):
 
 ```bash
 dotnet test Extensions/Rules/tests/Tests/Elsa.Rules.Tests.csproj --filter FullyQualifiedName~RulesPersistedNativeRestartTests

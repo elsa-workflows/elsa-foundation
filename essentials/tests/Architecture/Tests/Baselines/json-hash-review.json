@@ -3704,7 +3704,7 @@
           "operation": "call",
           "occurrence": 1,
           "genericArguments": [
-            "anonymous{Admission:Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy;ArchivedAt:System.Nullable`1[System.DateTimeOffset];Enabled:System.Boolean;Key:System.String;OverridesDeployment:System.Boolean;Protocol:System.String;Secrets:System.Collections.Generic.IReadOnlyDictionary`2[System.String,Elsa.Secrets.Core.Models.SecretReference];Settings:System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String]}"
+            "anonymous{Admission:Elsa.Foundation.Identity.ExternalAuthentication.Core.AdmissionPolicy;ArchivedAt:System.Nullable`1[System.DateTimeOffset];Enabled:System.Boolean;Key:System.String;OverridesDeployment:System.Boolean;Protocol:System.String;Secrets:System.Collections.Generic.IReadOnlyDictionary`2[System.String,Elsa.Secrets.Core.SecretReference];Settings:System.Collections.Generic.IReadOnlyDictionary`2[System.String,System.String]}"
           ],
           "declaringTypeContext": "Elsa.Serialization.Core.JsonHashInput"
         }
@@ -4484,11 +4484,11 @@
       ]
     },
     {
-      "identity": "Elsa.Secrets|Elsa.Secrets.Services.DefaultSecretKeyRing::DeriveKey(System.String)->System.Byte[]",
+      "identity": "Elsa.Secrets|Elsa.Secrets.Encryption.DefaultSecretKeyRing::DeriveKey(System.String)->System.Byte[]",
       "classification": "non_json",
       "reason": "Secret key-ring derivation hashes configured key material UTF-8 bytes; cryptographic key derivation, not JSON integrity.",
       "sources": [
-        "extensions/Secrets/src/Elsa.Secrets/Services/DefaultSecretKeyRing.cs"
+        "extensions/Secrets/src/Elsa.Secrets/Encryption/DefaultSecretKeyRing.cs"
       ],
       "goldenEvidence": [],
       "sites": [

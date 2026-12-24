@@ -6,7 +6,7 @@
 > This page answers design-now question 7. Its figures come from the prototype's PostgreSQL measurements, which are finite
 > windows on one engine; they are not production sizing.
 
-[Design-now question 7](../reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
+[Design-now question 7](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
 asks what a commit costs in bytes, how much bloat it leaves on PostgreSQL, and whether the mitigations help: fill
 factor, a partitioned inbox and values by reference. A commit rewrites the instance's whole state, appends a journal row
 at Full history, and inserts, marks and deletes inbox rows. This page summarises the evidence and concludes. The

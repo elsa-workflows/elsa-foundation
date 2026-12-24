@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Secrets.Encryption;
 using Elsa.Weaver.Core.Models;
 using Elsa.Weaver.Persistence.EntityFrameworkCore.Services;
 using Elsa.Weaver.Tests;
@@ -53,7 +54,7 @@ public sealed class EfWeaverStoreFailureTests
     {
         using var database = new WeaverSqliteDatabase();
         await SeedAsync(database.RecordStore(new RestartTestClock()));
-        var foreignKeys = new WeaverRecordCodec(new Elsa.Secrets.Services.DefaultSecretValueProtector(new TestKeyRing()));
+        var foreignKeys = new WeaverRecordCodec(new Elsa.Secrets.Encryption.DefaultSecretValueProtector(new TestKeyRing()));
 
         var failure = await Assert.ThrowsAsync<WeaverSessionUnavailableException>(() =>
             database.RecordStore(new RestartTestClock(), foreignKeys).LoadAsync("session-1"));

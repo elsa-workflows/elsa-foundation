@@ -1,6 +1,6 @@
 # bpmn-js upstream feasibility inputs for #3597
 
-Historical research, observed 5 November 2026. Version/latest comparisons below describe that date; they are not current release recommendations. Subsequent prototype results are recorded separately in the [evidence ledger](evidence/prototype-ledger.md). The 12 November [adoption decision and extraction plan](delivery-slices.md) uses the same pinned candidate and requires fresh production qualification.
+Historical research, observed 5 November 2026. Version/latest comparisons below describe that date; they are not current release recommendations. Subsequent prototype results are recorded separately in the [evidence ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1224-optional-bpmn-js-editor/evidence/prototype-ledger.md). The 12 November [adoption decision and extraction plan](delivery-slices.md) uses the same pinned candidate and requires fresh production qualification.
 
 Observed 5 November 2026 for [#3597](https://github.com/elsa-workflows/elsa-foundation/issues/3597). Research only, not composed-host feasibility or delivery acceptance. The [specification](spec.md), [plan](plan.md) and [tasks](tasks.md) retain the delivery boundary. The owner selected the shared Elsa inspector; the synchronization design remains provisional until the embedded prototype demonstrates preservation.
 

@@ -17,9 +17,9 @@ uptime
 dotnet test Essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj -c Release --no-restore -p:WarningsNotAsErrors=NU1603 --filter 'FullyQualifiedName~WorkbenchBackgroundActivityRecoveryTests|FullyQualifiedName~NativeHostingConformanceTests|FullyQualifiedName~NativeHostingGracefulHandoffTests' --logger 'trx;LogFileName=native-integrated-matrix.trx' --results-directory /tmp/elsa-native-hosting-results
 ```
 
-For a new run, record `git rev-parse HEAD`, any source/configuration diff, the command output and build-artifact hashes beside the TRX. The [integrated source record](../../docs/reports/native-hosting-conformance.md#integrated-source-and-retained-artifacts) identifies the recorded run; do not assign its identity to a later build.
+For a new run, record `git rev-parse HEAD`, any source/configuration diff, the command output and build-artifact hashes beside the TRX. The [integrated source record](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/native-hosting-conformance.md#integrated-source-and-retained-artifacts) identifies the recorded run; do not assign its identity to a later build.
 
-The implemented recovery subset covers both completion orders, accepted-work recovery and cancellation. Concurrent clustered cases identify two actual PIDs and actual scoped EF connections. See the [evidence report](../../docs/reports/native-hosting-conformance.md) for the current boundary.
+The implemented recovery subset covers both completion orders, accepted-work recovery and cancellation. Concurrent clustered cases identify two actual PIDs and actual scoped EF connections. See the [evidence report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/native-hosting-conformance.md) for the current boundary.
 
 The stale-write scenario captures the original engine-generated checkpoint at both the public coalescing and real EF boundaries. It requires the same object, fingerprint and uncancelled token, a live persisted successor, exact `StaleToken` rejection, and unchanged activity, receipt, scheduler and marker state. Its negative control and complete recovery assertions are acceptance gates; expiry, cancellation or replay does not count. See the report for the latest executed evidence.
 
@@ -46,7 +46,7 @@ For the negative control, temporarily bypass only the actual EF checkpoint fence
 
 Retain TRX/logs, source SHA, configuration/profile, PIDs, durable evidence and commands. Inspect current-head and post-merge CI/Maps; record skipped jobs as skipped. Green runs do not explain historical timeout causes or qualify untested providers/network conditions.
 
-The 7–8 November 2026 execution-core PR2 recheck used these same commands. The unpushed commits were rebased onto main `c1f35d2dc73201df0e3890e1f0c851d9ddd52a37`; the test tree is `9812e60f54`. Results, quarantined-not-counted rows, and NOT RUN reasons are in [docs/reports/native-hosting-conformance.md](../../docs/reports/native-hosting-conformance.md#pr2-recheck-78-november-2026). That recheck does not replace the October source pins above.
+The 7–8 November 2026 execution-core PR2 recheck used these same commands. The unpushed commits were rebased onto main `c1f35d2dc73201df0e3890e1f0c851d9ddd52a37`; the test tree is `9812e60f54`. Results, quarantined-not-counted rows, and NOT RUN reasons are in [docs/reports/native-hosting-conformance.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/native-hosting-conformance.md#pr2-recheck-78-november-2026). That recheck does not replace the October source pins above.
 
 ## SQLite native/BPMN composition milestone
 

@@ -13,7 +13,7 @@ using Elsa.Connections.Extensions;
 using Elsa.Connections.Workflows.Features;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
-using Elsa.Secrets.Extensions;
+using Elsa.Secrets;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;

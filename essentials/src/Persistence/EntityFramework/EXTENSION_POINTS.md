@@ -95,8 +95,10 @@ both types.
 
 A provider context may implement `IEfMigrationPrecondition` to refuse databases that its migrations cannot continue from:
 
-- `GetRefusalAsync` returns the reason, or null. `apply`, `validate` and a host's startup ask it before anything else. `validate`
-  exits with code 1 and `incompatible-store`. `apply` runs none of that module's migrations; modules before it may already have migrated.
+- `GetRefusalAsync` returns the reason, or null. A host's startup and every command that opens the module's store ask it before
+  anything else. `apply` exits with code 4 and runs none of that module's migrations; modules before it may already have migrated.
+  The other commands exit with code 1 and `incompatible-store`, except that `status` reports a cluster membership store that it
+  cannot use as unreadable and goes on.
 - `GetScriptSql` returns SQL that runs first in every transaction of a generated PostgreSQL script, and must fail on such a database.
 
 ## Schema family declaration

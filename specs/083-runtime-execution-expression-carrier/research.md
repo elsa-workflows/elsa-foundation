@@ -1,6 +1,6 @@
 # Phase 0 Research: Runtime Execution-Time Expression Carrier
 
-All decisions are bounded by [ADR 0030](../../docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md); this file records the source-anchored mechanics, not new design decisions.
+All decisions are bounded by [ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md); this file records the source-anchored mechanics, not new design decisions.
 
 ## R1 — Where the carrier lives and how it is obtained
 

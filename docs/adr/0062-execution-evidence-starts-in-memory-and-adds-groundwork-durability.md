@@ -74,7 +74,7 @@ store; a separate best-effort intent created after checkpoint commit is not conf
 ## Linked decisions
 
 - [EF Core is the only first-party persistence family](0073-ef-core-is-the-only-first-party-persistence-family.md) — the governing decision
-- [Elsa Foundation ships only Groundwork persistence implementations](0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) — superseded; the direction this ADR was originally written against
+- [Elsa Foundation ships only Groundwork persistence implementations](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0042-elsa-foundation-ships-only-groundwork-persistence-implementations.md) — superseded; the direction this ADR was originally written against
 - [Execution Evidence integrates through domain-owned adapters](0055-execution-evidence-integrates-through-domain-owned-adapters.md)
 - [Execution evidence is checkpoint-atomic and delivered at least once](0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md)
-- [Execution Evidence checkpoint-outbox prototype findings](../reports/runtime-execution-evidence-seam-prototype.md)
+- [Execution Evidence checkpoint-outbox prototype findings](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-execution-evidence-seam-prototype.md)

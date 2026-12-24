@@ -1,6 +1,7 @@
 using Elsa.Modularity.Core.Exceptions;
 using Elsa.Modularity.Core.Models;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Secrets;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;

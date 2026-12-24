@@ -496,7 +496,6 @@
   </Folder>
   <Folder Name="/extensions/Secrets/" />
   <Folder Name="/extensions/Secrets/src/">
-    <Project Path="extensions/Secrets/src/Api/Elsa.Secrets.Api.csproj" />
     <Project Path="extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj" />
     <Project Path="extensions/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
     <Project Path="extensions/Secrets/src/Nuplane/Elsa.Secrets.Nuplane.csproj" />

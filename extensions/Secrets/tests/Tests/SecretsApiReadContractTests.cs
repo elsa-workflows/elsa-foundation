@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Services;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Persistence;
+using Elsa.Secrets.Core.Resolution;
+using Elsa.Secrets.Core.Scopes;
+using Elsa.Secrets.Core.Types;
+using Elsa.Secrets.Persistence;
 using Elsa.Secrets.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

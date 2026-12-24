@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\..\src\Migration\Tooling\Elsa3.Migration.Tooling.csproj" />
     <!-- The CLI brings the migration host and its feature projects into deps.json for WithHostAssemblies() (T001). -->
     <ProjectReference Include="..\..\..\src\Migration\Cli\Elsa3.Migration.Cli.csproj" />
+    <ProjectReference Include="..\..\..\..\..\essentials\src\Expressions\Liquid\Elsa.Expressions.Liquid.csproj" />
     <!-- The fixture feature project (spec 1237 T003). -->
     <ProjectReference Include="..\Fixtures\AcmeFeature\Acme.Elsa3MigrationFixture.csproj" />
   </ItemGroup>

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `agent/codex/3151-http-etl`
 **Created**: 2026-10-21
-**Status**: Implemented — merged in [PR #3156](https://github.com/elsa-workflows/elsa-foundation/pull/3156) as `9462cb743`; [resulting-main verification](evidence/post-merge-verification.md) is tracked separately.
+**Status**: Implemented — merged in [PR #3156](https://github.com/elsa-workflows/elsa-foundation/pull/3156) as `9462cb743`; [resulting-main verification](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/post-merge-verification.md) is tracked separately.
 **Input**: Owner-approved HTTP connector scope in [#2908](https://github.com/elsa-workflows/elsa-foundation/issues/2908), delivered through [#3151](https://github.com/elsa-workflows/elsa-foundation/issues/3151) in [Program #2892](https://github.com/elsa-workflows/elsa-foundation/issues/2892).
 
 ## User Scenarios & Testing

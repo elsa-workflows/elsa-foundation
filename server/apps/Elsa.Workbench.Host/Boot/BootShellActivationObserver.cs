@@ -11,8 +11,7 @@ namespace Elsa.Workbench.Boot;
 ///
 /// It intentionally cannot attribute time to individual <c>IShellInitializer</c> instances: CShells resolves each
 /// initializer by its concrete registered type and invokes <c>InitializeAsync</c> internally, giving the host no
-/// interception point between registrations. That per-initializer gap is the key finding of
-/// docs/reports/cold-start-readiness-2026-07.md.
+/// interception point between registrations.
 /// </summary>
 public sealed class BootShellActivationObserver(BootPhaseTimeline timeline) : IShellLifecycleSubscriber
 {

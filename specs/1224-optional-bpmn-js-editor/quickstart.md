@@ -1,6 +1,6 @@
 # Validation Guide — Optional bpmn-js editor
 
-**Status**: validation procedure; commands below are not execution receipts. Source-bound results and failures are in the [evidence ledger](evidence/prototype-ledger.md).
+**Status**: validation procedure; commands below are not execution receipts. Source-bound results and failures are in the [evidence ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1224-optional-bpmn-js-editor/evidence/prototype-ledger.md).
 
 This planning slice installs none of the referenced feature-specific runners, packages or CI inputs. They remain on the preserved, unmerged branch until their [owning delivery slice](delivery-slices.md) is reviewed. Run a command only once that slice is present in the tested checkout. Do not infer a current `bpmn-document` workflow input from this procedure or modify current CI spending/routing policy merely to restore the old aggregate patch.
 

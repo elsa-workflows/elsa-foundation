@@ -229,7 +229,7 @@
     <ProjectReference Include="..\..\..\src\Locking\FileSystem\Elsa.Locking.FileSystem.csproj" />
     <ProjectReference Include="..\..\..\src\Modularity\EntityFramework\Elsa.Modularity.EntityFramework.csproj" />
     <ProjectReference Include="..\..\..\src\Modularity\Planning\Elsa.Modularity.Planning.csproj" />
-    <ProjectReference Include="..\..\..\..\extensions\Secrets\src\Api\Elsa.Secrets.Api.csproj" />
+    <ProjectReference Include="..\..\..\..\extensions\Secrets\src\Elsa.Secrets\Elsa.Secrets.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Secrets\src\Nuplane\Elsa.Secrets.Nuplane.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Secrets\src\Persistence\EntityFrameworkCore\Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\extensions\Secrets\src\Workflows\Elsa.Secrets.Workflows.csproj" />

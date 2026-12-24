@@ -1095,7 +1095,7 @@ public static class EfToolingHost
                 await using var context = CreateContext(descriptor, contextType, provider, connection, schema);
                 // The record table is created by the module's own migrations; a record read or written against a
                 // schema that is not current would answer for a database the host will not run against.
-                await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.Validate, cancellationToken);
+                await RequireUsableStoreAsync(context, descriptor, provider, connection, cancellationToken);
                 var record = command switch
                 {
                     EfToolingCommands.Hold => await ChangeHoldsAsync(context, chain, request!, place: true, cancellationToken),
@@ -1369,7 +1369,7 @@ public static class EfToolingHost
                 using var context = CreateContext(descriptor, contextType, provider, connection, schema);
                 try
                 {
-                    await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.Validate, cancellationToken);
+                    await RequireUsableStoreAsync(context, descriptor, provider, connection, cancellationToken);
                 }
                 catch (EfPendingMigrationsException failure)
                 {
@@ -1428,6 +1428,30 @@ public static class EfToolingHost
             Command = EfToolingCommands.PostMigrate,
             PostMigrate = new() { Provider = provider, Schema = schema, Modules = entries }
         };
+    }
+
+    /// <summary>
+    /// Refuses to work on a module whose store this build cannot use or whose migrations are pending. A store it cannot use is a
+    /// negative result, as it is for <c>validate</c>, and not a database failure: the database was read, and applying would not help.
+    /// </summary>
+    private static async Task RequireUsableStoreAsync(
+        DbContext context,
+        EfModuleDescriptor descriptor,
+        string provider,
+        string connection,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.Validate, cancellationToken);
+        }
+        catch (EfIncompatibleStoreException failure)
+        {
+            throw EfToolingRefusal.NegativeResult(
+                IEfModuleRefusal.IncompatibleStoreCode,
+                $"'{descriptor.Name}' cannot use this database, so the command did not run for it.",
+                [EfToolingRedaction.Redact(failure.Message, connection)]);
+        }
     }
 
     /// <summary>

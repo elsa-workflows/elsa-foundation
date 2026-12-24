@@ -492,7 +492,7 @@ implementation. That set is `IStructuredLogStore`, `IOpenTelemetryStore`, the fo
 and the two ASP.NET Core Identity framework contracts — SQLite only, because EF Core has no PostgreSQL
 or SQL Server wiring in `src/`. No runtime-family row has ever had an EF comparand, so runtime rows
 cannot receive an EF-ratio verdict and must be graded on absolute budgets and restart-recovery
-evidence instead. See [the zero-EF decision map](../../docs/decision-maps/zero-ef-groundwork.md)
+evidence instead. See [the zero-EF decision map](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/decision-maps/zero-ef-groundwork.md)
 (`oracle-inventory`) for the full inventory and its derivation.
 
 ### T018/T019 — #932 dashboard acceptance intake

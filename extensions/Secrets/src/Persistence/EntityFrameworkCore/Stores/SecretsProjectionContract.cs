@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Configuration;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
