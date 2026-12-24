@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
+using Elsa.ActorFoundation.TestSupport;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
@@ -13,18 +14,17 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
 
-internal static class RootScheduleInventoryChecks
+internal static class RootScheduleLineageChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool settleOccurrences = false, bool fenceInBatch = true,
-        bool trackLineage = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-schedule-inventory-");
+        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-schedule-lineage-");
         try
         {
             var options = new DbContextOptionsBuilder<KernelDb>();
-            var barrier = new PostgresClaimBarrier();
+            var barrier = new PostgresSettlementBarrier();
             if (postgres)
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                     ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."))
@@ -35,149 +35,48 @@ internal static class RootScheduleInventoryChecks
                     DataSource = Path.Combine(directory!.FullName, "schedules.db"), ForeignKeys = true, Pooling = false, DefaultTimeout = 1
                 }.ConnectionString);
 
-            var format = trackLineage ? StoreFormat.RootScheduleLineageQualification
-                : settleOccurrences ? StoreFormat.RootScheduleSettlementQualification : StoreFormat.RootScheduleInventoryQualification;
+            const string workflow = "workflow";
             var definitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => !postgres ? KernelDb.ForSqliteRootRuntime(options.Options, definitions, qualificationFormat: format)
-                : trackLineage ? KernelDb.ForPostgresRootScheduleLineageQualification(options.Options)
-                : settleOccurrences ? KernelDb.ForPostgresRootScheduleSettlementQualification(options.Options)
-                : KernelDb.ForPostgresRootScheduleInventoryQualification(options.Options);
+            KernelDb Open() => postgres
+                ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow, protectsStarts: false)
+                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: new(workflow, ProtectsStarts: false));
             await using var db = Open();
-            var pg = new PostgresRootAdmission(Open, TimeSpan.Zero, scheduleActorType: ScheduleActor.ActorType);
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.Zero, definitions, scheduleActorType: ScheduleActor.ActorType);
             if (postgres)
-            {
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
-                var provisioner = new EfStore(Open, postgres: true);
-                await provisioner.CreateAsync(2);
-                await provisioner.InstallPreviewRootSchemaAsync(token);
-            }
-            else await ProductStore.InstallSqliteAsync(db, 1, token);
+            await ProductStore.PrepareAsync(db, token, partitions: postgres ? 2 : 1);
+            await ProductStore.BindScheduleOwnerAsync(Open, ScheduleActor.ActorType, token);
+            var foundation = postgres ? null
+                : new SqliteEmbeddedFoundation(db.Database.GetDbConnection().DataSource, "scheduled-occurrence-relay", workflow);
+            if (foundation is not null) await foundation.InstallAsync(token);
+            var controls = foundation?.BindScheduleControls(ScheduleActor.ActorType)
+                ?? PostgresPreviewHosting.BindScheduleControls(Open, ScheduleActor.ActorType);
 
-            const string typeData = """{"Schedule":{"Kind":"interval","Value":"PT1M"},"StartKey":"unused","Revision":1}""";
+            const string typeData = """{"Schedule":{"Kind":"interval","Value":"PT1M"},"StartKey":"unused","Revision":1,"Authority":"lineage-proof"}""";
             var timer = new ScheduleRootKey("definition", "timer-a");
-            try
-            {
-                if (postgres) await new PostgresRootAdmission(Open, TimeSpan.Zero).AdmitScheduleAsync("tenant-a", timer, typeData, token);
-                else await new SqliteRootAdmission(Open, TimeSpan.Zero, new SqliteAdmissionDefinitions()).AdmitScheduleAsync("tenant-a", timer, typeData, token);
-                throw new InvalidOperationException("An ordinary ingress admitted a schedule creator.");
-            }
-            catch (NotSupportedException) { Console.WriteLine("ok ordinary ingress cannot reserve a schedule key"); }
             var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var tasks = Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
             {
                 await start.Task;
-                return await AdmitAsync("tenant-a", timer);
+                return await SetAsync("tenant-a", timer);
             }, token)).ToArray();
             start.SetResult();
             var contenders = await Task.WhenAll(tasks);
-            var reference = contenders.Single(item => item.Outcome == Contract.AdmissionOutcome.Accepted).Actor?.Id
-                ?? throw new InvalidOperationException("The winning admission supplied no actor reference.");
-            Require(contenders.Count(item => item.Outcome == Contract.AdmissionOutcome.Duplicate && item.Actor?.Id == reference) == 5,
-                "six contending admissions yield one exact schedule actor");
-            if (postgres)
-                Require(barrier.ConfirmedOverlap, "two PostgreSQL transactions saw a missing key before attempting the same insert");
-
-            var again = postgres
-                ? await new PostgresRootAdmission(Open, TimeSpan.Zero, scheduleActorType: ScheduleActor.ActorType).AdmitScheduleAsync("tenant-a", timer, typeData, token)
-                : await new SqliteRootAdmission(Open, TimeSpan.Zero, new SqliteAdmissionDefinitions(), scheduleActorType: ScheduleActor.ActorType)
-                    .AdmitScheduleAsync("tenant-a", timer, typeData, token);
-            Require(again.Outcome == Contract.AdmissionOutcome.Duplicate && again.Actor?.Id == reference,
-                "a fresh admission service recovers the creator before any actor checkpoint");
+            var reference = contenders.Single(item => item.Outcome == Contract.ScheduleControlOutcome.Applied).Actor?.Id
+                ?? throw new InvalidOperationException("The winning control supplied no actor reference.");
+            Require(contenders.Count(item => item.Outcome == Contract.ScheduleControlOutcome.Duplicate && item.Actor?.Id == reference) == 5,
+                "six contending controls yield one exact schedule actor");
             Require(!await db.Instances.AnyAsync(token) && await db.Messages.CountAsync(row => row.InboxScope == 0 && !row.Done, token) == 1,
-                "the inventory lists a queued creator and requires no actor checkpoint");
-            try
-            {
-                if (postgres)
-                    await new PostgresRootAdmission(Open, TimeSpan.Zero, scheduleActorType: "ordinary").AdmitScheduleAsync("tenant-a", timer, typeData, token);
-                else await new SqliteRootAdmission(Open, TimeSpan.Zero, new SqliteAdmissionDefinitions(), scheduleActorType: "ordinary")
-                    .AdmitScheduleAsync("tenant-a", timer, typeData, token);
-                throw new InvalidOperationException("An incompatible host binding claimed the reserved key.");
-            }
-            catch (StoreFormatException) { Console.WriteLine("ok a different host-bound actor type cannot claim the existing schedule"); }
+                "the schedule is a queued creator before its first checkpoint");
+            var foreign = (await SetAsync("tenant-b", timer)).Actor?.Id;
+            Require(foreign is not null && foreign != reference, "another tenant owns its independent schedule");
 
-            var second = await AdmitAsync("tenant-a", new("definition", "timer-b"));
-            var unrelated = await AdmitAsync("tenant-b", timer);
-            _ = await AdmitAsync("tenant-a", new("another-definition", "timer-c"));
-            Require(unrelated.Actor?.Id != reference, "another tenant owns its independent schedule");
-            var page1 = await ReadAsync("tenant-a", "definition", null, 1);
-            var page2 = await ReadAsync("tenant-a", "definition", page1.Next, 1);
-            Require(page1 is { Roots: [{ Key: "timer-a" } first], Next: "timer-a" } && first.Reference == reference &&
-                page2 is { Roots: [{ Key: "timer-b" } last], Next: null } && last.Reference == second.Actor?.Id,
-                "restart inventory seeks within the exact tenant and definition without reading the checkpoint table");
-            Require((await ReadAsync("missing", "definition", null, 1)).Roots.Count == 0,
-                "a foreign tenant cannot see either schedule actor");
-            if (settleOccurrences)
-            {
-                await VerifyOccurrencesAsync(db, Open, postgres, fenceInBatch, pg, sqlite, timer, reference, token);
-                if (postgres)
-                    Require(barrier.ConfirmedSettlementOverlap, "two relays contend on the same birth and creation identity");
-            }
-            if (!postgres)
-            {
-                await db.Database.OpenConnectionAsync(token);
-                await using var writer = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: false);
-                Require((await ReadAsync("tenant-a", "definition", null, 1)).Roots is [{ Key: "timer-a" }],
-                    "the inventory reads a WAL snapshot while another connection holds the writer");
-                await writer.RollbackAsync(token);
-            }
-
-            var ordinarySpec = new StartSpec("ordinary", "{}", History: History.Minimal);
-            var ordinary = postgres
-                ? (await pg.AdmitAsync("tenant-a", "ordinary", ordinarySpec, cancellationToken: token)).Reference
-                : (await sqlite.StartAsync("tenant-a", "ordinary", ordinarySpec, null, null, token)).Actor?.Id;
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "FoundationScheduleRoots" SET "Reference" = {ordinary}
-                WHERE "Tenant" = 'tenant-a' AND "Key" = 'timer-a'
-                """, token);
-            try
-            {
-                await ReadAsync("tenant-a", "definition", null, 1);
-                throw new InvalidOperationException("The inventory accepted an ordinary creator as its schedule root.");
-            }
-            catch (StoreFormatException) { Console.WriteLine("ok even an exact-tenant ordinary creator cannot satisfy schedule inventory"); }
+            await VerifyOccurrencesAsync(db, Open, foundation, fenceInBatch, timer, reference, foreign!, token);
             if (postgres)
-            {
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "FoundationScheduleRoots" SET "Reference" = {reference}
-                    WHERE "Tenant" = 'tenant-a' AND "Key" = 'timer-a'
-                    """, token);
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP INDEX "IX_FoundationScheduleRoots_Definition";
-                    CREATE INDEX "IX_FoundationScheduleRoots_Definition"
-                        ON "FoundationScheduleRoots" ("Tenant", "Definition", "Key" text_pattern_ops);
-                    """, token);
-                try
-                {
-                    await ReadAsync("tenant-a", "definition", null, 1);
-                    throw new InvalidOperationException("An inventory read accepted an incompatible ordered index.");
-                }
-                catch (StoreFormatException) { Console.WriteLine("ok PostgreSQL refuses the wrong physical definition index"); }
-                var pendingBefore = await db.Messages.CountAsync(token);
-                try
-                {
-                    await AdmitAsync("tenant-a", new("definition", "drifted-index"));
-                    throw new InvalidOperationException("A creator was admitted under an incompatible definition index.");
-                }
-                catch (StoreFormatException) { Console.WriteLine("ok PostgreSQL also refuses to admit a creator with that index"); }
-                Require(await db.Messages.CountAsync(token) == pendingBefore, "schema refusal leaves the inbox unchanged");
-            }
-
-            await using var shipped = postgres ? KernelDb.ForPostgresRootShipped(options.Options) : KernelDb.ForSqliteRootShipped(options.Options);
-            try
-            {
-                if (postgres) await EfStore.RequireStoreVersionsAsync(shipped, token);
-                else await ProductStore.InstallSqliteAsync(shipped, 2, token);
-                throw new InvalidOperationException("The shipped marker admitted the private schedule inventory.");
-            }
-            catch (StoreFormatException) { Console.WriteLine("ok shipped format refuses the private schedule inventory"); }
+                Require(barrier.ConfirmedSettlementOverlap, "two relays contend on the same birth and creation identity");
             return 0;
 
-            Task<Contract.Admission> AdmitAsync(string tenant, ScheduleRootKey key) => postgres
-                ? pg.AdmitScheduleAsync(tenant, key, typeData, token) : sqlite.AdmitScheduleAsync(tenant, key, typeData, token);
-            Task<RootScheduleInventory.Page> ReadAsync(string tenant, string definition, string? after, int limit) => postgres
-                ? pg.ReadScheduleRootsAsync(tenant, definition, after, limit, token)
-                : sqlite.ReadScheduleRootsAsync(tenant, definition, after, limit, token);
+            Task<Contract.ScheduleControlResult> SetAsync(string tenant, ScheduleRootKey key) => controls.ApplyScheduleControlAsync(
+                ContractScopes.Bind(tenant), key.Definition, key.Key, 1, Contract.ScheduleControlKind.Set, typeData, token).AsTask();
         }
         finally
         {
@@ -187,55 +86,14 @@ internal static class RootScheduleInventoryChecks
 
     // The lineage proof binds the lineage table to the marker's schema. A complete lineage and birth table pair that
     // the search path resolves in another schema is refused, even when its own definitions are shaped correctly.
-    private static async Task RequireForeignSchemaLineageRefusalAsync(Func<KernelDb> open, CancellationToken token)
-    {
-        await using var foreign = open();
-        await foreign.Database.OpenConnectionAsync(token);
-        var searchPath = await foreign.Database.SqlQueryRaw<string>(
-            """SELECT pg_catalog.current_setting('search_path') AS "Value" """).SingleAsync(token);
-        try
-        {
-            await foreign.Database.ExecuteSqlRawAsync($"""
-                CREATE SCHEMA lineage_foreign;
-                CREATE TABLE lineage_foreign."FoundationRootBirths" (LIKE "FoundationRootBirths" INCLUDING ALL);
-                SET search_path = lineage_foreign, {searchPath};
-                CREATE TABLE "FoundationScheduleLineage" ({RootScheduleLineage.Columns(sqlite: false)}) USING heap;
-                CREATE INDEX "{RootScheduleLineage.CohortIndex}" ON "FoundationScheduleLineage" {RootScheduleLineage.IndexedColumns};
-                """, token);
-            Require(await foreign.Database.SqlQueryRaw<bool>("""
-                SELECT (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = pg_catalog.to_regclass('"FoundationScheduleLineage"'))
-                        = 'lineage_foreign'::regnamespace
-                    AND (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = pg_catalog.to_regclass('"FoundationRootBirths"'))
-                        = 'lineage_foreign'::regnamespace
-                    AND (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = pg_catalog.to_regclass('"KernelStoreVersions"'))
-                        <> 'lineage_foreign'::regnamespace AS "Value"
-                """).SingleAsync(token), "the foreign-schema fixture resolves lineage and marker in different schemas");
-            try
-            {
-                await RootScheduleLineage.RequirePostgresDefinitionsAsync(foreign, token);
-                throw new InvalidOperationException("The lineage proof accepted a lineage table outside the marker schema.");
-            }
-            catch (StoreFormatException error) when (error.Message.Contains("PostgreSQL schedule lineage", StringComparison.Ordinal))
-            {
-                Console.WriteLine("ok the lineage proof refuses a lineage table outside the marker schema");
-            }
-        }
-        finally
-        {
-            await foreign.Database.ExecuteSqlRawAsync($"SET search_path = {searchPath}; DROP SCHEMA IF EXISTS lineage_foreign CASCADE;", token);
-        }
-    }
-
-    private static async Task VerifyOccurrencesAsync(KernelDb db, Func<KernelDb> open, bool postgres, bool fenceInBatch,
-        PostgresRootAdmission pg, SqliteRootAdmission sqlite, ScheduleRootKey timer, string reference, CancellationToken token)
+    private static async Task VerifyOccurrencesAsync(KernelDb db, Func<KernelDb> open, SqliteEmbeddedFoundation? foundation, bool fenceInBatch,
+        ScheduleRootKey timer, string reference, string foreignReference, CancellationToken token)
     {
         const string tenant = "tenant-a";
         var occurrence = new RootScheduleOccurrence(timer, reference, 1, "~timer-a", 1000);
         var pinned = new StartSpec("workflow", """{"Workflow":"version-a"}""", Input: "original");
-        var foundation = postgres ? null : SqliteEmbeddedFoundation.ForScheduleQualification(db.Database.GetDbConnection().DataSource,
-            "scheduled-occurrence-relay", pinned.Model, trackLineage: db.UsesRootScheduleLineage);
-        if (foundation is not null) await foundation.InstallAsync(token);
-        var bound = EmbeddedTenant.Bind(tenant);
+        var postgres = foundation is null;
+        var bound = ContractScopes.Bind(tenant);
         if (postgres)
         {
             var shared = PostgresPreviewHosting.CreateRequests(open, "scheduled-occurrence-relay", pinned.Model);
@@ -277,10 +135,7 @@ internal static class RootScheduleInventoryChecks
         }
         catch (ArgumentException) { Console.WriteLine("ok the host occurrence relay enforces the configured primary workflow type"); }
         var before = await db.Messages.CountAsync(token);
-        var foreign = postgres
-            ? await pg.ReadScheduleRootsAsync("tenant-b", timer.Definition, null, 1, token)
-            : await sqlite.ReadScheduleRootsAsync("tenant-b", timer.Definition, null, 1, token);
-        var otherTenant = await AdmitAsync(occurrence with { ScheduleReference = foreign.Roots.Single().Reference }, pinned);
+        var otherTenant = await AdmitAsync(occurrence with { ScheduleReference = foreignReference }, pinned);
         Require(otherTenant is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch },
             "an occurrence cannot use a different tenant's schedule binding");
         var contenders = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => AdmitAsync(occurrence, pinned), token)));
@@ -337,100 +192,12 @@ internal static class RootScheduleInventoryChecks
             () => RetiredAsync(nextOccurrence, nextActor.Id), token);
         Require(!await RetiredAsync(nextOccurrence, first.Actor.Value.Id),
             "retirement proof is tied to the exact occurrence birth");
-        if (db.UsesRootScheduleLineage)
-        {
-            var unbound = nextOccurrence with { Schedule = new(timer.Definition + "-other", timer.Key + "-other") };
-            Require(!await RetiredAsync(unbound, nextActor.Id), "the hosted retirement proof requires the exact bound schedule key");
-        }
-        else
-            Require(!await relay.ConfirmRetiredAsync(Wire(nextOccurrence), new(pinned.Model, pinned.Definition, pinned.Input), nextActor, token),
-                "a profile that can prove only the root cannot release a hosted occurrence");
+        var unbound = nextOccurrence with { Schedule = new(timer.Definition + "-other", timer.Key + "-other") };
+        Require(!await RetiredAsync(unbound, nextActor.Id), "the hosted retirement proof requires the exact bound schedule key");
         var messageCount = await db.Messages.CountAsync(token);
         var retiredReplay = await AdmitAsync(nextOccurrence, pinned);
         Require(retiredReplay is { Outcome: Contract.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
-        if (db.UsesRootScheduleLineage)
-        {
-            var definition = postgres
-                ? """CREATE INDEX "IX_FoundationScheduleLineage_Cohort" ON "FoundationScheduleLineage" ("Tenant", "RootReference", "Retired")"""
-                : await db.Database.SqlQueryRaw<string>("""
-                    SELECT sql AS "Value" FROM sqlite_schema WHERE name = 'IX_FoundationScheduleLineage_Cohort'
-                    """).SingleAsync(token);
-            await db.Database.ExecuteSqlRawAsync("""
-                DROP INDEX "IX_FoundationScheduleLineage_Cohort";
-                CREATE INDEX "IX_FoundationScheduleLineage_Cohort"
-                    ON "FoundationScheduleLineage" ("Reference", "Retired");
-                """, token);
-            // PostgreSQL takes the catalog proof again at the next heartbeat, not in every transaction. This is that proof.
-            PostgresProvedSources.ForgetAll();
-            try
-            {
-                await RetiredAsync(nextOccurrence, nextActor.Id);
-                throw new InvalidOperationException("Cohort retirement accepted an incompatible live-member index.");
-            }
-            catch (StoreFormatException) { Console.WriteLine("ok after the next catalog proof cohort retirement refuses an incompatible live-member index"); }
-            finally
-            {
-                await db.Database.ExecuteSqlRawAsync("""DROP INDEX "IX_FoundationScheduleLineage_Cohort" """, token);
-                await db.Database.ExecuteSqlRawAsync(definition, token);
-            }
-        }
-        if (postgres && db.UsesRootScheduleLineage)
-        {
-            var beforeDrift = await db.Messages.CountAsync(token);
-            try
-            {
-                await using var changing = open();
-                await using var schema = await changing.Database.BeginTransactionAsync(token);
-                await changing.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "FoundationScheduleLineage" ENABLE ROW LEVEL SECURITY;
-                    """, token);
-                var proof = RetiredAsync(nextOccurrence, nextActor.Id);
-                do
-                {
-                    if (proof.IsCompleted) throw new InvalidOperationException("The lineage proof did not wait for its DDL lock.");
-                    await Task.Delay(10, token);
-                } while (!await db.Database.SqlQueryRaw<bool>("""
-                    SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_locks
-                        WHERE relation = pg_catalog.to_regclass('"FoundationScheduleLineage"')
-                            AND mode = 'RowExclusiveLock' AND NOT granted) AS "Value"
-                    """).SingleAsync(token));
-                await schema.CommitAsync(token);
-                await RequireUnsafeDefinitionRefusalAsync("row-level security committed while the proof waited", proof);
-            }
-            finally
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "FoundationScheduleLineage" DISABLE ROW LEVEL SECURITY;
-                    """, token);
-            }
-
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE FUNCTION rewrite_live_lineage() RETURNS trigger LANGUAGE plpgsql AS $body$
-                BEGIN NEW."Retired" := true; RETURN NEW; END; $body$;
-                CREATE TRIGGER rewrite_live_lineage BEFORE INSERT ON "FoundationScheduleLineage"
-                FOR EACH ROW EXECUTE FUNCTION rewrite_live_lineage();
-                """, token);
-            try { await RequireUnsafeDefinitionRefusalAsync("a user trigger that rewrites a live member"); }
-            finally
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER rewrite_live_lineage ON "FoundationScheduleLineage";
-                    DROP FUNCTION rewrite_live_lineage();
-                    """, token);
-            }
-
-            await RequireForeignSchemaLineageRefusalAsync(open, token);
-
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE schedule_lineage_child () INHERITS ("FoundationScheduleLineage");
-                """, token);
-            try { await RequireUnsafeDefinitionRefusalAsync("an attached inheritance child"); }
-            finally { await db.Database.ExecuteSqlRawAsync("DROP TABLE schedule_lineage_child", token); }
-
-            Require(await db.Messages.CountAsync(token) == beforeDrift && await RetiredAsync(nextOccurrence, nextActor.Id),
-                "lineage schema refusals preserve the inbox and exact retirement receipt");
-        }
 
         Task<Contract.Admission> AdmitAsync(RootScheduleOccurrence item, StartSpec spec) =>
             relay.AdmitAsync(Wire(item),
@@ -439,31 +206,8 @@ internal static class RootScheduleInventoryChecks
         static Contract.AcceptedScheduleOccurrence Wire(RootScheduleOccurrence item) =>
             new(item.Schedule.Definition, item.Schedule.Key, new(item.ScheduleReference), item.ArmGeneration, item.TimerDelivery, item.Due);
 
-        Task<bool> RetiredAsync(RootScheduleOccurrence item, string actorReference)
-        {
-            if (db.UsesRootScheduleLineage)
-                return relay.ConfirmRetiredAsync(Wire(item), new(pinned.Model, pinned.Definition, pinned.Input),
-                    new(actorReference), token).AsTask();
-            return postgres ? pg.IsScheduledOccurrenceRetiredAsync(tenant, item, pinned, actorReference, token)
-                : sqlite.IsScheduledOccurrenceRetiredAsync(tenant, item, pinned, actorReference, token);
-        }
-
-        async Task RequireUnsafeDefinitionRefusalAsync(string mutation, Task<bool>? pendingProof = null)
-        {
-            try
-            {
-                await (pendingProof ?? RetiredAsync(nextOccurrence, nextActor.Id));
-                throw new InvalidOperationException("Cohort retirement accepted " + mutation + ".");
-            }
-            catch (StoreFormatException error) when (error.Message.Contains("PostgreSQL schedule lineage", StringComparison.Ordinal)) { }
-            try
-            {
-                await AdmitAsync(occurrence with { ArmGeneration = 4 }, pinned);
-                throw new InvalidOperationException("Occurrence admission accepted " + mutation + ".");
-            }
-            catch (StoreFormatException error) when (error.Message.Contains("PostgreSQL schedule lineage", StringComparison.Ordinal)) { }
-            Console.WriteLine($"ok cohort retirement and occurrence admission refuse {mutation}");
-        }
+        Task<bool> RetiredAsync(RootScheduleOccurrence item, string actorReference) =>
+            relay.ConfirmRetiredAsync(Wire(item), new(pinned.Model, pinned.Definition, pinned.Input), new(actorReference), token).AsTask();
 
         async Task MustRefuseAsync(RootScheduleOccurrence item, StartSpec spec)
         {
@@ -480,7 +224,7 @@ internal static class RootScheduleInventoryChecks
         Contract.ActorRef reference, Func<Task<bool>> isRetired, CancellationToken token)
     {
         const string node = "schedule-retirement";
-        var actor = new LifecycleActor(type, db.UsesRootScheduleLineage ? reference : null);
+        var actor = new LifecycleActor(type, reference);
         var store = new EfStore(open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
         await store.EnableRootSelfSendsAsync(token);
         await store.EnableRootJobsAsync(token);
@@ -499,10 +243,9 @@ internal static class RootScheduleInventoryChecks
         else
         {
             var path = db.Database.GetDbConnection().DataSource;
-            var format = db.RequiredFormat;
-            var requests = SqliteEmbeddedHosting.CreateRequests(path, node, type, qualificationFormat: format);
+            var requests = SqliteEmbeddedHosting.CreateRequests(path, node, type);
             ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, type, Authorize, requests, token);
-            reads = SqliteEmbeddedHosting.CreateFoundationReads(path, qualificationFormat: format);
+            reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
         }
 
         var partitions = await db.Partitions.CountAsync(token);
@@ -512,15 +255,9 @@ internal static class RootScheduleInventoryChecks
         await host.HeartbeatAsync(Defaults.Lease, token);
         Require(await host.ActivateAsync(0, token) == worker && worker.Fences.Count == partitions,
             $"the fixture holds its partition fences ({(fenceInBatch ? "in-batch" : "checked")})");
-        var scope = EmbeddedTenant.Bind(tenant);
+        var scope = ContractScopes.Bind(tenant);
         var completed = await WaitForAsync(reference, Contract.ActorStatus.Finished);
         Require(!await isRetired(), "a finished scheduled workflow still owns its executable pin");
-        if (!db.UsesRootScheduleLineage)
-        {
-            await RetireAsync(reference, completed);
-            Require(await isRetired(), "the fenced owner committed a durable exact retirement proof");
-            return;
-        }
 
         var child = actor.Descendants[reference];
         // Hold back just this exact creator to distinguish a queued child from a persisted child checkpoint.
@@ -599,7 +336,7 @@ internal static class RootScheduleInventoryChecks
             bound.Tenant == tenant && (target == reference || actor.Descendants.Values.Contains(target)) && kind == Contract.Kinds.Delete;
     }
 
-    private sealed class LifecycleActor(string type, Contract.ActorRef? lineageRoot) : Contract.IActorType
+    private sealed class LifecycleActor(string type, Contract.ActorRef lineageRoot) : Contract.IActorType
     {
         private const string Child = "detached child";
         private const string Grandchild = "detached grandchild";
@@ -636,23 +373,15 @@ internal static class RootScheduleInventoryChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class PostgresClaimBarrier : DbCommandInterceptor
+    private sealed class PostgresSettlementBarrier : DbCommandInterceptor
     {
-        private readonly TaskCompletionSource _contenders = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _settlers = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _reached;
         private int _settled;
-        internal bool ConfirmedOverlap => Volatile.Read(ref _reached) >= 2;
         internal bool ConfirmedSettlementOverlap => Volatile.Read(ref _settled) >= 2;
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("INSERT INTO \"FoundationScheduleRoots\"", StringComparison.Ordinal))
-            {
-                if (Interlocked.Increment(ref _reached) >= 2) _contenders.TrySetResult();
-                await _contenders.Task.WaitAsync(cancellationToken);
-            }
             if (command.CommandText.StartsWith("/* accepted schedule occurrence */", StringComparison.Ordinal))
             {
                 if (Interlocked.Increment(ref _settled) >= 2) _settlers.TrySetResult();

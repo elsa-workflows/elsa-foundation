@@ -22,7 +22,7 @@ namespace Kernel.Native.Run;
 
 internal static class KernelHttpWaitChecks
 {
-    internal static async Task<int> RunAsync(string? provider = null, bool inBatch = true, bool shipped = false)
+    internal static async Task<int> RunAsync(string? provider = null, bool inBatch = true)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = stop.Token;
@@ -47,7 +47,7 @@ internal static class KernelHttpWaitChecks
         var scope = ContractScopes.Bind("kernel-http-waits");
         var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry)]);
         using var temporary = provider == "sqlite" ? new TemporaryDatabase() : null;
-        var fixture = await OpenAsync(provider, inBatch, shipped, model, temporary?.Path, token);
+        var fixture = await OpenAsync(provider, inBatch, model, temporary?.Path, token);
         await using var owner = fixture.Owner;
         var reads = fixture.Reads;
 
@@ -210,7 +210,7 @@ internal static class KernelHttpWaitChecks
         Func<CancellationToken, ValueTask<long>> Clock, Func<CancellationToken, Task<int>> EventCount,
         Func<bool> NoPendingCallers, Func<Task>? Pump = null, PostgresEventRace? EventRace = null);
 
-    private static async Task<WaitFixture> OpenAsync(string? provider, bool inBatch, bool shipped, PublicWorkflow model, string? path, CancellationToken token)
+    private static async Task<WaitFixture> OpenAsync(string? provider, bool inBatch, PublicWorkflow model, string? path, CancellationToken token)
     {
         const string node = "http-wait-owner";
         var loop = new LoopOptions
@@ -225,8 +225,7 @@ internal static class KernelHttpWaitChecks
             var race = new PostgresEventRace();
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
-            KernelDb Open() => shipped ? PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType, protectsStarts: false) :
-                KernelDb.ForPostgresRootLiveEventQualification(options);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType, protectsStarts: false);
             race.IsBlockingAsync = async (pid, ct) =>
             {
                 await using var db = Open();
@@ -250,15 +249,14 @@ internal static class KernelHttpWaitChecks
 
         if (provider == "sqlite")
         {
-            var foundation = shipped ? new SqliteEmbeddedFoundation(path!, node, model.Type) :
-                SqliteEmbeddedFoundation.ForLiveEventQualification(path!, node, model.Type);
+            var foundation = new SqliteEmbeddedFoundation(path!, node, model.Type);
             await foundation.InstallAsync(token);
             var owner = foundation.CreateHostedService(new ParkProbe(model), EndProcess, loop, inBatch);
             await owner.StartAsync(token);
             var ingress = await foundation.OpenIngressWithOperatorsAsync(Authorize, token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
-            KernelDb Open() => KernelDb.ForSqliteRootShipped(options, shipped ? null : StoreFormat.RootLiveEventQualification);
+            KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
             return new(owner, ingress, foundation.CreateReads(), foundation.ReadClockAsync, ct => EventCountAsync(Open, ct), () => true);
         }
 

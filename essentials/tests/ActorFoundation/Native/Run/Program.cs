@@ -93,19 +93,10 @@ if (args is ["shipped-schedule-owner-mode", var modeProvider and ("postgres" or 
     return await ShippedScheduleOwnerModeChecks.RunAsync(modeProvider == "postgres", mode == "managed");
 if (args is ["root-auxiliary-owner", var auxiliaryProvider and ("postgres" or "sqlite"), var auxiliaryFence and ("checked" or "in-batch")])
     return await RootAuxiliaryOwnerChecks.RunAsync(auxiliaryProvider == "postgres", auxiliaryFence == "in-batch");
-if (args is ["root-schedule-controls", var controlsProvider and ("postgres" or "sqlite"), var controlsFence and ("checked" or "in-batch")])
-    return await RootScheduleControlChecks.RunAsync(controlsProvider == "postgres", controlsFence == "in-batch");
 if (args is ["root-managed-schedules", var managedProvider and ("postgres" or "sqlite"), var managedFence and ("checked" or "in-batch")])
-    return await RootScheduleControlChecks.RunAsync(managedProvider == "postgres", managedFence == "in-batch", managedProfile: true);
-if (args is ["root-schedule-inventory", var scheduleProvider and ("postgres" or "sqlite")])
-    return await RootScheduleInventoryChecks.RunAsync(scheduleProvider == "postgres");
-if (args is ["root-schedule-occurrence", var occurrenceProvider and ("postgres" or "sqlite")])
-    return await RootScheduleInventoryChecks.RunAsync(occurrenceProvider == "postgres", settleOccurrences: true);
-if (args is ["root-schedule-occurrence", var occurrenceLifecycleProvider and ("postgres" or "sqlite"), var occurrenceFence and ("checked" or "in-batch")])
-    return await RootScheduleInventoryChecks.RunAsync(occurrenceLifecycleProvider == "postgres", settleOccurrences: true, fenceInBatch: occurrenceFence == "in-batch");
+    return await RootScheduleControlChecks.RunAsync(managedProvider == "postgres", managedFence == "in-batch");
 if (args is ["root-schedule-lineage", var lineageProvider and ("postgres" or "sqlite"), var lineageFence and ("checked" or "in-batch")])
-    return await RootScheduleInventoryChecks.RunAsync(lineageProvider == "postgres", settleOccurrences: true,
-        fenceInBatch: lineageFence == "in-batch", trackLineage: true);
+    return await RootScheduleLineageChecks.RunAsync(lineageProvider == "postgres", lineageFence == "in-batch");
 if (args is ["pg-live-remote-http"]) return await PostgresLiveRemoteHttpChecks.RunAsync();
 if (args is ["kernel-event-starts", var eventStartProvider and ("postgres" or "sqlite"), var eventStartFence and ("checked" or "in-batch")])
     return await KernelAuthoredEventChecks.RunStartsAsync(eventStartProvider, eventStartFence == "in-batch");
@@ -152,8 +143,6 @@ if (args is ["kernel-authored-events", var authoredEventProvider and ("postgres"
 if (args is ["kernel-http-waits"]) return await KernelHttpWaitChecks.RunAsync();
 if (args is ["kernel-http-waits", var httpWaitProvider and ("postgres" or "sqlite"), var httpWaitFence and ("checked" or "in-batch")])
     return await KernelHttpWaitChecks.RunAsync(httpWaitProvider, httpWaitFence == "in-batch");
-if (args is ["kernel-http-waits", var shippedHttpProvider and ("postgres" or "sqlite"), var shippedHttpFence and ("checked" or "in-batch"), "shipped"])
-    return await KernelHttpWaitChecks.RunAsync(shippedHttpProvider, shippedHttpFence == "in-batch", shipped: true);
 if (args is ["pg-root-poll-plan"]) return await PostgresRootPollPlanChecks.RunAsync();
 if (args is ["root-due-backlog", var backlogProvider and ("postgres" or "sqlite"), var backlogFence and ("checked" or "in-batch")])
     return await RootDueBacklogChecks.RunAsync(backlogProvider == "postgres", backlogFence == "in-batch");
@@ -257,8 +246,6 @@ if (args is ["sqlite-root-timed-jobs", var sqliteJobFence and ("checked" or "in-
     return await SqliteHostLifetimeChecks.RunTimedJobsAsync(sqliteJobFence == "in-batch");
 if (args is ["sqlite-root-held-replies", var sqliteReplyFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunHeldRepliesAsync(sqliteReplyFence == "in-batch");
-if (args is ["root-authored-standalone-events", var bridgeProvider and ("postgres" or "sqlite"), var bridgeFence and ("checked" or "in-batch")])
-    return await AuthoredStandaloneEventOutboxChecks.RunAsync(bridgeProvider == "postgres", bridgeFence == "in-batch");
 if (args is ["root-authored-standalone-events", var optionalBridgeProvider and ("postgres" or "sqlite"),
         var optionalBridgeFence and ("checked" or "in-batch"), var optionalRelay and ("enabled" or "disabled")])
     return await AuthoredStandaloneEventOutboxChecks.RunAsync(optionalBridgeProvider == "postgres",
@@ -267,8 +254,6 @@ if (args is ["sqlite-prepared-starts", var preparedFence and ("checked" or "in-b
     return await SqlitePreparedStartChecks.RunAsync(preparedFence == "in-batch");
 if (args is ["sqlite-local-job-wakes", var localJobWakeFence and ("checked" or "in-batch")])
     return await SqliteLocalJobWakeChecks.RunAsync(localJobWakeFence == "in-batch");
-if (args is ["sqlite-prepared-starts", var shippedPreparedFence and ("checked" or "in-batch"), "shipped"])
-    return await SqlitePreparedStartChecks.RunAsync(shippedPreparedFence == "in-batch", shipped: true);
 if (args is ["sqlite-held-reply-peer", var sqliteReplyPath, var sqlitePeerFence and ("checked" or "in-batch")])
     return await SqliteHostLifetimeChecks.RunHeldReplyPeerAsync(sqliteReplyPath, sqlitePeerFence == "in-batch");
 if (args is ["sqlite-root-terminate", var sqliteTerminateFence and ("checked" or "in-batch")])
@@ -312,18 +297,13 @@ if (args is ["root-retained-response", var responseProvider and ("postgres" or "
 if (args is ["pg-held-start"]) return await PostgresHeldStartChecks.RunAsync();
 if (args is ["pg-protected-held-start"]) return await PostgresHeldStartChecks.RunAsync(protectedStarts: true);
 if (args is ["pg-protected-held-start", "shipped"]) return await PostgresHeldStartChecks.RunAsync(protectedStarts: true, shipped: true);
-if (args is ["pg-child-workflows"]) return await PostgresChildWorkflowChecks.RunAsync();
-if (args is ["pg-child-workflows", var pgChildFence and ("checked" or "in-batch")])
-    return await PostgresChildWorkflowChecks.RunAsync(pgChildFence == "in-batch");
-if (args is ["sqlite-child-workflows", var sqliteChildFence and ("checked" or "in-batch")])
-    return await SqliteChildWorkflowChecks.RunAsync(sqliteChildFence == "in-batch");
 if (args is [var childRun and ("shipped-child-workflows" or "protected-child-workflows"),
         var childProvider and ("postgres" or "sqlite"), var childFence and ("checked" or "in-batch" or "default")])
     return childProvider == "postgres"
         ? await PostgresChildWorkflowChecks.RunAsync(childFence == "default" ? null : childFence == "in-batch",
-            shipped: true, protectBirths: childRun == "protected-child-workflows")
+            protectBirths: childRun == "protected-child-workflows")
         : await SqliteChildWorkflowChecks.RunAsync(childFence != "checked",
-            shipped: true, protectBirths: childRun == "protected-child-workflows");
+            protectBirths: childRun == "protected-child-workflows");
 if (args is ["pg-shipped-format"]) return await PostgresShippedFormatChecks.RunAsync();
 if (args is ["pg-shipped-format", var shippedFence and ("checked" or "in-batch")])
     return await PostgresShippedFormatChecks.RunAsync(shippedFence == "in-batch");

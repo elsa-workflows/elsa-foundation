@@ -15,7 +15,7 @@ internal static class SqlitePreparedStartChecks
 {
     private const string ActorType = "held-root-material-fixture";
 
-    internal static async Task<int> RunAsync(bool fenceInBatch, bool shipped = false)
+    internal static async Task<int> RunAsync(bool fenceInBatch)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -39,9 +39,8 @@ internal static class SqlitePreparedStartChecks
             var path = Path.Combine(folder.FullName, "held.db");
             var foundation = OpenFoundation();
             presenceReader = foundation;
-            StoreFormat? format = shipped ? null : StoreFormat.RootPreparedStartsQualification;
             await foundation.InstallAsync(token);
-            if (!shipped) await CheckDeadlineAfterEnqueueAsync(path, foundation, scope, token);
+            await CheckDeadlineAfterEnqueueAsync(path, foundation, scope, token);
             var ingress = await foundation.OpenIngressAsync(token);
             var oneWay = foundation.BindProtectedRootStarts(scope);
             var oneWaySpec = new Contract.StartSpec(ActorType, "one-way");
@@ -60,10 +59,10 @@ internal static class SqlitePreparedStartChecks
             var accepted = await pending;
             Require(ordinary is { Outcome: Contract.AdmissionOutcome.Accepted } && ordinary.Actor != oneWayOffer.Actor &&
                     accepted is { Outcome: Contract.AdmissionOutcome.Accepted } && accepted.Actor == oneWayOffer.Actor &&
-                    await HasOneWayCreatorAsync(path, format, oneWayOffer, token) &&
+                    await HasOneWayCreatorAsync(path, oneWayOffer, token) &&
                     await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "one-way start returns its own durable creator without a held reply or a running owner");
-            await using (var proof = Open(path, format))
+            await using (var proof = Open(path))
             {
                 var wrongDigest = await PreparedBirthProofWitness.DifferentDigestAsync(proof, scope, oneWayOffer, token);
                 Require(!await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, wrongDigest, token) &&
@@ -116,8 +115,8 @@ internal static class SqlitePreparedStartChecks
             }
             Require(preparedPresence == true,
                 "a prepared start that selected an executable is present while only its preparation exists, before its birth");
-            Require(await BirthExecutableAsync(path, format, labelled["finish"].Id, token) == "exe-finish" &&
-                    await BirthExecutableAsync(path, format, oneWayOffer.Actor.Id, token) is null &&
+            Require(await BirthExecutableAsync(path, labelled["finish"].Id, token) == "exe-finish" &&
+                    await BirthExecutableAsync(path, oneWayOffer.Actor.Id, token) is null &&
                     await foundation.HasLiveExecutableAsync(scope, "exe-finish", token) == true &&
                     await foundation.HasLiveExecutableAsync(scope, "exe-other", token) == false &&
                     await foundation.HasLiveExecutableAsync(ContractScopes.Bind("other"), "exe-finish", token) == false,
@@ -196,7 +195,7 @@ internal static class SqlitePreparedStartChecks
             Require(oneWayTerminal is { Header.Status: Contract.ActorStatus.Finished, Selection: { } } &&
                     await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.Unresolved,
                 "the one-way creator finishes on the owner and remains protected until retirement");
-            await using (var proof = Open(path, format))
+            await using (var proof = Open(path))
                 await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer, token);
             Require(await foundation.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
@@ -238,9 +237,8 @@ internal static class SqlitePreparedStartChecks
                 "a fresh SQLite Foundation can prove the same retired birth after the owner stops");
             return 0;
 
-            SqliteEmbeddedFoundation OpenFoundation() => shipped
-                ? SqliteEmbeddedFoundation.WithRootStartProtection(path, "prepared-start-owner", ActorType, ProtectAsync)
-                : SqliteEmbeddedFoundation.ForPreparedStartsQualification(path, "prepared-start-owner", ActorType, ProtectAsync);
+            SqliteEmbeddedFoundation OpenFoundation() => SqliteEmbeddedFoundation.WithRootStartProtection(path,
+                "prepared-start-owner", ActorType, ProtectAsync);
 
             async ValueTask<bool> ProtectAsync(PendingRootStart start, CancellationToken ct)
             {
@@ -288,24 +286,24 @@ internal static class SqlitePreparedStartChecks
         finally { folder.Delete(recursive: true); }
     }
 
-    private static KernelDb Open(string path, StoreFormat? format)
+    private static KernelDb Open(string path)
     {
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()).Options;
-        return KernelDb.ForSqliteRootShipped(options, format);
+        return KernelDb.ForSqliteRootShipped(options);
     }
 
-    private static async Task<string?> BirthExecutableAsync(string path, StoreFormat? format, string reference, CancellationToken token)
+    private static async Task<string?> BirthExecutableAsync(string path, string reference, CancellationToken token)
     {
-        await using var db = Open(path, format);
+        await using var db = Open(path);
         return await db.Database.SqlQuery<string?>($"""
             SELECT "Executable" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
             """).SingleAsync(token);
     }
 
-    private static async Task<bool> HasOneWayCreatorAsync(string path, StoreFormat? format, PendingRootStart offer, CancellationToken token)
+    private static async Task<bool> HasOneWayCreatorAsync(string path, PendingRootStart offer, CancellationToken token)
     {
-        await using var db = Open(path, format);
+        await using var db = Open(path);
         return await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "FoundationRootBirths" b JOIN "Messages" m ON m."Id" = b."Creator"
                 WHERE b."Tenant" = {offer.Tenant} AND b."Reference" = {offer.Actor.Id} AND m."ReplyTo" IS NULL)
@@ -321,7 +319,7 @@ internal static class SqlitePreparedStartChecks
         var options = new DbContextOptionsBuilder<KernelDb>()
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
-        KernelDb Open() => KernelDb.ForSqliteRootShipped(options, StoreFormat.RootPreparedStartsQualification);
+        KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
         var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1), new());
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);

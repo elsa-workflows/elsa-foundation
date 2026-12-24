@@ -13,7 +13,7 @@ namespace Kernel.Native.Run;
 
 internal static class SqliteChildWorkflowChecks
 {
-    internal static async Task<int> RunAsync(bool fenceInBatch, bool shipped = false, bool protectBirths = false)
+    internal static async Task<int> RunAsync(bool fenceInBatch, bool protectBirths = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
@@ -22,7 +22,7 @@ internal static class SqliteChildWorkflowChecks
         var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false };
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
         var definitions = new SqliteAdmissionDefinitions();
-        KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions, shipped ? null : StoreFormat.SqliteRootChildrenQualification);
+        KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions);
         var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch);
         var tenant = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
@@ -43,13 +43,10 @@ internal static class SqliteChildWorkflowChecks
             .Add(Wf.Workflow("bulk-parent", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")))
             .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
             .Add(Wf.Workflow("detached-child", Wf.Node<PostgresChildWorkflowChecks.ReleaseChild>("wait")));
-        if (shipped)
-        {
-            NativeChildOutcomeChecks.AddTo(aliases);
-            NativeTerminalJobRecallChecks.AddTo(aliases);
-            NativeLeafCancelChecks.AddTo(aliases);
-            NativeChildSettlementCancelChecks.AddTo(aliases);
-        }
+        NativeChildOutcomeChecks.AddTo(aliases);
+        NativeTerminalJobRecallChecks.AddTo(aliases);
+        NativeLeafCancelChecks.AddTo(aliases);
+        NativeChildSettlementCancelChecks.AddTo(aliases);
         var partner = new PostgresChildWorkflowChecks.BlockingPartner();
         using var http = new HttpClient(partner);
         var model = new Fixture(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
@@ -65,8 +62,7 @@ internal static class SqliteChildWorkflowChecks
         {
             var foundation = OpenFoundation("child-owner");
             await foundation.InstallAsync(token);
-            if (shipped)
-                Check(SqliteEmbeddedHosting.TakesChildren, "the SQLite shipped host advertises owned child starts");
+            Check(SqliteEmbeddedHosting.TakesChildren, "the SQLite shipped host advertises owned child starts");
             await using var service = StartService(foundation);
             await service.StartAsync(token);
             var ingress = await foundation.OpenIngressAsync(token);
@@ -105,11 +101,11 @@ internal static class SqliteChildWorkflowChecks
                 await birth.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved &&
                 await abandoned.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "a live child and an absent issuance from a still-eligible parent both retain their pins");
-            var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : default;
+            var leafCancel = await NativeLeafCancelChecks.StartAsync(Open, tenant, ingress, reads, token);
             // The settlement shape starts two children in one turn, which the protected lane reserves for its own batch.
-            var settlementCancel = shipped && protection is null
+            var settlementCancel = protection is null
                 ? await NativeChildSettlementCancelChecks.StartAsync(Open, tenant, ingress, reads, token) : null;
-            var terminalRecall = shipped ? await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, tenant, ingress, reads, token) : [];
+            var terminalRecall = await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, tenant, ingress, reads, token);
             await service.StopAsync(token);
 
             var replacement = OpenFoundation("replacement-child-owner");
@@ -119,14 +115,11 @@ internal static class SqliteChildWorkflowChecks
             var replacementIngress = await replacement.OpenIngressWithOperatorsAsync(
                 (scope, _, kind) => ReferenceEquals(scope, tenant) &&
                     kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover, token);
-            if (shipped)
-            {
-                await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, tenant, replacementIngress, reads, terminalRecall, token);
-                await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
-                await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
-                if (settlementCancel is not null)
-                    await NativeChildSettlementCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, settlementCancel, token);
-            }
+            await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, tenant, replacementIngress, reads, terminalRecall, token);
+            await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
+            await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
+            if (settlementCancel is not null)
+                await NativeChildSettlementCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, settlementCancel, token);
             var refusedRun = await NativeLeafCancelChecks.RefusedInstanceAsync(Open, tenant, leafCancel, token);
             await SendAsync(childRef, "arm-child-fault", Fixture.ArmFault);
             var parked = await WaitAsync(childRef, row => row.ParkAt is not null);
@@ -267,28 +260,18 @@ internal static class SqliteChildWorkflowChecks
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
             var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions,
-                shipped ? null : StoreFormat.SqliteRootChildrenQualification), postgres: false, fenceInBatch: fenceInBatch);
+            var parentProbe = new EfStore(() => KernelDb.ForSqliteRootRuntime(plannedOptions, definitions), postgres: false, fenceInBatch: fenceInBatch);
             await ParentReferenceReadChecks.VerifyAsync(postgres: false, db, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);
 
-            var mismatched = shipped
-                ? SqliteEmbeddedFoundation.ForChildQualification(path, "other-format", model.Type)
-                : new SqliteEmbeddedFoundation(path, "other-format", model.Type);
-            var refused = false;
-            try { await mismatched.InstallAsync(token); }
-            catch (StoreFormatException) { refused = true; }
-            Check(refused, "the SQLite installer refuses a child store from a different protocol");
             return 0;
 
             SqliteEmbeddedHostedService StartService(SqliteEmbeddedFoundation host) => protection is null
                 ? host.CreateHostedService(model, Escalate, loop, fenceInBatch)
                 : host.CreateHostedServiceWithChildBirthProtection(model, protection.ProtectAsync, Escalate, options: loop, fenceInBatch: fenceInBatch);
 
-            SqliteEmbeddedFoundation OpenFoundation(string node) => shipped
-                ? new SqliteEmbeddedFoundation(path, node, model.Type)
-                : SqliteEmbeddedFoundation.ForChildQualification(path, node, model.Type);
+            SqliteEmbeddedFoundation OpenFoundation(string node) => new(path, node, model.Type);
 
             async Task<Contract.ActorRef> StartAsync(string definition, string operation)
             {

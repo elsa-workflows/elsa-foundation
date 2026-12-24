@@ -12,7 +12,7 @@ dotnet "$runner" kernel-public-event-failed-delivery sqlite retry
 dotnet "$runner" kernel-public-event-failed-delivery sqlite resume
 for fence in checked in-batch; do
   dotnet "$runner" shipped-delay-recovery sqlite "$fence"
-  dotnet "$runner" kernel-http-waits sqlite "$fence" shipped
+  dotnet "$runner" kernel-http-waits sqlite "$fence"
   dotnet "$runner" sqlite-host-lifetime "$fence" shipped
   dotnet "$runner" sqlite-local-job-wakes "$fence"
   # Also refuses a changed deadline, a reused job generation and a job counter that goes back.

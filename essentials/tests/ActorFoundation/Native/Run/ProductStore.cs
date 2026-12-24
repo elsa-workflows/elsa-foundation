@@ -33,6 +33,13 @@ internal static class ProductStore
         await store.InstallPreviewRootSchemaAsync(token);
     }
 
+    /// <summary>Records which schedule actor the store belongs to, as the first owner to start does.</summary>
+    internal static async Task BindScheduleOwnerAsync(Func<KernelDb> open, string scheduleActorType, CancellationToken token)
+    {
+        await using var db = open();
+        await RootScheduleOwnerMode.BindAsync(db, scheduleActorType, token);
+    }
+
     /// <summary>Prepares the file this composition owns and binds the composition to it.</summary>
     internal static Task InstallAsync(this SqliteEmbeddedFoundation foundation, CancellationToken token) =>
         foundation.PrepareStoreAsync(MigrateSqliteAsync, token);
