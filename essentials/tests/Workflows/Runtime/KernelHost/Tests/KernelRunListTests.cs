@@ -1338,6 +1338,36 @@ public sealed class KernelRunListTests
     }
 
     [Fact]
+    public async Task The_array_route_reads_to_the_end_because_it_returns_no_cursor()
+    {
+        var views = Enumerable.Range(1, 60).Select(id => Run($"run-{id:00}", ActorStatus.Finished, id == 1 ? "orders@1" : "orders@2", "orders", id * 1_000, id * 1_000 + 500));
+        using var shell = Shell(new Reads([.. views]), HostTenant);
+
+        var runs = await ListAsync(shell, new ListWorkflowInstances(null, null, null, 25, ArtifactId: "orders@1").ForLegacyArray());
+
+        Assert.Equal(["run-01"], runs.Items.Select(item => item.WorkflowExecutionId));
+    }
+
+    [Fact]
+    public async Task A_cursor_continues_only_the_list_it_came_from()
+    {
+        using var shell = Shell(new Reads(Views), HostTenant);
+        var request = new ListWorkflowInstances("Suspended", null, null, 1);
+        var first = await ListAsync(shell, request);
+        Assert.NotNull(first.NextCursor);
+
+        // The page size may change between requests. The filters may not, also those the store does not know.
+        await ListAsync(shell, request with { Take = 5, Cursor = first.NextCursor });
+        ListWorkflowInstances[] others =
+        [
+            request with { Status = "Running" }, request with { ArtifactId = "invoices@2" }, request with { RunKind = "PublishedRun" }
+        ];
+        foreach (var other in others)
+            await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, other with { Cursor = first.NextCursor }));
+        await Assert.ThrowsAsync<ArgumentException>(() => ListAsync(shell, request with { Cursor = "2" }));
+    }
+
+    [Fact]
     public async Task Runs_the_caller_may_not_inspect_take_no_place_on_the_page()
     {
         using var shell = Shell(new Reads(Views), HostTenant, new HidesRuns("run-5", "run-3"));

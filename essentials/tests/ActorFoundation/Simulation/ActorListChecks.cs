@@ -38,7 +38,7 @@ internal static class ActorListChecks
         var scope = ContractScopes.Bind("acme");
         var reader = new ActorList(store, 2);
         var labels = new Dictionary<string, string> { ["version"] = "1", ["definition"] = "invoice" };
-        var query = new Contract.ActorQuery("list", Contract.ActorStatus.Finished, labels, stamp + 1, Parked: false);
+        var query = new Contract.ActorQuery("list", Contract.ActorStatus.Finished, labels, To: stamp, Parked: false);
         var source = store.ReadFoundationActor("acme", authoredFault).Actor!.Row;
         var claimed = source with { Revision = source.Revision + 1, Status = InstanceStatus.Faulted, Fault = "actor-owned outcome" };
         var custom = new Dictionary<string, string> { ["region"] = "west" };

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
@@ -25,7 +27,7 @@ internal sealed class KernelWorkflowInstanceListService(
 {
     /// <summary>
     /// The foundation pages one request reads at most. A request that reaches it returns the runs it found, perhaps none,
-    /// and a cursor that goes on from there.
+    /// and a cursor that goes on from there. The array route returns no cursor, so it has no such limit.
     /// </summary>
     private const int MaxReads = 20;
 
@@ -47,8 +49,8 @@ internal sealed class KernelWorkflowInstanceListService(
         var identities = new Dictionary<string, WorkflowExecutableIdentity?>(StringComparer.Ordinal);
         var (states, next) = query.WorkflowExecutionId is { } id
             ? (await FindAsync(new(id), query, identities, cancellationToken), null)
-            : await ReadAsync(query, identities, cancellationToken);
-        return new(await SummarizeAsync(states, cancellationToken), next?.Value, next is not null, states.Count);
+            : await ReadAsync(query, request.IsLegacyArray ? int.MaxValue : MaxReads, identities, cancellationToken);
+        return new(await SummarizeAsync(states, cancellationToken), next is { } token ? HostFilters(query) + token.Value : null, next is not null, states.Count);
     }
 
     private async ValueTask<IReadOnlyList<WorkflowExecutionState>> FindAsync(ActorRef actor, WorkflowExecutionStatePageQuery query,
@@ -56,7 +58,7 @@ internal sealed class KernelWorkflowInstanceListService(
         (await runs.GetAsync(actor, cancellationToken)).Run is { Run.TestStart: null } found &&
         await SelectAsync(found.View, found.Run, query, identities, cancellationToken) is { } state ? [state] : [];
 
-    private async ValueTask<(IReadOnlyList<WorkflowExecutionState> States, PageToken? Next)> ReadAsync(WorkflowExecutionStatePageQuery query,
+    private async ValueTask<(IReadOnlyList<WorkflowExecutionState> States, PageToken? Next)> ReadAsync(WorkflowExecutionStatePageQuery query, int maxReads,
         Dictionary<string, WorkflowExecutableIdentity?> identities, CancellationToken cancellationToken)
     {
         var filter = new ActorQuery(Status: ActorStatusOf(query.Status), Labels: Labels(query),
@@ -64,8 +66,8 @@ internal sealed class KernelWorkflowInstanceListService(
         // The foundation tested the time, on the moment it listed the run. That is slightly after the start a run records.
         var rest = query with { From = null, To = null };
         var states = new List<WorkflowExecutionState>(query.PageSize);
-        PageToken? next = query.Cursor is { } cursor ? new(cursor) : null;
-        for (var read = 0; read < MaxReads; read++)
+        var next = ContinueFrom(query);
+        for (var read = 0; read < maxReads; read++)
         {
             var page = await runs.ReadPageAsync(filter, next, cancellationToken);
             for (var index = 0; index < page.Items.Count; index++)
@@ -82,6 +84,19 @@ internal sealed class KernelWorkflowInstanceListService(
         }
         return (states, next);
     }
+
+    /// <summary>The foundation refuses a cursor of another query, but it does not know the filters the host tests itself.</summary>
+    private static PageToken? ContinueFrom(WorkflowExecutionStatePageQuery query)
+    {
+        if (query.Cursor is not { } cursor) return null;
+        var filters = HostFilters(query);
+        return cursor.StartsWith(filters, StringComparison.Ordinal)
+            ? new(cursor[filters.Length..])
+            : throw new ArgumentException("The cursor does not match this list of workflow instances.", nameof(query));
+    }
+
+    private static string HostFilters(WorkflowExecutionStatePageQuery query) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{query.Status}|{query.RunKind}|{query.ArtifactId}")))[..16] + ".";
 
     /// <summary>The run's state when it matches the query and the caller may see it there.</summary>
     private async ValueTask<WorkflowExecutionState?> SelectAsync(ActorView view, WorkflowRunHeader run, WorkflowExecutionStatePageQuery query,

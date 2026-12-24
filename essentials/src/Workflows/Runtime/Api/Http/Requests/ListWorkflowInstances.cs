@@ -22,7 +22,7 @@ public sealed record ListWorkflowInstances(
     /// </summary>
     public string? IncidentHealth { get; init; }
 
-    private bool IsLegacyArray { get; init; }
+    internal bool IsLegacyArray { get; init; }
 
     /// <summary>The runs the page holds at most.</summary>
     internal int PageSize => IsLegacyArray ? Math.Clamp(Take ?? 100, 1, 500) : Math.Clamp(Take ?? 25, 1, 100);
