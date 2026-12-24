@@ -1,7 +1,5 @@
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Http;
-using Elsa.Connections.Services;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Management;
 using Elsa.Secrets;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;

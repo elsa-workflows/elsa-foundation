@@ -1,4 +1,4 @@
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core.Types;
 using Xunit;
 
 namespace Elsa.Connections.Tests;

@@ -6,8 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections.Core;
 
 namespace Elsa.Integrations.Connectors.Microsoft365;
 

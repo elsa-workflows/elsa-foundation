@@ -1,9 +1,10 @@
 using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Runtime.Core.Models;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Exceptions;
-using Elsa.Connections.Core.Models;
-using Elsa.Connections.Workflows.Features;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.Management;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Workflows;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Types;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -95,7 +96,7 @@ public sealed class HttpConnectionApplicatorTests
     [Fact]
     public void OAuthCallback_IsTheReservedBackendPath()
     {
-        Assert.Equal("/_elsa/connections/oauth/callback", Elsa.Connections.Api.ConnectionsApi.OAuthCallbackPath);
+        Assert.Equal("/_elsa/connections/oauth/callback", Elsa.Connections.ConnectionsApi.OAuthCallbackPath);
     }
 
     // #6396: a kernel host closes the admission for a run of another tenant, whose partition is still the host's tenant.

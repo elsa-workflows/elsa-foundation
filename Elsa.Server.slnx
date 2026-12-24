@@ -338,7 +338,6 @@
   </Folder>
   <Folder Name="/extensions/Connections/" />
   <Folder Name="/extensions/Connections/src/">
-    <Project Path="extensions/Connections/src/Api/Elsa.Connections.Api.csproj" />
     <Project Path="extensions/Connections/src/Core/Elsa.Connections.Core.csproj" />
     <Project Path="extensions/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
     <Project Path="extensions/Connections/src/Design/Elsa.Connections.Design.csproj" />

@@ -19,7 +19,6 @@ using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets;
 using Elsa.Secrets.Core.Encryption;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Connections.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Microsoft.Agents.AI;
 using Microsoft.AspNetCore.Builder;
@@ -52,7 +51,7 @@ public sealed partial class AgentProviderSocketTests
         await using var server = await Server.StartAsync(certificate, context => mode == "loss" ? Abort(context) : Success(context, vendor, "observed-model"));
         var connection = new Resolved(vendor);
         connection.Values["endpoint"] = server.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
         AgentConnectionModelProvider provider = Provider(vendor, new Resolver(connection));
         provider.ConfigureTransport = handler => Trust(handler, certificate);
         var descriptor = Request(Model(vendor), await provider.GetCapabilitiesAsync(Model(vendor))).Descriptor;
@@ -142,7 +141,7 @@ public sealed partial class AgentProviderSocketTests
         await using var server = await Server.StartAsync(certificate, context => Success(context, vendor, mode));
         var connection = new Resolved(vendor);
         connection.Values["endpoint"] = server.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
         var resolver = new Resolver(connection);
         AgentConnectionModelProvider provider = Provider(vendor, resolver);
         provider.ConfigureTransport = handler => Trust(handler, certificate);
@@ -227,7 +226,7 @@ public sealed partial class AgentProviderSocketTests
         });
         var connection = new Resolved(vendor);
         connection.Values["endpoint"] = origin.Address;
-        connection.Hosts = Elsa.Connections.Core.Models.AllowedHostsPolicy.Fixed("127.0.0.1");
+        connection.Hosts = Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed("127.0.0.1");
         var resolver = new Resolver(connection);
         AgentConnectionModelProvider provider = Provider(vendor, resolver);
         provider.ConfigureTransport = handler => Trust(handler, certificate);

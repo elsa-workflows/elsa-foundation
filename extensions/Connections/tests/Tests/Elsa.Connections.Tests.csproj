@@ -21,7 +21,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\Elsa.Connections.Core.csproj" />
     <ProjectReference Include="..\..\src\Elsa.Connections\Elsa.Connections.csproj" />
-    <ProjectReference Include="..\..\src\Api\Elsa.Connections.Api.csproj" />
     <ProjectReference Include="..\..\src\Design\Elsa.Connections.Design.csproj" />
     <ProjectReference Include="..\..\src\Workflows\Elsa.Connections.Workflows.csproj" />
     <ProjectReference Include="..\..\..\Secrets\src\Elsa.Secrets\Elsa.Secrets.csproj" />

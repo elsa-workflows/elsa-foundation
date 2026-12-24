@@ -1,6 +1,9 @@
-using Elsa.Connections.Api;
-using Elsa.Connections.Core.Contracts;
-using Elsa.Connections.Core.Models;
+using Elsa.Connections;
+using Elsa.Connections.Core;
+using Elsa.Connections.Core.Http;
+using Elsa.Connections.Core.OAuth;
+using Elsa.Connections.Core.Resolution;
+using Elsa.Connections.Core.Types;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
