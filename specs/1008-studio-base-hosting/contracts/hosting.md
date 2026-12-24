@@ -1,6 +1,6 @@
 # Hosting contracts
 
-The [accepted contract](../../../docs/reports/studio-hosting-contract.md#public-composition-api-to-implement)
+The [accepted contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md#public-composition-api-to-implement)
 is canonical. This leaf implements its base AddElsaStudio / StudioBuilder.ConfigureShells / UseElsaStudio /
 MapElsaStudio composition and StudioHostingOptions. Auth/bridge internals follow in #3358, optional adapters
 in #3359/#3360 and prebuilt browser payload ownership in #3361. This is not final program delivery.

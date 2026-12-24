@@ -79,7 +79,7 @@ build is the reliable check for the constructor changes in increments A–C).
 
 ## Corrective follow-up #2497 — implementation plan
 
-**Review round 1 corrections in progress.** Apply CR-001–CR-009 above in one separately reviewed corrective PR against current main. The [corrective evidence](evidence/cap-recovery.md) adopts the existing EF cap-recovery regression and retains its original failed source and database evidence. The response annotation remains in its separate branch.
+**Review round 1 corrections in progress.** Apply CR-001–CR-009 above in one separately reviewed corrective PR against current main. The [corrective evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/228-replaysafe-hop-fusion/evidence/cap-recovery.md) adopts the existing EF cap-recovery regression and retains its original failed source and database evidence. The response annotation remains in its separate branch.
 
 1. Add an internal scoped active-Schedule registry to RuntimeCoalescingSession. Register at the Schedule handler's fusion branch before its first checkpoint, with nested D2 registrations included. Reuse existing lifetime patterns; no service/provider abstraction or durable schema is required.
 2. At each continuing durable path in CoalescingRuntimeCheckpointCommitStore, ensure necessary active anchors through the inner queue before committing state. Avoid redundant enqueue calls for known durable identities. A pure in-memory under-cap span stays free of new queue writes. Failure must stop before state advancement and preserve any successfully written anchor.

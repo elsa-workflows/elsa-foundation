@@ -5,4 +5,4 @@
 3. Run `dotnet run --project tools/maps/Elsa.Maps.Generator -- check` and expect no stale generated maps.
 4. Run the in-process identity API tests under `tests/Elsa/Foundation/Identity/Tests/Api/` (`MinimalIdentityEndpointMetadataTests`, `IdentityOpenApiContractTests`, `TokenEndpointTests`); the REST `get-endpoints`/`write-endpoints` identity scripts were retired on 2026-09-10.
 5. Run the solution build, changed-file formatter verification, and `git diff --check`.
-6. Confirm [the Wave 3 report](../../docs/reports/archive/foundation-identity-wave3-minimal-api.md) records all nine routes, exact approvals, security evidence, collectibility cycles, and final results.
+6. Confirm [the Wave 3 report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/archive/foundation-identity-wave3-minimal-api.md) records all nine routes, exact approvals, security evidence, collectibility cycles, and final results.

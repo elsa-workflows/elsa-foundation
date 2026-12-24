@@ -5,8 +5,8 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Agent.Core.Models;
 using Elsa.Agent.Services;
-using Elsa.Secrets.Core.Contracts;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Secrets.Core.Encryption;
 
 namespace Elsa.Agent.Journal;
 

@@ -1,10 +1,8 @@
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Events;
-using Elsa.Secrets.Core.Exceptions;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Extensions;
-using Elsa.Secrets.Options;
-using Elsa.Secrets.Services;
+using Elsa.Secrets.Auditing;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Auditing;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Resolution;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;

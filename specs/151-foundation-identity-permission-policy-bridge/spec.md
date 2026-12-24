@@ -155,5 +155,5 @@ As an Elsa security administrator, I need this slice to prove that enabled modul
 - Delivery slice: [#1344](https://github.com/elsa-workflows/elsa-foundation/issues/1344)
 - Parent program: [#1342](https://github.com/elsa-workflows/elsa-foundation/issues/1342)
 - Architecture decision: [ADR 0068](../../docs/adr/0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md)
-- Spike report and evidence: [REST endpoint framework and authorization spike](../../docs/reports/endpoint-framework-authorization-spike-2026-08.md)
+- Spike report and evidence: [REST endpoint framework and authorization spike](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/endpoint-framework-authorization-spike-2026-08.md)
 - Follow-on catalog completeness and migration evidence: [#1346](https://github.com/elsa-workflows/elsa-foundation/issues/1346), [#1347](https://github.com/elsa-workflows/elsa-foundation/issues/1347), [#1348](https://github.com/elsa-workflows/elsa-foundation/issues/1348), [#1349](https://github.com/elsa-workflows/elsa-foundation/issues/1349), and [#1350](https://github.com/elsa-workflows/elsa-foundation/issues/1350)

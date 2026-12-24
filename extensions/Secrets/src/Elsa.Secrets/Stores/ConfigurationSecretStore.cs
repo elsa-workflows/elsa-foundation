@@ -1,5 +1,5 @@
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Configuration;
 
 namespace Elsa.Secrets.Stores;

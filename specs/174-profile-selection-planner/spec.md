@@ -6,7 +6,7 @@
 
 **Status**: Implemented — #1986 pure planner; live-profile acceptance remains separate
 
-**Input**: [Program #1959](https://github.com/elsa-workflows/elsa-foundation/issues/1959), [profiles epic #1961](https://github.com/elsa-workflows/elsa-foundation/issues/1961), [task #1984](https://github.com/elsa-workflows/elsa-foundation/issues/1984), and the [proposed profile-catalog decision record](../../docs/reports/runtime-composition/profile-catalog-contract.md). This specification defines a pure planner contract, not a released profile catalog or runtime activation path.
+**Input**: [Program #1959](https://github.com/elsa-workflows/elsa-foundation/issues/1959), [profiles epic #1961](https://github.com/elsa-workflows/elsa-foundation/issues/1961), [task #1984](https://github.com/elsa-workflows/elsa-foundation/issues/1984), and the [proposed profile-catalog decision record](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/profile-catalog-contract.md). This specification defines a pure planner contract, not a released profile catalog or runtime activation path.
 
 ## User Scenarios & Testing
 

@@ -1,7 +1,7 @@
 # Implementation Plan: Finite HTTP ETL
 
 **Branch**: `agent/codex/3151-http-etl` | **Date**: 2026-10-21 | **Spec**: [spec.md](spec.md)
-**State**: Approved for implementation after three bounded design review passes on 2026-10-21. Root exercised owner-delegated product/design authority; implementation acceptance is not established. See [design review](evidence/design-review.md).
+**State**: Approved for implementation after three bounded design review passes on 2026-10-21. Root exercised owner-delegated product/design authority; implementation acceptance is not established. See [design review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/design-review.md).
 
 ## Summary
 

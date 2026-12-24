@@ -1,4 +1,4 @@
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 using Xunit;
 
 namespace Elsa.Secrets.Tests.Support;

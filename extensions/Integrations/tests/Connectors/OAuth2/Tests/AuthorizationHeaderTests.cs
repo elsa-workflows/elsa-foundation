@@ -1,4 +1,4 @@
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 
 namespace Elsa.Integrations.Connectors.OAuth2.Tests;
 

@@ -1,4 +1,4 @@
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Xunit;

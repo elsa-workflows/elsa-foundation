@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-02
 
-**Status**: Implemented — [PR #3657](https://github.com/elsa-workflows/elsa-foundation/pull/3657); [evidence](evidence/README.md)
+**Status**: Implemented — [PR #3657](https://github.com/elsa-workflows/elsa-foundation/pull/3657); [evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1190-etl-jsonl-input/evidence/README.md)
 
 **Input**: The JSON Lines half of the file-connector criterion of [#2908](https://github.com/elsa-workflows/elsa-foundation/issues/2908) ("CSV and JSON Lines file ingestion/delivery have explicit positions, replay, parsing/validation and destination-idempotency behavior"), in [Program #2892](https://github.com/elsa-workflows/elsa-foundation/issues/2892). Scope follows the [25 October research checkpoint](https://github.com/elsa-workflows/elsa-foundation/issues/2908#issuecomment-6393884289) and the [claim](https://github.com/elsa-workflows/elsa-foundation/issues/2908#issuecomment-6578657843).
 
