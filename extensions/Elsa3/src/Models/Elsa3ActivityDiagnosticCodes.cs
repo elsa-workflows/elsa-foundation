@@ -314,6 +314,9 @@ public static class Elsa3ActivityDiagnosticCodes
     /// </summary>
     public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
 
+    /// <summary>The workflow, or an activity, chooses which values the Elsa 3 log keeps. Elsa 4 records none until someone turns it on (#6793).</summary>
+    public const string LogPersistenceNotCarried = "ELS3-BEHAVIOUR-LOG-PERSISTENCE-NOT-CARRIED";
+
     /// <summary>
     /// A reusable workflow whose consuming workflows Elsa 3 moved to its newest version on every publish. Elsa 4 keeps a
     /// published workflow on the activity version it was published with (#6068).

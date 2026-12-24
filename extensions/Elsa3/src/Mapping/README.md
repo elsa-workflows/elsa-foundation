@@ -91,6 +91,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - `commitStrategyName`: converts with warning `ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED`. Elsa 4 saves a run's state
     at the points its persistence mode sets; `Durable` saves after every activity, as Elsa 3's `ActivityExecuted` did.
     An activity's own commit strategy gives the same warning on the activity.
+  - `customProperties.logPersistenceConfig` (before Elsa 3.3 `logPersistenceMode`), which chooses the values the log keeps,
+    on the workflow or on an activity: converts with warning `ELS3-BEHAVIOUR-LOG-PERSISTENCE-NOT-CARRIED`. Elsa 4 records
+    no values of a published workflow until someone turns it on. `Inherit` chooses nothing and gives no warning.
   - `activityCategory`: the imported activity's category, from the definition's oldest version like its display name.
     Both are part of the activity definition's identity, so a newer version's category does not change it; a version
     with another category gets the info `ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION`. Without one the category is
