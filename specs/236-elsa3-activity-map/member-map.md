@@ -37,7 +37,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | `metadata` (designer position, size, display text) | layout sibling (out of scope) | R9 |
 | `type`, `version` | `ActivityVersionId` via resolution (spec FR-007, FR-008) | R1 |
 | `customProperties.canStartWorkflow` | `CanStartWorkflow` input on HttpEndpoint and Event; Cron and Timer are start-only | R1 where the input exists; on Cron/Timer `true` is required (else R6, mid-flow wait). Elsewhere (a non-trigger) R8: Elsa 3 only uses the flag to pick a flowchart's start when no trigger fired (`Flowchart.GetStartActivity`, 3.5.3), so graph conversion reads it for `startNodeId` and it is then dropped (spec 248; was R3, amended 2026-10-19 with the maintainer) |
-| `customProperties.runAsynchronously` | — | R3 (default false) |
+| `customProperties.runAsynchronously` | — | dropped: Elsa 3 read it only for an activity of kind Task, and Elsa 4 runs none of the built-in ones in line (#7173) |
 | `customProperties.commitStrategy` | — | R3 (default absent) |
 | output `converter {id, settings}` | `ArgumentState.Conversion` (Auto/None/Json/Xml/Profile) | R5: Auto/None/Json/Xml carried; any other converter id → unconvertible |
 
@@ -65,7 +65,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | Parallel.Variables | prop | — | R3 (default empty) | — |
 | Parallel (Break inside a branch) | — | Break does not cross Parallel | **W** | — |
 | Fork.Branches | port | Parallel `branches` | R1 + R7 | 0 |
-| Fork.JoinMode | input (default WaitAll, verified in elsa-core `5b0c2d73`; enum WaitAll = 0, WaitAny = 1) | Parallel `threshold` (absent or WaitAll → null, WaitAny → 1) | R1 (no warning since 2026-12-10: Elsa 3 cancelled the other branches too) | 0 |
+| Fork.JoinMode | input (default WaitAll, verified in elsa-core `5b0c2d73`; enum WaitAll = 0, WaitAny = 1) | Parallel `threshold` (absent or WaitAll → null, WaitAny → 1) | R1; WaitAny → null when every branch is one activity that never waits, as Elsa 3 then ran them all; warned (`FORK-WAIT-ANY-CANCELLATION`) when only some branches wait | 0 |
 | Switch.Cases[].Label | prop | `cases[].match` | R1 | 1 |
 | Switch.Cases[].Condition | prop | — (one `Value`, compared to `match`) | R7: synthesize `Value` returning the label of the first true case (MatchFirst) | 1 |
 | Switch.Cases[].Activity | port | slot `Switch.Case[{match}]` | R1 | 1 (2 cases) |
@@ -92,7 +92,7 @@ non-generic activities and misses plain properties and `SetOutput`; this table c
 | FlowSwitch.Mode | — | R3 (as Switch.Mode, including the JavaScript mode of spec 1246) | 1 (MatchFirst) |
 | FlowSwitch outcomes labels, `Default` | match values, `Default` | R1 | 3 connections |
 | FlowFork | fan-out connections | R8 (spec 239); branches by expression → R6 (`UNSUPPORTED-MODE`) | 4 |
-| FlowJoin.Mode (WaitAny default, WaitAll, WaitAllActive) | implicit join of what follows | R8 (spec 239): WaitAllActive converts; WaitAny only with mutually exclusive branches; WaitAll only when every branch provably runs; else `GRAPH-JOIN-UNSUPPORTED` | 7 |
+| FlowJoin.Mode (WaitAny default, WaitAll, WaitAllActive) | implicit join of what follows | R8 (spec 239): WaitAllActive converts; WaitAny with mutually exclusive branches, straight branches that all wait (Parallel, threshold 1) or branches of one activity that never waits; WaitAll only when every branch provably runs; else `GRAPH-JOIN-UNSUPPORTED` | 7 |
 
 ## Primitives, terminals and intrinsics
 

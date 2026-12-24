@@ -26,7 +26,7 @@ or are refused at import, never at publish. .NET objects stay out of scripts.
 > applies is rechecked here.
 >
 > **Amended**: FR-021a to FR-021c and User Story 5 scenarios 5 to 8, approved by the owner, Sipke Schoorstra, in
-> [#6629](https://github.com/elsa-workflows/elsa-foundation/pull/6629). Not implemented yet
+> [#6629](https://github.com/elsa-workflows/elsa-foundation/pull/6629)
 > ([#4844](https://github.com/elsa-workflows/elsa-foundation/issues/4844)).
 
 | ADR | What this spec takes from it | Text applied |

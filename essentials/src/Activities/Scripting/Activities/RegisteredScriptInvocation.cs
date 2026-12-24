@@ -11,7 +11,7 @@ namespace Elsa.Activities.Scripting.Activities;
 
 /// <summary>Runs a registered script over the capabilities granted to this invocation.</summary>
 internal sealed class RegisteredScriptInvocation(IJavaScriptScriptEvaluator evaluator, Registered.IActivityExecutionSettings settings,
-    Registered.IActivityVariables? variables = null, Registered.IActivityWorkflowState? workflowState = null) : Registered.IActivity
+    IExecutionWarningSink warnings, Registered.IActivityVariables? variables = null, Registered.IActivityWorkflowState? workflowState = null) : Registered.IActivity
 {
     private static readonly Lazy<ObjectFactory<RegisteredScriptInvocation>> Factory =
         new(() => ActivatorUtilities.CreateFactory<RegisteredScriptInvocation>(Type.EmptyTypes));
@@ -47,6 +47,7 @@ internal sealed class RegisteredScriptInvocation(IJavaScriptScriptEvaluator eval
             var arguments = Arguments.ValueKind == JsonValueKind.Object ? Arguments : JsonSerializer.SerializeToElement(new { });
             evaluated = await evaluator.EvaluateAsync(new(Script, arguments, context.CancellationToken)
             {
+                Warnings = warnings,
                 UndefinedAsNull = settings.UndefinedAsNull,
                 Variables = session,
                 WorkflowState = state
