@@ -9,6 +9,7 @@ internal static partial class WorkerStagedWakeChecks
 {
     internal static async Task<int> RunQueuedWakeAsync()
     {
+        await VerifyOriginRefillAsync();
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
         var token = budget.Token;
@@ -25,7 +26,7 @@ internal static partial class WorkerStagedWakeChecks
             await store.StartupScan.Task.WaitAsync(token);
             var notify = Volatile.Read(ref adapter.WakeQueued) ?? throw Unexpected();
             store.Admit(1, "a", "b", "guard-0", "guard-1");
-            store.Admit(2, "c");
+            store.Admit(2, "at-capacity", "c");
             notify(1);
             notify(2);
             store.ReleaseStartup.TrySetResult();
@@ -49,6 +50,7 @@ internal static partial class WorkerStagedWakeChecks
             }
             Check(store.Reads(2) == 1 && store.QueuedScans == 1 && store.Grants.ToArray() is ["a", "b", "c"] or ["b", "a", "c"],
                 "C takes the freed slot on the retained hint without another notification or broad scan");
+            Check(!store.ReadSaturatedDispatch, "a full origin skips dispatch lookup without hiding the next eligible origin");
             store.CompleteC.TrySetResult();
             await store.AppliedC.Task.WaitAsync(token);
 
@@ -99,6 +101,49 @@ internal static partial class WorkerStagedWakeChecks
         }
     }
 
+    private static async Task VerifyOriginRefillAsync()
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+        var token = budget.Token;
+        var store = new SaturatedStore();
+        var actor = new Actor(store.InvokeAsync);
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var errors = new ConcurrentQueue<Exception>();
+        var pump = new QualifiedWorkerPickup(Tenant, store.RouteAsync, originLimit: 1);
+        var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
+            errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
+        try
+        {
+            await store.StartupScan.Task.WaitAsync(token);
+            var notify = Volatile.Read(ref adapter.WakeQueued) ?? throw Unexpected();
+            store.Admit(2, "c");
+            notify(2);
+            store.ReleaseStartup.TrySetResult();
+            await store.EnteredC.Task.WaitAsync(token);
+            // Capture the full origin and hold that page across settlement. No periodic tick or
+            // additional enqueue can wake the sibling after this last notification.
+            store.AdmitSibling();
+            notify(2);
+            await store.FullPage.Task.WaitAsync(token);
+            store.CompleteC.TrySetResult();
+            await store.AppliedC.Task.WaitAsync(token);
+            store.ReleasePage.TrySetResult();
+            await store.AppliedSibling.Task.WaitAsync(token);
+            Check(!store.ReadSaturatedDispatch && store.QueuedScans == 1 && store.Reads(2) >= 3 &&
+                store.Grants.ToArray() is ["c", "sibling"] && store.Applications.ToArray() is ["c", "sibling"] &&
+                actor.Entries == 2 && errors.IsEmpty,
+                "settlement wakes the same origin after a full snapshot and grants the sibling once from a fresh page");
+        }
+        finally
+        {
+            stop.Cancel();
+            store.ReleaseStartup.TrySetResult();
+            store.ReleasePage.TrySetResult();
+            await loop;
+        }
+    }
+
     private sealed class SaturatedStore : IWorkerJobStore
     {
         private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new();
@@ -108,6 +153,7 @@ internal static partial class WorkerStagedWakeChecks
         private readonly TaskCompletionSource _releaseGuards = Gate();
         private int _queuedScans;
         private int _withdrawn = -1;
+        internal bool ReadSaturatedDispatch { get; private set; }
         internal int QueuedScans => Volatile.Read(ref _queuedScans);
         internal ConcurrentQueue<string> Grants { get; } = new();
         internal ConcurrentQueue<string> Applications { get; } = new();
@@ -122,6 +168,10 @@ internal static partial class WorkerStagedWakeChecks
         internal TaskCompletionSource CompleteC { get; } = Gate();
         internal TaskCompletionSource AppliedB { get; } = Gate();
         internal TaskCompletionSource AppliedC { get; } = Gate();
+        internal TaskCompletionSource FullPage { get; } = Gate();
+        internal TaskCompletionSource ReleasePage { get; } = Gate();
+        internal TaskCompletionSource AppliedSibling { get; } = Gate();
+        internal void AdmitSibling() => _queued[Job(2, "c") with { Key = "sibling", Generation = 1 }] = 0;
         internal TaskCompletionSource StaleRouteHeld { get; } = Gate();
         internal TaskCompletionSource ReleaseStale { get; } = Gate();
         internal TaskCompletionSource RefusedRoute { get; } = Gate();
@@ -208,18 +258,33 @@ internal static partial class WorkerStagedWakeChecks
             return present;
         }
 
-        public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after,
+        public async Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after,
             int limit, CancellationToken token)
         {
             _reads.AddOrUpdate(partition, 1, (_, count) => count + 1);
-            return Task.FromResult(new QueuedWorkerJobPage(_queued.Keys.Where(job => job.Partition == partition &&
+            var page = new QueuedWorkerJobPage(_queued.Keys.Where(job => job.Partition == partition &&
                     (after is null || StringComparer.Ordinal.Compare(job.Actor, after.Actor) > 0))
-                .OrderBy(job => job.Actor, StringComparer.Ordinal).Select(job => new QueuedWorkerJob(job, 0)).ToArray(), null));
+                .OrderBy(job => job.Actor, StringComparer.Ordinal).Select(job =>
+                    new QueuedWorkerJob(job, 0, job.Key == "at-capacity" ? 2 :
+                        job.Key == "sibling" && !AppliedC.Task.IsCompleted ? 1 : 0)).ToArray(), null);
+            if (page.Jobs is [{ Job.Key: "sibling", OccupiedSlots: 1 }])
+            {
+                FullPage.TrySetResult();
+                await ReleasePage.Task.WaitAsync(token);
+            }
+            return page;
         }
 
-        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token) =>
-            Task.FromResult<QueuedWorkerDispatch?>(_queued.ContainsKey(candidate.Job)
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token)
+        {
+            if (candidate.OccupiedSlots > 0)
+            {
+                ReadSaturatedDispatch = true;
+                return Task.FromResult<QueuedWorkerDispatch?>(null);
+            }
+            return Task.FromResult<QueuedWorkerDispatch?>(_queued.ContainsKey(candidate.Job)
                 ? new(candidate, Model, "published", null, candidate.Job.Key, Binding) : null);
+        }
 
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,
             int limit, TimeSpan lease, CancellationToken token)
@@ -267,6 +332,7 @@ internal static partial class WorkerStagedWakeChecks
             Applications.Enqueue(grant.Job.Key);
             if (grant.Job.Key == "b") AppliedB.TrySetResult();
             if (grant.Job.Key == "c") AppliedC.TrySetResult();
+            if (grant.Job.Key == "sibling") AppliedSibling.TrySetResult();
             return Task.FromResult(WorkerResultDisposition.Accepted);
         }
 

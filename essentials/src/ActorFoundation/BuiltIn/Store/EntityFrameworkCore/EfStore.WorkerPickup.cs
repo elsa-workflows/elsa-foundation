@@ -10,7 +10,7 @@ public sealed partial class EfStore
         ("Tenant", "Partition", "Actor", "Creation", "Generation") WHERE "Slot" IS NULL AND "ReceiptUntil" IS NULL
         """;
 
-    private sealed record QueuedWorkerRow(string Actor, long Creation, long Generation, string JobKey, int AttemptNumber, long Deadline);
+    private sealed record QueuedWorkerRow(string Actor, long Creation, long Generation, string JobKey, int AttemptNumber, long Deadline, long OccupiedSlots);
     private sealed record DispatchBirth(string Header, string Executable, string Reference, string? Fault);
     private sealed record ActiveWorkerRow(string OriginActor, long OriginCreation, int Slot, int Partition, string Actor, long Creation,
         long Generation, string JobKey, string Worker, string Attempt, int AttemptNumber, long LeaseUntil, long Deadline, bool HasPendingCompletion);
@@ -63,15 +63,19 @@ public sealed partial class EfStore
         async Task<QueuedWorkerJobPage> ReadPageAsync(long now)
         {
             var rows = await db.Database.SqlQuery<QueuedWorkerRow>($"""
-                SELECT "Actor", "Creation", "Generation", "JobKey", "AttemptNumber", "Deadline"
-                FROM "FoundationWorkerAssignments"
+                SELECT "Actor", "Creation", "Generation", "JobKey", "AttemptNumber", "Deadline",
+                    (SELECT COUNT(*) FROM "FoundationWorkerAssignments" active
+                        WHERE active."Slot" IS NOT NULL AND active."Tenant" = q."Tenant"
+                            AND active."OriginPartition" = q."OriginPartition" AND active."OriginActor" = q."OriginActor"
+                            AND active."OriginCreation" = q."OriginCreation") AS "OccupiedSlots"
+                FROM "FoundationWorkerAssignments" q
                 WHERE "Tenant" = {tenant} AND "Partition" = {partition}
                     AND "Slot" IS NULL AND "ReceiptUntil" IS NULL
                     AND ("Actor", "Creation", "Generation") > ({after?.Actor ?? ""}, {after?.Creation ?? 0}, {after?.Generation ?? 0})
                 ORDER BY "Actor", "Creation", "Generation" LIMIT {limit}
                 """).ToArrayAsync(token);
             return new(rows.Where(row => row.Deadline > now && row.AttemptNumber < int.MaxValue)
-                .Select(row => new QueuedWorkerJob(Identity(row), row.AttemptNumber)).ToArray(),
+                .Select(row => new QueuedWorkerJob(Identity(row), row.AttemptNumber, row.OccupiedSlots)).ToArray(),
                 rows.Length == limit ? Identity(rows[^1]) : null);
         }
 
