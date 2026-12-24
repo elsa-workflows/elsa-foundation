@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using System.Text;
 using System.Text.Json;
 using Elsa.ActorFoundation.TestSupport;
@@ -70,14 +69,14 @@ internal static class PostgresRootWorkerChecks
         Console.WriteLine("A failure after both writes rolled both back. Concurrent and later retries returned one admission and duplicates, with a single pin, birth and creator message.");
         return 0;
 
-        async ValueTask<bool> ProtectAsync(PendingRootStart offer, Func<DbTransaction, CancellationToken, ValueTask<bool>> write,
+        async ValueTask<bool> ProtectAsync(PendingRootStart offer, Func<SharedStoreTransaction, CancellationToken, ValueTask<bool>> write,
             bool abort, CancellationToken token, CancellationToken commit)
         {
             offers.TryAdd(offer.Actor.Id, offer);
             await using var pins = Open();
             await using var transaction = await pins.Database.BeginTransactionAsync(token);
             await pins.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO "AtomicPinFixture" VALUES ({offer.Actor.Id})""", token);
-            if (!await write(transaction.GetDbTransaction(), token) || abort) return false;
+            if (!await write(new(transaction.GetDbTransaction()), token) || abort) return false;
             await transaction.CommitAsync(commit);
             return true;
         }

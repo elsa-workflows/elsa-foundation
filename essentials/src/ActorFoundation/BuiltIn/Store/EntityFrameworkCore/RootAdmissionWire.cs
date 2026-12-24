@@ -75,7 +75,7 @@ internal static class RootAdmissionWire
     {
         // Keep the input raw when it can travel as text. The reversible envelope also carries every UTF-16 code unit.
         var spec = creator.Start!;
-        var escaped = RequiresEnvelope(spec.Input);
+        var escaped = FoundationMetadataLimits.RequiresEnvelope(spec.Input);
         var storedSpec = escaped ? spec : spec with { Input = null };
         return (CreatorPrefix + DurableKeyJson.Write(new StoredRoot(creator.Id, storedSpec, escaped, creator.Due == 0)),
             escaped ? null : spec.Input);
@@ -112,16 +112,8 @@ internal static class RootAdmissionWire
         (replyTo is null ? 0 : Encoding.UTF8.GetByteCount(replyTo)) <= EfStore.RootContentBytes;
 
     internal static (string? Text, bool Escaped) EncodePayload(string? payload) =>
-        RequiresEnvelope(payload) ? (DurableKeyJson.Write(payload!), true) : (payload, false);
+        FoundationMetadataLimits.RequiresEnvelope(payload) ? (DurableKeyJson.Write(payload!), true) : (payload, false);
 
     internal static string? DecodePayload(string? text, bool escaped) =>
         escaped ? DurableKeyJson.Read<string>(text!) : text;
-
-    internal static bool FitsRetainedEventPayload(string? payload) =>
-        FoundationMetadataLimits.FitsContent(payload, FoundationMetadataLimits.EventContentBytes) &&
-        (!RequiresEnvelope(payload) ||
-         FoundationMetadataLimits.FitsContent(DurableKeyJson.Write(payload!), FoundationMetadataLimits.EventContentBytes));
-
-    private static bool RequiresEnvelope(string? value) =>
-        value is not null && (value.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(value));
 }

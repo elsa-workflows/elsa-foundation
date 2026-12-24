@@ -69,6 +69,15 @@ internal static class FoundationMetadataLimits
         return FitsContent(message.Payload, remaining);
     }
 
+    /// <summary>Whether a kept event's payload fits, also in the escaped form that a store needs for some texts.</summary>
+    internal static bool FitsRetainedEventPayload(string? payload) =>
+        FitsContent(payload, EventContentBytes) &&
+        (!RequiresEnvelope(payload) || FitsContent(DurableKeyJson.Write(payload!), EventContentBytes));
+
+    /// <summary>Whether a text holds characters that a store cannot keep as plain text, and must escape.</summary>
+    internal static bool RequiresEnvelope(string? value) =>
+        value is not null && (value.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(value));
+
     private static bool FitsOptional(string? value, int limit) => value is null || Fits(value, limit, preservesCodeUnits: false);
 
     private static bool Fits(string value, int limit, bool preservesCodeUnits)

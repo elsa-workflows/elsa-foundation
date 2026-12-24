@@ -1,4 +1,5 @@
 using Kernel.Durable;
+using Kernel.Foundation.Hosting;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;

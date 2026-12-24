@@ -1,6 +1,7 @@
 using Elsa.ActorFoundation.Hosting;
 using Elsa.ActorFoundation.TestSupport;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Postgres;
 using Kernel.Foundation.Sqlite;
 using Kernel.Runtime.Hosting;

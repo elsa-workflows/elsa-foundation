@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Security.Cryptography;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -81,8 +80,9 @@ internal sealed partial class PostgresRootAdmission
             return await statements.ReadStartReceiptAsync(db, current, tenant, digest, liveOnly, ct);
         }
 
-        async ValueTask<bool> WriteCreatorAsync(DbTransaction transaction, CancellationToken ct)
+        async ValueTask<bool> WriteCreatorAsync(SharedStoreTransaction shared, CancellationToken ct)
         {
+            var transaction = SharedTransactions.Open(shared);
             winner = null;
             await using var db = create();
             RequirePressureProfile(db);
