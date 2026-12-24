@@ -84,11 +84,6 @@ public class NativeExecutionOptions
     public NativeFlaw Flaws { get; init; }
     public int MaxActivitiesPerTurn { get; init; } = 1000;
 
-    /// <summary>The outstanding job limit enforced by the hosting foundation for each run.</summary>
-    internal int MaxOutstandingJobs { get; init; } = int.MaxValue;
-
-    internal bool AssignmentBackedJobAdmission { get; init; }
-
     /// <summary>Uses versioned structural journal records for an opted-in host.</summary>
     public bool UseStructuralJournal { get; init; }
 
@@ -132,6 +127,8 @@ public class NativeExecutionOptions
     internal bool RepeatableRegisteredInputs { get; init; }
     internal Func<NativeHostedCall, CancellationToken, ValueTask<Transition>>? RunRegisteredLeaf { get; init; }
     internal bool DetachedRegisteredWork { get; init; }
+    /// <summary>Whether too many jobs wait for a worker. A run then waits before it starts another background activity.</summary>
+    internal Func<bool>? JobQueueIsFull { get; init; }
     internal Func<string, Contract.ActorRef, IReadOnlyDictionary<string, string>, CancellationToken,
         ValueTask<IReadOnlySet<string>>>? ReadAcknowledgedRegisteredWaits { get; init; }
     internal Func<Contract.IJob, RegisteredWorkRequest, CancellationToken, ValueTask<JsonElement?>>? RunRegisteredWork { get; init; }
@@ -212,10 +209,6 @@ public sealed partial class NativeState
     public Dictionary<string, Frame> Frames { get; set; } = new(StringComparer.Ordinal);
     public List<Work> Agenda { get; set; } = [];
     public Dictionary<string, WaitEntry> Waits { get; set; } = new(StringComparer.Ordinal);
-    // A canceled wait can still occupy a root-provider job slot until its result or deadline settles.
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal HashSet<string>? RetiredJobSlots { get; set; }
-
     public Dictionary<string, JsonNode?> Variables { get; set; } = new(StringComparer.Ordinal);
     /// <summary>The correlation id Set Correlation Id set, which an expression's instance parameter reads; the label holds it too.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -300,10 +293,6 @@ public sealed record WaitEntry(string Frame, string Kind, string Key, long Creat
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Contract.JobSpec? Job { get; init; }
-
-    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    internal RegisteredWorkRequest? PendingRegisteredWork { get; init; }
-
 
 }
 
@@ -463,15 +452,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             case Contract.Kinds.JobFinished:
             {
                 var finished = Read<Contract.JobFinished>(m);
-                if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(finished.Key);
-                var retired = _s.RetiredJobSlots?.Remove(finished.Key) == true;
-                if (_s.RetiredJobSlots is { Count: 0 }) _s.RetiredJobSlots = null;
-                if (!retired && !HandleRegisteredWork(finished))
+                if (!HandleRegisteredWork(finished))
                     Resume(finished.Key, Values.From(finished));
                 break;
             }
             case NativeKinds.Cancel:
                 CancelWorkflow();
+                break;
+            case NativeKinds.Continue:
+                ReceiveContinue(m);
                 break;
         }
     }
@@ -496,24 +485,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     // ---- the burst ---------------------------------------------------------------------------------------------------
 
-    // These keys are either already settled or started in this turn, where cancellation retracts issuance.
-    private readonly HashSet<string> _releasedJobSlots = new(StringComparer.Ordinal);
-
-    private bool HasJobSlot() => options.AssignmentBackedJobAdmission || options.MaxOutstandingJobs == int.MaxValue ||
-        (_s.RetiredJobSlots?.Count ?? 0) +
-        _s.Waits.Values.Count(wait => wait.PendingRegisteredWork is null &&
-            (wait.Job is not null || wait.Kind is "job" or RegisteredWork.Kind)) < options.MaxOutstandingJobs;
-
     private async ValueTask DrainAsync()
     {
         _s.Agenda.RemoveAll(w => w.Gone);      // only under NativeFlaw.InFlightInMemory: memory forgets now what the row still has
         while (!_checkpointRequested && _status == Contract.ActorStatus.Running)
         {
-            // Resume deliveries can remove waits, including a staged invocation's competing timer or event.
-            // A staged invocation takes the next physical slot ahead of fresh agenda work.
-            var hasJobSlot = HasJobSlot();
-            var staged = hasJobSlot ? NextStagedRegisteredWork() : null;
-            if (staged is null && !_s.Agenda.Exists(w => !w.Gone)) break;
+            if (!_s.Agenda.Exists(w => !w.Gone)) break;
             // Durable: a boundary after every activity. Balanced and Ephemeral: one turn until all waits or ends (capped).
             if ((Durable && _executed > 0) || options.SelfSends && _executed >= options.MaxActivitiesPerTurn)
             {
@@ -525,14 +502,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 End(Contract.ActorStatus.Faulted, BurstLimitFaultCode, Values.From(limit));
                 return;
             }
-            var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w) &&
-                (w.Resume || (staged is null && (hasJobSlot || !_wf.Nodes[w.Node!].Background))));
-            if (work is null && staged is { } pending)
-            {
-                IssueStagedRegisteredWork(pending.Key, pending.Value);
-                _executed++;
-                continue;
-            }
+            var work = _s.Agenda.FirstOrDefault(w => !w.Gone && Runnable(w) && !WaitsForJobQueue(w));
             if (work is null) break;
             if (!work.Resume && Durable && _wf.Nodes[work.Node!].External && work.Attempt == 0 && !Has(NativeFlaw.NoAttemptCommit))
             {
@@ -555,6 +525,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Fail(frame, ExpressionFault(frame, failed));
             }
         }
+        if (!_checkpointRequested && _status == Contract.ActorStatus.Running) ScheduleJobQueueWait();
         EndOnPendingFault();
     }
 
@@ -645,16 +616,15 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 Attempt = frame.Attempt
             };
             turn.RecordFrameStart(frame);
-            var jobTimeout = node.JobTimeout ?? TimeoutInput(node, arguments.Inputs);
+            var jobTimeout = JobTimeout(node, arguments.Inputs);
             _s.Waits[wait] = new WaitEntry(frame.Id, "job", wait)
             {
                 Job = turn.SavesWaitRecipes ? new Contract.JobSpec(wait, System.Text.Json.JsonSerializer.Serialize(arguments))
                 {
-                    Deadline = jobTimeout is { } timeout ? checked(turn.Now + (long)timeout.TotalMilliseconds) : null
+                    Deadline = checked(turn.Now + (long)jobTimeout.TotalMilliseconds)
                 } : null
             };
             turn.StartJob(wait, arguments, jobTimeout);
-            if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(wait);
             return;
         }
         if (node.Type == typeof(RegisteredLeaf))
@@ -873,8 +843,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         if (node.Type == typeof(RegisteredLeaf) && node.Hosted is { Waiting: true } registration)
         {
             var result = wait.Kind == RegisteredWork.Kind ? Values.To<Contract.JobFinished>(work.Payload) : null;
-            var error = wait.PendingRegisteredWork is not null ? "timeout" : result?.Error;
-            if (error is not null)
+            if (result?.Error is { } error)
             {
                 var timedOut = error == "timeout";
                 Fail(frame, new ActivityFault(timedOut ? "hosted.work-timeout" : "hosted.work-failed",
@@ -1273,11 +1242,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 turn.Unsubscribe(wait.Key, id);
                 if (wait.CorrelationKey is { } correlationKey) turn.Unsubscribe(correlationKey, id);
                 break;
-            case "job" or RegisteredWork.Kind when cancel && wait.PendingRegisteredWork is null:
-                // An issued result can already have settled in a prior Durable turn while its resume remains queued.
-                if (options.MaxOutstandingJobs != int.MaxValue && !_releasedJobSlots.Contains(wait.Key) &&
-                    !_s.Agenda.Exists(work => work.Resume && !work.Gone && work.Wait == id))
-                    (_s.RetiredJobSlots ??= new(StringComparer.Ordinal)).Add(wait.Key);
+            case "job" or RegisteredWork.Kind when cancel:
                 turn.CancelJob(wait.Key);
                 break;
             case "child" when cancel:
@@ -1457,10 +1422,14 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         turn.Record(entry);
     }
 
+    // The stores keep a deadline with every job. No run reaches this one.
+    private static readonly TimeSpan NoTimeLimit = TimeSpan.FromDays(36_500);
+
     // The job timeout a background activity takes from one of its inputs, else its declared default.
-    private TimeSpan? TimeoutInput(Node node, JsonObject inputs)
+    private TimeSpan JobTimeout(Node node, JsonObject inputs)
     {
-        if (node.BackgroundPlacement is not { } background) return null;
+        if (node.JobTimeout is { } own) return own;
+        var background = node.BackgroundPlacement!;
         // An unbound or refused timeout, or no timeout input at all, takes the default (the activity faults on a refused one
         // when its job runs).
         if (background.TimeoutInput is { } input && inputs[input] is { } value)
@@ -1469,7 +1438,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var read = options.ReadBackgroundTimeout ?? throw new InvalidOperationException("This host does not read background timeouts.");
             if (read(value) is { } given) return given;
         }
-        return background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : null;
+        return background.DefaultTimeoutMilliseconds > 0 ? TimeSpan.FromMilliseconds(background.DefaultTimeoutMilliseconds) : NoTimeLimit;
     }
 
     internal void Fail(Frame frame, ActivityFault fault)
@@ -1625,7 +1594,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     {
         foreach (var frame in _s.Frames.Keys.ToList()) Cancel(frame);
         _s.Agenda.Clear();
-        _s.RetiredJobSlots = null;
+        EndJobQueueWait();
         _status = status;
         if (status == Contract.ActorStatus.Faulted && turn.IsAttachedChild && _s.ChildIncidents is { } receipt)
             turn.SetChildNoticeMetadata(JsonSerializer.Serialize(receipt));

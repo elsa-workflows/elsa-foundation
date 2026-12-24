@@ -227,6 +227,7 @@ internal static class RootSelfTimedParkChecks
 
             async Task<EfStore.RootImage> DriveAsync(Worker owner, Func<EfStore.RootImage, bool> ready)
             {
+                await using var jobs = CheckJobWorkers.Run(store, owner, adapter, scope.Tenant, probe);
                 while (true)
                 {
                     if (await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { } row && ready(row)) return row;

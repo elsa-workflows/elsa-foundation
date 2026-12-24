@@ -1699,9 +1699,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<string>("ScheduleActor")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("WorkerTenant")
-                        .HasColumnType("TEXT");
-
                     b.HasKey("Singleton");
 
                     b.ToTable("FoundationScheduleOwnerMode", null, t =>

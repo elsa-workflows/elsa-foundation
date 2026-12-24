@@ -8,8 +8,7 @@ namespace Kernel.Native.Run;
 /// <summary>
 /// #6739: a step's Cancel ends its run Cancelled in the commit of that turn (FC-8). The step after it never runs and every
 /// wait of the run is withdrawn, a sibling's included, so nothing the run waited for can resume it after a cold restart.
-/// #6923: a job started in the turn that cancels the run gives back its generation, and a turn the writer refuses parks its
-/// own run alone, so the owner's other runs keep committing, before and after the restart.
+/// #6923: a job started in the turn that cancels the run gives back its generation.
 /// </summary>
 internal static class NativeLeafCancelChecks
 {
@@ -18,7 +17,6 @@ internal static class NativeLeafCancelChecks
     private const string WithJob = "leaf-cancel-job";
     private const string JobSameTurn = "leaf-cancel-job-same-turn";
     private const string JobSameLaterTurn = "leaf-cancel-job-same-later-turn";
-    private const string SecondJob = "writer-refused-second-job";
 
     internal static void AddTo(WorkflowRegistry registry) => registry
         .Add(Wf.Workflow(FirstTurn, TestWf.Sequence("steps", Wf.Node<CancelStep>("cancel"), Wf.SetOutput("after", "after", "ran"))))
@@ -32,17 +30,10 @@ internal static class NativeLeafCancelChecks
             TestWf.Sequence("cancelling", Wait("go-wait", "leaf-cancel-job-go"), Wf.Node<CancelStep>("cancel")))))
         .Add(Wf.Workflow(JobSameTurn, TestWf.Parallel("branches", null, TimedJob("job"), Wf.Node<CancelStep>("cancel"))))
         .Add(Wf.Workflow(JobSameLaterTurn, TestWf.Sequence("steps", Wait("go-wait", "leaf-cancel-job-same-go"),
-            TestWf.Parallel("branches", null, TimedJob("job"), Wf.Node<CancelStep>("cancel")))))
-        // The root job protocols keep one outstanding job, and this fixture's model does not hold the second one back: its
-        // writer refuses the turn that starts it.
-        .Add(Wf.Workflow(SecondJob, TestWf.Parallel("branches", null, TimedJob("first"),
-            TestWf.Sequence("later", Wait("second-wait", "writer-refused-second-go"), TimedJob("second")))));
+            TestWf.Parallel("branches", null, TimedJob("job"), Wf.Node<CancelStep>("cancel")))));
 
-    /// <summary>The run waiting on its siblings, and the run the writer refused with the revision of its Park.</summary>
-    internal readonly record struct Started(Contract.ActorRef Waiting, Contract.ActorRef Refused, long ParkedAt);
-
-    /// <summary>Starts both runs on the first owner: one cancels in its first turn, the other leaves two durable waits.</summary>
-    internal static async Task<Started> StartAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
+    /// <summary>Starts the runs on the first owner. The returned run leaves two durable waits.</summary>
+    internal static async Task<Contract.ActorRef> StartAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
         Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -78,27 +69,15 @@ internal static class NativeLeafCancelChecks
         }
         Console.WriteLine("ok a job dropped in the turn that cancels its run leaves no ticket or deadline");
 
-        // The writer refuses the turn that starts a second outstanding job. That run alone is parked, at the revision of
-        // its last accepted turn, and the runs after it on this owner still commit.
-        var refused = await StartRunAsync(runtime, scope, SecondJob, token);
-        while (await SubscriptionsAsync(open, scope, refused, token) != 1 || await PendingAsync(open, scope, refused, token) != 2)
-            await Task.Delay(25, token);
-        var accepted = await RevisionAsync(open, scope, refused, token);
-        await ResumeAsync(ingress, scope, refused, "writer-refused-second-go", token);
-        var parkedAt = await RequireParkedAsync(open, scope, reads, refused, accepted + 1, token);
-        Console.WriteLine("ok a turn the writer refuses parks its run at its last accepted revision");
-
         var waiting = await StartRunAsync(runtime, scope, Siblings, token);
         while (await SubscriptionsAsync(open, scope, waiting, token) != 2) await Task.Delay(25, token);
-        Console.WriteLine("ok the owner commits a later run after the refused one");
-        return new(waiting, refused, parkedAt);
+        return waiting;
     }
 
     /// <summary>On a fresh owner: the cancelling branch resumes and cancels, which withdraws the sibling's wait.</summary>
     internal static async Task VerifyAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
-        Contract.IActorReads reads, Started started, CancellationToken token)
+        Contract.IActorReads reads, Contract.ActorRef waiting, CancellationToken token)
     {
-        var waiting = started.Waiting;
         await ResumeAsync(ingress, scope, waiting, "leaf-cancel-go", token);
         await RequireCancelledAsync(open, scope, reads, waiting, "a step that cancels after a cold restart, with a sibling waiting", token);
 
@@ -111,35 +90,6 @@ internal static class NativeLeafCancelChecks
             await SubscriptionsAsync(open, scope, waiting, token) != 0)
             throw new InvalidOperationException("A withdrawn sibling wait changed the cancelled run.");
         Console.WriteLine("ok a late event for a withdrawn sibling wait leaves the cancelled run unchanged");
-
-        // Once the fresh owner has committed the other runs, the refused run is still parked at the revision the first owner
-        // gave it. A Park with an outstanding job refuses Terminate until the job settles (SqliteParkedOperatorChecks), so
-        // the run and its job rows stay as they are.
-        await RequireParkedAsync(open, scope, reads, started.Refused, started.ParkedAt, token);
-        Console.WriteLine("ok the refused run stays parked on the fresh owner, which commits the other runs");
-    }
-
-    /// <summary>The refused run's internal id: its job rows stay unfinished while it is parked.</summary>
-    internal static async Task<string?> RefusedInstanceAsync(Func<KernelDb> open, Contract.BoundScope scope, Started started,
-        CancellationToken token)
-    {
-        if (started == default) return null;
-        await using var db = open();
-        return await db.Database.SqlQuery<string>($"""
-            SELECT "Id" AS "Value" FROM "Instances" WHERE "FoundationReference" = {started.Refused.Id} AND "FoundationTenant" = {scope.Tenant}
-            """).SingleAsync(token);
-    }
-
-    private static async Task<long> RequireParkedAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
-        Contract.ActorRef run, long expected, CancellationToken token)
-    {
-        var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Park: not null } parked ? parked : null, token);
-        var revision = await RevisionAsync(open, scope, run, token);
-        if (view.Header.Status != Contract.ActorStatus.Faulted || revision != expected ||
-            view.Header.Fault?.Contains("cannot persist this batch", StringComparison.Ordinal) != true)
-            throw new InvalidOperationException(
-                $"Expected the refused run parked by the writer at revision {expected}, got {view.Header.Status} at {revision} ({view.Header.Fault}).");
-        return revision;
     }
 
     private static Node TimedJob(string id) => TestWf.AsBackground(new Node(id, typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) });

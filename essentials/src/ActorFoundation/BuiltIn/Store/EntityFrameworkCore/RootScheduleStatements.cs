@@ -9,7 +9,7 @@ namespace Kernel.EntityFramework;
 internal abstract class RootScheduleStatements
 {
     internal sealed record LineageMember(bool SourceReady, string? Tenant, string? RootReference, bool? Retired);
-    internal sealed record OwnerMode(bool SourceReady, int? Singleton, string? ScheduleActor, string? WorkerTenant);
+    internal sealed record OwnerMode(bool SourceReady, int? Singleton, string? ScheduleActor);
     internal sealed record InventoryRow(bool SourceReady, string? Key, string? Definition, string? Reference, string? ActorType,
         string? BirthTenant, string? BirthActor, int? BirthPartition, long? BirthCreation, string? BirthCreator);
     internal sealed record OccurrenceBirth(bool SourceReady, string? Reference, string? Tenant, string? Actor, int? Partition,

@@ -20,7 +20,7 @@ internal sealed partial class PostgresRootCheckpointStatements
         if (physical.Marker != db.RootCommitMarker ||
             cohort.Any(item => item.SharedStart is null || item.Postgres != physical || item.LeaseRemaining?.Invoke() <= TimeSpan.Zero ||
                 item.Stage.Deadline <= issuedClock ||
-                item.JournalRevision != 1 || item.First.Row.Status is not (InstanceStatus.Finished or InstanceStatus.Running) || item.Output is not null || item.Park is not null || item.Job is not null ||
+                item.JournalRevision != 1 || item.First.Row.Status is not (InstanceStatus.Finished or InstanceStatus.Running) || item.Output is not null || item.Park is not null ||
                 item.Publications.Count != 0 || item.First.ChildEffects is { Starts.Length: > 0 } or { Inputs.Length: > 0 } or { Notice: not null } or { Cascade: not null } ||
                 RootPreparedStarts.Verify(source.Key, item.Scope, new(item.Stage.Reference), item.Issuance) != item.Stage))
             return false;

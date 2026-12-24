@@ -82,8 +82,10 @@ public sealed partial class EfStore
             var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
             if (tickets.Length == 0) continue;
             if (root is not RootCheckpoints roots) return false;
-            var checkpoint = roots.Commands.SingleOrDefault(command => command is FirstRootCheckpoint first && first.Row.Id == turn.Instance ||
-                command is RootTurnCheckpoint next && next.Current.Actor.Id == turn.Instance);
+            // Promotion carries the same authenticated birth as an ordinary first checkpoint.
+            var checkpoint = roots.Commands.Select(command => command is InlineRootCheckpoint promotion ? promotion.First : command)
+                .SingleOrDefault(command => command is FirstRootCheckpoint first && first.Row.Id == turn.Instance ||
+                    command is RootTurnCheckpoint next && next.Current.Actor.Id == turn.Instance);
             if (checkpoint is null) return false;
             var (tenant, actor, creator) = checkpoint switch
             {
@@ -132,7 +134,8 @@ public sealed partial class EfStore
     }
 
     private async Task<WorkerJobGrant?> GrantWorkerJobAsync(WorkerJobIdentity job, string worker, int limit,
-        TimeSpan lease, int? priorAttempt, CancellationToken token, string? expectedPayload = null)
+        TimeSpan lease, int? priorAttempt, CancellationToken token, string? expectedPayload = null,
+        WorkerCallbackBinding? childBinding = null, WorkerJobOrigin? detachedOrigin = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worker);
         if (!FoundationMetadataLimits.FitsLiveWaitName(worker)) throw new ArgumentException("Invalid worker identity.", nameof(worker));
@@ -141,14 +144,23 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(leaseMs, nameof(lease));
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        // Parent-before-child follows the owner cascade and retains membership through the grant commit.
+        if (childBinding?.Generated?.Parent is { } parent &&
+            await ReadAttachedWorkerParentAsync(db, job, parent.Actor, locked: true, token) != parent)
+            return null;
         var queued = await LockWorkerJobAsync(db, job, token);
         if (queued is null || queued.Slot is not null || queued.ReceiptUntil is not null || queued.AttemptNumber == int.MaxValue ||
             priorAttempt is { } expected && queued.AttemptNumber != expected) return null;
+        if (expectedPayload is not null &&
+            new WorkerJobOrigin(job.Tenant, queued.OriginPartition, queued.OriginActor, queued.OriginCreation) !=
+            (detachedOrigin ?? new WorkerJobOrigin(job.Tenant, job.Partition, job.Actor, job.Creation))) return null;
 
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         if (now >= queued.Deadline) return null;
         if (await LockOpenWorkerJobInputsAsync(db, job, queued.Deadline, token) is not { } inputs ||
             expectedPayload is not null && inputs.Ticket.Payload != expectedPayload) return null;
+        if (childBinding?.Generated is { } proof &&
+            (await ReadWorkerExecutionBindingAsync(db, job, proof, token))?.Matches(childBinding) != true) return null;
 
         var occupied = await db.Database.SqlQuery<int>($"""
             SELECT "Slot" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Slot" IS NOT NULL
@@ -219,9 +231,9 @@ public sealed partial class EfStore
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var job = grant.Job;
-        var row = await LockWorkerJobAsync(db, job, token);
-        if (!MatchesWorkerGrant(row, grant) || row is not { EnteredAt: not null, LeaseUntil: { } current, ReceiptUntil: null } ||
-            row.HasPendingCompletion || grant.LeaseUntil > current || await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is null)
+        var row = await LockWorkerJobAsync(db, job, token, allowSuspended: true, allowParked: true);
+        if (!MatchesWorkerGrant(row, grant) || row is not { LeaseUntil: { } current, ReceiptUntil: null } ||
+            row.HasPendingCompletion || grant.LeaseUntil > current || !await KeepsWorkerJobAsync(db, job, row, token))
             return null;
 
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
@@ -235,7 +247,7 @@ public sealed partial class EfStore
             UPDATE "FoundationWorkerAssignments" SET "LeaseUntil" = {until}
             WHERE "Tenant" = {job.Tenant} AND "Partition" = {job.Partition} AND "Actor" = {job.Actor} AND "Creation" = {job.Creation}
                 AND "Generation" = {job.Generation} AND "JobKey" = {DurableKeyJson.Write(job.Key)}
-                AND "Attempt" = {grant.Attempt} AND "LeaseUntil" = {current} AND "EnteredAt" IS NOT NULL AND "ReceiptUntil" IS NULL
+                AND "Attempt" = {grant.Attempt} AND "LeaseUntil" = {current} AND "ReceiptUntil" IS NULL
             """, token) != 1) return null;
         await tx.CommitAsync(token);
         return grant with { LeaseUntil = until };
@@ -243,13 +255,18 @@ public sealed partial class EfStore
 
     // Expiring an attempt releases its slot without removing the job admission or changing its due time.
     // A replacement competes for a new grant under the current capacity. The old attempt cannot be reused.
-    internal async Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token)
+    internal Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
+        ClearWorkerGrantAsync(grant, (now, row) => WorkerJobGrant.MayRelease(now, row.Deadline, row.LeaseUntil, row.HasPendingCompletion), token);
+
+    internal Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) =>
+        ClearWorkerGrantAsync(grant, (now, row) => now < row.LeaseUntil && !row.HasPendingCompletion, token);
+
+    private async Task<bool> ClearWorkerGrantAsync(WorkerJobGrant grant, Func<long, StoredWorkerJob, bool> mayClear, CancellationToken token)
     {
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var row = await LockWorkerJobAsync(db, grant.Job, token, allowSuspended: true, allowParked: true);
-        if (!MatchesWorkerGrant(row, grant) || !WorkerJobGrant.MayRelease(
-                await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token), row!.Deadline, row.LeaseUntil, row.HasPendingCompletion) ||
+        if (!MatchesWorkerGrant(row, grant) || !mayClear(await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token), row!) ||
             row.ParkProof is not null && await LockParkedWorkerJobInputsAsync(db, grant.Job, row, token) is null) return false;
         var job = grant.Job;
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -315,6 +332,11 @@ public sealed partial class EfStore
             protectedTicket == ticket && protectedDeadline == due ? member : null;
     }
 
+    // A job that has started may finish while its workflow is suspended or parked. Its result waits for the workflow.
+    private static async Task<bool> KeepsWorkerJobAsync(KernelDb db, WorkerJobIdentity job, StoredWorkerJob row, CancellationToken token) =>
+        row.ParkProof is null ? await LockOpenWorkerJobInputsAsync(db, job, row.Deadline, token) is not null
+            : await LockParkedWorkerJobInputsAsync(db, job, row, token) is not null;
+
     private sealed record OpenWorkerJobInputs(string[] Ids, Message Ticket);
 
     private static async Task<OpenWorkerJobInputs?> LockOpenWorkerJobInputsAsync(
@@ -336,14 +358,11 @@ public sealed partial class EfStore
     private static async Task<IDbContextTransaction> OpenWorkerAssignmentTransactionAsync(KernelDb db, CancellationToken token)
     {
         if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker assignments require the qualification profile.");
-        var pg = db.Database.IsNpgsql();
-        var tx = pg
-            ? await BeginPinnedRootOperationAsync(db, token) ?? throw RootShape()
-            : await db.Database.BeginTransactionAsync(token);
+        if (db.Database.IsNpgsql()) return await BeginPinnedRootOperationAsync(db, token) ?? throw RootShape();
+        var tx = await db.Database.BeginTransactionAsync(token);
         try
         {
-            if (pg) await RequirePostgresWorkerIndexAsync(db, OriginSlotIndex, token);
-            else await RequireSqliteOperationalFormatAsync(db, token);
+            await RequireSqliteOperationalFormatAsync(db, token);
             return tx;
         }
         catch

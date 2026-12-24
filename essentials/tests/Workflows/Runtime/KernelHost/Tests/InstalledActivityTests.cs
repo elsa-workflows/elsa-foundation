@@ -924,7 +924,7 @@ public sealed class InstalledActivityTests
         var tenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
         var testTenant = Elsa.ActorFoundation.Hosting.EmbeddedTenant.Isolate(tenant, "workflow-test-run");
         var shell = new Elsa.Workflows.Runtime.KernelHosting.KernelShellRuntime(null!, null!, null!, null!,
-            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant);
+            new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, new(1, 1));
 
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(testTenant.Tenant));

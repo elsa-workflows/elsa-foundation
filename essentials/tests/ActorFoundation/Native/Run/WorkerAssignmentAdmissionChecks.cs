@@ -1977,8 +1977,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         await Task.Delay(20, token);
                 }
 
-                Check(await RenewAsync(a, extension) is null && (await RowAsync(a)).EnteredAt is null,
-                    "a grant must enter before it can renew");
+                Check(await RenewAsync(a, TimeSpan.FromMilliseconds(1)) == a && (await RowAsync(a)).EnteredAt is null,
+                    "a grant can renew before its job starts");
                 Check(await store.TryEnterWorkerJobAsync(a, token) is not null &&
                     await store.TryEnterWorkerJobAsync(b, token) is not null && await AssignAsync(jobs[2], "blocked") is null,
                     "only the two entered grants occupy slots");
@@ -2149,9 +2149,9 @@ internal static class WorkerAssignmentAdmissionChecks
                 var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
                 if (verifyRenewal)
                     Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil &&
-                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token) is null &&
+                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMilliseconds(1), token) == a &&
                         (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
-                        "an exact entered grant cannot renew while the workflow remains suspended");
+                        "a job that has started keeps its grant while the workflow is suspended");
                 Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.TryExpireWorkerGrantAsync(a, token) &&
                     await store.TryEnterWorkerJobAsync(a, token) is null && await SettleAsync(a) == ResultDisposition.Refused,
                     "suspension disallows entry and result delivery without expiring a valid worker lease early");

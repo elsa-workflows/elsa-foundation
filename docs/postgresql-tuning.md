@@ -30,6 +30,8 @@ Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different data
 | `AtomicFirstTurn` | Follows atomic admission | `false` turns it off. `true` requires atomic admission. |
 | `AtomicFirstTurnOwners` | 4 with the atomic first turn, otherwise 1 | One to four. More than one requires the atomic first turn. Four owners also served two-core hosts best when measured. Each owner is a node with connections of its own: on a database with a low connection limit (a small managed tier), set 1 or 2. |
 | `AtomicGroupCommit` | On | With more than one owner, the owners' first turns that queue behind two commits in flight go in one transaction. A host under light load commits each first turn at once. `false` commits each owner's first turns on their own. |
+| `JobsPerHost` | 64 | Background jobs this host runs at once. A running job holds no connection, but starting, renewing and finishing one uses some: a host under a full load of jobs had 58 connections open at its peak. |
+| `JobsPerWorkflow` | 2 | Background jobs of one workflow that run at once, over all hosts. |
 
 Every Elsa EF module and the kernel add the following Npgsql settings to the PostgreSQL connection string, unless the string already sets them under any spelling:
 

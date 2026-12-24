@@ -163,7 +163,6 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationHeader = header,
             OpensPark = parked,
             FoundationInlinePark = turn.FoundationInlinePark,
-            FoundationInlineJob = turn.FoundationInlineJob,
             FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationRootPublications = turn.FoundationRootPublications,
@@ -204,11 +203,7 @@ public sealed partial class EfStore : IInlineRootStore
         }
 
         var park = turn.FoundationInlinePark is { } parkWitness ? LowerInlinePark(root, turn, row, parkWitness, witness) : null;
-        var capturedJob = turn.FoundationInlineJob;
-        if (capturedJob is not null && (installed is null || witness is null || !RootTimedJobSettlementEnabled || parked ||
-            !MatchesInlineJob(row, capturedJob, turn.Sent))) throw RootShape();
-        var sends = capturedJob is null ? EncodeRootFirstSends(root, row, turn, promotingInline: true)
-            : EncodeRootSends(root, row, turn.Sent, promotingInline: true);
+        var sends = EncodeRootFirstSends(root, row, turn, promotingInline: true);
         var first = WithRootChildEffects(PrepareFirstRoot(binding.Tenant, binding.Reference, creator, fence,
             row.FoundationNullState ? null : row.State, row.StateVersion, header.TypeData, header.Labels, turn.Journal,
             jobState: row.NextJobGeneration is null ? null : new RootJobState(row.Jobs, row.NextJobGeneration), status: row.Status,
@@ -268,7 +263,7 @@ public sealed partial class EfStore : IInlineRootStore
                 physical, (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
                 turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
                 turn.FoundationAssignmentCaptures is { } assignments ? new RootAssignmentCheckpoint(root, row.Revision, assignments) : null,
-                park, capturedJob, publications ?? []);
+                park, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
         {
@@ -319,29 +314,12 @@ public sealed partial class EfStore : IInlineRootStore
     // publication or output: those are effects beyond the rows of this commit.
     private static bool IsAtomicInline(TurnCommit turn) =>
         turn is { Row: { Revision: 1, Parent: null } row,
-            FoundationInlinePark: null, FoundationInlineJob: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
+            FoundationInlinePark: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
             FoundationAssignmentCaptures: null,
             FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
         (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
             : row is { Status: InstanceStatus.Running, Jobs: null } &&
               turn.Sent is [{ Due: not null } timer] && FoundationSelfSend.IsSelfInput(timer, row.Id, 1));
-
-    private static bool MatchesInlineJob(InstanceRow row, InlineJobWinner captured, IReadOnlyList<Message> sends) =>
-        row is { Status: InstanceStatus.Running, Creation: 1, Jobs: not null } && captured.Checkpoint is
-            { Status: InstanceStatus.Running, Creation: 1, FoundationInlineBirth: not null } previous &&
-        row.Id == previous.Id && row.Model == previous.Model && row.StartIntent == previous.StartIntent && row.Revision >= previous.Revision &&
-        row.FoundationInlineBirth == previous.FoundationInlineBirth && row.Jobs == previous.Jobs && row.NextJobGeneration == previous.NextJobGeneration &&
-        JobRegistry.Read(row.Jobs) is [var registered] && registered.Generation >= 0 && registered.Generation + 1 == row.NextJobGeneration &&
-        captured.Ticket is { HasIssuedTicket: true } original && RootJobTicket.Read(original, row.Id, row.Model, timed: true) is { } ticket &&
-        ticket.Key == registered.Key && original.JobGeneration == registered.Generation && captured.Deadline.HasIssuedTicket &&
-        captured.Deadline.WithoutTicketAuthority() == RootJobTicket.Deadline(row.Id, ticket) &&
-        RootJobTicket.IsRecordedResult(captured.Result, row) &&
-        (captured.Callback is { } callback
-            ? callback is { Result.HasIssuedTicket: true, PublishedAt: >= 0 } && callback.PublishedAt < ticket.Deadline &&
-                callback.Original == original && callback.Result.Payload == captured.Result.Payload &&
-                RootJobTicket.MatchesCompletion(original, callback.Result, ticket.Key)
-            : captured.Result.Read<JobFinished>() is { Result: null, Error: "timeout" }) &&
-        sends.Where(RootJobTicket.IsTimedSend).SequenceEqual([captured.Result]);
 
     internal sealed record InlineParkWire(Message Input, Message Wire, bool Failed);
     internal sealed record InlineParkOpening(IReadOnlyList<InlineParkWire> Inputs, FoundationSelfIssuer Issuer);
@@ -381,8 +359,7 @@ public sealed partial class EfStore : IInlineRootStore
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         (uint Marker, uint Namespace, long Table)? Postgres, long ReceiptWindow, long Position, string Journal, long Epoch,
         Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RootAssignmentCheckpoint? Assignments,
-        InlineParkOpening? Park, InlineJobWinner? Job,
-        IReadOnlyList<AuthoredRootPublication> Publications)
+        InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
         internal PendingRootStart? SharedStart { get; init; }
@@ -438,18 +415,8 @@ public sealed partial class EfStore : IInlineRootStore
                 (Assignments is null || await Assignments.BindCheckpointAsync(db, token)) &&
                 (First.ChildEffects is null || await First.ChildEffects.BindAsync(db, Stage.Tenant, token)) &&
                 (Park is null || await BindParkAsync(db, origin, Park, now, token)) &&
-                (Job is null || await VerifyInlineJobAsync(db, Job, now, token)) &&
                 await ReadInlineClockAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
                 !(LeaseRemaining?.Invoke() <= TimeSpan.Zero);
-        }
-
-        private async Task<bool> VerifyInlineJobAsync(KernelDb db, InlineJobWinner job, long at, CancellationToken token)
-        {
-            if (!db.UsesRootInlinePromotion || !db.UsesRootTimedJobSettlement ||
-                (job.Callback?.PublishedAt is { } publication ? publication > at : job.Deadline.Due > at)) return false;
-            var rows = await db.Messages.AsNoTracking().Where(message => message.Target == Stage.Actor && message.Partition == Stage.Partition &&
-                message.InboxScope == RootTimedJobScope && !message.Done).Take(2).ToListAsync(token);
-            return rows is [var stored] && DecodeRootTimedRow(stored) == job.Result;
         }
 
         private async Task<bool> BindParkAsync(KernelDb db, InlineRootSource source, InlineParkOpening park, long at, CancellationToken token)

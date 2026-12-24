@@ -53,7 +53,7 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 /// <summary>Atomic admission (PostgreSQL): a published start's birth commits in the transaction that share-locks its activation's open protection row, with no pin (#6350).</summary>
 public sealed partial class KernelPublishedExecuteTests
 {
-    private const string SharedDatabase = "KERNEL_EXECUTE_SHARED_POSTGRES";
+    internal const string SharedDatabase = "KERNEL_EXECUTE_SHARED_POSTGRES";
 
     [Fact]
     public void Atomic_admission_is_refused_at_composition_without_the_PostgreSQL_kernel()
@@ -214,11 +214,11 @@ public sealed partial class KernelPublishedExecuteTests
 
     private sealed record AtomicRows(long Pins, long Births, long Prepared);
 
-    private const string SharedDatabaseRequired =
+    internal const string SharedDatabaseRequired =
         "Requires KERNEL_EXECUTE_SHARED_POSTGRES: a PostgreSQL connection that may create and drop databases.";
 
     // Runtime and the kernel share one database in these tests. Each test creates its own and drops it afterwards.
-    private sealed class SharedPostgresDatabase(string maintenance, string name) : IAsyncDisposable
+    internal sealed class SharedPostgresDatabase(string maintenance, string name) : IAsyncDisposable
     {
         public string ConnectionString { get; } = new Npgsql.NpgsqlConnectionStringBuilder(maintenance) { Database = name }.ToString();
 

@@ -1536,6 +1536,19 @@ jobs:
             dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-assignment-capture postgres \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
+          # Background jobs of the first turn, with one database for the Runtime store and the kernel and with two.
+          KERNEL_EXECUTE_SHARED_POSTGRES="$connection;Database=postgres" \
+            dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj \
+              --configuration Debug --no-restore --filter 'FullyQualifiedName~FirstTurnJobsTests.Jobs_run_on_PostgreSql' \
+              --results-directory "$RUNNER_TEMP/worker-pickup" --logger 'trx;LogFileName=jobs.trx'
+          python3 - "$RUNNER_TEMP/worker-pickup/jobs.trx" <<'PYTHON'
+          import sys
+          import xml.etree.ElementTree as ET
+          rows = ET.parse(sys.argv[1]).findall(".//{*}UnitTestResult")
+          if len(rows) != 6 or any(row.get("outcome") != "Passed" for row in rows):
+              sys.exit("Expected all six PostgreSQL worker pickup cases to pass.")
+          PYTHON
+
       - name: Run the focused WriteLine bound-input test
         shell: bash
         run: dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --configuration Debug --no-restore --filter 'FullyQualifiedName~WriteLineBoundInputExecutionTests'
@@ -2162,6 +2175,15 @@ jobs:
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
+      # Several host processes share the background jobs of one PostgreSQL database: spread, lost connection, kill, restart (#6993).
+      - name: Background jobs in a cluster
+        env:
+          KERNEL_EXECUTE_SHARED_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
+        run: |
+          tests=../../essentials/tests/Workflows/Runtime/KernelHost/Tests
+          dotnet restore "$tests" --locked-mode
+          dotnet test "$tests" -c Release --no-restore --filter 'FullyQualifiedName~KernelWorkerClusterTests'
+
       - name: Native model, smoke and cost
         run: |
           NAT="dotnet ../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
@@ -2488,13 +2510,12 @@ jobs:
           failed=()
           for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake \
               worker-grant-renewal worker-completion-staging worker-discovery-boundaries worker-receipt-cleanup \
-              qualified-parked-worker-result qualified-job-cascade migrated-worker-pair worker-owner-mode; do
+              qualified-parked-worker-result qualified-job-cascade migrated-worker-pair; do
             for fence in checked in-batch; do
               case "$check" in
                 worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
                 worker-discovery-boundaries) scenarios=("" sparse) ;;
-                qualified-parked-worker-result) scenarios=(timely staged renewal-refusal) ;;
-                worker-owner-mode) scenarios=(direct assigned) ;;
+                qualified-parked-worker-result) scenarios=(timely staged renewal) ;;
                 qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park) ;;
                 *) scenarios=("") ;;
               esac

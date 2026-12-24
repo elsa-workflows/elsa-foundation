@@ -102,8 +102,9 @@ An inline Ephemeral start that writes no row passes the tenant rate check only.
 | Admissions in flight | Per node | In memory | Exact |
 | Due depth of the target's virtual partition | Per virtual partition | The pressure list, below | Approximate by up to one refresh interval of arrivals (plus one heartbeat interval under the node lease amendment) |
 
-Background jobs are limited in a different way: the job scheduler gives each tenant a number of slots per node, and a
-job beyond them waits for a slot. That limit refuses nothing.
+Background jobs are limited in a different way: a host runs a number of jobs at once, a workflow runs a number of jobs at
+once over all hosts, and a job beyond them waits. While too many jobs wait, workflows wait before they add another one.
+Neither refuses anything. See [what is built](job-workers.md#what-is-built).
 
 **Control commands and operator actions (decision 4).** `Suspend`, `Terminate`, `Delete` and an operator's discard of
 parked work shed load, so they are exempt from `InboxFull` and from the tenant rate; a separate operator rate limits
@@ -305,7 +306,7 @@ The sketch's release 1 scope names "admission control with bounded inboxes". Pro
 - `IAdmission` on every ingress path, with per-tenant token buckets per node and an in-flight limit per node.
 - The tenant from the bound scope and a tenant column on every tenant-keyed record, as [tenancy](tenancy.md) defines;
   the instance row's column, which the sketch's data model already lists, is the one turn selection reads.
-- Per-tenant job slots in the job scheduler.
+- Limits on the background jobs of a host and of a workflow, and a pause for workflows while the job queue is full. Built.
 - The ingress threshold on due depth per virtual partition: the `backlog` field, the capped count with its index, and
   the pressure list, with 503 refusals and the exemptions for control commands and operator actions.
 - The cap on sends per turn and the parallel ForEach cap.

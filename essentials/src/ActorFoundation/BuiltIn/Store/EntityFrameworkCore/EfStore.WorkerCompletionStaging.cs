@@ -14,7 +14,7 @@ public sealed partial class EfStore
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
         var job = grant.Job;
-        var assignment = await LockWorkerJobAsync(db, job, token);
+        var assignment = await LockWorkerJobAsync(db, job, token, allowSuspended: true, allowParked: true);
         if (!MatchesWorkerGrant(assignment, grant) || assignment is not { EnteredAt: not null, LeaseUntil: { } lease })
         {
             var receipt = await ReadWorkerResultReceiptAsync(db, job, token);
@@ -23,8 +23,7 @@ public sealed partial class EfStore
                 ? StageWorkerCompletion.AlreadyAccepted : StageWorkerCompletion.Refused;
         }
 
-        if (await LockOpenWorkerJobInputsAsync(db, job, assignment.Deadline, token) is null)
-            return StageWorkerCompletion.Refused;
+        if (!await KeepsWorkerJobAsync(db, job, assignment, token)) return StageWorkerCompletion.Refused;
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         if (now >= lease || now >= assignment.Deadline) return StageWorkerCompletion.Refused;
         var key = DurableKeyJson.Write(job.Key);

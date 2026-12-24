@@ -1,3 +1,4 @@
+using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
 using Microsoft.Extensions.Logging;
@@ -63,8 +64,15 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         public ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             ValueTask.FromResult(Foundation.BindScheduleOccurrences(scope, host.ScheduleActorType));
 
-        public IEngineOwner CreateOwner(EngineOwnerSettings settings) => Foundation.CreateInlineQualification(settings.Actor, settings.Schedule,
-            settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow,
-            settings.Logs.CreateLogger<SqliteEmbeddedHostedService>());
+        public IEngineOwner CreateOwner(EngineOwnerSettings settings)
+        {
+            var logger = settings.Logs.CreateLogger<SqliteEmbeddedHostedService>();
+            var workers = JobWorkers.Create(settings.Jobs, host.ScheduleActorType, (job, actor, schedule, token) =>
+                Foundation.MatchesScheduleAsync(job, actor, schedule, host.ScheduleActorType, token));
+            var owner = Foundation.CreateInlineQualification(settings.Actor, settings.Schedule, settings.ProtectChildBirths,
+                settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+            owner.JobWorkers = workers;
+            return new LocalOwners([owner], workers);
+        }
     }
 }

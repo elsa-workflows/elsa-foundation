@@ -159,7 +159,7 @@ internal static partial class SqliteHostLifetimeChecks
             SqliteEmbeddedHostedService OpenHost(TimeSpan? cachedWindow = null) =>
                 SqliteEmbeddedHostedService.ForFoundation(file, "retirement-owner",
                     executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies,
-                    retentionWindow: _ => cachedWindow);
+                    retentionWindow: _ => cachedWindow).WithJobs(scope.Tenant, executor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)
             {

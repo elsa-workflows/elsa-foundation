@@ -129,7 +129,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService OpenHost(string node) =>
                 SqliteEmbeddedHostedService.ForFoundation(path, node, actor, reason => throw new InvalidOperationException(reason),
-                    Loops, fenceInBatch);
+                    Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
 
             async Task<Contract.ActorRef> AdmitAsync(string definition)
             {

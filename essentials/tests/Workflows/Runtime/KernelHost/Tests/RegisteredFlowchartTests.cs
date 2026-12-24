@@ -98,7 +98,6 @@ public sealed class RegisteredFlowchartTests
         var repaired = false;
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            MaxOutstandingJobs = 1,
             ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>

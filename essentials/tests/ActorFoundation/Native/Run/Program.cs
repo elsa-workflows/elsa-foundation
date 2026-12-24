@@ -41,8 +41,6 @@ if (args is ["workbench-assignment-capture", var captureProvider and ("sqlite" o
     await Elsa.Workbench.Qualification.WorkbenchChecks.RunAssignmentCaptureAsync(captureWorkbench, captureProvider == "postgres");
     return 0;
 }
-if (args is ["worker-owner-mode", var bindingProvider and ("postgres" or "sqlite"), var bindingFence and ("checked" or "in-batch"), var bindingRole and ("direct" or "assigned")])
-    return await WorkerOwnerModeChecks.RunAsync(bindingProvider == "postgres", bindingRole == "assigned", bindingFence == "in-batch");
 if (args is ["worker-index-startup", var indexProvider and ("postgres" or "sqlite")])
     return await WorkerIndexStartupChecks.RunAsync(indexProvider == "postgres");
 if (args is ["migrated-worker-pair", var pairProvider and ("postgres" or "sqlite"), var pairFence and ("checked" or "in-batch")])
@@ -180,8 +178,6 @@ if (args is ["sqlite-worker-pickup-routes", var pickupFence and ("checked" or "i
     return await WorkerPickupRouteChecks.RunAsync(pickupFence == "in-batch");
 if (args is ["sqlite-worker-pickup-held-reads", var readFence and ("checked" or "in-batch")])
     return await WorkerPickupRouteChecks.RunHeldReadsAsync(readFence == "in-batch");
-if (args is ["sqlite-worker-pickup-route-refill", var refillFence and ("checked" or "in-batch")])
-    return await WorkerPickupRouteChecks.RunHeldReadsAsync(refillFence == "in-batch", refill: true);
 if (args is ["sqlite-worker-pickup-capacity", var capacityFence and ("checked" or "in-batch")])
     return await WorkerPickupRouteChecks.RunCapacityAsync(capacityFence == "in-batch");
 if (args is ["sqlite-worker-pickup-synchronous", var synchronousFence and ("checked" or "in-batch")])
@@ -198,7 +194,7 @@ if (args is ["worker-result-owner-intake", var intakeProvider and ("postgres" or
     return await WorkerAssignmentAdmissionChecks.RunAsync(intakeProvider == "postgres", intakeFence == "in-batch", liveOwner: true);
 if (args is ["qualified-parked-worker-result", var qualifiedParkProvider and ("postgres" or "sqlite"),
     var qualifiedParkFence and ("checked" or "in-batch"),
-    var qualifiedParkCase and ("timely" or "staged" or "stale" or "late" or "expiry" or "rollback" or "lost-ack" or "receipt-expiry" or "renewal-refusal")])
+    var qualifiedParkCase and ("timely" or "staged" or "stale" or "late" or "expiry" or "rollback" or "lost-ack" or "receipt-expiry" or "renewal")])
     return await QualifiedParkedWorkerResultChecks.RunAsync(qualifiedParkProvider == "postgres", qualifiedParkFence == "in-batch", qualifiedParkCase);
 if (args is ["stock-park-worker", var parkedWorkerProvider, var parkedWorkerStage, var parkedWorkerScenario, var parkedWorkerReceipt])
     return await StockParkWorkerChecks.RunAsync(parkedWorkerProvider, parkedWorkerStage, parkedWorkerScenario, parkedWorkerReceipt);

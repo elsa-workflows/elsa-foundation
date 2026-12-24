@@ -1,4 +1,3 @@
-using QualifiedWorkerPickup = Kernel.Durable.QualifiedWorkerPickup;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
@@ -54,7 +53,7 @@ public sealed class PostgresPreviewHostedService : IEngineOwner
     }
 
     /// <summary>Creates the PostgreSQL owner with inline start promotion.</summary>
-    public static PostgresPreviewHostedService CreateInlineQualification(Func<KernelDb> create, string node, IActorType actor,
+    internal static PostgresPreviewHostedService CreateInlineQualification(Func<KernelDb> create, string node, IActorType actor,
         IActorType? auxiliaryActor, PostgresDirectRequests requests, ProtectChildBirthsAsync protectChildren, InlineRootRequests inlineStarts,
         Action<string> endProcess, Func<ActorHeader, TimeSpan?> retentionWindow, ILogger<PostgresPreviewHostedService> logger)
     {
@@ -87,7 +86,7 @@ public sealed class PostgresPreviewHostedService : IEngineOwner
                 if (replies is not null && ObserveReplies is { } observe) replies = observe(replies);
                 return PostgresPreviewHosting.StartAsync(create, node, actor, escalate, options, token, fault, replies,
                     retentionWindow: RetentionWindow, auxiliaryActor: auxiliaryActor, protectChildBirths: protectChildBirths, inlineStarts: inlineStarts,
-                    localRequests: requests, workerPickup: WorkerPickup);
+                    localRequests: requests, jobWorkers: JobWorkers);
             }, logger);
     }
 
@@ -95,7 +94,8 @@ public sealed class PostgresPreviewHostedService : IEngineOwner
     public Func<ActorHeader, TimeSpan?>? RetentionWindow { get; init; }
 
     internal Func<Action<Exception>, CancellationToken, Task<RuntimeNode>>? StartNode { get; init; }
-    internal QualifiedWorkerPickup? WorkerPickup { get; init; }
+    /// <summary>Runs the background jobs of this store. Set it before the start.</summary>
+    internal Kernel.Durable.JobWorkers? JobWorkers { get; set; }
     internal Func<Kernel.Durable.IReplyTransport, Kernel.Durable.IReplyTransport>? ObserveReplies { get; init; }
     internal Action? AfterNodeStop { get => _service.AfterNodeStop; init => _service.AfterNodeStop = value; }
     internal void NodeFault(Exception fault) => _service.NodeFault(fault);
