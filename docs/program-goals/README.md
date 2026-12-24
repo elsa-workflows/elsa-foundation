@@ -66,7 +66,6 @@ superseded.
 | [Runtime Efficiency](runtime-efficiency.md) | Completed; Program #2531 closed 16 November; old-core objectives superseded by the kernel, M5 handed to #4229 |
 | [Runtime Database Access](runtime-db-access.md) | Merged into Runtime Efficiency |
 | [Runtime Throughput](runtime-throughput.md) | Merged into Runtime Efficiency |
-| [Runtime Execution Evidence](runtime-execution-evidence.md) | Parked |
 | [Workflow Incident Troubleshooting](incident-troubleshooting.md) | Delivered |
 | [Native Compensation and Saga Recovery](native-compensation.md) | Delivered; Program #3035 closed 9 November, qualification a710adf26 |
 | [Named Embedded Blocks](named-embedded-blocks.md) | Delivered; Program #3610 closed 16 November, [resulting-main acceptance](https://github.com/elsa-workflows/elsa-foundation/pull/4697#issuecomment-6930258874) |
