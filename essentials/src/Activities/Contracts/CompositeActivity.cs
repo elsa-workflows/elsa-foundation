@@ -129,6 +129,14 @@ public sealed class StructureMove(JsonElement from, JsonElement to, JsonElement?
 /// <summary>Either the migrated state or the activity's reason the move is refused.</summary>
 public sealed record StructureMigration(JsonElement? State, ActivityFault? Refusal = null);
 
+// Module-owned callbacks that read their bindings before altering state, scheduling work or producing effects.
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+internal sealed class RepeatableCompositeInputsAttribute(bool onStart = true, bool onBodyCompleted = false) : Attribute
+{
+    internal bool OnStart { get; } = onStart;
+    internal bool OnBodyCompleted { get; } = onBodyCompleted;
+}
+
 // A module validates its own structure against the compiled graph before that graph can serve.
 internal interface ICompositePublicationValidation
 {

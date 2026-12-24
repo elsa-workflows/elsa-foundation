@@ -16,6 +16,12 @@ internal sealed class KernelActivityRegistry(IEnumerable<ActivityRegistration> r
 
     public ActivityRegistration? Find(string type, string version) => _declared.Find(type, version);
 
+    private readonly Lazy<ITriggerIndex[]> _publishIndexes =
+        new(() => services?.GetKeyedServices<ITriggerIndex>(TriggerReach.Publish).ToArray() ?? []);
+
+    internal bool OwnsPublishStart(ActivityRegistration registration) => registration.KeyPrefix is { } prefix &&
+        _publishIndexes.Value.Any(index => index.KeyPrefix == prefix && index.ActivityTypes.Contains(registration.Descriptor.Type));
+
     private readonly Lazy<IRegisteredActivityInputValidator[]> _inputValidators =
         new(() => services?.GetServices<IRegisteredActivityInputValidator>().ToArray() ?? []);
 

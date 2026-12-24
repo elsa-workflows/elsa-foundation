@@ -121,9 +121,9 @@ sequenceDiagram
 
 ## Mapping rules
 
-**Activity types** resolve through `NativeActivityCatalog.Resolve`, which takes the catalog key and the declared key a
-compiled node carries. A compiled intrinsic node carries `elsa.intrinsic.{kind}` and skips `Resolve`: the mapper maps
-its `IntrinsicKind` (Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and its variable target directly.
+**Activity types** resolve through the host's installed registry using the compiled key and pinned version.
+A compiled intrinsic node carries `elsa.intrinsic.{kind}`. The mapper reads its `IntrinsicKind`
+(Set, SetOutput, SetCorrelationId, SetInstanceName, Finish) and variable target directly.
 A Finish names its outcome or computes it (spec 1248 FR-006, #6798): a literal must be a non-blank name, checked by
 the mapper; an expression's value is read where the Finish runs, and a value that is not one outcome name (a
 non-empty name, a list of one such name, or null for Done) faults the Finish with `finish.outcome.invalid`.
@@ -132,8 +132,7 @@ variables, Correlate (SetCorrelationId), Set Name (SetInstanceName) and the Set 
 1244). The kernel host tells publication it can run these: it registers the `intrinsic` consumer for schema `1` (Set,
 Correlate, Set Name) and schema `2` (Set Output of a declared output). Correlate and Set Name in a body label the
 instance that called the activity, and a run read shows the two labels as the run's correlation ID and instance name.
-One of the hidden activities
-(`NativeActivityCatalog.Unsupported`) is refused with the node named. Any other CLR node whose descriptor, pinned
+An unavailable registration is refused with the node named. A CLR node whose descriptor, pinned
 contract and activation agree on a type alias that no built-in uses is
 an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). The mapper binds its
 registration's factory to a leaf whose inputs pass by their contract keys and whose result projections read at their
@@ -165,18 +164,29 @@ with the scope's `IRuntimeSecretMask` and sets it on the input. A rotated secret
 faults before the activity runs with `hosted.secret-unavailable` (the shell composes no secret store or mask),
 `hosted.secret-not-admitted` (a run of another tenant) or `hosted.secret-unresolved` (the store's failure code, never its
 text). A secret bound to any other input stays refused.
-An installed activity runs in the background (spec 1263) when its class declares ADR 0101's `[Background]` trait,
-read into its registration, or the author placed the node in the background, which publication checks against the
-activity. It runs as the background job a built-in background activity runs as: the job runs the same hosted node
-through the host's runner, with the job's tenant, so connections, secrets and masking work as inline. A declared
-timeout input or default sets the job's deadline, and a passed deadline completes the step on the declared timeout
-outcome, or faults it without one. A node placed in the background whose class declares nothing has no deadline.
-What it reveals from a secret while it runs is registered with the scope's `IRuntimeSecretMask` under its invocation;
-the host masks the fault message it records with it, and releases the values when the activity ends. Only that fault
-text is masked: a result, a warning or a log line the activity writes with a revealed value is its own to keep clean, as
-for any activity. A slot already published is restored
-without that check, since a shell restores its publications before its startup tasks register its types. Anything else
-is refused as unknown.
+To write a custom background activity (spec 1263), implement an `Elsa.Activities` leaf, mark the class with
+`[Background]`, and register it with `services.AddActivity<T>()`. For a preview extension using the Native marker
+or a legacy CLR callback, move the callback to the public activity contract and rebuild against the host's packages.
+For registered catalog nodes, the installed declaration determines background placement. If the compiled node
+requests background placement and the declaration is missing, activation refuses the node before creating an
+activation reference.
+
+At startup the shell maps the published artifact against its installed activity registry before serving the slot.
+A registration refusal, including a missing background declaration, is logged and leaves that slot unserved.
+Reconstructing an already admitted run also maps its stored executable against the installed registry and checks
+background placement. It does not re-admit the publication. Input evaluation and invocation-scoped connection
+and secret checks still happen when the step is scheduled or invoked.
+
+The worker runs after the requesting turn commits, in the job's tenant. `TimeoutInput` accepts the registered
+input key or the property name that declares it. At scheduling, a positive timeout no longer than one day
+(milliseconds or a duration) overrides `DefaultTimeoutMilliseconds`. An omitted, null or invalid value uses the
+positive default, if one is declared. Without a usable input or a positive default, the declaration supplies no
+deadline. The committed deadline includes queue time. On expiry the activity completes on `TimeoutOutcome` if
+declared, or faults if none is declared.
+A worker can also validate its own inputs. Send HTTP Request refuses an invalid timeout before sending.
+
+Connection admission, secret resolution and recorded-fault masking follow the same tenant-scoped rules as an inline
+invocation. The activity remains responsible for any revealed value it writes to a result, warning or log.
 
 **Installed composites** (spec 1265, ADR 0101 slice 4, #6396). A node whose registration in the activity registry is
 a composite on the public contract (a class derived from `Elsa.Activities.CompositeActivity`, registered with
@@ -198,8 +208,7 @@ reaches `OnChildFaulted` under Fault (the run still ends on the first incident, 
 `OnChildCompleted` with outcome `Faulted` under ContinueWithIncidents. Mapping refuses a child in a slot the
 registration does not declare, a compiled structure of another kind or schema version, a credential or connection
 input and background placement. A trigger under an installed composite is no place a run begins (`StartChildren` is
-the rest of slice 4), and a live instance is not moved to another version across one. A leaf or a waiting activity on
-the public contract is still refused ("does not run the implementation registered"); slices 3 and 6 run them.
+the rest of slice 4), and a live instance is not moved to another version across one.
 
 **Structures.** Each structure payload maps onto the Native shape:
 - Sequence's child order;
@@ -290,10 +299,10 @@ section lists what is applied.
   that holds a dot, or is empty, is refused. The host advertises this as the runtime capability link
   `member-paths-split-on-dot`, and Studio's data chooser refuses such a member name while authoring, with the same
   guidance: read the whole value and select the member in an expression (#6692).
-- **Result projections.** A compiled read names the old core's output key. Native results have their own shapes, for
-  example `{ "Value": ... }` for RunJavaScript and `{ "Interval": ... }` for Timer. The mapper holds a table, per
-  activity, from projection key to Native path. Native keeps one result per node, so a read of a result an iteration
-  scoped (`ProducerScopeId`) reads the latest.
+- **Result projections.** For an installed activity, a compiled read uses the projection path pinned by the
+  activity contract or declared by its registration. A graph boundary exposes its own outputs by reference key.
+  The simulator's older input and result shapes live in non-packable test support.
+  Native keeps one result per node, so an iteration-scoped read (`ProducerScopeId`) reads the latest result.
 - **Conversions.** The kernel applies the conversion plan publication pins (spec 1228), with the values the designer's
   runtime gave, at three places: where an input binding is read, where an expression parameter is read, and where a
   capture is written (#6694). The mapper turns a plan into a `Conversion` of the Native model, which does not know the

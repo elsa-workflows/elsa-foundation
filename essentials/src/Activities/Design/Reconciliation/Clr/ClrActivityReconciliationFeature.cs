@@ -7,6 +7,7 @@ using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Reconciliation.Clr;
 
@@ -43,7 +44,10 @@ public class ClrActivityReconciliationFeature : IShellFeature
         services.AddScoped<IActivityTypeVersionResolver, ActivityTypeVersionResolver>();
         services.AddScoped<IActivityTypeCategoryResolver, ActivityTypeCategoryResolver>();
         services.AddScoped<IClrAssemblyScanner, ClrAssemblyScanner>();
-        services.AddScoped<ClrActivityReconciliationSource>();
+        services.AddScoped(provider => new ClrActivityReconciliationSource(
+            provider.GetRequiredService<IClrAssemblyScanner>(),
+            provider.GetRequiredService<IOptions<ClrReconciliationOptions>>(),
+            activityRegistry: provider.GetService<IActivityRegistry>()));
         services.AddScoped<IActivityReconciliationSource>(provider => provider.GetRequiredService<ClrActivityReconciliationSource>());
         services.TryAddSingleton<IActivityContractCapabilityCatalog, ClrActivityContractCapabilityCatalog>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivitySerializedShapeSource, ClrActivitySerializedShapeSource>());

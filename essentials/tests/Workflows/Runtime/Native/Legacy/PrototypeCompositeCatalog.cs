@@ -18,4 +18,7 @@ public static class PrototypeCompositeCatalog
     };
 
     public static Type? Find(string key) => Supported.GetValueOrDefault(key);
+
+    public static (IReadOnlyDictionary<string, string>? Aliases, IReadOnlyDictionary<string, string>? BoundMarkers)? Inputs(Type activity) =>
+        PrototypeCompositeShape.Definition(activity) is { } shape ? (shape.InputAliases, shape.BoundInputMarkers) : null;
 }

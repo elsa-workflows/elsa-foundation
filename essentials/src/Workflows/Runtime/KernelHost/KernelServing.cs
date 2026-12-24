@@ -129,8 +129,6 @@ public sealed class KernelServing
     public async ValueTask ServeHostWorkflowAsync(Workflow workflow, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workflow);
-        if (Capabilities.Refusal(workflow) is { } refused)
-            throw new InvalidOperationException($"Host workflow '{workflow.Id}', node '{refused.Node}': {refused.Reason}");
         var slotId = "host:" + workflow.Id;
         await RunAsync(async () =>
         {
@@ -270,7 +268,7 @@ public sealed class KernelServing
         if (!_recurrenceIndexes.Any(index => executable.Nodes.Any(node => index.ActivityTypes.Contains(node.ActivityType))))
             return;
 
-        var workflow = NativeExecutableMapper.Map(executable, Capabilities.Published, definition: null, activityRegistry: registry);
+        var workflow = NativeExecutableMapper.Map(executable, Capabilities, definition: null, activityRegistry: registry);
         foreach (var index in _recurrenceIndexes)
         {
             var triggers = KernelActivationCoordinator.DescribeTriggers(workflow, index.ActivityTypes, reach: TriggerReach.Recurrence);

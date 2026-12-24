@@ -82,6 +82,28 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         RunAsync(false, directTests: true, recordEphemeralTestCompletion: recordCompletion);
 
     [Fact]
+    public void Test_run_mapping_rechecks_the_installed_Dispatch_child_capability()
+    {
+        var services = new ServiceCollection();
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        new DispatchWorkflowDesignFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var installed = Assert.Single(registry.All, item => item.Descriptor.Type == Types.Dispatch);
+        Assert.Null(installed.Unavailable);
+        var executable = Executable(Node("child", Types.Dispatch, [Literal("WorkflowDefinitionId", "child", "String"),
+            Literal("WaitForCompletion", true, "Boolean")], version: installed.Descriptor.Version));
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapForRun(executable, new(Children: false), null, registry, requireTestRunChildren: true));
+        Assert.True(refusal.IsRegistrationRefusal);
+        Assert.Equal("child", refusal.Node);
+        Assert.Contains("Dispatch Workflow is unavailable on this host.", refusal.Reason);
+        Assert.Null(installed.Unavailable);
+    }
+
+    [Fact]
     public Task Sqlite_ephemeral_test_runs_attach_the_exact_compiled_child() =>
         RunAsync(false, directTests: true, recordEphemeralTestCompletion: false, attachedTests: true);
 

@@ -711,7 +711,7 @@ public sealed class InstalledCompositeTests
     private static readonly Lazy<Activities.ActivityRegistration> InstalledLeaf = new(() => LegacyActivitySource.Register(new Activities.ActivityRegistration(
         new Activities.ActivityDescriptor(InstalledActivityTests.Alias, "1.0.0", Activities.ActivityKind.Leaf, [new("customerId", "String", false)], [],
             ["Done", "Found"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Get Customer")),
-        _ => throw new InvalidOperationException("The installed-activity bridge runs this activity.")), typeof(InstalledActivityTests.GetCustomer), null));
+        _ => throw new InvalidOperationException("The installed-activity bridge runs this activity.")), typeof(InstalledActivityTests.GetCustomer)));
 
     private static Native.Workflow Map(WorkflowExecutable executable) =>
         NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null, activityRegistry: Registry());

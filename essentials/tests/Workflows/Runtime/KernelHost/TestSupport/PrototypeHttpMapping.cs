@@ -17,19 +17,22 @@ public static class PrototypeHttpMapping
         ["Elsa.WriteHttpResponse"] = typeof(Native.WriteHttpResponse)
     };
 
-    static PrototypeHttpMapping()
+    private static readonly IReadOnlyDictionary<Type, PrototypeActivityShape> Shapes = Build();
+
+    private static IReadOnlyDictionary<Type, PrototypeActivityShape> Build()
     {
         const string DesignerResult = "DesignerResult";
-        NativeActivityShape Add(Type type)
+        var shapes = new Dictionary<Type, PrototypeActivityShape>();
+        PrototypeActivityShape Add(Type type)
         {
-            var shape = new NativeActivityShape(type);
-            NativeActivityShape.AddPrototype(type, shape);
+            var shape = new PrototypeActivityShape(type);
+            shapes.Add(type, shape);
             return shape;
         }
 
         // Spec 1257: each of these completes with the designer's result when DesignerResult is on, which every published node
         // asks for, so a read selects inside the designer's shape by the designer's names.
-        NativeActivityShape Designer(Type type)
+        PrototypeActivityShape Designer(Type type)
         {
             var shape = Add(type);
             shape.AbsentDefaults.Add(new(DesignerResult, _ => true, JsonValue.Create(true)));
@@ -83,7 +86,10 @@ public static class PrototypeHttpMapping
                 return "An HTTP Endpoint that waits needs an HTTP method the host can publish. Select one literal method.";
             return null;
         };
+        return shapes;
     }
+
+    internal static PrototypeActivityShape? FindShape(Type type) => Shapes.GetValueOrDefault(type);
 
     public static IReadOnlyDictionary<string, Type> Supported => Activities;
 

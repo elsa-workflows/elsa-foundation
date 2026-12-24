@@ -18,7 +18,6 @@ public sealed class ClrActivityReconciliationSource(
     IActivityRegistry? activityRegistry = null) : IActivityReconciliationSource
 {
     private readonly ClrReconciliationOptions _options = options.Value;
-    private readonly Type[] _registeredTypes = registeredActivities?.Select(registration => registration.ActivityType).ToArray() ?? [];
 
     public string SourceId => _options.ResolvedSourceId;
 
@@ -27,24 +26,46 @@ public sealed class ClrActivityReconciliationSource(
     public ValueTask<IEnumerable<ActivityVersionReconciliationModel>> Read(CancellationToken cancellationToken) =>
         ValueTask.FromResult(ReadVersions(cancellationToken));
 
+    internal bool UsesInstalledRegistrations => activityRegistry is not null;
+
     internal IEnumerable<ActivityVersionReconciliationModel> ReadVersions(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (activityRegistry is null)
-            return scanner.Scan(_options.ResolvedFolderPath);
+        // Keep the existing public constructor. The composed source uses the registry as its only registration input.
+        _ = registeredActivities;
+        return activityRegistry is null
+            ? scanner.Scan(_options.ResolvedFolderPath)
+            : DiscoverableRegistrations().Select(registration => Project(registration).Model).ToArray();
+    }
 
-        var catalog = scanner is ClrAssemblyScanner declaredScanner ? declaredScanner.ReadRegistered(_registeredTypes) : [];
-        var legacyFormats = catalog.ToDictionary(model => (model.ActivityTypeKey, model.Version));
-        var versions = activityRegistry.All.Where(registration => registration.Descriptor.Presentation.IsDiscoverable)
-            .Select(registration =>
-            {
-                var descriptor = registration.Descriptor;
-                var legacy = legacyFormats.GetValueOrDefault((descriptor.Type, descriptor.Version));
-                var model = RegisteredActivityCatalogModel.From(descriptor, legacy);
-                return legacy is null && _options.RegisteredClrVersions.GetValueOrDefault(descriptor.Type) == descriptor.Version
-                    ? model with { ProviderKey = ClrAssemblyScanner.ProviderKey }
-                    : model;
-            });
-        return versions.ToArray();
+    internal IEnumerable<(ActivityVersionReconciliationModel Model, Type? ClrType)> ReadMatchingVersions(
+        string key, string version, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return activityRegistry is null
+            ? scanner.Scan(_options.ResolvedFolderPath)
+                .Where(model => model.ActivityTypeKey == key && model.Version == version)
+                .Select(model => (model, (Type?)null))
+            : DiscoverableRegistrations()
+                .Where(registration => registration.Descriptor.Type == key && registration.Descriptor.Version == version)
+                .Select(Project);
+    }
+
+    private IEnumerable<ActivityRegistration> DiscoverableRegistrations() =>
+        activityRegistry!.All.Where(registration => registration.Descriptor.Presentation.IsDiscoverable);
+
+    private (ActivityVersionReconciliationModel Model, Type? ClrType) Project(ActivityRegistration registration)
+    {
+        var descriptor = registration.Descriptor;
+        var implementation = registration.ImplementationType;
+        // Only the class that supplied this exact CLR row can supply its serialized shape.
+        var legacy = implementation is not null && scanner is ClrAssemblyScanner declaredScanner
+            ? declaredScanner.ReadRegistered([implementation]).SingleOrDefault(model =>
+                model.ActivityTypeKey == descriptor.Type && model.Version == descriptor.Version)
+            : null;
+        var model = RegisteredActivityCatalogModel.From(descriptor, legacy);
+        if (legacy is null && _options.RegisteredClrVersions.GetValueOrDefault(descriptor.Type) == descriptor.Version)
+            model = model with { ProviderKey = ClrAssemblyScanner.ProviderKey };
+        return (model, legacy is null ? null : implementation);
     }
 }

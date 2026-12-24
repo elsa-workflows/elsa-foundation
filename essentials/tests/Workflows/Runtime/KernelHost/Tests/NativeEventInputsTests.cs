@@ -114,8 +114,11 @@ public sealed class NativeEventInputsTests
         var (_, waiting) = await WaitAsync(Wait(expiresAt: Deadline));
         var deadline = Deadline.ToUnixTimeMilliseconds();
 
-        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1, EventCorrelation.LegacyTestWaitLabel));
-        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline, EventCorrelation.LegacyTestWaitLabel));
+        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1, ReadFixtureLabel));
+        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline, ReadFixtureLabel));
+
+        static string? ReadFixtureLabel(string key) =>
+            key.StartsWith("event:", StringComparison.Ordinal) ? key["event:".Length..] : null;
     }
 
     [Fact]
@@ -149,6 +152,44 @@ public sealed class NativeEventInputsTests
         Assert.True(resumed.Native.Results.ContainsKey("a"));
         Assert.True(resumed.Native.Results.ContainsKey("b"));
         Assert.Equal(["other", "plain"], resumed.Native.Waits.Values.Select(wait => resumed.Native.Frames[wait.Frame].Node).Order());
+    }
+
+    [Fact]
+    public async Task A_queued_pre_module_local_publish_resumes_the_matching_waits_after_cold_restore()
+    {
+        var deadline = DateTimeOffset.FromUnixTimeMilliseconds(NativeTurn.DefaultNow);
+        var workflow = Wf.Workflow("workflow", TestWf.Parallel("root", null,
+            Wait("first", correlationId: "order-1"), Wait("second", correlationId: "order-1"),
+            Wait("expired", correlationId: "order-1", expiresAt: deadline), Wait("other", correlationId: "order-2")));
+        var waiting = await NativeTurn.StartAsync(Model(workflow), workflow);
+
+        // A self-send already committed by the pre-module PublishEvent can still be in the upgraded inbox.
+        var queued = new Contract.Message("old-self-send", "native.local-event",
+            """{"Event":"paid","CorrelationId":"order-1","Payload":"inside"}""", waiting.Instance.Ref);
+        var resumed = await waiting.DeliverAsync(Model(workflow), queued);
+
+        Assert.Equal(Contract.ActorStatus.Running, resumed.Status);
+        Assert.Equal("inside", resumed.Native.Results["first"]!["Payload"]!.GetValue<string>());
+        Assert.Equal("inside", resumed.Native.Results["second"]!["Payload"]!.GetValue<string>());
+        Assert.Equal(["expired", "other"], resumed.Native.Waits.Values.Select(wait => resumed.Native.Frames[wait.Frame].Node).Order());
+        Assert.Empty(resumed.Published);
+    }
+
+    [Fact]
+    public async Task A_name_only_resume_selects_one_current_wait_after_cold_restore()
+    {
+        var deadline = DateTimeOffset.FromUnixTimeMilliseconds(NativeTurn.DefaultNow);
+        var workflow = Wf.Workflow("workflow", TestWf.Parallel("root", null,
+            Wait("expired", expiresAt: deadline), Wait("first"), Wait("second")));
+        var waiting = await NativeTurn.StartAsync(Model(workflow), workflow);
+
+        var input = new Contract.Message("resume", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("paid")));
+        var resumed = await waiting.DeliverAsync(Model(workflow), input);
+
+        Assert.Equal(Contract.ActorStatus.Running, resumed.Status);
+        Assert.True(resumed.Native.Results.ContainsKey("first"));
+        Assert.Equal(["expired", "second"], resumed.Native.Waits.Values.Select(wait => resumed.Native.Frames[wait.Frame].Node).Order());
+        Assert.Empty(resumed.Published);
     }
 
     [Fact]

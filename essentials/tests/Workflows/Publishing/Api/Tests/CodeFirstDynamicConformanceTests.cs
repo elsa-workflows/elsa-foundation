@@ -1,8 +1,14 @@
 using System.Text.Json;
+using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Design.Core.Models;
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Entities;
+using Elsa.Activities.Design.Reconciliation.Clr.Options;
+using Elsa.Activities.Design.Reconciliation.Clr.Services;
+using Elsa.Activities.Http;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Runtime.Core.Attributes;
+using Elsa.Activities.Primitives;
 using Elsa.Serialization.Core;
 using Elsa.Activities.Sequence;
 using Elsa.Activities.Sequence.Models;
@@ -17,7 +23,10 @@ using Elsa.Workflows.Design.CodeGeneration.Generated;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 
@@ -30,6 +39,242 @@ public sealed class CodeFirstDynamicConformanceTests
     private const string MemberVersionId = "member-scoped@1";
     private static readonly DateTimeOffset CompiledAt = new(2026, 7, 16, 12, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public async Task Generated_public_activity_call_uses_the_installed_catalog_version_and_input_key()
+    {
+        var services = Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<RegisteredNoteActivity>(new ServiceCollection());
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var entry = Assert.Single(await source.Read(CancellationToken.None));
+
+        var state = new RegisteredNoteWorkflow().Compile();
+        var child = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
+        Assert.Equal("note", child.NodeId);
+        Assert.Equal("Acme.Note", entry.ActivityTypeKey);
+        Assert.Equal("3.4.5-rc.2+local", entry.Version);
+        Assert.Equal(ActivityCatalogStableIds.VersionId(entry.ActivityTypeKey, entry.Version), child.ActivityVersionId);
+        var input = Assert.Single(child.Inputs);
+        Assert.Equal("note-text", Assert.Single(entry.Inputs).ReferenceKey);
+        Assert.Equal("note-text", input.ReferenceKey);
+        Assert.Equal("hello", input.Value.Value!.Value.GetString());
+    }
+
+    [Fact]
+    public async Task Generated_stock_calls_match_the_composed_catalog_and_preserve_typed_sources()
+    {
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new ActivitiesControlFlowFeature().ConfigureServices(services);
+        new KernelActivitiesHttpFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()),
+            scope.ServiceProvider.GetServices<RuntimeActivityRegistration>(), registry);
+        var versions = (await source.Read(CancellationToken.None)).ToDictionary(entry => entry.ActivityTypeKey, StringComparer.Ordinal);
+
+        var state = new StockActivityWorkflow().Compile();
+        var nodes = Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities
+            .ToDictionary(node => node.NodeId, StringComparer.Ordinal);
+
+        Assert.All(new[] { ("line", "Elsa.WriteLine"), ("lines", "Elsa.WriteLines"), ("fault", "Elsa.Fault"), ("event", "Elsa.Event") }, expected =>
+        {
+            var (node, key) = expected;
+            var entry = versions[key];
+            Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
+            Assert.Equal(ActivityCatalogStableIds.VersionId(key, entry.Version), nodes[node].ActivityVersionId);
+        });
+
+        var text = Assert.Single(versions["Elsa.WriteLine"].Inputs);
+        Assert.Equal("text", text.ReferenceKey);
+        Assert.True(text.IsRequired);
+        Assert.True(text.IsNullable);
+        Assert.Null(text.DefaultValue);
+        var lines = Assert.Single(versions["Elsa.WriteLines"].Inputs);
+        Assert.Equal("Lines", lines.ReferenceKey);
+        Assert.False(lines.IsRequired);
+        Assert.True(lines.IsNullable);
+        Assert.Null(lines.DefaultValue);
+        Assert.Empty(nodes["lines"].Inputs);
+
+        var http = versions["Elsa.SendHttpRequest"];
+        var request = nodes["request"];
+        Assert.Equal(ActivityCatalogStableIds.VersionId(http.ActivityTypeKey, http.Version), request.ActivityVersionId);
+        Assert.Equal(new[] { "Method", "Url" }, request.Inputs.Select(input => input.ReferenceKey).Order(StringComparer.Ordinal));
+        Assert.All(request.Inputs, input => Assert.Contains(http.Inputs, declared => declared.ReferenceKey == input.ReferenceKey));
+        Assert.Contains(http.Outputs, output => output.ReferenceKey == "ResponseBody");
+        Assert.Contains(http.Outputs, output => output.ReferenceKey == "StatusCode");
+        Assert.Contains("Timeout", DeclaredPortKeys(http.DesignFacets));
+
+        var branch = versions["Elsa.Switch"];
+        var switchNode = nodes["switch"];
+        Assert.Equal(ActivityCatalogStableIds.VersionId(branch.ActivityTypeKey, branch.Version), switchNode.ActivityVersionId);
+        var selector = Assert.Single(switchNode.Inputs);
+        Assert.Equal("Value", selector.ReferenceKey);
+        Assert.Contains(branch.Inputs, input => input.ReferenceKey == selector.ReferenceKey);
+        Assert.Contains("Default", DeclaredPortKeys(branch.DesignFacets));
+
+        Assert.Equal("ActivityResult", selector.Value.ExpressionType);
+        var binding = selector.Value.Value!.Value;
+        Assert.Equal("request", binding.GetProperty("producerNodeId").GetString());
+        Assert.Equal("ResponseBody", binding.GetProperty("projectionKey").GetString());
+        Assert.Equal("root", binding.GetProperty("producerScopeId").GetString());
+    }
+
+    [Fact]
+    public async Task Stock_Break_keeps_its_catalog_and_published_result_contract_with_a_direct_registration()
+    {
+        const string key = "Elsa.Break";
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var installed = scope.ServiceProvider;
+        var registry = installed.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, item => item.Descriptor.Type == key);
+        var breakType = typeof(Elsa.Activities.Primitives.Activities.Break);
+        Assert.DoesNotContain(installed.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == breakType);
+        Assert.Contains(registration, installed.GetServices<Elsa.Activities.ActivityRegistration>());
+        Assert.Equal(breakType, registration.ImplementationType);
+        Assert.Equal(breakType, registration.BindingImplementationType);
+        Assert.True(registration.FactoryBindsDeclaredImplementation);
+        var unit = TypeAliasConvention.CanonicalAlias(typeof(ActivityUnit));
+        Assert.Equal(unit, registration.Descriptor.Result!.Type);
+        Assert.Equal(Elsa.Activities.SideEffectProfile.ReplaySafe, registration.Descriptor.SideEffects);
+        Assert.Equal(new[] { "Break" }, registration.Descriptor.Outcomes);
+        Assert.Equal("LogOut", registration.Descriptor.Presentation.Icon);
+        Assert.True(registration.Descriptor.Presentation.IsDiscoverable);
+        Assert.Null(registration.Unavailable);
+        Assert.Null(registration.Descriptor.Background);
+
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
+        Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
+        Assert.Equal(registration.Descriptor.Version, entry.Version);
+        Assert.Equal(new[] { "Break" }, DeclaredPortKeys(entry.DesignFacets));
+        var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
+        var state = new StockBreakWorkflow().Compile();
+        var authored = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
+        Assert.Equal(versionId, authored.ActivityVersionId);
+        var version = new ActivityDefinitionVersion(entry.Version, "break-definition")
+        {
+            Id = versionId,
+            Definition = new ActivityDefinition { Id = "break-definition", ActivityTypeKey = key },
+            ProviderKey = entry.ProviderKey,
+            ProviderSchemaVersion = entry.ProviderSchemaVersion,
+            ConsumerKey = entry.ConsumerKey,
+            ConsumerSchemaVersion = entry.ConsumerSchemaVersion,
+            DescriptorPayload = JsonConversionContract.SerializeToElement(entry.Descriptor),
+            DesignFacets = entry.DesignFacets.ToArray()
+        };
+        var executable = await CompileAsync(state, [ActivityVersions().First(), version], registry);
+        var pinned = executable.NodesById[authored.NodeId];
+        Assert.Equal(entry.Version, pinned.ActivityTypeVersion);
+        Assert.True(pinned.ActivityContract!.Result.IsRequired);
+        Assert.Equal(unit, pinned.ActivityContract.Result.Type.Alias);
+        Assert.Equal(new[] { "Break" }, pinned.ActivityContract.Outcomes);
+        Assert.Equal(SideEffectProfile.ReplaySafe, pinned.ActivityContract.SideEffectProfile);
+        Assert.True(pinned.ActivityContract.SupportsBackgroundExecution);
+
+        var activity = Assert.IsAssignableFrom<Elsa.Activities.IActivity>(registration.Create(installed));
+        var invocation = new Elsa.Activities.ActivityExecutionContext("run", "break", "iteration", 0, "effect");
+        var first = await activity.ExecuteAsync(invocation);
+        var replay = await ((Elsa.Activities.IActivity)registration.Create(installed)).ExecuteAsync(invocation);
+        Assert.Equal(Elsa.Activities.ActivityTransitionKind.Complete, first.Kind);
+        Assert.Equal("Break", first.Outcome);
+        Assert.Equal(first.Outcome, replay.Outcome);
+        Assert.Equal(first.Kind, replay.Kind);
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(ActivityUnit.Value), first.Result!.Value));
+        Assert.True(JsonElement.DeepEquals(first.Result.Value, replay.Result!.Value));
+    }
+
+    private static IEnumerable<string?> DeclaredPortKeys(IEnumerable<ActivityDesignFacet> facets) =>
+        facets.Where(facet => facet.Payload.ValueKind == JsonValueKind.Object &&
+                              facet.Payload.TryGetProperty("ports", out var ports) && ports.ValueKind == JsonValueKind.Array)
+            .SelectMany(facet => facet.Payload.GetProperty("ports").EnumerateArray())
+            .Select(port => (port.TryGetProperty("referenceKey", out var key) ? key : port.GetProperty("name")).GetString());
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("2.25")]
+    [InlineData("{\"MixedCase\":[false,7]}")]
+    public async Task Stock_Inline_publishes_the_required_whole_result_from_a_direct_registration(string json)
+    {
+        const string key = "Elsa.Inline";
+        const string inputKey = "Expression";
+        const string nodeId = "inline";
+        var type = typeof(Elsa.Activities.Primitives.Activities.Inline);
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var installed = scope.ServiceProvider;
+        var registry = installed.GetRequiredService<Elsa.Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, item => item.Descriptor.Type == key);
+        Assert.Equal(type, registration.ImplementationType);
+        Assert.Equal(type, registration.BindingImplementationType);
+        Assert.IsType<Elsa.Activities.Primitives.Activities.Inline>(registration.Create(installed));
+        var declared = Assert.Single(registration.Descriptor.Inputs);
+        Assert.Equal(inputKey, declared.Key);
+        Assert.Equal("Any", declared.Type);
+        Assert.True(declared.IsNullable);
+        Assert.False(declared.Required);
+        Assert.Null(declared.DefaultValue);
+        Assert.Equal(Elsa.Activities.SecretBindingRefusalReason.EchoedToOutput, declared.SecretBindingRefusal);
+        Assert.Equal("Braces", registration.Descriptor.Presentation.Icon);
+        Assert.True(registration.Descriptor.Presentation.IsDiscoverable);
+        Assert.False(registration.Descriptor.EffectFree);
+        Assert.Null(registration.Descriptor.Background);
+
+        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
+            NullLogger<ClrAssemblyScanner>.Instance);
+        var source = new ClrActivityReconciliationSource(scanner, Options.Create(new ClrReconciliationOptions()), activityRegistry: registry);
+        var entry = Assert.Single(await source.Read(CancellationToken.None), item => item.ActivityTypeKey == key);
+        Assert.Equal(ClrAssemblyScanner.ProviderKey, entry.ConsumerKey);
+        Assert.Equal(ActivityTypeMetadata.GetRegisteredVersion(type), entry.Version);
+        var versionId = ActivityCatalogStableIds.VersionId(key, entry.Version);
+        var version = new ActivityDefinitionVersion(entry.Version, "inline-definition")
+        {
+            Id = versionId,
+            Definition = new ActivityDefinition { Id = "inline-definition", ActivityTypeKey = key },
+            ProviderKey = entry.ProviderKey,
+            ProviderSchemaVersion = entry.ProviderSchemaVersion,
+            ConsumerKey = entry.ConsumerKey,
+            ConsumerSchemaVersion = entry.ConsumerSchemaVersion,
+            DescriptorPayload = JsonConversionContract.SerializeToElement(entry.Descriptor),
+            DesignFacets = entry.DesignFacets.ToArray(),
+            Inputs = entry.Inputs.ToArray()
+        };
+        var literal = JsonSerializer.Deserialize<JsonElement>(json);
+        var state = new WorkflowDefinitionState([], Node(nodeId, versionId, Input(inputKey, literal, "Literal")), [], [], null);
+        var executable = await CompileAsync(state, [version], registry);
+        var pinned = executable.NodesById[nodeId];
+        Assert.Equal(entry.Version, pinned.ActivityTypeVersion);
+        Assert.True(JsonElement.DeepEquals(literal, pinned.InputBindings[inputKey].LiteralValue!.Value));
+        var contract = pinned.ActivityContract;
+        Assert.NotNull(contract);
+        Assert.True(contract.Result.IsRequired);
+        Assert.Equal("Any", contract.Result.Type.Alias);
+        Assert.Empty(contract.Result.Projections);
+        Assert.Equal(["Done"], contract.Outcomes);
+        Assert.Equal(SideEffectProfile.ReplaySafe, contract.SideEffectProfile);
+        Assert.False(contract.SupportsBackgroundExecution);
+
+        Assert.DoesNotContain(installed.GetServices<RuntimeActivityRegistration>(), item => item.ActivityType == type);
+        Assert.Contains(registration, installed.GetServices<Elsa.Activities.ActivityRegistration>());
+    }
 
     [Theory]
     [InlineData(false)]
@@ -65,6 +310,14 @@ public sealed class CodeFirstDynamicConformanceTests
 
         var codeFirstBindings = codeFirst.NodesById["consumer"].InputBindings;
         var dynamicBindings = dynamic.NodesById["consumer"].InputBindings;
+        Assert.All(new[] { codeFirstBindings["request"], dynamicBindings["request"] }, binding =>
+        {
+            Assert.Equal(RuntimeInputBindingSource.WorkflowRequest, binding.Source);
+            var request = Assert.IsType<RuntimeWorkflowRequestReference>(binding.WorkflowRequest);
+            Assert.Equal("customer-id", request.MemberKey);
+            Assert.Null(request.Path);
+            Assert.Null(binding.Selection);
+        });
         Assert.Equal(CanonicalBindings(dynamicBindings), CanonicalBindings(codeFirstBindings));
 
         Assert.Equal(dynamic.NodesById.Keys.Order(StringComparer.Ordinal), codeFirst.NodesById.Keys.Order(StringComparer.Ordinal));
@@ -82,7 +335,6 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Equal(dynamic.Identity.ArtifactHash, codeFirst.Identity.ArtifactHash);
         Assert.Equal(dynamic.Identity.ArtifactId, codeFirst.Identity.ArtifactId);
 
-        Assert.Equal(RuntimeInputBindingSource.WorkflowRequest, codeFirstBindings["request"].Source);
         Assert.Equal(RuntimeInputBindingSource.VariableRead, codeFirstBindings["retry"].Source);
         Assert.Equal(RuntimeInputBindingSource.ActivityResult, codeFirstBindings["prior-result"].Source);
         Assert.Equal(RuntimeInputBindingSource.Expression, codeFirstBindings["formatted"].Source);
@@ -103,7 +355,8 @@ public sealed class CodeFirstDynamicConformanceTests
         Assert.Contains("cannot be converted to alias 'Int32'", codeFirst.Message, StringComparison.Ordinal);
     }
 
-    private static async Task<WorkflowExecutable> CompileAsync(WorkflowDefinitionState state)
+    private static async Task<WorkflowExecutable> CompileAsync(WorkflowDefinitionState state,
+        List<ActivityDefinitionVersion>? activityVersions = null, Elsa.Activities.IActivityRegistry? installedRegistry = null)
     {
         var structureService = CreateStructureService();
         var registry = TestWellKnownTypeRegistry.Create();
@@ -113,9 +366,10 @@ public sealed class CodeFirstDynamicConformanceTests
         registry.RegisterType(typeof(MemberScopedLiteral), TypeAliasConvention.CanonicalAlias(typeof(MemberScopedLiteral)));
         var compiler = TestCompiler.Create(
             new UnusedWorkflowVersionStore(),
-            new FakeActivityVersionStore(ActivityVersions().ToList()),
+            new FakeActivityVersionStore(activityVersions ?? ActivityVersions().ToList()),
             structureService,
-            registry);
+            registry,
+            installedRegistry: installedRegistry);
 
         return await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             VersionId: "version-1",
@@ -143,11 +397,7 @@ public sealed class CodeFirstDynamicConformanceTests
         var consumer = Node(
             "consumer",
             ConsumerVersionId,
-            Input("request", new
-            {
-                memberKey = "customer-id",
-                path = "CustomerId"
-            }, "WorkflowRequest"),
+            Input("request", new { memberKey = "customer-id" }, "WorkflowRequest"),
             Input("retry", new
             {
                 referenceKey = retry.ReferenceKey,
@@ -287,6 +537,52 @@ public sealed class CodeFirstDynamicConformanceTests
         }
     }
 
+    private sealed class RegisteredNoteWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    {
+        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        {
+            var call = workflow.Sequence.RegisteredNoteActivity(inputs: "hello", nodeId: "note");
+            ActivityResultSource<string> result = call.Result;
+            Assert.Equal("note", call.Node.NodeId);
+            Assert.Equal("Written", call.Outcomes.Written.OutcomeKey);
+            Assert.NotNull(result);
+        }
+    }
+
+    private sealed class StockBreakWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    {
+        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        {
+            var call = workflow.Sequence.Break(nodeId: "break");
+            ActivityResultSource<ActivityUnit> result = call.Result;
+            Assert.Equal("$result", result.ProjectionKey);
+            Assert.Equal("Break", call.Outcomes.Break.OutcomeKey);
+        }
+    }
+
+    private sealed class StockActivityWorkflow : WorkflowDefinition<ConformanceRequest, string>
+    {
+        protected override void Build(IWorkflowBuilder<ConformanceRequest, string> workflow)
+        {
+            workflow.Sequence.WriteLine(text: "ready", nodeId: "line");
+            workflow.Sequence.WriteLines(nodeId: "lines");
+            workflow.Sequence.Fault(nodeId: "fault");
+            workflow.Sequence.Event(eventName: "wake", nodeId: "event");
+
+            var request = workflow.Sequence.SendHttpRequest(
+                url: new Uri("https://example.invalid/"), method: "GET", nodeId: "request");
+            ActivityResultSource<int?> status = request.Outputs.StatusCode;
+            ActivityResultSource<string> body = request.Outputs.ResponseBody;
+            var branch = workflow.Sequence.Switch(value: body, nodeId: "switch");
+
+            Assert.Equal("request", request.Node.NodeId);
+            Assert.Equal(("request", "$result"), (request.Result.ProducerNodeId, request.Result.ProjectionKey));
+            Assert.Equal(("request", "StatusCode"), (status.ProducerNodeId, status.ProjectionKey));
+            Assert.Equal(("request", "Timeout"), (request.Outcomes.Timeout.Node.NodeId, request.Outcomes.Timeout.OutcomeKey));
+            Assert.Equal(("switch", "Default"), (branch.Outcomes.Default.Node.NodeId, branch.Outcomes.Default.OutcomeKey));
+        }
+    }
+
     [JsonConversion(MemberMappings = ["type_name=Name"])]
     public sealed class MemberScopedLiteral
     {
@@ -338,4 +634,17 @@ public sealed class CodeFirstDynamicConformanceTests
         public Task<IReadOnlyList<WorkflowDefinitionVersion>> ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> ExistsAsync(string definitionId, string semVerSortKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
+}
+
+[Elsa.Activities.Activity("Acme.Note")]
+[Elsa.Activities.Version("3.4.5-rc.2+local")]
+[Elsa.Activities.ActivityOutcome("Written")]
+public sealed class RegisteredNoteActivity : Elsa.Activities.Activity<string>
+{
+    [Elsa.Activities.ActivityInput(Key = "note-text")]
+    [Elsa.Activities.Required]
+    public string Inputs { get; set; } = "";
+
+    protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(Inputs, "Written"));
 }

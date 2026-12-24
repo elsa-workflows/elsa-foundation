@@ -600,7 +600,7 @@ public sealed class KernelActivationCoordinator(
         try
         {
             return new(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activationId,
-                NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
+                NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
         }
         catch (NativeMappingRefusedException) { return null; }
     }
@@ -855,7 +855,7 @@ public sealed class KernelActivationCoordinator(
             var servesHere = served is not null && served.ActivationId == activationId && served.Revision == slot.Revision &&
                 serving.Registry.Contains(served.Workflow.Id);
             var adoptEvents = publication is null && EventPublications is { AdoptsExistingPublications: true } &&
-                (!servesHere || NativeStartTriggers.StartEvents(served!.Workflow).Any());
+                (!servesHere || KernelEventClaims.HistoricalStartNodes(served!.Workflow).Any());
             if (restore is null && (!servesHere || adoptEvents))
             {
                 (restore, var refusal) = await PlanRestoreAsync(slot, cancellationToken, checkEventAdoption: adoptEvents);
@@ -909,12 +909,12 @@ public sealed class KernelActivationCoordinator(
     private WorkflowTriggerBinding[] PlanEventAdoption(RestorePlan restore, WorkflowActivationSlot slot)
     {
         var served = restore.Serving.Served!;
-        if (!NativeStartTriggers.StartEvents(served.Workflow).Any()) return [];
+        if (!KernelEventClaims.HistoricalStartNodes(served.Workflow).Any()) return [];
         var mode = SelectEventPersistenceMode!(restore.Executable);
         if (mode == PersistenceMode.Ephemeral) return [];
         try
         {
-            var claims = KernelEventClaims.Create(restore.Serving, restore.Identity, served.ActivationId, restore.Source.CreatedAt, mode);
+            var claims = KernelEventClaims.AdoptHistorical(restore.Serving, restore.Identity, served.ActivationId, restore.Source.CreatedAt, mode, TriggerIndexes);
             EventPublications!.Validate(restore.Serving, restore.Identity, restore.Source, slot.Revision, claims);
             return claims;
         }
@@ -938,7 +938,7 @@ public sealed class KernelActivationCoordinator(
         if (executable is null)
             return await MissingAsync($"Artifact '{source.ArtifactId}' of activation '{activation}' is not in the executable store.");
         Workflow workflow;
-        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities.Published, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
+        try { workflow = NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry); }
         catch (NativeMappingRefusedException refused)
         {
             return (null, NotServingFailure(slot, $"{refused.Code}: {refused.Message}",
@@ -1091,9 +1091,6 @@ public sealed class KernelActivationCoordinator(
         }
     }
 
-    private static readonly IReadOnlyDictionary<Type, string> NativeTriggerTypeKeys =
-        NativeActivityCatalog.Supported.ToDictionary(pair => pair.Value, pair => pair.Key);
-
     private (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
         CheckTriggerIndexes(Workflow workflow, string slotId) =>
         CheckTriggerIndexes(TriggerIndexes, workflow, serving.Slots
@@ -1148,7 +1145,7 @@ public sealed class KernelActivationCoordinator(
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
-            var activityType = node.DeclaredActivityType ?? node.Hosted?.Activity ?? NativeTriggerTypeKeys.GetValueOrDefault(node.Type);
+            var activityType = node.DeclaredActivityType ?? node.Hosted?.Activity;
             if (activityType is null || !activityTypes.Contains(activityType)) continue;
             var literals = node.Inputs.Where(input => input.Value is LiteralBinding)
                 .ToDictionary(input => input.Key, input => JsonSerializer.SerializeToElement(((LiteralBinding)input.Value).Value),

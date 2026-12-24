@@ -130,8 +130,8 @@ internal static partial class SqliteHostLifetimeChecks
         var scope = EmbeddedTenant.Bind(TimedJobKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, NativeActor.ActorType, cancellationToken: token);
         var registry = new Native.WorkflowRegistry()
-            .Add(Workflow("reported-error", new Native.Node("job", typeof(ReportsTimeoutText))))
-            .Add(Workflow("real-deadline", new Native.Node("job", typeof(WaitsForDeadline))));
+            .Add(Workflow("reported-error", new Native.Node("job", typeof(ReportsTimeoutText)), 20_000))
+            .Add(Workflow("real-deadline", new Native.Node("job", typeof(WaitsForDeadline)), 2_000));
         var actor = new NativeActor([new Native.NativeExecutionModel(registry)]);
         var definitions = new SqliteAdmissionDefinitions();
         var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
@@ -166,9 +166,11 @@ internal static partial class SqliteHostLifetimeChecks
             }
         }
 
-        static Native.Workflow Workflow(string definition, Native.Node job) =>
+        static Native.Workflow Workflow(string definition, Native.Node job, long timeoutMilliseconds) =>
             Native.Wf.Workflow(definition, Native.TestWf.Flowchart("flow",
-                [job, Native.Wf.Finish("elapsed", "TimedOut")], [new Native.Connection("job", "elapsed", "TimedOut")]));
+                [Native.TestWf.AsBackground(job, defaultTimeoutMilliseconds: timeoutMilliseconds, timeoutOutcome: "TimedOut"),
+                    Native.Wf.Finish("elapsed", "TimedOut")],
+                [new Native.Connection("job", "elapsed", "TimedOut")]));
 
         static string? SubStatus(EfStore.RootImage image)
         {
@@ -177,14 +179,12 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    [Native.Background(DefaultTimeoutMilliseconds = 20_000, TimeoutOutcome = "TimedOut")]
     public sealed class ReportsTimeoutText : Native.Activity<string>
     {
         protected override ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context) =>
             throw new InvalidOperationException("timeout");
     }
 
-    [Native.Background(DefaultTimeoutMilliseconds = 2_000, TimeoutOutcome = "TimedOut")]
     public sealed class WaitsForDeadline : Native.Activity<string>
     {
         protected override async ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context)

@@ -22,7 +22,7 @@ internal static class RetryWitness
     private static void CheckUntimedMaterial()
     {
         var leafType = typeof(CallService);
-        var workflow = Wf.Workflow("legacy", Wf.Node<CallService>("leaf"));
+        var workflow = Wf.Workflow("legacy", TestWf.AsBackground(Wf.Node<CallService>("leaf")));
         var old = $$"""{"workflow":"legacy","root":"leaf","variables":{},"parents":[],"nodes":[{"Id":"leaf","Type":{{JsonSerializer.Serialize(leafType.AssemblyQualifiedName)}},"Module":"{{leafType.Module.ModuleVersionId}}","Slot":null,"External":false,"Background":true,"Children":[],"Connections":[],"Gateways":[],"Captures":[],"Inputs":[]}]}""";
         if (NativeRecoveryMaterial.Describe(workflow).ToJsonString() != old)
             throw new InvalidOperationException("An untimed background node changed the legacy Native recovery material bytes.");
@@ -40,7 +40,7 @@ internal static class RetryWitness
             leaf.Inputs.Add("Value", Binding.Var("sourceValue")); leaf.Inputs.Add("Iteration", Binding.Var("currentItem")); leaf.Inputs.Add("Local", Binding.Var("local"));
             var tail = TestWf.Event("tail", "tail");
             if (jobTimeout is { } timeout)
-                tail = TestWf.Sequence("deferred", tail, new Node("deferred-job", typeof(CallService)) { JobTimeout = timeout });
+                tail = TestWf.Sequence("deferred", tail, TestWf.AsBackground(new Node("deferred-job", typeof(CallService)) { JobTimeout = timeout }));
             return Wf.Workflow("successor", Wf.Node<RetryScope>("outer").With(TestWf.ForEach("iterations", Binding.Literal(new[] { 7 }), TestWf.Parallel("parallel", null,
                 direct ? leaf : TestWf.Sequence("sequence", Wf.Set("before", "before", 1), leaf, Wf.Set("after", "after", 1)),
                 TestWf.Sequence("sibling", TestWf.Event("change", "change"), Wf.Set("mutate", "sourceValue", 99), TestWf.Event("finish", "finish")), tail))), ("sourceValue", 17));

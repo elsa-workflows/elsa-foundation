@@ -23,7 +23,7 @@ internal static class StructuredMigrationChecks
             await CheckLiteralNumber(mode, Check);
             await CheckClonedLiteral(mode, Check);
             await CheckFinished(mode, Check);
-            var job = Wf.Workflow("pending-job", Wf.Call("service", "migration"));
+            var job = Wf.Workflow("pending-job", TestWf.Call("service", "migration"));
             await using var withJob = await WaitingActor.StartAsync(job, mode, singleTurn: true);
             var checkpoint = Json.Read<NativeState>(withJob.Checkpoint());
             var wait = checkpoint.Waits.Values.Single();

@@ -72,6 +72,12 @@ internal static class OAuth2TestSupport
         services.Configure<SecretsOptions>(options => options.EncryptionKey ??= EncryptionKey);
         services.AddConnections(configuration);
         services.AddConnectionsWorkflows();
+        services.AddScoped<WorkflowConnectionAdmission>();
+        services.AddKeyedScoped<Func<WorkflowConnectionAdmission, string?>>(typeof(WorkflowConnectionAdmission), (provider, _) =>
+        {
+            var admission = provider.GetRequiredService<WorkflowConnectionAdmission>();
+            return current => ReferenceEquals(current, admission) ? ActivityExecutionId : null;
+        });
         services.AddOAuth2Connector();
         services.AddOptions<HttpActivityOptions>();
         services.AddSingleton<IWorkflowExecutionPartitionAccessor>(_ => new FixedPartition(TenantId));

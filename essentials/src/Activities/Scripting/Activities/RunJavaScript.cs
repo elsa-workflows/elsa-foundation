@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using System.Text.Json.Serialization;
 using System.ComponentModel;
 using System.Text.Json;
@@ -7,8 +9,9 @@ using Elsa.Activities.Scripting.Services;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Expressions.JavaScript.Core.Exceptions;
+using Elsa.Primitives.Models;
 using Microsoft.Extensions.DependencyInjection;
-using Native = Kernel.Native;
+using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scripting.Activities;
 
@@ -58,20 +61,12 @@ namespace Elsa.Activities.Scripting.Activities;
 [DisplayName("Run JavaScript")]
 [ActivityValueOutcomes(RunJavaScript.PossibleOutcomesInputKey, UnmatchedOutcome = null, SelectsOnEveryCompletion = false)]
 [ActivityScriptOutcomes("script")]
-[Activity("Elsa.RunJavaScript")]
+[Activity(ActivityType)]
 public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariableSessionConsumer, IStepWorkflowStateConsumer
 {
     private readonly IJavaScriptScriptEvaluator _evaluator;
-    private readonly Native.INativeScripts? _invocationEvaluator;
 
-    public RunJavaScript(IJavaScriptScriptEvaluator evaluator) : this(evaluator, null) { }
-
-    [ActivatorUtilitiesConstructor]
-    public RunJavaScript(IJavaScriptScriptEvaluator evaluator, Native.INativeScripts? invocationEvaluator = null)
-    {
-        _evaluator = evaluator;
-        _invocationEvaluator = invocationEvaluator;
-    }
+    public RunJavaScript(IJavaScriptScriptEvaluator evaluator) => _evaluator = evaluator;
 
     /// <summary>
     /// The contract key of <see cref="PossibleOutcomes"/>. <c>ActivityValueOutcomes</c> resolves its source by
@@ -101,11 +96,56 @@ public sealed class RunJavaScript : Activity<RunJavaScriptResult>, IStepVariable
     [JsonConverter(typeof(RegisteredScriptOutcomesConverter))]
     public ICollection<string>? PossibleOutcomes { get; set; }
 
+    internal static Registered.ActivityRegistration Register()
+    {
+        var type = typeof(RunJavaScript);
+        var text = TypeReferenceFactory.FromClrType(typeof(string), TypeAliasConvention.CanonicalAlias);
+        var arguments = TypeReferenceFactory.FromClrType(typeof(JsonElement), TypeAliasConvention.CanonicalAlias);
+        var outcomes = TypeReferenceFactory.FromClrType(typeof(ICollection<string>), TypeAliasConvention.CanonicalAlias);
+        var output = TypeReferenceFactory.FromClrType(typeof(JsonElement?), TypeAliasConvention.CanonicalAlias);
+        var result = TypeReferenceFactory.FromClrType(typeof(RunJavaScriptResult), TypeAliasConvention.CanonicalAlias);
+        var descriptor = new Registered.ActivityDescriptor(ActivityType, ActivityTypeMetadata.GetRegisteredVersion(type),
+            Registered.ActivityKind.Leaf,
+            [
+                new("script", text.Alias, Required: true)
+                {
+                    CollectionKind = text.CollectionKind.ToString(),
+                    DisplayName = nameof(Script)
+                },
+                new("arguments", arguments.Alias, Required: false)
+                {
+                    CollectionKind = arguments.CollectionKind.ToString(),
+                    DisplayName = nameof(Arguments),
+                    DefaultValue = JsonSerializer.Deserialize<JsonElement>("{}")
+                },
+                new(PossibleOutcomesInputKey, outcomes.Alias, Required: false)
+                {
+                    CollectionKind = outcomes.CollectionKind.ToString(),
+                    DisplayName = nameof(PossibleOutcomes),
+                    IsNullable = true
+                }
+            ],
+            [
+                new("result", output.Alias, "value", IsRequired: false)
+                {
+                    CollectionKind = output.CollectionKind.ToString(),
+                    DisplayName = nameof(RunJavaScriptResult.Value),
+                    IsNullable = true
+                }
+            ], [], [], Structure: null, IsTrigger: false, Registered.SideEffectProfile.External,
+            EffectFree: false, WaitsOnTimerOnly: false, Background: null, new Registered.ActivityPresentation(nameof(RunJavaScript)))
+        {
+            Result = new(result.Alias, result.CollectionKind.ToString()),
+            ValueOutcomes = new(PossibleOutcomesInputKey)
+        };
+        return new(type, descriptor, RegisteredScriptInvocation.Create, invocationType: typeof(RegisteredScriptInvocation))
+        {
+            UsesInvocationVariables = true
+        };
+    }
+
     protected override async ValueTask<ActivityTransition<RunJavaScriptResult>> ExecuteAsync(ActivityExecutionContext context)
     {
-        if (_invocationEvaluator is not null)
-            return await RegisteredScriptInvocation.RunAsync(Script, Arguments, PossibleOutcomes, _invocationEvaluator,
-                context.UndefinedAsNull, context.CancellationToken);
         if (string.IsNullOrWhiteSpace(Script))
             return ActivityTransition.Complete(new RunJavaScriptResult(null));
 

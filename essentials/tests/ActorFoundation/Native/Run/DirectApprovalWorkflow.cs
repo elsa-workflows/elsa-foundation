@@ -22,32 +22,31 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
     internal static Workflow Build() => Wf.Workflow(Definition, Wf.Node<DirectApprovalWorkflow>("approve"));
 
     internal static Workflow BuildWithJob() => Wf.Workflow(JobDefinition, TestWf.Sequence("main",
-        Wf.Node<DirectApprovalWorkflow>("approve"), Wf.Node<ProcessApproval>(JobNode)));
+        Wf.Node<DirectApprovalWorkflow>("approve"), TestWf.AsBackground(Wf.Node<ProcessApproval>(JobNode))));
 
     internal static Workflow BuildWithTimedJob(bool timesOut = false)
     {
-        var work = new Node(JobNode, timesOut ? typeof(WaitForCancellation) : typeof(ProcessApproval))
+        var work = TestWf.AsBackground(new Node(JobNode, timesOut ? typeof(WaitForCancellation) : typeof(ProcessApproval))
         {
             JobTimeout = TimeSpan.FromSeconds(timesOut ? 2 : 20)
-        };
+        });
         var approve = Wf.Node<DirectApprovalWorkflow>("approve");
         if (timesOut)
             return Wf.Workflow(TimeoutDefinition, TestWf.Sequence("main", approve, Wf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
 
-        var followUp = new Node(SuccessorJobNode, typeof(ProcessApproval)) { JobTimeout = TimeSpan.FromSeconds(20) };
+        var followUp = TestWf.AsBackground(new Node(SuccessorJobNode, typeof(ProcessApproval)) { JobTimeout = TimeSpan.FromSeconds(20) });
         return Wf.Workflow(TimedDefinition, TestWf.Sequence("main", approve, work, followUp));
     }
 
     internal static Workflow BuildWithTimedTakeover(string? releaseFile = null)
     {
-        var work = new Node(JobNode, typeof(WaitForTakeover)) { JobTimeout = TimeSpan.FromSeconds(releaseFile is null ? 15 : 45) };
+        var work = TestWf.AsBackground(new Node(JobNode, typeof(WaitForTakeover)) { JobTimeout = TimeSpan.FromSeconds(releaseFile is null ? 15 : 45) });
         if (releaseFile is not null)
             work.Inputs[nameof(WaitForTakeover.ReleaseFile)] = releaseFile;
         return Wf.Workflow(releaseFile is null ? TakeoverDefinition : TakeoverCompletionDefinition, TestWf.Sequence("main", Wf.Node<DirectApprovalWorkflow>("approve"),
             Wf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
     }
 
-    [Background]
     public sealed class WaitForTakeover : Activity<string>
     {
         [Input] public string? ReleaseFile { get; set; }
@@ -65,7 +64,6 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
         }
     }
 
-    [Background]
     public sealed class WaitForCancellation : Activity<string>
     {
         protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
@@ -82,7 +80,6 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity, ISignalledComp
         protected override void OnChildFaulted(CompositeContext context, ChildFaulted child) => context.Complete(result: Values.From(child.Fault.Message));
     }
 
-    [Background]
     public sealed class ProcessApproval : Activity<string>
     {
         protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => ValueTask.FromResult(Complete(JobResult));
