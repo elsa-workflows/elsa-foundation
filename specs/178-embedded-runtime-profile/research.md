@@ -2,7 +2,7 @@
 
 ## Membership
 
-**Decision**: Publish one explicit 16-ID `embedded-runtime@1` definition. The [first-profile decision](../../docs/reports/runtime-composition/first-profile-decision.md) identifies the 15-member closure and Runtime API implication; the [lock proof](../../docs/reports/runtime-composition/embedded-lock-host-proof.md) adds `FileSystemDistributedLocking` and proves the generic-host positive path.
+**Decision**: Publish one explicit 16-ID `embedded-runtime@1` definition. The [first-profile decision](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/first-profile-decision.md) identifies the 15-member closure and Runtime API implication; the [lock proof](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/embedded-lock-host-proof.md) adds `FileSystemDistributedLocking` and proves the generic-host positive path.
 
 **Rationale**: Every effective member is visible. The file provider is deployable within the tested single-host/local-filesystem boundary.
 
@@ -18,7 +18,7 @@
 
 ## Activation mapping
 
-**Decision**: Support only [proven object-map edits](../../docs/reports/runtime-composition/activation-mapping-boundary.md) to the selected overlay. Add absent ID as `true`; disable a base object with `false`; re-read exact IDs. Refuse base `false` that wins, arrays, setting-destructive removal and ambiguity.
+**Decision**: Support only [proven object-map edits](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/activation-mapping-boundary.md) to the selected overlay. Add absent ID as `true`; disable a base object with `false`; re-read exact IDs. Refuse base `false` that wins, arrays, setting-destructive removal and ambiguity.
 
 **Rationale**: Pinned CShells tests prove these merge effects; existing bridge is intentionally settings-only.
 

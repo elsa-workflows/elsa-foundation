@@ -2,7 +2,7 @@
 
 How a workflow designed in Studio and published through the definitions API runs on the clean-slate kernel. This is
 K10's definitions-to-kernel path in the [program plan](../program-goals/clean-slate-kernel.md#milestones), the gap 1 the
-[GA test drive](../reports/ga-test-drive-2026-11-24/core-preview-map.md#summary) found. Part of
+[GA test drive](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ga-test-drive-2026-11-24/core-preview-map.md#summary) found. Part of
 [#4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229).
 
 ## Owner decisions, 25 November 2026

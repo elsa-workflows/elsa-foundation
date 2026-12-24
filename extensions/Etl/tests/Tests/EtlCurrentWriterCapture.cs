@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed partial class EtlCurrentContinuousFixtureCaptureTests : EtlJourneyTestBase
 {
     private sealed record CurrentEtlCaptureWriter(string Name, string Sha256, string ProductVersion);
 

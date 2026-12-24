@@ -75,8 +75,8 @@ This bucket keeps generic Groundwork framework work separate from Elsa-specific 
 - [Groundwork Physicalization And Performance plan](../../specs/211-groundwork-physicalization-performance/plan.md)
 - [Groundwork Runtime Evaluation And Hardening spec](../../specs/212-groundwork-runtime-evaluation-hardening/spec.md)
 - [Groundwork Runtime Evaluation And Hardening plan](../../specs/212-groundwork-runtime-evaluation-hardening/plan.md)
-- [Groundwork host-configurable persistence feasibility report](../reports/groundwork-host-configurable-persistence-feasibility.md)
-- [Groundwork closed-query capability spec](../reports/groundwork-closed-query-capability-spec.md)
+- [Groundwork host-configurable persistence feasibility report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/groundwork-host-configurable-persistence-feasibility.md)
+- [Groundwork closed-query capability spec](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/groundwork-closed-query-capability-spec.md)
 - [Groundwork host-configurable runtime store POC spec](../../specs/213-groundwork-host-configurable-runtime-store-poc/spec.md)
 - [Groundwork host-configurable runtime store POC plan](../../specs/213-groundwork-host-configurable-runtime-store-poc/plan.md)
 - [Runtime Execution Seam](runtime-execution-seam.md)
@@ -102,8 +102,8 @@ This bucket keeps generic Groundwork framework work separate from Elsa-specific 
 - G8 records runtime-store go/no-go decisions and preserves benchmark, concurrency, retry, and operational gates before any runtime hot-path migration.
 - Post-G8 feasibility work can validate host-configurable Groundwork adoption for low-risk runtime store contracts while keeping hot-path stores behind explicit viability gates.
 - Runtime continuation state remains benchmark-gated; operational streams remain specialized by default.
-- Historical update: re-assessment against the live Groundwork confirmed its operational layer (Outbox, WorkQueue, Leases, UnitOfWork), closing the seven hot-path gaps the feasibility report had flagged. The original opt-in SQLite bridge has since expanded into the four-provider unified persistence family coordinated by the successor goal. See the [feasibility report](../reports/groundwork-host-configurable-persistence-feasibility.md) Update section.
-- Update (universal provider, Option 2): the design lanes were taken off `IQueryable`/LINQ and rebuilt on provider-neutral, domain-specific read ports implemented by Groundwork. The obsolete generic Elsa command/query kernel and its EF Core adapters have since been removed; host decision remains that every Elsa lane runs on a relational or document provider selected once at the host. See the [Groundwork design provider implementation plan](../reports/groundwork-design-provider-implementation-plan.md) for the remaining provider work.
+- Historical update: re-assessment against the live Groundwork confirmed its operational layer (Outbox, WorkQueue, Leases, UnitOfWork), closing the seven hot-path gaps the feasibility report had flagged. The original opt-in SQLite bridge has since expanded into the four-provider unified persistence family coordinated by the successor goal. See the [feasibility report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/groundwork-host-configurable-persistence-feasibility.md) Update section.
+- Update (universal provider, Option 2): the design lanes were taken off `IQueryable`/LINQ and rebuilt on provider-neutral, domain-specific read ports implemented by Groundwork. The obsolete generic Elsa command/query kernel and its EF Core adapters have since been removed; host decision remains that every Elsa lane runs on a relational or document provider selected once at the host. See the [Groundwork design provider implementation plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/groundwork-design-provider-implementation-plan.md) for the remaining provider work.
 
 ## Drift / Review Notes
 

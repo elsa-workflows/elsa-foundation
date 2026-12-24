@@ -103,7 +103,7 @@ Server's deadlocks as the proof for each mutation. The amended
 [NL-C1](../../../../docs/program-goals/clean-slate-kernel.md#gate-2-conditions) asks every engine for a locking-read
 mutation that deadlocks while the ordered take does not: SQL Server with the take at REPEATABLE READ, with and without
 RCSI; MySQL at REPEATABLE READ with the node read as a subquery of the update; PostgreSQL with the node read taken
-`FOR SHARE`. The [K1b evidence](../../../../docs/reports/clean-slate-kernel/k1b-evidence-2026-11-21.md#nl-9-ordered-and-locking-takes)
+`FOR SHARE`. The [K1b evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/k1b-evidence-2026-11-21.md#nl-9-ordered-and-locking-takes)
 records the native runner and the added cases. The runs above predate those cases and show why the original mutations
 deadlocked only on SQL Server:
 

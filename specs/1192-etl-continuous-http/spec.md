@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-02
 
-**Status**: Implemented — [PR #3670](https://github.com/elsa-workflows/elsa-foundation/pull/3670); [evidence](evidence/README.md)
+**Status**: Implemented — [PR #3670](https://github.com/elsa-workflows/elsa-foundation/pull/3670); [evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1192-etl-continuous-http/evidence/README.md)
 
 **Input**: The continuous half of the first criterion of [#2908](https://github.com/elsa-workflows/elsa-foundation/issues/2908): "Finite and continuous runs process two or more independently leased partitions with resumable cursors and model-owned completion/cancellation. Coordinator execution does not process one workflow per record." It belongs to [Program #2892](https://github.com/elsa-workflows/elsa-foundation/issues/2892) ("finite batches and continuous event integration"). [Claim](https://github.com/elsa-workflows/elsa-foundation/issues/2908#issuecomment-6582649901).
 

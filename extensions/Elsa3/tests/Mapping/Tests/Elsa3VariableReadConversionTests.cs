@@ -111,18 +111,6 @@ public sealed class Elsa3VariableReadConversionTests
     }
 
     [Fact]
-    public async Task A_read_whose_nearest_declaration_differs_in_elsa4_is_refused()
-    {
-        // FR-031: the enclosing container also declares Order, which Elsa 4 would read instead of the workflow variable.
-        var container = Sequence("container", Activity("node", "Elsa.WriteLine", ("text", Expression("JavaScript", "getVariable('Order').total"))));
-        container.AdditionalProperties["variables"] = JsonSerializer.SerializeToElement(new[] { new { id = "local-order", name = "Order", typeName = "Object" } });
-
-        var result = await ConvertAsync(Sequence("root", container), Order);
-
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ImportDiagnosticCodes.ResolutionDiffers);
-    }
-
-    [Fact]
     public async Task A_workflow_variable_named_like_an_enclosing_loops_value_is_refused()
     {
         // Elsa 4 would read the For's own index, nearest scope first.

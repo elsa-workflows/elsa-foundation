@@ -204,12 +204,6 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
 
     private const string SequenceTypeKey = "Elsa.Sequence";
     private const string SequenceStructureKind = "elsa.sequence.structure";
-    /// <summary>Structure kinds that complete only with Done or Break, so a wrapping Sequence's Done is theirs.</summary>
-    private static readonly HashSet<string> DoneCompletingStructureKinds = new(StringComparer.Ordinal)
-    {
-        "elsa.flowchart.structure", SequenceStructureKind, "elsa.parallel.structure", "elsa.foreach.structure",
-        "elsa.for.structure", "elsa.while.structure", "elsa.do.structure"
-    };
     private const string StructureSchemaVersion = "1.0.0";
 
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
@@ -289,7 +283,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
                 var category = ActivityCategory(lineage);
                 if (CategoryNotice(item, source, category) is { } notice)
                     warnings.Add(notice);
-                activities.Add(BuildActivity(item, source, lineage, category, await WithInitialOutputsAsync(item, converted, cancellationToken)));
+                activities.Add(BuildActivity(item, source, lineage, category, await WithSequenceRootAsync(item, converted, cancellationToken)));
             }
             else
             {
@@ -549,23 +543,21 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     }
 
     /// <summary>
-    /// Elsa 3 reads a declared output that no Set Output wrote as null; Elsa 4 leaves it absent, so a caller reading it would
-    /// fault. The converted body therefore starts with one visible Set Output of null per declared output that accepts
-    /// null, and the body's own Set Output, which runs later, replaces it. The body becomes a Sequence of those Set Outputs
-    /// and the converted root, and the boundary's Done maps from the Sequence's Done. Only a structure root that completes
-    /// with Done or Break (Flowchart, Sequence, Parallel, ForEach, For, While, Do) is wrapped, so the Sequence's Done is the
-    /// root's and a Break passes through. Any other root keeps its own outcomes: If and Switch select theirs, and a
-    /// leaf or replacement root is not wrapped either, since a leaf either is a Set Output or writes none and a replacement's body owns its outputs.
-    /// An output whose type has no null (a Boolean, say) stays absent when no Set Output writes it.
+    /// Makes the converted body a Sequence where Elsa 3's reusable gave its caller something the root alone does not.
+    /// Elsa 3 read a declared output that no Set Output wrote as null, where Elsa 4 leaves it absent and a caller reading it
+    /// faults: the Sequence starts with one visible Set Output of null per declared output that accepts null, which the
+    /// body's own Set Output, running later, replaces. And Elsa 3 completed the reusable with Done whatever outcome its root
+    /// had, so a root without a Done of its own (an If, a Switch) takes the Sequence's (#6300). A Complete inside the body
+    /// still gives its own outcomes. An output whose type has no null (a Boolean, say) stays absent when nothing writes it.
     /// </summary>
-    private async ValueTask<Elsa3ConvertedDefinition> WithInitialOutputsAsync(
+    private async ValueTask<Elsa3ConvertedDefinition> WithSequenceRootAsync(
         ReusableActivityImportItem item,
         Elsa3ConvertedDefinition converted,
         CancellationToken cancellationToken)
     {
         var state = converted.State;
         var nullable = state.Outputs.Where(output => NullPolicyDefaults.AcceptsNull(output.Type, _types, _typeDescriptors)).ToArray();
-        if (nullable.Length == 0 || state.RootActivity is not { Structure.Kind: { } kind } root || !DoneCompletingStructureKinds.Contains(kind))
+        if (state.RootActivity is not { } root || nullable.Length == 0 && converted.OutcomeMappings.Count > 0)
             return converted;
 
         var children = nullable.Select(output => new ActivityNode(
@@ -589,11 +581,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         return converted with
         {
             State = state with { RootActivity = sequence },
-            OutcomeMappings = converted.OutcomeMappings
-                .Select(mapping => StringComparer.Ordinal.Equals(mapping.BoundaryOutcomeReferenceKey, Elsa3OutcomeKey.DoneKey)
-                    ? mapping with { SourceOutcomeReferenceKey = Elsa3OutcomeKey.Done }
-                    : mapping)
-                .ToArray()
+            OutcomeMappings = [new Elsa3GraphOutcomeMapping(Elsa3OutcomeKey.Done, Elsa3OutcomeKey.DoneKey)]
         };
     }
 

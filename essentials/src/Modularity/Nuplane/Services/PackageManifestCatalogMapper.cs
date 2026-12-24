@@ -70,11 +70,16 @@ public static class PackageManifestCatalogMapper
             builder.PackageVersion = packageVersion;
             builder.Advanced = feature.Advanced;
             builder.Experimental = feature.Experimental;
-            // The manifest wins for setting metadata, but a stale or third-party manifest must not un-mark a setting the
-            // loaded feature type (or an earlier manifest) declares secret, or the catalog would show its value.
-            var secretNames = builder.Settings.Where(x => x.Secret).Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // The manifest wins for setting metadata, with two exceptions taken from what the loaded feature type (or an
+            // earlier manifest) declares: a manifest must not un-mark a secret setting, or the catalog would show its
+            // value; and a manifest omits a default it cannot know, while a loaded type states the real one.
+            var known = builder.Settings.ToLookup(x => x.Name, StringComparer.OrdinalIgnoreCase);
             builder.Settings = MapSettings(feature.Settings)
-                .Select(x => secretNames.Contains(x.Name) ? x with { Secret = true } : x)
+                .Select(x => x with
+                {
+                    Secret = x.Secret || known[x.Name].Any(setting => setting.Secret),
+                    DefaultValue = x.DefaultValue ?? known[x.Name].FirstOrDefault()?.DefaultValue
+                })
                 .ToArray();
             builder.ManifestPath = manifestPath;
             builder.ManifestHash = manifestHash;

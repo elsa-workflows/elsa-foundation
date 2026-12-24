@@ -31,8 +31,8 @@ The incoming lead progressively elaborates these milestones into one cross-repos
 - [Decision log](studio-expression-developer-experience/decision-log.md).
 - [Repository responsibility map](studio-expression-developer-experience/repository-responsibility-map.md).
 - [Executable milestone validation](studio-expression-developer-experience/milestone-validation.md).
-- [Assessment and staged delivery plan](../reports/studio-expression-editing/assessment.md).
-- [Independent source-audit findings](../reports/studio-expression-editing/source-audit.md).
+- [Assessment and staged delivery plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-expression-editing/assessment.md).
+- [Independent source-audit findings](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-expression-editing/source-audit.md).
 - [Restart checkpoint and current sequencing](#restart-checkpoint--2026-10-23).
 - [Studio spec 094](../../studio/specs/094-expression-code-intelligence/spec.md).
 - [Foundation spec 143](../../specs/143-expression-code-intelligence/spec.md).

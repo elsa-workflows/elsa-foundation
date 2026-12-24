@@ -57,6 +57,9 @@ public static class Elsa3ActivityDiagnosticCodes
     /// <summary>SendHttpRequest.Authorization holds a literal credential, which is not carried forward (spec 1250 FR-006).</summary>
     public const string HttpAuthorizationLiteral = "ELS3-ACTIVITY-HTTP-AUTHORIZATION-LITERAL";
 
+    /// <summary>SendHttpRequest: the Elsa 3 host's HTTP time-out is not given, and Elsa 4's shorter one can change the outcome (#6341).</summary>
+    public const string HttpTimeoutUnknown = "ELS3-ACTIVITY-HTTP-TIMEOUT-UNKNOWN";
+
     /// <summary>A variable's starting value cannot be converted to the variable's own type by Elsa 3's rule.</summary>
     public const string VariableValueUnconvertible = "ELS3-ACTIVITY-VARIABLE-VALUE-UNCONVERTIBLE";
 
@@ -168,12 +171,6 @@ public static class Elsa3ActivityDiagnosticCodes
     /// the limit is kept, and such uploads become that much durable workflow state (spec 1247 D7).
     /// </summary>
     public const string UploadAboveInline = "ELS3-BEHAVIOUR-UPLOAD-ABOVE-INLINE";
-
-    /// <summary>
-    /// A non-flow SendHttpRequest with a Done connection in a Flowchart: Elsa 3 completed it with Done whatever the status;
-    /// Elsa 4 selects Done for 2xx and Failed otherwise (spec 1250 FR-018).
-    /// </summary>
-    public const string HttpOutcomeSingle = "ELS3-BEHAVIOUR-HTTP-OUTCOME-SINGLE";
 
     /// <summary>
     /// DispatchWorkflow/ExecuteWorkflow input map bound to an expression or a captured value: Elsa 3 ignored names the
@@ -300,8 +297,20 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
 
     /// <summary>
-    /// The workflow names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
-    /// mode decides (#6068).
+    /// A script computes the outcome of a reusable workflow. Elsa 3 followed no connection for a value that names no declared
+    /// outcome; Elsa 4 faults the workflow (#6290).
+    /// </summary>
+    public const string ComputedOutcomeUndeclared = "ELS3-BEHAVIOUR-COMPUTED-OUTCOME-UNDECLARED";
+
+    /// <summary>
+    /// A loop stores its current value in a workflow variable. Elsa 3 left the last pass's value there; Elsa 4 keeps the value
+    /// in the loop, so the variable is not written (#6932).
+    /// </summary>
+    public const string LoopValueNotKept = "ELS3-BEHAVIOUR-LOOP-VALUE-NOT-KEPT";
+
+    /// <summary>
+    /// The workflow, or an activity, names an Elsa 3 commit strategy. Elsa 4 has none: the run saves its state as the workflow's persistence
+    /// mode decides (#6068, #6690).
     /// </summary>
     public const string CommitStrategyNotCarried = "ELS3-BEHAVIOUR-COMMIT-STRATEGY-NOT-CARRIED";
 

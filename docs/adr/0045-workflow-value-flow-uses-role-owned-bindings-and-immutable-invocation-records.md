@@ -608,9 +608,9 @@ Elsa 3 memory shapes are translated one-way at the importer boundary into canoni
 variables, result projections, and migration state. `IMemoryBlock`, `IMemoryBlockReference`, and
 related memory-register APIs are removed from canonical packages once their consumers migrate.
 
-The importer builds an importer-local reference table before lowering. Output-only memory references
-and combined expression/reference values must resolve into producer-result and consumer-binding
-relationships. Dangling, cross-subtree, ambiguous, and custom references produce path-specific
+The importer builds an importer-local reference table before lowering. An output's memory reference is a
+capture into a variable. An input is its expression: Elsa 3 never read an input's memory reference, so
+an input with nothing else is null (#6434). Dangling, cross-subtree, ambiguous, and custom references produce path-specific
 diagnostics. Import never materializes a canonical memory block.
 
 No obsolete forwarding shim remains in canonical packages. If an Elsa 3 construct cannot be mapped,
@@ -822,7 +822,7 @@ objectives remain requirements for the migration.
 | [Spec 029](../../specs/029-runtime-activity-invocation-boundary/spec.md), invocation boundary | Materialization before invocation and Design-free execution | `RuntimeMaterializedActivityInput.Argument` and seeding values into execution-local memory |
 | [Specs 060](../../specs/060-runtime-activity-output-capture/spec.md) and [061](../../specs/061-runtime-activity-input-resolution/spec.md), output capture and input resolution | Durable availability, same-scope consumption, and deterministic failure | Independently writable output slots and execution-local memory references |
 | [Spec 081](../../specs/081-typed-argument-model/spec.md), typed argument model | Alias-based `TypeReference`, collection shape, and shared type representation | Semantic unification of inputs, outputs, and variables; runtime `Variable<T>` is no longer memory-backed, and compiled metadata cannot fall back to assembly-qualified CLR names |
-| [Spec 083](../../specs/083-runtime-execution-expression-carrier/spec.md) and [ADR 0030](0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md), expression carrier | Parameter-threaded evaluator infrastructure and no DI-registered live execution context | Ambient activity-output discovery, JavaScript variable write-back, mutable workflow-value APIs, and service location from the value context |
+| [Spec 083](../../specs/083-runtime-execution-expression-carrier/spec.md) and [ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md), expression carrier | Parameter-threaded evaluator infrastructure and no DI-registered live execution context | Ambient activity-output discovery, JavaScript variable write-back, mutable workflow-value APIs, and service location from the value context |
 | [Spec 090](../../specs/090-activity-input-editor-options/spec.md), activity input editor options | Input editor and option metadata | Scanner examples and contracts that require `InputArgument<T>` properties |
 
 Spec 014's authored-definition-only Elsa 3 import boundary, ADR 0020's atomic checkpoint commit,
@@ -860,7 +860,7 @@ construction timings.
 | Concurrent drain (32 attempts) | 415.681 / 1,133.462 μs / 89,256 B | 711.186 / 1,232.076 μs / 105,192 B | 268.739 / 489.205 μs / 105,208 B |
 
 The full table, environment, raw iteration log, throughput, and all nine workloads are retained in
-[the 2026-07-16 Apple M2/.NET 10 benchmark results](../reports/evidence/095-activation-scope-benchmark/2026-07-16-m2-net10/README.md).
+[the 2026-07-16 Apple M2/.NET 10 benchmark results](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/evidence/095-activation-scope-benchmark/2026-07-16-m2-net10/README.md).
 The run used BenchmarkDotNet 0.15.8, .NET SDK 10.0.300, .NET 10.0.8 Arm64, one launch, three warmups,
 and twelve measured iterations. macOS denied the optional high-priority request; the complete run was
 otherwise isolated from repository builds. Variance makes the microtimings directional, not a claim

@@ -22,8 +22,8 @@ records design approval with conditions at `addffea7c850063d1ebe710b07866ff1640a
 
 ## Reading order
 
-1. [Kernel walkthrough](https://vowful-mustard-pd8t.here.now/): the layers, records, turns, ownership and execution models, with interactive diagrams. [HTML source](../reports/clean-slate-kernel/walkthrough.html).
-2. [The kernel in motion](https://crystal-pellet-h5m3.here.now/): follow a workflow through persistence modes, faults and the fence lab. [HTML source](../reports/clean-slate-kernel/kernel-in-motion.html).
+1. [Kernel walkthrough](https://vowful-mustard-pd8t.here.now/): the layers, records, turns, ownership and execution models, with interactive diagrams. [HTML source](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/walkthrough.html).
+2. [The kernel in motion](https://crystal-pellet-h5m3.here.now/): follow a workflow through persistence modes, faults and the fence lab. [HTML source](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/kernel-in-motion.html).
 3. [Storage model](storage-model.md) — **Approved design**: the provider contract, record lifecycles, writers, invariants, query paths, indexes and retention costs.
 4. [Ownership and fencing](ownership-and-fencing.md) — **Approved design**: why leases need a fence, how take and commit interact, and the costs and alternatives.
 5. [Fairness and backpressure](fairness-and-backpressure.md) — **Approved design**: admission at the edge, per-tenant limits, fair turn selection within a pass, and the bound on inbox growth.

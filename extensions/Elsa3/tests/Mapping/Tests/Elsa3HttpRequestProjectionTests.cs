@@ -73,7 +73,7 @@ public sealed class Elsa3HttpRequestProjectionTests
     {
         var root = Sequence("root",
             Endpoint(("headers", Captured("hdrs"))),
-            Activity("direct", "Elsa.WriteLine", ("text", Captured("hdrs"))),
+            Activity("direct", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("hdrs"))),
             Activity("script", "Elsa.WriteLine", ("text", Expression("JavaScript", "getVariable('hdrs')['x-api-key']"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "hdrs", Name = "hdrs", TypeName = "Object" });
@@ -93,7 +93,7 @@ public sealed class Elsa3HttpRequestProjectionTests
         Assert.Equal("endpoint", request.ProducerNodeId);
         Assert.Equal("Request", request.ProjectionKey);
 
-        var direct = Input(Node(state, "direct"), "text");
+        var direct = Input(Node(state, "direct"), "Payload");
         Assert.Equal("Variable", direct.Value.ExpressionType);
         Assert.Equal("hdrs", ((JsonElement)direct.Value.Value!).GetProperty("referenceKey").GetString());
         var script = ReadExpression(Input(Node(state, "script"), "text"));
@@ -103,9 +103,7 @@ public sealed class Elsa3HttpRequestProjectionTests
     [Fact]
     public async Task A_query_captured_into_a_bare_memory_slot_gets_a_synthesized_workflow_variable()
     {
-        var root = Sequence("root",
-            Endpoint(("queryStringData", Captured("legacy:query"))),
-            Activity("direct", "Elsa.WriteLine", ("text", Captured("legacy:query"))));
+        var root = Sequence("root", Endpoint(("queryStringData", Captured("legacy:query"))));
 
         var result = await ConvertAsync(root);
 
@@ -113,8 +111,6 @@ public sealed class Elsa3HttpRequestProjectionTests
         var state = result.Value!.State;
         Assert.Contains(state.Variables, variable => variable.ReferenceKey == "http.endpoint.query");
         Assert.Equal("http.endpoint.query", Node(state, "endpoint.http-query").Intrinsic!.Variable!.ReferenceKey);
-        var direct = Input(Node(state, "direct"), "text");
-        Assert.Equal("http.endpoint.query", ((JsonElement)direct.Value.Value!).GetProperty("referenceKey").GetString());
     }
 
     [Fact]
@@ -169,7 +165,7 @@ public sealed class Elsa3HttpRequestProjectionTests
         var root = Sequence("root",
             Endpoint(("parsedContent", Captured("body"))),
             // A dynamic input: request data into a typed one is refused (#4898).
-            Activity("write", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("body"))));
+            Activity("write", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("body"))));
 
         var result = await ConvertAsync(root, new Elsa3Variable { Id = "body", Name = "body", TypeName = "Object" });
 
@@ -198,7 +194,7 @@ public sealed class Elsa3HttpRequestProjectionTests
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item")));
         // A dynamic input: a loop item into a typed one is refused (#4898).
-        loop.AdditionalProperties["body"] = Port(Activity("inside", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("item"))));
+        loop.AdditionalProperties["body"] = Port(Activity("inside", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", VariableRead("item"))));
 
         var result = await ConvertAsync(Sequence("root", loop), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
 
@@ -213,7 +209,7 @@ public sealed class Elsa3HttpRequestProjectionTests
     public async Task A_loop_value_read_outside_its_loop_is_not_representable()
     {
         var loop = Activity("loop", "Elsa.ForEach", ("items", Literal("[1,2]", "Object")), ("currentValue", Captured("item")));
-        var after = Activity("after", "Elsa.WriteLine", ("text", Captured("item")));
+        var after = Activity("after", "Elsa.WriteLine", ("text", VariableRead("item")));
 
         var result = await ConvertAsync(Sequence("root", loop, after), new Elsa3Variable { Id = "item", Name = "item", TypeName = "Object" });
 

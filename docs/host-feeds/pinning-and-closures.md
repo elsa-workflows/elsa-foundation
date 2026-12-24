@@ -226,7 +226,7 @@ both with eager activation and without it.
 NuGet's dependency closure does not infer CShells feature IDs named by `DependsOn`. Include the packages
 that provide those features among the roots too. For example, `Primitives` is in
 `Elsa.Primitives.Hosting`, while `Elsa.Primitives` supplies contracts; the aggregate workflow Runtime EF
-feature also needs `Elsa.Workflows.Runtime.Resumption`. The [FR-2 acceptance fixture](../reports/feature-delivery-1145/README.md)
+feature also needs `Elsa.Workflows.Runtime.Resumption`. The [FR-2 acceptance fixture](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/feature-delivery-1145/README.md)
 records a complete file-reconciliation, publishing and durable-runtime composition, including the recurring
 schedule projection feature needed by that publishing/persistence combination.
 
@@ -271,7 +271,7 @@ tens of entries.
 
 ### Loading NativeEndpoints API packages
 
-The [FR-2 acceptance fixture](../reports/feature-delivery-1145/README.md) explicitly selects
+The [FR-2 acceptance fixture](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/feature-delivery-1145/README.md) explicitly selects
 `Nuplane:Loading:DefaultLoadMode=HostIntegrated`. NativeEndpoints rejects response metadata containing
 types from a collectible load context, so the default collectible package load mode cannot activate that
 fixture's API composition with endpoint metadata validation enabled. Select the existing host-integrated

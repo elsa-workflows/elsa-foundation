@@ -43,9 +43,9 @@ completion has not been requested, so Studio keeps working against hosts that pr
 which is resolved only when the action is used.
 
 See [the ETL module guide](../../README.md) for host composition and recovery limits, and
-[file component evidence](../../../../specs/255-finite-file-etl/evidence/studio-components.md),
-[connector component evidence](../../../../specs/996-http-etl/evidence/connector-studio-checkpoint.md), and
-[real Workbench/Studio acceptance](../../../../specs/996-http-etl/evidence/http-live-acceptance-checkpoint.md)
+[file component evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/255-finite-file-etl/evidence/studio-components.md),
+[connector component evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/connector-studio-checkpoint.md), and
+[real Workbench/Studio acceptance](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/http-live-acceptance-checkpoint.md)
 for their respective verified source checkpoints.
 
 ## Cross-domain contributions

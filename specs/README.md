@@ -6,7 +6,7 @@ Feature and work-unit specifications, one directory per unit, produced through t
 A spec directory is the durable record of *what a unit set out to do and why*. It is not the
 architecture — enforceable rules live in the constitutions under `.specify/memory/`, meanings live
 in [`docs/glossary/`](../docs/glossary/), and current findings live in
-[`docs/reports/`](../docs/reports/README.md). See [AGENTS.md](../AGENTS.md) for the full
+[`docs/reports/`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/README.md). See [AGENTS.md](../AGENTS.md) for the full
 source-of-truth table.
 
 ## Finding a spec

@@ -1,6 +1,6 @@
 # Delivery slices and verified integration
 
-The current delivery boundary is the landed runtime stack below plus the Studio/recorded-playback implementation in [#4368](https://github.com/elsa-workflows/elsa-foundation/pull/4368). The [earlier slice ledger](evidence/2026-11-22-pre-closeout-slice-ledger.md) preserves preparation checkpoints and failed/unqualified attempts without presenting their old pending labels as current status. Closed prototype #3850 is donor history, not a delivery PR.
+The current delivery boundary is the landed runtime stack below plus the Studio/recorded-playback implementation in [#4368](https://github.com/elsa-workflows/elsa-foundation/pull/4368). The [earlier slice ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1211-run-history-timeline/evidence/2026-11-22-pre-closeout-slice-ledger.md) preserves preparation checkpoints and failed/unqualified attempts without presenting their old pending labels as current status. Closed prototype #3850 is donor history, not a delivery PR.
 
 | Landed unit | Merge | Behavior |
 | --- | --- | --- |
