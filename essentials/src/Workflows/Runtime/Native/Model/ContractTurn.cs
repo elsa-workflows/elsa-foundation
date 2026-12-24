@@ -7,8 +7,9 @@ using Models = Kernel.Model.Contracts;
 namespace Kernel.Native;
 
 internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
-    bool structuralJournal = false) : INativeTurn
+    bool structuralJournal = false, TimeProvider? stepClock = null) : INativeTurn
 {
+    private readonly long _startedAt = stepClock?.GetTimestamp() ?? 0;
     private HashSet<string>? _timerHandles;
 
     public Contract.ActorRef Actor => turn.Instance.Ref;
@@ -26,6 +27,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
             ? new(instance.Workflow, selection, subject.Tenant, subject.SubjectId)
             : null;
     public long Now => turn.Now;
+    private long StepTime => stepClock is null ? Now : Now + (long)stepClock.GetElapsedTime(_startedAt).TotalMilliseconds;
     public NativeState State => (NativeState)turn.State;
     public object? Ambient => turn.Ambient;
     public IReadOnlyList<Contract.Message> Items => turn.Inbox;
@@ -79,19 +81,19 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     }
     public void RecordFrameScheduled(string frame, int attempt)
     {
-        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Scheduled, Now, frame));
+        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Scheduled, StepTime, frame));
         else Record($"a:{frame}:{attempt}");
     }
     public void RecordFrameStart(Frame frame)
     {
-        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Started, Now, frame.Id, frame.Node, frame.Parent));
+        if (structuralJournal) turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Started, StepTime, frame.Id, frame.Node, frame.Parent));
         else Record($"b:{frame.Id}:{frame.Node}:{frame.Parent}");
     }
     public void RecordFrameOutcome(NativeJournalKind kind, Frame frame, IReadOnlyList<string>? outcomeNames = null)
     {
         if (structuralJournal)
         {
-            var entry = NativeStructuralJournal.Create(kind, Now, frame.Id, frame.Node, frame.Parent) with
+            var entry = NativeStructuralJournal.Create(kind, StepTime, frame.Id, frame.Node, frame.Parent) with
                 { StartedAt = frame.JobStartedAt, OutcomeNames = outcomeNames };
             if (kind == NativeJournalKind.Completed && frame.CommittedWorkflowState != NativeWorkflowStateChanges.None)
                 entry = entry with { WorkflowStateReceipt = JsonSerializer.SerializeToElement(
@@ -104,13 +106,13 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     {
         State.ChildIncidents?.Record(frame.Id);
         if (structuralJournal)
-            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Incident, Now, frame.Id, frame.Node, frame.Parent) with { Code = fault.Code, Message = fault.Message, Open = open });
+            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Incident, StepTime, frame.Id, frame.Node, frame.Parent) with { Code = fault.Code, Message = fault.Message, Open = open });
         else Record($"{INativeTurn.OutcomeCode(NativeJournalKind.Incident)}:{frame.Id}:{frame.Node}");
     }
     public void RecordWarning(Frame frame, NativeWarning warning)
     {
         if (structuralJournal)
-            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Warning, Now, frame.Id, frame.Node, frame.Parent) with
+            turn.Record(NativeStructuralJournal.Create(NativeJournalKind.Warning, StepTime, frame.Id, frame.Node, frame.Parent) with
             {
                 Code = warning.Code, Message = warning.Message, Severity = warning.Information ? "Information" : "Warning",
                 Details = warning.Details is { Count: > 0 } details ? new SortedDictionary<string, string>(details.ToDictionary(), StringComparer.Ordinal) : null
