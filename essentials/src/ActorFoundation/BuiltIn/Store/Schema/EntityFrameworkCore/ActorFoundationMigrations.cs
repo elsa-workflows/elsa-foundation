@@ -22,16 +22,19 @@ public static class ActorFoundationMigrations
         await EfDatabaseMigrator.ApplyAsync(context, ActorFoundationSqliteDbContext.ExpectedProviderName, options, host: null, cancellationToken);
     }
 
-    // Earlier previews created these tables themselves. Their data cannot be kept, so say that before a migration fails on a table.
+    // A previous preview may have installed the engine directly or used an incompatible initial migration.
+    // In either case applying this build's initial migration would try to create tables that already exist.
     private static async Task RefuseEarlierPreviewAsync(ActorFoundationDbContext context, string hasMarker, CancellationToken cancellationToken)
     {
         // The marker first: another host may be applying the first migration now, which adds the marker and the history together.
         if (!await context.Database.CanConnectAsync(cancellationToken) ||
-            !await context.Database.SqlQueryRaw<bool>(hasMarker).SingleAsync(cancellationToken) ||
-            (await context.Database.GetAppliedMigrationsAsync(cancellationToken)).Any())
+            !await context.Database.SqlQueryRaw<bool>(hasMarker).SingleAsync(cancellationToken))
             return;
-        throw new InvalidOperationException("This database holds workflow engine tables that an earlier Elsa preview created. " +
-            "They cannot be upgraded. Use a new database, or delete the engine's tables, and start again.");
+
+        var applied = await context.Database.GetAppliedMigrationsAsync(cancellationToken);
+        if (!applied.Contains(context.Database.GetMigrations().First(), StringComparer.Ordinal))
+            throw new InvalidOperationException("The workflow engine tables belong to an earlier Elsa preview or a different migration history. " +
+                "Use a new database for this build or run the engine version that created the store.");
     }
 
     private static DbContextOptions<TContext> Bind<TContext>(string provider, string connectionString) where TContext : ActorFoundationDbContext

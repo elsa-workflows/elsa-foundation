@@ -152,7 +152,9 @@ public class KernelDb : DbContext
     internal bool UsesRootTimers => Has(RootCapabilities.Timers);
     internal bool UsesRootJobProtocol => Has(RootCapabilities.JobProtocol);
     internal bool UsesRootTimedJobPreview => Has(RootCapabilities.TimedJobPreview);
-    internal bool UsesRootWorkerPickup => RequiredFormat == StoreFormat.RootWorkerPickupQualification;
+    internal string? WorkerTenant { get; private init; }
+    internal bool UsesRootWorkerPickup => RequiredFormat == StoreFormat.RootWorkerPickupQualification ||
+        (UsesMigrations && WorkerTenant is not null);
     internal bool UsesRootWorkerAssignments => UsesRootWorkerPickup || RequiredFormat == StoreFormat.RootWorkerAssignmentsQualification;
     internal bool UsesRootParkedTimedJobs => UsesRootWorkerAssignments || RequiredFormat == StoreFormat.RootParkedTimedJobsQualification;
     internal bool UsesRootMultiTimedJobs => UsesRootParkedTimedJobs || RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
@@ -215,8 +217,9 @@ public class KernelDb : DbContext
     /// <summary>The definitions a SQL Server or MySQL engine store will need, without its writer.</summary>
     internal static KernelDb ForSqlServerMySqlDefinitionsQualification(DbContextOptions<KernelDb> options) =>
         new(options, StoreFormat.SqlServerMySqlDefinitionsQualification, RootCapabilities.None);
-    internal static KernelDb ForPostgresRootShipped(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
-        new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.Shipped, publicEventHost: publicEventHost);
+    internal static KernelDb ForPostgresRootShipped(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null,
+        string? workerTenant = null) =>
+        new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.Shipped, publicEventHost: publicEventHost) { WorkerTenant = workerTenant };
     internal static KernelDb ForPostgresParkedTimedJobsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
         new(options, StoreFormat.RootParkedTimedJobsQualification, RootProfiles.Shipped, publicEventHost: host);
     internal static KernelDb ForPostgresWorkerAssignmentsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
@@ -232,17 +235,17 @@ public class KernelDb : DbContext
     internal static KernelDb ForSqliteRootShipped(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat = null,
         RootPublicEventHost? publicEventHost = null) => ForSqliteRootFormat(options, qualificationFormat, definitions: null, publicEventHost);
     internal static KernelDb ForSqliteRootRuntime(DbContextOptions<KernelDb> options, SqliteAdmissionDefinitions definitions,
-        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null) =>
-        ForSqliteRootFormat(options, qualificationFormat, definitions, publicEventHost);
+        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null, string? workerTenant = null) =>
+        ForSqliteRootFormat(options, qualificationFormat, definitions, publicEventHost, workerTenant);
     private static KernelDb ForSqliteRootFormat(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat,
-        SqliteAdmissionDefinitions? definitions, RootPublicEventHost? publicEventHost)
+        SqliteAdmissionDefinitions? definitions, RootPublicEventHost? publicEventHost, string? workerTenant = null)
     {
         var format = qualificationFormat ?? StoreFormat.RootFailedDeliveryRecovery;
         if (format != StoreFormat.RootFailedDeliveryRecovery && format != StoreFormat.RootParkedTimedJobsQualification &&
             format != StoreFormat.RootWorkerAssignmentsQualification && format != StoreFormat.RootWorkerPickupQualification)
             throw new ArgumentOutOfRangeException(nameof(qualificationFormat), format, "No SQLite root store has this format.");
         return new(options, format, RootProfiles.Shipped, sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions,
-            publicEventHost: publicEventHost);
+            publicEventHost: publicEventHost) { WorkerTenant = workerTenant };
     }
 
     internal bool RequiresPinnedRootNamespace => UsesRootRetirement || UsesRootParkOpening;

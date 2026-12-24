@@ -8,6 +8,20 @@ internal sealed class QualifiedWorkerPickup(string tenant,
     Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> canExecute, TimeSpan? workerLease = null,
     int localConcurrency = 2, int originLimit = 2)
 {
+    internal string Tenant => tenant;
+
+    // A pickup store delegates timed jobs to its dispatcher. An ordinary owner would skip every ticket.
+    internal static void RequireOwner(bool usesPickup, bool usesAssignments,
+        QualifiedWorkerPickup? pickup, bool hasResultIntake)
+    {
+        if (usesPickup && (pickup is null || !hasResultIntake))
+            throw new NotSupportedException("The selected store requires a worker dispatcher before ownership starts.");
+        if (!usesPickup && pickup is not null)
+            throw new NotSupportedException("Worker pickup requires the pickup qualification profile.");
+        if (hasResultIntake && !usesAssignments)
+            throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
+    }
+
     internal const int ScopeBatchSize = 64;
     private const int PageSize = 24;
     // Local execution capacity, route lookups and the per-origin grant limit are independent.

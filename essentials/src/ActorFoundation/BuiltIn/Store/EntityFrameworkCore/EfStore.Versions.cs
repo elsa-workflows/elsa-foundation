@@ -38,9 +38,9 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     // 159 retains that behavior and requires the partial worker receipt expiry index.
     internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 159 };
 
-    // The store hosts use, which the EF migrations create. Protocol 42 admits protected outside Event targets in the
-    // accepting transaction. The formats above belong to private checks and worker stores, which still install themselves.
-    internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
+    // The store hosts use, which the EF migrations create. Protocol 160 adds worker assignments to the
+    // migrated store. The formats above belong to private checks and worker stores, which still install themselves.
+    internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 160 };
 
     public override string ToString() =>
         $"schema={StoreSchema}, message protocol={MessageProtocol}, journal codec={JournalCodec}";
