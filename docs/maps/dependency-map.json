@@ -12065,11 +12065,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Studio.Samples.WeatherForecast",
-          "path": "extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Secrets.Core",
           "path": "extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj"
         },
@@ -12162,11 +12157,6 @@
           "type": "internal",
           "id": "Elsa.Workbench.Host",
           "path": "server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Studio.Workbench.Host",
-          "path": "studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj"
         },
         {
           "type": "internal",
