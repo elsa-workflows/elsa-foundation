@@ -70,4 +70,5 @@ Validation errors:
 - `400`: missing/invalid range, `from >= to`, unsupported bucket, invalid time
   zone, or range beyond Host Policy cap.
 - `401/403`: normal auth/permission failure.
-- `200 unavailable`: unsupported third-party aggregate provider only.
+- `200 unavailable`: unsupported third-party aggregate provider, or a caller who
+  may inspect none of the matching runs (`WORKFLOW_RUN_HEALTH_RUNS_NOT_PERMITTED`).
