@@ -12,13 +12,11 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa.Workflows.Runtime.Services.Values;
-using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Hosting;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Admission = Kernel.Foundation.Contracts.Admission;
 
@@ -35,9 +33,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     private static readonly TimeSpan PeerPublicationRefreshInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan InlineSettlementBudget = TimeSpan.FromSeconds(5);
 
-    private IHostedService? _owner;
-    private IAsyncDisposable? _lifetime;
-    private KernelShellFoundation? _foundation;
+    private IEngineOwner? _owner;
+    private EngineStoreAccess? _foundation;
     private KernelExecutableProtection? _protection;
     internal KernelExecutableProtection? Protection => _protection;
     private (KernelScheduleReconciliationWorker Worker, ICronCalendar Calendar, KernelScheduleProvider Provider)? _schedules;
@@ -137,8 +134,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
             WorkflowActor.DescribeStart(spec.Type, spec.TypeData) is { } selected &&
             model.MatchesInlineMaterial(material, selected.Workflow, selected.Definition, selected.ExecutableSelection);
         var auxiliary = schedules is null ? null : new ScheduleActor(schedules.Value.Calendar, schedules.Value.Worker.CreateAcceptor());
-        (_owner, _lifetime) = storage.CreateOwner(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), logs, retention.Window, auxiliary,
-            protection.ProtectAsync, inline);
+        _owner = storage.CreateOwner(new(new WorkflowActor([model, new DetachedRegisteredWork(RunDetachedRegisteredWorkAsync)]), auxiliary,
+            protection.ProtectAsync, inline, retention.Window, Environment.FailFast, logs));
         await _owner.StartAsync(token);
         Volatile.Write(ref _publishedStarts, storage.AtomicAdmission
             ? storage.BindAtomicPublishedStarts(tenant, protection) : storage.BindPublishedStarts(tenant));
@@ -402,7 +399,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
     public ValueTask<KernelRetentionStatus> ReadRetentionStatusAsync(CancellationToken token) =>
         retention.ReadStatusAsync(Foundation.RetentionPolicies, token);
 
-    private KernelShellFoundation Foundation => _foundation ??
+    private EngineStoreAccess Foundation => _foundation ??
         throw new InvalidOperationException("The kernel shell has not opened its Actor Foundation.");
 
     internal ValueTask<ScheduleControlResult> ApplyRecurringEventControlAsync(string key, long revision, ScheduleControlKind kind,
@@ -547,7 +544,7 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         {
             try
             {
-                if (_lifetime is not null) await _lifetime.DisposeAsync();
+                if (_owner is not null) await _owner.DisposeAsync();
             }
             finally
             {

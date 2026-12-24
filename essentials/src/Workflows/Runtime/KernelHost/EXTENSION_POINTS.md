@@ -3,7 +3,7 @@
 The per-project catalog of `Elsa.Workflows.Runtime.KernelHost`, which serves a shell's publications on the clean-slate
 kernel. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
 what it adds, and what it consumes. It also records what `Elsa.Workflows.Runtime.KernelInProcessHosting` registers for
-the runner (the secret mask and the connection admission), since that project has no catalog of its own.
+the runner (the secret mask and the connection admission) and how it selects the engine store, since that project has no catalog of its own.
 
 ## Composition
 
@@ -52,6 +52,23 @@ module's availability reason for the pinned activity version.
   registers a connection's revealed credentials with it.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
   the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
+
+## Selected providers
+
+### `IEngineStoreProvider` *(Contract — `Elsa.ActorFoundation.BuiltIn.Hosting`, namespace `Kernel.Foundation.Hosting`; selected by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
+- **Kind:** Named provider. A shell can register several and uses exactly one, chosen by the hosting feature's `Provider` setting.
+- **Signature:** `Name`, `Create(EngineStoreHost)`, which returns an `IEngineStore`. A store that can also write in the
+  Runtime store's transaction returns an `ITransactionSharingEngineStore`.
+- **Implementations:** `SqliteEngineStoreProvider` and `PostgresEngineStoreProvider`. The hosting feature creates these two itself
+  from its `SqlitePath` and `PostgresConnectionString` settings.
+- **Add one:** register an instance from your own shell feature with
+  `services.AddSingleton<IEngineStoreProvider>(new MyProvider(...))`, and set `Provider` to its name. The feature order does not
+  matter: the host selects it in `PostConfigureServices`. The provider brings its own settings and prepares its own schema.
+- **Refusals:** a name that nobody registered, a name that is registered twice, and a registration that is not an instance
+  fail composition. `AtomicAdmission: true` is refused for a store that cannot share a transaction.
+- **Limit:** `IEngineStore` returns ingress, reads and owners that are built on the durable engine's internal store contract. Until
+  [ADR 0102](../../../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) is complete, a new
+  kind of database needs changes in this repository too.
 
 ## Registered scoped state
 

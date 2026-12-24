@@ -5,7 +5,7 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.EntityFramework;
 
-public sealed partial class EfStore
+public sealed partial class EfStore : IInlineRootStore
 {
     internal sealed record InlineRootSource(byte[] Key, (uint Marker, uint Namespace, long Table)? Postgres,
         Func<FormattableString, FormattableString>? Bind);
@@ -23,6 +23,18 @@ public sealed partial class EfStore
         internal bool Holds(Contract.BoundScope scope) => HoldsAdditional && ReferenceEquals(AdditionalScope, scope);
     }
     private InlineStarts? _inlineStarts;
+
+    RootAdmissionPressure? IInlineRootStore.AdmissionPressure => AdmissionPressure;
+
+    Task IInlineRootStore.EnableInlineRootsAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
+        TimeSpan receiptWindow, CancellationToken token, Contract.BoundScope? additionalScope,
+        Func<Contract.ActorStatus, bool>? allowsAdditionalWriteFreeCompletion, ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
+        EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, allowsAdditionalWriteFreeCompletion,
+            SharedTransactions.Opened(atomicPrimary), commitGroup);
+
+    (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
+        object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held) =>
+        QueueInlineRoot(worker, operationId, start, material, wake, selectedScope, held);
 
     internal async Task EnableInlinePromotionAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate,
         ProtectRootStartAsync protect, TimeSpan receiptWindow, CancellationToken token,
@@ -57,26 +69,9 @@ public sealed partial class EfStore
     }
 
     internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
-        Contract.StartSpec spec, object material) => CreateInlineRootSpec(operationId, spec) is { } start
+        Contract.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
         ? QueueInlineRoot(worker, operationId, start, material, wake: null)
         : null;
-
-    internal static StartSpec? CreateInlineRootSpec(string operationId, Contract.StartSpec spec)
-    {
-        ArgumentNullException.ThrowIfNull(spec);
-        if (!FoundationMetadataLimits.IsOutsideMessageId(operationId) || !FoundationMetadataLimits.FitsName(spec.Type) ||
-            !spec.Ephemeral || !Enum.IsDefined(spec.History))
-            return null;
-        StartSpec start;
-        try
-        {
-            start = new StartSpec(spec.Type, spec.TypeData, spec.Input, Ephemeral: true, History: (History)spec.History,
-                Labels: StartLabels.Encode(spec.Labels));
-            RootAdmissionWire.RequireCreator(operationId, start);
-        }
-        catch (Exception error) when (error is MetadataLimitExceeded or ArgumentException) { return null; }
-        return start;
-    }
 
     internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
         StartSpec start, object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope = null, HeldRootRequest? held = null)
@@ -238,7 +233,7 @@ public sealed partial class EfStore
 
         var remaining = leaseRemaining();
         if (remaining <= TimeSpan.Zero) return null;
-        if (remaining > RootPreparedStarts.OneWayBudget) remaining = RootPreparedStarts.OneWayBudget;
+        if (remaining > ProtectedStartRules.OneWayBudget) remaining = ProtectedStartRules.OneWayBudget;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
         budget.CancelAfter(remaining);

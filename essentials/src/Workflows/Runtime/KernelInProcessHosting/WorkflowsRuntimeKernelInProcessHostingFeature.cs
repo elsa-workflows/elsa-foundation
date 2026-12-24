@@ -50,7 +50,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         Category = "Runtime", DefaultValue = "BuiltIn")]
     public string Foundation { get; set; } = "BuiltIn";
 
-    [ManifestSetting(DisplayName = "Provider", Description = "Use SQLite or PostgreSQL for the built-in Actor Foundation.", Category = "Persistence", DefaultValue = "SQLite")]
+    [ManifestSetting(DisplayName = "Provider", Description = "Use SQLite, PostgreSQL, or the name of a store provider that another feature registers.", Category = "Persistence", DefaultValue = "SQLite")]
     public string Provider { get; set; } = "SQLite";
 
     [ManifestSetting(DisplayName = "SQLite file", Description = "Path to a dedicated local SQLite kernel database. Relative paths are resolved against the process working directory, and the parent directory must already exist.", Category = "Persistence")]
@@ -140,7 +140,20 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             throw new InvalidOperationException("This workflow host provides the BuiltIn Actor Foundation. Set Foundation to BuiltIn.");
 
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
-        var storage = KernelShellStorage.CreateBuiltIn(Provider, SqlitePath, PostgresConnectionString, publisherScope);
+        var storage = KernelShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, publisherScope);
+        PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
+        PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
+        if (storage.IsSelected) ConfigureStoreSettings(storage);
+        ConfigureServices(services, storage);
+        services.TryAddScoped<IWorkflowExecutionPartitionAccessor, PersistenceWorkflowExecutionPartitionAccessor>();
+        services.TryAddSingleton<IWorkflowExecutableInputValidator, WorkflowExecutableInputValidator>();
+        services.TryAddSingleton<IRuntimeExecutionIdGenerator, RuntimeExecutionIdGenerator>();
+        services.AddWorkflowTestRunTransport();
+        ConfigureStartDispatcher(services);
+    }
+
+    private void ConfigureStoreSettings(KernelShellStorage storage)
+    {
         // The settings that contradict each other or the store are refused here; the rest is decided at start, once the kernel
         // knows whether it shares the Runtime store's connection (KernelShellStorage.ResolveAtomicModeAsync).
         if (AtomicAdmission == true && !storage.SupportsAtomicAdmission)
@@ -157,18 +170,18 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         storage.AtomicFirstTurnOwnersSetting = AtomicFirstTurnOwners;
         storage.AtomicGroupCommit = AtomicGroupCommit ?? true;
         storage.AtomicGroupCommitInFlight = AtomicGroupCommitInFlight ?? Kernel.Foundation.Hosting.InlineRootRequests.DefaultGroupCommitInFlight;
-        PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
-        PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
-        ConfigureServices(services, storage);
-        services.TryAddScoped<IWorkflowExecutionPartitionAccessor, PersistenceWorkflowExecutionPartitionAccessor>();
-        services.TryAddSingleton<IWorkflowExecutableInputValidator, WorkflowExecutableInputValidator>();
-        services.TryAddSingleton<IRuntimeExecutionIdGenerator, RuntimeExecutionIdGenerator>();
-        services.AddWorkflowTestRunTransport();
-        ConfigureStartDispatcher(services);
     }
 
     public void PostConfigureServices(IServiceCollection services)
     {
+        // Every feature has registered its services now, so a store provider that another feature brings can be selected.
+        if (services.LastOrDefault(descriptor => descriptor.ServiceType == typeof(KernelShellStorage) && !descriptor.IsKeyedService)?
+                .ImplementationInstance is KernelShellStorage { IsSelected: false } storage)
+        {
+            storage.SelectRegistered(Provider, services);
+            ConfigureStoreSettings(storage);
+            AddStoreServices(services, storage);
+        }
         services.TryAddSingleton<IWorkflowExecutableStartPolicy, AllowWorkflowExecutableStartPolicy>();
         // IRuntimeSecretMask is a replacement contract: this host registers its default with TryAdd, so a host that composes
         // its own first keeps it, and a second registration fails startup here, naming each, instead of the last one winning.
@@ -239,8 +252,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton<IScheduleActors>(sp => sp.GetRequiredService<KernelServing>().Capabilities.Schedules
             ? new RuntimeManagedScheduleActors()
             : new UnavailableScheduleActors(KernelHostCapabilities.SchedulesUnavailable));
-        if (storage.CanSharePublicationState)
-            services.AddScoped<IWorkflowActivationRouteGuard, KernelPeerRouteGuard>();
+        if (storage.IsSelected) AddStoreServices(services, storage);
         services.TryAddSingleton(sp => new RuntimeTriggerCapabilities(true)
         {
             ServedRequestStarts = ServesRequestEndpoints(sp),
@@ -312,6 +324,12 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         // Start the owner after the task initializer has completed.
         services.AddShellInitializer<StartKernelShell>(LifecyclePhase.Start, order: 100);
         services.AddShellTerminator<StopKernelShell>(LifecyclePhase.Start, order: 100);
+    }
+
+    private static void AddStoreServices(IServiceCollection services, KernelShellStorage storage)
+    {
+        if (storage.CanSharePublicationState)
+            services.AddScoped<IWorkflowActivationRouteGuard, KernelPeerRouteGuard>();
     }
 
     internal virtual void ConfigureHostServices(IServiceCollection services, KernelShellStorage storage, BoundScope tenant)
