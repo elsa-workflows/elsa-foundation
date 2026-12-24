@@ -76,5 +76,10 @@ public interface IActorTurn
     void End(ActorStatus status, object? output = null);
     /// <summary>Ends the actor with bounded metadata carried only on its parent's terminal notice.</summary>
     void EndWithChildNotice(ActorStatus status, object? output, string noticeMetadata) => End(status, output);
+    /// <summary>
+    /// Replaces the output that the actor's own record keeps after <see cref="End"/>, for an output with values that must not
+    /// be stored there. The parent's terminal notice and the caller still get the whole output, and the record its names.
+    /// </summary>
+    void RecordOutput(object output);
     void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels);
 }

@@ -32,10 +32,10 @@ using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.Services.ActivityExecutions;
 using Elsa.Workflows.Runtime.Services.Executables;
+using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Incidents;
 using Elsa.Workflows.Runtime.Services.Recovery;
-using Elsa.Workflows.Runtime.Services.Values;
 using Kernel.Foundation.Contracts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -193,6 +193,7 @@ public sealed class KernelRunListTests
         services.AddSingleton<IActivityInspectionContextAsync>(authorization ?? new HidesRuns());
         if (operatorAccess is not null) services.AddSingleton(operatorAccess);
         services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
+        services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
         services.AddSingleton(TimeProvider.System);
         services.AddFoundationIdentityAbstractions();
 
@@ -232,7 +233,7 @@ public sealed class KernelRunListTests
             new KernelTestRuns(new KernelRuns(isolated, _ => ValueTask.FromResult<IActorReads>(tests))),
             new RetainedTestScopeStore(record));
         var results = new KernelPublishedActivityTestRunReader(reader, new KernelActivityTimeline(ordinary),
-            new HidesRuns());
+            new HidesRuns(), new KernelRunInspection(ordinary, new RuntimeDurableValueStorageDriverRegistry([])));
 
         var evidence = await results.ReadAsync(record, "activity-artifact", "activity-definition", "activity-v1", CancellationToken.None);
         var inspection = await reader.GetAsync("bound-actor", CancellationToken.None);
@@ -354,6 +355,7 @@ public sealed class KernelRunListTests
         builder.Services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
         builder.Services.AddSingleton<IWorkflowExecutableSourceReferenceStore, InMemoryWorkflowExecutableSourceReferenceStore>();
         builder.Services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
+        builder.Services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
         if (separateLegacyReaders)
         {
             var actorId = Views[0].Header.Ref.Id;
@@ -538,6 +540,7 @@ public sealed class KernelRunListTests
             services.AddSingleton(new KernelServing());
             services.AddSingleton<IScheduleActors>(new UnavailableScheduleActors(KernelHostCapabilities.SchedulesUnavailable));
             services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(new Reads(Views[0]))));
+            services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
         }
     }
 

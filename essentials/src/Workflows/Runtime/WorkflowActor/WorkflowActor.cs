@@ -456,6 +456,8 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
 
         public void SetChildNoticeMetadata(string metadata) => ChildNoticeMetadata = metadata;
 
+        public void RecordOutput(object output) => turn.RecordOutput(output);
+
         public void SetStatus(ActorStatus status, string? subStatus, object? output)
         {
             if (turn.Header.Status != ActorStatus.Running && status != turn.Header.Status)

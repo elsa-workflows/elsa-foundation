@@ -293,6 +293,9 @@ public sealed class RuntimeInputBindingCompiler(
         var type = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
         var storageDriver = ResolveStorageDriver(variable.StorageDriverType, variable.Type,
             nodeId == VariableReference.WorkflowScopeId ? $"Workflow variable '{variable.Name}'" : $"Variable '{variable.Name}' on activity node '{nodeId}'");
+        if (variable.CaptureAssignments && storageDriver is not null)
+            throw new ArgumentException($"VF-ACT-005: Workflow variable '{variable.Name}' captures its assignments, which would keep its values outside storage driver '{storageDriver}'. " +
+                "Turn assignment capture off, or remove the storage driver.");
         var policy = ValueProtectionPolicy.InstanceInline;
         RuntimeInputBinding? initialBinding = null;
         if (RuntimeInputBindingCompiler.IsSecretBinding(variable.Default))

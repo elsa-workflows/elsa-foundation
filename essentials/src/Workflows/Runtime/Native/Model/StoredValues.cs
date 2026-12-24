@@ -125,6 +125,13 @@ internal sealed partial class Burst
         turn.Memory = kept;
     }
 
+    private static JsonObject Without(JsonObject values, IEnumerable<string> names)
+    {
+        var rest = (JsonObject)values.DeepClone();
+        foreach (var name in names) rest.Remove(name);
+        return rest;
+    }
+
     private INativeValueStorage ValueStorage => options.ValueStorage ?? throw new InvalidOperationException("This host has no storage drivers.");
 
     private NativeStoredValue StoredValue(string driver, Place place) => new(driver, turn.Actor.Id, place.Location);

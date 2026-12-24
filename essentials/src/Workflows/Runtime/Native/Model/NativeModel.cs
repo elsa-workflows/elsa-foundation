@@ -1422,6 +1422,12 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 };
                 // A selection of several outcomes, or none, is reported whole beside the first.
                 if (outcomes is not null) tested["outcomes"] = new JsonArray([.. outcomes.Select(name => (JsonNode?)JsonValue.Create(name))]);
+                if (_wf.Root.ResultStorage is { Count: > 0 } stored && tested["outputs"] is JsonObject outputs)
+                {
+                    var recorded = tested.DeepClone();
+                    recorded["outputs"] = stored.ContainsKey("") ? new JsonObject() : Without(outputs, stored.Keys);
+                    turn.RecordOutput(recorded);
+                }
                 End(Contract.ActorStatus.Finished, null, tested);
             }
             else
@@ -1623,6 +1629,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             return;
         }
         var output = _s.Variables.GetValueOrDefault("output");
+        if (_wf.OutputStorage.Count != 0 && output is JsonObject outputs) turn.RecordOutput(Without(outputs, _wf.OutputStorage.Keys));
         // A copy, because the values the state does not keep leave its own output before the state is saved.
         End(Contract.ActorStatus.Finished, null, _keepsStoredValues ? output?.DeepClone() : output);
     }

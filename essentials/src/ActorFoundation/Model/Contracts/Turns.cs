@@ -59,4 +59,6 @@ public interface ITurn
     void SetStatus(ActorStatus status, string? subStatus = null, object? output = null);
     /// <summary>Supplies opaque metadata for this workflow's committed child terminal notice.</summary>
     void SetChildNoticeMetadata(string metadata) { }
+    /// <summary>Replaces the output that this workflow's own record keeps, without the values that must not be stored there.</summary>
+    void RecordOutput(object output) { }
 }

@@ -25,6 +25,9 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// <summary>Whether this shell serves authored request endpoints.</summary>
     public bool RequestEndpoints { get; init; } = true;
 
+    /// <summary>The keys of the storage drivers this host registered itself. Elsa's own two are on every host.</summary>
+    public IReadOnlySet<string> StorageDrivers { get; init; } = new HashSet<string>();
+
     /// <summary>Why a recurrence is refused on a host without schedule actors.</summary>
     public const string SchedulesUnavailable =
         "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start.";

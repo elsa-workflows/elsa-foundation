@@ -1,5 +1,6 @@
 extern alias PublicationValues;
 
+using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -122,6 +123,7 @@ public static partial class NativeExecutableMapper
         ArgumentNullException.ThrowIfNull(capabilities);
         try
         {
+            RequireStorageDrivers(executable, capabilities);
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
             var mapping = new Mapping(executable, requireTestRunChildren, registrations,
                 activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
@@ -136,6 +138,9 @@ public static partial class NativeExecutableMapper
                     UndefinedAsNull = executable.ValuePolicies.UndefinedAsNull,
                     VariableLabels = mapping.VariableLabels(),
                     VariableStorage = mapping.VariableStorage(),
+                    StoredInputs = mapping.StoredInputs(),
+                    OutputStorage = (executable.OutputStorageDrivers ?? ReadOnlyDictionary<string, string>.Empty)
+                        .ToDictionary(output => output.Key, output => Mapping.StorageOf(output.Value)!, StringComparer.Ordinal),
                     CapturedVariable = mapping.CapturedVariable(),
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
@@ -164,6 +169,16 @@ public static partial class NativeExecutableMapper
         {
             throw refused.Named(name);
         }
+    }
+
+    private static void RequireStorageDrivers(WorkflowExecutable executable, KernelHostCapabilities capabilities)
+    {
+        var missing = executable.StorageDriverRequirements.Select(requirement => requirement.DriverKey).FirstOrDefault(driver =>
+            driver is not (WellKnownRuntimeDurableValueStorageDrivers.Json or WellKnownRuntimeDurableValueStorageDrivers.Memory) &&
+            !capabilities.StorageDrivers.Contains(driver));
+        if (missing is not null)
+            throw NativeMappingRefusedException.Registration(executable.RootActivity.ExecutableNodeId,
+                $"This host has no storage driver '{missing}', which the workflow stores values with. Register one under that key, or republish the workflow with another.");
     }
 
     private static string? RefusalForRun(Registration registration, KernelHostCapabilities capabilities)
@@ -501,8 +516,17 @@ public static partial class NativeExecutableMapper
             .Where(variable => variable.Storage is not null)
             .ToDictionary(variable => variable.Name, variable => variable.Storage!, StringComparer.Ordinal);
 
+        public IReadOnlyDictionary<string, Native.NativeStoredInput> StoredInputs() => (executable.InputContract?.Inputs ?? [])
+            .Where(input => input.StorageDriverKey is not null)
+            .ToDictionary(input => input.Name, input => new Native.NativeStoredInput(StorageOf(input.StorageDriverKey)!, InitialValue(input)), StringComparer.Ordinal);
+
+        private static JsonNode? InitialValue(WorkflowDeclaredInput input) =>
+            input.DefaultValue is { } value ? JsonSerializer.SerializeToNode(value)
+            : !input.IsNullable && RefusesNull(new ValueTypeDescriptor(input.Type.Alias, input.Type.CollectionKind), out var typeDefault) ? typeDefault
+            : null;
+
         /// <summary>Where a member with this storage driver key keeps its value; null where the run's own state does.</summary>
-        private static Native.NativeValueStorage? StorageOf(string? driverKey) => driverKey switch
+        internal static Native.NativeValueStorage? StorageOf(string? driverKey) => driverKey switch
         {
             null or WellKnownRuntimeDurableValueStorageDrivers.Json => null,
             WellKnownRuntimeDurableValueStorageDrivers.Memory => Native.NativeValueStorage.Memory,

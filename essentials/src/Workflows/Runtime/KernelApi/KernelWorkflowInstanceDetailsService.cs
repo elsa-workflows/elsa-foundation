@@ -38,7 +38,7 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             [],
             run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind
                 ? Outputs
-                : ProjectOutputs(await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken), canInspectSensitive),
+                : await ProjectOutputsAsync(run, canInspectSensitive, cancellationToken),
             projection?.PersistenceMode,
             supportsTimeline || projection is null
                 ? projection?.InspectionGranularity
@@ -57,26 +57,32 @@ internal sealed class KernelWorkflowInstanceDetailsService(
             : executable.WorkflowVariables
                 .OrderBy(declaration => declaration.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(declaration => declaration.Name, StringComparer.Ordinal)
-                .Select(declaration => WorkflowVariableView.From(declaration.VariableKey, declaration.Name,
-                    frame.Values[declaration.VariableKey], canInspectSensitive))
+                .Select(declaration => declaration.StorageDriverKey == WellKnownRuntimeDurableValueStorageDrivers.Memory
+                    ? new WorkflowVariableView(declaration.VariableKey, declaration.Name, null, null, true, "The variable is kept in memory only.")
+                    : WorkflowVariableView.From(declaration.VariableKey, declaration.Name, frame.Values[declaration.VariableKey], canInspectSensitive))
                 .ToArray();
 
-    private static IReadOnlyDictionary<string, WorkflowOutputView> ProjectOutputs(ActorTerminalOutput? output, bool canInspectSensitive)
+    private async ValueTask<IReadOnlyDictionary<string, WorkflowOutputView>> ProjectOutputsAsync(KernelRunReader.Run run, bool canInspectSensitive,
+        CancellationToken cancellationToken)
     {
-        if (output is null) return Outputs;
+        if (await runs.ReadTerminalOutputAsync(run, canInspectSensitive, cancellationToken) is not { } output) return Outputs;
         var at = DateTimeOffset.FromUnixTimeMilliseconds(output.CapturedAt);
-        if (canInspectSensitive && output.Values is { } bytes)
-        {
-            using var values = JsonDocument.Parse(bytes);
-            return values.RootElement.EnumerateObject().ToDictionary(value => value.Name,
-                value => new WorkflowOutputView(value.Value.Clone(), false, null, at) { CaptureMode = nameof(RuntimePayloadCaptureMode.Payload) },
-                StringComparer.Ordinal);
-        }
-
         var names = JsonSerializer.Deserialize<string[]>(output.Names) ?? [];
-        var placeholder = canInspectSensitive && output.Omitted
-            ? new WorkflowOutputView(null, true, "The retained workflow output is unavailable.", at)
-            : WorkflowOutputView.Redacted(at);
-        return names.ToDictionary(name => name, _ => placeholder, StringComparer.Ordinal);
+        if (!canInspectSensitive) return names.ToDictionary(name => name, _ => WorkflowOutputView.Redacted(at), StringComparer.Ordinal);
+
+        using var values = output.Values is { } bytes ? JsonDocument.Parse(bytes) : null;
+        var drivers = run.Executable?.OutputStorageDrivers;
+        var stored = drivers is null ? null : await inspection.ReadStoredOutputsAsync(run, cancellationToken);
+        return names.ToDictionary(name => name, Project, StringComparer.Ordinal);
+
+        WorkflowOutputView Project(string name)
+        {
+            JsonElement value = default;
+            if (stored?.TryGetValue(name, out value) == true || values?.RootElement.TryGetProperty(name, out value) == true)
+                return new(value.Clone(), false, null, at) { CaptureMode = nameof(RuntimePayloadCaptureMode.Payload) };
+            return new(null, true, drivers?.GetValueOrDefault(name) == WellKnownRuntimeDurableValueStorageDrivers.Memory
+                ? "The output is kept in memory only."
+                : "The retained workflow output is unavailable.", at);
+        }
     }
 }

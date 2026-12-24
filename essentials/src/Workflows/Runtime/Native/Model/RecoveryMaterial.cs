@@ -33,9 +33,9 @@ internal static class NativeRecoveryMaterial
     /// <summary>A GraphActivity's declaration: its inputs, variables and outputs in order, and its outcome maps by key; null for any other node.</summary>
     internal static JsonObject? DescribeGraph(Node n) => n.Graph is not { } g ? null : new JsonObject
     {
-        ["Inputs"] = new JsonArray(g.Inputs.Select(i => (JsonNode?)new JsonObject { ["Name"] = i.Name, ["Required"] = i.Required, ["Default"] = DescribeBinding(i.Default) }).ToArray()),
-        ["Variables"] = new JsonArray(g.Variables.Select(v => (JsonNode?)new JsonObject { ["Name"] = v.Name, ["Value"] = DescribeBinding(v.Value) }).ToArray()),
-        ["Outputs"] = new JsonArray(g.Outputs.Select(o => (JsonNode?)new JsonObject { ["Name"] = o.Name, ["Value"] = DescribeBinding(o.Value), ["Required"] = o.Required }).ToArray()),
+        ["Inputs"] = new JsonArray(g.Inputs.Select(i => (JsonNode?)new JsonObject { ["Name"] = i.Name, ["Storage"] = Values.From(i.Storage), ["Required"] = i.Required, ["Default"] = DescribeBinding(i.Default) }).ToArray()),
+        ["Variables"] = new JsonArray(g.Variables.Select(v => (JsonNode?)new JsonObject { ["Name"] = v.Name, ["Storage"] = Values.From(v.Storage), ["Value"] = DescribeBinding(v.Value) }).ToArray()),
+        ["Outputs"] = new JsonArray(g.Outputs.Select(o => (JsonNode?)new JsonObject { ["Name"] = o.Name, ["Storage"] = Values.From(o.Storage), ["Value"] = DescribeBinding(o.Value), ["Required"] = o.Required }).ToArray()),
         ["OutcomeMappings"] = new JsonObject(g.OutcomeMappings.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))),
         ["CompleteOutcomes"] = new JsonObject(g.CompleteOutcomes.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))),
     };

@@ -1,0 +1,53 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Elsa.Workflows.Runtime.Api.Models;
+using Elsa.Workflows.Runtime.Core.Models;
+using Kernel.Foundation.Contracts;
+using Kernel.Native;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+// #7141: the details decode a value through the storage driver that keeps it, and say so when a value is not stored at all.
+public sealed partial class KernelRunVariablesTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Details_show_what_a_storage_driver_keeps_and_never_a_memory_only_value(bool driverFails)
+    {
+        const string memory = WellKnownRuntimeDurableValueStorageDrivers.Memory;
+        var driver = new RememberingStorageDriver();
+        var ended = await BurstRun.StartAsync(Modes.Balanced, new()
+            {
+                Drivers = [driver],
+                OutputDrivers = new() { ["Receipt"] = RememberingStorageDriver.Key, ["Secret"] = memory }
+            },
+            Sequence("root",
+                SetOutput("plain", "Plain", Literal("value", 1, "Int32")),
+                SetOutput("receipt", "Receipt", VariableRead("value", "blob")),
+                SetOutput("secret", "Secret", VariableRead("value", "card"))),
+            StoredVariable(RememberingStorageDriver.Key, "blob", "Blob", "in the blob store", "String"),
+            StoredVariable(memory, "card", "Card", Canary, "String"));
+        var recorded = (JsonObject)ended.Turn.RecordedOutput!;
+        var reads = new Reads((Run("ended", ActorStatus.Finished, ended.Executable.Identity.ArtifactId, endedAt: 2_000), ended.Checkpoints[^1]))
+        {
+            TerminalOutput = new(2_000, """["Plain","Receipt","Secret"]""", false, Encoding.UTF8.GetBytes(recorded.ToJsonString()))
+        };
+        using var shell = await ShellAsync(reads, ended.Executable, values: true, driver);
+        driver.Fails = driverFails;
+
+        var view = await DetailsAsync(shell, "ended");
+
+        Assert.Equal(["Blob=" + (driverFails ? "redacted:Storage driver 'Acme.BlobStorageDriver' cannot read the value." : "\"in the blob store\""),
+            "Card=redacted:The variable is kept in memory only."], Describe(view));
+        Assert.Equal(["Plain=1", "Receipt=" + (driverFails ? "The retained workflow output is unavailable." : "\"in the blob store\""),
+            "Secret=The output is kept in memory only."], Outputs(view));
+        Assert.DoesNotContain(Canary, JsonSerializer.Serialize(view), StringComparison.Ordinal);
+    }
+
+    private static string[] Outputs(WorkflowInstanceDetailsView view) => view.Outputs.OrderBy(output => output.Key, StringComparer.Ordinal)
+        .Select(output => $"{output.Key}={output.Value.RedactionReason ?? output.Value.Value!.Value.GetRawText()}").ToArray();
+}

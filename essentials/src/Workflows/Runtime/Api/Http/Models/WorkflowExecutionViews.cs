@@ -163,6 +163,8 @@ public sealed record WorkflowVariableView(
             return new(key, name, null, null, true, "Caller is not authorized to inspect sensitive values.");
         return value.Presence switch
         {
+            ValuePresence.Present when value.ExternalReference is { } stored =>
+                new(key, name, null, null, true, $"Storage driver '{stored.StorageProfile}' cannot read the value."),
             ValuePresence.Present => new(key, name, value.InlineValue, Present, false, null),
             ValuePresence.ExplicitNull => new(key, name, null, Null, false, null),
             _ => new(key, name, null, Absent, false, null)

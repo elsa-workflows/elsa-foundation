@@ -91,6 +91,8 @@ internal sealed class NativeTurn : Models.ITurn
 
     public Contract.ActorStatus Status { get; private set; } = Contract.ActorStatus.Running;
     public JsonNode? Output { get; private set; }
+    /// <summary>The part of the output that the run's terminal record may hold, when the model leaves some of it out.</summary>
+    public JsonNode? RecordedOutput { get; private set; }
     /// <summary>The status detail the model set: a fault's code when the instance faulted.</summary>
     public string? SubStatus { get; private set; }
     public Dictionary<string, string?> Labels { get; } = new(StringComparer.Ordinal);
@@ -205,6 +207,8 @@ internal sealed class NativeTurn : Models.ITurn
         if (StringComparer.Ordinal.Equals(RefusedLabel.Value, name))
             throw new ArgumentException($"Label '{name}' is over this turn's limit.");
     }
+
+    public void RecordOutput(object output) => RecordedOutput = (JsonNode)output;
 
     public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)
     {

@@ -31,6 +31,7 @@ internal sealed partial class ActorAdapter
         private Durable.FoundationHeaderChange? _header;
         private Contract.ActorStatus _status;
         private object? _output;
+        private object? _recordedOutput;
         private string? _childNoticeMetadata;
         private RetainedRootResponse? _retainedResponse;
         private bool _emitted;
@@ -259,6 +260,8 @@ internal sealed partial class ActorAdapter
             _childNoticeMetadata = noticeMetadata;
         }
 
+        public void RecordOutput(object output) => _recordedOutput = output;
+
         internal void EnsureTerminated()
         {
             if (_row.Status == Durable.InstanceStatus.Running && _status != Contract.ActorStatus.Cancelled)
@@ -320,7 +323,7 @@ internal sealed partial class ActorAdapter
                         _output is null ? null : Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
                 outcome.Unsubscribe = true;
                 if (_terminalOutputLimit > 0 && _status == Contract.ActorStatus.Finished && _output is JsonObject outputs)
-                    outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit);
+                    outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit, _recordedOutput as JsonObject);
             }
             if (_input.Row is null) _entries.Insert(0, "start");
             if (ended) _entries.Add("end");

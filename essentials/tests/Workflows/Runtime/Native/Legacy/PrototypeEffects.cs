@@ -101,5 +101,6 @@ public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<Nati
         public bool TryReadInstanceName(out string? value) => turn.TryReadInstanceName(out value);
         public void SetStatus(Contract.ActorStatus status, string? subStatus, object? output) => turn.SetStatus(status, subStatus, output);
         public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
+        public void RecordOutput(object output) => turn.RecordOutput(output);
     }
 }

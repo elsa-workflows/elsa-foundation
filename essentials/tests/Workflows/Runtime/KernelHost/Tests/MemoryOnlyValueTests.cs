@@ -1,8 +1,6 @@
-using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Kernel.Native;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -24,7 +22,7 @@ public sealed class MemoryOnlyValueTests
     [InlineData(Modes.Durable, true)]
     public async Task A_value_lasts_through_its_burst_and_the_next_burst_starts_from_the_default(string mode, bool restarts)
     {
-        var run = await Run.StartAsync(mode, Sequence("root",
+        var run = await BurstRun.StartAsync(mode, Sequence("root",
                 Set("assign", "total", Literal("value", 15, "Int32")),
                 SetOutput("before", "before", VariableRead("value", "total")),
                 Wait(),
@@ -40,7 +38,7 @@ public sealed class MemoryOnlyValueTests
     [Fact]
     public async Task A_burst_that_takes_more_than_one_turn_keeps_the_value()
     {
-        var run = await Run.StartAsync(Modes.Balanced, 1, Sequence("root",
+        var run = await BurstRun.StartAsync(Modes.Balanced, new() { ActivitiesPerTurn = 1 }, Sequence("root",
                 Set("assign", "total", Literal("value", 15, "Int32")),
                 WriteLine("between", Literal("text", "between")),
                 SetOutput("after", "after", VariableRead("value", "total"))),
@@ -56,7 +54,7 @@ public sealed class MemoryOnlyValueTests
     public async Task No_checkpoint_holds_a_value_that_an_activity_produced_and_a_later_step_read(string mode)
     {
         const string canary = "canary-7141";
-        var run = await Run.StartAsync(mode, Sequence("root",
+        var run = await BurstRun.StartAsync(mode, Sequence("root",
                 Node("wait", Types.Event, [Literal("EventName", "acme.paid", "String")], captures: [Capture("Payload", "Card")],
                     metadata: Strict),
                 WriteLine("read", VariableRead("text", "card")),
@@ -76,7 +74,7 @@ public sealed class MemoryOnlyValueTests
     {
         // A strict step keeps what it read, to tell later whether another step replaced it (spec 1221 FR-012).
         const string canary = "canary-7141";
-        var run = await Run.StartAsync(Modes.Balanced, Sequence("root",
+        var run = await BurstRun.StartAsync(Modes.Balanced, Sequence("root",
                 Set("assign", "card", Literal("value", new { listensTo = "acme.paid", number = canary })),
                 Node("wait", Types.Event, [VariableMember("EventName", "card", "listensTo")], captures: [Capture("Payload", "Card")], metadata: Strict)),
             StoredVariable(Memory, "card", "Card", new { listensTo = "acme.paid" }));
@@ -94,7 +92,7 @@ public sealed class MemoryOnlyValueTests
         {
             ScopeDeclarations = [StoredVariable(Memory, "local", "Local", 0, "Int32")]
         };
-        var run = await Run.StartAsync(mode, Node("scope", Types.Sequence, structure: structure, slots: [Slot("Sequence.Activities",
+        var run = await BurstRun.StartAsync(mode, Node("scope", Types.Sequence, structure: structure, slots: [Slot("Sequence.Activities",
             Intrinsic("assign", WorkflowIntrinsicKind.Set, new RuntimeVariableReference("local", "scope"), Literal(WorkflowIntrinsicInputKeys.Value, 15, "Int32")),
             SetOutput("before", "before", VariableRead("value", "local", "scope")),
             Wait(),
@@ -113,7 +111,7 @@ public sealed class MemoryOnlyValueTests
     {
         // The input is bound to 715 and its default is 5. The variable's initial value is the input, and the body assigns
         // the variable to the output after the wait.
-        var run = await Run.StartAsync(mode, Sequence("root",
+        var run = await BurstRun.StartAsync(mode, Sequence("root",
                 MappingStructureTests.Graph("approve", out _, inner: Wait(), inputDriver: Memory, variableDriver: Memory, amount: Literal("amount", 715, "Int32")),
                 SetOutput("after", "after", VariableRead("value", "v-out"))),
             Variable("v-out", "out"));
@@ -125,7 +123,7 @@ public sealed class MemoryOnlyValueTests
     [Fact]
     public async Task A_reusable_activitys_output_lasts_for_its_burst_only()
     {
-        var run = await Run.StartAsync(Modes.Durable, Sequence("root",
+        var run = await BurstRun.StartAsync(Modes.Durable, Sequence("root",
                 MappingStructureTests.Graph("approve", out _, outputDriver: Memory, amount: Literal("amount", 715, "Int32")),
                 SetOutput("before", "before", Result("value", "approve", "result")),
                 Wait(),
@@ -142,63 +140,4 @@ public sealed class MemoryOnlyValueTests
         new Dictionary<string, string> { [RuntimeMetadataKeys.LostUpdateMode] = RuntimeMetadataKeys.LostUpdateModeFault };
 
     private static ExecutableNode Wait() => Node("wait", Types.Event, [Literal("EventName", "acme.paid", "String")]);
-
-    /// <summary>A run of one compiled workflow, taken from burst to burst with every committed state kept.</summary>
-    private sealed class Run(NativeExecutionModel model, StringWriter console, NativeTurn turn)
-    {
-        /// <summary>Each state a checkpoint stored, as JSON.</summary>
-        public List<string> Checkpoints { get; } = [JsonSerializer.Serialize(turn.Native)];
-
-        /// <summary>What the run wrote to the console.</summary>
-        public string[] Lines => console.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-
-        public NativeTurn Turn { get; private set; } = turn;
-
-        public static async Task<Run> StartAsync(string mode, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
-            await StartAsync(mode, 1000, root, variables);
-
-        public static async Task<Run> StartAsync(string mode, int activitiesPerTurn, ExecutableNode root, params RuntimeVariableDeclaration[] variables)
-        {
-            var executable = Executable(root, variables);
-            // The host's own Sequence, which declares variables; the fixtures' stand-in does not.
-            var fixtures = FixtureActivityRegistry(KernelHostCapabilities.All).All.Where(fixture => fixture.Descriptor.Type != Types.Sequence);
-            var sequence = new LegacyActivitySource([new(typeof(Elsa.Activities.Sequence.Activities.Sequence))], PrimitiveServices).Activities();
-            Elsa.Activities.IActivityRegistry registry = new KernelActivityRegistry([.. fixtures, .. sequence], []);
-            var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, definition: null, activityRegistry: registry);
-            var console = new StringWriter();
-            var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions
-            {
-                ConsoleOutput = console,
-                MaxActivitiesPerTurn = activitiesPerTurn,
-                ValidateGraphOutput = MappedRunTests.GraphOutputOptions().ValidateGraphOutput,
-                HostedComposites = new InstalledComposites(new ServiceCollection().AddSingleton(registry).BuildServiceProvider()
-                    .GetRequiredService<IServiceScopeFactory>())
-            });
-            var run = new Run(model, console, await NativeTurn.StartAsync(model, workflow, mode: mode));
-            await run.FinishBurstAsync();
-            return run;
-        }
-
-        /// <summary>Delivers the event the run waits for, and runs its next burst to its end.</summary>
-        public async Task<NativeTurn> ResumeWaitAsync(bool restarts = false, string? payload = null)
-        {
-            Assert.Single(Turn.Native.Waits);
-            if (restarts) Turn.LoseMemory();
-            Take(await Turn.DeliverAsync(model, new Contract.Message("event-1", NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("acme.paid", payload)))));
-            await FinishBurstAsync();
-            return Turn;
-        }
-
-        private async Task FinishBurstAsync()
-        {
-            while (Turn.Status == Contract.ActorStatus.Running && Turn.Sent.Any(sent => sent.Message.Kind == NativeKinds.Continue))
-                Take(await Turn.ResumeAsync(model));
-        }
-
-        private void Take(NativeTurn next)
-        {
-            Turn = next;
-            Checkpoints.Add(JsonSerializer.Serialize(next.Native));
-        }
-    }
 }

@@ -118,6 +118,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
     }
     public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
     public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
+    public void RecordOutput(JsonNode output) => turn.RecordOutput(output);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);
     public bool TrySetCorrelationAndInstanceName(string? correlationId, string? instanceName) =>
         turn.TrySetCorrelationAndInstanceName(correlationId, instanceName);
