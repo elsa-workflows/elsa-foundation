@@ -18,8 +18,8 @@ Use the existing activity execution warnings as the diagnostics reference. No ne
 | Journey | States and expected result |
 |---|---|
 | Edit an activity-definition input | Begin with an empty default and Required on. Set a default: Required turns off, remains disabled while the default exists, and the hint explains why. Save and reopen: type, default and optional state persist. Clear the default: Required can be chosen again. Cancel a further edit: persisted values remain unchanged and focus returns coherently. |
-| Nullability follows type | For workflow inputs/outputs and authored activity-definition contracts, String/Any accept null and Int32/Boolean reject it without default-on-null. No Allow null editor or contradictory label remains. Change type, save and reopen: test-drive validation follows the saved type. A required nullable input accepts an explicitly supplied null; omission is still refused. |
-| Workflow and activity-definition test drives | Run optional nullable omission, supplied nullable null, omitted required input and invalid non-nullable null. Valid runs succeed; refused runs name the member and allow correcting the input. Verify the refusal schedules no workflow step through the run/API evidence. .NET activity metadata continues to use its C# declaration. |
+| Authored members accept null | For workflow inputs/outputs and authored activity-definition contracts, every type accepts null: String, Any, Int32, Boolean and DateTime alike. No Allow null editor, no nullable form of a type and no "null unavailable" state remains. Change type, save and reopen: null stays available. A required input accepts an explicitly supplied null; omission is still refused. |
+| Workflow and activity-definition test drives | Run optional omission for a String and an Int32 input (both read null), supplied null, and an omitted required input. Valid runs succeed; refused runs name the member and allow correcting the input. Verify the refusal schedules no workflow step through the run/API evidence. .NET activity metadata continues to use its C# declaration. |
 | Inspect boundary diagnostics | Run the FR-016/016a/017 examples and a non-nullable activity-input substitution under default-on-null. Open the execution warnings: codes, permitted paths, severity and guidance remain readable. A warning after protected data was read names only the root. Admission substitution needs no separate warning (FR-013). |
 
 Inspect the changed editor, test-drive and warning surfaces in the composed host at desktop and narrow widths in
@@ -54,9 +54,8 @@ required-with-default contract, recording before/after revision and hashes. This
 not a claim that the current API accepts that invalid declaration. No HTTP response or UI is substituted.
 
 Nullable String input controls distinguish explicit null, the text "null", an empty string and omission. The published
-Run dialog obtains nullability from its exact executable input contract through existing runtime read permission;
-its metadata loading/refusal path is included in the acceptance scope. Client-side requiredness refusals send no
-start request, and an independent API refusal verifies non-nullable null admission. Policies remain engineer JSON,
+Run dialog reads the inputs of the exact workflow version; its loading/refusal path is included in the acceptance scope. Client-side requiredness refusals send no
+start request, and an independent API start verifies that a `null` for an `Int32` input is admitted. Policies remain engineer JSON,
 without a Studio policy control. A locally downloadable owned-run archive is used while CI is explicitly deferred.
 
 
@@ -68,7 +67,7 @@ controlled transport captures do not establish a server outage or a successful w
 
 The final capture inventory contains 43 named states per appearance. The journey and proof inventory includes
 empty activity Inputs/Outputs and an empty workflow Test Run, populated workflow/activity contracts, persisted
-Any/Boolean/Int32 contracts, omitted nullable activity input, required/null refusal and correction,
+Any/Boolean/Int32 contracts, omitted nullable activity input, required refusal and null admission,
 published/historical/read-only authored contracts and actual C# nullability. Named viewport captures
 retain lower contract rows, the beginning and end of warning lists, pre-recovery legacy required/default state, and
 published explicit null versus the text "null" versus an explicitly supplied empty string. The journey scrolls actual

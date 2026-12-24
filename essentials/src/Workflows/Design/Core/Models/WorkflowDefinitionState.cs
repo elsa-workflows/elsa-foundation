@@ -50,20 +50,20 @@ public sealed record WorkflowDefinitionState(
     WorkflowStrategyOptions? StrategyOptions
 )
 {
-    /// <summary>Workflow nullability comes from its type; the shared descriptor flag belongs to CLR catalogs.</summary>
-    private IEnumerable<InputDefinition> _inputs = (Inputs ?? []).Select(input => input with { IsNullable = false }).ToArray();
-    private IEnumerable<OutputDefinition> _outputs = (Outputs ?? []).Select(output => output with { IsNullable = false }).ToArray();
+    /// <summary>A workflow input or output accepts null whatever its type (ADR 0045 §2), so the shared descriptor flag is always true here.</summary>
+    private IEnumerable<InputDefinition> _inputs = (Inputs ?? []).Select(input => input with { IsNullable = true }).ToArray();
+    private IEnumerable<OutputDefinition> _outputs = (Outputs ?? []).Select(output => output with { IsNullable = true }).ToArray();
     [JsonConverter(typeof(AuthoredMemberListJsonConverter<InputDefinition>))]
     public IEnumerable<InputDefinition> Inputs
     {
         get => _inputs;
-        init => _inputs = (value ?? []).Select(input => input with { IsNullable = false }).ToArray();
+        init => _inputs = (value ?? []).Select(input => input with { IsNullable = true }).ToArray();
     }
     [JsonConverter(typeof(AuthoredMemberListJsonConverter<OutputDefinition>))]
     public IEnumerable<OutputDefinition> Outputs
     {
         get => _outputs;
-        init => _outputs = (value ?? []).Select(output => output with { IsNullable = false }).ToArray();
+        init => _outputs = (value ?? []).Select(output => output with { IsNullable = true }).ToArray();
     }
 
     /// <summary>
@@ -73,7 +73,7 @@ public sealed record WorkflowDefinitionState(
     public static WorkflowDefinitionState Empty { get; } = new([], null, [], [], null);
 }
 
-/// <summary>The authored workflow wire omits the CLR descriptor's independent nullable flag.</summary>
+/// <summary>The authored workflow wire omits the nullable flag: every authored member accepts null, so it carries no information.</summary>
 internal sealed class AuthoredMemberListJsonConverter<T> : JsonConverter<IEnumerable<T>>
 {
     public AuthoredMemberListJsonConverter() { }

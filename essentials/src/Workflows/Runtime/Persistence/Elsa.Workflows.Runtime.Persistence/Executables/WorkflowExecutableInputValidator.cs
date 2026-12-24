@@ -13,34 +13,20 @@ public sealed class WorkflowExecutableInputValidator(IWellKnownTypeRegistry? wel
     public WorkflowExecutableInputValidation Validate(
         WorkflowExecutableInputContract contract,
         IEnumerable<KeyValuePair<string, JsonElement>> inputs) =>
-        Validate(contract, inputs, WorkflowValuePolicies.Off);
+        ValidateCore(contract, inputs, requireCompleteInputBag: true);
 
     public WorkflowExecutableInputValidation ValidateKnownInputs(
         WorkflowExecutableInputContract contract,
         IEnumerable<KeyValuePair<string, JsonElement>> inputs) =>
-        ValidateKnownInputs(contract, inputs, WorkflowValuePolicies.Off);
-
-    public WorkflowExecutableInputValidation Validate(
-        WorkflowExecutableInputContract contract,
-        IEnumerable<KeyValuePair<string, JsonElement>> inputs,
-        WorkflowValuePolicies policies) =>
-        ValidateCore(contract, inputs, policies, requireCompleteInputBag: true);
-
-    public WorkflowExecutableInputValidation ValidateKnownInputs(
-        WorkflowExecutableInputContract contract,
-        IEnumerable<KeyValuePair<string, JsonElement>> inputs,
-        WorkflowValuePolicies policies) =>
-        ValidateCore(contract, inputs, policies, requireCompleteInputBag: false);
+        ValidateCore(contract, inputs, requireCompleteInputBag: false);
 
     private WorkflowExecutableInputValidation ValidateCore(
         WorkflowExecutableInputContract contract,
         IEnumerable<KeyValuePair<string, JsonElement>> inputs,
-        WorkflowValuePolicies policies,
         bool requireCompleteInputBag)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(inputs);
-        ArgumentNullException.ThrowIfNull(policies);
 
         if (contract.Version != WorkflowExecutableInputContract.CurrentVersion)
         {
@@ -129,41 +115,12 @@ public sealed class WorkflowExecutableInputValidator(IWellKnownTypeRegistry? wel
 
             var targetType = TypeReferenceFactory.Close(elementType, declaration.Type.CollectionKind);
             if (requireCompleteInputBag && !normalized.Any(input => StringComparer.Ordinal.Equals(input.Key, declaration.Name)))
-            {
-                if (declaration.IsNullable)
-                    normalized.Add(new(declaration.Name, JsonSerializer.SerializeToElement<object?>(null, JsonBaseline.Options)));
-                else if (NullPolicyDefaults.TryGetTypeDefault(targetType, out var defaultValue))
-                    normalized.Add(new(declaration.Name, JsonSerializer.SerializeToElement(defaultValue, targetType, JsonBaseline.Options)));
-                else
-                    return WorkflowExecutableInputValidation.Failure([
-                        new(WorkflowExecutableInputValidationReasonCodes.IncompatibleValue,
-                            $"Workflow input '{declaration.Name}' has no supported type default.", declaration.Name)]);
-            }
+                normalized.Add(new(declaration.Name, JsonSerializer.SerializeToElement<object?>(null, JsonBaseline.Options)));
 
-            for (var index = 0; index < normalized.Count; index++)
+            foreach (var input in normalized)
             {
-                var input = normalized[index];
-                if (!StringComparer.Ordinal.Equals(input.Key, declaration.Name))
+                if (!StringComparer.Ordinal.Equals(input.Key, declaration.Name) || input.Value.ValueKind == JsonValueKind.Null)
                     continue;
-                if (input.Value.ValueKind == JsonValueKind.Null)
-                {
-                    if (declaration.IsNullable)
-                        continue;
-
-                    if (policies.DefaultOnNull && NullPolicyDefaults.TryGetTypeDefault(targetType, out var defaultValue))
-                    {
-                        normalized[index] = new(input.Key, JsonSerializer.SerializeToElement(defaultValue, targetType, JsonBaseline.Options));
-                        continue;
-                    }
-
-                    return WorkflowExecutableInputValidation.Failure(
-                    [
-                        new WorkflowExecutableInputValidationFinding(
-                            WorkflowExecutableInputValidationReasonCodes.NullNotAllowed,
-                            $"Workflow input '{declaration.Name}' cannot be null.",
-                            declaration.Name)
-                    ]);
-                }
 
                 try
                 {

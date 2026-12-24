@@ -1,4 +1,3 @@
-import { typeAllowsNull } from "./typeNullability";
 import type {
   ArgumentType,
   ArgumentValue,
@@ -198,7 +197,6 @@ export function parseWorkflowInputDefault(input: WorkflowInput, draft: string, e
     try {
       const value = JSON.parse(draft) as unknown;
       if (value !== null && input.type.collectionKind !== "Single" && !Array.isArray(value)) return { error: "Enter an array." };
-      if (value === null && !typeAllowsNull(input.type)) return { error: "This type does not accept null." };
       return { value };
     } catch {
       return { error: "Invalid JSON." };

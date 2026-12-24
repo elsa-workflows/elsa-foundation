@@ -1,5 +1,3 @@
-using Elsa.Serialization.Core;
-using Elsa.Expressions.Core.Contracts;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
@@ -8,7 +6,6 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Services;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Mapping.ActivityMap.Rewrites;
@@ -28,17 +25,6 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     Elsa3ArgumentDefinitionToInputOutput argumentMapper,
     IActivityDefinitionLookup activityLookup) : IReusableActivityImportMaterializer, IReusableActivityImportBlockedItemAnalyzer
 {
-    private readonly IWellKnownTypeRegistry? _types;
-    private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
-    public Elsa3ReusableActivityImportMaterializer(IElsa3DefinitionConverter converter,
-        Elsa3ArgumentDefinitionToInputOutput argumentMapper, IActivityDefinitionLookup activityLookup,
-        IWellKnownTypeRegistry types, IVariableTypeDescriptorCatalog typeDescriptors)
-        : this(converter, argumentMapper, activityLookup)
-    {
-        _types = types;
-        _typeDescriptors = typeDescriptors;
-    }
-
     private readonly IWorkflowExecutableSourceReferenceStore? _sourceReferences;
     private readonly IWorkflowExecutableStore? _executables;
     private readonly TimeProvider? _timeProvider;
@@ -49,9 +35,8 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     /// </summary>
     public Elsa3ReusableActivityImportMaterializer(IElsa3DefinitionConverter converter,
         Elsa3ArgumentDefinitionToInputOutput argumentMapper, IActivityDefinitionLookup activityLookup,
-        IWellKnownTypeRegistry types, IVariableTypeDescriptorCatalog typeDescriptors,
         IWorkflowExecutableSourceReferenceStore sourceReferences, IWorkflowExecutableStore executables, TimeProvider timeProvider)
-        : this(converter, argumentMapper, activityLookup, types, typeDescriptors)
+        : this(converter, argumentMapper, activityLookup)
     {
         _sourceReferences = sourceReferences;
         _executables = executables;
@@ -491,7 +476,7 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
             definitionId,
             ReusableActivityImportIdentity.ImportedVersion(source.Version, item.ConverterRevision),
             item.SourceVersionId,
-            Elsa3ImportedActivityContract.Build(converted, _types, _typeDescriptors),
+            Elsa3ImportedActivityContract.Build(converted),
             // Schema 2: the contract may declare several boundary outcomes, reached through Complete nodes (D-5).
             BuildGraphManifest(converted),
             item.Dependencies.Select(dependency => dependency.TargetActivityDefinitionVersionId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
@@ -545,10 +530,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
     /// <summary>
     /// Makes the converted body a Sequence where Elsa 3's reusable gave its caller something the root alone does not.
     /// Elsa 3 read a declared output that no Set Output wrote as null, where Elsa 4 leaves it absent and a caller reading it
-    /// faults: the Sequence starts with one visible Set Output of null per declared output that accepts null, which the
-    /// body's own Set Output, running later, replaces. And Elsa 3 completed the reusable with Done whatever outcome its root
+    /// faults: the Sequence starts with one visible Set Output of null per declared output, which the body's
+    /// own Set Output, running later, replaces. And Elsa 3 completed the reusable with Done whatever outcome its root
     /// had, so a root without a Done of its own (an If, a Switch) takes the Sequence's (#6300). A Complete inside the body
-    /// still gives its own outcomes. An output whose type has no null (a Boolean, say) stays absent when nothing writes it.
+    /// still gives its own outcomes.
     /// </summary>
     private async ValueTask<Elsa3ConvertedDefinition> WithSequenceRootAsync(
         ReusableActivityImportItem item,
@@ -556,11 +541,10 @@ public sealed class Elsa3ReusableActivityImportMaterializer(
         CancellationToken cancellationToken)
     {
         var state = converted.State;
-        var nullable = state.Outputs.Where(output => NullPolicyDefaults.AcceptsNull(output.Type, _types, _typeDescriptors)).ToArray();
-        if (state.RootActivity is not { } root || nullable.Length == 0 && converted.OutcomeMappings.Count > 0)
+        if (state.RootActivity is not { } root || !state.Outputs.Any() && converted.OutcomeMappings.Count > 0)
             return converted;
 
-        var children = nullable.Select(output => new ActivityNode(
+        var children = state.Outputs.Select(output => new ActivityNode(
             ReusableActivityImportIdentity.Create("reusable-initial-output", $"{item.SourceVersionId}:{output.ReferenceKey}"),
             "elsa.intrinsic.set-output@1",
             [

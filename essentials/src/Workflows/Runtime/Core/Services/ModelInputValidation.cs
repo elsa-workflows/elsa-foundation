@@ -10,7 +10,7 @@ public static class ModelInputValidation
     public static WorkflowExecutableInputValidation Normalize(IWorkflowExecutableInputValidator validator,
         WorkflowExecutableInputContract contract, IEnumerable<KeyValuePair<string, JsonElement>> inputs)
     {
-        var known = validator.ValidateKnownInputs(contract, inputs, WorkflowValuePolicies.Off);
+        var known = validator.ValidateKnownInputs(contract, inputs);
         if (!known.IsValid) return known;
         var missing = contract.Inputs.Where(input => input.IsRequired && !known.NormalizedInputs.ContainsKey(input.Name))
             .Select(input => new WorkflowExecutableInputValidationFinding(WorkflowExecutableInputValidationReasonCodes.MissingRequired,

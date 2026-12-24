@@ -286,7 +286,8 @@ public sealed class ActivitiesDesignApiContractCompatibilityTests
         // Spec 1232 adds TYPE SupportsNull to the read-only type projection; authored nullable flags leave the wire.
         // It moved for Result as an additive body init property on ActivityAuthoringDescriptorView (#6707): the type publication
         // pins for a CLR activity's whole result ($result), reusing ActivityTypeReferenceView; no new contract type.
-        Assert.Equal("6ca6604e4a9d89f53439ba96201bed777b3e80aceb8ceafa57cbd1c8a953083a", PublicShapeHash(ContractTypes));
+        // #6466 removes SupportsNull from ActivityContractTypeCapabilityView: an authored member accepts null whatever its type.
+        Assert.Equal("0b442f233ad541dfc938be7d528f55a2bce785f153db3404dfbea902b4e718f0", PublicShapeHash(ContractTypes));
     }
 
     [Fact]

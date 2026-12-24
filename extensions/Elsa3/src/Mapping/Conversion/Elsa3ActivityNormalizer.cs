@@ -1,5 +1,3 @@
-using Elsa.Expressions.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Services;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Options;
 using System.Globalization;
@@ -31,8 +29,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     IWellKnownTypeRegistry wellKnownTypeRegistry,
     IObjectConverter objectConverter,
     IOptions<Elsa3ConversionOptions> conversionOptions,
-    IOptions<Elsa3MappingOptions>? options = null,
-    IVariableTypeDescriptorCatalog? typeDescriptors = null)
+    IOptions<Elsa3MappingOptions>? options = null)
 {
     /// <summary>
     /// The deepest JSON level an activity node may sit at. The state is limited to 64 JSON levels (System.Text.Json's
@@ -73,7 +70,6 @@ internal sealed partial class Elsa3ActivityNormalizer(
             return plan;
 
         CheckWorkflowVariables(plan);
-        CheckWorkflowInputs(plan);
         CheckArgumentStorageDrivers(plan, plan.Definition.Inputs, "Input", "inputs");
         CheckArgumentStorageDrivers(plan, plan.Definition.Outputs, "Output", "outputs");
 
@@ -88,56 +84,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
         return plan;
     }
 
-    /// <summary>
-    /// The guidance of <see cref="Elsa3ActivityDiagnosticCodes.InputDefaultRequired"/>. It names no default to declare: an Elsa 3.6.3 input has no default and no required flag, and held null
-    /// when it was not supplied (<c>WorkflowDefinitionActivity.CopyInputOutputToVariablesAsync</c> sets the input's variable
-    /// to the evaluated input or to null). Elsa 4 refuses an optional member of such a type without a declared default
-    /// (ADR 0045, ADR 0089 decision 8), so no conversion keeps the null and the type (#6466).
-    /// </summary>
-    internal const string InputDefaultRequiredGuidance =
-        "Elsa 3 held null when this input was not supplied. Elsa 4 needs a declared default for an optional input of this type, " +
-        "and an Elsa 3 input cannot declare one. To keep null, type the input Object in Elsa 3 before converting: it converts " +
-        "as Any, which accepts null. A script that reads it then gets the value as its caller passed it, not converted to this " +
-        "type, so review the scripts that read the input. " +
-        "A DateTime input shows the difference. In a workflow that is used as an activity, Elsa 3 converted what the caller passed to a date and time: a script got a date " +
-        "('getAcmeDue().getFullYear()' works), and a script that put it in a request body with JSON.stringify wrote it in the form '2026-01-05T10:00:00.000Z'. " +
-        "Typed Object, a caller that passes a text gives the script that text: it has no date members, and it reaches a request body exactly as the caller wrote it ('2026-01-05 10:00', for example). " +
-        "Where a script needs the date, make it there, in Elsa 3, and keep null as null: 'getAcmeDue() == null ? null : new Date(getAcmeDue())' ('new Date(null)' is 1 January 1970, not null). " +
-        "The same holds when a script returns the input inside an object that an activity then writes as JSON (the Content of a Send HTTP Request): typed DateTime, the activity wrote the date in ISO 8601 form, such as '2026-01-05T10:00:00Z'; " +
-        "typed Object, it writes the caller's text as it is, so make the date in that script as well when the receiver needs the ISO form. A caller that passes a date and time value still gives one. " +
-        "In a workflow that is started with inputs, and not used as an activity, Elsa 3 never converted an input for a script, so nothing changes for its scripts.";
-
-    /// <summary>
-    /// A workflow variable's starting value converts by Elsa 3's rule or is refused here, before mapping, so a converted
-    /// definition never carries a starting value that fails at publish (spec 264 D-4).
-    /// </summary>
-    private void CheckWorkflowInputs(Elsa3ConversionPlan plan)
+    /// <summary>Writes the null a Set or Set Output holds as a null of the target's type: a variable and an output accept null whatever their type.</summary>
+    private static void NormalizeIntrinsicNull(Elsa3RewriteContext context)
     {
-        // Elsa 3.6.3 InputDefinition/ArgumentDefinition have neither requiredness nor a default; every input is optional.
-        var index = 0;
-        foreach (var input in plan.Definition.Inputs ?? [])
-        {
-            var type = ResolveType(input.Type);
-            if (type.CollectionKind == CollectionKind.Single && !NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, typeDescriptors) &&
-                wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) && !NullPolicyDefaults.TryGetTypeDefault(clrType, out _))
-                plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, Elsa3MigrationDiagnosticSeverity.Error,
-                    Elsa3ActivityDiagnosticCodes.InputDefaultRequired, $"Input '{input.Name}' of type '{type.Alias}' has no default. Elsa 3 let a caller leave any input out, and then held null. Elsa 4 accepts an input of this type that may be left out only when it has a default.",
-                    InputDefaultRequiredGuidance, $"$.inputs[{index}]"));
-            index++;
-        }
-    }
-
-    private void CheckIntrinsicNull(Elsa3RewriteContext context)
-    {
-        if (context.Node.Intrinsic is not { Kind: AuthoredWorkflowIntrinsicKind.Set or AuthoredWorkflowIntrinsicKind.SetOutput, ValueType: { } type } ||
-            !context.Activity.AdditionalProperties.TryGetValue(Elsa3IntrinsicContracts.ValueKey, out var value) || !Elsa3TypedValues.IsNullLiteral(value))
-            return;
-        var supportedDefault = type.CollectionKind == CollectionKind.Single && wellKnownTypeRegistry.TryGetTypeOrDefault(type.Alias, out var clrType) &&
-            NullPolicyDefaults.TryGetTypeDefault(clrType, out _);
-        if (!NullPolicyDefaults.AcceptsNull(type, wellKnownTypeRegistry, typeDescriptors) && !(context.Plan.ValuePolicies.DefaultOnNull && supportedDefault))
-            context.Error(NullUnconvertible, $"This activity sets a value of type '{type.Alias}' to null, and in Elsa 4 that type cannot hold null.",
-                "In Elsa 3, set a value of that type instead of null, or change the type of the variable or output that is set to one that can hold null (Object, for example), and run the migration again. For a Boolean, a number or an enum there is a second way: run the migration with the converter's null policies on (the Elsa 3 null rules), so that Elsa 4 takes the type's default (false, 0 or the first enum value) where the workflow sets null.", Elsa3IntrinsicContracts.ValueKey);
-        else
+        if (context.Node.Intrinsic is { Kind: AuthoredWorkflowIntrinsicKind.Set or AuthoredWorkflowIntrinsicKind.SetOutput, ValueType: { } type } &&
+            context.Activity.AdditionalProperties.TryGetValue(Elsa3IntrinsicContracts.ValueKey, out var value) && Elsa3TypedValues.IsNullLiteral(value))
             context.Activity.AdditionalProperties[Elsa3IntrinsicContracts.ValueKey] = Elsa3TypedValues.CreateNull(type.Alias);
     }
 
@@ -200,7 +151,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
     {
         var notes = new List<Elsa3LiteralConversion.Note>();
         var success = Elsa3VariableMapper.TryMap(wellKnownTypeRegistry, objectConverter, source, out mapped, out refusal,
-            typeDescriptors: typeDescriptors, options: conversionOptions.Value, report: notes.Add);
+            options: conversionOptions.Value, report: notes.Add);
         foreach (var note in notes)
             plan.Diagnostics.Add(Elsa3ConversionDiagnostics.ForDefinition(plan, note.Severity, note.Code, note.Message, note.Guidance,
                 path + note.Path[1..], new Dictionary<string, string> { ["VariableName"] = source.Name }));
@@ -311,7 +262,7 @@ internal sealed partial class Elsa3ActivityNormalizer(
                 await rewrite.ApplyAsync(context, cancellationToken);
             RemoveConsumedStructure(context);
             PinIntrinsic(context);
-            CheckIntrinsicNull(context);
+            NormalizeIntrinsicNull(context);
             CheckRequiredInputs(context);
             if (nodePlan.Resolved?.Structure is null && nodePlan.Slots.Any(slot => slot.Child is not null))
                 context.Error(UnknownMember,

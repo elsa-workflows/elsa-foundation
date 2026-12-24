@@ -11,67 +11,41 @@ using Native = Kernel.Native;
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
 /// <summary>
-/// #6794: the spec 1232 null rules on a kernel host. A typed variable with no value reads its type's default; a null
-/// written to a variable or bound to an activity input that does not accept null faults the step with <c>VF-ACT-004</c>,
-/// or, under DefaultOnNull, takes the type's default where it has one. acme.register-customer counts its retries in an
-/// Int32 variable declared with no value.
+/// The null rules of ADR 0045 section 2 on a kernel host. A variable accepts null whatever its type and starts at null
+/// when it declares no value (#6466). A null bound to an activity input that does not accept null faults the step with
+/// <c>VF-ACT-004</c>, or, under DefaultOnNull, takes the type's default where it has one (#6794). acme.register-customer
+/// counts its retries in an Int32 variable declared with no value.
 /// </summary>
 public sealed class NullPolicyKernelTests
 {
-    [Fact]
-    public async Task An_unset_Int32_variable_reads_its_type_default()
+    [Theory]
+    [InlineData("Int32")]
+    [InlineData("Boolean")]
+    [InlineData("DateTime")]
+    [InlineData("Guid")]
+    [InlineData("String")]
+    public async Task An_unset_variable_reads_null_whatever_its_type(string type)
     {
-        var turn = await RunAsync(Sequence("root", SetOutput("out", "retries", VariableRead("Value", "retry-count"))), defaultOnNull: false);
+        var turn = await RunAsync(Sequence("root", SetOutput("out", "read", VariableRead("Value", "subject"))), defaultOnNull: false, subjectType: type);
 
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-        Assert.Equal("0", Output(turn, "retries"));
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
+        Assert.Equal("null", Output(turn, "read"));
     }
 
-    [Fact]
-    public async Task An_unset_String_variable_stays_null()
-    {
-        var turn = await RunAsync(Sequence("root", SetOutput("out", "name", VariableRead("Value", "customer-name"))), defaultOnNull: false);
-
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-        Assert.Equal("null", Output(turn, "name"));
-    }
-
-    [Fact]
-    public async Task A_null_set_into_an_Int32_variable_faults_the_Set()
-    {
-        var turn = await RunAsync(Sequence("root", Set("reset", "retry-count", Literal("Value", null)), WriteLine("after", Literal("text", "never"))),
-            defaultOnNull: false);
-
-        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
-        Assert.Equal("VF-ACT-004", turn.SubStatus);
-        Assert.Contains("VF-ACT-004: Variable 'RetryCount' does not accept null.", Message(turn), StringComparison.Ordinal);
-        Assert.False(Ran(turn, "after"));
-    }
-
-    [Fact]
-    public async Task Under_DefaultOnNull_a_null_set_into_an_Int32_variable_writes_zero()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_null_set_into_an_Int32_variable_is_written_and_DefaultOnNull_does_not_replace_it(bool defaultOnNull)
     {
         var turn = await RunAsync(Sequence("root",
                 Set("count", "retry-count", Literal("Value", 3, "Int32")),
                 Set("reset", "retry-count", Literal("Value", null)),
                 SetOutput("out", "retries", VariableRead("Value", "retry-count"))),
-            defaultOnNull: true);
+            defaultOnNull, structuralJournal: true);
 
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-        Assert.Equal("0", Output(turn, "retries"));
-    }
-
-    [Fact]
-    public async Task Under_DefaultOnNull_a_substitution_is_recorded_on_the_steps_execution()
-    {
-        // Spec 1232 FR-013 (#6795): every substituting write is recorded as VF-NULL-001 on the step that wrote it.
-        var turn = await RunAsync(Sequence("root", Set("reset", "retry-count", Literal("Value", null))), defaultOnNull: true, structuralJournal: true);
-
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
-        var recorded = Assert.Single(Journal(turn, Native.NativeJournalKind.Warning));
-        Assert.Equal(("reset", "VF-NULL-001", "Information", "Variable 'RetryCount' used its type default because DefaultOnNull is enabled."),
-            (recorded.GetProperty("Node").GetString(), recorded.GetProperty("Code").GetString(), recorded.GetProperty("Severity").GetString(),
-                recorded.GetProperty("Message").GetString()));
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
+        Assert.Equal("null", Output(turn, "retries"));
+        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
     }
 
     [Fact]
@@ -88,16 +62,16 @@ public sealed class NullPolicyKernelTests
     }
 
     [Fact]
-    public async Task A_null_captured_into_an_Int32_variable_faults_the_step_and_writes_nothing()
+    public async Task A_null_captured_into_an_Int32_variable_is_written()
     {
         var turn = await RunAsync(Sequence("root",
                 Set("count", "retry-count", Literal("Value", 3, "Int32")),
-                Node("lookup", Types.RunJavaScript, [Literal("Script", "return null;", "String")], captures: [Capture("result", "RetryCount")])),
+                Node("lookup", Types.RunJavaScript, [Literal("Script", "return null;", "String")], captures: [Capture("result", "RetryCount")]),
+                SetOutput("out", "retries", VariableRead("Value", "retry-count"))),
             defaultOnNull: false);
 
-        Assert.True(turn.SubStatus == "VF-ACT-004", Message(turn));
-        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
-        Assert.Contains("Variable 'RetryCount' does not accept null.", Message(turn), StringComparison.Ordinal);
+        Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
+        Assert.Equal("null", Output(turn, "retries"));
     }
 
     [Fact]
@@ -202,12 +176,14 @@ public sealed class NullPolicyKernelTests
     private static IEnumerable<JsonElement> Journal(NativeTurn turn, Native.NativeJournalKind kind) =>
         turn.Recorded.Where(entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == (int)kind);
 
-    private static async Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false)
+    private static async Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false,
+        string subjectType = "String")
     {
         using var services = ScriptFixtureServices(new NullScripts());
         var executable = WithValuePolicies(Executable(root,
             new RuntimeVariableDeclaration("retry-count", "RetryCount", new Elsa.Primitives.Models.ValueTypeDescriptor("Int32"), Durable, null),
-            new RuntimeVariableDeclaration("customer-name", "CustomerName", new Elsa.Primitives.Models.ValueTypeDescriptor("String"), Durable, null)),
+            new RuntimeVariableDeclaration("customer-name", "CustomerName", new Elsa.Primitives.Models.ValueTypeDescriptor("String"), Durable, null),
+            new RuntimeVariableDeclaration("subject", "Subject", new Elsa.Primitives.Models.ValueTypeDescriptor(subjectType), Durable, null)),
             new WorkflowValuePolicies(DefaultOnNull: defaultOnNull));
         return await NativeTurn.StartAsync(MapRegisteredScript(executable, services), new FixtureNativeOptions
         {

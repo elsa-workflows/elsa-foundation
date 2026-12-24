@@ -1,4 +1,3 @@
-using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Resolution;
 using Microsoft.Extensions.DependencyInjection;
 using Nuplane.Feeds.Credentials;
