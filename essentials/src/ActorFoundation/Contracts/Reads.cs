@@ -20,14 +20,33 @@ public sealed record Page<T>(IReadOnlyList<T> Items, PageToken? Next, long AsOf)
     public JournalCancellation? JournalCancellation { get; init; }
 }
 
-public sealed record ActorView(ActorHeader Header, string? Selection, ParkView? Park, long AsOf);
+public sealed record ActorView(ActorHeader Header, string? Selection, ParkView? Park, long AsOf)
+{
+    /// <summary>In a list, the continuation that starts after this actor.</summary>
+    [JsonIgnore]
+    public PageToken? Continuation { get; init; }
+}
 
+/// <summary>
+/// The filters and order of an actor list. The list keeps one time for each actor, in Unix milliseconds: when it ended, or,
+/// while it runs, when it started. <paramref name="From"/> and <paramref name="To"/> are inclusive bounds on that time.
+/// </summary>
 public sealed record ActorQuery(
     string? Type = null,
     ActorStatus? Status = null,
     IReadOnlyDictionary<string, string>? Labels = null,
-    long? EndedBefore = null,
-    bool? Parked = null);
+    long? From = null,
+    long? To = null,
+    bool? Parked = null,
+    ActorListOrder Order = ActorListOrder.Reference);
+
+public enum ActorListOrder
+{
+    /// <summary>By reference. An actor keeps its place, so a reader that follows every page sees each actor that stays listed.</summary>
+    Reference,
+    OldestFirst,
+    NewestFirst
+}
 
 public sealed record ParkView(long At, string? OpenResolution);
 

@@ -2,17 +2,25 @@
 
 Reconciliation lifecycle for the workflow definition catalog. Mirrors the activity reconciliation pattern: sources contribute desired workflow versions via `IWorkflowReconciliationSource`; the reconciler diffs against the stored catalog and upserts.
 
-## Credential literals refused per item
+## Invalid items are refused one by one
 
-Before it writes anything for an item it does not skip as outdated, the reconciler judges the item's state with the
-credential-literal rule (spec 188, FR-008; `ICredentialLiteralValidator`, registered by `WorkflowDesignValidations`, on
-which the concrete reconciliation features depend). An item that binds a literal, an object, a value read or an expression to an input
-its activity declares a credential is refused on its own, like an outdated item: no definition record, no metadata
-update and no version row is written for it, and its claim does not reach `WorkflowVersionsReconciled`, so
-publish-on-reconcile never sees it. The pass logs one warning per refused binding, naming the rule, the definition,
-the version, the node and the input, never the value, and goes on: a pass whose only problems are refusals completes
-and does not keep the host from becoming ready. A node whose activity the catalog does not hold cannot be judged and
-is reconciled; publication refuses it.
+Before it writes anything for a version the catalog does not hold yet, the reconciler runs its state through
+`DraftValidationGate`, the same gate a Studio draft passes at promotion (validators are registered by
+`WorkflowDesignValidations`, on which the concrete reconciliation features depend). An item with an error is refused on
+its own, like an outdated item: no definition record, no metadata update and no version row is written for it, and its
+claim does not reach `WorkflowVersionsReconciled`, so its draft and its published version stay as they were. Correct the
+item under the same version and the next start accepts it. Validation warnings do not refuse an item.
+
+The pass logs one warning per error with the definition, the version, the rule and the path (`{node}/inputs/{input}`),
+never the message, which can quote authored content. It then goes on: a pass whose only problems are refusals completes
+and does not keep the host from becoming ready.
+
+A stored version is not judged again, so its source can still rename or delete the definition after an activity it uses
+was uninstalled.
+
+Validation reads what the host holds at that moment. Activities are reconciled earlier in the same start. Connections
+are not reconciled from files, so an item that uses a connection is refused until the connection exists and the host
+starts again.
 
 ## Cross-domain contributions
 

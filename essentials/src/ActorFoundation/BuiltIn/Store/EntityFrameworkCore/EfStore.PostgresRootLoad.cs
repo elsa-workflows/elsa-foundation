@@ -14,7 +14,7 @@ public sealed partial class EfStore
         StoreBatchRules.RequireDistinct(fences);
         var scope = _ordinaryRoots!;
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, token);
+        await using var pinned = await BeginPinnedRootOperationAsync(db, token, genericPlans: PostgresSetPoll(db));
         var poll = fences.Count == 1 || scope.FixedPartition is not null
             ? await PollOneAsync(db, fences.Single().Partition, fences.Single().Epoch, horizon, limit, token)
             : await PollOwnedAsync(db, fences, horizon, limit, token);
