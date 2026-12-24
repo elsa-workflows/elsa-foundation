@@ -6,19 +6,21 @@ namespace Elsa.Architecture.Tests;
 
 /// <summary>
 /// The storage contract of the actor engine names no database technology (ADR 0102), so that a provider that is not
-/// relational can implement it. The contract lives in the Durable project.
+/// relational can implement it. The contract lives in the Durable project, and the Hosting project adds how a host selects a store.
 /// </summary>
 public sealed partial class ActorStoreContractGuardTests
 {
-    private const string Durable = "essentials/src/ActorFoundation/BuiltIn/Durable";
+    private static readonly string[] Contract = ["essentials/src/ActorFoundation/BuiltIn/Durable", "essentials/src/ActorFoundation/BuiltIn/Hosting"];
 
     [Fact]
     public void Contract_NamesNoDatabaseTechnology()
     {
-        var sources = Directory.EnumerateFiles(Path.Combine(RepoRoot, Durable), "*.cs", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(Path.Combine(RepoRoot, Durable), "*.csproj"))
+        var sources = Contract.Select(project => Path.Combine(RepoRoot, project))
+            .SelectMany(project => Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
+                .Concat(Directory.EnumerateFiles(project, "*.csproj")))
             .Where(path => !IsBuildOutput(path)).ToArray();
         Assert.Contains(sources, path => Path.GetFileName(path) == "SharedStoreTransaction.cs");
+        Assert.Contains(sources, path => Path.GetFileName(path) == "IEngineStore.cs");
         Assert.Contains(sources, path => Path.GetExtension(path) == ".csproj");
 
         var offenders = sources.Where(path => File.ReadLines(path).Any(NamesDatabaseTechnology))

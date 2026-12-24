@@ -160,7 +160,7 @@ internal static class RootScheduleInventory
     {
         ArgumentNullException.ThrowIfNull(typeData);
         var result = new StartSpec(actorType, typeData, History: History.Minimal);
-        RootAdmissionWire.RequireCreator(key.CreatorOperation, result);
+        FoundationRootCreator.RequireCreator(key.CreatorOperation, result);
         return result;
     }
 

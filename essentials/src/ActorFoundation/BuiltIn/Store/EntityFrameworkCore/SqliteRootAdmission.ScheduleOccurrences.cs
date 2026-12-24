@@ -10,7 +10,7 @@ internal sealed partial class SqliteRootAdmission
         string actorReference, CancellationToken token, bool requireLineage = false)
     {
         occurrence.Validate();
-        RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
+        FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
         return InAdmissionTransactionAsync(async (db, ct) =>
         {
             if (!db.UsesRootScheduleSettlement) throw new NotSupportedException("The profile does not confirm scheduled workflow retirement.");
@@ -27,7 +27,7 @@ internal sealed partial class SqliteRootAdmission
         StartSpec pinnedWorkflow, CancellationToken token)
     {
         occurrence.Validate();
-        RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
+        FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
         var actorType = RootScheduleInventory.RequireActorType(scheduleActorType);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
         return await WriteAsync<Contract.Admission>(async (db, ct) =>
