@@ -81,7 +81,6 @@ public sealed class StartWorkflowTestRunRequestHandler(
     ITestRunTargetStore? testRunTargetStore = null,
     ITestRunTargetDispatcher? testRunTargetDispatcher = null,
     ITestRunTargetCleaner? testRunTargetCleaner = null,
-    IWorkflowTestScopeCleaner? testScopeCleaner = null,
     IRuntimeExecutionIdGenerator? executionIdGenerator = null,
     IServiceProvider? ambientServices = null,
     ITestRunRootCanceller? rootCanceller = null,
@@ -350,15 +349,10 @@ public sealed class StartWorkflowTestRunRequestHandler(
             : await testRunTargetStore.FindAsync(testRunId, cancellationToken);
 
         var observedAt = timeProvider.GetUtcNow();
-        if (testScopeCleaner is not null)
-            await testScopeCleaner.CloseAsync(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, observedAt, cancellationToken);
-        else
-        {
-            await (testScopeStore ?? TestRunCompatibilityScope.Store).CloseAsync(
-                new WorkflowTestScopeCloseRequest(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, observedAt),
-                cancellationToken);
-            await StopTargetAfterScopeCloseAsync(testRunId, cancellationToken);
-        }
+        await (testScopeStore ?? TestRunCompatibilityScope.Store).CloseAsync(
+            new WorkflowTestScopeCloseRequest(testRunId, WorkflowTestScopeCloseReason.ExplicitTeardown, observedAt),
+            cancellationToken);
+        await StopTargetAfterScopeCloseAsync(testRunId, cancellationToken);
 
         if (direct is not null)
         {
@@ -1154,15 +1148,10 @@ public sealed class StartWorkflowTestRunRequestHandler(
         WorkflowTestScopeCloseReason reason,
         DateTimeOffset observedAt)
     {
-        if (testScopeCleaner is not null)
-            await testScopeCleaner.CloseAsync(testRunId, reason, observedAt, CancellationToken.None);
-        else
-        {
-            await runtimeScopeStore.CloseAsync(
-                new WorkflowTestScopeCloseRequest(testRunId, reason, observedAt),
-                CancellationToken.None);
-            await StopTargetAfterScopeCloseAsync(testRunId, CancellationToken.None);
-        }
+        await runtimeScopeStore.CloseAsync(
+            new WorkflowTestScopeCloseRequest(testRunId, reason, observedAt),
+            CancellationToken.None);
+        await StopTargetAfterScopeCloseAsync(testRunId, CancellationToken.None);
     }
 
     private async ValueTask StopTargetAfterScopeCloseAsync(string testRunId, CancellationToken cancellationToken)

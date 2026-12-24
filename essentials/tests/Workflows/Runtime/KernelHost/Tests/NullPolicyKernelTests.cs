@@ -2,9 +2,11 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
+using Native = Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -84,6 +86,30 @@ public sealed class NullPolicyKernelTests
         Assert.False(Ran(turn, "notify"));
     }
 
+    [Theory]
+    [InlineData(Types.If, "If", "Condition", "elsa.if.structure")]
+    [InlineData(Types.While, "While", "Condition", "elsa.while.structure")]
+    [InlineData(Types.For, "For", "Start", "elsa.for.structure")]
+    public async Task A_null_that_an_installed_composite_does_not_accept_faults_it_or_takes_the_type_default(
+        string type, string name, string input, string structure)
+    {
+        var step = Node("step", type, [VariableRead(input, "v-value")], Structure(structure, new { }));
+        var executable = Executable(Sequence("root", step), Variable("v-value", "Value"));
+
+        var refused = await RunInstalledAsync(executable);
+
+        Assert.Equal(Contract.ActorStatus.Faulted, refused.Status);
+        Assert.Equal("VF-ACT-004", refused.SubStatus);
+        Assert.Contains($"{name}'s input '{input}' does not accept null.", Message(refused), StringComparison.Ordinal);
+        Assert.DoesNotContain(Journal(refused, Native.NativeJournalKind.Started), entry => entry.GetProperty("Node").GetString() == "step");
+
+        var defaulted = await RunInstalledAsync(WithValuePolicies(executable, new WorkflowValuePolicies(DefaultOnNull: true)));
+
+        Assert.True(defaulted.Status == Contract.ActorStatus.Finished, Message(defaulted));
+        Assert.Equal($"{name}'s input '{input}' used its type default because DefaultOnNull is enabled.",
+            Assert.Single(Journal(defaulted, Native.NativeJournalKind.Warning)).GetProperty("Message").GetString());
+    }
+
     [Fact]
     public async Task A_loop_condition_that_turns_null_faults_the_loop_when_read_again()
     {
@@ -102,7 +128,7 @@ public sealed class NullPolicyKernelTests
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
         Assert.Equal("1", Output(turn, "sent"));
-        var recorded = Assert.Single(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        var recorded = Assert.Single(Journal(turn, Native.NativeJournalKind.Warning));
         Assert.Equal(("repeat", "VF-NULL-001", "While's input 'Condition' used its type default because DefaultOnNull is enabled."),
             (recorded.GetProperty("Node").GetString(), recorded.GetProperty("Code").GetString(), recorded.GetProperty("Message").GetString()));
     }
@@ -114,13 +140,11 @@ public sealed class NullPolicyKernelTests
         var root = Sequence("root",
             Node("batches", Types.For, [Literal("Start", 0, "Int32"), VariableRead("End", "v-count")], Structure("elsa.for.structure", new { body = "pass" }),
                 [Slot("For.Body", Sequence("pass", Set("clear", "v-count", Literal("Value", null))))]));
-        var turn = await NativeTurn.StartAsync(MapPrototype(Executable(root, Variable("v-count", "Count", 3))),
-            new FixtureNativeOptions { UseStructuralJournal = true });
+        var turn = await RunInstalledAsync(Executable(root, Variable("v-count", "Count", 3)));
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, Message(turn));
-        Assert.Equal(3, turn.Recorded.Count(entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 3 &&
-            entry.GetProperty("Node").GetString() == "clear"));     // three passes completed, read from the range pinned at the start
-        Assert.DoesNotContain(turn.Recorded, entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == 7);
+        Assert.Equal(3, Journal(turn, Native.NativeJournalKind.Completed).Count(entry => entry.GetProperty("Node").GetString() == "clear"));     // three passes completed, read from the range pinned at the start
+        Assert.Empty(Journal(turn, Native.NativeJournalKind.Warning));
     }
 
     // acme.send-reminders loops while a flag is set; its body sends one reminder and clears the flag to null.
@@ -132,9 +156,25 @@ public sealed class NullPolicyKernelTests
                     Set("count", "v-sent", Literal("Value", 1, "Int32")),
                     Set("clear", "v-more", Literal("Value", null))))]),
             SetOutput("sent", "sent", VariableRead("value", "v-sent")));
-        return NativeTurn.StartAsync(MapPrototype(WithValuePolicies(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")),
-            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull))), new FixtureNativeOptions { UseStructuralJournal = true });
+        return RunInstalledAsync(WithValuePolicies(Executable(root, Variable("v-more", "More", true), Variable("v-sent", "Sent")),
+            new WorkflowValuePolicies(DefaultOnNull: defaultOnNull)));
     }
+
+    // Runs the composites as this host installs them, through their registrations.
+    private static async Task<NativeTurn> RunInstalledAsync(WorkflowExecutable executable)
+    {
+        await using var services = RegisteredParallelTests.Host.BuildServices();
+        var workflow = NativeExecutableMapper.Map(executable, KernelHostCapabilities.All, null,
+            activityRegistry: services.GetRequiredService<Activities.IActivityRegistry>());
+        return await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions
+        {
+            HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
+            UseStructuralJournal = true
+        }), workflow);
+    }
+
+    private static IEnumerable<JsonElement> Journal(NativeTurn turn, Native.NativeJournalKind kind) =>
+        turn.Recorded.Where(entry => entry.ValueKind == JsonValueKind.Object && entry.GetProperty("Kind").GetInt32() == (int)kind);
 
     private static async Task<NativeTurn> RunAsync(ExecutableNode root, bool defaultOnNull, bool structuralJournal = false,
         string subjectType = "String")

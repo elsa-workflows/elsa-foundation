@@ -3,7 +3,7 @@
 > **Retirement amendment (2026-09-01):** The temporary ASP.NET Core Identity EF oracle and its
 > `EfCoreIdentityStoreTests` were retired by issue [#1482](https://github.com/elsa-workflows/elsa-foundation/issues/1482).
 > The EF-named rows below are historical pre-retirement provenance; current replacement evidence and
-> the deletion reconciliation live in [spec 144's retention ledger](../../144-zero-ef-final-removal/test-retention-ledger.md).
+> the deletion reconciliation live in [spec 144's retention ledger](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/144-zero-ef-final-removal/test-retention-ledger.md).
 
 ## Rule
 

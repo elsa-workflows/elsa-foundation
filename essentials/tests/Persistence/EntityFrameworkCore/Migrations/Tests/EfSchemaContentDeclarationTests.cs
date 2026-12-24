@@ -54,8 +54,7 @@ public sealed class EfSchemaContentDeclarationTests
     {
         var content = Families.SelectMany(family => family.ContentColumns).ToArray();
         Assert.True(content.Length >= 100, $"Expected the tree's content columns to be declared; found {content.Length}.");
-        Assert.Contains(content, column => column.Entity.Name == "BookmarkStateEntity" && column.Name == "PayloadJson");
-        Assert.Contains(content, column => column.Entity.Name == "RuntimeCheckpointCommitEntity" && column.Name == "PendingPostCommitWorkIdsJson");
+        Assert.Contains(content, column => column.Entity.Name == "RuntimePostCommitOutboxEntity" && column.Name == "ContentJson");
         Assert.Contains(content, column => column.Entity.Name == "DesignOperationEntity" && column.Name == "ResultJson");
         Assert.Contains(content, column => column.Entity.Name == "ActivityUpgradePlanRecord" && column.Name == "PlanJson");
         Assert.Contains(Families.SelectMany(family => family.IntegrityColumns), column => column.Name == "ContentAuthorityCanonicalJson");

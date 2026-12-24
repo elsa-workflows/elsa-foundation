@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
@@ -203,6 +204,9 @@ internal sealed class RegisteredLeafInvocation
             return refusal;
         }
     }
+
+    internal static Native.NativeWarning ToNative(ExecutionWarning warning) =>
+        new(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details);
 
     private static Native.Transition? InvocationRefusal(WorkflowStateActivation? state, VariableActivation? variables)
     {
@@ -657,8 +661,7 @@ internal sealed class RegisteredLeafInvocation
             Action<JsonConversionDiagnostic>? report = call.Warn is not { } warn ? null : diagnostic =>
             {
                 var warning = ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, $"args.{key}");
-                warning = (isProtected ? warning.ProtectedForm ?? warning : warning).WithDetail("input", key);
-                warn(new Native.NativeWarning(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details));
+                warn(ToNative((isProtected ? warning.ProtectedForm ?? warning : warning).WithDetail("input", key)));
             };
             try
             {
@@ -738,6 +741,21 @@ internal sealed class RegisteredLeafInvocation
                 (!defaultOnNull || !NullPolicyDefaults.TryGetTypeDefault(property.PropertyType, out _)))
             .OrderBy(input => input.Key, StringComparer.Ordinal)
             .ToDictionary(input => input.Key, input => $"{activity.Name}'s input '{input.Key}'", StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether the class declares an input that does not accept null, and its type. A member converter may give null a meaning,
+    /// so an input that has one is not refused here.
+    /// </summary>
+    internal static bool RefusesNull(Type activity, string key, [NotNullWhen(true)] out Type? type)
+    {
+        type = null;
+        if (!RegisteredInputProperties.GetOrAdd(activity, DiscoverRegistered).TryGetValue(key, out var property) &&
+            !InputProperties.GetOrAdd(activity, Discover).TryGetValue(key, out property) ||
+            property.IsDefined(typeof(JsonConverterAttribute), inherit: true) || AcceptsNull.GetOrAdd(property, AcceptsNullValue))
+            return false;
+        type = property.PropertyType;
+        return true;
     }
 
     // As the input hydrator before the kernel read it: a nullable value type, or a reference type whose setter is not

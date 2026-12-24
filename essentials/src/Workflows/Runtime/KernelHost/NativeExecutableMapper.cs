@@ -1731,7 +1731,7 @@ public static partial class NativeExecutableMapper
         /// is read or the capture is written. A plan this host cannot
         /// apply as the designer's run time does is refused, naming the operation: a profile other than
         /// <c>elsa.json</c> and <c>elsa.json-string</c> (so <c>elsa.xml</c>), <c>elsa.json</c> into a type other than
-        /// Any, JsonObject, Boolean, String or a number, which needs the host's type registry, and a plan whose source
+        /// Any, JsonObject, JsonArray, Boolean, String or a number, which needs the host's type registry, and a plan whose source
         /// and target are not the ones its operation converts.
         /// </summary>
         private static Native.Conversion? ConversionOf(ValueConversionPlan? plan, string node, string input, string? part = null)
@@ -1781,11 +1781,12 @@ public static partial class NativeExecutableMapper
                         throw Refuse("JSON is read from formatted content or a structured value");
                     var json = new Native.Conversion(Native.ConversionKind.Json) { Formatted = representation == ValueRepresentation.FormattedContent };
                     if (ValueConversionCompatibility.IsCanonicalAnyTarget(target)) return Limited(json);
-                    if (ValueConversionCompatibility.IsJsonObjectTarget(target)) return Limited(json with { Shape = Native.JsonShape.Object });
+                    if (ValueConversionCompatibility.IsShapedJsonTarget(target))
+                        return Limited(json with { Shape = TypeAliasConvention.JsonShapeOf(target.Alias, target.CollectionKind) == DeclaredJsonShape.Object ? Native.JsonShape.Object : Native.JsonShape.Array });
                     var scalar = ValueConversionCompatibility.NormalizeAlias(target.Alias);
                     if (target.CollectionKind == CollectionKind.Single && target.Schema is null && Native.Conversions.Scalars.Contains(scalar))
-                        return Limited(json with { Shape = Native.JsonShape.Scalar, Scalar = scalar, Nullable = scalar == "String" || ValueConversionCompatibility.IsNullable(target.Alias) });
-                    throw Refuse("this host reads JSON into Any, JsonObject, Boolean, String or a number only");
+                        return Limited(json with { Shape = Native.JsonShape.Scalar, Scalar = scalar });
+                    throw Refuse("this host reads JSON into Any, JsonObject, JsonArray, Boolean, String or a number only");
                 default:
                     throw Refuse("this host does not know the conversion");
             }
