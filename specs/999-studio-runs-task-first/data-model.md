@@ -1,6 +1,6 @@
 # UI state model
 
-No new persisted entity or runtime API. Existing incident meanings remain in [Spec192](../192-incident-troubleshooting/contracts/incident-troubleshooting.md).
+No new persisted entity or runtime API. Existing incident meanings remain in [Spec192](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/192-incident-troubleshooting/contracts/incident-troubleshooting.md).
 
 | State | Owner and invariant |
 | --- | --- |

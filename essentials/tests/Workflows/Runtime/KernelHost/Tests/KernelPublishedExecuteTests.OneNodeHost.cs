@@ -52,6 +52,20 @@ public sealed partial class KernelPublishedExecuteTests
         {
             Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
             var database = await SharedPostgresDatabase.CreateAsync(name, token);
+            try
+            {
+                return await StartAsync(database, atomicAdmission, executables, owners, prepareStore, token);
+            }
+            catch
+            {
+                await database.DisposeAsync();
+                throw;
+            }
+        }
+
+        private static async Task<OneNodeHost> StartAsync(SharedPostgresDatabase database, bool atomicAdmission, WorkflowExecutable[] executables,
+            int owners, Func<RuntimeDbContext, Task>? prepareStore, CancellationToken token)
+        {
             var app = await BuildAsync(database, atomicAdmission, owners, null, token);
             await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
             var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);

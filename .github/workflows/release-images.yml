@@ -1,0 +1,165 @@
+name: Release images
+
+# Builds the images of a release candidate from its package runs (docs/contributing/releasing.md). It pushes
+# nothing and has no registry credentials: the release-images artifact is qualified, and the Release workflow publishes
+# those same files.
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages_run_id:
+        description: 'The Packages candidate run of this commit.'
+        type: string
+        required: true
+      studio_run_id:
+        description: 'The Studio Packages run of this commit, with target none.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  source:
+    name: Check the package runs and pin the .NET images
+    if: ${{ github.repository == 'elsa-workflows/elsa-foundation' && startsWith(github.ref, 'refs/heads/release/') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sdk: ${{ steps.dotnet.outputs.sdk }}
+      aspnet: ${{ steps.dotnet.outputs.aspnet }}
+    steps:
+      - name: Require successful package runs of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_RUN: ${{ inputs.packages_run_id }}
+          STUDIO_RUN: ${{ inputs.studio_run_id }}
+        run: |
+          require() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg path ".github/workflows/$2" --arg commit "$GITHUB_SHA" \
+              '(.path | split("@")[0]) == $path and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
+              { echo "::error::Run $1 is not a successful $2 run of $GITHUB_SHA."; exit 1; }
+          }
+          require "$PACKAGES_RUN" packages.yml
+          require "$STUDIO_RUN" studio-packages.yml
+
+      - name: Pin the .NET images once for both platforms
+        id: dotnet
+        run: |
+          for image in sdk aspnet; do
+            digest=$(docker buildx imagetools inspect "mcr.microsoft.com/dotnet/$image:10.0" --format '{{json .Manifest}}' | jq -er .digest)
+            echo "$image=mcr.microsoft.com/dotnet/$image@$digest" >> "$GITHUB_OUTPUT"
+          done
+
+  build:
+    name: Build and smoke the images (${{ matrix.arch }})
+    needs: source
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      BUILDX_BUILDER: release
+      IMAGES: /tmp/release-images-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: elsa-foundation-nuget-packages
+          path: ${{ runner.temp }}/packages
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.packages_run_id }}
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: studio-signed-release
+          path: ${{ runner.temp }}/studio
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.studio_run_id }}
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: studio/package.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: studio/pnpm-lock.yaml
+
+      - name: Generate the Studio browser assets
+        run: |
+          pnpm --dir studio install --frozen-lockfile
+          pnpm --dir studio build
+          python3 tools/ci/verify-studio-assets.py
+
+      # The docker-container builder has the OCI exporter; the image is the one core-pair-producer.yml pins.
+      - name: Build the images
+        env:
+          BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+          SDK_IMAGE: ${{ needs.source.outputs.sdk }}
+          ASPNET_IMAGE: ${{ needs.source.outputs.aspnet }}
+          PLATFORM: linux/${{ matrix.arch }}
+        run: |
+          docker buildx create --name "$BUILDX_BUILDER" --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+          python3 tools/docker-profiles/release_images.py build --packages "$RUNNER_TEMP/packages" --studio "$RUNNER_TEMP/studio" \
+            --platform "$PLATFORM" --sdk-image "$SDK_IMAGE" --aspnet-image "$ASPNET_IMAGE" --output "$IMAGES"
+
+      # An image is named by what docker load reports: a tag on the classic image store, an id on the containerd store.
+      - name: Smoke the Essentials pair offline
+        run: |
+          load() {
+            python3 tools/docker-profiles/oci_layout.py loadable --tag "$1:smoke" "$IMAGES/$1.oci.tar" "$RUNNER_TEMP/$1.tar" > /dev/null
+            docker load --input "$RUNNER_TEMP/$1.tar" | sed -E 's/^Loaded image( ID)?: //'
+          }
+          server=$(load elsa-essentials-host)
+          python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300
+          studio=$(load elsa-studio)
+          python3 studio/docker/profiles/essentials/smoke.py "$studio" --context "$IMAGES/inputs/studio" \
+            --etl "$RUNNER_TEMP/studio/nuget"/Elsa.Studio.Etl.*.nupkg --output "$RUNNER_TEMP/studio-smoke"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-images-${{ matrix.arch }}
+          path: |
+            ${{ env.IMAGES }}/*.oci.tar
+            ${{ env.IMAGES }}/release.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  join:
+    name: Join the platforms
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-images-*
+          path: ${{ runner.temp }}/platforms
+
+      - name: Write one archive per image
+        run: |
+          python3 tools/docker-profiles/release_images.py join --output "$RUNNER_TEMP/release-images" "$RUNNER_TEMP"/platforms/*
+          jq -r '.[] | "- `\(.repository)@\(.digest)` as \(.tags | join(", "))"' "$RUNNER_TEMP/release-images/images.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/release-images/
+          if-no-files-found: error
+          compression-level: 0

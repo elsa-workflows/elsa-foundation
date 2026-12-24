@@ -42,7 +42,7 @@ decision log are in ADR 0034; this spec is the implementation skeleton.
    + `GitClientOptions` + `AddGitClient()`; true leaf project (only DI/Logging abstractions). The
    Design feature just adds a `<ProjectReference>` — no extraction work remains.
 2. **Deterministic shared payload serializer (prereq, D3/D8)** — the real weight of "canonical."
-   ✅ **DONE & merged** (PR #549). Own unit: [`specs/086-deterministic-payload-serialization`](../086-deterministic-payload-serialization/spec.md).
+   ✅ **DONE & merged** (PR #549). Own unit: [`specs/086-deterministic-payload-serialization`](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/086-deterministic-payload-serialization/spec.md).
 3. **Import-reconciler definition-metadata update path (D5)** — ✅ the capability **already landed**
    (`WorkflowsVersionReconciler.UpdateDefinitionMetadata`, PR #546); what remains is a **correction**,
    folded into this unit as **FR-008a** (gate the apply to the newest version). The standalone
@@ -168,7 +168,7 @@ are no-ops for that version. Simulate a second writer; assert a rejected push or
   (`Elsa.Git` is already merged to main).
 - **FR-002**: `StateSource` MUST be a canonical, stable hash preimage. The determinism contract this
   relies on (stable dictionary-key ordering; deterministic object-member order) is owned by
-  **[spec 086](../086-deterministic-payload-serialization/spec.md)** (✅ merged, PR #549) — this unit
+  **[spec 086](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/086-deterministic-payload-serialization/spec.md)** (✅ merged, PR #549) — this unit
   consumes that contract, it does not re-specify it.
 - **FR-003**: A `GitWorkflowReconciliationSource : IWorkflowReconciliationSource` (`SourceKind =
   "git"`) MUST read version files from a local working clone and emit one

@@ -100,7 +100,7 @@ The program succeeds only when all four executable demonstrations pass on review
 ## Related work on main
 
 - [#3010](https://github.com/elsa-workflows/elsa-foundation/pull/3010) (merged 19 October) lets JavaScript bindings use statement bodies, so JavaScript grammar and diagnostics follow [ADR 0083](../../adr/0083-javascript-binding-grammar-is-pinned-at-publish.md).
-- The Elsa 3 converter specs [247](../../../specs/247-elsa3-js-host-functions/spec.md) (JavaScript host functions) and [262](../../../specs/262-elsa3-undefined-strict/spec.md) (undefined results and strict mode) are implemented. Converted Elsa 3 definitions are authored and edited in the same editor, so its help must respect the [native versus converted rule](decision-log.md#2026-10-23--compatibility-is-not-a-cost-native-strict-converted-elsa-3-keeps-its-rules).
+- The Elsa 3 converter specs [247](../../../specs/247-elsa3-js-host-functions/spec.md) (JavaScript host functions) and [262](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/262-elsa3-undefined-strict/spec.md) (undefined results and strict mode) are implemented. Converted Elsa 3 definitions are authored and edited in the same editor, so its help must respect the [native versus converted rule](decision-log.md#2026-10-23--compatibility-is-not-a-cost-native-strict-converted-elsa-3-keeps-its-rules).
 
 ## Open product decisions
 

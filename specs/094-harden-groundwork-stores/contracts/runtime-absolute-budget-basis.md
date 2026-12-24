@@ -134,7 +134,7 @@ stops at `preview.88` while the repo consumes `preview.103`. The 150 ms and 40 m
 class backstops (150 ms ratified; 40 ms adopted under #1176 pending acceptance), not invented per-workload
 measurements. The first Tier B action remains to
 **run the matrix once at the current version and populate replacement ceilings from it**, which also
-resolves the missing-evidence-generation defect recorded in [spec 144's quickstart](../../144-zero-ef-final-removal/quickstart.md).
+resolves the missing-evidence-generation defect recorded in [spec 144's quickstart](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/144-zero-ef-final-removal/quickstart.md).
 
 ### Update (2026-08-08): the first measurement exists, for one workload
 
