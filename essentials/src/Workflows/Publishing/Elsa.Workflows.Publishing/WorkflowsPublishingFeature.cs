@@ -123,7 +123,12 @@ public class WorkflowsPublishingFeature : IShellFeature
         services.TryAddScoped<ValueConversionPlanResolver>();
         services.TryAddScoped<IActivityBindingConversionPreviewer, ActivityBindingConversionPreviewer>();
         services.TryAddScoped<ActivityResultConversionPlanLinker>();
-        services.TryAddScoped<RuntimeInputBindingCompiler>();
+        services.TryAddScoped(provider =>
+        {
+            var compiler = ActivatorUtilities.CreateInstance<RuntimeInputBindingCompiler>(provider);
+            compiler.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            return compiler;
+        });
         services.TryAddScoped<IActivityTemplateInputBindingCompiler>(sp => sp.GetRequiredService<RuntimeInputBindingCompiler>());
         services.TryAddScoped<RuntimeOutputCaptureCompiler>();
         services.TryAddScoped<Elsa.Workflows.Publishing.Services.WorkflowExecutableHasher>();

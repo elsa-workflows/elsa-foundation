@@ -42,6 +42,7 @@ public sealed class RuntimeInputBindingCompiler(
     IEnumerable<RuntimeActivityRegistration>? installedActivities = null) : IActivityTemplateInputBindingCompiler
 {
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
+    internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
 
     private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
@@ -53,7 +54,8 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionActivityType = ConversionActivityType,
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
-            ConversionNodeId = ConversionNodeId
+            ConversionNodeId = ConversionNodeId,
+            InstalledRegistry = InstalledRegistry
         };
 
     // A reusable template has no host workflow policy. Its retained null literal is admitted when placed into a host.
@@ -89,7 +91,8 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionActivityType = ConversionActivityType,
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
-            ConversionNodeId = ConversionNodeId
+            ConversionNodeId = ConversionNodeId,
+            InstalledRegistry = InstalledRegistry
         };
 
     /// <summary>Uses the activated type descriptors for authored member nullability.</summary>
@@ -157,7 +160,8 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionActivityType = activityType,
             ConversionRegistration = registration,
             ConversionWarnings = warnings,
-            ConversionNodeId = nodeId
+            ConversionNodeId = nodeId,
+            InstalledRegistry = InstalledRegistry
         };
 
     private JsonConversionContract ConversionFor(Type type, InputDefinition? input)
@@ -824,8 +828,15 @@ public sealed class RuntimeInputBindingCompiler(
         => EnsureSecretBindingsAdmissible(nodeId, descriptor, inputStates, () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, descriptor));
 
     internal void EnsureSecretBindingsAdmissible(string nodeId, ExecutableNode templateRoot, IEnumerable<ArgumentState> inputStates) =>
-        EnsureSecretBindingsAdmissible(nodeId, templateRoot.Descriptor, inputStates,
-            () => ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, templateRoot.Descriptor, templateRoot.ActivityTypeVersion, _installedActivities));
+        EnsureSecretBindingsAdmissible(nodeId, templateRoot.Descriptor, inputStates, () => ResolveTemplateDeclaration(templateRoot));
+
+    private Type? ResolveTemplateDeclaration(ExecutableNode templateRoot)
+    {
+        if (InstalledRegistry is { } registry && registry.All.Any(item => item.Descriptor.Type == templateRoot.ActivityType))
+            return ClrActivityTypeResolver.ResolveRegisteredDeclaration(wellKnownTypeRegistry, templateRoot, registry);
+
+        return ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, templateRoot.Descriptor, templateRoot.ActivityTypeVersion, _installedActivities);
+    }
 
     internal static void EnsureSecretBindingsAdmissible(string nodeId, RuntimeActivityDescriptor descriptor,
         IEnumerable<ArgumentState> inputStates, Func<Type?> resolveActivityType)

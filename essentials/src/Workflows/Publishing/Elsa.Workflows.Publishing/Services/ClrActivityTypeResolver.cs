@@ -7,6 +7,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Versioning;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Runtime.Core.Models;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
@@ -28,6 +29,21 @@ internal static class ClrActivityTypeResolver
             throw new JsonException("A CLR activity descriptor requires a non-empty typeAlias member.");
         return clrDescriptor.TypeAlias;
     }
+
+    internal static Type? ResolveRegisteredDeclaration(IWellKnownTypeRegistry wellKnownTypeRegistry, ExecutableNode node,
+        Contracts.IActivityRegistry? registry)
+    {
+        var alias = ReadAlias(node.Descriptor);
+        var registration = ResolveRegistration(registry, node.ActivityType, node.ActivityTypeVersion);
+        return registration?.ImplementationType is { } implementation &&
+            MatchesDeclarationAlias(wellKnownTypeRegistry, node.ActivityType, alias, implementation)
+            ? implementation : null;
+    }
+
+    // A configured alias may identify the same class. It cannot supply an alternative declaration for a known pin.
+    internal static bool MatchesDeclarationAlias(IWellKnownTypeRegistry wellKnownTypeRegistry, string key, string alias, Type declaration) =>
+        alias == key || alias == TypeAliasConvention.CanonicalAlias(declaration) ||
+        (wellKnownTypeRegistry.TryGetTypeOrDefault(alias, out var aliasedType) && aliasedType == declaration);
 
     public static Type? Resolve(IWellKnownTypeRegistry wellKnownTypeRegistry, RuntimeActivityDescriptor descriptor,
         string? pinnedVersion = null, IReadOnlyList<RuntimeActivityRegistration>? installed = null,

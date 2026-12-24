@@ -1268,17 +1268,7 @@ public sealed class ExecutableNodeCompiler(
     private Type? ResumeTargetDeclaration(ExecutableNode node, IReadOnlySet<string>? installedKeys)
     {
         if (node.Descriptor.ConsumerKey == WellKnownRuntimeActivityConsumers.ClrActivity && installedKeys?.Contains(node.ActivityType) == true)
-        {
-            var alias = ClrActivityTypeResolver.ReadAlias(node.Descriptor);
-            var registration = ClrActivityTypeResolver.ResolveRegistration(InstalledRegistry, node.ActivityType, node.ActivityTypeVersion);
-            if (registration?.ImplementationType is not { } implementation)
-                return null;
-
-            // Both the catalog key and the historical CLR name can identify the selected declaration.
-            return alias == node.ActivityType || alias == TypeAliasConvention.CanonicalAlias(implementation) ||
-                (wellKnownTypeRegistry.TryGetTypeOrDefault(alias, out var aliasedType) && aliasedType == implementation)
-                ? implementation : null;
-        }
+            return ClrActivityTypeResolver.ResolveRegisteredDeclaration(wellKnownTypeRegistry, node, InstalledRegistry);
 
         var legacy = ClrActivityTypeResolver.Resolve(wellKnownTypeRegistry, node.Descriptor, node.ActivityTypeVersion, _installedActivities);
         return legacy ?? (wellKnownTypeRegistry.TryGetTypeOrDefault(node.ActivityType, out var aliasedActivity) && aliasedActivity != typeof(object)
