@@ -10,40 +10,6 @@ public sealed partial class EfStore
 {
     private const string RootWorkerAssignmentsTable = "FoundationWorkerAssignments";
 
-    private static string WorkerAssignmentColumns(bool sqlite)
-    {
-        var text = sqlite ? "TEXT" : "text COLLATE \"C\"";
-        var integer = sqlite ? "INTEGER" : "bigint";
-        return $"""
-            "Tenant" {text} NOT NULL, "Partition" INTEGER NOT NULL, "Actor" {text} NOT NULL,
-            "Creation" {integer} NOT NULL CHECK ("Creation" > 0), "Generation" {integer} NOT NULL CHECK ("Generation" >= 0),
-            "JobKey" {text} NOT NULL, "Deadline" {integer} NOT NULL CHECK ("Deadline" > 0),
-            "OriginPartition" INTEGER NOT NULL, "OriginActor" {text} NOT NULL,
-            "OriginCreation" {integer} NOT NULL CHECK ("OriginCreation" > 0),
-            "Slot" INTEGER CHECK ("Slot" > 0), "Worker" {text}, "Attempt" {text}, "LeaseUntil" {integer},
-            "AttemptNumber" INTEGER NOT NULL DEFAULT 0 CHECK ("AttemptNumber" >= 0), "EnteredAt" {integer},
-            "ReceiptUntil" {integer}, "ReceiptResult" {(sqlite ? "BLOB" : "bytea")},
-            "PendingResult" {text},
-            CHECK ("PendingResult" IS NULL OR ("ReceiptUntil" IS NULL AND "Slot" IS NOT NULL AND "EnteredAt" IS NOT NULL)),
-            PRIMARY KEY ("Tenant", "Partition", "Actor", "Creation", "Generation"),
-            CHECK (("ReceiptUntil" IS NULL AND "ReceiptResult" IS NULL AND
-                    (("Slot" IS NULL AND "Worker" IS NULL AND "Attempt" IS NULL AND "LeaseUntil" IS NULL AND "EnteredAt" IS NULL) OR
-                     ("Slot" IS NOT NULL AND "Worker" IS NOT NULL AND "Attempt" IS NOT NULL AND "LeaseUntil" IS NOT NULL AND "AttemptNumber" > 0))) OR
-                ("ReceiptUntil" IS NOT NULL AND length("ReceiptResult") = 32 AND "ReceiptResult" IS NOT NULL AND "Slot" IS NULL AND
-                    "Worker" IS NOT NULL AND "Attempt" IS NOT NULL AND "LeaseUntil" IS NULL AND "EnteredAt" IS NOT NULL AND "AttemptNumber" > 0))
-            """;
-    }
-
-    internal static async Task InstallPostgresWorkerAssignmentsAsync(KernelDb db, CancellationToken token)
-    {
-        var indexes = WorkerIndexesFor(db);
-        await db.Database.ExecuteSqlRawAsync($"""
-            CREATE TABLE IF NOT EXISTS "{RootWorkerAssignmentsTable}" ({WorkerAssignmentColumns(sqlite: false)});
-            {string.Join('\n', indexes.Select(CreatePostgresWorkerIndex))}
-            """, token);
-        await RequirePostgresWorkerIndexesAsync(db, indexes, token);
-    }
-
     // The qualification host classifies its own work-carrier type. The provider takes its origin from
     // the authenticated creator, not from the type data, job arguments or a lookup of the original actor.
     internal Func<string, string, bool>? SharesWorkerJobOrigin { get; init; }
@@ -360,7 +326,6 @@ public sealed partial class EfStore
 
     private static async Task<IDbContextTransaction> OpenWorkerAssignmentTransactionAsync(KernelDb db, CancellationToken token)
     {
-        if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker assignments require the qualification profile.");
         if (db.Database.IsNpgsql()) return await BeginPinnedRootOperationAsync(db, token) ?? throw RootShape();
         var tx = await db.Database.BeginTransactionAsync(token);
         try

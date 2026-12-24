@@ -62,7 +62,7 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
     {
         var sql = $$"""
             WITH selected AS MATERIALIZED (
-                SELECT k."Id", k."Seq", {{KeptBytes(db)}} AS "Bytes",
+                SELECT k."Id", k."Seq", {{KeptBytes()}} AS "Bytes",
                     (k."Kind" = '{{RootSelfTimerWire}}' AND k."Done" AND k."FoundationKeptBy" IS NULL) AS "Replaceable"
                 FROM "Messages" k WHERE k."Target" = {0} AND k."Partition" = {1}
                     AND k."InboxScope" = {{RootSelfScope}} AND k."EventMatch" IS NULL AND {{IdInList}}
@@ -86,7 +86,7 @@ internal abstract class CommonRootSelfStatements : RootSelfStatements
         CancellationToken token) =>
         db.Database.SqlQueryRaw<QuotedParkTimer>($"""
             WITH selected AS MATERIALIZED (
-                SELECT k."Id", k."Seq", k."FoundationKeptBy" AS "KeptBy", {KeptBytes(db)} AS "Bytes"
+                SELECT k."Id", k."Seq", k."FoundationKeptBy" AS "KeptBy", {KeptBytes()} AS "Bytes"
                 FROM "Messages" k WHERE "Target" = {"{0}"} AND "Partition" = {"{1}"} AND {ParkTimerRowPredicate}
                 ORDER BY "Id" LIMIT {InMemoryStore.MaxRestoreWaits + 1}
             ), quote AS MATERIALIZED (

@@ -23,8 +23,7 @@ internal static partial class SqliteHostLifetimeChecks
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-control-node", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: requests, cancellationToken: token);
-            var definitions = new SqliteAdmissionDefinitions();
-            var store = new EfStore(() => OpenFoundationDb(file, definitions), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             await using var db = OpenFoundationDb(file);
             var plain = await AdmitAsync("plain", "throw-at-start");
             var delete = await AdmitAsync("delete", "plain");
@@ -90,10 +89,8 @@ internal static partial class SqliteHostLifetimeChecks
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
             var observation = new ParkReadObservation("bounded-park-page");
-            var probe = new EfStore(() => OpenFoundationDb(file, definitions, observation), postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-            await probe.EnableRootSelfSendsAsync(token);
-            await probe.EnableRootJobsAsync(token);
-            await probe.EnableRootChildrenAsync(token);
+            var probe = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
+            await probe.PrepareOwnerAsync(token);
             probe.BindSqliteWorkerNode();
             var probeFence = (await probe.TakeAsync(0, "park-page-plan", Defaults.Lease, token))!;
             var polled = await probe.PollAsync(0, probeFence.Epoch, TimeSpan.Zero, 20, token);

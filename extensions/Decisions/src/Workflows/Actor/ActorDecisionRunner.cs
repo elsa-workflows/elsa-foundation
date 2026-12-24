@@ -6,6 +6,7 @@ using Elsa.Decisions.Workflows.Runtime;
 using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -17,13 +18,11 @@ public sealed class ActorDecisionRunner(
     ICurrentSubjectPermissionAuthorizer authorization,
     IDecisionEvaluator evaluator)
 {
-    private static readonly JsonSerializerOptions InputJson = new()
+    private static readonly JsonSerializerOptions InputJson = new(JsonBaseline.Options)
     {
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 8
     };
-    private static readonly JsonSerializerOptions OutputJson = new(JsonSerializerDefaults.Web);
-
     internal async ValueTask<DecisionRunResult> EvaluateAsync(IActivityInvocationIdentity identity,
         string selection, JsonObject? input, int operationBudget, CancellationToken cancellationToken)
     {
@@ -66,7 +65,7 @@ public sealed class ActorDecisionRunner(
         var result = evaluator.Evaluate(pin.Artifact, inputs, operationBudget, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var outcome = result.Status switch { "Success" => "Done", "NoMatch" => "NoMatch", "Cancelled" => "Cancelled", _ => "Refused" };
-        return new(outcome, JsonSerializer.SerializeToNode(result, OutputJson));
+        return new(outcome, JsonSerializer.SerializeToNode(result, JsonBaseline.Options));
     }
 
     private static DecisionRunResult InvalidPin() =>

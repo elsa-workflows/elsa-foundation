@@ -32,8 +32,8 @@ internal static class PostgresRootThenDeleteChecks
         Contract.ActorRef? protectedTarget = null;
         var allowTerminate = true;
         var allowDelete = false;
-        var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-            (scope, _) => allowTerminate && ReferenceEquals(scope, tenant), stop,
+        var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
+            (scope, _) => allowTerminate && ReferenceEquals(scope, tenant),
             (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
@@ -157,11 +157,11 @@ internal static class PostgresRootThenDeleteChecks
             await using var db = Open();
             var row = await db.Messages.AsNoTracking().SingleAsync(message => message.Target == current.Actor.Id && !message.Done, stop);
             Check(row.Start is not null && !row.Start.StartsWith("!kernel-operator/1:", StringComparison.Ordinal) &&
-                PostgresRootAdmission.DecodeOperator(row, remove.Id, true, true, true).Operator?.RootThenDelete == true,
+                PostgresRootAdmission.DecodeOperator(row, remove.Id, true).Operator?.RootThenDelete == true,
                 "the combined command has its own envelope and the new reader recognizes it");
             try
             {
-                PostgresRootAdmission.DecodeOperator(row, remove.Id, true, true, false);
+                PostgresRootAdmission.DecodeOperator(row, remove.Id, false);
                 throw new InvalidOperationException("The earlier format accepted the combined command.");
             }
             catch (StoreException error) when (error.Failure == Failure.Definite)
@@ -174,7 +174,7 @@ internal static class PostgresRootThenDeleteChecks
         {
             var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop))!;
             var store = Store();
-            await ProductStore.EnableOwnerAsync(store, stop);
+            await store.PrepareOwnerAsync(stop);
             await store.BindWorkerPartitionAsync(0, stop);
             var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, stop))!;
             var history = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);

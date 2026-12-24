@@ -7,7 +7,7 @@ using Response = Kernel.Foundation.Hosting.PreparedRootResponse;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The root checkpoint statements PostgreSQL and SQLite share. PostgreSQL also checks the relations' physical schema at run time.
+/// The root checkpoint statements PostgreSQL and SQLite share.
 /// </summary>
 internal abstract class CommonRootCheckpointStatements : RootCheckpointStatements
 {
@@ -19,9 +19,9 @@ internal abstract class CommonRootCheckpointStatements : RootCheckpointStatement
             .Replace("/*root-reference*/", reference, StringComparison.Ordinal),
             query.GetArguments());
 
-    private protected static FormattableString ReplacePhysicalRootColumns(KernelDb db, FormattableString query, string parkAt, string clock) =>
+    private protected static FormattableString ReplacePhysicalRootColumns(FormattableString query, string parkAt, string clock) =>
         FormattableStringFactory.Create(
-            query.Format.Replace("/*root-wire*/", db.UsesRootStableBody ? """i."FoundationStateWire" """ : "NULL::bytea", StringComparison.Ordinal)
+            query.Format.Replace("/*root-wire*/", """i."FoundationStateWire" """, StringComparison.Ordinal)
                 .Replace("/*root-park-at*/", parkAt, StringComparison.Ordinal)
                 .Replace("/*root-read-clock*/", clock, StringComparison.Ordinal),
             query.GetArguments());
@@ -86,8 +86,8 @@ internal abstract class CommonRootCheckpointStatements : RootCheckpointStatement
 }
 
 /// <summary>
-/// PostgreSQL root checkpoint statements: the shared text, with the run-time physical schema checks. A publication page pins the
-/// authored event source, locks its event key and reads the server clock.
+/// PostgreSQL root checkpoint statements: the shared text. A publication page locks its event key and reads the
+/// server clock.
 /// </summary>
 internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheckpointStatements
 {
@@ -95,39 +95,11 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     private PostgresRootCheckpointStatements() { }
 
-    internal override async Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token)
-    {
-        await db.Database.ExecuteSqlRawAsync("""
-            LOCK TABLE "FoundationWorkflowHistory", "FoundationWorkflowTerminalOutputs" IN ACCESS SHARE MODE
-            """, token);
-        if (!await db.Database.SqlQueryRaw<bool>("""
-            SELECT (SELECT count(*) = 2 FROM pg_catalog.pg_class source
-                WHERE source.oid IN (to_regclass('"FoundationWorkflowHistory"'), to_regclass('"FoundationWorkflowTerminalOutputs"'))
-                    AND source.relkind = 'r' AND source.relnamespace =
-                        (SELECT relnamespace FROM pg_catalog.pg_class WHERE oid = to_regclass('"Instances"')))
-                AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint key
-                    WHERE key.contype = 'f' AND key.confdeltype = 'c' AND key.convalidated
-                        AND key.conrelid = to_regclass('"FoundationWorkflowTerminalOutputs"')
-                        AND key.confrelid = to_regclass('"FoundationWorkflowHistory"')
-                        AND key.conkey = ARRAY[1, 2]::smallint[] AND key.confkey = ARRAY[1, 2]::smallint[]) AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The workflow terminal output history is incomplete in the installed root schema.");
-    }
-
-    internal override bool IsMissingRelation(Exception error) =>
-        error is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.WrongObjectType };
-
-    internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) =>
-        EfStore.RequirePostgresRetainedRootResponsesAsync(db, token);
-
     internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
         CancellationToken token) =>
         db.Database.SqlQuery<long>($"""
             SELECT {framing}::bigint + octet_length({state}) + octet_length({header}) + coalesce(octet_length({jobs}::text), 0) AS "Value"
             """).SingleAsync(token);
-
-    internal override async Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, uint? marker,
-        CancellationToken token) => await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
 
     internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) =>
         RootAdmissionStatements.For(db).LockKeysAsync(db, keys, token);
@@ -135,16 +107,11 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
     internal override Task<long> ReadPublicationClockAsync(KernelDb db, CancellationToken token) =>
         RootAdmissionStatements.For(db).ReadClockAsync(db, token);
 
-    internal override async Task<EfStore.InlineRootSource> PinInlineSourceAsync(KernelDb db, CancellationToken token)
-    {
-        var (key, physical, bind) = await PostgresRootAdmissionStatements.PinInlineRootPreparationAsync(db, token);
-        return new(key, physical, bind);
-    }
     internal override Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
         Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
-        bool parked, long? retentionMarker) =>
+        bool parked) =>
         EfStore.SettlePostgresRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, issue, suspended, token,
-            includePrivateInputs, parked, retentionMarker);
+            includePrivateInputs, parked);
 
     // PostgreSQL can seek the birth by its logical key and the checkpoint by its primary key.
     // Keep the ordinal comparison as well, since the primary-key collation need not be ordinal.
@@ -152,14 +119,13 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
         """i."Id" = b."Actor" COLLATE pg_catalog."default" AND i."Id" COLLATE pg_catalog."C" = b."Actor" """,
         """b."Tenant" """, """b."Reference" """);
 
-    internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) => ReplacePhysicalRootColumns(db, query,
-        db.UsesRootParkOpening && db.UsesRootTimedJobSettlement ? """i."FoundationParkAt" """ : "NULL::bigint",
+    internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) => ReplacePhysicalRootColumns(query,
+        """i."FoundationParkAt" """,
         "floor(extract(epoch from statement_timestamp()) * 1000)::bigint");
 }
 
 /// <summary>
-/// SQLite root checkpoint statements: the shared text. The SQLite store checks its schema when it opens. A publication page runs
-/// without a source pin or key lock and reads the SQLite millisecond clock.
+/// SQLite root checkpoint statements: the shared text. A publication page runs without a key lock and reads the SQLite millisecond clock.
 /// </summary>
 internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointStatements
 {
@@ -167,18 +133,9 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
 
     private SqliteRootCheckpointStatements() { }
 
-    internal override Task RequireTerminalOutputsAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
-
-    internal override bool IsMissingRelation(Exception error) => false;
-
-    internal override Task RequireRetainedResponsesAsync(KernelDb db, CancellationToken token) => Task.CompletedTask;
-
     internal override Task<long> MeasureContentAsync(KernelDb db, int framing, string state, string header, string? jobs,
         CancellationToken token) =>
         throw new NotSupportedException("Measuring root content in the database requires PostgreSQL.");
-
-    internal override Task<Func<FormattableString, FormattableString>?> PinPublicationSourceAsync(KernelDb db, uint? marker,
-        CancellationToken token) => Task.FromResult<Func<FormattableString, FormattableString>?>(null);
 
     internal override Task LockPublicationKeysAsync(KernelDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
 
@@ -191,17 +148,11 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
     internal override Task<bool> BindRootTurnAsync(KernelDb db, EfStore.RootTurnCheckpoint turn, CancellationToken token) =>
         EfStore.BindSqliteRootTurnAsync(db, turn, token);
 
-    internal override async Task<EfStore.InlineRootSource> PinInlineSourceAsync(KernelDb db, CancellationToken token)
-    {
-        await EfStore.RequireSqliteOperationalFormatAsync(db, token);
-        return new(await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token), null, null);
-    }
-
     internal override Task<bool> BindSharedInlineAsync(KernelDb db, EfStore.InlineRootCheckpoint[] cohort, CancellationToken token) =>
         throw new StoreFormatException("The first-turn checkpoint requires a shared PostgreSQL transaction.");
     internal override Task<bool> SettleRootInputsAsync(KernelDb db, string reference, CreationAddress actor, IReadOnlyList<InboxKey> expected,
         Message[]? expectedEnvelopes, FoundationSelfIssuer? issue, bool suspended, CancellationToken token, bool includePrivateInputs,
-        bool parked, long? retentionMarker) =>
+        bool parked) =>
         EfStore.SettleSqliteRootInputsAsync(db, reference, actor, expected, expectedEnvelopes, suspended, token, parked,
             includePrivateInputs ? issue : null);
 
@@ -209,5 +160,5 @@ internal sealed class SqliteRootCheckpointStatements : CommonRootCheckpointState
         ReplaceFirstRootKeys(query, """b."Actor" = i."Id" """, """i."FoundationTenant" """, """i."FoundationReference" """);
 
     internal override FormattableString WithPhysicalRootColumns(KernelDb db, FormattableString query) =>
-        ReplacePhysicalRootColumns(db, query, """i."FoundationParkAt" """, SqliteCommitDialect.MillisecondClock);
+        ReplacePhysicalRootColumns(query, """i."FoundationParkAt" """, SqliteCommitDialect.MillisecondClock);
 }

@@ -21,8 +21,7 @@ internal static partial class SqliteHostLifetimeChecks
             await InstallFoundationAsync(file, ActorReadsKind, token);
             var tenant = EmbeddedTenant.Bind(ActorReadsKind);
             var other = ContractScopes.Bind("history-other");
-            var definitions = new SqliteAdmissionDefinitions();
-            var reader = new EfStore(() => OpenFoundationDb(file, definitions), postgres: false, fenceInBatch);
+            var reader = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
                 (_, _, kind) => kind == Contract.Kinds.Delete, cancellationToken: token);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file);
@@ -53,7 +52,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await HistoryAsync(limit: 0)).Items.Count == 0, "a zero history limit returns an empty page");
 
             var tiedTime = baseline.Items.Max(row => row.UpdatedAt);
-            await using (var db = OpenFoundationDb(file, definitions))
+            await using (var db = OpenFoundationDb(file))
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "FoundationWorkflowHistory" SET "UpdatedAt" = {tiedTime} - ("Reference" = {third.Id})
                     WHERE "Tenant" = {tenant.Tenant}
@@ -72,7 +71,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             var observation = new ParkReadObservation("/* sqlite-root-workflow-history */");
             observation.Resume.TrySetResult();
-            var probe = new EfStore(() => OpenFoundationDb(file, definitions, observation), postgres: false, fenceInBatch);
+            var probe = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch);
             await probe.ReadRootWorkflowHistoryAsync(tenant.Tenant, ActorReadsKind, null, null,
                 1, null, paged[0].UpdatedAt, paged[0].Reference, 1, token);
             await probe.ReadRootWorkflowHistoryAsync(tenant.Tenant, ActorReadsKind, null, null,
@@ -84,7 +83,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "history seeks both the tied reference suffix and older time window without a temporary sort");
 
             await TurnAsync(first, "silent", 2);
-            await using (var db = OpenFoundationDb(file, definitions))
+            await using (var db = OpenFoundationDb(file))
                 Require(await db.Database.SqlQuery<int>($"""
                     SELECT "Revision" AS "Value" FROM "FoundationWorkflowHistory" WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {first.Id}
                     """).SingleAsync(token) == 2, "history advances at a checkpoint even when the actor records no entries");
@@ -101,7 +100,7 @@ internal static partial class SqliteHostLifetimeChecks
                 Json.Write(new Contract.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "the held selection admits retirement of the terminal workflow");
             while (await reads.GetAsync(tenant, first, token) is not null) await Task.Delay(25, token);
-            await using (var db = OpenFoundationDb(file, definitions))
+            await using (var db = OpenFoundationDb(file))
                 Require(!await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "FoundationWorkflowHistory" WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {first.Id}) AS "Value"
                     """).SingleAsync(token) && (await HistoryAsync()).Items.Count == 2 && (await HistoryAsync(scope: other)).Items.Count == 1,

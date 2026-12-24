@@ -1,5 +1,6 @@
 using Kernel.Foundation.Hosting;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using Kernel.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -48,13 +49,12 @@ internal static class ParentReferenceReadChecks
     /// <summary>Requires the current projection to return the earlier lookup's parent for every listed actor.</summary>
     internal static async Task VerifyEquivalenceAsync(bool postgres, KernelDb db, Action<bool, string> check, CancellationToken token)
     {
-        var current = EfStore.RootChildParentProjection(postgres);
-        var compared = await db.Database.SqlQueryRaw<Equivalence>($"""
+        var compared = await db.Database.SqlQuery<Equivalence>(EfStore.WithRootParent(FormattableStringFactory.Create($"""
             SELECT CAST(count(*) AS bigint) AS "Rows",
                 CAST(coalesce(sum(CASE WHEN x.scanned IS NOT NULL THEN 1 ELSE 0 END), 0) AS bigint) AS "WithParent",
                 CAST(coalesce(sum(CASE WHEN x.scanned IS NULL AND x.seeked IS NULL OR x.scanned = x.seeked THEN 0 ELSE 1 END), 0) AS bigint) AS "Differing"
-            FROM (SELECT {ScanningProjection} AS scanned, {current} AS seeked FROM "FoundationActorList" l) x
-            """).SingleAsync(token);
+            FROM (SELECT {ScanningProjection} AS scanned, /*parent*/ AS seeked FROM "FoundationActorList" l) x
+            """), postgres)).SingleAsync(token);
         check(compared is { Rows: > 1, WithParent: > 0, Differing: 0 },
             $"the primary-key parent lookup matches the FoundationReference lookup for every listed actor ({compared})");
     }

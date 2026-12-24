@@ -38,11 +38,10 @@ public sealed class FirstTurnJobsTests
     [InlineData(false, false, "a", "b")]
     public async Task Jobs_run_on_PostgreSql(bool shared, bool parallel, string first, string second)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(KernelPublishedExecuteTests.SharedDatabase)),
-            KernelPublishedExecuteTests.SharedDatabaseRequired);
-        await using var runtime = await KernelPublishedExecuteTests.SharedPostgresDatabase.CreateAsync("first_turn_jobs", CancellationToken.None);
+        PostgresTestDatabase.RequireServer();
+        await using var runtime = await PostgresTestDatabase.CreateAsync("first_turn_jobs", CancellationToken.None);
         await using var kernel = shared ? null
-            : await KernelPublishedExecuteTests.SharedPostgresDatabase.CreateAsync("first_turn_jobs_kernel", CancellationToken.None);
+            : await PostgresTestDatabase.CreateAsync("first_turn_jobs_kernel", CancellationToken.None);
         await RunAsync(new("host", runtime.ConnectionString, KernelDatabase: kernel?.ConnectionString), parallel, first, second);
     }
 

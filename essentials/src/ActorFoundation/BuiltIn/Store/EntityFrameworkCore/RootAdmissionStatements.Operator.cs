@@ -10,12 +10,6 @@ internal sealed record RootOperatorRow(string Id, int Partition, string Target, 
 internal abstract partial class RootAdmissionStatements
 {
     /// <summary>
-    /// Whether <paramref name="error"/> says a relation or schema of a selected root source no longer resolves, so the source
-    /// is unreadable as selected.
-    /// </summary>
-    internal abstract bool IsUnavailableSource(Exception error);
-
-    /// <summary>
     /// The actor and creation a root reference names, locked so held operator admissions for one birth run one at a time,
     /// or null.
     /// </summary>
@@ -23,10 +17,9 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>
     /// The root an operator operation's receipt names, or null. With <paramref name="liveOnly"/>, only a receipt still in its
-    /// window. <paramref name="marker"/>, when set, is the store marker the retention policy was read from: the read sees
-    /// nothing if the store has moved since.
+    /// window.
     /// </summary>
-    internal abstract Task<string?> ReadOperatorReceiptAsync(KernelDb db, string tenant, string digest, long? marker, bool liveOnly,
+    internal abstract Task<string?> ReadOperatorReceiptAsync(KernelDb db, string tenant, string digest, bool liveOnly,
         CancellationToken token);
 
     /// <summary>Whether the root already holds <paramref name="limit"/> pending operator commands with held callers.</summary>
@@ -34,23 +27,22 @@ internal abstract partial class RootAdmissionStatements
 
     /// <summary>
     /// Claims the receipt of an operator operation for <paramref name="windowMs"/>. Returns when the receipt expires, or null when a
-    /// live receipt holds the operation or the store moved from <paramref name="marker"/>.
+    /// live receipt holds the operation.
     /// </summary>
-    internal abstract Task<long?> ClaimOperatorReceiptAsync(KernelDb db, string tenant, string digest, string reference, long windowMs,
-        long? marker, CancellationToken token);
+    internal abstract Task<long?> ClaimOperatorReceiptAsync(KernelDb db, string tenant, string digest, string reference, long windowMs, CancellationToken token);
 
     /// <summary>
-    /// Inserts the command's occurrence row unless the store moved from <paramref name="marker"/>. Returns the number of rows
+    /// Inserts the command's occurrence row. Returns the number of rows
     /// inserted.
     /// </summary>
-    internal abstract Task<int> EnqueueOperatorAsync(KernelDb db, RootOperatorRow row, long? marker, CancellationToken token);
+    internal abstract Task<int> EnqueueOperatorAsync(KernelDb db, RootOperatorRow row, CancellationToken token);
 
     /// <summary>
     /// The ended checkpoint a Delete selection names, locked shared until the transaction ends, or null. With
-    /// <paramref name="marker"/>, also its header, and only if the store has not moved from it.
+    /// <paramref name="readHeader"/>, also its header.
     /// </summary>
     internal abstract Task<EfStore.RetentionAdmissionTarget?> LockDeleteSelectionAsync(KernelDb db, CreationAddress address,
-        string tenant, string reference, FoundationTerminalStamp mark, long? marker, CancellationToken token);
+        string tenant, string reference, FoundationTerminalStamp mark, bool readHeader, CancellationToken token);
 
     /// <summary>
     /// Whether the root's checkpoint is parked at exactly <paramref name="mark"/> (and not suspended, when

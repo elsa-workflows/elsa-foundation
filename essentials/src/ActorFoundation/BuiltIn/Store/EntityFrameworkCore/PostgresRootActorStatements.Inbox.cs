@@ -11,27 +11,14 @@ internal sealed partial class PostgresRootActorStatements
     internal override async Task<RootInboxPage> ReadInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,
         string afterOccurrence, int limit, CancellationToken cancellationToken)
     {
-        // A composed Park set inspects its direct and operator rows beside self-sends and jobs, which it never lists.
-        if ((db.UsesRootSelfProtocol || db.UsesRootJobProtocol) && !db.UsesRootParkInspection)
-            throw new NotSupportedException("Inbox inspection requires a PostgreSQL direct-input root profile.");
-
         var expected = db.RequiredFormat;
         FormattableString query = $"""
             WITH marker AS (
-                SELECT v."StoreSchema", v."MessageProtocol", v."JournalCodec", c.relnamespace
-                FROM "KernelStoreVersions" v JOIN pg_catalog.pg_class c ON c.oid = v.tableoid
-                WHERE v."Id" = {StoreVersionEntity.MarkerId}
-            ), source AS (
-                SELECT EXISTS (
-                    SELECT 1 FROM marker m WHERE 3 = (
-                        SELECT count(*) FROM pg_catalog.pg_class c
-                        WHERE c.oid IN (to_regclass('"FoundationRootBirths"'), to_regclass('"Instances"'), to_regclass('"Messages"'))
-                            AND c.relnamespace = m.relnamespace AND c.relkind = 'r')
-                ) AS "SourceReady"
+                SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
             ), page AS (
                 SELECT m."Seq", m."Id" AS "Occurrence", m."Kind",
                     CASE WHEN octet_length(m."Start") <= {MaxRootInboxHeaderBytes} THEN m."Start" END AS "Header",
-                    m."Due", m."Attempts", /*kept-by*/ AS "KeptBy",
+                    m."Due", m."Attempts", m."FoundationKeptBy" AS "KeptBy",
                     (octet_length(m."Id")::bigint + octet_length(m."Kind") + coalesce(octet_length(m."Start"), 0)
                         + coalesce(octet_length(m."Payload"), 0)) AS "Size",
                     m."ReplyTo" IS NOT NULL AS "HasReply",
@@ -56,34 +43,24 @@ internal sealed partial class PostgresRootActorStatements
                 WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1 AND NOT i."Retired"
                     AND m."InboxScope" = -4 AND m."EventMatch" IS NULL
                     /*root-child-notices*/
-                    AND (NOT m."Done" OR /*kept*/)
-                    AND (NOT m."Done" OR /*root-parked*/)
+                    AND (NOT m."Done" OR m."FoundationKeptBy" IN (0, 1))
+                    AND (NOT m."Done" OR i."FoundationParkAt" IS NOT NULL)
                     AND (m."Seq", m."Id" COLLATE "C") > ({afterSeq}, {afterOccurrence})
-                    AND (SELECT "SourceReady" FROM source)
                     AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {expected.StoreSchema}
                         AND "MessageProtocol" = {expected.MessageProtocol} AND "JournalCodec" = {expected.JournalCodec})
                 ORDER BY m."Seq", m."Id" COLLATE "C" LIMIT {limit}
             )
             SELECT floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
-                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
-                (SELECT "SourceReady" FROM source) AS "SourceReady", page.*
+                marker."StoreSchema", marker."MessageProtocol", marker."JournalCodec", page.*
             FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN marker ON true
             ORDER BY page."Seq", page."Occurrence" COLLATE "C"
             """;
-        var kept = db.UsesRootParkArrivals ? """m."FoundationKeptBy" IN (0, 1)"""
-            : db.UsesRootParkInspection ? """m."FoundationKeptBy" = 0""" : "false";
-        var keptBy = db.UsesRootParkInspection ? """m."FoundationKeptBy" """ : "NULL::smallint";
-        var rootParked = db.UsesRootParkInspection ? """i."FoundationParkAt" IS NOT NULL""" : "false";
-        var sql = StoreDefinitionsRevision.AddPostgresStampSql(query.Format).Replace("/*kept*/", kept, StringComparison.Ordinal)
-            .Replace("/*kept-by*/", keptBy, StringComparison.Ordinal)
-            .Replace("/*root-parked*/", rootParked, StringComparison.Ordinal)
-            .Replace("/*root-child-notices*/", db.UsesRootChildren ? "AND NOT " + RootChildNoticePredicate("m") : "", StringComparison.Ordinal);
+        var sql = query.Format.Replace("/*root-child-notices*/", "AND NOT " + RootChildNoticePredicate("m"), StringComparison.Ordinal);
         var sampled = await db.Database.SqlQuery<InboxProjection>(FormattableStringFactory.Create(sql, query.GetArguments()))
             .ToListAsync(cancellationToken);
 
         var first = sampled[0];
-        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
-        if (!first.SourceReady) throw new StoreFormatException("The root inbox requires its source tables in the marker schema.");
+        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec);
 
         return new(sampled.Where(row => row.Seq.HasValue).Select(Project).ToArray(), first.AsOf);
 
@@ -93,8 +70,8 @@ internal sealed partial class PostgresRootActorStatements
                     Due: { } due, Attempts: { } attempts, Size: { } size, HasReply: { } hasReply })
                 throw new StoreFormatException("The root inbox has an unsupported occurrence.");
             var (id, publicKind, publicDue) = occurrence.StartsWith(PostgresRootAdmission.OperatorOccurrencePrefix, StringComparison.Ordinal)
-                ? PostgresRootAdmission.InspectOperatorHeader(db, header, reference, occurrence, kind, due, hasReply)
-                : PostgresRootAdmission.InspectDirectHeader(db, header, reference, occurrence, kind, due, hasReply);
+                ? PostgresRootAdmission.InspectOperatorHeader(header, reference, occurrence, kind, due, hasReply)
+                : PostgresRootAdmission.InspectDirectHeader(header, reference, occurrence, kind, due, hasReply);
             return new(row.Seq.Value, occurrence, id, publicKind, publicDue, attempts, size, row.KeptBy is { } reason ? (ParkKeepReason)reason : null);
         }
     }

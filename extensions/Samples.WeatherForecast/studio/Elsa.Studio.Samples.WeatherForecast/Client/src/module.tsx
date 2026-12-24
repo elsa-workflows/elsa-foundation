@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StudioPage, StudioPageHeader, StudioButton, StudioTableContainer, StudioCollectionFooter, StudioResultState, SkeletonRows } from "@elsa-workflows/studio-ui";
+import { StudioCollectionPage } from "@elsa-workflows/studio-ui";
+import { CloudSun } from "lucide-react";
 
 interface Forecast {
   date: string;
@@ -49,25 +50,14 @@ export function WeatherPage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  return (
-    <StudioPage aria-labelledby="weather-title">
-      <StudioPageHeader title="Weather forecast" titleId="weather-title" headingLevel={2}
-        description="This module contributes both server behavior and React UI."
-        refresh={{ id: "weather-forecast", label: "Refresh forecast", onRefresh: load, refreshing: loading, autoRefresh: true }} />
-      {loading ? <SkeletonRows label="Loading weather forecast" /> : error ? (
-        <StudioResultState headingLevel={3} tone="danger" title="Weather forecast could not be loaded" description={error}
-          actions={<StudioButton onClick={() => void load()}>Retry</StudioButton>} />
-      ) : forecasts.length === 0 ? <StudioResultState headingLevel={3} title="No forecast available" description="Refresh to check for new forecasts." /> : (
-        <StudioTableContainer role="region" aria-label="Weather forecast table" tabIndex={0}>
-          <table className="studio-table" aria-label="Weather forecast">
-            <thead><tr><th scope="col">Date</th><th scope="col">Summary</th><th scope="col">Temperature</th></tr></thead>
-            <tbody>{forecasts.map(forecast => <tr key={forecast.date}>
-              <td>{forecast.date}</td><td>{forecast.summary}</td><td>{forecast.temperatureC}°C / {forecast.temperatureF}°F</td>
-            </tr>)}</tbody>
-          </table>
-        </StudioTableContainer>
-      )}
-      {!loading && !error ? <StudioCollectionFooter>{forecasts.length} forecasts</StudioCollectionFooter> : null}
-    </StudioPage>
-  );
+  return <StudioCollectionPage title="Weather forecast" description="A sample module with its own server endpoint and Studio page."
+    resource={{ singular: "forecast", plural: "forecasts" }} items={forecasts} getKey={forecast => forecast.date}
+    loading={loading} error={error} onRefresh={load}
+    empty={{ icon: <CloudSun size={20} />, description: "The sample server has no forecasts." }}
+    columns={[
+      { id: "date", header: "Date", render: forecast => forecast.date },
+      { id: "summary", header: "Summary", render: forecast => forecast.summary },
+      { id: "celsius", header: "°C", kind: "number", render: forecast => `${forecast.temperatureC} °C` },
+      { id: "fahrenheit", header: "°F", kind: "number", priority: "low", render: forecast => `${forecast.temperatureF} °F` }
+    ]} />;
 }

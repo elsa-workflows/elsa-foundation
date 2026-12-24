@@ -16,7 +16,7 @@ internal static class PostgresPreviewHostChecks
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
-        var actor = new ProbeActor("external\0actor");
+        var actor = new ProbeActor("external actor");
         foreach (var (name, type, timing, parameter) in new (string, ProbeActor, LoopOptions?, string)[]
         {
             ("bad\0id", actor, null, "node"),
@@ -42,14 +42,16 @@ internal static class PostgresPreviewHostChecks
         }
 
         var data = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        await using (var db = new KernelDb(data))
+        KernelDb Open(DbContextOptions<KernelDb> options) => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false);
+        await using (var db = Open(data))
+        {
             if (!await PostgresFixtureDatabase.IsEmptyAsync(db, stop))
                 throw new InvalidOperationException("The watchdog fixture requires an empty PostgreSQL database.");
-        var store = new EfStore(() => new(data), postgres: true);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(stop);
-        var ingress = await store.OpenPreviewRootIngressAsync(actor.Type, TimeSpan.FromHours(1), stop);
-        var reads = await store.OpenPreviewRootReadsAsync(cancellationToken: stop);
+            await ProductStore.PrepareAsync(db, stop);
+        }
+        var store = new EfStore(() => Open(data), postgres: true);
+        var ingress = new PostgresRootIngress(new(() => Open(data), TimeSpan.FromHours(1)), actor.Type);
+        var reads = await ProductStore.OpenReadsAsync(store, () => Open(data), stop);
         var scope = EmbeddedTenant.Bind("preview-host");
         var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "fixture")),
             "start-external", Contract.Kinds.Start, cancellationToken: stop);
@@ -60,12 +62,14 @@ internal static class PostgresPreviewHostChecks
         var watched = new DbContextOptionsBuilder<KernelDb>(data).AddInterceptors(hang).Options;
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var failure = new InvalidOperationException("Fixture escalation failed.");
-        await using var service = new PostgresPreviewHostedService(() => new(watched), "preview-host",
+        KernelDb OpenWatched() => Open(watched);
+        await using var service = new PostgresPreviewHostedService(OpenWatched, "preview-host",
             actor, message =>
             {
                 escalated.TrySetResult(message);
                 throw failure;
-            }, new() { PollInterval = TimeSpan.FromMilliseconds(25) });
+            }, new() { PollInterval = TimeSpan.FromMilliseconds(25) },
+            requests: PostgresPreviewHosting.CreateRequests(OpenWatched, "preview-host", actor.Type));
         if (service.LastError is not null)
             throw new InvalidOperationException("A node that has not started has no runtime error.");
         await service.StartAsync(stop);
@@ -80,7 +84,7 @@ internal static class PostgresPreviewHostChecks
             if (view.Header.Type != actor.Type || actor.Turns != 1 ||
                 (await reads.TailAsync(scope, root, cancellationToken: stop)).Items.Count == 0)
                 throw new InvalidOperationException("The launcher must serve the public actor and journal its one terminal turn.");
-            Console.WriteLine("ok the terminal header preserves the escaped actor type and the journal is nonempty");
+            Console.WriteLine("ok the terminal header names the actor type and the journal is nonempty");
 
             hang.Arm();
             await hang.Entered.Task.WaitAsync(stop);

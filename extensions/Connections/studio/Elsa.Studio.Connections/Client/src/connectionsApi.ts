@@ -14,13 +14,15 @@ import type {
 const basePath = "/connections";
 const secretPickerPath = "/secrets/picker";
 
+export const connectionListLimit = 100;
+
 export interface ConnectionSecretPickerResult {
   items: ConnectionSecretPickerMetadata[];
   capped: boolean;
 }
 
 export async function listConnections(context: StudioEndpointContext, search = "") {
-  const parameters = new URLSearchParams({ pageSize: "100" });
+  const parameters = new URLSearchParams({ pageSize: String(connectionListLimit) });
   if (search.trim()) parameters.set("search", search.trim());
   return context.http.getJson<ListConnectionsResponse>(`${basePath}?${parameters.toString()}`);
 }

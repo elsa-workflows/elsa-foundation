@@ -9,6 +9,8 @@ for styles, peer dependencies, and host examples.
 
 Core patterns:
 
+- Pages that list one kind of resource use `StudioCollectionPage`, described in
+  [building a module UI](../docs/module-ui.md#a-collection-page).
 - Resource pages use compact toolbars, rows, grids, status chips, and inspectors.
 - Configuration pages use split inspector or grouped settings layouts.
 - Diagnostics pages use dense rows, severity chips, timelines, and bottom panels.

@@ -7,14 +7,13 @@ namespace Kernel.EntityFramework;
 internal sealed partial class SqliteRootAdmission
 {
     internal Task<bool> IsScheduledOccurrenceRetiredAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec pinnedWorkflow,
-        string actorReference, CancellationToken token, bool requireLineage = false)
+        string actorReference, CancellationToken token)
     {
         occurrence.Validate();
         FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
         return InAdmissionTransactionAsync(async (db, ct) =>
         {
-            if (!db.UsesRootScheduleSettlement) throw new NotSupportedException("The profile does not confirm scheduled workflow retirement.");
-            if (requireLineage && (!db.UsesRootScheduleLineage || await RootScheduleInventory.FindAsync(db, tenant, occurrence.Schedule,
+            if ((await RootScheduleInventory.FindAsync(db, tenant, occurrence.Schedule,
                     RootScheduleInventory.RequireActorType(scheduleActorType), ct) != occurrence.ScheduleReference))
                 return false;
             var issuer = await ReadIssuerAsync(db, ct);
@@ -32,8 +31,7 @@ internal sealed partial class SqliteRootAdmission
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
         return await WriteAsync<Contract.Admission>(async (db, ct) =>
         {
-            if (!db.UsesRootScheduleSettlement) throw new NotSupportedException("The profile does not admit scheduled workflow occurrences.");
-            if (RootScheduleOwnerMode.Applies(db)) await RootScheduleOwnerMode.RequireAsync(db, actorType, ct);
+            await RootScheduleOwnerMode.RequireAsync(db, actorType, ct);
             if (await RootScheduleInventory.FindAsync(db, tenant, occurrence.Schedule, actorType, ct) != occurrence.ScheduleReference)
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);
 
@@ -51,8 +49,7 @@ internal sealed partial class SqliteRootAdmission
                 INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
                 VALUES ({tenant}, {birth.Reference}, {creator.Target.Id}, {creator.Target.Partition}, 1, {creator.InboxKey.Id}, {birth.Fingerprint})
                 """, ct));
-            if (db.UsesRootScheduleLineage)
-                RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
+            RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "FoundationScheduleLineage" ("Tenant", "Reference", "RootReference", "Retired")
                     VALUES ({tenant}, {birth.Reference}, {birth.Reference}, false)
                     """, ct));

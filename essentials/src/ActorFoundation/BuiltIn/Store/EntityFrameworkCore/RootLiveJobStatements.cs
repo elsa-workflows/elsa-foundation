@@ -34,9 +34,6 @@ internal abstract class RootLiveJobStatements
     /// <summary>Releases the actor's protected timed envelopes <paramref name="ids"/>.</summary>
     internal abstract Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token);
 
-    /// <summary>Reads the root issuer key that job handles derive from, after the engine's store format check.</summary>
-    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token);
-
     /// <summary>The id of the actor's kept, consumed job result <paramref name="id"/> of <paramref name="generation"/>, if it is there.</summary>
     internal abstract Task<string?> ReadConsumedAsync(KernelDb db, string id, string actor, int partition, long generation,
         CancellationToken token);

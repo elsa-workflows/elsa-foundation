@@ -80,7 +80,7 @@ internal static class SqlitePairedLabelChecks
             var references = new Dictionary<string, string>(StringComparer.Ordinal);
             var connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false };
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(connection.ToString()).Options;
-            await using var db = KernelDb.ForSqliteRootRuntime(options, new SqliteAdmissionDefinitions());
+            await using var db = KernelDb.ForRoots(options);
             foreach (var scenario in Cases)
             {
                 var labels = new Dictionary<string, string> { [NativeLabels.CorrelationId] = Original };

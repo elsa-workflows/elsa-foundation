@@ -91,7 +91,6 @@ internal sealed class OwnedCommand(CommitDialect dialect, IModel model)
     }
 }
 
-
 /// <summary>How a dialect writes a batch's waits (<see cref="CommitDialect.Waits"/>).</summary>
 internal enum WaitOrder { Grouped, Loop, InOrderWhenMixed }
 

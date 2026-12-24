@@ -5,125 +5,82 @@ namespace Kernel.EntityFramework;
 
 internal static class RootPublicEventLiveWaits
 {
-    internal const string Table = "FoundationPublicEventLiveWaits";
-    internal const string CatchUpIndex = "IX_FoundationPublicEventLiveWaits_CatchUp";
-    internal const string CatchUpColumns = """("Tenant","Key","Instance","Wait") WHERE "CatchAfter" < "CatchThrough" """;
-    internal const string Receipts = "FoundationPublicEventLiveReceipts";
-
-    internal static string Columns(bool sqlite)
-    {
-        var text = TextType(sqlite);
-        var number = sqlite ? "INTEGER" : "bigint";
-        return $"""
-            "Tenant" {text} NOT NULL, "Key" {text} NOT NULL, "Instance" {text} NOT NULL, "Wait" {text} NOT NULL,
-            "Registration" {text} NOT NULL,
-            "RetainFrom" {number} NOT NULL, "CatchAfter" {number} NOT NULL,
-            "CatchThrough" {number} NOT NULL CHECK ("CatchAfter" <= "CatchThrough"),
-            PRIMARY KEY ("Key", "Instance", "Wait"),
-            FOREIGN KEY ("Key", "Instance", "Wait") REFERENCES "Subscriptions" ("Key", "Instance", "Wait") ON DELETE CASCADE
-            """;
-    }
-
-    internal static string ReceiptColumns(bool sqlite)
-    {
-        var text = TextType(sqlite);
-        return $"""
-            "Occurrence" {text} NOT NULL REFERENCES "FoundationPublicEventPublications" ("Occurrence") ON DELETE CASCADE,
-            "Delivery" {text} NOT NULL,
-            PRIMARY KEY ("Occurrence", "Delivery")
-            """;
-    }
-
-    private static string TextType(bool sqlite) => sqlite ? "TEXT COLLATE BINARY" : """text COLLATE "C" """;
-
-    internal sealed record Candidate(bool SourceReady, string? Tenant, string? Key, string? Actor, string? Wait, string? Registration);
+    internal sealed record Candidate(string Tenant, string Key, string Actor, string Wait, string Registration);
 
     // Ordinary waits use insert-if-absent. A second Subscribe cannot upgrade a wait that was already present.
-    internal static async Task<SubscriptionRow[]> NewAsync(KernelDb db, SubscriptionRow[] proposed,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task<SubscriptionRow[]> NewAsync(KernelDb db, SubscriptionRow[] proposed, CancellationToken token)
     {
         var packed = Json.Write(proposed.Select((wait, index) => new { wait.Key, wait.Instance, wait.Wait, index }));
-        var rows = await LiveWaitStatements.For(db).FindAbsentAsync(db, packed, bind, token);
-        if (!rows[0].SourceReady) throw SourceChanged();
-        return rows[0].Index is null ? [] : rows.Select(row => proposed[row.Index!.Value]).ToArray();
+        var absent = await LiveWaitStatements.For(db).FindAbsentAsync(db, packed, token);
+        return absent.Select(index => proposed[index]).ToArray();
     }
 
-    internal static async Task CaptureAsync(KernelDb db, IReadOnlyList<SubscriptionRow> waits, long now,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task CaptureAsync(KernelDb db, IReadOnlyList<SubscriptionRow> waits, long now, CancellationToken token)
     {
         foreach (var group in waits.GroupBy(w => w.FoundationTenant!).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var retainedFrom = await RootPublicEventPublications.RetentionThresholdAsync(db, group.Key, now, bind, token);
+            var retainedFrom = await RootPublicEventPublications.RetentionThresholdAsync(db, group.Key, now, token);
             // Record the key's high-water ordinal by index. The owner applies eligibility in its later bounded catch-up steps.
             var packed = Json.Write(group.Select(w => new { w.Key, w.Instance, w.Wait, registration = Guid.NewGuid().ToString("N") }));
-            if (await LiveWaitStatements.For(db).InsertCursorsAsync(db, group.Key, packed, retainedFrom, bind, token) != group.Count())
-                throw SourceChanged();
+            if (await LiveWaitStatements.For(db).InsertCursorsAsync(db, group.Key, packed, retainedFrom, token) != group.Count())
+                throw RowsChanged();
         }
     }
 
-    internal static async Task<Candidate?> FindAsync(KernelDb db, Func<FormattableString, FormattableString>? bind, CancellationToken token)
-    {
-        var candidate = await LiveWaitStatements.For(db).FindCatchUpAsync(db, bind, token);
-        if (!candidate.SourceReady) throw SourceChanged();
-        return candidate.Registration is null ? null : candidate;
-    }
+    internal static Task<Candidate?> FindAsync(KernelDb db, CancellationToken token) =>
+        LiveWaitStatements.For(db).FindCatchUpAsync(db, token);
 
-    internal static async Task<bool> CatchUpAsync(KernelDb db, Candidate candidate, Func<FormattableString, FormattableString>? bind,
+    internal static async Task<bool> CatchUpAsync(KernelDb db, Candidate candidate,
         CancellationToken token)
     {
         var statements = LiveWaitStatements.For(db);
-        var position = await statements.ReadPositionAsync(db, candidate, bind, token);
-        if (!position.SourceReady) throw SourceChanged();
-        if (position.Reference is null)
+        var position = await statements.ReadPositionAsync(db, candidate, token);
+        if (position is null)
         {
             // An inactive wait has no coverage. Drop the cursor if a lifecycle operation left its base row behind.
-            return await statements.DeleteCursorAsync(db, candidate, bind, token) == 1;
+            return await statements.DeleteCursorAsync(db, candidate, token) == 1;
         }
 
-        var publication = await statements.ReadPublicationAsync(db, candidate, position, bind, token);
-        if (!publication.SourceReady) throw SourceChanged();
+        var publication = await statements.ReadPublicationAsync(db, candidate, position, token);
         if (publication.Occurrence is { } occurrence)
         {
             var id = DurableKeyJson.Read<string>(publication.EventId!);
-            var delivery = PublicEventOccurrence(position.Reference, occurrence, id, candidate.Wait!);
-            var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, candidate.Key!, id, [position.Reference], token);
-            if (!skipped.Contains((position.Reference, candidate.Wait!)) &&
-                await RememberAsync(db, occurrence, delivery, bind, token))
+            var delivery = PublicEventOccurrence(position.Reference, occurrence, id, candidate.Wait);
+            var skipped = await EfStore.ReadSkippedParkEventWaitsAsync(db, candidate.Key, id, [position.Reference], token);
+            if (!skipped.Contains((position.Reference, candidate.Wait)) &&
+                await RememberAsync(db, occurrence, delivery, token))
             {
                 var payload = DecodePayload(publication.Payload, publication.PayloadEscaped == true);
                 var (header, body, kind) = EncodeDirect(id, 1, Kinds.Event, payload, null, held: false,
-                    new(candidate.Key!, candidate.Wait!), eventOccurrence: occurrence);
-                if (!FitsEnvelope(header, body)) throw SourceChanged();
+                    new(candidate.Key, candidate.Wait), eventOccurrence: occurrence);
+                if (!FitsEnvelope(header, body)) throw RowsChanged();
                 await RootEventAdmission.EnqueueRetainedLiveAsync(db, new MessageEntity
                 {
-                    Id = delivery, InboxScope = InboxKey.FoundationOccurrenceScope, Target = candidate.Actor!, Partition = position.Partition!.Value,
+                    Id = delivery, InboxScope = InboxKey.FoundationOccurrenceScope, Target = candidate.Actor, Partition = position.Partition,
                     Kind = kind, Start = header, Payload = body
-                }, publication.KeepUntil!.Value, bind, token);
+                }, publication.KeepUntil!.Value, token);
             }
         }
         if (await statements.AdvanceCursorAsync(db, candidate, position.After,
-            publication.Ordinal ?? publication.PageEnd ?? position.Through, bind, token) != 1) throw SourceChanged();
+            publication.Ordinal ?? publication.PageEnd ?? position.Through, token) != 1) throw RowsChanged();
         return true;
     }
 
-    internal static async Task RememberPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task RememberPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token)
     {
         if (deliveryIds.Length == 0) return;
-        if (await LiveWaitStatements.For(db).RememberPublishedAsync(db, occurrence, deliveryIds, bind, token) != deliveryIds.Length)
-            throw SourceChanged();
+        if (await LiveWaitStatements.For(db).RememberPublishedAsync(db, occurrence, deliveryIds, token) != deliveryIds.Length)
+            throw RowsChanged();
     }
 
-    internal static async Task<HashSet<string>> ClaimPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token)
+    internal static async Task<HashSet<string>> ClaimPublishedAsync(KernelDb db, string occurrence, string[] deliveryIds, CancellationToken token)
     {
-        var claimed = await LiveWaitStatements.For(db).ClaimPublishedAsync(db, occurrence, deliveryIds, bind, token);
+        var claimed = await LiveWaitStatements.For(db).ClaimPublishedAsync(db, occurrence, deliveryIds, token);
         return claimed.ToHashSet(StringComparer.Ordinal);
     }
 
-    private static async Task<bool> RememberAsync(KernelDb db, string occurrence, string delivery,
-        Func<FormattableString, FormattableString>? bind, CancellationToken token) =>
-        await LiveWaitStatements.For(db).RememberAsync(db, occurrence, delivery, bind, token) == 1;
+    private static async Task<bool> RememberAsync(KernelDb db, string occurrence, string delivery, CancellationToken token) =>
+        await LiveWaitStatements.For(db).RememberAsync(db, occurrence, delivery, token) == 1;
 
-    private static StoreFormatException SourceChanged() => new("The pinned public event live wait source changed.");
+    private static StoreFormatException RowsChanged() => new("The public event live wait rows changed under the key lock.");
 }

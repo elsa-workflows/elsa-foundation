@@ -30,15 +30,12 @@ internal static partial class SqliteHostLifetimeChecks
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
                 (_, _, kind) => kind == Contract.Kinds.Delete, cancellationToken: token);
-            var definitions = new SqliteAdmissionDefinitions();
-            var reader = new EfStore(() => OpenFoundationDb(file, definitions), postgres: false, fenceInBatch);
+            var reader = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             var first = await AdmitAsync(tenant, "first", "nul");
             var escaped = await AdmitAsync(tenant, "escaped", "escaped");
             var parked = await AdmitAsync(tenant, "parked", "park");
             var hidden = await AdmitAsync(other, "hidden", "nul");
-            await reader.EnableRootSelfSendsAsync(token);
-            await reader.EnableRootJobsAsync(token);
-            await reader.EnableRootChildrenAsync(token);
+            await reader.PrepareOwnerAsync(token);
             reader.BindSqliteWorkerNode();
             var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, fenceInBatch, token);
             Require((await reader.LoadAsync([pending, pending], token)).Count == 0,
@@ -98,14 +95,14 @@ internal static partial class SqliteHostLifetimeChecks
 
             var parkPlan = new ParkReadObservation("/* sqlite-root-actor-list */");
             parkPlan.Resume.TrySetResult();
-            var parkProbe = new EfStore(() => OpenFoundationDb(file, definitions, parkPlan), postgres: false, fenceInBatch);
+            var parkProbe = new EfStore(() => OpenFoundationDb(file, parkPlan), postgres: false, fenceInBatch);
             await parkProbe.ReadRootActorListAsync(tenant.Tenant, new(ActorReadsKind, Parked: true), default, 1, token);
             Require(parkPlan.Plan.Any(row => row.Contains("IX_FoundationActorList_Parked", StringComparison.Ordinal)),
                 "the parked-only list uses the tenant and reference seek on the partial index");
 
             var journalPlan = new ParkReadObservation("/* sqlite-root-journal */");
             journalPlan.Resume.TrySetResult();
-            var journalProbe = new EfStore(() => OpenFoundationDb(file, definitions, journalPlan), postgres: false, fenceInBatch);
+            var journalProbe = new EfStore(() => OpenFoundationDb(file, journalPlan), postgres: false, fenceInBatch);
             await journalProbe.ReadRootJournalAsync(tenant.Tenant, first.Id, 5, 1, token);
             Require(journalPlan.Plan.Any(row => row.Contains("IX_Journal_Partition_Instance_Position (Partition=? AND Instance=? AND Position>?)",
                     StringComparison.Ordinal)) && journalPlan.Plan.All(row => !row.Contains("TEMP B-TREE", StringComparison.Ordinal)),
@@ -205,11 +202,8 @@ internal static partial class SqliteHostLifetimeChecks
         var creator = PostgresRootAdmission.DecodeCreator(admitted);
         var start = creator.Start!;
         var drift = new CreatorRouteDrift(admitted.Target);
-        var definitions = new SqliteAdmissionDefinitions();
-        var store = new EfStore(() => OpenFoundationDb(file, definitions, drift), postgres: false, fenceInBatch);
-        await store.EnableRootSelfSendsAsync(token);
-        await store.EnableRootJobsAsync(token);
-        await store.EnableRootChildrenAsync(token);
+        var store = new EfStore(() => OpenFoundationDb(file, drift), postgres: false, fenceInBatch);
+        await store.PrepareOwnerAsync(token);
         store.BindSqliteWorkerNode();
 
         var leaseTime = TimeSpan.FromSeconds(10);

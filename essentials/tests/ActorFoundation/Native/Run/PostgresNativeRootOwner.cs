@@ -9,19 +9,18 @@ internal sealed class PostgresNativeRootOwner
 {
     private readonly DurableHost _host;
     internal int Partition { get; }
-    // A plain owner runs on the direct store of the simulations, which has no jobs, children or self-sends for these roots.
 
     private PostgresNativeRootOwner(DurableHost host, int partition) => (_host, Partition) = (host, partition);
 
     internal static Task<PostgresNativeRootOwner> PrepareAsync(EfStore store, string node, string tenant, string reference,
-        WorkflowRegistry registry, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null, bool plain = false)
-        => PrepareAsync(store, node, [(tenant, reference)], registry, cancellationToken, onTurn, plain);
+        WorkflowRegistry registry, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null)
+        => PrepareAsync(store, node, [(tenant, reference)], registry, cancellationToken, onTurn);
 
     internal static async Task<PostgresNativeRootOwner> PrepareAsync(EfStore store, string node,
         IReadOnlyList<(string Tenant, string Reference)> requested, WorkflowRegistry registry, CancellationToken cancellationToken,
-        Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null, bool plain = false)
+        Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null)
     {
-        if (!plain) await ProductStore.EnableOwnerAsync(store, cancellationToken);
+        await store.PrepareOwnerAsync(cancellationToken);
         var root = await store.BindWorkerRootsAsync(requested, cancellationToken);
         return await PrepareAsync(store, node, root, registry, requested.Count, cancellationToken, onTurn, 1);
     }
@@ -34,15 +33,15 @@ internal sealed class PostgresNativeRootOwner
 
     internal static ActorAdapter Adapter(EfStore store, EfStore.WorkerRoots roots, WorkflowRegistry registry) =>
         new(store.WorkerHeaders(roots), new PublicActor([new NativeExecutionModel(registry)]), store.RootSelfIssuer, store.RootJobHandle,
-            store.RootTimedJobSettlementEnabled ? store.ReadRootTimedJobPublicationTimeAsync : null,
+            store.ReadRootTimedJobPublicationTimeAsync,
             rootHeldReplies: store.RootSelfIssuer is not null, rootTerminalOutputLimit: store.RootSelfIssuer is null ? 0 : EfStore.RootContentBytes);
 
     internal static async Task<PostgresNativeRootOwner> PreparePartitionAsync(EfStore store, string node, int partition,
-        WorkflowRegistry registry, int pollLimit, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null, bool plain = false,
+        WorkflowRegistry registry, int pollLimit, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null,
         TimeSpan? lease = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pollLimit);
-        if (!plain) await ProductStore.EnableOwnerAsync(store, cancellationToken);
+        await store.PrepareOwnerAsync(cancellationToken);
         var (scope, count) = await store.BindWorkerPartitionAsync(partition, cancellationToken);
         return await PrepareAsync(store, node, scope, registry, pollLimit, cancellationToken, onTurn, count, lease);
     }
@@ -63,9 +62,9 @@ internal sealed class PostgresNativeRootOwner
     internal ValueTask<IScopeActivation?> TryActivateAsync(CancellationToken stop) => _host.ActivateAsync(Partition, stop);
 
     internal static async Task<IScopeActivation> ActivateAsync(EfStore store, string node, string tenant, string reference,
-        WorkflowRegistry registry, CancellationToken cancellationToken = default, bool plain = false)
+        WorkflowRegistry registry, CancellationToken cancellationToken = default)
     {
-        var prepared = await PrepareAsync(store, node, tenant, reference, registry, cancellationToken, plain: plain);
+        var prepared = await PrepareAsync(store, node, tenant, reference, registry, cancellationToken);
         return await prepared.TryActivateAsync(cancellationToken) ?? throw new InvalidOperationException("The partition is already owned.");
     }
 }

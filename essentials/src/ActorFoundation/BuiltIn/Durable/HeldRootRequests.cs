@@ -22,13 +22,9 @@ internal interface IHeldRootAdmission
     ValueTask<long> ReadClockAsync(CancellationToken token);
     Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token);
     Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload, CancellationToken token);
-    bool SupportsKeys => false;
     Task<Contract.Admission?> AdmitKeyAsync(HeldRootRequest request, Contract.Target.Key key, string kind, string? payload,
-        CancellationToken token) => throw new NotSupportedException("This held reply edge has no caller-key admission.");
-    bool SupportsEvents => false;
-    bool SupportsPublicEvents => false;
-    Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
-        throw new NotSupportedException("This held reply edge has no event admission.");
+        CancellationToken token);
+    Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token);
     ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token);
 }
 
@@ -118,16 +114,12 @@ internal sealed class HeldRootRequests : IReplyTransport
         ArgumentNullException.ThrowIfNull(request);
         stop.ThrowIfCancellationRequested();
         if (add?.DueAt is not null) return new(null, null, Error: "requests cannot set a due time");
-        if (request.Inline || request.Ambient is not null && (target is not Contract.Target.Event || !admission.SupportsPublicEvents))
+        if (request.Inline || request.Ambient is not null && target is not Contract.Target.Event)
             throw new NotSupportedException("This held reply edge supports Ambient only for public Event requests and cannot run an inline turn.");
         StartSpec? spec = null;
         switch (target)
         {
-            case Contract.Target.Ref:
-                break;
-            case Contract.Target.Event when admission.SupportsEvents:
-                break;
-            case Contract.Target.Key when admission.SupportsKeys:
+            case Contract.Target.Ref or Contract.Target.Event or Contract.Target.Key:
                 break;
             case Contract.Target.Start start:
                 if (startType is null)

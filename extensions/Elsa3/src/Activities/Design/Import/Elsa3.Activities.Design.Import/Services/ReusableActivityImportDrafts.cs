@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
+using Elsa.Serialization.Core;
 using Elsa3.Activities.Design.Import.Models;
 
 namespace Elsa3.Activities.Design.Import.Services;
@@ -13,7 +14,6 @@ namespace Elsa3.Activities.Design.Import.Services;
 /// </summary>
 public static class ReusableActivityImportDrafts
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     /// <summary>The graph activity provider's key; the import writes its schema-2 manifest.</summary>
     public const string GraphProviderKey = "elsa.activity-graph";
 
@@ -49,7 +49,7 @@ public static class ReusableActivityImportDrafts
         Records = version.Layout
             .Select(position => new ActivityLayoutRecord(
                 position.NodeId,
-                JsonSerializer.SerializeToElement(new { position.X, position.Y }, Json)))
+                JsonSerializer.SerializeToElement(new { position.X, position.Y }, JsonBaseline.Options)))
             .ToArray(),
         CreatedAt = version.CreatedAt,
         LastModifiedAt = version.CreatedAt

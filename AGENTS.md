@@ -12,7 +12,7 @@ The owner-approved coordination scope follows [Issue Bus Lite](https://github.co
 
 ## Repository intent
 
-Serialization work follows the [pre-stable regeneration and first-stable freeze rule](docs/serialization.md#baseline-deviations): regenerate changed fixtures now; change frozen formats and hashes only through an explicit decision after Elsa 4's first stable release.
+Serialization work follows the [pre-stable regeneration and first-stable freeze rule](docs/serialization.md#json-rules): regenerate changed fixtures now; change frozen formats and hashes only through an explicit decision after Elsa 4's first stable release.
 
 `elsa-foundation` is the transitional Elsa foundation workspace. It contains the main Elsa domain core libraries, default foundation implementations, Speckit specs, and architecture knowledge needed to guide the Elsa modular refactor.
 

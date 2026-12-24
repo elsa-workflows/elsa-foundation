@@ -25,17 +25,14 @@ internal static class WorkerDiscoveryBoundaries
             throw new InvalidOperationException("Set a fresh private PostgreSQL database.");
         var dbOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(binding).AddInterceptors(probe).Options;
         var eventHost = new RootPublicEventHost(Kind, true);
-        KernelDb Open() => KernelDb.ForPostgresWorkerPickupQualification(dbOptions, eventHost);
+        KernelDb Open() => KernelDb.ForRoots(dbOptions, eventHost);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         await using (var db = Open())
         {
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "fresh PostgreSQL store");
-            await store.CreateAsync(partitions);
-            await store.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(db, token, partitions);
         }
-        await store.EnableRootSelfSendsAsync(token);
-        await store.EnableRootJobsAsync(token);
-        await store.EnableRootChildrenAsync(token);
+        await store.PrepareOwnerAsync(token);
         var actor = new ProbeActor();
         var roots = store.BindWorkerNode(actor.Withholds);
         ActorAdapter CreateAdapter() => new(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
@@ -196,7 +193,7 @@ internal static class WorkerDiscoveryBoundaries
             var pressure = RootAdmissionPressure.CreateDefault();
             pressure.Refresh(Enumerable.Range(0, partitions).Where(scope => scope != target)
                 .ToDictionary(scope => scope, _ => pressure.Backlog.HighWater + 1), nodes: 1);
-            var ingress = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(10), lockOrdinaryWrites: true, pressure);
+            var ingress = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(10), pressure);
             var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
             var started = await ingress.AdmitProtectedRootStartAsync(Tenant, data, spec, Protect, token, token);
             if (started is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } ||

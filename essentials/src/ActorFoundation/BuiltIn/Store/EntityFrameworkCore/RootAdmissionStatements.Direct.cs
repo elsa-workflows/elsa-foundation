@@ -6,10 +6,9 @@ internal abstract partial class RootAdmissionStatements
     internal abstract Task<long> ReadClockAsync(KernelDb db, CancellationToken token);
 
     /// <summary>
-    /// The actor and creation a root reference names, or null. With <paramref name="guarded"/>, read under the store's format
-    /// lock.
+    /// The actor and creation a root reference names, or null.
     /// </summary>
-    internal abstract Task<CreationAddress?> ReadRootAddressAsync(KernelDb db, string tenant, string reference, bool guarded,
+    internal abstract Task<CreationAddress?> ReadRootAddressAsync(KernelDb db, string tenant, string reference,
         CancellationToken token);
 
     /// <summary>

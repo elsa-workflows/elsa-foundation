@@ -53,10 +53,10 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(true, true)]
     public async Task PostgreSql_registered_child_uses_its_own_persistence_mode(bool wait, bool testRun)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await using var foundation = await SharedPostgresDatabase.CreateAsync("child_mode_foundation", budget.Token);
-        await using var runtime = await SharedPostgresDatabase.CreateAsync("child_mode_runtime", budget.Token);
+        await using var foundation = await PostgresTestDatabase.CreateAsync("child_mode_foundation", budget.Token);
+        await using var runtime = await PostgresTestDatabase.CreateAsync("child_mode_runtime", budget.Token);
         await CheckRegisteredChildModesAsync("PostgreSql", null, foundation.ConnectionString, runtime.ConnectionString, wait, testRun);
     }
 

@@ -8,6 +8,7 @@ using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -82,7 +83,7 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
     public override IReadOnlyList<string> StartChildren(JsonElement? structure)
     {
         if (structure is not { } json) return [];
-        var branches = json.Deserialize<ParallelExecutableStructure>(StateJson) ?? new();
+        var branches = json.Deserialize<ParallelExecutableStructure>(JsonBaseline.Options) ?? new();
         if (branches.Threshold is { } threshold && threshold >= 1 && threshold <= branches.Branches.Count &&
             branches.Branches.Any(branch => branch.Activity is null))
             throw new Contracts.CompositeStructureException("A Parallel with a threshold and an empty branch does not run on this host. Remove the empty branch or the threshold.");
@@ -149,7 +150,7 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
 
     public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
     {
-        var current = state?.Deserialize<JoinState>(StateJson);
+        var current = state?.Deserialize<JoinState>(JsonBaseline.Options);
         // Retry changes the engine's frame. The obligation remains the same branch until it settles.
         return current is { Joined: false } && StringComparer.Ordinal.Equals(child.Child, child.Tag) &&
             current.Pending.Count(pending => StringComparer.Ordinal.Equals(pending, child.Child)) == 1 ? state : null;
@@ -176,8 +177,6 @@ public sealed class Parallel(IActivityExecutionStateStore? activityExecutionStat
 
     private static bool Settle(JoinState state, string child, string? tag) =>
         StringComparer.Ordinal.Equals(child, tag) && state.Pending.Remove(child);
-
-    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
 
     private sealed record JoinState(List<string> Pending, int Threshold)
     {

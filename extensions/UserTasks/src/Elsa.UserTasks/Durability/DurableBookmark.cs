@@ -1,6 +1,7 @@
 extern alias ActivityContracts;
 
 using System.Text.Json;
+using Elsa.Serialization.Core;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.UserTasks.Durability;
@@ -22,7 +23,7 @@ internal sealed class DurableBookmark<TRequest, TSignal, TResponse>(
     internal Contracts.Wait Open(TRequest request) => open.Schedule(request, opensTrackedWait: true);
 
     private JsonElement Signal(string id, string? completionId) =>
-        JsonSerializer.SerializeToElement(signal(id, completionId), JsonSerializerOptions.Web);
+        JsonSerializer.SerializeToElement(signal(id, completionId), JsonBaseline.Options);
 
     internal Contracts.ActivityTransition Cancel(string id) =>
         new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete)
@@ -48,7 +49,7 @@ internal sealed class DurableBookmark<TRequest, TSignal, TResponse>(
 
         if (state.Opened)
         {
-            var notice = payload?.Deserialize<TSignal>(JsonSerializerOptions.Web);
+            var notice = payload?.Deserialize<TSignal>(JsonBaseline.Options);
             if (notice is null || readCompletionId(notice, state.Id) is not { Length: > 0 } id)
                 return invalidResponse();
             return suspend(state with { CompletionId = id }, resolve.Schedule(signal(state.Id, id)));

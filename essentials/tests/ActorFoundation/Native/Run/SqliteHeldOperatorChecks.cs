@@ -24,8 +24,7 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: replies, cancellationToken: token);
             var noOperator = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(file, RetirementKind, replies, token);
-            var definitions = new SqliteAdmissionDefinitions();
-            var reader = new EfStore(() => OpenFoundationDb(file, definitions), postgres: false, fenceInBatch);
+            var reader = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             var executor = new RetirementActor();
             await using var db = OpenFoundationDb(file);
             var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);

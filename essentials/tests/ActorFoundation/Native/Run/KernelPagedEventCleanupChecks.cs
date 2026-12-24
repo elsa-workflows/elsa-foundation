@@ -39,17 +39,17 @@ internal static partial class KernelAuthoredEventChecks
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                var bind = await BindAsync(db);
+                await LockAsync(db);
                 await RootPublicEventPublications.InsertAsync(db, scope.Tenant, key, eventId, occurrence, Guid.NewGuid(),
-                    occurrence, body, now - 20_000, receiptUntil, until, sql => RootPublicEventStarts.Bind(sql, bind), token);
+                    occurrence, body, now - 20_000, receiptUntil, until, token);
                 var publisher = InstanceRef.In(0, "publisher");
-                await RootPublicEventDispatch.AddAsync(db, occurrence, "cleanup-ticket", publisher.Id, publisher.Partition, bind, token);
-                var item = await RootPublicEventDispatch.ReadPendingAsync(db, occurrence, "cleanup-ticket", publisher.Id, publisher.Partition, bind, token)
+                await RootPublicEventDispatch.AddAsync(db, occurrence, "cleanup-ticket", publisher.Id, publisher.Partition, token);
+                var item = await RootPublicEventDispatch.ReadPendingAsync(db, occurrence, "cleanup-ticket", publisher.Id, publisher.Partition, token)
                     ?? throw new InvalidOperationException("The cleanup publication did not land.");
-                Check(await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, bind, token),
+                Check(await RootPublicEventDispatch.ChangeAsync(db, item, item.Position, Contract.PublicationStatus.DeadLettered, token),
                     "the fixture has a durable dead-letter state");
                 await RootPublicEventLiveWaits.RememberPublishedAsync(db, occurrence,
-                    Enumerable.Range(0, 341).Select(index => $"delivery-{index:D3}").ToArray(), bind, token);
+                    Enumerable.Range(0, 341).Select(index => $"delivery-{index:D3}").ToArray(), token);
                 foreach (var reference in references)
                     await db.Database.ExecuteSqlInterpolatedAsync($"""
                         INSERT INTO "FoundationPublicEventTargets"
@@ -72,9 +72,9 @@ internal static partial class KernelAuthoredEventChecks
             {
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                var bind = await BindAsync(db);
-                var next = await RootPublicEventPublications.FindCleanupAsync(db, at, bind, token);
-                var changed = next is not null && await RootPublicEventPublications.CleanupAsync(db, next, at, bind, token);
+                await LockAsync(db);
+                var next = await RootPublicEventPublications.FindCleanupAsync(db, at, token);
+                var changed = next is not null && await RootPublicEventPublications.CleanupAsync(db, next, at, token);
                 await transaction.CommitAsync(token);
                 return changed;
             }
@@ -94,13 +94,11 @@ internal static partial class KernelAuthoredEventChecks
                         """).SingleAsync(token));
             }
 
-            async Task<Func<FormattableString, FormattableString>?> BindAsync(KernelDb db)
+            async Task LockAsync(KernelDb db)
             {
-                if (!db.Database.IsNpgsql()) return null;
-                var marker = await PostgresRootAdmissionStatements.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
-                var bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
+                if (!db.Database.IsNpgsql()) return;
+                await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
                 await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
-                return bind;
             }
         }
         finally { directory.Delete(recursive: true); }

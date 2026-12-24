@@ -79,11 +79,10 @@ public sealed partial class EfStore
             m.InboxScope == InboxKey.FoundationOccurrenceScope && m.EventMatch == null && ids.Contains(m.Id) && !m.Done)
             .OrderBy(m => m.Seq).ToListAsync(token);
         return rows.Count == ids.Length
-            ? [.. rows.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer, RootJobsEnabled))] : null;
+            ? [.. rows.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer, true))] : null;
     }
 
     // A worker-assignment store counts one logical job per entry, independent of how many physical rows represent it.
-    // Legacy profiles continue to use the child-only progression.
     private RootChildEffects WithPagedRootJobs(WorkerRoot root, InstanceRow next, CascadeRegistry registry, RootChildEffects? effects)
     {
         if (effects is null || _rootChildMessageHandle is not { } handle) throw RootShape();
@@ -103,7 +102,7 @@ public sealed partial class EfStore
 
     private static async Task<bool> DischargeRootJobPageAsync(KernelDb db, RootCascadeJobPage page, CancellationToken token)
     {
-        if (!db.UsesRootWorkerAssignments || page.Jobs.Length > CascadeProtocol.PageLimit) return false;
+        if (page.Jobs.Length > CascadeProtocol.PageLimit) return false;
         var parent = page.Parent;
         var actor = new CreationAddress(parent.Actor, 1);
         if (page.ProtectedMembers is { } members && members.Length != page.Jobs.Length) return false;
@@ -116,7 +115,7 @@ public sealed partial class EfStore
             SELECT m.* FROM "Messages" m WHERE m."Target" = {0} AND m."Partition" = {1} AND /*live*/ AND /*ids*/ /*protected*/
             ORDER BY m."Seq"
             """.Replace("/*live*/", IsLiveRootJob("m."), StringComparison.Ordinal).Replace("/*ids*/", memberIds, StringComparison.Ordinal)
-                 .Replace("/*protected*/", page.ProtectedMembers is null ? "" : " AND " + ReferencesLiveJob("m", sameActor: true), StringComparison.Ordinal) +
+                 .Replace("/*protected*/", page.ProtectedMembers is null ? "" : " AND " + ReferencesLiveJob("m"), StringComparison.Ordinal) +
             (postgres ? " FOR UPDATE" : ""), actor.Id, parent.Partition, postgres ? (object)candidates : Json.Write(candidates));
         var rows = await db.Messages.FromSqlInterpolated(read).AsNoTracking().ToArrayAsync(token);
         var byGeneration = rows.ToLookup(row => row.JobGeneration);
@@ -155,37 +154,6 @@ public sealed partial class EfStore
                 SELECT EXISTS (SELECT 1 FROM "FoundationWorkerAssignments" WHERE
                 """ + " " + scoped + """ AND "ReceiptUntil" IS NULL) AS "Value" """, args[..4])).SingleAsync(token);
     }
-
-    internal const string SqliteWorkerChildCascadeColumns = """
-        "Reference" TEXT NOT NULL PRIMARY KEY REFERENCES "FoundationRootBirths" ("Reference"),
-        "Revision" INTEGER NOT NULL CHECK ("Revision" > 0),
-        "Cursor" INTEGER NOT NULL CHECK ("Cursor" > 0),
-        "Children" TEXT NOT NULL CHECK (json_valid("Children") AND json_type("Children") = 'array'),
-        "Jobs" TEXT CHECK ("Jobs" IS NULL OR json_valid("Jobs") AND coalesce(json_array_length("Jobs", '$.Entries') > 0, false)),
-        CHECK ("Cursor" < json_array_length("Children") + coalesce(json_array_length("Jobs", '$.Entries'), 0))
-        """;
-
-    internal static Task InstallRootChildCascadeAsync(KernelDb db, CancellationToken token) =>
-        db.UsesRootWorkerAssignments
-            ? db.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE IF NOT EXISTS "FoundationRootChildCascades" (
-                    "Reference" text COLLATE "C" PRIMARY KEY REFERENCES "FoundationRootBirths" ("Reference"),
-                    "Revision" bigint NOT NULL CHECK ("Revision" > 0),
-                    "Cursor" integer NOT NULL CHECK ("Cursor" > 0),
-                    "Children" jsonb NOT NULL,
-                    "Jobs" jsonb CHECK ("Jobs" IS NULL OR coalesce(jsonb_array_length("Jobs"->'Entries') > 0, false)),
-                    CHECK ("Cursor" < jsonb_array_length("Children") + coalesce(jsonb_array_length("Jobs"->'Entries'), 0)));
-                """, token)
-            : InstallLegacyRootChildCascadeAsync(db, token);
-
-    private static Task InstallLegacyRootChildCascadeAsync(KernelDb db, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync("""
-            CREATE TABLE IF NOT EXISTS "FoundationRootChildCascades" (
-                "Reference" text COLLATE "C" PRIMARY KEY REFERENCES "FoundationRootBirths" ("Reference"),
-                "Revision" bigint NOT NULL CHECK ("Revision" > 0),
-                "Cursor" integer NOT NULL CHECK ("Cursor" > 0),
-                "Children" jsonb NOT NULL CHECK ("Cursor" < jsonb_array_length("Children")));
-            """, token);
 
     internal static string ChildCascadePrefix(string reference) => reference + "/child/cascade/";
 

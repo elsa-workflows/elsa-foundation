@@ -38,7 +38,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -68,20 +67,19 @@ public sealed partial class KernelPublishedExecuteTests
     {
         var file = Environment.GetEnvironmentVariable("KERNEL_DATABASE_COST");
         Skip.If(string.IsNullOrWhiteSpace(file), "Set KERNEL_DATABASE_COST to a report file to measure.");
-        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase);
-        Skip.If(string.IsNullOrWhiteSpace(maintenance), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         var runs = int.TryParse(Environment.GetEnvironmentVariable("KERNEL_DATABASE_COST_RUNS"), out var count) ? count : 200;
         Assert.True(runs > 0, "KERNEL_DATABASE_COST_RUNS must be a positive number of measured runs.");
         var container = Environment.GetEnvironmentVariable("KERNEL_DATABASE_COST_CONTAINER");
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(20));
         var token = deadline.Token;
-        await using var statistics = new Npgsql.NpgsqlConnection(maintenance);
+        await using var statistics = new Npgsql.NpgsqlConnection(PostgresTestDatabase.Server);
         await statistics.OpenAsync(token);
         Skip.IfNot(await ScalarAsync<bool>(statistics, """
             SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
             """, token), "Requires pg_stat_statements in the shared database.");
 
-        await using var database = await SharedPostgresDatabase.CreateAsync("database_cost", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("database_cost", token);
         // The measured database's own setting decides whether its functions are tracked.
         await using (var check = new Npgsql.NpgsqlConnection(database.ConnectionString))
         {

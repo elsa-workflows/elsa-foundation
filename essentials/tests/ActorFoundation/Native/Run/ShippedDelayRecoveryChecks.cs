@@ -53,11 +53,10 @@ internal static class ShippedDelayRecoveryChecks
                 options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ConnectionString);
-            var definitions = new SqliteAdmissionDefinitions();
             KernelDb Open() => OpenWith(options.Options);
             KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
-                : KernelDb.ForSqliteRootRuntime(configuration, definitions);
+                : KernelDb.ForRoots(configuration);
 
             var cold = new EfStore(Open, postgres);
             if (postgres)
@@ -127,7 +126,7 @@ internal static class ShippedDelayRecoveryChecks
             };
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.RootFailedDeliveryRecovery, "the journey verifies its exact store marker");
+            Check(marker.Format == StoreFormat.Shipped, "the journey verifies its exact store marker");
             var sequencedPrefixes = new Dictionary<Contract.ActorRef, Contract.ActorSequencedJournalPage>();
             Contract.ActorRef nativeRoot, flowRoot;
             Contract.Page<Contract.JournalEntry> nativePrefix, flowPrefix;
@@ -489,9 +488,7 @@ internal static class ShippedDelayRecoveryChecks
                     "the provider queues the selected Terminate before an immediate self-send");
 
                 var keeper = new EfStore(Open, postgres, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
-                await keeper.EnableRootSelfSendsAsync(token);
-                await keeper.EnableRootJobsAsync(token);
-                await keeper.EnableRootChildrenAsync(token);
+                await keeper.PrepareOwnerAsync(token);
                 var issuer = keeper.RootSelfIssuer!;
                 // Place a legitimately issued immediate send behind the command while no owner is polling.
                 var key = FoundationSelfSend.Issue(issuer.Handle, CreationProtocol.Origin(timer.Actor, 1), image.Revision, 1, null);

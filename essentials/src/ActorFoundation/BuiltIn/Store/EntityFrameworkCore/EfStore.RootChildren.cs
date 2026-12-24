@@ -17,22 +17,6 @@ public sealed partial class EfStore
     private sealed record StoredChildNotice(string Id, string Payload, bool Final);
     private sealed record StoredChildInput(string Id, string Kind, string? Payload);
 
-    internal async Task EnableRootChildrenAsync(CancellationToken token)
-    {
-        await using var db = create();
-        if (!db.UsesRootChildren || ProtectChildBirths is not null && !db.UsesRootRetirement)
-        {
-            if (ProtectChildBirths is not null)
-                throw new NotSupportedException("Child birth protection requires a profile with owned child births and retirement.");
-            return;
-        }
-        var key = await RootChildStatements.For(db).ReadIssuerKeyAsync(db, token);
-        if (ProtectChildBirths is not null) _rootChildIssuanceKey = key;
-        _takesAttachedTestRuns = db.UsesRootHeldEphemeralRequestTestRuns;
-        _rootChildReference = (tenant, address) => FoundationRootCreator.ReferenceFor(key, tenant, address);
-        _rootChildMessageHandle = seed => FoundationSelfSend.Handle(key, "child-" + seed);
-    }
-
     internal sealed record RootChildStart(string Reference, Message Creator);
 
     internal sealed record RootChildEffects(string ParentReference, string? Children, RootChildStart[] Starts, Message[] Inputs, Message? Notice,
@@ -44,11 +28,11 @@ public sealed partial class EfStore
 
         internal async Task<bool> BindAsync(KernelDb db, string tenant, CancellationToken token)
         {
-            if (!db.UsesRootChildren || PendingBirths is not null && !BirthsProtected) return false;
+            if (PendingBirths is not null && !BirthsProtected) return false;
             if (Starts.Length != 0)
             {
                 if (!await BindRootChildStartsAsync(db, tenant, Starts, token)) return false;
-                if (db.UsesRootScheduleLineage && !await RootScheduleLineage.BindChildrenAsync(db, tenant, ParentReference,
+                if (!await RootScheduleLineage.BindChildrenAsync(db, tenant, ParentReference,
                     Starts.Select(start => start.Reference).ToArray(), token)) return false;
             }
             if (JobPage is { } jobs && !await DischargeRootJobPageAsync(db, jobs, token)) return false;

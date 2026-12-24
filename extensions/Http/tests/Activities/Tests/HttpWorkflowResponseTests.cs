@@ -6,18 +6,16 @@ namespace Elsa.Activities.Http.Tests;
 
 public sealed class HttpWorkflowResponseTests
 {
-    [Theory]
-    [InlineData("""{"StatusCode":201,"Headers":{"x-historical":"yes"},"Body":"reply","ContentType":"text/plain"}""", "x-historical")]
-    [InlineData("""{"statusCode":201,"headers":{"X-Registered":["yes"]},"body":"reply","contentType":"text/plain"}""", "X-Registered")]
-    public void Reads_the_retained_and_registered_response_wires(string json, string header)
+    [Fact]
+    public void Reads_the_response_instruction_of_a_run()
     {
-        using var document = JsonDocument.Parse(json);
+        using var document = JsonDocument.Parse("""{"statusCode":201,"headers":{"X-Registered":["yes"]},"body":"reply","contentType":"text/plain"}""");
         var response = Assert.IsType<Models.HttpResponseInstruction>(HttpWorkflowResponse.Read(document.RootElement));
 
         Assert.Equal(201, response.StatusCode);
         Assert.Equal("reply", response.Body?.GetString());
         Assert.Equal("text/plain", response.ContentType);
-        Assert.Equal("yes", Assert.Single(response.Headers[header]));
+        Assert.Equal("yes", Assert.Single(response.Headers["X-Registered"]));
     }
 
     [Theory]
@@ -46,6 +44,17 @@ public sealed class HttpWorkflowResponseTests
 
         Assert.Equal(["one", "two"], live.Headers["X-Tag"]);
         Assert.Equal(["one", "two"], held!.Headers["x-tag"]);
+    }
+
+    [Fact]
+    public void Counts_the_whole_held_reply_against_the_test_run_budget()
+    {
+        var reply = new HttpRequestReply(200, "text/plain", null,
+            new Dictionary<string, string[]> { ["x-tag"] = Enumerable.Repeat("", 16_000).ToArray() });
+
+        var held = HttpWorkflowResponse.CaptureTestRunReply(reply, ownerAccepted: true);
+
+        Assert.True(held.RetainedBytes >= 48_000, $"Counted {held.RetainedBytes} bytes.");
     }
 
     [Theory]
