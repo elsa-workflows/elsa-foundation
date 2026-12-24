@@ -81,7 +81,7 @@ internal static class ActorListChecks
             await Refused(scope, query, new Contract.PageToken("journal-opaque")),
             "list continuations reject another tenant, altered filters and a different read kind");
         var forgedContext = System.Text.Encoding.UTF8.GetBytes("journal");
-        var wrongKind = new Contract.PageToken(store.SealActorListCursor(forgedContext, started[0]));
+        var wrongKind = new Contract.PageToken(store.SealActorListCursor(forgedContext, new(0, started[0])));
         check(await Refused(scope, query, wrongKind), "even a valid token from another read context cannot continue the list");
 
         var parkView = await reader.GetAsync(scope, new(parked));

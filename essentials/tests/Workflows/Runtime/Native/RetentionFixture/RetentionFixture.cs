@@ -10,9 +10,9 @@ public sealed class RetentionFixture(IActorReads reads, Func<ActorHeader, TimeSp
     private readonly RetentionPass _pass = new(reads, WorkflowActor.ActorType, window, admitDelete);
 
     public async ValueTask<(PageToken? Next, int Examined, int Accepted, int Duplicates)> RunAsync(
-        BoundScope scope, PageToken? from, CancellationToken cancellationToken)
+        BoundScope scope, ActorStatus status, PageToken? from, CancellationToken cancellationToken)
     {
-        var page = await _pass.RunAsync(scope, from, cancellationToken);
+        var page = await _pass.RunAsync(scope, status, from, cancellationToken);
         return (page.Next, page.Examined, page.Accepted, page.Duplicates);
     }
 }

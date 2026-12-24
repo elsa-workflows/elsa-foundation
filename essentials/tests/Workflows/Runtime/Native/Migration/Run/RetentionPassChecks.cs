@@ -6,6 +6,9 @@ namespace Elsa.Workflows.Runtime.Native.Migration;
 
 internal static class RetentionPassChecks
 {
+    private static readonly Contract.ActorStatus[] Ended =
+        [Contract.ActorStatus.Finished, Contract.ActorStatus.Cancelled, Contract.ActorStatus.Faulted];
+
     internal static async Task Run(Action<bool, string> check)
     {
         const long endedAt = 1_702_720_000_000;
@@ -48,46 +51,49 @@ internal static class RetentionPassChecks
             "live owner produces a Park and a distinct terminal Faulted actor in the public read model");
 
         now = endedAt + 10;
-        Contract.PageToken? cursor = null;
         var passes = 0;
         var accepted = 0;
         var examined = 0;
         var replayed = false;
-        do
+        foreach (var status in Ended)
         {
-            var from = cursor;
-            var page = await retention.RunAsync(blue, from);
-            cursor = page.Next;
-            passes++;
-            accepted += page.Accepted;
-            examined += page.Examined;
-            if (!replayed && page.Accepted > 0)
+            Contract.PageToken? cursor = null;
+            do
             {
-                var pendingBefore = Pending().ToArray();
-                var replay = await retention.RunAsync(blue, from);
-                check(replay.Accepted == 0 && replay.Duplicates == page.Accepted && Pending().SequenceEqual(pendingBefore),
-                    "rereading the same page with freshly sealed selections reuses the reserved operations");
-                replayed = true;
-            }
-            if (passes == 1)
-            {
-                try
+                var from = cursor;
+                var page = await retention.RunAsync(blue, status, from);
+                cursor = page.Next;
+                passes++;
+                accepted += page.Accepted;
+                examined += page.Examined;
+                if (!replayed && page.Accepted > 0)
                 {
-                    await retention.RunAsync(red, cursor);
-                    check(false, "a blue continuation cannot open a red retention page");
+                    var pendingBefore = Pending().ToArray();
+                    var replay = await retention.RunAsync(blue, status, from);
+                    check(replay.Accepted == 0 && replay.Duplicates == page.Accepted && Pending().SequenceEqual(pendingBefore),
+                        "rereading the same page with freshly sealed selections reuses the reserved operations");
+                    replayed = true;
                 }
-                catch (ArgumentException error) when (error.ParamName == "from")
+                if (passes == 1)
                 {
-                    check(true, "a blue continuation cannot open a red retention page");
+                    try
+                    {
+                        await retention.RunAsync(red, status, cursor);
+                        check(false, "a blue continuation cannot open a red retention page");
+                    }
+                    catch (ArgumentException error) when (error.ParamName == "from")
+                    {
+                        check(true, "a blue continuation cannot open a red retention page");
+                    }
                 }
-            }
-            if (page.Examined > pageSize || passes > 4)
-                throw new InvalidOperationException("The configured retention page bound did not hold.");
-        } while (cursor is not null);
+                if (page.Examined > pageSize || passes > 5)
+                    throw new InvalidOperationException("The configured retention page bound did not hold.");
+            } while (cursor is not null);
+        }
 
-        check(passes == 4 && examined == 8 && accepted == expectedBlue.Count && replayed &&
+        check(passes == 5 && examined == 7 && accepted == expectedBlue.Count && replayed &&
             Pending().Select(row => row.Actor).ToHashSet().SetEquals(expectedBlue),
-            "four bounded passes select every eligible blue actor and skip younger, retained, running and parked actors");
+            "five bounded passes select every eligible blue actor and skip younger, retained, running and parked actors");
         using var interrupt = new CancellationTokenSource();
         var interrupting = new RetentionPass(reads, actorType.Type, Window, async (scope, actor, selection, token) =>
         {
@@ -97,15 +103,17 @@ internal static class RetentionPassChecks
         });
         try
         {
-            await interrupting.RunAsync(red, cancellationToken: interrupt.Token);
+            await interrupting.RunAsync(red, Contract.ActorStatus.Faulted, cancellationToken: interrupt.Token);
             check(false, "interruption after an admission yields no continuation");
         }
         catch (OperationCanceledException error) when (error.CancellationToken == interrupt.Token)
         {
             check(true, "interruption after an admission yields no continuation");
         }
-        var foreignPage = await retention.RunAsync(red);
-        check(foreignPage is { Next: null, Examined: 2, Accepted: 0, Duplicates: 1 } &&
+        var foreignFinished = await retention.RunAsync(red, Contract.ActorStatus.Finished);
+        var foreignFaulted = await retention.RunAsync(red, Contract.ActorStatus.Faulted);
+        check(foreignFinished is { Next: null, Examined: 1, Accepted: 0, Duplicates: 0, Last: null } &&
+            foreignFaulted is { Next: null, Examined: 1, Accepted: 0, Duplicates: 1 } && foreignFaulted.Last == redFaulted &&
             Pending().Where(row => row.Tenant == red.Tenant).Select(row => row.Actor).ToHashSet().SetEquals(expectedRed),
             "the second tenant replays its interrupted page and applies its own status windows");
 
@@ -149,16 +157,18 @@ internal static class RetentionPassChecks
 
         async Task<int> SweepBlue()
         {
-            Contract.PageToken? from = null;
             var count = 0;
-            for (var pass = 0; pass < 3; pass++)
+            foreach (var status in Ended)
             {
-                var page = await retention.RunAsync(blue, from);
-                count += page.Accepted;
-                if (page.Next is not { } next) return count;
-                from = next;
+                Contract.PageToken? from = null;
+                do
+                {
+                    var page = await retention.RunAsync(blue, status, from);
+                    count += page.Accepted;
+                    from = page.Next;
+                } while (from is not null);
             }
-            throw new InvalidOperationException("The next retention sweep did not finish.");
+            return count;
         }
 
         TimeSpan? Window(Contract.ActorHeader header) => header.Labels.GetValueOrDefault("definition") switch

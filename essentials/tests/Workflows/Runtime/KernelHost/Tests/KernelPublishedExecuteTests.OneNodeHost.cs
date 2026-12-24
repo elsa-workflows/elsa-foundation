@@ -23,25 +23,37 @@ public sealed partial class KernelPublishedExecuteTests
 {
     // One node on an idle store, served over HTTP, and every partition owned: no stimulus waits for a partition to be
     // taken. It runs the last of the published workflows. prepareStore changes the store before the node starts.
-    private sealed class OneNodeHost(SharedPostgresDatabase database, WebApplication app, AsyncServiceScope stores, HttpClient http, string artifact)
-        : IAsyncDisposable
+    private sealed class OneNodeHost : IAsyncDisposable
     {
         internal const long Ended = -1;
 
-        private readonly RuntimeDbContext _runtime = stores.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+        private readonly SharedPostgresDatabase _database;
+        private readonly bool _atomicAdmission;
+        private readonly int _owners;
+        private readonly string _artifact;
+        private WebApplication _app;
+        private AsyncServiceScope _stores;
+        private HttpClient _http;
 
-        internal IWorkflowEvents Events { get; } = app.Services.GetRequiredService<IWorkflowEvents>();
+        private OneNodeHost(SharedPostgresDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact)
+        {
+            (_database, _app, _stores, _atomicAdmission, _owners, _artifact) = (database, app, stores, atomicAdmission, owners, artifact);
+            _http = new HttpClient();
+        }
+
+        private RuntimeDbContext Runtime => _stores.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+
+        internal IServiceProvider Services => _app.Services;
+
+        internal IWorkflowEvents Events => Services.GetRequiredService<IWorkflowEvents>();
 
         internal static async Task<OneNodeHost> StartAsync(string name, bool atomicAdmission, WorkflowExecutable[] executables,
             CancellationToken token, int owners = 1, Func<RuntimeDbContext, Task>? prepareStore = null)
         {
             Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
             var database = await SharedPostgresDatabase.CreateAsync(name, token);
-            var connection = database.ConnectionString;
-            var app = await BuildAtomicHostAsync(connection, connection, null, token, atomicAdmission: atomicAdmission, firstTurn: owners > 1,
-                owners: owners, configureServices: services => services.AddActivityKeys("event"));
-            var shell = app.Services.GetRequiredService<KernelShellRuntime>();
-            await shell.PrepareStoreAsync(token);
+            var app = await BuildAsync(database, atomicAdmission, owners, null, token);
+            await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
             var stores = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             var services = stores.ServiceProvider;
             await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
@@ -59,13 +71,41 @@ public sealed partial class KernelPublishedExecuteTests
 
             if (prepareStore is not null) await prepareStore(services.GetRequiredService<RuntimeDbContext>());
 
-            await shell.StartAsync(token);
-            await app.StartAsync(token);
-            var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
-            var host = new OneNodeHost(database, app, stores, new HttpClient { BaseAddress = new(address) }, executables[^1].Identity.ArtifactId);
-            while (await host._runtime.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Partitions" WHERE "Owner" IS NULL""").SingleAsync(token) != 0)
-                await Task.Delay(50, token);
+            var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId);
+            await host.ServeAsync(token);
             return host;
+        }
+
+        /// <summary>Stops the node and starts another one, with the hosting settings that <paramref name="configure"/> gives it, on the same store.</summary>
+        internal async Task RestartAsync(Action<WorkflowsRuntimeKernelHostingFeature> configure, CancellationToken token)
+        {
+            await StopAsync();
+            _app = await BuildAsync(_database, _atomicAdmission, _owners, configure, token);
+            _stores = await Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
+            _http = new HttpClient();
+            await ServeAsync(token);
+        }
+
+        private static Task<WebApplication> BuildAsync(SharedPostgresDatabase database, bool atomicAdmission, int owners,
+            Action<WorkflowsRuntimeKernelHostingFeature>? configure, CancellationToken token) =>
+            BuildAtomicHostAsync(database.ConnectionString, database.ConnectionString, null, token, atomicAdmission: atomicAdmission,
+                firstTurn: owners > 1, owners: owners, configureServices: services => services.AddActivityKeys("event"), configureHosting: configure);
+
+        private async Task ServeAsync(CancellationToken token)
+        {
+            await Services.GetRequiredService<KernelShellRuntime>().StartAsync(token);
+            await _app.StartAsync(token);
+            _http.BaseAddress = new(Assert.Single(Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses));
+            while (await Runtime.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "Partitions" WHERE "Owner" IS NULL""").SingleAsync(token) != 0)
+                await Task.Delay(50, token);
+        }
+
+        private async Task StopAsync()
+        {
+            _http.Dispose();
+            await Services.GetRequiredService<KernelShellRuntime>().StopAsync(CancellationToken.None);
+            await _stores.DisposeAsync();
+            await _app.DisposeAsync();
         }
 
         internal async Task<string> StartRunAsync(CancellationToken token) =>
@@ -73,7 +113,7 @@ public sealed partial class KernelPublishedExecuteTests
 
         internal async Task<WorkflowExecutionStartDispatchView> ExecuteAsync(CancellationToken token)
         {
-            using var response = await PostAsync($"/runtime/workflows/executables/{artifact}/execute", token);
+            using var response = await PostAsync($"/runtime/workflows/executables/{_artifact}/execute", token);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
         }
@@ -85,9 +125,9 @@ public sealed partial class KernelPublishedExecuteTests
         }
 
         internal Task<bool> IsWaitingAsync(CancellationToken token) =>
-            _runtime.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM "Subscriptions") AS "Value" """).SingleAsync(token);
+            Runtime.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM "Subscriptions") AS "Value" """).SingleAsync(token);
 
-        internal Task<string> ReadAsync(FormattableString sql, CancellationToken token) => _runtime.Database.SqlQuery<string>(sql).SingleAsync(token);
+        internal Task<string> ReadAsync(FormattableString sql, CancellationToken token) => Runtime.Database.SqlQuery<string>(sql).SingleAsync(token);
 
         internal async Task WaitForEndAsync(string reference, CancellationToken token)
         {
@@ -95,7 +135,7 @@ public sealed partial class KernelPublishedExecuteTests
         }
 
         /// <summary>Null before the run's first turn and <see cref="Ended"/> after its last one.</summary>
-        internal Task<long?> ReadRevisionAsync(string reference, CancellationToken token) => _runtime.Database.SqlQuery<long?>($"""
+        internal Task<long?> ReadRevisionAsync(string reference, CancellationToken token) => Runtime.Database.SqlQuery<long?>($"""
             SELECT (SELECT CASE WHEN instance."FoundationTerminalRevision" IS NULL THEN instance."Revision" ELSE -1 END
                 FROM "Instances" instance JOIN "FoundationRootBirths" birth
                     ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
@@ -108,16 +148,13 @@ public sealed partial class KernelPublishedExecuteTests
             request.Headers.Add("X-Fixture-Subject", "accepted");
             request.Headers.Add("X-Fixture-Tenant", Scope.Value);
             request.Headers.Add("X-Fixture-Manage", "yes");
-            return await http.SendAsync(request, token);
+            return await _http.SendAsync(request, token);
         }
 
         public async ValueTask DisposeAsync()
         {
-            http.Dispose();
-            await app.Services.GetRequiredService<KernelShellRuntime>().StopAsync(CancellationToken.None);
-            await stores.DisposeAsync();
-            await app.DisposeAsync();
-            await database.DisposeAsync();
+            await StopAsync();
+            await _database.DisposeAsync();
         }
     }
 }

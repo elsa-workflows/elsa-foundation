@@ -41,26 +41,35 @@ internal sealed class ActorList : IActorReads
             query.Type,
             query.Status,
             Labels = labels,
-            query.EndedBefore,
-            query.Parked
+            query.From,
+            query.To,
+            query.Parked,
+            query.Order
         });
-        var after = "";
+        var after = default(Durable.ActorListBookmark);
         if (from is { } token && !_store.TryOpenActorListCursor(context, token.Value, out after))
             throw new ArgumentException("The continuation does not match this actor list.", nameof(from));
 
         var snapshot = _store.ReadFoundationActors(scope.Tenant);
+        var order = Comparer<Durable.ActorListBookmark>.Create((left, right) =>
+        {
+            var time = query.Order == ActorListOrder.Reference ? 0 : left.SortAt.CompareTo(right.SortAt);
+            var ascending = time != 0 ? time : StringComparer.Ordinal.Compare(left.Reference, right.Reference);
+            return query.Order == ActorListOrder.NewestFirst ? -ascending : ascending;
+        });
         var page = snapshot.Actors
-            .Where(actor => StringComparer.Ordinal.Compare(actor.Reference, after) > 0)
             .Where(actor => Matches(actor, query, labels))
-            .OrderBy(actor => actor.Reference, StringComparer.Ordinal)
+            .Select(actor => (Actor: actor, Place: new Durable.ActorListBookmark(SortAt(actor), actor.Reference)))
+            .Where(row => after.Reference is null || order.Compare(row.Place, after) > 0)
+            .OrderBy(row => row.Place, order)
             .Take(_pageSize + 1)
-            .Select(actor => View(scope.Tenant, actor, snapshot.AsOf))
+            .Select(row => View(scope.Tenant, row.Actor, snapshot.AsOf) with { Position = new(_store.SealActorListCursor(context, row.Place)) })
             .ToList();
         PageToken? next = null;
         if (page.Count > _pageSize)
         {
             page.RemoveAt(_pageSize);
-            next = new(_store.SealActorListCursor(context, page[^1].Header.Ref.Id));
+            next = page[^1].Position;
         }
         return new(new Page<ActorView>(page, next, snapshot.AsOf));
     }
@@ -150,10 +159,14 @@ internal sealed class ActorList : IActorReads
         return new(header, _store.SealFoundationSelection(tenant, checkpoint), park, asOf);
     }
 
+    // This store does not keep when an actor started, so the running ones come last.
+    private static long SortAt(Durable.InMemoryStore.ActorCheckpoint actor) => actor.EndedAt ?? long.MaxValue;
+
     private static bool Matches(Durable.InMemoryStore.ActorCheckpoint actor, ActorQuery query, KeyValuePair<string, string>[] labels) =>
         (query.Type is null || query.Type == actor.Row.Model) &&
         (query.Status is null || query.Status == (ActorStatus)actor.Row.Status) &&
-        (query.EndedBefore is null || actor.EndedAt < query.EndedBefore) &&
+        (query.From is null || SortAt(actor) >= query.From) &&
+        (query.To is null || SortAt(actor) <= query.To) &&
         (query.Parked is null || query.Parked == (actor.Park is not null)) &&
         labels.All(label => actor.Header.Labels.GetValueOrDefault(label.Key) == label.Value);
 }

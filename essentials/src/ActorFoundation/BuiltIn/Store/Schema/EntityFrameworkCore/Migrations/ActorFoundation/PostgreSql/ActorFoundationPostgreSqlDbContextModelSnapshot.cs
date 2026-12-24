@@ -28,6 +28,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("text")
                         .UseCollation("C");
 
+                    b.Property<byte[]>("CorrelationKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("DefinitionKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea");
+
                     b.Property<long?>("EndedAt")
                         .HasColumnType("bigint");
 
@@ -54,6 +62,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("ParkRevision")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("SortAt")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -66,8 +77,17 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Reference");
 
+                    b.HasIndex(new[] { "Tenant", "CorrelationKey", "SortAt", "Reference" }, "IX_FoundationActorList_Correlation")
+                        .HasFilter("\"CorrelationKey\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "DefinitionKey", "SortAt", "Reference" }, "IX_FoundationActorList_Definition");
+
                     b.HasIndex(new[] { "Tenant", "Reference" }, "IX_FoundationActorList_Parked")
                         .HasFilter("\"ParkAt\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "Status", "SortAt", "Reference" }, "IX_FoundationActorList_Status");
+
+                    b.HasIndex(new[] { "Tenant", "SortAt", "Reference" }, "IX_FoundationActorList_Time");
 
                     b.ToTable("FoundationActorList", (string)null);
                 });

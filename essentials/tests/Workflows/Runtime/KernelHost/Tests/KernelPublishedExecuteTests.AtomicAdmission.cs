@@ -251,7 +251,7 @@ public sealed partial class KernelPublishedExecuteTests
         bool? firstTurn = false, int? owners = 1, Func<Kernel.Native.Workflow, bool>? eligible = null,
         Func<StartPublishedInlineRun, StartPublishedInlineRun>? inlineRoute = null, bool? atomicAdmission = true,
         bool cacheExecutables = false, bool? groupCommit = null, int? groupCommitInFlight = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null, Action<WorkflowsRuntimeKernelHostingFeature>? configureHosting = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -286,6 +286,7 @@ public sealed partial class KernelPublishedExecuteTests
             AtomicFirstTurn = firstTurn, AtomicFirstTurnOwners = owners, AtomicGroupCommit = groupCommit,
             AtomicGroupCommitInFlight = groupCommitInFlight
         };
+        configureHosting?.Invoke(kernelHosting);
         kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);

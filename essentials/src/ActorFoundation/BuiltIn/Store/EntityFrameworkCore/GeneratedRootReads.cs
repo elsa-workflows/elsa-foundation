@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Bookmark = Kernel.Durable.FoundationJournalPaging.Bookmark;
@@ -177,19 +178,17 @@ internal class GeneratedRootReads(EfStore store, FoundationReadCursor cursor, in
         var labels = query.Labels?.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray() ?? [];
         var context = Encoding.UTF8.GetBytes(DurableKeyJson.Write(new
         {
-            Read = $"{provider}-actor-list/1", scope.Tenant, query.Type, query.Status, Labels = labels, query.EndedBefore, query.Parked
+            Read = $"{provider}-actor-list/1", scope.Tenant, query.Type, query.Status, Labels = labels, query.From, query.To, query.Parked, query.Order
         }));
-        Span<byte> bookmark = stackalloc byte[64];
-        if (from is { } token && !cursor.TryOpen(context, token.Value, bookmark))
+        var after = default(ActorListBookmark);
+        if (from is { } token && !cursor.TryOpenActorList(context, token.Value, out after))
             throw new ArgumentException("The continuation does not match this actor list.", nameof(from));
-        var after = from is null ? "" : Encoding.ASCII.GetString(bookmark);
-        int? status = query.Status is { } filter ? (int)filter : null;
-        var page = await store.ReadRootActorListAsync(scope.Tenant, after, query.Type, status, labels, query.EndedBefore,
-            query.Parked, _pageSize + 1, cancellationToken);
-        var items = page.Items.Take(_pageSize).Select(row => View(scope, row, page.AsOf)).ToArray();
-        PageToken? next = page.Items.Count > _pageSize
-            ? new(cursor.Seal(context, Encoding.ASCII.GetBytes(items[^1].Header.Ref.Id))) : null;
-        return new(items, next, page.AsOf);
+        var page = await store.ReadRootActorListAsync(scope.Tenant, query, after, _pageSize + 1, cancellationToken);
+        var items = page.Items.Take(_pageSize).Select(row => View(scope, row, page.AsOf) with
+        {
+            Position = new(cursor.SealActorList(context, new(row.SortAt, row.Reference)))
+        }).ToArray();
+        return new(items, page.Items.Count > _pageSize ? items[^1].Position : null, page.AsOf);
     }
 
     private ActorView View(BoundScope scope, EfStore.RootListItem row, long asOf)
