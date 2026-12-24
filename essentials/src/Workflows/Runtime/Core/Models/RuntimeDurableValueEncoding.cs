@@ -34,4 +34,10 @@ public sealed record RuntimeDurableValueReadResult(bool Exists, object? Value)
 public static class WellKnownRuntimeDurableValueStorageDrivers
 {
     public const string Json = "elsa.json";
+
+    /// <summary>
+    /// Keeps a value in the process that runs the workflow, for one burst of work, and never stores it. The runtime keeps
+    /// such values itself, so no <see cref="Contracts.IRuntimeDurableValueStorageDriver"/> stands behind this key.
+    /// </summary>
+    public const string Memory = "elsa.memory";
 }

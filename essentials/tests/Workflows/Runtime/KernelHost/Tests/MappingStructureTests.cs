@@ -242,34 +242,34 @@ public sealed class MappingStructureTests
     }
 
     [Theory]
-    [InlineData("elsa.other", false, null, null, "storage driver")]
-    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, true, null, null, "protection policy")]
-    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, "hidden", null, "protection policy")]
-    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Json, false, null, "retained", "protection policy")]
-    public void A_scoped_set_output_refuses_unsupported_storage_or_protection(string driver, bool sensitive, string? redaction, string? retention, string reason)
+    [InlineData(true, null, null)]
+    [InlineData(false, "hidden", null)]
+    [InlineData(false, null, "retained")]
+    public void A_scoped_set_output_refuses_a_value_it_cannot_protect(bool sensitive, string? redaction, string? retention)
     {
         var policy = new ValueProtectionPolicy(DurableValueLifecycle.Instance, DurableValueStorage.Inline,
             isSensitive: sensitive, redactionMode: redaction, retentionPolicy: retention);
-        var executable = Executable(Sequence("root", Graph("approve", out _, outputDriver: driver, outputPolicy: policy)), Variable("v-out", "out"));
+        var executable = Executable(Sequence("root", Graph("approve", out _, outputPolicy: policy)), Variable("v-out", "out"));
 
         var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable));
 
         Assert.Equal("body-output", refusal.Node);
-        Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("protection policy", refusal.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A placed reusable activity: its boundary declares an input, a variable, two outputs and an outcome mapping.</summary>
     internal static ExecutableNode Graph(string id, out string body, string? assignedOutputReference = "result", bool isNullable = false,
         RuntimeInputBinding? amount = null, string outputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, ValueProtectionPolicy? outputPolicy = null,
-        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null, string capture = "out")
+        string outputType = "Int32", RuntimeInputBinding? assigned = null, ExecutableNode? inner = null, string variable = "total", ValueConversionPlan? capturePlan = null, string capture = "out",
+        string inputDriver = WellKnownRuntimeDurableValueStorageDrivers.Json, string variableDriver = WellKnownRuntimeDurableValueStorageDrivers.Json)
     {
         body = "body";
         var descriptor = new
         {
             definitionId = "approve-def", definitionVersionId = "approve-v1", version = "1", templateHash = "sha256:approve", entryNodeId = "body",
-            inputs = new[] { new { referenceKey = "amount", type = new { alias = "Int32" }, storageDriverKey = "json", @default = new { syntax = "Literal", value = (object)5 } } },
-            variables = new[] { new { referenceKey = "v-total", name = variable, type = new { alias = "Int32" }, storageDriverKey = "json", initialValue = new { syntax = "Input", value = (object)new { referenceKey = "amount" } } } },
-            outputs = new[] { new { referenceKey = "result", type = new { alias = outputType }, storageDriverKey = outputDriver }, new { referenceKey = "echo", type = new { alias = "Int32" }, storageDriverKey = "json" } },
+            inputs = new[] { new { referenceKey = "amount", type = new { alias = "Int32" }, storageDriverKey = inputDriver, @default = new { syntax = "Literal", value = (object)5 } } },
+            variables = new[] { new { referenceKey = "v-total", name = variable, type = new { alias = "Int32" }, storageDriverKey = variableDriver, initialValue = new { syntax = "Input", value = (object)new { referenceKey = "amount" } } } },
+            outputs = new[] { new { referenceKey = "result", type = new { alias = outputType }, storageDriverKey = outputDriver }, new { referenceKey = "echo", type = new { alias = "Int32" }, storageDriverKey = WellKnownRuntimeDurableValueStorageDrivers.Json } },
             outputMappings = new[] { new { outputReferenceKey = "echo", source = new { syntax = "Variable", value = (object)new { referenceKey = "v-total" } } } },
             requiredInputReferenceKeys = new[] { "amount" },
             requiredOutputReferenceKeys = new[] { "result" },
@@ -279,15 +279,14 @@ public sealed class MappingStructureTests
         ExecutableNode[] before = inner is null ? [] : [inner];
         var bodyNode = Sequence("body",
             [Set("body-set", "v-total", Request("value", "amount")), .. before,
-            ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputDriver, outputType)]);
+            ScopedSetOutput(assignedOutputReference, assigned ?? VariableRead("value", "v-total", policy: outputPolicy), isNullable, outputType)]);
         return Node(id, "Acme.Approve", [amount ?? Literal("amount", 7, "Int32")], slots: [Slot("activity-graph", bodyNode)],
             captures: [Capture("result", capture, capturePlan)], descriptorType: "elsa.graph-activity", descriptor: descriptor);
     }
 
-    private static ExecutableNode ScopedSetOutput(string? referenceKey, RuntimeInputBinding value, bool isNullable = false,
-        string storageDriverKey = WellKnownRuntimeDurableValueStorageDrivers.Json, string typeAlias = "Int32") =>
+    private static ExecutableNode ScopedSetOutput(string? referenceKey, RuntimeInputBinding value, bool isNullable = false, string typeAlias = "Int32") =>
         new("body-output", "body-output", "elsa.intrinsic.setoutput", "1.0.0", WellKnownRuntimeActivityConsumers.Intrinsic,
-            JsonSerializer.SerializeToElement(new { kind = "SetOutput", referenceKey, storageDriverKey, isNullable, type = new TypeReference(typeAlias) },
+            JsonSerializer.SerializeToElement(new { kind = "SetOutput", referenceKey, isNullable, type = new TypeReference(typeAlias) },
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             new Dictionary<string, RuntimeInputBinding>
             {

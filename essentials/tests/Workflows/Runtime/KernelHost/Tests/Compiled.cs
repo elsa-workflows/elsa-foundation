@@ -80,6 +80,10 @@ internal static partial class Compiled
     public static RuntimeVariableDeclaration Variable(string key, string name, object? initial = null, string alias = "Object") =>
         new(key, name, new ValueTypeDescriptor(alias), Durable, initial is null ? null : Literal(name, initial, alias));
 
+    /// <summary>A variable whose value the storage driver under <paramref name="driver"/> keeps.</summary>
+    public static RuntimeVariableDeclaration StoredVariable(string driver, string key, string name, object? initial = null, string alias = "Object") =>
+        new(key, name, new ValueTypeDescriptor(alias), Durable, initial is null ? null : Literal(name, initial, alias)) { StorageDriverKey = driver };
+
     // ---- nodes ---------------------------------------------------------------------------------------------------------
 
     public static ExecutableNode Node(string id, string type, RuntimeInputBinding[]? inputs = null, ExecutableActivityStructure? structure = null,

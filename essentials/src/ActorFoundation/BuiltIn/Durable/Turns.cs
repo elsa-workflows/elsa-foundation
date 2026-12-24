@@ -207,6 +207,9 @@ public sealed class TurnInput
     /// <summary>The live state between turns, equal to the row's; null when it is not in memory.</summary>
     public object? State => Slot.State;
 
+    /// <summary>What the last committed turn left in this process; never stored.</summary>
+    internal object? Memory => Slot.Memory;
+
     /// <summary>What the starter on this node gave: this activation only, never stored.</summary>
     public object? Ambient => Slot.Ambient;
 
@@ -312,6 +315,7 @@ public sealed class TurnOutcome(string instance)
     /// <summary>Decision 4: the turn keeps its actor in memory, unwritten, until <see cref="Until"/>; <see cref="Row"/> is not written.</summary>
     public bool InMemory;
     public long Until;
+    internal ActorMemory? Memory;     // null when no turn of the actor's own code ran, so what the last one left stays
     public object? Pending;     // what the turns in memory left for the history, kept with the actor until it is written
     internal HashSet<InboxKey> Promoted = [];     // messages held in memory only, written with this outcome
     internal Dictionary<Delivery, Message>? HeldJobResults;
@@ -321,6 +325,9 @@ public sealed class TurnOutcome(string instance)
 
     internal bool Durable => Window is not null || Replied.Exists(r => r.Rpc) || !InMemory && (Row is not null || Journal is not null || Cancelled.Count > 0 || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
 }
+
+/// <summary>What a turn leaves in this process for the actor's next turn. It is never written.</summary>
+internal sealed record ActorMemory(object? Value);
 
 /// <summary>A reply to one consumed request, after commit; it does not subscribe a workflow observer.</summary>
 public sealed record RequestReply(InboxKey Message, string To, string Channel, object? Item)

@@ -128,19 +128,22 @@ public sealed record GraphBoundary
 
     /// <summary>A Complete node's reference key to the boundary's outcome.</summary>
     public IReadOnlyDictionary<string, string> CompleteOutcomes { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    internal bool StoresValues => Inputs.Any(input => input.Storage is not null) || Variables.Any(variable => variable.Storage is not null) ||
+        Outputs.Any(output => output.Storage is not null);
 }
 
 /// <summary>An input of a GraphActivity, bound on its node under its name; unbound, it takes its default, else it is null or, when required, refused.</summary>
-public sealed record GraphInput(string Name, bool Required = false, Binding? Default = null);
+public sealed record GraphInput(string Name, bool Required = false, Binding? Default = null, NativeValueStorage? Storage = null);
 
 /// <summary>A local variable of a GraphActivity's body, initialized where its inputs are visible.</summary>
-public sealed record GraphVariable(string Name, Binding? Value = null);
+public sealed record GraphVariable(string Name, Binding? Value = null, NativeValueStorage? Storage = null);
 
 /// <summary>
 /// An output of a GraphActivity: its mapping, read where its inputs and variables are visible when it completes, or, with
 /// none, what a Set Output in its body assigns it. A required one with neither faults the boundary, as on the old core.
 /// </summary>
-public sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false);
+public sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false, NativeValueStorage? Storage = null);
 
 /// <summary>The value contract pinned on a Set Output assignment in a placed reusable activity.</summary>
 /// <summary>
@@ -191,6 +194,11 @@ public sealed class Node(string id, Type type)
     /// </summary>
     public Dictionary<string, Conversion> CaptureConversions { get; } = new(StringComparer.Ordinal);
     /// <summary>
+    /// The members of this node's result ("" is the whole result) that the state does not keep, because a variable that
+    /// captures one or the output that declares one keeps its value elsewhere.
+    /// </summary>
+    public Dictionary<string, NativeValueStorage> ResultStorage { get; } = new(StringComparer.Ordinal);
+    /// <summary>
     /// The null contracts of the variables this node writes, by variable name: its Set's target or its captures (spec 1232,
     /// #6794). A null written to one faults the node with <c>VF-ACT-004</c>, or writes the contract's default.
     /// </summary>
@@ -236,7 +244,7 @@ public sealed class Node(string id, Type type)
 }
 
 /// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
-internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue);
+internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue, NativeValueStorage? Storage = null);
 
 /// <summary>Identifies the compiled executable that one isolated Dispatch Workflow may start.</summary>
 public sealed record TestRunChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
@@ -353,6 +361,22 @@ public sealed class Workflow
 
     public Node Root { get; }
     public IReadOnlyDictionary<string, JsonNode?> Variables { get; }
+
+    /// <summary>The variables whose values the run's own state does not keep, by name.</summary>
+    public IReadOnlyDictionary<string, NativeValueStorage> VariableStorage { get; init; } = new Dictionary<string, NativeValueStorage>(StringComparer.Ordinal);
+
+    /// <summary>The inputs whose values the run's own state does not keep, by name.</summary>
+    public IReadOnlyDictionary<string, NativeStoredInput> StoredInputs { get; init; } = new Dictionary<string, NativeStoredInput>(StringComparer.Ordinal);
+
+    /// <summary>The outputs whose values the run's own state does not keep, by name.</summary>
+    public IReadOnlyDictionary<string, NativeValueStorage> OutputStorage { get; init; } = new Dictionary<string, NativeValueStorage>(StringComparer.Ordinal);
+
+    private bool? _storesValues;
+
+    /// <summary>Whether anything in the workflow keeps its value outside the run's own state.</summary>
+    internal bool StoresValues => _storesValues ??= VariableStorage.Count != 0 || StoredInputs.Count != 0 || OutputStorage.Count != 0 ||
+        Nodes.Values.Any(node => node.ResultStorage.Count != 0 || node.Graph is { StoresValues: true } ||
+            node.CompositeVariables?.Values.Any(variable => variable.Storage is not null) == true);
 
     /// <summary>The optionally selected published root variable, identified independently of its runtime name.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -78,6 +78,9 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
 
     public async ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
     {
+        // Only the model's own turn hands memory on. A command such as suspend or migrate ends what the process kept.
+        var memory = turn.Memory;
+        turn.Memory = null;
         var header = turn.Header;
         var workflow = ReadHeader(header);
         if (header.Status == ActorStatus.Running && workflow.TestStart is { } test &&
@@ -136,13 +139,14 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
             return;
         }
         var current = ReadState(model, workflow, turn.State, inbox);
-        var modelTurn = new WorkflowTurn(turn, workflow, current, inbox);
+        var modelTurn = new WorkflowTurn(turn, workflow, current, inbox) { Memory = memory };
         if (header.Status == ActorStatus.Running)
             await model.TurnAsync(modelTurn, cancellationToken);
         else
             await reader!.MetadataAsync(modelTurn, header.Status, header.EndedAt, cancellationToken);
 
         turn.State = JsonSerializer.Serialize(modelTurn.State, model.StateType);
+        turn.Memory = modelTurn.Memory;
         // The turn that creates the state is the run's start: its time is kept in the header, which reads list runs by.
         WriteHeader(turn, workflow, modelTurn.Workflow with { Version = model.CheckpointVersion(modelTurn.State), StartedAt = modelTurn.Workflow.StartedAt ?? turn.Now },
             modelLabels: modelTurn.LabelsChanged ? modelTurn.Labels : null);
@@ -380,6 +384,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public long Now => turn.Now;
         public IReadOnlyList<Message> Inbox => inbox;
         public object State { get; set; } = state;
+        public object? Memory { get; set; }
         public object? Ambient => turn.Ambient;
 
         public void Emit(string channel, object? item)

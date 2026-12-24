@@ -50,6 +50,12 @@ public interface IActorTurn
     /// <summary>Messages in delivery order. A command is delivered alone.</summary>
     IReadOnlyList<Message> Inbox { get; }
     string? State { get; set; }
+
+    /// <summary>
+    /// What this process keeps of the actor beside <see cref="State"/> until its next turn, and never stores. A turn finds what
+    /// the last committed turn left. It is null after a restart, on another host, and once this process let the actor go.
+    /// </summary>
+    object? Memory { get; set; }
     object? Ambient { get; }
 
     void Emit(string channel, object? item);

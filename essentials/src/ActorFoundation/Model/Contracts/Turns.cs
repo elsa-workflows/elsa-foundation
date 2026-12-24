@@ -11,6 +11,12 @@ public interface ITurn
     long Now { get; }
     IReadOnlyList<Message> Inbox { get; }
     object State { get; set; }
+
+    /// <summary>
+    /// What this process keeps of the instance beside <see cref="State"/> until its next turn, and never stores. It is null after a
+    /// restart, on another host, and after an operator's command such as suspend or migrate.
+    /// </summary>
+    object? Memory { get; set; }
     object? Ambient { get; }
 
     void Emit(string channel, object? item);

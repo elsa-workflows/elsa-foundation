@@ -40,6 +40,8 @@ internal interface INativeTurn
     ExactWorkflowStart? ExactStart => null;
     long Now { get; }
     NativeState State { get; }
+    /// <summary>What this process keeps of the run until its next turn, and never stores.</summary>
+    object? Memory { get; set; }
     object? Ambient { get; }
     IReadOnlyList<Contract.Message> Items { get; }
     IReceiptClock Clock { get; }

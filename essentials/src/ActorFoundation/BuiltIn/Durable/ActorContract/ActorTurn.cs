@@ -54,6 +54,7 @@ internal sealed partial class ActorAdapter
             Ambient = ambient;
             _row = input.Row ?? NewRow(input.Actor, input.Spec!, input.Taken[input.From].Message);
             State = _row.FoundationNullState ? null : _row.State;
+            Memory = input.Memory;
             _status = header.Status;
             _children = Durable.ChildRegistry.Read(_row.Children);
             var inbox = new List<Contract.Message>();
@@ -73,6 +74,7 @@ internal sealed partial class ActorAdapter
         public long Now { get; }
         public IReadOnlyList<Contract.Message> Inbox { get; }
         public string? State { get; set; }
+        public object? Memory { get; set; }
         public object? Ambient { get; }
 
         void Contract.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
@@ -288,6 +290,7 @@ internal sealed partial class ActorAdapter
             var wasRunning = _row.Status == Durable.InstanceStatus.Running;
             var ended = wasRunning && _status != Contract.ActorStatus.Running;
             var outcome = _turn.Outcome((Durable.InstanceStatus)_status);
+            outcome.Memory = new(Memory);
             outcome.FoundationAssignmentCaptures = _assignments;
             outcome.FoundationRetainedResponse = _retainedResponse;
             var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == Contract.Kinds.Terminate) ||

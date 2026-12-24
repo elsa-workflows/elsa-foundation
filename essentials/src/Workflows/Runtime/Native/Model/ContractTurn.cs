@@ -27,6 +27,7 @@ internal sealed class ContractTurn(Models.ITurn turn, long? endedAt = null,
             : null;
     public long Now => turn.Now;
     public NativeState State => (NativeState)turn.State;
+    public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
     public IReadOnlyList<Contract.Message> Items => turn.Inbox;
     public IReceiptClock Clock { get; } = new ModelReceiptClock(turn.Now, endedAt);
