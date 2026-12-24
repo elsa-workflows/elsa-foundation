@@ -26792,6 +26792,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions.JavaScript",
+          "path": "essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Expressions.JavaScript.Jint",
           "path": "essentials/src/Expressions/JavaScript/Jint/Elsa.Expressions.JavaScript.Jint.csproj"
         },
