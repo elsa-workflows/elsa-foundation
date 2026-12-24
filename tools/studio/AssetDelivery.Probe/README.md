@@ -1,7 +1,7 @@
 # Studio browser asset delivery probe
 
 Manual archive/consumer qualification for [#3352](https://github.com/elsa-workflows/elsa-foundation/issues/3352).
-See the [decision, executed scope and customization limits](../../../docs/reports/studio-browser-asset-delivery.md).
+See the [decision, executed scope and customization limits](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-browser-asset-delivery.md).
 Requires a .NET10 SDK, Python3, the committed Studio frontend inputs and the Studio Playwright Chromium install.
 Node/pnpm build the producer assets and Node drives browser automation. Consumer restore, publish and the
 published server use a restricted PATH with failing node/npm/pnpm/npx shims.

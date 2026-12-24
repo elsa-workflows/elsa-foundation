@@ -6,7 +6,7 @@
 
 **Status**: Implemented — #2052 first Embedded profile and file candidate path; live deployment remains separate
 
-**Input**: [Story #2052](https://github.com/elsa-workflows/elsa-foundation/issues/2052), the [first-profile decision](../../docs/reports/runtime-composition/first-profile-decision.md), [deployable-lock proof](../../docs/reports/runtime-composition/embedded-lock-host-proof.md), and [activation-mapping decision](../../docs/reports/runtime-composition/activation-mapping-boundary.md).
+**Input**: [Story #2052](https://github.com/elsa-workflows/elsa-foundation/issues/2052), the [first-profile decision](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/first-profile-decision.md), [deployable-lock proof](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/embedded-lock-host-proof.md), and [activation-mapping decision](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/activation-mapping-boundary.md).
 
 ## User Scenarios & Testing
 

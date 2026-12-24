@@ -1,6 +1,6 @@
 # Quickstart: Validate Durable-Value Page Reuse
 
-This is the validation guide for the implementation candidate. [The integration checkpoint](evidence/integration-verification.md) and [final bounded correctness qualification](evidence/final-live-verification.md) record the observed source, provider and live outcomes. The commands below describe how to repeat those checks on an owned host and fresh disposable database. Final PR-head hosted gates and resulting-main verification remain required for delivery.
+This is the validation guide for the implementation candidate. [The integration checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/197-bounded-durable-value-page-reuse/evidence/integration-verification.md) and [final bounded correctness qualification](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/197-bounded-durable-value-page-reuse/evidence/final-live-verification.md) record the observed source, provider and live outcomes. The commands below describe how to repeat those checks on an owned host and fresh disposable database. Final PR-head hosted gates and resulting-main verification remain required for delivery.
 
 ## Prerequisites
 

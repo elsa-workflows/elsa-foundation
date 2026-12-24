@@ -218,7 +218,7 @@ Nuplane, or software meeting the same intent, loads and replaces modules at runt
 
 ## Deferred
 
-Not governed until an amendment settles them. Findings: [unfinished work](../../docs/reports/unfinished-work.md); planned work routes through `docs/program-goals/`.
+Not governed until an amendment settles them. Planned work routes through `docs/program-goals/`.
 
 - **§2.12 Configuration & settings classification** (per-host, per-feature, per-tenant, secrets, connection strings), and with it Elsa configuration (formerly Elsa §E4).
 - **§2.23.6 Integration testing** (cross-feature composition, real external systems, deployed bundles); §2.23.1–§2.23.2 do not depend on it.

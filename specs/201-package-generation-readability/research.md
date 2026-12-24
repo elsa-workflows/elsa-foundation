@@ -68,7 +68,7 @@ Normal lifecycle callbacks may observe a drain failure for diagnostics, preservi
 - `src/essentials/Persistence/Schema/ISupersededAssemblySource.cs`, existing query contract.
 - `tests/essentials/Cluster/Readability/Tests/SupersededPackageGenerationTests.cs` and `SupersededPackageGenerationShellTests.cs`, current subject/objective and exact report-count expectations.
 - `.specify/memory/constitution-framework.md`, §§2.6, 2.21.1, 2.23.2–2.23.4; `.specify/memory/constitution.md`, dependency and Elsa packaging rules.
-- [D7](../../docs/plans/modular-hosting-upstream/decisions.md) and the [release plan](../../docs/reports/modular-hosting-release-plan.md), preview/stable qualification boundary.
+- [D7](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/modular-hosting-upstream/decisions.md) and the [release plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/modular-hosting-release-plan.md), preview/stable qualification boundary.
 - [CShells API change at commit `2d81b210`](https://github.com/valence-works/cshells/commit/2d81b210), with canonical [build-participant issue #147](https://github.com/valence-works/cshells/issues/147), [catalog-commit issue #146](https://github.com/valence-works/cshells/issues/146), and [optional integration issue #156](https://github.com/valence-works/cshells/issues/156).
 - The [modular-hosting upstream delivery program](../../docs/program-goals/modular-hosting-upstream-delivery.md) and Foundation [issue #2164](https://github.com/elsa-workflows/elsa-foundation/issues/2164) are the durable ownership and acceptance record.
 

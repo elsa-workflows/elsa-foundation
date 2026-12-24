@@ -94,5 +94,5 @@ Every domain documents what you can replace, what you can contribute, and which 
 | To perform a task | [Skills catalog](skills/catalog.md) |
 | Current priorities | [Programme goals](program-goals/README.md), including the named buckets and the `none/free-flow` state |
 | Generated facts | [Maps](maps/README.md) |
-| Known gaps | [Unfinished work](reports/unfinished-work.md) |
+| Known gaps | [Unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md) |
 | Enforceable gates | The two constitution files under `.specify/memory/` |

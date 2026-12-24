@@ -4,7 +4,7 @@ Baseline: main `851f9291f80061e78b2f7744282d6a2196175196`. Proposed contract; no
 
 ## Approved ownership
 
-Decision: reviewed nonsecret public intent plus separately supplied required private configuration; absent inputs refuse generation. [Sipke's explicit decision](https://github.com/elsa-workflows/elsa-foundation/issues/1959#issuecomment-6023232082) supersedes the pending choice in the original [discovery](../../docs/reports/runtime-composition/portable-unknown-settings.md).
+Decision: reviewed nonsecret public intent plus separately supplied required private configuration; absent inputs refuse generation. [Sipke's explicit decision](https://github.com/elsa-workflows/elsa-foundation/issues/1959#issuecomment-6023232082) supersedes the pending choice in the original [discovery](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/portable-unknown-settings.md).
 
 Rationale: public intent cannot recover unknown original values; supplying a different host directory silently retains different unknown values. The destination must actually supply the matching private carrier. Alternative: classify/map every unknown field before portability, which the owner did not choose.
 

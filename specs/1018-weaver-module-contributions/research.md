@@ -1,6 +1,6 @@
 # Research: Module-owned Weaver contributions
 
-Status: candidate design for #3437; #3438 package evidence precedes signature freeze. Decisions use current source and the [M0 baseline](../../docs/reports/weaver-baseline.md); no live-provider success is claimed.
+Status: candidate design for #3437; #3438 package evidence precedes signature freeze. Decisions use current source and the [M0 baseline](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/weaver-baseline.md); no live-provider success is claimed.
 
 ## Default implementation and feature composition
 

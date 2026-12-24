@@ -2,7 +2,7 @@
 
 ## Package boundary and public surface
 
-The accepted [hosting contract](../../docs/reports/studio-hosting-contract.md) fixes the name Elsa.Studio.Hosting.Themes and public StudioThemeStoreOptions. It explicitly permits private atomic-writer duplication and requires existing Api authorization plus the Hosting mutation gate. JSON endpoint models remain internal; tests use public HTTP with their own wire shapes. The three shell features are the supported discovery/composition types, kept nonsealed with virtual methods. No new persistence interface or optional dependency in base Hosting is needed.
+The accepted [hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md) fixes the name Elsa.Studio.Hosting.Themes and public StudioThemeStoreOptions. It explicitly permits private atomic-writer duplication and requires existing Api authorization plus the Hosting mutation gate. JSON endpoint models remain internal; tests use public HTTP with their own wire shapes. The three shell features are the supported discovery/composition types, kept nonsealed with virtual methods. No new persistence interface or optional dependency in base Hosting is needed.
 
 ## Persistence defect and compatibility
 

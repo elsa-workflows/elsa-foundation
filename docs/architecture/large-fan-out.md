@@ -4,7 +4,7 @@
 > `addffea7c850063d1ebe710b07866ff1640a93cb` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6990560103)). The implementation evidence is owed at K1 to K12,
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page answers design-now question 4 of the
-> [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md#open-questions).
+> [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#open-questions).
 
 A ForEach over 100,000 items, or an ETL job split into 100,000 partitions of work, starts many pieces of work and
 collects their results. On the kernel every piece that runs as a child instance reports to its parent with a message.
@@ -306,7 +306,7 @@ the rest of the kernel's. Rejected options are kept for the record.
 
 ## Contract and evidence
 
-The [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md) states the question, the placement options
+The [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) states the question, the placement options
 and ETL's fit. [Fairness and backpressure](fairness-and-backpressure.md) covers credits and the ingress threshold. The
 prototype's [ETL.md](../../prototypes/kernel-model/models/Etl/ETL.md), [NATIVE.md](../../prototypes/kernel-model/NATIVE.md),
 [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md) and [WRITES.md](../../prototypes/kernel-model/WRITES.md)

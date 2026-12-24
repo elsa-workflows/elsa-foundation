@@ -104,7 +104,7 @@ Then look for guards that scan a **root** instead of naming the module. A test d
 looking at anything. Those need widening to both roots rather than re-pointing, or every move quietly
 shrinks what they cover. Two such sweeps were widened during the Elsa 3 move.
 
-Anything under `docs/reports/` or `specs/` that the audit turns up is a point-in-time record and is
+Anything under `specs/` that the audit turns up is a point-in-time record and is
 deliberately **not** rewritten: those describe where a file was when the report was written.
 
 Adding a project root to the repository means auditing both lists again.

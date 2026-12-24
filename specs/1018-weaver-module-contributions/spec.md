@@ -8,7 +8,7 @@
 
 **Contract maturity**: Provisional candidate under #3437. Independent packed-module gate #3438 remains open before freeze; Program M2–M5 remain open.
 
-**Input**: Owner-authorized Program #3428 M1, candidate contract #3437 and independent package witness #3438. Modules own context, guidance, tools, validation, risk, result rendering and effects. A separately packaged module adds a complete journey without edits to shared Weaver, host or provider logic. This work follows the observed [M0 baseline](../../docs/reports/weaver-baseline.md).
+**Input**: Owner-authorized Program #3428 M1, candidate contract #3437 and independent package witness #3438. Modules own context, guidance, tools, validation, risk, result rendering and effects. A separately packaged module adds a complete journey without edits to shared Weaver, host or provider logic. This work follows the observed [M0 baseline](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/weaver-baseline.md).
 
 ## User Scenarios & Testing *(mandatory)*
 

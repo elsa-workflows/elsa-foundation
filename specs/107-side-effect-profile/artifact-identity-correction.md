@@ -147,7 +147,7 @@ The response branch integrated this correction at `11c852be19a24fd173edb77ab2cdb
 Its production tree equals the accepted main tree and keeps WriteHttpResponse External.
 The merged compiler/golden/refusal checks passed 21/21, and EF profile/non-overwrite checks
 passed 3/3, all without skips. Its rebuilt normal Workbench produced the
-[fresh External fixture](../198-response-replay-safety/evidence/current-format-publication.md).
+[fresh External fixture](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/198-response-replay-safety/evidence/current-format-publication.md).
 The current-runtime child import/execution check passed 1/1 without skips on
 `b42a3995da836a4773832b69df275f179bb42979`, completing C007. Its TRX SHA-256 is
 `4fd5d224d6cb8e8d8778ff42a0abc1b16e4a93283c31422e3802cebf5f102fc5`.

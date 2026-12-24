@@ -20,7 +20,7 @@ the design. Implementation starts at K1, the prototype Worker refactor, before p
 and the review's conditions stay open in the plan's [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions)
 until their evidence lands. The decisions below are the owner's, listed with dates and sources in the
 [kernel decision register](../architecture/decisions.md). Detail lives in the [architecture references](../architecture/README.md)
-and the [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md); this record does not repeat it.
+and the [design sketch](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md); this record does not repeat it.
 
 ## Context
 
@@ -32,7 +32,7 @@ and the [design sketch](../reports/clean-slate-kernel/design-sketch-draft-5.md);
 | HTTP request with its response | 15 | 83 / 80 | 5 (3) / 2; 0 / 0 inline in Ephemeral |
 | Fork, join, one resume | 25 | 131 / 142 | 26 (18) / 11 |
 
-Sources: Elsa 3 measured 15 November ([receipt](../reports/clean-slate-kernel/evidence/elsa3-cost/RECEIPT.md), default
+Sources: Elsa 3 measured 15 November ([receipt](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/evidence/elsa3-cost/RECEIPT.md), default
 configuration, counted until the call returned; its "not apples to apples" section lists the differences in
 guarantees). Elsa 4 and the kernel from [NATIVE.md section 5](../../prototypes/kernel-model/NATIVE.md#5-what-it-costs)
 and the [#2531 closeout](https://github.com/elsa-workflows/elsa-foundation/issues/2531), which gives 64 and 48 on main
@@ -63,7 +63,7 @@ what is built, run and unverified. Prototype checks are design evidence; they qu
 | 2. Durable actors | The durable inbox, the fenced atomic commit of a turn's state and sends, timers, background jobs, events, poison handling, the journal, over the persistence abstraction |
 | 3. Actor types | What an actor does with its messages. A workflow instance is one actor type that runs an execution model; job and plan actors are others |
 
-Runtimes host partitions only, and the built-in runtime ships ([sketch, three layers](../reports/clean-slate-kernel/design-sketch-draft-5.md#three-layers)).
+Runtimes host partitions only, and the built-in runtime ships ([sketch, three layers](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#three-layers)).
 Layers 1 and 2 together are the kernel's built-in **foundation**: an actor implementation on the database. Layer 3 is
 where Elsa adds its own capabilities, behind a strong contract, and a whole foundation is what can be replaced there
 (owner, 16 and 19 November; Non-goals). The Orleans reference adapter, which hosted each partition as a grain under
@@ -81,7 +81,7 @@ An execution model implements `TurnAsync(ITurn)` and `ExecuteJobAsync(IJob)` ove
 inbox and state in memory and produces new state, sends, timers, subscriptions, jobs and journal entries; the kernel
 commits them atomically at the turn's end and only there. Everything that crosses an instance boundary is a message; no
 instance reads another's state. The inbox alone says what is owed
-([sketch, the execution model contract](../reports/clean-slate-kernel/design-sketch-draft-5.md#the-execution-model-contract)).
+([sketch, the execution model contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#the-execution-model-contract)).
 A turn runs with its instance's tenant, which it reads as `ITurn.Instance.Tenant` and cannot change: `Send`, `Start`
 and `Publish` take no tenant, and everything a turn produces carries the instance's tenant
 ([tenancy](../architecture/tenancy.md#where-the-tenant-comes-from)).
@@ -107,7 +107,7 @@ approved with conditions by the independent architecture review on 19 November a
 > models** (every non-owner query). A storage provider implements all four as one unit. A send is recorded atomically
 > with its sender's state and may be delivered later. The prototype's `IKernelStore` and `IActorRuntime` still combine
 > them; the split is part of the first product slice's design
-> ([round 5 H paper](../reports/clean-slate-kernel/log-profile-contract-sketch.md)).
+> ([round 5 H paper](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/log-profile-contract-sketch.md)).
 
 Layer 3 sees a foundation through one contract in plain domain words: the **actor turn** (what an actor type receives
 and returns: its inbox, state, sends, timers, jobs, events, subscriptions, children, journal entries and live output,
@@ -132,7 +132,7 @@ runtime, one node) and **Cluster** (built-in runtime, partitions shared over nod
 profile is withdrawn with the adapter (owner, 19 November): an Orleans or Proto.Actor deployment would come as a
 foundation adapter behind layer 3's contract. **Log** (replicated-log groups) is planned and not designed. A workflow behaves the same under every
 profile, and no capability flag makes it fail on one. Inline execution is chosen per workflow or route
-([sketch, profiles](../reports/clean-slate-kernel/design-sketch-draft-5.md#deployment-profiles-not-runtimes)).
+([sketch, profiles](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#deployment-profiles-not-runtimes)).
 
 ### 5. Virtual partitions and the fence
 
@@ -205,7 +205,7 @@ Timers, messages, events and subscriptions stay inside the fenced commit. Replac
 actor runtime, execution models and actor types, ingress adapters (brokers, webhooks, schedulers as idempotent message
 inserts), egress through jobs or an outbox with the effect key, the wake notifier and a test clock. No external broker
 is the inbox and no scheduler library is the timer engine
-([sketch, extensibility boundary](../reports/clean-slate-kernel/design-sketch-draft-5.md#extensibility-boundary-owner-principle-15-november)).
+([sketch, extensibility boundary](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#extensibility-boundary-owner-principle-15-november)).
 
 *The owner's reading of 19 November (decision 1 of the contract page), approved with conditions by the
 independent architecture review on 19 November at `2825b0ed1` ([verdict](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7010917998)); the paragraph above is the earlier
@@ -223,7 +223,7 @@ the extracted graph engine and StateMachine; synchronous HTTP; PostgreSQL, SQL S
 supported; Studio on the new core with run views on the projections; agents as native activities;
 basic trace context and metrics, retention and delete, admission control, simple instance migration; parked-work
 inspect, retry and discard; values by reference
-([sketch, release 1](../reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november)).
+([sketch, release 1](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november)).
 
 MongoDB remains a prototype. Its qualification and production support are [on hold](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7108927599). The storage contract remains provider-neutral.
 
@@ -348,7 +348,7 @@ The gate 2 review added an eighth page, [tenancy](../architecture/tenancy.md), w
   amendment). Activity code runs at least once in Balanced. No instance
   reads another's state; lists and counts lag the projector. The whole state is rewritten at each commit, which values
   by reference bound. One shared database is the cluster's write ceiling. The sketch's
-  [trade-offs](../reports/clean-slate-kernel/design-sketch-draft-5.md#trade-offs) list the rest.
+  [trade-offs](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#trade-offs) list the rest.
 - **Product work** comes in small PRs behind a host switch, with the old core the default until the switch. Changes to
   kernel behaviour need two independent reviews.
 - **Budgets.** Ten WriteLines under Balanced: 32 SQLite commands or fewer and 16 PostgreSQL round trips or fewer, as
@@ -424,7 +424,7 @@ already superseded.
 ## References
 
 - [Kernel decision register](../architecture/decisions.md) and [architecture references](../architecture/README.md).
-- [Design sketch, draft 5](../reports/clean-slate-kernel/design-sketch-draft-5.md) and the
+- [Design sketch, draft 5](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) and the
   [walkthrough](https://vowful-mustard-pd8t.here.now/).
 - [Program plan, coexistence, retirement and rollback](../program-goals/clean-slate-kernel.md).
 - Prototype: [README](../../prototypes/kernel-model/README.md), [DESIGN](../../prototypes/kernel-model/DESIGN.md),

@@ -67,7 +67,7 @@ represented as preview.81/four-provider certification.
 On clean `codex/642-groundwork-diagnostics-replay` integration head
 `47d3892446022a2b41a678f0913eba51b3ef4662`, with Groundwork resolved at
 `0.0.1-preview.81`, the provider-neutral lifecycle command recorded in
-[`evidence/us3-lifecycle-results.json`](evidence/us3-lifecycle-results.json) passed **49/49** in
+[`evidence/us3-lifecycle-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/us3-lifecycle-results.json) passed **49/49** in
 Release with no failures or skips. The tested head had merged `origin/main`
 `165cf20723e088ca1bcb1530abf2149cabacb2bc`; it was 26 branch commits ahead and 0 behind.
 
@@ -170,7 +170,7 @@ Root independently reproduced the final focused evidence:
 The exact implementation head, resolved preview.86 package/tool family, source
 hashes, provider images/topology, exact commands, and raw totals are retained
 in
-[`evidence/preview86-grouped-trace-results.json`](evidence/preview86-grouped-trace-results.json).
+[`evidence/preview86-grouped-trace-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/preview86-grouped-trace-results.json).
 
 The provider case includes concurrent fragment writes, disposal/reopen, merged
 filtering, newest-window ordering/take, continuation, detail parity, Unicode
@@ -245,7 +245,7 @@ Root reproduced the exact focused evidence on implementation head
 
 The resolved preview.88 package/tool family, exact commands, source hashes,
 provider topology, and result totals are retained in
-[`evidence/preview88-grouped-trace-results.json`](evidence/preview88-grouped-trace-results.json).
+[`evidence/preview88-grouped-trace-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/preview88-grouped-trace-results.json).
 This remains focused correctness evidence only. It is not #646 performance
 evidence, T057 final zero-EF certification, or authorization to delete either
 EF oracle; T050–T057 remain open.
@@ -314,7 +314,7 @@ activation cases and all thirteen schema-selector cases, including the four expl
 provider registrations. A clean `Elsa.Server` Release build completed with **0 errors** and 29
 disclosed pre-existing preview.81 obsolescence warnings in unchanged source. Commands, package
 resolution, source hashes, and retained-result hashes are in
-[`evidence/us4-composition-results.json`](evidence/us4-composition-results.json). These results
+[`evidence/us4-composition-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/us4-composition-results.json). These results
 complete T045 and T049. They do not certify the four-provider promotion matrix, performance, or EF
 deletion; those remain under T050-T057.
 
@@ -356,7 +356,7 @@ An independent scope/test-preservation reviewer then joined the exact final-cand
   four providers through it, and added a four-provider singleton-identity regression.
 - Evidence integrity found that T045/T049 had narrative totals but no exact-head manifest, and that
   “rejects an EF store” overstated an absence assertion. The remediation added the hash-bound
-  [`evidence/us4-composition-results.json`](evidence/us4-composition-results.json) manifest and
+  [`evidence/us4-composition-results.json`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/us4-composition-results.json) manifest and
   narrowed the claim to “no EF diagnostics store is registered or selected.”
 - Scope/test preservation found that the shrink-only
   `tests/Elsa/Architecture/Baselines/ef-core-surface.json` still required the two removed
@@ -438,7 +438,7 @@ retried or overwritten.
 Root verification on branch base Elsa `d16590059a897e83c7098ab20c4909c97602b9c4`
 and Groundwork package family `0.0.1-preview.102` was rerun on the clean exact
 implementation head `6e1b4e1a43740c36cbce724d3d5d5d2b9b37fdc0`. The retained
-[preview.102 evidence manifest](evidence/preview102-provider-remediation-results.json)
+[preview.102 evidence manifest](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/preview102-provider-remediation-results.json)
 binds the implementation tree, configuration and source hashes, resolved
 package/tool family, provider topology, exact commands, totals, skips, and
 retained sanitized result artifacts. The following is abbreviated rerun
@@ -533,7 +533,7 @@ recertification below remains historical and immutable.
 The current Elsa source head for this focused recertification is `8b92d34b7832271daa1ef24986311401c5d56e20`.
 The Groundwork package family resolves exactly to `0.4.0-preview.3`, from tag `v0.4.0-preview.3`
 and release SHA `9de7aa0e6271c311536d2a78a1e6c1f0260e1fda`. The current receipt is
-[preview0403-recertification-results.json](evidence/preview0403-recertification-results.json).
+[preview0403-recertification-results.json](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/preview0403-recertification-results.json).
 
 The shared diagnostics persistence correctness and architecture suite passed 97/97. The initial local
 v2 Structured Logs matrix passed 29/32 and the OpenTelemetry matrix passed 8/11, with SQLite executed
@@ -564,7 +564,7 @@ closeout receipt below remains historical and immutable.
 The adopted Elsa `main` source is `3e694377ff6a73dc6b80e34991222b1f8cd47509`, and every
 Groundwork package pin is exactly `0.4.0-preview.1` from release SHA
 `701229e0a736670f406140ed7c61f00e10156ffd`. The current receipt is
-[preview0401-closeout-results.json](evidence/preview0401-closeout-results.json).
+[preview0401-closeout-results.json](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/139-groundwork-diagnostics-persistence/evidence/preview0401-closeout-results.json).
 
 The focused shared diagnostics suite passed 96/96 before the closeout guard was added. The new
 guard then passed 1/1 and checks package currency, explicit diagnostics project overrides, all 46

@@ -67,7 +67,7 @@ published/source trees. The initial archive verifier also writes a failed receip
 when its check fails before consumer execution. Existing publisher holds and
 read-only validation permissions are unchanged.
 
-The [accepted hosting contract](../../docs/reports/studio-hosting-contract.md)
+The [accepted hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md)
 owns product boundaries. These proofs do not claim arbitrary filesystem mutation,
 source-link cycle recovery, performance measurement, deployed Elsa Server behavior,
 remote publication or deployment.

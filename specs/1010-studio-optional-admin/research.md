@@ -39,7 +39,7 @@ all; N counts inactive unprotected NuGet-version groups across feeds. Legacy cou
 requires deliberate selection. Execute replans under ownership; confirmation binds root/epoch/retention rather than
 a fixed candidate digest. Enrollment remains operator-controlled and never inferred by a browser request.
 
-Sources: qualified [package-store report](../../docs/reports/studio-package-store-qualification.md) and upstream
+Sources: qualified [package-store report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-package-store-qualification.md) and upstream
 [maintenance API/semantics](https://github.com/valence-works/nuplane/blob/80f74d02bef70a0410f9dd21064692bc088bb87c/docs/package-store-maintenance.md).
 
 ## Bounded protected content
