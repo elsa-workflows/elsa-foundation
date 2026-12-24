@@ -16,6 +16,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Design.Core",
           "path": "essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj"
         },
@@ -1565,6 +1570,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
@@ -1577,11 +1587,6 @@
           "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Native.Activities",
-          "path": "essentials/src/Workflows/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj"
         },
         {
           "type": "external",
@@ -6121,6 +6126,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Design.Core",
           "path": "essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj"
         },
@@ -8467,11 +8477,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Expressions.JavaScript.Core",
-          "path": "essentials/src/Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Modularity.Core",
           "path": "essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj"
         },
@@ -10067,6 +10072,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Events",
           "path": "essentials/src/Events/Elsa.Events/Elsa.Events.csproj"
         },
@@ -10166,6 +10176,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Core",
           "path": "essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
         },
@@ -10217,6 +10232,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Graph.Runtime",
           "path": "essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
         },
         {
           "type": "internal",
@@ -10309,6 +10329,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Expressions.Testing",
           "path": "essentials/tests/Expressions/Testing/Elsa.Expressions.Testing.csproj"
         },
@@ -10360,6 +10385,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Scheduling",
           "path": "essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
         },
         {
           "type": "internal",
@@ -10427,6 +10457,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
@@ -10434,6 +10469,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Scripting",
           "path": "essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
         },
         {
           "type": "internal",
@@ -18248,6 +18288,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Decisions.Workflows.Actor",
+          "path": "extensions/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Http",
           "path": "extensions/Http/src/Activities/Elsa.Activities.Http.csproj"
         },
@@ -18315,6 +18360,11 @@
       "package_id": null,
       "line": null,
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Primitives",
+          "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.Workflows.Runtime.Native.Model",
@@ -22589,6 +22639,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
         },
@@ -22611,11 +22666,6 @@
           "type": "internal",
           "id": "Elsa.Workflows.Publishing.Core",
           "path": "essentials/src/Workflows/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Native.Activities",
-          "path": "essentials/src/Workflows/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj"
         },
         {
           "type": "internal",
@@ -26727,11 +26777,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Native.Activities",
-          "path": "essentials/src/Workflows/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Http.Core",
           "path": "extensions/Http/src/Core/Elsa.Http.Core.csproj"
         },
@@ -27004,6 +27049,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Runtime.Core",
           "path": "essentials/src/Activities/Runtime/Core/Elsa.Activities.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
         },
         {
           "type": "internal",
