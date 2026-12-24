@@ -11,15 +11,31 @@ internal sealed class SecretEditor(
     SecretAuditTrail audit,
     TimeProvider timeProvider)
 {
-    /// <summary>Applies <paramref name="change"/>. A missing or deleted secret throws.</summary>
-    public async ValueTask<Secret> EditAsync(string tenantId, string name, string operation, Func<Secret, ValueTask> change, CancellationToken cancellationToken) =>
-        (await ApplyAsync(tenantId, name, operation, required: true, change, cancellationToken))!;
+    /// <summary>
+    /// Applies <paramref name="change"/>. A missing or deleted secret throws, and so does a save that another writer beat:
+    /// with the exception of <paramref name="lostSave"/> when the caller has a more specific one.
+    /// </summary>
+    public async ValueTask<Secret> EditAsync(
+        string tenantId,
+        string name,
+        string operation,
+        Func<Secret, ValueTask> change,
+        CancellationToken cancellationToken,
+        Func<Secret, Exception>? lostSave = null) =>
+        (await ApplyAsync(tenantId, name, operation, required: true, change, lostSave, cancellationToken))!;
 
     /// <summary>Applies <paramref name="change"/>, or returns <see langword="null"/> for a missing or deleted secret.</summary>
     public ValueTask<Secret?> TryEditAsync(string tenantId, string name, string operation, Func<Secret, ValueTask> change, CancellationToken cancellationToken) =>
-        ApplyAsync(tenantId, name, operation, required: false, change, cancellationToken);
+        ApplyAsync(tenantId, name, operation, required: false, change, lostSave: null, cancellationToken);
 
-    private ValueTask<Secret?> ApplyAsync(string tenantId, string name, string operation, bool required, Func<Secret, ValueTask> change, CancellationToken cancellationToken) =>
+    private ValueTask<Secret?> ApplyAsync(
+        string tenantId,
+        string name,
+        string operation,
+        bool required,
+        Func<Secret, ValueTask> change,
+        Func<Secret, Exception>? lostSave,
+        CancellationToken cancellationToken) =>
         audit.RecordFailureAsync(tenantId, operation, name, async () =>
         {
             var loaded = await LoadAsync(tenantId, nameValidator.Normalize(name), cancellationToken);
@@ -29,7 +45,7 @@ internal sealed class SecretEditor(
             var secret = loaded.Secret;
             await change(secret);
             secret.UpdatedAt = timeProvider.GetUtcNow();
-            await SaveAsync(loaded, cancellationToken);
+            await SaveAsync(loaded, lostSave, cancellationToken);
             await audit.RecordAsync(tenantId, operation, secret.Name, "succeeded", null, cancellationToken);
             return secret;
         }, cancellationToken);
@@ -45,7 +61,7 @@ internal sealed class SecretEditor(
         return loaded is { Secret.Status: not SecretStatus.Deleted } ? loaded : null;
     }
 
-    private async ValueTask SaveAsync(SecretRevisionedRecord loaded, CancellationToken cancellationToken)
+    private async ValueTask SaveAsync(SecretRevisionedRecord loaded, Func<Secret, Exception>? lostSave, CancellationToken cancellationToken)
     {
         if (repository is not IRevisionAwareSecretRepository revisionAware)
         {
@@ -55,6 +71,6 @@ internal sealed class SecretEditor(
 
         var result = await revisionAware.SaveWithRevisionAsync(loaded.Secret, loaded.Revision, cancellationToken);
         if (result.Status is not SecretRevisionSaveStatus.Saved)
-            throw new InvalidOperationException(result.Status is SecretRevisionSaveStatus.NotFound ? "Secret not found." : "Secret changed concurrently.");
+            throw lostSave?.Invoke(loaded.Secret) ?? new InvalidOperationException(result.Status is SecretRevisionSaveStatus.NotFound ? "Secret not found." : "Secret changed concurrently.");
     }
 }

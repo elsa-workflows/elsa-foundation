@@ -47,16 +47,9 @@ internal sealed class CreateSecret(
             };
             // Settled before a store holds anything: the bound counts the secret's id, which exists only from here on.
             SecretNameConstraints.ValidateKeyLength(tenantId, normalizedName, secret.Id);
-            var version = new SecretVersion
-            {
-                Version = 1,
-                CreatedAt = now,
-                ExpiresAt = request.ExpiresAt,
-                Payload = SecretPayloads.Create(request.Value, request.ConfigurationKey, request.Metadata)
-            };
-
+            var version = secret.NextVersion(SecretPayloads.Create(request.Value, request.ConfigurationKey, request.Metadata), request.ExpiresAt, now);
             version.Payload = await store.WriteAsync(new SecretWriteContext(secret, version, version.Payload), cancellationToken);
-            secret.Versions.Add(version);
+            secret.AddVersion(version);
 
             if (!await repository.TryAddAsync(secret, cancellationToken))
                 throw new SecretNameInUseException(normalizedName);

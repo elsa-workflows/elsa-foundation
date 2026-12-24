@@ -25,20 +25,21 @@ public sealed class Secret
         .OrderByDescending(x => x.Version)
         .FirstOrDefault();
 
-    /// <summary>Retires every active version and makes a new one current.</summary>
-    public SecretVersion AddVersion(SecretPayload payload, DateTimeOffset? expiresAt, DateTimeOffset now)
+    /// <summary>Prepares the version after the latest one. It counts only once <see cref="AddVersion"/> adds it.</summary>
+    public SecretVersion NextVersion(SecretPayload payload, DateTimeOffset? expiresAt, DateTimeOffset now) => new()
+    {
+        Version = Versions.Count == 0 ? 1 : Versions.Max(x => x.Version) + 1,
+        CreatedAt = now,
+        ExpiresAt = expiresAt,
+        Payload = payload
+    };
+
+    /// <summary>Makes <paramref name="version"/> current and retires every other active version.</summary>
+    public void AddVersion(SecretVersion version)
     {
         SetActiveVersions(SecretStatus.Retired);
-        var version = new SecretVersion
-        {
-            Version = Versions.Count == 0 ? 1 : Versions.Max(x => x.Version) + 1,
-            CreatedAt = now,
-            ExpiresAt = expiresAt,
-            Payload = payload
-        };
         Versions.Add(version);
         Status = SecretStatus.Active;
-        return version;
     }
 
     public void Revoke()

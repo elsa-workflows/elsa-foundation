@@ -23,7 +23,14 @@ internal sealed class RotateSecret(
         await gate.WaitAsync(cancellationToken);
         try
         {
-            return mapper.Map(await editor.EditAsync(tenantId, name, "rotate", secret => AddVersionAsync(secret, request, cancellationToken), cancellationToken));
+            return mapper.Map(await editor.EditAsync(
+                tenantId,
+                name,
+                "rotate",
+                secret => AddVersionAsync(secret, request, cancellationToken),
+                cancellationToken,
+                // The secret was at the expected version when it was loaded, so losing the save means it no longer is.
+                lostSave: request.ExpectedVersion is { } expected ? secret => new SecretVersionConflictException(secret.Name, expected) : null));
         }
         finally
         {
@@ -44,7 +51,9 @@ internal sealed class RotateSecret(
         if (!validation.Succeeded)
             throw new ArgumentException(validation.Error, nameof(request));
 
-        var version = secret.AddVersion(SecretPayloads.Create(request.Value, request.ConfigurationKey, request.Metadata), request.ExpiresAt, timeProvider.GetUtcNow());
+        // The store may take its time or refuse the value, and until it has accepted it the current version stays current.
+        var version = secret.NextVersion(SecretPayloads.Create(request.Value, request.ConfigurationKey, request.Metadata), request.ExpiresAt, timeProvider.GetUtcNow());
         version.Payload = await store.WriteAsync(new SecretWriteContext(secret, version, version.Payload), cancellationToken);
+        secret.AddVersion(version);
     }
 }
