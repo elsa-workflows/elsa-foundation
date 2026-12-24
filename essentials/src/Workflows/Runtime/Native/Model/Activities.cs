@@ -152,7 +152,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary, IIntervent
         context.Complete(outcomes, outputs);
     }
 
-    private static JsonNode? ReadBoundaryMember(string kind, string name, Func<JsonNode?> evaluate)
+    internal static JsonNode? ReadBoundaryMember(string kind, string name, Func<JsonNode?> evaluate)
     {
         try { return evaluate(); }
         catch (NativeExpressionException failed) { throw failed.ForBoundaryMember(kind, name); }

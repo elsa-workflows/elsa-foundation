@@ -25,6 +25,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
         public Dictionary<string, string>? OutputDrivers { get; init; }
         public bool TestsPublishedActivity { get; init; }
         public IRuntimeDurableValueStorageDriver[] Drivers { get; init; } = [];
+        public INativeExpressions? Expressions { get; init; }
     }
 
     public WorkflowExecutable Executable { get; } = executable;
@@ -51,6 +52,7 @@ internal sealed class BurstRun(WorkflowExecutable executable, NativeExecutionMod
             ConsoleOutput = console,
             MaxActivitiesPerTurn = options.ActivitiesPerTurn,
             ValueStorage = new HostValueStorage(drivers),
+            Expressions = options.Expressions,
             ValidateGraphOutput = MappedRunTests.GraphOutputOptions().ValidateGraphOutput,
             HostedComposites = new InstalledComposites(new ServiceCollection().AddSingleton(Registry).BuildServiceProvider()
                 .GetRequiredService<IServiceScopeFactory>())

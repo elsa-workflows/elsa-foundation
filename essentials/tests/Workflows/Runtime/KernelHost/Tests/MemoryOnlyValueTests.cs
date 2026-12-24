@@ -1,6 +1,12 @@
+using Elsa.Expressions;
+using Elsa.Expressions.JavaScript;
+using Elsa.Expressions.JavaScript.Jint;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelHosting;
 using Kernel.Native;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
@@ -149,6 +155,76 @@ public sealed class MemoryOnlyValueTests
         Assert.Equal(715, finished.Output!["before"]!.GetValue<int>());
         Assert.Null(finished.Output["after"]);
     }
+
+    [Fact]
+    public async Task An_output_whose_key_has_a_dot_stays_out_of_every_checkpoint()
+    {
+        const string canary = "canary-7141";
+        var run = await BurstRun.StartAsync(Modes.Balanced, Sequence("root",
+            Reusable([], Sequence("body"), outputs:
+            [
+                new { referenceKey = "card.number", type = new { alias = "String" }, storageDriverKey = Memory }
+            ], outputMappings: [new { outputReferenceKey = "card.number", source = new { syntax = "Literal", value = canary } }]),
+            Wait()));
+
+        Assert.All(run.Checkpoints, checkpoint => Assert.DoesNotContain(canary, checkpoint, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_supplied_input_starts_the_next_burst_from_a_default_that_is_an_expression()
+    {
+        await using var scripts = Scripts();
+        var run = await BurstRun.StartAsync(Modes.Balanced, new() { Expressions = Expressions(scripts) },
+            Reusable([Input("card", "'the ' + 'default'")], Sequence("body",
+                WriteLine("before", Request("text", "card")), Wait(), WriteLine("after", Request("text", "card"))), Literal("card", "supplied", "String")));
+
+        await run.ResumeWaitAsync();
+
+        Assert.Equal(["supplied", "the default"], run.Lines);
+    }
+
+    [Theory]
+    [InlineData(Modes.Balanced)]
+    [InlineData(Modes.Durable)]
+    public async Task A_default_that_fails_in_the_next_burst_faults_the_reusable_activity(string mode)
+    {
+        // The second default reads the first input, which was supplied for the first burst only.
+        await using var scripts = Scripts();
+        var run = await BurstRun.StartAsync(mode, new() { Expressions = Expressions(scripts) },
+            Reusable([Input("card"), Input("upper", "args.card.toUpperCase()")], Sequence("body",
+                WriteLine("before", Request("text", "upper")), Wait(), WriteLine("after", Literal("text", "after"))), Literal("card", "supplied", "String")));
+
+        var ended = await run.ResumeWaitAsync();
+
+        Assert.Equal(["SUPPLIED"], run.Lines);
+        Assert.Equal(Contract.ActorStatus.Faulted, ended.Status);
+        Assert.Contains("input default 'upper'", ended.Output!["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A placed reusable activity with memory-only inputs.</summary>
+    private static ExecutableNode Reusable(object[] inputs, ExecutableNode body, RuntimeInputBinding? supplied = null, object[]? outputs = null,
+        object[]? outputMappings = null) =>
+        Node("reusable", "Acme.Reusable", supplied is null ? [] : [supplied], slots: [Slot("activity-graph", body)], descriptorType: "elsa.graph-activity",
+            descriptor: new { entryNodeId = "body", inputs, outputs, outputMappings });
+
+    private static object Input(string key, string? script = null) => new
+    {
+        referenceKey = key, type = new { alias = "String" }, storageDriverKey = Memory,
+        @default = script is null ? null : new { syntax = "JavaScript", value = script }
+    };
+
+    private static ServiceProvider Scripts()
+    {
+        var services = new ServiceCollection();
+        new ExpressionsFeature().ConfigureServices(services);
+        new JavaScriptFeature().ConfigureServices(services);
+        new JintFeature().ConfigureServices(services);
+        services.AddSingleton<IWellKnownTypeRegistry>(new InstalledActivityTests.Registry(("String", typeof(string))));
+        return services.BuildServiceProvider();
+    }
+
+    private static PortableNativeExpressions Expressions(IServiceProvider services) =>
+        new(() => (services, new MappedRunTests.NoLifetime()), new MappedRunTests.Warnings());
 
     private static readonly IReadOnlyDictionary<string, string> Strict =
         new Dictionary<string, string> { [RuntimeMetadataKeys.LostUpdateMode] = RuntimeMetadataKeys.LostUpdateModeFault };

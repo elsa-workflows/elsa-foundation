@@ -56,8 +56,13 @@ internal sealed partial class Burst
     /// <summary>
     /// One value the state does not keep: its place, the dictionary that holds it while a turn runs, and what a memory-only
     /// one starts a burst with. Without an <paramref name="Initial"/> it starts a burst absent, as before it is first set.
+    /// Only a reusable activity's <paramref name="Initial"/> can be an expression that fails; <paramref name="Owner"/> is its frame.
     /// </summary>
-    private sealed record Place(string Location, NativeValueStorage Storage, IDictionary<string, JsonNode?> Holder, string Name, Func<JsonNode?>? Initial = null);
+    private sealed record Place(string Location, NativeValueStorage Storage, IDictionary<string, JsonNode?> Holder, string Name, Func<JsonNode?>? Initial = null,
+        Frame? Owner = null);
+
+    // The reusable activities that have a value which did not start over, with the first failure of each.
+    private readonly Dictionary<Frame, NativeExpressionException> _notStartedOver = [];
 
     // The values as this turn found them, so that a driver stores a value again only after it changed.
     private readonly Dictionary<string, JsonNode?> _restored = new(StringComparer.Ordinal);
@@ -91,8 +96,32 @@ internal sealed partial class Burst
             else if (_s.StoredValues?.GetValueOrDefault(place.Location) is { } stored)
                 place.Holder[place.Name] = await ValueStorage.DecodeAsync(StoredValue(stored.Driver, place), stored.Encoding, cancellationToken);
             else if (place.Storage.Driver is null && place.Initial is { } initial)
-                place.Holder[place.Name] = initial();
+            {
+                try { place.Holder[place.Name] = initial(); }
+                catch (NativeExpressionException failed) when (place.Owner is { } owner)
+                {
+                    place.Holder[place.Name] = null;
+                    _notStartedOver.TryAdd(owner, failed);
+                }
+            }
             _restored[place.Location] = place.Holder.TryGetValue(place.Name, out var restored) ? restored : null;
+        }
+    }
+
+    /// <summary>
+    /// Faults the reusable activities whose memory-only input has a default that failed when the burst started. This waits for
+    /// work to do, so that a message which only reads or labels the run does not fault it. The body ends with its activity: it
+    /// never runs without the value.
+    /// </summary>
+    private void FaultNotStartedOver()
+    {
+        if (_s.Agenda.Count == 0) return;
+        foreach (var (frame, failed) in _notStartedOver)
+        {
+            // An activity around this one may have faulted first, or a fault of its own waits for an operator.
+            if (!Live(frame) || Blocked(frame.Id)) continue;
+            CancelChildren(frame.Id);
+            Fail(frame, ExpressionFault(frame, failed));
         }
     }
 
@@ -175,7 +204,9 @@ internal sealed partial class Burst
         var inputValues = _s.LexicalScopes[inputs].Values;
         foreach (var input in graph.Inputs.Where(input => input.Storage is not null))
             yield return new($"s:{inputs}/{input.Name}", input.Storage!, inputValues, input.Name,
-                () => input.Default is { } fallback ? Evaluate(fallback, new ValuesScope(this, inputValues)) : null);
+                () => input.Default is { } fallback
+                    ? GraphActivity.ReadBoundaryMember("input default", input.Name, () => Evaluate(fallback, new ValuesScope(this, inputValues)))
+                    : null, frame);
         foreach (var variable in graph.Variables.Where(variable => variable.Storage is not null))
             yield return new($"s:{scope}/{variable.Name}", variable.Storage!, variables.Values, variable.Name,
                 () => variable.Value is { } value ? EvaluateInScope(frame, value, inputs, closed: true) : null);

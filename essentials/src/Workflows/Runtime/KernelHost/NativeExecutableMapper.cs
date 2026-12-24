@@ -534,13 +534,12 @@ public static partial class NativeExecutableMapper
         };
 
         /// <summary>
-        /// Keeps the member of a node's result at <paramref name="path"/> where the variable or output it becomes keeps its
-        /// value, so that the state holds no second copy. Where two disagree, memory-only wins.
+        /// Keeps a member of a node's result, or with "" all of it, where the variable or output it becomes keeps its value, so
+        /// that the state holds no second copy. Where two disagree, memory-only wins.
         /// </summary>
-        private static void KeepResult(Native.Node node, string path, Native.NativeValueStorage? storage)
+        private static void KeepResult(Native.Node node, string member, Native.NativeValueStorage? storage)
         {
             if (storage is null) return;
-            var member = path.Split('.', 2)[0];
             node.ResultStorage[member] = node.ResultStorage.TryGetValue(member, out var other) ? Stricter(other, storage) : storage;
             if (node.ResultStorage.ContainsKey("")) node.ResultStorage[""] = node.ResultStorage.Values.Aggregate(Stricter);
 
@@ -1199,7 +1198,9 @@ public static partial class NativeExecutableMapper
             node.Graph = new Native.GraphBoundary
             {
                 Inputs = [.. inputs.Select((input, index) => new Native.GraphInput(input.ReferenceKey, required.Contains(input.ReferenceKey),
-                    input.Default is { } fallback && (!node.Inputs.ContainsKey(input.ReferenceKey) || IsDirectGraphBinding(fallback.Syntax))
+                    // A supplied input needs its default only where a memory-only value starts over.
+                    input.Default is { } fallback && (!node.Inputs.ContainsKey(input.ReferenceKey) || IsDirectGraphBinding(fallback.Syntax) ||
+                        StorageOf(input.StorageDriverKey) == Native.NativeValueStorage.Memory)
                         ? GraphExpression(id, input.ReferenceKey, fallback, variableNames,
                         outputs: false, input.Type, inputs.Take(index)) : null, StorageOf(input.StorageDriverKey)))],
                 Variables = [.. variables.Select(variable => new Native.GraphVariable(variable.Name,
@@ -1443,14 +1444,16 @@ public static partial class NativeExecutableMapper
                     throw NativeMappingRefusedException.Binding(id, capture.OutputName,
                         $"The output is captured into variable '{target}', which is neither a workflow variable nor a variable of the reusable activity this node is in. Capture it into a workflow variable.");
                 }
-                node.Captures[variable] = ResultPath(id, capture.OutputName, null, id, capture.OutputName).Path;
+                var path = ResultPath(id, capture.OutputName, null, id, capture.OutputName).Path;
+                var member = path.Split('.', 2)[0];
+                node.Captures[variable] = path;
                 node.NullContracts.Remove(variable);
                 if (scope.Graph is null && executable.WorkflowVariables.FirstOrDefault(declaration => NativeName(declaration.Name) == variable) is { } captured)
                 {
                     AddNullContract(node, variable, captured);
-                    KeepResult(node, node.Captures[variable], StorageOf(captured.StorageDriverKey));
+                    KeepResult(node, member, StorageOf(captured.StorageDriverKey));
                 }
-                else KeepResult(node, node.Captures[variable], scope.Graph?.VariableStorage[variable]);
+                else KeepResult(node, member, scope.Graph?.VariableStorage[variable]);
                 // The last capture into a variable is the one that writes it, and its plan the one that applies.
                 if (conversion is not null) node.CaptureConversions[variable] = conversion;
                 else node.CaptureConversions.Remove(variable);

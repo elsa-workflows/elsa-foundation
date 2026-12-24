@@ -372,6 +372,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             if (turn.Items.Any(message => HandlesMetadata(message.Kind))) turn.SendToSelf(NativeKinds.Continue);
             return;
         }
+        FaultNotStartedOver();
         if (_retryAccepted) ContinueBurst();
         else { await DrainAsync(); if (!_checkpointRequested) DrainInputs(); }
         if (_checkpointRequested) ContinueBurst();
