@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Diagnostics;
 using System.Globalization;
 using Elsa.ActorFoundation.TestSupport;

@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
@@ -31,8 +32,8 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
             SELECT "ScheduleActor" FROM "FoundationScheduleOwnerMode" WHERE "Singleton" = 1
             """).SingleOrDefaultAsync(token);
 
-    internal override Task<InventoryRow?> FindRootAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
-        db.Database.SqlQuery<InventoryRow>($"""
+    internal override Task<StoredScheduleRoot?> FindRootAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
+        db.Database.SqlQuery<StoredScheduleRoot>($"""
             SELECT schedule."Key", schedule."Definition", schedule."Reference", schedule."ActorType", birth."Tenant" AS "BirthTenant",
                 birth."Actor" AS "BirthActor", birth."Partition" AS "BirthPartition", birth."Creation" AS "BirthCreation",
                 birth."Creator" AS "BirthCreator"
@@ -41,35 +42,31 @@ internal abstract class CommonRootScheduleStatements : RootScheduleStatements
             WHERE schedule."Tenant" = {tenant} AND schedule."Key" = {key}
             """).SingleOrDefaultAsync(token);
 
-    internal override Task<RootScheduleControls.Watermark?> ReadControlAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
-        db.Database.SqlQuery<RootScheduleControls.Watermark>($"""
+    internal override Task<ScheduleControlMark?> ReadControlAsync(KernelDb db, string tenant, string key, CancellationToken token) =>
+        db.Database.SqlQuery<ScheduleControlMark>($"""
             SELECT "Tenant", "Key", "Definition", "ActorType", "Revision", "Kind", "Fingerprint", "Reference"
             FROM "FoundationScheduleControls" WHERE "Tenant" = {tenant} AND "Key" = {key}
             """).SingleOrDefaultAsync(token);
 
-    internal override Task<int> InsertControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
-        string fingerprint, string? reference, CancellationToken token) =>
+    internal override Task<int> InsertControlAsync(KernelDb db, ScheduleControlMark next, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "FoundationScheduleControls" ("Tenant", "Key", "Definition", "ActorType", "Revision", "Kind", "Fingerprint", "Reference")
-            VALUES ({tenant}, {intent.Key.Key}, {intent.Key.Definition}, {actorType}, {intent.Revision}, {intent.KindName}, {fingerprint}, {reference})
+            VALUES ({next.Tenant}, {next.Key}, {next.Definition}, {next.ActorType}, {next.Revision}, {next.Kind}, {next.Fingerprint}, {next.Reference})
             ON CONFLICT ("Tenant", "Key") DO NOTHING
             """, token);
 
-    internal override Task<int> AdvanceControlAsync(KernelDb db, string tenant, string actorType, ScheduleControlIntent intent,
-        string fingerprint, string? reference, RootScheduleControls.Watermark prior,
-        CancellationToken token) =>
+    internal override Task<int> AdvanceControlAsync(KernelDb db, ScheduleControlMark next, ScheduleControlMark prior, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FoundationScheduleControls" SET "Revision" = {intent.Revision}, "Kind" = {intent.KindName},
-                "Fingerprint" = {fingerprint}, "Reference" = {reference}
-            WHERE "Tenant" = {tenant} AND "Key" = {intent.Key.Key}
-                AND "Definition" = {intent.Key.Definition} AND "ActorType" = {actorType}
-                AND "Revision" = {prior.Revision} AND "Revision" < {intent.Revision} AND "Kind" = {prior.Kind}
+            UPDATE "FoundationScheduleControls" SET "Revision" = {next.Revision}, "Kind" = {next.Kind},
+                "Fingerprint" = {next.Fingerprint}, "Reference" = {next.Reference}
+            WHERE "Tenant" = {next.Tenant} AND "Key" = {next.Key} AND "Definition" = {next.Definition} AND "ActorType" = {next.ActorType}
+                AND "Revision" = {prior.Revision} AND "Revision" < {next.Revision} AND "Kind" = {prior.Kind}
                 AND "Fingerprint" = {prior.Fingerprint} AND coalesce("Reference", '') = {prior.Reference ?? ""}
             """, token);
 
-    internal override Task<OccurrenceBirth?> ReadOccurrenceBirthAsync(KernelDb db, string reference, bool confirmRetirement,
+    internal override Task<StoredWorkflowBirth?> ReadOccurrenceBirthAsync(KernelDb db, string reference, bool confirmRetirement,
         CancellationToken token) =>
-        db.Database.SqlQuery<OccurrenceBirth>($"""
+        db.Database.SqlQuery<StoredWorkflowBirth>($"""
             SELECT birth."Tenant", birth."Actor", birth."Partition", birth."Creation", birth."Creator", birth."Fingerprint",
                 EXISTS (SELECT 1 FROM "FoundationScheduleLineage" lineage WHERE lineage."Reference" = birth."Reference"
                     AND lineage."Tenant" = birth."Tenant" AND lineage."RootReference" = birth."Reference") AS "HasLineage",

@@ -1,10 +1,12 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kernel.Durable;
 using Contract = Kernel.Foundation.Contracts;
 
-namespace Kernel.EntityFramework;
+namespace Kernel.Foundation.Hosting;
 
+/// <summary>How a root creator and a direct message are written into their inbox row. Every store writes the same text.</summary>
 internal static class RootAdmissionWire
 {
     private static readonly JsonSerializerOptions OperatorJson = new()
@@ -98,7 +100,7 @@ internal static class RootAdmissionWire
 
     internal static bool FitsEnvelope(string header, string? payload, string? replyTo = null) =>
         Encoding.UTF8.GetByteCount(header) + (payload is null ? 0L : Encoding.UTF8.GetByteCount(payload)) +
-        (replyTo is null ? 0 : Encoding.UTF8.GetByteCount(replyTo)) <= EfStore.RootContentBytes;
+        (replyTo is null ? 0 : Encoding.UTF8.GetByteCount(replyTo)) <= FoundationMetadataLimits.RootContentBytes;
 
     internal static (string? Text, bool Escaped) EncodePayload(string? payload) =>
         FoundationMetadataLimits.RequiresEnvelope(payload) ? (DurableKeyJson.Write(payload!), true) : (payload, false);

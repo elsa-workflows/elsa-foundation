@@ -10,7 +10,7 @@ public sealed partial class EfStore
     // The generic load treats every root state family as unknown and leaves its bytes intact.
     private const string StableBodyMarker = "wire";
 
-    internal const int RootContentBytes = 16 * 1024 * 1024 - 24 * 1024;
+    internal const int RootContentBytes = FoundationMetadataLimits.RootContentBytes;
 
     internal sealed record RootImage(CreationAddress Actor, string Model, string Definition, string TypeData,
         IReadOnlyDictionary<string, string> Labels, string? State, int StateVersion, long Revision)
