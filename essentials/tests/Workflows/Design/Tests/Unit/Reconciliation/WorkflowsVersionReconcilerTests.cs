@@ -591,7 +591,7 @@ public sealed class WorkflowsVersionReconcilerTests
 
         await reconciler.Reconcile(CancellationToken.None);
 
-        Assert.Equal($"Skipping workflow definition 'wf-new' v1.0.0: {message}", Assert.Single(log.Warnings).Message);
+        Assert.Equal($"Skipping workflow definition 'wf-new' v1.0.0: Graph/UnknownActivityVersion at 'greet': {message}", Assert.Single(log.Warnings).Message);
     }
 
     [Fact]

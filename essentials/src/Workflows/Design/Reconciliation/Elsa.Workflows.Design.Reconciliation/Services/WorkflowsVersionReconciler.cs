@@ -314,7 +314,9 @@ public sealed class WorkflowsVersionReconciler(
         foreach (var refusal in refusals)
         {
             if (refusal.Type == ValidationCategories.UnknownActivityVersion)
-                logger.LogWarning("Skipping workflow definition '{def}' v{v}: {message}", definitionId, version, refusal.Message);
+                logger.LogWarning(
+                    "Skipping workflow definition '{def}' v{v}: {rule} at '{path}': {message}",
+                    definitionId, version, refusal.Type, refusal.Path, refusal.Message);
             else
                 logger.LogWarning(
                     "Skipping workflow definition '{def}' v{v}: {rule} at '{path}'",
