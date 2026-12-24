@@ -93,6 +93,16 @@ public sealed class SecretBindingInputPathRefusalTests
     }
 
     [Fact]
+    public async Task A_registered_activity_accepts_a_secret_reference_on_its_credential()
+    {
+        var executable = await CompileAsync(
+            Node(typeof(RegisteredCredentialActivity), Secret(nameof(RegisteredCredentialActivity.Token))),
+            [typeof(RegisteredCredentialActivity)]);
+
+        Assert.Equal(RuntimeInputBindingSource.SecretRead, executable.RootActivity.InputBindings[nameof(RegisteredCredentialActivity.Token)].Source);
+    }
+
+    [Fact]
     public async Task The_value_outcomes_input_refuses_a_secret_reference()
     {
         // IP20: SendHttpRequest derives its outcome ports from the authored ExpectedStatusCodes literal at publish.
@@ -118,6 +128,16 @@ public sealed class SecretBindingInputPathRefusalTests
             variables: [variable]);
 
         Assert.Equal(SecretBindingDiagnostics.VariableDefaultRefused(VariableReference.WorkflowScopeId, "var-token").Message, exception.Message);
+    }
+
+    [Elsa.Activities.Activity("Test.RegisteredCredential")]
+    private sealed class RegisteredCredentialActivity : Elsa.Activities.Activity<Elsa.Activities.ActivityUnit>
+    {
+        [Elsa.Activities.ActivityInput(IsCredential = true)]
+        public string? Token { get; set; }
+
+        protected override ValueTask<Elsa.Activities.ActivityTransition> ExecuteAsync(Elsa.Activities.ActivityExecutionContext context) =>
+            throw new NotSupportedException();
     }
 
     [RefusesSecretBinding(nameof(Persisted), SecretBindingRefusalReason.PersistedByActivity)]

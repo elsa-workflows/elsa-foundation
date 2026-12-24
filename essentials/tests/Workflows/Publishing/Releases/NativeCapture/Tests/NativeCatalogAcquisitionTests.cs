@@ -16,9 +16,9 @@ public sealed class NativeCatalogAcquisitionTests
     [Fact]
     public async Task Actual_source_owned_publication_and_compiler_feed_original_catalog_evidence_without_rebuild()
     {
-        await using var f = await PublishedNativeFixture.Create(); var childVersion = await f.PublishClrCatalog(); var version = await f.PublishReusableGraph(childVersion); await f.SeedClrWorkflow(version);
-        await f.Publish("actual-clr-workflow-version"); var before = await f.Service<ActivitiesDesignDbContext>().ActivityDefinitionVersionPublications.AsNoTracking().SingleAsync(value => value.DefinitionVersionId == version);
-        await f.Source().ExecuteAsync([new(NativeReleaseCaptureSelections.WorkflowDefinitionVersion, "actual-clr-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
+        await using var f = await PublishedNativeFixture.Create(); var childVersion = await f.PublishWriteLineCatalog(); var version = await f.PublishReusableGraph(childVersion); await f.SeedWorkflow(version);
+        await f.Publish("actual-workflow-version"); var before = await f.Service<ActivitiesDesignDbContext>().ActivityDefinitionVersionPublications.AsNoTracking().SingleAsync(value => value.DefinitionVersionId == version);
+        await f.Source().ExecuteAsync([new(NativeReleaseCaptureSelections.WorkflowDefinitionVersion, "actual-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
         {
             var containers = root.Content.Members.Where(member => member.Key.Kind == ReleaseRuntimeCodecs.WorkflowKind).ToArray();
             await f.CatalogSource().ExecuteAsync(containers, root.Content, new(), async (additions, inner) =>
@@ -61,9 +61,9 @@ public sealed class NativeCatalogAcquisitionTests
     [InlineData(false)]
     public async Task Catalog_and_template_exports_have_separate_explicit_permissions(bool catalogDenied)
     {
-        await using var f = await PublishedNativeFixture.Create(); var childVersion = await f.PublishClrCatalog(); var version = await f.PublishReusableGraph(childVersion); await f.SeedClrWorkflow(version); await f.Publish("actual-clr-workflow-version");
+        await using var f = await PublishedNativeFixture.Create(); var childVersion = await f.PublishWriteLineCatalog(); var version = await f.PublishReusableGraph(childVersion); await f.SeedWorkflow(version); await f.Publish("actual-workflow-version");
         f.CatalogAuthorization.Allow = !catalogDenied; f.TemplateAuthorization.Allow = catalogDenied;
-        await f.Source().ExecuteAsync([new(NativeReleaseCaptureSelections.WorkflowDefinitionVersion, "actual-clr-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
+        await f.Source().ExecuteAsync([new(NativeReleaseCaptureSelections.WorkflowDefinitionVersion, "actual-workflow-version", null, ReleaseRootAction.ActivateServing)], new(), async (root, token) =>
         {
             var error = await Assert.ThrowsAsync<ReleaseCaptureException>(() => f.CatalogSource().ExecuteAsync(root.Content.Members.Where(m => m.Key.Kind == ReleaseRuntimeCodecs.WorkflowKind).ToArray(),
                 root.Content, new(), (_, _) => throw new InvalidOperationException("Denied acquisition reached capture."), token).AsTask());

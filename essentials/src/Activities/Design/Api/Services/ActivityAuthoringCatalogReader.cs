@@ -60,15 +60,13 @@ public sealed class ActivityAuthoringCatalogReader(
         var persisted = new List<ActivityAuthoringDescriptorView>(persistedItems.Length);
         foreach (var item in persistedItems)
         {
-            // Feature attribution is only meaningful for CLR-backed versions: their activity type key is
-            // a well-known type alias that resolves to the providing feature's assembly. Other consumers
-            // (e.g. graph activities) keep source provenance but carry no feature id.
-            var featureId = string.Equals(item.Version.ConsumerKey, ActivityProvenanceConstants.ClrActivityConsumerKey, StringComparison.Ordinal)
-                ? await featureAttributionResolver.ResolveProvidingFeatureAsync(item.Definition.ActivityTypeKey, cancellationToken)
-                : null;
             var clrType = ResolveClrType(item.Definition.ActivityTypeKey);
             var available = item.RuntimeRefusal is null && addableKeys.Contains(item.Definition.ActivityTypeKey);
             var registration = registry?.Find(item.Definition.ActivityTypeKey, item.Version.Version);
+            // Only an activity with a class has a providing feature. Others, such as graph activities, keep source provenance only.
+            var featureId = (registration?.ImplementationType ?? clrType) is { } implementation
+                ? await featureAttributionResolver.ResolveProvidingFeatureAsync(implementation, cancellationToken)
+                : null;
             var result = registration?.Descriptor.Result is { } registeredResult
                 ? new ActivityTypeReferenceView(registeredResult.Type, registeredResult.CollectionKind ?? CollectionKind.Single.ToString())
                 : ResolveResultType(clrType);

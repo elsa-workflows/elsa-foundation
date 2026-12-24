@@ -21,8 +21,8 @@ public sealed class ActivityValueOutcomesAttribute(string inputKey) : Attribute
         ? inputKey
         : throw new ArgumentException("A source input key is required.", nameof(inputKey));
 
-    /// <summary>The outcome taken when the runtime value matches none of the configured items. Defaults to <c>Unmatched</c>.</summary>
-    public string UnmatchedOutcome { get; init; } = "Unmatched";
+    /// <summary>The outcome taken when the runtime value matches none of the configured items; null when the activity has none. Defaults to <c>Unmatched</c>.</summary>
+    public string? UnmatchedOutcome { get; init; } = "Unmatched";
 
     /// <summary>Whether each successful completion selects a named outcome when the input configures outcomes.</summary>
     public bool SelectsOnEveryCompletion { get; init; }

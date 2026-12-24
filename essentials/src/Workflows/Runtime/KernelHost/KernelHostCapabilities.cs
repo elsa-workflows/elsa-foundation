@@ -25,6 +25,9 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// <summary>Whether this shell serves authored request endpoints.</summary>
     public bool RequestEndpoints { get; init; } = true;
 
+    /// <summary>The part of these capabilities that decides which activities the host can run.</summary>
+    internal Elsa.Activities.ActivityRuntimeCapabilities ForActivities => new(Schedules, Timers, Children, RequestEndpoints);
+
     /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
     internal Func<string, bool>? SupportsExpressionLanguage { get; init; }
 

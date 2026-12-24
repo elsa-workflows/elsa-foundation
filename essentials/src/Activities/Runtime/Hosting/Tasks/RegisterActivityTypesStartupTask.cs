@@ -1,3 +1,5 @@
+extern alias ActivityContracts;
+
 using System.Reflection;
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Attributes;
@@ -9,6 +11,7 @@ using Elsa.Serialization.Core;
 using Elsa.Serialization.Core.Exceptions;
 using Elsa.Tasks.Core;
 using Microsoft.Extensions.Logging;
+using IActivityRegistry = ActivityContracts::Elsa.Activities.IActivityRegistry;
 
 namespace Elsa.Activities.Runtime.Tasks;
 
@@ -23,6 +26,8 @@ namespace Elsa.Activities.Runtime.Tasks;
 ///   <item>each activity input/output <b>element type</b>, so a complex- or enum-typed input resolves to its
 ///   real CLR type at compile time instead of falling back to <c>object</c>.</item>
 /// </list>
+/// The types that registered activities (<see cref="IActivityRegistry"/>) take and return are registered from their
+/// registrations; the classes themselves need no alias, because a registration names its class.
 /// A declared activity key is used for the activity class. Ordinary input and output types keep their canonical CLR
 /// aliases. Reconciliation emits the same identity this pass registers.
 /// </summary>
@@ -100,6 +105,11 @@ public sealed class RegisterActivityTypesStartupTask : IStartupTask
 
         foreach (var type in EnumerateRegistrableTypes(assemblies))
             TryRegister(type);
+
+        if (_serviceProvider.GetService(typeof(IActivityRegistry)) is not IActivityRegistry registry)
+            return;
+        foreach (var valueType in registry.All.SelectMany(registration => registration.ValueTypes))
+            TryRegister(TypeReferenceFactory.Decompose(valueType).ElementType);
     }
 
     // The shell's own feature assemblies first, then the providers', then the baseline less every earlier release of a

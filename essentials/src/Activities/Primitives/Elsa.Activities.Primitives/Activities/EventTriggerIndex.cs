@@ -1,9 +1,6 @@
-extern alias ActivityContracts;
-
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ActivityContracts::Elsa.Activities;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 namespace Elsa.Activities.Primitives.Activities;

@@ -13,7 +13,6 @@ namespace Elsa.Activities.Design.Reconciliation.Clr.Services;
 /// </summary>
 public sealed class ClrActivityReconciliationSource(
     IClrAssemblyScanner scanner,
-    IActivityTypeCategoryResolver categoryResolver,
     IOptions<ClrReconciliationOptions> options,
     IActivityRegistry? activityRegistry = null) : IActivityReconciliationSource
 {
@@ -56,16 +55,13 @@ public sealed class ClrActivityReconciliationSource(
     {
         var descriptor = registration.Descriptor;
         var implementation = registration.ImplementationType;
-        // Only the class that supplied this exact CLR row can supply its serialized shape.
         var legacy = implementation is not null && scanner is ClrAssemblyScanner declaredScanner
             ? declaredScanner.ReadRegistered([implementation]).SingleOrDefault(model =>
                 model.ActivityTypeKey == descriptor.Type && model.Version == descriptor.Version)
             : null;
-        var category = descriptor.Presentation.Category ??
-            (implementation is null ? null : categoryResolver.Resolve(implementation, implementation.Assembly));
-        var model = RegisteredActivityCatalogModel.From(descriptor, category, legacy);
+        var model = RegisteredActivityCatalogModel.From(descriptor, legacy);
         if (legacy is null && _options.RegisteredClrVersions.GetValueOrDefault(descriptor.Type) == descriptor.Version)
             model = model with { ProviderKey = ClrAssemblyScanner.ProviderKey };
-        return (model, legacy is null ? null : implementation);
+        return (model, implementation);
     }
 }

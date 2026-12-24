@@ -2631,6 +2631,10 @@ const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.Kind = "elsa.w
 const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.SchemaVersion = "1" -> string!
 const Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.VersionIdMaximumLength = 128 -> int
 static Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.AccessesWorkflowState(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
+Elsa.Activities.Design.Core.Models.CodeActivityProviders
+const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Clr = "elsa.clr-activity" -> string!
+const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Registry = "elsa.activity-registry" -> string!
+static Elsa.Activities.Design.Core.Models.CodeActivityProviders.Contains(string! providerKey) -> bool
 Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution
 Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!
 Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.ActivityPinResolution(System.Text.Json.JsonElement Json, bool Changed, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>! Unresolved) -> void

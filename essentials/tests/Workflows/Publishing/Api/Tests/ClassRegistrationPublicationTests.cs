@@ -35,20 +35,14 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using CronActivity = Elsa.Activities.Scheduling.Activities.Cron;
 using Do = Elsa.Activities.Do.Activities.Do;
-using DelayActivity = Elsa.Activities.Scheduling.Activities.Delay;
-using EventActivity = Elsa.Activities.Primitives.Activities.Event;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
 using If = Elsa.Activities.If.Activities.If;
 using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
-using Publisher = Elsa.Activities.Primitives.Activities.PublishEvent;
-using ReadLineActivity = Elsa.Activities.Primitives.Activities.ReadLine;
 using SequenceActivity = Elsa.Activities.Sequence.Activities.Sequence;
 using Switch = Elsa.Activities.Switch.Activities.Switch;
-using TimerActivity = Elsa.Activities.Scheduling.Activities.Timer;
 using While = Elsa.Activities.While.Activities.While;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
@@ -99,12 +93,6 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(ForEach), "Elsa.ForEach")]
     [InlineData(typeof(SequenceActivity), "Elsa.Sequence")]
     [InlineData(typeof(FlowchartActivity), "Elsa.Flowchart")]
-    [InlineData(typeof(Publisher), "Elsa.PublishEvent")]
-    [InlineData(typeof(EventActivity), "Elsa.Event")]
-    [InlineData(typeof(DelayActivity), "Elsa.Delay")]
-    [InlineData(typeof(TimerActivity), "Elsa.Timer")]
-    [InlineData(typeof(CronActivity), "Elsa.Cron")]
-    [InlineData(typeof(ReadLineActivity), "Elsa.ReadLine")]
     [InlineData(typeof(RunJavaScript), RunJavaScript.ActivityType)]
     public async Task Class_owned_activity_keeps_its_CLR_catalog_row_and_hash(Type activity, string key)
     {
@@ -115,11 +103,6 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal(ClrAssemblyScanner.ProviderKey, current.ConsumerKey);
         Assert.Equal(JsonSerializer.Serialize(previous, JsonBaseline.Options), JsonSerializer.Serialize(current, JsonBaseline.Options));
         Assert.Equal(Hash(previous), Hash(current));
-        if (activity == typeof(DelayActivity))
-        {
-            var disabled = await ReadCatalog(ConfigureInstalled, new(Timers: false));
-            Assert.Equal(Hash(previous), Hash(disabled));
-        }
 
         static void ConfigureInstalled(IServiceCollection services)
         {
@@ -131,25 +114,41 @@ public sealed class ClassRegistrationPublicationTests
             new ActivitiesScriptingFeature().ConfigureServices(services);
         }
 
-        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure, KernelHostCapabilities? capabilities = null)
+        async Task<ActivityVersionReconciliationModel> ReadCatalog(Action<IServiceCollection> configure)
         {
             var services = new ServiceCollection().AddLogging();
-            if (capabilities is not null)
-                services.AddSingleton<IRuntimeActivityCapabilities>(capabilities);
             configure(services);
             new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
             new ClrActivityReconciliationFeature().ConfigureServices(services);
             using var provider = services.BuildServiceProvider();
             using var scope = provider.CreateScope();
             var catalog = scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>();
-            var row = Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
-            if (capabilities is { Timers: false })
-            {
-                var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
-                Assert.Equal("Delay is unavailable on this host. Wait for an event or an HTTP request instead.",
-                    registry.Find(row.ActivityTypeKey, row.Version)?.Unavailable);
-            }
-            return row;
+            return Assert.Single(await catalog.Read(default), row => row.ActivityTypeKey == key);
+        }
+    }
+
+    [Fact]
+    public async Task An_activity_the_host_cannot_run_keeps_its_catalog_row()
+    {
+        var available = await ReadDelay(new());
+        var unavailable = await ReadDelay(new(Timers: false));
+
+        Assert.Null(available.Refusal);
+        Assert.Equal("Delay is unavailable on this host. Wait for an event or an HTTP request instead.", unavailable.Refusal);
+        Assert.Equal(Hash(available.Row), Hash(unavailable.Row));
+
+        static async Task<(ActivityVersionReconciliationModel Row, string? Refusal)> ReadDelay(Activities.ActivityRuntimeCapabilities capabilities)
+        {
+            var services = new ServiceCollection().AddLogging().AddSingleton(capabilities);
+            new KernelActivitiesSchedulingFeature().ConfigureServices(services);
+            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new ClrActivityReconciliationFeature().ConfigureServices(services);
+            using var provider = services.BuildServiceProvider();
+            using var scope = provider.CreateScope();
+            var row = Assert.Single(await scope.ServiceProvider.GetRequiredService<ClrActivityReconciliationSource>().Read(default),
+                row => row.ActivityTypeKey == "Elsa.Delay");
+            var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+            return (row, registry.Find(row.ActivityTypeKey, row.Version)?.Unavailable);
         }
     }
 
@@ -338,7 +337,7 @@ public sealed class ClassRegistrationPublicationTests
         {
             var scanner = provider.GetRequiredService<IClrAssemblyScanner>();
             var options = provider.GetRequiredService<IOptions<ClrReconciliationOptions>>();
-            var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), options, registrations);
+            var source = new ClrActivityReconciliationSource(scanner, options, registrations);
             return (await source.Read(default)).ToArray();
         }
 
@@ -412,6 +411,54 @@ public sealed class ClassRegistrationPublicationTests
     }
 
     [Fact]
+    public async Task A_registered_background_activity_still_meets_every_background_criterion()
+    {
+        var services = Activities.ActivityServiceCollectionExtensions.AddActivity<BackgroundToken>(new ServiceCollection());
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var descriptor = Assert.Single(registry.All).Descriptor;
+        var catalog = SecretBindingCompilerFixture.ActivityVersion(descriptor.Type, Activities.ActivityRegistry.CatalogConsumer,
+            JsonSerializer.SerializeToElement(descriptor, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            [new InputDefinition("Token", "Token", new Elsa.Primitives.Models.TypeReference("String"), null, "Token", null, true)]);
+
+        var executable = await CompileAsync(isSensitive: false);
+        Assert.Equal(ActivityExecutionPlacement.Background, executable.RootActivity.ExecutionPlacement);
+
+        var refusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(isSensitive: true));
+        Assert.Contains("VF-BG-001 (C10)", refusal.Message, StringComparison.Ordinal);
+
+        Task<WorkflowExecutable> CompileAsync(bool isSensitive) => SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("background", catalog.Id,
+                [new ArgumentState("Token", ArgumentValue.FromClr("p@ss", "Literal"), null, null, null, IsSensitive: isSensitive)], [])
+            {
+                ExecutionPlacement = ActivityExecutionPlacement.Background
+            },
+            [], otherVersions: [catalog], installedRegistry: registry);
+    }
+
+    [Fact]
+    public async Task A_registered_script_activity_pins_its_variable_access()
+    {
+        var services = Activities.ActivityServiceCollectionExtensions.AddActivity<ScriptToken>(new ServiceCollection());
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var descriptor = Assert.Single(registry.All).Descriptor;
+        var catalog = SecretBindingCompilerFixture.ActivityVersion(descriptor.Type, Activities.ActivityRegistry.CatalogConsumer,
+            JsonSerializer.SerializeToElement(descriptor, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            [new InputDefinition("Script", "Script", new Elsa.Primitives.Models.TypeReference("String"), null, "Script", null, true)]);
+
+        var executable = await SecretBindingCompilerFixture.CompileAsync(new ActivityNode("script", catalog.Id,
+            [new ArgumentState("Script", ArgumentValue.FromClr("return 1;", "Literal"), null, null, null, null)], []),
+            [], otherVersions: [catalog], installedRegistry: registry);
+
+        var contract = executable.RootActivity.ActivityContract!;
+        Assert.True(contract.AccessesUndeclaredVariables);
+        Assert.True(contract.AccessesWorkflowState);
+    }
+
+    [Fact]
     public async Task Ordinary_registered_input_uses_the_class_member_rule_before_activation()
     {
         var services = Activities.ActivityServiceCollectionExtensions.AddActivity<RenamedInput>(new ServiceCollection());
@@ -469,6 +516,23 @@ public sealed class ClassRegistrationPublicationTests
                 [typeof(Payload)], otherVersions: [catalog], installedRegistry: installed);
     }
 
+    [Fact]
+    public async Task A_registered_result_and_its_outputs_keep_a_nested_collection_type()
+    {
+        var executable = await SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("nested", typeof(NestedOutput).FullName!, [], []), [typeof(NestedOutput)]);
+
+        var contract = executable.RootActivity.ActivityContract!;
+        var rows = ValueTypeDescriptor.FromTypeReference(
+            TypeReferenceFactory.FromClrType(typeof(List<List<int>>), TypeAliasConvention.CanonicalAlias));
+        Assert.NotNull(rows.Element);
+        Assert.Equal(rows, contract.Result.Projections["Rows"].Type);
+
+        executable = await SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("nested", typeof(NestedResult).FullName!, [], []), [typeof(NestedResult)]);
+        Assert.Equal(rows, executable.RootActivity.ActivityContract!.Result.Type);
+    }
+
     [Theory]
     [InlineData(nameof(RenamedInput.Unannotated))]
     [InlineData("legacy-only")]
@@ -493,6 +557,26 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Equal("kept", value.GetProperty("type_name").GetString());
     }
 
+    [Activities.Activity("Tests.ScriptToken"), Activities.Version("1.0.0"), Activities.ActivityScriptOutcomes(nameof(Script))]
+    private sealed class ScriptToken : Activities.Activity<int>
+    {
+        [Activities.ActivityInput]
+        public string? Script { get; set; }
+
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
+    }
+
+    [Activities.Activity("Tests.BackgroundToken"), Activities.Version("1.0.0"), Activities.Background]
+    private sealed class BackgroundToken : Activities.Activity<int>
+    {
+        [Activities.ActivityInput]
+        public string? Token { get; set; }
+
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
+    }
+
     [Activities.Activity("Tests.RenamedInput")]
     [Activities.Version("1.0.0")]
     public sealed class RenamedInput : Activities.Activity<string>
@@ -510,6 +594,22 @@ public sealed class ClassRegistrationPublicationTests
         [JsonConversion(MemberMappings = ["legacy_name=Name"], RefuseUnmatchedMembers = true)]
         public Payload? LegacyOnly { get; set; }
 
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed record NestedRows([property: Activities.Output] List<List<int>> Rows);
+
+    [Activities.Activity("Tests.NestedOutput")]
+    [Activities.Version("1.0.0")]
+    public sealed class NestedOutput : Activities.Activity<NestedRows>
+    {
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    [Activities.Activity("Tests.NestedResult")]
+    [Activities.Version("1.0.0")]
+    public sealed class NestedResult : Activities.Activity<List<List<int>>>
+    {
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
