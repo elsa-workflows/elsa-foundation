@@ -24,7 +24,7 @@ public sealed class SecretRepositoryContractTests
         var repository = repositoryFactory();
         var secret = DeletedSecret();
 
-        await repository.SaveAsync(secret);
+        await repository.TryAddAsync(secret);
 
         Assert.Equal(SecretStatus.Deleted, (await repository.FindAsync(TenantId, secret.Name))!.Status);
     }
@@ -36,7 +36,7 @@ public sealed class SecretRepositoryContractTests
         var repository = repositoryFactory();
         var secret = DeletedSecret();
 
-        await repository.SaveAsync(secret);
+        await repository.TryAddAsync(secret);
 
         Assert.Equal(
             SecretStatus.Deleted,
@@ -49,7 +49,7 @@ public sealed class SecretRepositoryContractTests
     {
         var repository = repositoryFactory();
         var deleted = DeletedSecret();
-        await repository.SaveAsync(deleted);
+        await repository.TryAddAsync(deleted);
         var successor = ActiveSecret(deleted.Name);
 
         Assert.True(await repository.TryAddAsync(successor));
@@ -66,7 +66,7 @@ public sealed class SecretRepositoryContractTests
         var repository = repositoryFactory();
         var revoked = ActiveSecret("payments.api");
         revoked.Status = SecretStatus.Revoked;
-        await repository.SaveAsync(revoked);
+        await repository.TryAddAsync(revoked);
 
         Assert.False(await repository.TryAddAsync(ActiveSecret(revoked.Name)));
 
@@ -81,14 +81,15 @@ public sealed class SecretRepositoryContractTests
     {
         var repository = repositoryFactory();
         var first = DeletedSecret();
-        await repository.SaveAsync(first);
+        await repository.TryAddAsync(first);
         var second = ActiveSecret(first.Name);
         Assert.True(await repository.TryAddAsync(second));
 
         Assert.Equal(SecretStatus.Active, (await repository.FindAsync(TenantId, first.Name))!.Status);
 
-        second.Status = SecretStatus.Deleted;
-        await repository.SaveAsync(second);
+        var holder = (await repository.FindWithRevisionAsync(TenantId, first.Name))!;
+        holder.Secret.Status = SecretStatus.Deleted;
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await repository.SaveAsync(holder.Secret, holder.Revision)).Status);
 
         Assert.Equal(SecretStatus.Deleted, (await repository.FindAsync(TenantId, first.Name))!.Status);
         var deleted = await repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(status: SecretStatus.Deleted));
@@ -97,23 +98,88 @@ public sealed class SecretRepositoryContractTests
 
     [Theory]
     [MemberData(nameof(RepositoryFactories))]
-    public async Task Saving_An_Earlier_Secrets_Deleted_Copy_Leaves_Its_Successor_Holding_The_Name(
+    public async Task A_Writer_That_Loaded_A_Secret_Before_It_Was_Deleted_Cannot_Save_Over_What_Followed(
         string _,
         Func<ISecretRepository> repositoryFactory)
     {
         var repository = repositoryFactory();
-        var earlier = ActiveSecret("payments.api");
-        await repository.SaveAsync(earlier);
-        earlier.Status = SecretStatus.Deleted;
-        await repository.SaveAsync(earlier);
-        var successor = ActiveSecret(earlier.Name);
+        Assert.True(await repository.TryAddAsync(ActiveSecret("payments.api")));
+        var late = (await repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        var deleted = (await repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        deleted.Secret.Status = SecretStatus.Deleted;
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await repository.SaveAsync(deleted.Secret, deleted.Revision)).Status);
+
+        Assert.Equal(SecretRevisionSaveStatus.NotFound, (await repository.SaveAsync(late.Secret, late.Revision)).Status);
+        var successor = ActiveSecret("payments.api");
         Assert.True(await repository.TryAddAsync(successor));
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await repository.SaveAsync(late.Secret, late.Revision)).Status);
 
-        await repository.SaveAsync(earlier);
+        Assert.Equal(successor.Id, (await repository.FindAsync(TenantId, "payments.api"))!.Id);
+    }
 
-        var holder = (await repository.FindAsync(TenantId, earlier.Name))!;
-        Assert.Equal(successor.Id, holder.Id);
-        Assert.Equal(SecretStatus.Active, holder.Status);
+    [Theory]
+    [MemberData(nameof(RepositoryFactories))]
+    public async Task A_Delete_That_Is_Refused_Keeps_The_Secret(string _, Func<ISecretRepository> repositoryFactory)
+    {
+        var repository = repositoryFactory();
+        var restored = DeletedSecret();
+        Assert.True(await repository.TryAddAsync(restored));
+        restored.Status = SecretStatus.Active;
+        Assert.True(await repository.TryAddAsync(restored));
+        var loaded = (await repository.FindWithRevisionAsync(TenantId, restored.Name))!;
+        loaded.Secret.Status = SecretStatus.Deleted;
+
+        // The first deleted copy already has this id.
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
+
+        Assert.Equal(SecretStatus.Active, (await repository.FindAsync(TenantId, restored.Name))!.Status);
+    }
+
+    [Theory]
+    [MemberData(nameof(RepositoryFactories))]
+    public async Task Only_The_First_Of_Two_Writers_That_Loaded_The_Same_Revision_Saves(string _, Func<ISecretRepository> repositoryFactory)
+    {
+        var repository = repositoryFactory();
+        Assert.True(await repository.TryAddAsync(ActiveSecret("payments.api")));
+        var first = (await repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        var second = (await repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        first.Secret.Description = "first";
+        second.Secret.Description = "second";
+
+        var saved = await repository.SaveAsync(first.Secret, first.Revision);
+
+        Assert.Equal(SecretRevisionSaveStatus.Saved, saved.Status);
+        Assert.Equal(SecretRevisionSaveStatus.Conflict, (await repository.SaveAsync(second.Secret, second.Revision)).Status);
+        var stored = (await repository.FindWithRevisionAsync(TenantId, "payments.api"))!;
+        Assert.Equal(("first", saved.Revision), (stored.Secret.Description, stored.Revision));
+    }
+
+    [Theory]
+    [MemberData(nameof(RepositoryFactories))]
+    public async Task Changing_A_Loaded_Or_Added_Secret_Changes_Nothing_Stored(string _, Func<ISecretRepository> repositoryFactory)
+    {
+        var repository = repositoryFactory();
+        var added = ActiveSecret("payments.api");
+        added.Versions[0].Payload.Metadata["key"] = "stored";
+        Assert.True(await repository.TryAddAsync(added));
+
+        Change(added);
+        Change((await repository.FindAsync(TenantId, "payments.api"))!);
+        Change(Assert.Single((await repository.ListPageAsync(TenantId, new SecretRepositoryListRequest())).Items));
+
+        var stored = (await repository.FindAsync(TenantId, "payments.api"))!;
+        Assert.Equal(SecretStatus.Active, stored.Status);
+        Assert.Empty(stored.Tags);
+        var version = Assert.Single(stored.Versions);
+        Assert.Equal((SecretStatus.Active, "stored"), (version.Status, version.Payload.Metadata["key"]));
+
+        static void Change(Secret secret)
+        {
+            secret.Tags.Add("changed");
+            secret.Versions[0].Payload.Metadata["key"] = "changed";
+            secret.Revoke();
+            secret.Versions.Add(new SecretVersion { Version = 2 });
+        }
     }
 
     [Theory]
@@ -123,13 +189,13 @@ public sealed class SecretRepositoryContractTests
         Func<ISecretRepository> repositoryFactory)
     {
         var repository = repositoryFactory();
-        await repository.SaveAsync(ActiveSecret("payments.alpha", "Payments Alpha", scope: "Finance"));
-        await repository.SaveAsync(ActiveSecret("payments.configuration", "Payments Config", SecretStoreNames.Configuration, "Finance"));
-        await repository.SaveAsync(ActiveSecret("payments.other-scope", "Payments Other", scope: "Operations"));
-        await repository.SaveAsync(ActiveSecret("orders.alpha", "Orders Alpha", scope: "Finance"));
+        await repository.TryAddAsync(ActiveSecret("payments.alpha", "Payments Alpha", scope: "Finance"));
+        await repository.TryAddAsync(ActiveSecret("payments.configuration", "Payments Config", SecretStoreNames.Configuration, "Finance"));
+        await repository.TryAddAsync(ActiveSecret("payments.other-scope", "Payments Other", scope: "Operations"));
+        await repository.TryAddAsync(ActiveSecret("orders.alpha", "Orders Alpha", scope: "Finance"));
         var deleted = ActiveSecret("payments.deleted", "Payments Deleted", scope: "Finance");
         deleted.Status = SecretStatus.Deleted;
-        await repository.SaveAsync(deleted);
+        await repository.TryAddAsync(deleted);
 
         var page = await repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(
             search: "PAYMENTS",
@@ -152,15 +218,15 @@ public sealed class SecretRepositoryContractTests
         Func<ISecretRepository> repositoryFactory)
     {
         var repository = repositoryFactory();
-        await repository.SaveAsync(ActiveSecret("a.non-expiring"));
-        await repository.SaveAsync(ActiveSecret("b.future", expiresAt: Now.AddMinutes(1)));
-        await repository.SaveAsync(ActiveSecret("c.at-boundary", expiresAt: Now));
-        await repository.SaveAsync(ActiveSecret("d.expired", expiresAt: Now.AddMinutes(-1)));
-        await repository.SaveAsync(ActiveSecret("e.no-versions", versions: []));
-        await repository.SaveAsync(ActiveSecret(
+        await repository.TryAddAsync(ActiveSecret("a.non-expiring"));
+        await repository.TryAddAsync(ActiveSecret("b.future", expiresAt: Now.AddMinutes(1)));
+        await repository.TryAddAsync(ActiveSecret("c.at-boundary", expiresAt: Now));
+        await repository.TryAddAsync(ActiveSecret("d.expired", expiresAt: Now.AddMinutes(-1)));
+        await repository.TryAddAsync(ActiveSecret("e.no-versions", versions: []));
+        await repository.TryAddAsync(ActiveSecret(
             "f.retired-version",
             versions: [Version(SecretStatus.Retired)]));
-        await repository.SaveAsync(ActiveSecret(
+        await repository.TryAddAsync(ActiveSecret(
             "g.mixed",
             versions:
             [
@@ -169,7 +235,7 @@ public sealed class SecretRepositoryContractTests
             ]));
         var inactiveRoot = ActiveSecret("h.inactive-root");
         inactiveRoot.Status = SecretStatus.Revoked;
-        await repository.SaveAsync(inactiveRoot);
+        await repository.TryAddAsync(inactiveRoot);
 
         var page = await repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(
             activeOnly: true,
@@ -189,9 +255,9 @@ public sealed class SecretRepositoryContractTests
         Func<ISecretRepository> repositoryFactory)
     {
         var repository = repositoryFactory();
-        await repository.SaveAsync(ActiveSecret("c"));
-        await repository.SaveAsync(ActiveSecret("a"));
-        await repository.SaveAsync(ActiveSecret("b"));
+        await repository.TryAddAsync(ActiveSecret("c"));
+        await repository.TryAddAsync(ActiveSecret("a"));
+        await repository.TryAddAsync(ActiveSecret("b"));
 
         var page = await repository.ListPageAsync(TenantId, new SecretRepositoryListRequest(skip: 1, take: 1));
 
@@ -201,14 +267,14 @@ public sealed class SecretRepositoryContractTests
 
     [Theory]
     [MemberData(nameof(RepositoryFactories))]
-    public async Task Save_RejectsNamesOutsideThePortableNormalizedIdentityDomain(
+    public async Task TryAdd_RejectsNamesOutsideThePortableNormalizedIdentityDomain(
         string _,
         Func<ISecretRepository> repositoryFactory)
     {
         var repository = repositoryFactory();
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await repository.SaveAsync(ActiveSecret("Payments Api")));
+            await repository.TryAddAsync(ActiveSecret("Payments Api")));
     }
 
     [Theory]

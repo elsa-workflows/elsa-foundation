@@ -1756,9 +1756,9 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     private async Task RevokeSecretAsync(string name)
     {
         var secrets = _provider.GetRequiredService<ISecretRepository>();
-        var secret = (await secrets.FindAsync(Tenant, name))!;
+        var (secret, revision) = (await secrets.FindWithRevisionAsync(Tenant, name))!;
         secret.Revoke();
-        await secrets.SaveAsync(secret);
+        Assert.Equal(SecretRevisionSaveStatus.Saved, (await secrets.SaveAsync(secret, revision)).Status);
     }
 
     /// <summary>Checks that the store's failure was logged once at Error, naming the operation and whether a retry can help.</summary>

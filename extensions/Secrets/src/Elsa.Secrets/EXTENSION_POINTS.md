@@ -10,10 +10,9 @@ to select one backend per shell and check which repository and provider are acti
 The contracts in this package remain provider-free, per
 [ADR 0073](../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md).
 
-Inject `ISecretRepository` to read and write secret records and page through them with `ListPageAsync`.
-For revision checks, test whether that instance implements `IRevisionAwareSecretRepository`.
-The [EF Core repository](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) implements it.
-The in-memory repository does not.
+Inject `ISecretRepository` to read and write secret records and page through them with `ListPageAsync`. A change is
+saved against the revision the secret was loaded with, so a writer never overwrites a change it has not seen. The
+in-memory and the [EF Core repository](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) behave the same.
 
 In EF Core, tenant id, normalized secret name and a tombstone form the row key. The tombstone is empty for the secret holding a
 name and the secret's id once it is deleted, so a soft delete frees the name while the deleted secret keeps its row and

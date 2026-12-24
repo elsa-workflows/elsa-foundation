@@ -7,13 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 
-public sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepository, IRevisionAwareSecretRepository, IPagedSecretRepository
+public sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepository
 {
     private const int MaximumSubstringSearchCatalogRows = 10_000;
-    // SaveAsync is an unconditional last-write-wins operation. After another writer wins the optimistic race, or a
-    // concurrent creator wins between FindAsync and INSERT, it refreshes and applies this caller's complete document.
-    // Pinned: SqliteEfSecretRepositoryTests asserts that the save gives up after 3 attempts.
-    private static readonly EfWriteRetry UnconditionalSaves = new(3, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey);
 
     public async ValueTask<Secret?> FindAsync(
         string tenantId,
@@ -102,48 +98,7 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
         }
     }
 
-    public async ValueTask SaveAsync(Secret secret, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ArgumentNullException.ThrowIfNull(secret);
-        ValidateIdentity(secret);
-        var document = SecretDocument.FromSecret(secret);
-        await UnconditionalSaves.RunAsync(context, async () =>
-        {
-            var existing = await context.Secrets.FindAsync([secret.TenantId, document.NormalizedName, document.Tombstone], cancellationToken);
-            if (existing is null)
-                context.Secrets.Add(NewRecord(document));
-            else
-            {
-                // A row this build cannot read is never overwritten in this build's format.
-                EfSchemaVersion.EnsureReadable(SecretsEfModule.Chain, existing.SchemaVersion);
-                var writeVersion = SecretsWriteVersion.For(context, secret, existing.SchemaVersion);
-                document.CopyProjectionsTo(existing);
-                existing.SchemaVersion = writeVersion;
-            }
-
-            if (document.Tombstone.Length > 0)
-                await FreeNameAsync(secret, cancellationToken);
-
-            try
-            {
-                await context.SaveChangesAsync(cancellationToken);
-            }
-            catch (Exception exception) when (EfRelationalExceptionClassifier.IsProviderFailure(exception))
-            {
-                context.ChangeTracker.Clear();
-                if (UnconditionalSaves.ShouldRetry(context, exception))
-                    throw;
-                throw new InvalidOperationException($"Could not save secret '{secret.Name}'.", exception);
-            }
-        }, lastRace => throw new InvalidOperationException(
-            lastRace is DbUpdateConcurrencyException
-                ? $"Could not save secret '{secret.Name}' after {UnconditionalSaves.MaxAttempts} attempts."
-                : $"Could not save secret '{secret.Name}'.",
-            lastRace), cancellationToken);
-    }
-
-    public async ValueTask<SecretRevisionSaveResult> SaveWithRevisionAsync(
+    public async ValueTask<SecretRevisionSaveResult> SaveAsync(
         Secret secret,
         string? expectedRevision,
         CancellationToken cancellationToken = default)
@@ -245,18 +200,6 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
         var record = document.ToRecord();
         record.SchemaVersion = SecretsWriteVersion.For(context, document.Secret);
         return record;
-    }
-
-    /// <summary>
-    /// Takes the row holding the name out of the save that writes <paramref name="secret"/>'s tombstoned row, so the
-    /// secret is deleted and its name freed in one change. A row another secret holds the name with by now is left
-    /// alone: saving an earlier secret's deleted copy never removes its successor.
-    /// </summary>
-    private async Task FreeNameAsync(Secret secret, CancellationToken cancellationToken)
-    {
-        var live = await context.Secrets.FindAsync([secret.TenantId, secret.Name.ToLowerInvariant(), ""], cancellationToken);
-        if (live is not null && string.Equals(Map(live, secret.TenantId).Id, secret.Id, StringComparison.Ordinal))
-            context.Secrets.Remove(live);
     }
 
     private IQueryable<SecretRecord> ListQuery(string tenantId, SecretRepositoryListRequest request)
