@@ -50,7 +50,7 @@ internal static class TenantRunRuleChecks
             else
             {
                 await using var db = Open();
-                await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                await ProductStore.InstallSqliteAsync(db, 1, token);
                 reference = (await new SqliteRootAdmission(Open, TimeSpan.Zero, definitions)
                     .StartAsync(Tenant, "root", new(Waiting.ActorType, "root"), null, null, token)).Actor!.Value.Id;
             }

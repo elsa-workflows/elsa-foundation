@@ -33,7 +33,7 @@ internal static class RootAdmissionPressureChecks
 
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type, false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresFailedDeliveryRecovery(options.Options, eventHost)
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres);
             await using var db = Open();
@@ -43,7 +43,7 @@ internal static class RootAdmissionPressureChecks
                 await ProductStore.PrepareAsync(Open, token);
             }
             else
-                await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                await ProductStore.InstallSqliteAsync(db, 1, token);
 
             const string node = "pressure-node";
             var scope = ContractScopes.Bind("pressure-probe");
@@ -189,7 +189,7 @@ internal static class RootAdmissionPressureChecks
 
                 KernelDb OpenWithOwnedConnection()
                 {
-                    var context = KernelDb.ForPostgresFailedDeliveryRecovery(singleOptions);
+                    var context = KernelDb.ForPostgresRootShipped(singleOptions);
                     try
                     {
                         context.Database.OpenConnection();

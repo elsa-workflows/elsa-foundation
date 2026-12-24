@@ -196,7 +196,7 @@ internal static partial class KernelAuthoredEventChecks
 
         if (provider == "sqlite")
         {
-            var sqlite = failedDeliveryRecovery ? SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node, model.Type, Protect, null)
+            var sqlite = failedDeliveryRecovery ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect, null)
                 : shipped
                 ? publicEventHost?.ProtectsStarts == true ? SqliteEmbeddedFoundation.WithRootStartProtection(path, node, model.Type, Protect)
                     : new SqliteEmbeddedFoundation(path, node, model.Type)
@@ -209,8 +209,8 @@ internal static partial class KernelAuthoredEventChecks
                 retainReceipts ? SqliteEmbeddedFoundation.ForEventStartReceiptsQualification(path, node, model.Type, (_, _) => ValueTask.FromResult(true)) :
                 eventStarts ? SqliteEmbeddedFoundation.ForEventStartsQualification(path, node, model.Type) :
                 SqliteEmbeddedFoundation.ForAuthoredEventsQualification(path, node, model.Type);
-            if (failedDeliveryRecovery) await sqlite.PrepareStoreAsync(ProductStore.MigrateSqliteAsync, token);
-            else await sqlite.InstallShippedAsync(token);
+            if (failedDeliveryRecovery) await sqlite.InstallAsync(token);
+            else await sqlite.InstallAsync(token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
             KernelDb Open() => KernelDb.ForSqliteRootShipped(options, failedDeliveryRecovery ? StoreFormat.RootFailedDeliveryRecovery :
@@ -246,8 +246,8 @@ internal static partial class KernelAuthoredEventChecks
         var pg = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
         KernelDb OpenPostgres() => failedDeliveryRecovery
-            ? PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(pg, model.Type, protectsStarts: true, null)
-            : shipped ? ProductStore.Open(pg, model.Type, publicEventHost?.ProtectsStarts == true) :
+            ? PostgresPreviewHosting.CreateShippedContext(pg, model.Type, protectsStarts: true, null)
+            : shipped ? PostgresPreviewHosting.CreateShippedContext(pg, model.Type, publicEventHost?.ProtectsStarts == true) :
             pagedPublicEvents ? KernelDb.ForPostgresRootPagedPublicEventsQualification(pg) :
             publicEventHost is not null ? KernelDb.ForPostgresRootPublicEventHostQualification(pg, publicEventHost) :
             publicStarts ? KernelDb.ForPostgresRootPublicEventStartsQualification(pg) :

@@ -8,6 +8,7 @@ using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Postgres;
 using Kernel.Foundation.Sqlite;
+using Kernel.Native.Run;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -104,7 +105,7 @@ internal static partial class WorkbenchPostgresPreview
         var token = deadline.Token;
         var directory = Directory.CreateTempSubdirectory("elsa-workbench-terminal-output-");
         var sqlite = postgres ? null : Path.Combine(directory.FullName, "kernel.sqlite");
-        var format = shared ? StoreFormat.RootShipped
+        var format = shared ? StoreFormat.RootFailedDeliveryRecovery
             : withTimers ? StoreFormat.RootS6TerminalOutputQualification : StoreFormat.RootTerminalOutputQualification;
         var connection = postgres
             ? Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a disposable PostgreSQL database.")
@@ -200,7 +201,8 @@ internal static partial class WorkbenchPostgresPreview
             else
             {
                 await RefusesFormatAsync(
-                    () => postgres ? PostgresPreviewHosting.InstallShippedAsync(options, token) : SqliteEmbeddedHosting.InstallShippedAsync(sqlite!, token),
+                    () => postgres ? ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, "workflow", protectsStarts: false), token)
+                        : ProductStore.InstallSqliteAsync(sqlite!, "workflow", protectsStarts: false, token),
                     "the ordinary shipped installer refuses the dedicated terminal-output format");
                 await RefusePrivateFormatAsync(!withTimers);
             }
@@ -257,7 +259,7 @@ internal static partial class WorkbenchPostgresPreview
 
         Task RefusePrivateFormatAsync(bool withTimers) => RefusesFormatAsync(
             () => postgres ? PostgresPreviewHosting.InstallTerminalOutputQualificationAsync(options, withTimers, token)
-                : SqliteEmbeddedFoundation.ForTerminalOutputQualification(sqlite!, "other-format", "workflow", withTimers).InstallShippedAsync(token),
+                : SqliteEmbeddedFoundation.ForTerminalOutputQualification(sqlite!, "other-format", "workflow", withTimers).InstallAsync(token),
             $"private terminal-output protocol {(withTimers ? 113 : 112)} refuses installed protocol {format.MessageProtocol}");
 
         async Task RequireTerminalEndsAsync()
@@ -265,7 +267,7 @@ internal static partial class WorkbenchPostgresPreview
             var actor = new EncodingProbe();
             var node = "terminal-output-probe";
             var sqliteHost = sqlite is null ? null : new SqliteEmbeddedFoundation(sqlite, node, actor.Type);
-            if (sqliteHost is not null) await sqliteHost.InstallShippedAsync(token);
+            if (sqliteHost is not null) await sqliteHost.InstallAsync(token);
             var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;
             IHostedService host = sqliteHost is null
                 ? new PostgresPreviewHostedService(Open, node, actor, Escalate, requests: requests)

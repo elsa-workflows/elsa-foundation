@@ -107,8 +107,8 @@ internal static class ProfileCapabilityChecks
                 RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals),
             ("root-park-recovery", () => KernelDb.ForPostgresRootParkRecovery(options), StoreFormat.RootParkRecovery,
                 RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol),
-            ("root-shipped", () => KernelDb.ForPostgresRootShipped(options), StoreFormat.RootShipped, shippedCapabilities),
-            ("root-failed-delivery-recovery", () => KernelDb.ForPostgresFailedDeliveryRecovery(options),
+            ("root-shipped", () => KernelDb.ForPostgresRootShipped(options), StoreFormat.RootFailedDeliveryRecovery, shippedCapabilities),
+            ("root-failed-delivery-recovery", () => KernelDb.ForPostgresRootShipped(options),
                 StoreFormat.RootFailedDeliveryRecovery, shippedCapabilities | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts)
         ];
         // The true accessors of each profile, taken from the pre-refactor subclass chains (UsesRootTimers is new),
@@ -196,7 +196,7 @@ internal static class ProfileCapabilityChecks
             var model = db.GetService<IDesignTimeModel>().Model;
             var seeds = model.FindEntityType(typeof(StoreVersionEntity))!.GetSeedData().ToArray();
             var marker = seeds.Single(row => Equals(row["Id"], StoreVersionEntity.MarkerId))["MessageProtocol"];
-            var shipped = format == StoreFormat.RootShipped || format == StoreFormat.RootFailedDeliveryRecovery;
+            var shipped = format == StoreFormat.RootFailedDeliveryRecovery || format == StoreFormat.RootFailedDeliveryRecovery;
             Check(seeds.Length == (shipped ? 2 : 1) &&
                 seeds.Any(row => Equals(row["Id"], StoreDefinitionsRevision.MarkerId)) == shipped,
                 $"{name} seeds exactly the markers it requires");
@@ -241,7 +241,7 @@ internal static class ProfileCapabilityChecks
         using var parkedPostgres = KernelDb.ForPostgresParkedTimedJobsQualification(options, parkedHost);
         using var parkedSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
             StoreFormat.RootParkedTimedJobsQualification, parkedHost);
-        using var productionJobs = KernelDb.ForPostgresFailedDeliveryRecovery(options);
+        using var productionJobs = KernelDb.ForPostgresRootShipped(options);
         using var existingMultiJobQualification = KernelDb.ForPostgresRootMultiTimedJobQualification(options);
         Check(parkedPostgres.RequiredFormat == StoreFormat.RootParkedTimedJobsQualification &&
               parkedSqlite.RequiredFormat == parkedPostgres.RequiredFormat &&
@@ -288,7 +288,7 @@ internal static class ProfileCapabilityChecks
             "protocol 113 qualifies terminal output alongside the S6 timers with separate definition stamps");
         using var sharedPostgres = KernelDb.ForPostgresRootShipped(options);
         using var sharedSqlite = KernelDb.ForSqliteRootShipped(sqliteOptions);
-        Check(sharedPostgres.RequiredFormat == StoreFormat.RootShipped && sharedSqlite.RequiredFormat == sharedPostgres.RequiredFormat &&
+        Check(sharedPostgres.RequiredFormat == StoreFormat.RootFailedDeliveryRecovery && sharedSqlite.RequiredFormat == sharedPostgres.RequiredFormat &&
             sharedPostgres.Capabilities == (s6TerminalOutput.Capabilities | RootCapabilities.DueBacklog | RootCapabilities.Children |
                 RootCapabilities.SequencedJournal | RootCapabilities.LiveEventWaits | RootCapabilities.RetentionPolicy |
                 RootCapabilities.Playback | RootCapabilities.PlaybackDescendants | RootCapabilities.ScheduleInventory |
@@ -307,7 +307,7 @@ internal static class ProfileCapabilityChecks
             StoreDefinitionsRevision.Seed(sharedPostgres) is { StoreSchema: 1, MessageProtocol: 38 } && DefinitionsCodec(sharedPostgres) &&
             StoreDefinitionsRevision.Seed(sharedSqlite) is { StoreSchema: 2, MessageProtocol: 41 } && DefinitionsCodec(sharedSqlite),
             "the shared shipped format carries protected standalone sources with optional publisher authority and distinct provider definitions");
-        using var recoveryPostgres = KernelDb.ForPostgresFailedDeliveryRecovery(options);
+        using var recoveryPostgres = KernelDb.ForPostgresRootShipped(options);
         using var recoverySqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(),
             StoreFormat.RootFailedDeliveryRecovery);
         Check(recoverySqlite.Capabilities == recoveryPostgres.Capabilities &&
@@ -353,7 +353,7 @@ internal static class ProfileCapabilityChecks
             "protocol 115 privately retains the protocol-29 capabilities and distinct PostgreSQL and SQLite journal definitions");
         using var liveEventsPostgres = KernelDb.ForPostgresRootLiveEventQualification(options);
         using var liveEventsSqlite = KernelDb.ForSqliteRootRuntime(sqliteOptions, new SqliteAdmissionDefinitions(), StoreFormat.RootLiveEventQualification);
-        Check(liveEventsPostgres.RequiredFormat != StoreFormat.RootShipped && liveEventsSqlite.RequiredFormat == liveEventsPostgres.RequiredFormat &&
+        Check(liveEventsPostgres.RequiredFormat != StoreFormat.RootFailedDeliveryRecovery && liveEventsSqlite.RequiredFormat == liveEventsPostgres.RequiredFormat &&
             liveEventsPostgres.Capabilities == (sequencedPostgres.Capabilities | RootCapabilities.Children | RootCapabilities.LiveEventWaits) &&
             liveEventsSqlite.Capabilities == liveEventsPostgres.Capabilities &&
             StoreDefinitionsRevision.Seed(liveEventsPostgres) is { StoreSchema: 1, MessageProtocol: 11 } && DefinitionsCodec(liveEventsPostgres) &&
@@ -745,7 +745,7 @@ internal static class ProfileCapabilityChecks
                     TestRunProfile.Ephemeral => SqliteEmbeddedFoundation.ForEphemeralTestRunQualification(path, node, actor.Type, refuse),
                     _ => SqliteEmbeddedFoundation.ForDirectTestRunQualification(path, node, actor.Type, refuse)
                 };
-                await privateStore.InstallShippedAsync(token);
+                await privateStore.InstallAsync(token);
                 var requests = SqliteEmbeddedHosting.CreateRequests(path, node, actor.Type, protectRootStart: refuse);
                 await MustRefuseAsync(() => SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, EndProcess,
                     cancellationToken: token, requests: requests));

@@ -22,7 +22,7 @@ internal static class PostgresChildWorkflowChecks
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
         KernelDb Open() => shipped
-            ? ProductStore.Open(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
+            ? PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
             : KernelDb.ForPostgresRootChildrenQualification(options);
         await using (var empty = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
@@ -30,7 +30,7 @@ internal static class PostgresChildWorkflowChecks
         var store = new EfStore(Open, postgres: true);
         if (shipped)
         {
-            await ProductStore.PrepareAsync(() => ProductStore.Open(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
+            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
             Check(PostgresPreviewHosting.TakesChildren(Open), "the PostgreSQL shipped host advertises owned child starts");
         }
         else
@@ -104,7 +104,7 @@ internal static class PostgresChildWorkflowChecks
         var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
         var parentProbe = new EfStore(() => shipped
-            ? ProductStore.Open(plannedOptions, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
+            ? PostgresPreviewHosting.CreateShippedContext(plannedOptions, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
             : KernelDb.ForPostgresRootChildrenQualification(plannedOptions), postgres: true);
         await ParentReferenceReadChecks.VerifyAsync(postgres: true, db, parentProbe, parentPlans, scope.Tenant, childReference.Id,
             reference.Id, Check, token);

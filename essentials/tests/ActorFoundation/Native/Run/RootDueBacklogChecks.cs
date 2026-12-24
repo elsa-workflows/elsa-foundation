@@ -38,13 +38,13 @@ internal static class RootDueBacklogChecks
                 await new PostgresRootAdmission(Open, TimeSpan.Zero).InstallAsync(token);
             }
             else
-                await EfStore.InstallSqliteShippedAsync(db, 2, token);
+                await ProductStore.InstallSqliteAsync(db, 2, token);
 
             await using var shipped = postgres ? KernelDb.ForPostgresRootShipped(builder.Options) : KernelDb.ForSqliteRootShipped(builder.Options);
             try
             {
                 if (postgres) await EfStore.RequireStoreVersionsAsync(shipped, token);
-                else await EfStore.InstallSqliteShippedAsync(shipped, 2, token);
+                else await ProductStore.InstallSqliteAsync(shipped, 2, token);
                 throw new InvalidOperationException("The shipped marker admitted the qualification store.");
             }
             catch (StoreFormatException) { Console.WriteLine("ok shipped format refuses the qualification store"); }

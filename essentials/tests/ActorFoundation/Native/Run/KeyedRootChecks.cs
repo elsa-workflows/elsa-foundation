@@ -328,16 +328,16 @@ internal static class KeyedRootChecks
         }
 
         var sqlite = SqliteEmbeddedFoundation.ForKeyedStartsQualification(file, Node, ActorType);
-        await sqlite.InstallShippedAsync(token);
+        await sqlite.InstallAsync(token);
         var protectedSqlite = SqliteEmbeddedFoundation.ForKeyedStartsQualification(file, Node, ActorType, ProtectAsync);
-        await protectedSqlite.InstallShippedAsync(token);
+        await protectedSqlite.InstallAsync(token);
         await VerifyProtectedStartRefusalAsync(await protectedSqlite.OpenIngressWithOperatorsAsync(Authorize, token),
             protectedSqlite.ReadClockAsync, token);
         var ingress = await sqlite.OpenIngressWithOperatorsAsync(Authorize, token);
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = file, ForeignKeys = true, Pooling = false }.ToString()).Options;
         return new(() => KernelDb.ForSqliteRootShipped(sqliteOptions, StoreFormat.RootKeyedStartsQualification), ingress, sqlite.CreateReads(),
-            sqlite.ReadClockAsync, sqlite.InstallShippedAsync,
+            sqlite.ReadClockAsync, sqlite.InstallAsync,
             async ct =>
             {
                 var owner = sqlite.CreateHostedService(new Probe(), EndProcess, fenceInBatch: inBatch);

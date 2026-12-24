@@ -39,7 +39,7 @@ internal static class ShippedScheduleOwnerModeChecks
                 ?? throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture."));
             await using (var db = Open())
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
-            await ProductStore.PrepareAsync(() => ProductStore.Open(options.Options, WorkflowActorType.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
+            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
         }
         else
         {
@@ -51,7 +51,7 @@ internal static class ShippedScheduleOwnerModeChecks
         var schedule = new ScheduleActor(null, new AcceptsOffers());
         var start = WorkflowActorType.Start(NativeExecutionModel.Start(workflow));
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, primary.Type);
-        if (sqlite is not null) await sqlite.InstallShippedAsync(token);
+        if (sqlite is not null) await sqlite.InstallAsync(token);
         var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, primary.Type) : null;
         var pg = postgres ? await PostgresPreviewHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
         Contract.IIngress ingress = pg is null ? await sqlite!.OpenIngressAsync(token) : pg;
@@ -114,8 +114,8 @@ internal static class ShippedScheduleOwnerModeChecks
         await using (var db = Open())
         {
             await db.Database.ExecuteSqlRawAsync("""DELETE FROM "FoundationScheduleOwnerMode" WHERE "Singleton" = 1""", token);
-            if (postgres) await ProductStore.PrepareAsync(() => ProductStore.Open(options.Options, WorkflowActorType.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
-            else await sqlite!.InstallShippedAsync(token);
+            if (postgres) await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType, protectsStarts: false), token, Defaults.ServerPartitions);
+            else await sqlite!.InstallAsync(token);
 
             await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: false), "missing from the installed root store");
             await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-incomplete", wantsManaged: true), "missing from the installed root store");
@@ -123,7 +123,7 @@ internal static class ShippedScheduleOwnerModeChecks
             Check(modes == 0 && await CountControlsAsync() == scheduled, "a missing owner mode refuses either owner even after reinstall");
         }
 
-        KernelDb Open() => postgres ? KernelDb.ForPostgresFailedDeliveryRecovery(options.Options) :
+        KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options) :
             KernelDb.ForSqliteRootShipped(options.Options);
 
         async Task<IAsyncDisposable> StartOwnerAsync(string ownerNode, bool wantsManaged)

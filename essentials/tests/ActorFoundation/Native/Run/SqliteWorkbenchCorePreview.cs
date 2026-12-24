@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Foundation.Sqlite;
+using Kernel.Native.Run;
 using Microsoft.Data.Sqlite;
 using Contract = Kernel.Foundation.Contracts;
 using WorkflowActorType = Kernel.WorkflowActor.WorkflowActor;
@@ -48,7 +49,7 @@ internal static partial class WorkbenchPostgresPreview
             }
 
             var observer = new SqliteEmbeddedFoundation(path, "sqlite-workbench-observer", WorkflowActorType.ActorType);
-            await observer.InstallShippedAsync(token);
+            await observer.InstallAsync(token);
             var reads = observer.CreateReads();
             var tenant = EmbeddedTenant.Bind("default");
             Require(await reads.GetAsync(tenant, new(first), token) is { Header.Status: Contract.ActorStatus.Finished } &&
@@ -56,7 +57,7 @@ internal static partial class WorkbenchPostgresPreview
                 "the stopped SQLite file contains the published flowchart checkpoint and journal");
 
             var empty = Path.Combine(workspace.FullName, "empty.sqlite");
-            await SqliteEmbeddedHosting.InstallShippedAsync(empty, WorkflowActorType.ActorType, protectsStarts: false, token);
+            await ProductStore.InstallSqliteAsync(empty, WorkflowActorType.ActorType, protectsStarts: false, token);
             await using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = empty }.ConnectionString))
             {
                 await db.OpenAsync(token);

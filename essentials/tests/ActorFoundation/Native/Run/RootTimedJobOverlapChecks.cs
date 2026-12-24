@@ -62,7 +62,7 @@ internal static class RootTimedJobOverlapChecks
                     await postgresAdmission.InstallAsync(token);
                 }
                 else
-                    await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                    await ProductStore.InstallSqliteAsync(db, 1, token);
 
                 Console.WriteLine($"provider={db.Database.ProviderName} profile={db.RequiredFormat} in-batch={fenceInBatch} case={scenario}");
             }

@@ -225,7 +225,7 @@ internal static class KernelHttpWaitChecks
             var race = new PostgresEventRace();
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
-            KernelDb Open() => shipped ? ProductStore.Open(options, PublicWorkflow.ActorType, protectsStarts: false) :
+            KernelDb Open() => shipped ? PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType, protectsStarts: false) :
                 KernelDb.ForPostgresRootLiveEventQualification(options);
             race.IsBlockingAsync = async (pid, ct) =>
             {
@@ -252,7 +252,7 @@ internal static class KernelHttpWaitChecks
         {
             var foundation = shipped ? new SqliteEmbeddedFoundation(path!, node, model.Type) :
                 SqliteEmbeddedFoundation.ForLiveEventQualification(path!, node, model.Type);
-            await foundation.InstallShippedAsync(token);
+            await foundation.InstallAsync(token);
             var owner = foundation.CreateHostedService(new ParkProbe(model), EndProcess, loop, inBatch);
             await owner.StartAsync(token);
             var ingress = await foundation.OpenIngressWithOperatorsAsync(Authorize, token);

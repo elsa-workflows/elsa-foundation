@@ -7,7 +7,7 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Kernel.Foundation.Sqlite;
 
 /// <summary>Composes one shipped Embedded owner and its caller interface over a dedicated SQLite file.</summary>
-/// <remarks>Install the file with <see cref="InstallShippedAsync"/> on this instance before starting the owner or using the interfaces.</remarks>
+/// <remarks>Prepare the file with <see cref="PrepareStoreAsync"/> on this instance before starting the owner or using the interfaces.</remarks>
 public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionPolicies
 {
     private readonly string path;
@@ -38,16 +38,6 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         return new(databasePath, node, actorType, qualificationFormat: null, protectRootStart, publisherScope);
     }
 
-    /// <summary>Binds the SQLite store that the EF migrations of the Actor Foundation create.</summary>
-    public static SqliteEmbeddedFoundation WithFailedDeliveryRecovery(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart, Contract.BoundScope? publisherScope)
-    {
-        ArgumentNullException.ThrowIfNull(protectRootStart);
-        if (publisherScope is { IsHostIsolated: true })
-            throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
-        return new(databasePath, node, actorType, StoreFormat.RootFailedDeliveryRecovery, protectRootStart, publisherScope);
-    }
-
     /// <summary>Composes the dedicated preview format for qualifying retained terminal output.</summary>
     public static SqliteEmbeddedFoundation ForTerminalOutputQualification(string databasePath, string node, string actorType,
         bool withTimers = false) =>
@@ -66,7 +56,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         ProtectRootStartAsync protectRootStart) =>
         new(databasePath, node, actorType, StoreFormat.RootParkedTimedJobsQualification, protectRootStart);
 
-    private bool UsesShippedProfile => qualificationFormat is null || qualificationFormat == StoreFormat.RootFailedDeliveryRecovery ||
+    private bool UsesShippedProfile => qualificationFormat is null ||
         qualificationFormat == StoreFormat.RootParkedTimedJobsQualification;
 
     internal SqliteEmbeddedHosting.SqliteDirectRequests EventStarts =>
@@ -236,21 +226,13 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         qualificationFormat == StoreFormat.RootKeyedStartsQualification ||
         UsesShippedProfile && RootProfiles.Shipped.HasFlag(RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage);
 
-    /// <summary>Installs or verifies the file and binds future operations to its resolved path.</summary>
-    public Task InstallShippedAsync(CancellationToken cancellationToken = default) => InstallAsync(migrate: null, cancellationToken);
-
     /// <summary>
     /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, writes the starting rows of a
     /// new store or checks that an existing one belongs to this host, and binds future operations to the resolved path.
     /// </summary>
-    public Task PrepareStoreAsync(Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
+    public async Task PrepareStoreAsync(Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(migrate);
-        return InstallAsync(migrate, cancellationToken);
-    }
-
-    private async Task InstallAsync(Func<string, CancellationToken, Task>? migrate, CancellationToken cancellationToken)
-    {
         await installation.WaitAsync(cancellationToken);
         try
         {
@@ -261,7 +243,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     private string InstalledPath => Volatile.Read(ref installedPath) ??
-        throw new InvalidOperationException("Install the shipped SQLite foundation before using it.");
+        throw new InvalidOperationException("Prepare the SQLite store before using it.");
 
     /// <summary>Creates the host service whose reply edge also serves <see cref="OpenIngressAsync"/>.</summary>
     public SqliteEmbeddedHostedService CreateHostedService(Contract.IActorType actor, Action<string> endProcess,

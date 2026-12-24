@@ -42,7 +42,7 @@ internal static class InlineRootPromotionChecks
             {
                 if (postgres)
                     Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                else await ProductStore.InstallSqliteAsync(db, 1, token);
             }
             if (postgres)
             {

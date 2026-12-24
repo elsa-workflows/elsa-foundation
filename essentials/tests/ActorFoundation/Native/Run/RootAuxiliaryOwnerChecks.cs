@@ -53,7 +53,7 @@ internal static class RootAuxiliaryOwnerChecks
         else
         {
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ConnectionString);
-            await sqlite!.InstallShippedAsync(token);
+            await sqlite!.InstallAsync(token);
         }
 
         var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, primary.Type) : null;

@@ -103,7 +103,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                     ? SqliteEmbeddedFoundation.ForOptionalAuthoredStandaloneEventsQualification(path, node, actor.Type, scope)
                     : SqliteEmbeddedFoundation.ForAuthoredStandaloneEventQualification(path, node, actor.Type, scope!);
                 var foundation = OpenFor(Node, publisher);
-                await foundation.InstallShippedAsync(token);
+                await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
                     _ => TimeSpan.Zero, loop, fenceInBatch);
                 await using (hosted)
@@ -113,17 +113,17 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 {
                     var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite($"Data Source={path};Pooling=False").Options;
                     await using var db = new KernelDb(options);
-                    await CheckOptionalAuthorityAsync(db, publisher, scope => OpenFor("cold-reader", scope).InstallShippedAsync(token),
+                    await CheckOptionalAuthorityAsync(db, publisher, scope => OpenFor("cold-reader", scope).InstallAsync(token),
                         foundation.BindAuthoredStandaloneEvents, token);
                     return 0;
                 }
                 var reopened = SqliteEmbeddedFoundation.ForAuthoredStandaloneEventQualification(path, "cold-reader", actor.Type, Scope);
-                await reopened.InstallShippedAsync(token);
+                await reopened.InstallAsync(token);
                 Require((await reopened.BindAuthoredStandaloneEvents(Scope).ReadAsync(cancellationToken: token)).Count == 0,
                     "a newly bound SQLite host sees acknowledgements after reopen");
                 await RequireRefusalAsync(() => SqliteEmbeddedFoundation.ForAuthoredStandaloneEventQualification(path, Node, actor.Type, Foreign)
-                    .InstallShippedAsync(token), "a reopened SQLite install refuses another publisher scope");
-                await RequireRefusalAsync(() => new SqliteEmbeddedFoundation(path, Node, actor.Type).InstallShippedAsync(token),
+                    .InstallAsync(token), "a reopened SQLite install refuses another publisher scope");
+                await RequireRefusalAsync(() => new SqliteEmbeddedFoundation(path, Node, actor.Type).InstallAsync(token),
                     "the shipped SQLite format refuses a private event transfer store");
             }
             finally { folder.Delete(recursive: true); }

@@ -5,6 +5,7 @@ using Kernel.EntityFramework;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Postgres;
 using Kernel.Foundation.Sqlite;
+using Kernel.Native.Run;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Hosting;
@@ -54,7 +55,7 @@ internal static partial class WorkbenchPostgresPreview
             "playback" => SqliteEmbeddedFoundation.ForPlaybackQualification(sqlite, node, actor.Type),
             _ => SqliteEmbeddedFoundation.ForPlaybackDescendantsQualification(sqlite, node, actor.Type)
         };
-        if (sqliteHost is not null) await sqliteHost.InstallShippedAsync(token);
+        if (sqliteHost is not null) await sqliteHost.InstallAsync(token);
         var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;
         IHostedService owner = sqliteHost is null
             ? new PostgresPreviewHostedService(Open, node, actor, Escalate, requests: requests)

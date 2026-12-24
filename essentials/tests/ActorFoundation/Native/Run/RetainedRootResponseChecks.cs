@@ -69,7 +69,7 @@ internal static class RetainedRootResponseChecks
             {
                 var path = Path.Combine(folder.FullName, "response.db");
                 var foundation = SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, Node, ActorType, Allow);
-                await foundation.InstallShippedAsync(token);
+                await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
                     _ => TimeSpan.Zero, loop, fenceInBatch);
                 await using (hosted)
@@ -77,7 +77,7 @@ internal static class RetainedRootResponseChecks
                         foundation.BindPreparedRootStartQualification(Scope),
                         foundation.BindPreparedRootStartQualification(ContractScopes.Bind("other")),
                         () => foundation.BindPreparedRootStartQualification(Scope), token);
-                await RequireStockRefusalAsync(() => new SqliteEmbeddedFoundation(path, Node, ActorType).InstallShippedAsync(token));
+                await RequireStockRefusalAsync(() => new SqliteEmbeddedFoundation(path, Node, ActorType).InstallAsync(token));
             }
             finally { folder.Delete(recursive: true); }
         }

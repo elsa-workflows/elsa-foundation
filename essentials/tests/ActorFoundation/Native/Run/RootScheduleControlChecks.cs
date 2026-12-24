@@ -54,7 +54,7 @@ internal static class RootScheduleControlChecks
         else
         {
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, ForeignKeys = true, Pooling = false }.ConnectionString);
-            await sqlite!.InstallShippedAsync(token);
+            await sqlite!.InstallAsync(token);
         }
 
         if (managedProfile)
@@ -171,7 +171,7 @@ internal static class RootScheduleControlChecks
                 await EfStore.RequireStoreVersionsAsync(legacy, token);
             }
             else
-                await SqliteEmbeddedFoundation.ForScheduleQualification(path!, "legacy-profile", primary.Type).InstallShippedAsync(token);
+                await SqliteEmbeddedFoundation.ForScheduleQualification(path!, "legacy-profile", primary.Type).InstallAsync(token);
             throw new InvalidOperationException("The older schedule profile opened the new control store.");
         }
         catch (StoreFormatException) { Console.WriteLine("ok the frozen settlement profile refuses the managed control store"); }

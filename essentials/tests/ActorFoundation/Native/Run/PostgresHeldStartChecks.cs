@@ -28,7 +28,7 @@ internal static class PostgresHeldStartChecks
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
         KernelDb Open() => shipped
-            ? ProductStore.Open(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: true)
+            ? PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: true)
             : protectedStarts ? KernelDb.ForPostgresRootPreparedStartsQualification(options) : KernelDb.ForPostgresRootReplies(options);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");

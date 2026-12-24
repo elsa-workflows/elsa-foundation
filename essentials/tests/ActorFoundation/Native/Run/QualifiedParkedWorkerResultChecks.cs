@@ -48,7 +48,7 @@ internal static class QualifiedParkedWorkerResultChecks
                     await store.CreateAsync(1);
                     await store.InstallPreviewRootSchemaAsync(token);
                 }
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                else await ProductStore.InstallSqliteAsync(db, 1, token);
 
                 Check(await db.Database.SqlQueryRaw<int>(
                         """SELECT "MessageProtocol" AS "Value" FROM "KernelStoreVersions" WHERE "Id" = 1""").SingleAsync(token) == 154,

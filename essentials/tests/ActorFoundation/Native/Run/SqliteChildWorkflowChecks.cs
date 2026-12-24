@@ -64,7 +64,7 @@ internal static class SqliteChildWorkflowChecks
         try
         {
             var foundation = OpenFoundation("child-owner");
-            await foundation.InstallShippedAsync(token);
+            await foundation.InstallAsync(token);
             if (shipped)
                 Check(SqliteEmbeddedHosting.TakesChildren, "the SQLite shipped host advertises owned child starts");
             await using var service = StartService(foundation);
@@ -113,7 +113,7 @@ internal static class SqliteChildWorkflowChecks
             await service.StopAsync(token);
 
             var replacement = OpenFoundation("replacement-child-owner");
-            await replacement.InstallShippedAsync(token);
+            await replacement.InstallAsync(token);
             await using var successor = StartService(replacement);
             await successor.StartAsync(token);
             var replacementIngress = await replacement.OpenIngressWithOperatorsAsync(
@@ -277,7 +277,7 @@ internal static class SqliteChildWorkflowChecks
                 ? SqliteEmbeddedFoundation.ForChildQualification(path, "other-format", model.Type)
                 : new SqliteEmbeddedFoundation(path, "other-format", model.Type);
             var refused = false;
-            try { await mismatched.InstallShippedAsync(token); }
+            try { await mismatched.InstallAsync(token); }
             catch (StoreFormatException) { refused = true; }
             Check(refused, "the SQLite installer refuses a child store from a different protocol");
             return 0;

@@ -330,13 +330,10 @@ internal abstract class KernelShellStorage
                     Profile.PreparedRequestWaits => SqliteEmbeddedFoundation.ForPreparedWaitQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.RetainedRequestResponse => SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, node, WorkflowActor.ActorType, protectRootStart),
                     Profile.HeldEphemeralRequest => SqliteEmbeddedFoundation.ForHeldEphemeralRequestQualification(path, node, WorkflowActor.ActorType, protectRootStart),
-                    Profile.Shipped => SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node,
-                        WorkflowActor.ActorType, protectRootStart, publisherScope),
                     _ => SqliteEmbeddedFoundation.WithRootStartProtection(path, node, WorkflowActor.ActorType, protectRootStart, publisherScope)
                 };
             }
-            if (profile == Profile.Shipped) await Foundation.PrepareStoreAsync(MigrateAsync, token);
-            else await Foundation.InstallShippedAsync(token);
+            await Foundation.PrepareStoreAsync(MigrateAsync, token);
         }
 
         internal override Task PrepareStoreAsync(CancellationToken token) => profile == Profile.Shipped
@@ -643,8 +640,6 @@ internal abstract class KernelShellStorage
             Profile.PreparedRequestWaits => PostgresPreviewHosting.CreatePreparedWaitQualificationContext(_options, WorkflowActor.ActorType),
             Profile.RetainedRequestResponse => PostgresPreviewHosting.CreateRetainedResponseQualificationContext(_options, WorkflowActor.ActorType),
             Profile.HeldEphemeralRequest => PostgresPreviewHosting.CreateHeldEphemeralRequestQualificationContext(_options),
-            Profile.Shipped => PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(_options,
-                WorkflowActor.ActorType, protectsStarts: true, _publisherScope),
             _ => PostgresPreviewHosting.CreateShippedContext(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope)
         };
     }

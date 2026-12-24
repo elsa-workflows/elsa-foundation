@@ -39,7 +39,7 @@ internal static class RootSelfTimedUnionChecks
                 await postgresAdmission.InstallAsync(token);
             }
             else
-                await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                await ProductStore.InstallSqliteAsync(db, 1, token);
 
             var actor = new Probe();
             await store.EnableRootSelfSendsAsync(token);

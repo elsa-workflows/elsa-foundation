@@ -1598,9 +1598,9 @@ internal static class PostgresRootParkedOperatorChecks
         void ShippedFormatsUnchanged()
         {
             using var shipped40 = KernelDb.ForPostgresRootShipped(options);
-            using var shipped41 = KernelDb.ForPostgresFailedDeliveryRecovery(options);
+            using var shipped41 = KernelDb.ForPostgresRootShipped(options);
             Check(RootProfiles.Formats.Where(entry =>
-                    entry.Key != StoreFormat.RootShipped && entry.Key != StoreFormat.RootFailedDeliveryRecovery)
+                    entry.Key != StoreFormat.RootFailedDeliveryRecovery && entry.Key != StoreFormat.RootFailedDeliveryRecovery)
                     .All(entry => (entry.Value & RootCapabilities.ParkOpening) == 0 || (entry.Value & RootCapabilities.Termination) == 0) &&
                 shipped40.UsesRootParkedOperators && shipped41.UsesRootParkedOperators &&
                 !shipped40.UsesFailedDeliveryRecovery && shipped41.UsesFailedDeliveryRecovery,
@@ -2861,7 +2861,7 @@ internal static class PostgresRootParkedOperatorChecks
             await Cold.CreateAsync(PartitionCount);
             Admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
             await using var profile = open();
-            if (profile.RequiredFormat == StoreFormat.RootShipped)
+            if (profile.RequiredFormat == StoreFormat.RootFailedDeliveryRecovery)
                 await Cold.InstallPreviewRootSchemaAsync(stop);
             else
                 await Admission.InstallAsync(stop);

@@ -40,7 +40,7 @@ internal static class SqlitePreparedStartChecks
             var foundation = OpenFoundation();
             presenceReader = foundation;
             StoreFormat? format = shipped ? null : StoreFormat.RootPreparedStartsQualification;
-            await foundation.InstallShippedAsync(token);
+            await foundation.InstallAsync(token);
             if (!shipped) await CheckDeadlineAfterEnqueueAsync(path, foundation, scope, token);
             var ingress = await foundation.OpenIngressAsync(token);
             var oneWay = foundation.BindProtectedRootStarts(scope);
@@ -233,7 +233,7 @@ internal static class SqlitePreparedStartChecks
             await owner.StopAsync(token);
             Require(owner.LastError is null, "the SQLite owner stops cleanly with prepared starts installed");
             var reopened = OpenFoundation();
-            await reopened.InstallShippedAsync(token);
+            await reopened.InstallAsync(token);
             Require(await reopened.HasAcceptedPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "a fresh SQLite Foundation can prove the same retired birth after the owner stops");
             return 0;

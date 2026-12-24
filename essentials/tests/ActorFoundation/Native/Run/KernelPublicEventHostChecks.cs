@@ -134,9 +134,9 @@ internal static partial class KernelAuthoredEventChecks
                 }
 
                 Task InstallAsync(string actorType, bool protectsStarts) => shipped
-                    ? SqliteEmbeddedHosting.InstallShippedAsync(path, actorType, protectsStarts, token)
+                    ? ProductStore.InstallSqliteAsync(path, actorType, protectsStarts, token)
                     : SqliteEmbeddedFoundation.ForPublicEventHostQualification(path, "reopened", actorType,
-                        protectsStarts ? (_, _) => ValueTask.FromResult(true) : null).InstallShippedAsync(token);
+                        protectsStarts ? (_, _) => ValueTask.FromResult(true) : null).InstallAsync(token);
             }
 
             await using var resumed = await restart(token);

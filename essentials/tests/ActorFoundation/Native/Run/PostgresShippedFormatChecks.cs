@@ -40,7 +40,7 @@ internal static class PostgresShippedFormatChecks
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var markSwap = new SwapBeforeSecondMark();
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(markSwap).Options;
-        KernelDb Open() => ProductStore.Open(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
         await using (var db = Open())
         {
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
@@ -308,8 +308,8 @@ internal static class PostgresShippedFormatChecks
             var fixture = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(fixture.ConnectionString).Options;
             const string actorType = WorkflowActor.WorkflowActor.ActorType;
-            await ProductStore.PrepareAsync(() => ProductStore.Open(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
-            await using var context = ProductStore.Open(options, actorType, protectsStarts: false);
+            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
+            await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false);
             await using (var activity = await context.Database.BeginTransactionAsync(token))
             {
                 await context.Database.ExecuteSqlRawAsync("""
@@ -319,13 +319,13 @@ internal static class PostgresShippedFormatChecks
                     """, token);
                 using var restart = CancellationTokenSource.CreateLinkedTokenSource(token);
                 restart.CancelAfter(TimeSpan.FromSeconds(10));
-                await ProductStore.PrepareAsync(() => ProductStore.Open(options, actorType, protectsStarts: false), restart.Token, Defaults.ServerPartitions);
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), restart.Token, Defaults.ServerPartitions);
                 Require(true, "same-version startup verifies the shipped store while active readers and writers hold its tables");
             }
             await context.Database.ExecuteSqlRawAsync("""DELETE FROM "FoundationPublicEventHost" """, token);
             try
             {
-                await ProductStore.PrepareAsync(() => ProductStore.Open(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
                 throw new InvalidOperationException("Startup accepted a store without its Event host row.");
             }
             catch (StoreFormatException) { Require(true, "same-version startup refuses a missing Event host singleton"); }
@@ -717,8 +717,8 @@ internal static class PostgresShippedFormatChecks
 
             // A migration that waits for its lock while the schema is swapped holds the lock of the table that left. It
             // must not go on against the table that took the name: that one's operations are not excluded by its lock.
-            await using (var working = KernelDb.ForPostgresFailedDeliveryRecovery(settings))
-            await using (var migrating = KernelDb.ForPostgresFailedDeliveryRecovery(settings))
+            await using (var working = KernelDb.ForPostgresRootShipped(settings))
+            await using (var migrating = KernelDb.ForPostgresRootShipped(settings))
             await using (var migration = await migrating.Database.BeginTransactionAsync(token))
             {
                 Task locking;
@@ -749,7 +749,7 @@ internal static class PostgresShippedFormatChecks
                 ALTER SCHEMA pin_departed RENAME TO pin_swap;
                 """, token);
 
-            await using var passing = KernelDb.ForPostgresFailedDeliveryRecovery(settings);
+            await using var passing = KernelDb.ForPostgresRootShipped(settings);
             await using var advancing = open();
             await using var advance = await advancing.Database.BeginTransactionAsync(token);
             // The exclusive format lock of the store in pin_swap, as its migration takes it.
@@ -806,7 +806,7 @@ internal static class PostgresShippedFormatChecks
 
             async Task PinAsync()
             {
-                await using var db = KernelDb.ForPostgresFailedDeliveryRecovery(settings);
+                await using var db = KernelDb.ForPostgresRootShipped(settings);
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 await PostgresRootAdmissionStatements.PinRootNamespaceAsync(db, token);
                 await transaction.CommitAsync(token);
@@ -881,7 +881,7 @@ internal static class PostgresShippedFormatChecks
                 var swap = new SwapBeforeStartStatement(observer, statement);
                 var settings = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
                     { SearchPath = "pin_swap" }.ConnectionString).AddInterceptors(swap).Options;
-                var admission = new PostgresRootAdmission(() => KernelDb.ForPostgresFailedDeliveryRecovery(settings),
+                var admission = new PostgresRootAdmission(() => KernelDb.ForPostgresRootShipped(settings),
                     TimeSpan.FromHours(1), lockOrdinaryWrites: true);
                 var spec = new StartSpec("native", "waits", size == 0 ? null : Json.Write(new string('a', size)));
                 try

@@ -44,7 +44,7 @@ internal static class PostgresLiveRemoteHttpChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => ProductStore.Open(options, LiveWorkflowActor.ActorType, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, LiveWorkflowActor.ActorType, protectsStarts: false);
         var ownerConnection = new NpgsqlConnectionStringBuilder(connection)
         {
             ApplicationName = "elsa-live-reply-owner",
@@ -196,7 +196,7 @@ internal static class PostgresLiveRemoteHttpChecks
 
         KernelDb OpenOwner()
         {
-            var context = KernelDb.ForPostgresFailedDeliveryRecovery(ownerOptions);
+            var context = KernelDb.ForPostgresRootShipped(ownerOptions);
             try
             {
                 context.Database.OpenConnection();

@@ -107,13 +107,8 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
     internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 
-    // S7: the shipped format, composed of every capability qualified together (RootProfiles.Shipped). The formats above are
-    // qualification profiles, kept for their checks until K14. A widening takes the next shared protocol number.
-    // A change to an engine's definitions advances its own StoreDefinitionsRevision.
-    public static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
-
-    // Protocol 42 admits protected outside Event targets in the accepting transaction. A protocol 41 owner
-    // would settle that ticket without delivering the staged authorities.
+    // The store hosts use, which the EF migrations create. Protocol 42 admits protected outside Event targets in the
+    // accepting transaction. The formats above are qualification profiles, which are being removed (#7095).
     internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
 
     public override string ToString() =>
@@ -280,7 +275,6 @@ internal static class RootProfiles
         [StoreFormat.RootParkArrivals] = ParkInspection | RootCapabilities.ParkArrivals,
         // Recover composes with the Park capabilities and admits only its own operator occurrence.
         [StoreFormat.RootParkRecovery] = ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol,
-        [StoreFormat.RootShipped] = Shipped,
         [StoreFormat.RootFailedDeliveryRecovery] = Shipped | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts
     };
 

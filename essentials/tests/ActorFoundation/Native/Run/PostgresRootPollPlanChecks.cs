@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using Kernel.Durable;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Postgres;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
@@ -80,7 +81,7 @@ internal static class PostgresRootPollPlanChecks
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var plans = new PollPlans();
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(plans).Options;
-        KernelDb Open() => ProductStore.Open(options, PublicActor.ActorType, protectsStarts: false);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: false);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var stop = timeout.Token;
         await using var db = Open();

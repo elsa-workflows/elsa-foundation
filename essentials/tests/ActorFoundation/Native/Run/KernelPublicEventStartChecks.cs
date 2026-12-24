@@ -574,7 +574,7 @@ internal static partial class KernelAuthoredEventChecks
 
             Task ReinstallAsync() => provider == "postgres"
                 ? new EfStore(open, postgres: true).InstallPreviewRootSchemaAsync(token)
-                : SqliteEmbeddedFoundation.ForPublicEventStartsQualification(path, "authored-event-owner", model.Type).InstallShippedAsync(token);
+                : SqliteEmbeddedFoundation.ForPublicEventStartsQualification(path, "authored-event-owner", model.Type).InstallAsync(token);
 
             async Task<long> ReadClockAsync()
             {

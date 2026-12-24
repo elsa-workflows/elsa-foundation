@@ -39,16 +39,17 @@ internal static partial class SqliteHostLifetimeChecks
                 : KernelDb.ForSqliteParkArrivalsQualification(options, definitions);
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
-            await EfStore.InstallSqliteShippedAsync(db, partitions, token);
+            await ProductStore.InstallSqliteAsync(db, partitions, token);
             if (!shipped)
             {
                 await using var publicProfile = KernelDb.ForSqliteRootShipped(options);
                 try
                 {
-                    await EfStore.InstallSqliteShippedAsync(publicProfile, partitions, token);
+                    await ProductStore.InstallSqliteAsync(publicProfile, partitions, token);
                     throw new InvalidOperationException("The shipped context attached to the Park arrivals qualification file.");
                 }
-                catch (StoreFormatException) { Console.WriteLine("ok the shipped context refuses the qualification format"); }
+                catch (InvalidOperationException error) when (error.Message.Contains("an earlier Elsa preview created", StringComparison.Ordinal))
+                { Console.WriteLine("ok the shipped context refuses the qualification format"); }
             }
 
             var scope = EmbeddedTenant.Bind(fixture);
@@ -233,7 +234,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var guardOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(guardFile.ConnectionString).Options;
                 await using var guards = shipped ? KernelDb.ForSqliteRootShipped(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false))
                     : KernelDb.ForSqliteParkRecoveryQualification(guardOptions);
-                await EfStore.InstallSqliteShippedAsync(guards, 1, token);
+                await ProductStore.InstallSqliteAsync(guards, 1, token);
                 await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;
             }

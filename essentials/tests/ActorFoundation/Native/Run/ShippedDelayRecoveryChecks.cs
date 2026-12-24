@@ -58,7 +58,7 @@ internal static class ShippedDelayRecoveryChecks
             KernelDb Open() => OpenWith(options.Options);
             KernelDb OpenWith(DbContextOptions<KernelDb> configuration) => postgres
                 ? sequencedJournal ? KernelDb.ForPostgresRootSequencedJournalQualification(configuration)
-                    : ProductStore.Open(configuration, PublicActor.ActorType, protectsStarts: false)
+                    : PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType, protectsStarts: false)
                 : KernelDb.ForSqliteRootRuntime(configuration, definitions, qualification);
 
             var cold = new EfStore(Open, postgres);
@@ -69,7 +69,7 @@ internal static class ShippedDelayRecoveryChecks
                 await ProductStore.PrepareAsync(Open, token);
             }
             else await SqliteEmbeddedHosting.InstallShippedFileAsync(path, token, qualification,
-                publicEventHost: new(PublicActor.ActorType, ProtectsStarts: false));
+                new(PublicActor.ActorType, ProtectsStarts: false), ProductStore.MigrateSqliteAsync);
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
             bool Authorize(Contract.BoundScope caller, Contract.ActorRef _, string kind) =>
@@ -266,10 +266,10 @@ internal static class ShippedDelayRecoveryChecks
                 {
                     if (postgres)
                     {
-                        var ordinary = new EfStore(() => KernelDb.ForPostgresFailedDeliveryRecovery(options.Options), postgres: true);
+                        var ordinary = new EfStore(() => KernelDb.ForPostgresRootShipped(options.Options), postgres: true);
                         await ordinary.InstallPreviewRootSchemaAsync(token);
                     }
-                    else await SqliteEmbeddedHosting.InstallShippedAsync(path, PublicActor.ActorType, protectsStarts: false, token);
+                    else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, protectsStarts: false, token);
                 }
                 catch (StoreFormatException) { refused = true; }
                 Check(refused, "the ordinary shipped install refuses the private sequenced journal store");

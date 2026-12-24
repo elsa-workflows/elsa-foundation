@@ -32,7 +32,7 @@ internal static class RootSelfTimedParkChecks
             var eventHost = new RootPublicEventHost(Probe.ActorType, false);
             KernelDb Open() => (postgres, rearm, retryFailed) switch
             {
-                (true, _, true) => KernelDb.ForPostgresFailedDeliveryRecovery(options.Options, eventHost),
+                (true, _, true) => KernelDb.ForPostgresRootShipped(options.Options, eventHost),
                 (false, _, true) => KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootFailedDeliveryRecovery, eventHost),
                 (true, false, false) => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options),
                 (true, true, false) => KernelDb.ForPostgresRootTimerRearmQualification(shadowOptions ?? options.Options),
@@ -51,7 +51,7 @@ internal static class RootSelfTimedParkChecks
                 await store.CreateAsync(1);
                 await pg.InstallAsync(token);
             }
-            else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+            else await ProductStore.InstallSqliteAsync(db, 1, token);
 
             var priorProfiles = postgres
                 ? new List<Func<KernelDb>> { () => KernelDb.ForPostgresRootShipped(options.Options),
@@ -60,6 +60,7 @@ internal static class RootSelfTimedParkChecks
                     () => KernelDb.ForSqliteRootSelfTimedQualification(options.Options, definitions),
                     () => KernelDb.ForSqliteParkRecoveryQualification(options.Options, definitions),
                     () => KernelDb.ForSqliteParkArrivalsQualification(options.Options, definitions)];
+            if (retryFailed) priorProfiles.RemoveAt(0);
             if (rearm)
                 priorProfiles.Add(postgres
                     ? () => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options)
@@ -70,10 +71,11 @@ internal static class RootSelfTimedParkChecks
                 try
                 {
                     if (postgres) await EfStore.RequireStoreVersionsAsync(prior, token);
-                    else await EfStore.InstallSqliteShippedAsync(prior, 1, token);
+                    else await ProductStore.InstallSqliteAsync(prior, 1, token);
                     throw new InvalidOperationException("An earlier profile attached to the mixed Park qualification database.");
                 }
-                catch (StoreFormatException error) when (error.Message.StartsWith("Unsupported kernel store versions.", StringComparison.Ordinal))
+                catch (Exception error) when (error is StoreFormatException && error.Message.StartsWith("Unsupported kernel store versions.", StringComparison.Ordinal) ||
+                    prior.UsesMigrations && error.Message.Contains("an earlier Elsa preview created", StringComparison.Ordinal))
                 {
                     Console.WriteLine($"ok {prior.RequiredFormat} refuses {db.RequiredFormat}");
                 }

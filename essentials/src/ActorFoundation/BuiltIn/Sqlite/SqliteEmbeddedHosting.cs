@@ -51,15 +51,6 @@ public static partial class SqliteEmbeddedHosting
     /// <summary>Whether the shipped Embedded profile supports ordered Event replay.</summary>
     public static bool TakesOrderedEventScan => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStartScan);
 
-    /// <summary>Verifies a dedicated shipped SQLite file with an installed Event host.</summary>
-    public static Task InstallShippedAsync(string databasePath, CancellationToken cancellationToken = default) =>
-        InstallShippedFileAsync(databasePath, cancellationToken);
-
-    /// <summary>Installs or verifies the shipped SQLite file for the configured actor and root start protection.</summary>
-    public static Task InstallShippedAsync(string databasePath, string actorType, bool protectsStarts,
-        CancellationToken cancellationToken = default) =>
-        InstallShippedFileAsync(databasePath, cancellationToken, publicEventHost: new(actorType, protectsStarts));
-
     /// <summary>
     /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, then writes the starting rows of a
     /// new store or checks that an existing one belongs to this host. The EF migrations of the Actor Foundation create its tables.
@@ -68,7 +59,7 @@ public static partial class SqliteEmbeddedHosting
         Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(migrate);
-        return InstallShippedFileAsync(databasePath, cancellationToken, StoreFormat.RootFailedDeliveryRecovery,
+        return InstallShippedFileAsync(databasePath, cancellationToken, qualificationFormat: null,
             new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant }, migrate);
     }
 

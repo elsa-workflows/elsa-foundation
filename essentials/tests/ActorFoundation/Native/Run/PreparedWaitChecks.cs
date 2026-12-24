@@ -81,14 +81,14 @@ internal static class PreparedWaitChecks
                     DataSource = path, Pooling = false, DefaultTimeout = 8
                 }.ToString()).Options;
                 KernelDb Open() => KernelDb.ForSqliteRootShipped(options, StoreFormat.RootPreparedWaitQualification);
-                await foundation.InstallShippedAsync(token);
+                await foundation.InstallAsync(token);
                 await using (var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
                     _ => null, loop, fenceInBatch))
                     await QualifyAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindPreparedRootStartQualification(Tenant), foundation.BindPreparedRootStartQualification(Tenant), Open, token);
                 try
                 {
-                    await SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, Node, ActorType, Allow).InstallShippedAsync(token);
+                    await SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, Node, ActorType, Allow).InstallAsync(token);
                     throw new InvalidOperationException("The previous private provider accepted the newer physical definitions.");
                 }
                 catch (StoreFormatException) { Console.WriteLine("ok private response-only profile refuses the prepared wait ledger"); }

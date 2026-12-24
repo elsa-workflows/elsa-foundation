@@ -1,7 +1,7 @@
 using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Kernel.EntityFramework;
-using Kernel.Foundation.Postgres;
+using Kernel.Foundation.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.Native.Run;
@@ -19,15 +19,22 @@ internal static class ProductStore
         await EfStore.PrepareMigratedStoreAsync(db, partitions, token);
     }
 
-    /// <summary>The PostgreSQL store a host opens.</summary>
-    internal static KernelDb Open(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts) =>
-        PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(options, actorType, protectsStarts, publisherScope: null);
-
     internal static async Task PrepareAsync(Func<KernelDb> open, CancellationToken token, int partitions = 1)
     {
         await using var db = open();
         await PrepareAsync(db, token, partitions);
     }
+
+    /// <summary>Prepares the file this composition owns and binds the composition to it.</summary>
+    internal static Task InstallAsync(this SqliteEmbeddedFoundation foundation, CancellationToken token) =>
+        foundation.PrepareStoreAsync(MigrateSqliteAsync, token);
+
+    internal static Task InstallSqliteAsync(string path, string actorType, bool protectsStarts, CancellationToken token) =>
+        SqliteEmbeddedHosting.PrepareStoreAsync(path, actorType, protectsStarts, publisherScope: null, MigrateSqliteAsync, token);
+
+    /// <summary>Installs a SQLite store: the product's through its migrations, a qualification profile's through its own installer.</summary>
+    internal static Task InstallSqliteAsync(KernelDb db, int partitions, CancellationToken token) =>
+        db.UsesMigrations ? PrepareAsync(db, token, partitions) : EfStore.InstallSqliteShippedAsync(db, partitions, token);
 
     internal static Task MigrateSqliteAsync(string connection, CancellationToken token) =>
         ActorFoundationMigrations.ApplySqliteAsync(connection, Migrate, token);

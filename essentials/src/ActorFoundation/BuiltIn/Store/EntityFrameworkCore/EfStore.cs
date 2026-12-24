@@ -224,7 +224,7 @@ public class KernelDb : DbContext
     internal long? ExclusiveFormatMarker { get; set; }
     internal ((uint Marker, uint Namespace, long Table) Physical, byte[] Key)? SharedInlineCommitSource { get; set; }
     internal bool SeparateRootFormatLock =>
-        RequiredFormat == StoreFormat.RootShipped || UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;
+        UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;
     internal bool UsesRootComposedParkRecovery =>
         UsesRootParkRecovery && (Capabilities & RootProfiles.ParkCompositionBase) == RootProfiles.ParkCompositionBase;
     // A composed set with Park and Termination (S5a, #4229): an operator command reaches a parked root, passes its withheld
@@ -247,8 +247,6 @@ public class KernelDb : DbContext
             publicEventHost: host);
 
     internal static KernelDb ForPostgresRootShipped(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
-        new(options, StoreFormat.RootShipped, RootProfiles.Shipped, publicEventHost: publicEventHost);
-    internal static KernelDb ForPostgresFailedDeliveryRecovery(DbContextOptions<KernelDb> options, RootPublicEventHost? publicEventHost = null) =>
         new(options, StoreFormat.RootFailedDeliveryRecovery, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: publicEventHost);
     internal static KernelDb ForPostgresParkedTimedJobsQualification(DbContextOptions<KernelDb> options, RootPublicEventHost host) =>
         new(options, StoreFormat.RootParkedTimedJobsQualification, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery), publicEventHost: host);
@@ -337,9 +335,9 @@ public class KernelDb : DbContext
     private static KernelDb ForSqliteRootFormat(DbContextOptions<KernelDb> options, StoreFormat? qualificationFormat,
         SqliteAdmissionDefinitions? definitions, RootPublicEventHost? publicEventHost)
     {
-        if (qualificationFormat == StoreFormat.RootFailedDeliveryRecovery || qualificationFormat == StoreFormat.RootParkedTimedJobsQualification ||
+        if (qualificationFormat is null || qualificationFormat == StoreFormat.RootFailedDeliveryRecovery || qualificationFormat == StoreFormat.RootParkedTimedJobsQualification ||
             qualificationFormat == StoreFormat.RootWorkerAssignmentsQualification || qualificationFormat == StoreFormat.RootWorkerPickupQualification)
-            return new(options, qualificationFormat.Value, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery),
+            return new(options, qualificationFormat ?? StoreFormat.RootFailedDeliveryRecovery, RootProfiles.CapabilitiesOf(StoreFormat.RootFailedDeliveryRecovery),
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
         if (qualificationFormat == StoreFormat.SqliteRootChildrenQualification)
             return new(options, qualificationFormat.Value, RootProfiles.ChildQualification, sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions);
@@ -421,10 +419,7 @@ public class KernelDb : DbContext
         if (qualificationFormat == StoreFormat.RootManagedSchedulesQualification)
             return new(options, qualificationFormat.Value, RootProfiles.ManagedSchedulesQualification,
                 sqliteShippedInstall: true, sqliteRuntimeDefinitions: definitions);
-        return qualificationFormat is { } format
-            ? ForRootTerminalOutputQualification(options, sqliteShippedInstall: true, definitions, format)
-            : new(options, StoreFormat.RootShipped, RootProfiles.Shipped, sqliteShippedInstall: true,
-                sqliteRuntimeDefinitions: definitions, publicEventHost: publicEventHost);
+        return ForRootTerminalOutputQualification(options, sqliteShippedInstall: true, definitions, qualificationFormat);
     }
 
     internal static KernelDb ForRootTerminalOutputQualification(DbContextOptions<KernelDb> options,

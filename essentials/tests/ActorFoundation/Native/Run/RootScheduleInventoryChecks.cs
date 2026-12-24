@@ -52,7 +52,7 @@ internal static class RootScheduleInventoryChecks
                 await provisioner.CreateAsync(2);
                 await provisioner.InstallPreviewRootSchemaAsync(token);
             }
-            else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+            else await ProductStore.InstallSqliteAsync(db, 1, token);
 
             const string typeData = """{"Schedule":{"Kind":"interval","Value":"PT1M"},"StartKey":"unused","Revision":1}""";
             var timer = new ScheduleRootKey("definition", "timer-a");
@@ -167,7 +167,7 @@ internal static class RootScheduleInventoryChecks
             try
             {
                 if (postgres) await EfStore.RequireStoreVersionsAsync(shipped, token);
-                else await EfStore.InstallSqliteShippedAsync(shipped, 2, token);
+                else await ProductStore.InstallSqliteAsync(shipped, 2, token);
                 throw new InvalidOperationException("The shipped marker admitted the private schedule inventory.");
             }
             catch (StoreFormatException) { Console.WriteLine("ok shipped format refuses the private schedule inventory"); }
@@ -234,7 +234,7 @@ internal static class RootScheduleInventoryChecks
         var pinned = new StartSpec("workflow", """{"Workflow":"version-a"}""", Input: "original");
         var foundation = postgres ? null : SqliteEmbeddedFoundation.ForScheduleQualification(db.Database.GetDbConnection().DataSource,
             "scheduled-occurrence-relay", pinned.Model, trackLineage: db.UsesRootScheduleLineage);
-        if (foundation is not null) await foundation.InstallShippedAsync(token);
+        if (foundation is not null) await foundation.InstallAsync(token);
         var bound = EmbeddedTenant.Bind(tenant);
         if (postgres)
         {
