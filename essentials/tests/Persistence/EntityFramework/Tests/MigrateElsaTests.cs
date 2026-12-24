@@ -70,7 +70,7 @@ public sealed class MigrateElsaTests
     }
 
     [Fact]
-    public async Task Refuses_an_app_that_is_running()
+    public async Task Refuses_an_app_with_an_active_shell()
     {
         var log = new List<string>();
         using var host = BuildHost(log, AddAppShell);
@@ -81,6 +81,22 @@ public sealed class MigrateElsaTests
 
         Assert.DoesNotContain("orders", log);
         await registry.DrainAsync(shell);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Refuses_an_app_that_has_started_without_an_active_shell(bool withShells)
+    {
+        var log = new List<string>();
+        using var lifetime = new StartedLifetime();
+        using var host = BuildHost(log, withShells ? AddAppShell : null, services => services
+            .AddSingleton<IHostApplicationLifetime>(lifetime)
+            .AddSingleton<IElsaStoreMigration>(new Store(log, "host", hostOwned: true)));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.MigrateElsaAsync());
+
+        Assert.Empty(log);
     }
 
     [Fact]
@@ -140,6 +156,17 @@ public sealed class MigrateElsaTests
         public Task StartAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("The migration started the host.");
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Dispose() => services.Dispose();
+    }
+
+    private sealed class StartedLifetime : IHostApplicationLifetime, IDisposable
+    {
+        private readonly CancellationTokenSource _stopping = new();
+
+        public CancellationToken ApplicationStarted { get; } = new(canceled: true);
+        public CancellationToken ApplicationStopping => _stopping.Token;
+        public CancellationToken ApplicationStopped => _stopping.Token;
+        public void StopApplication() => _stopping.Cancel();
+        public void Dispose() => _stopping.Dispose();
     }
 
     private sealed class Store(List<string> log, string name, bool hostOwned = false, Exception? failure = null) : IElsaStoreMigration

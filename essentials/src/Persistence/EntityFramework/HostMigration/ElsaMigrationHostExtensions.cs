@@ -36,8 +36,10 @@ public static class ElsaMigrationHostExtensions
         var run = services.GetService<ShellMigrationRun>() ?? throw new InvalidOperationException(
             $"Elsa is not enabled with these settings, so there is nothing to migrate. An app that enables it registers {nameof(AddElsaMigrations)} on its services.");
         var registry = services.GetService<IShellRegistry>();
-        if (registry is not null && registry.GetActiveShells().Count > 0)
-            throw new InvalidOperationException($"Call {nameof(MigrateElsaAsync)} before the app runs: a shell is active already.");
+        // A shell can be active before the host has started, and a started host need not have one.
+        var started = services.GetService<IHostApplicationLifetime>()?.ApplicationStarted.IsCancellationRequested ?? false;
+        if (started || registry?.GetActiveShells().Count > 0)
+            throw new InvalidOperationException($"Call {nameof(MigrateElsaAsync)} before the app runs: it has started already.");
         var shells = registry is null ? [] : await ReadShellNamesAsync(registry, cancellationToken);
         if (registry is not null && shells.Count == 0)
             throw new InvalidOperationException("Elsa is not enabled with these settings: no shell is configured, so there is nothing to migrate.");
