@@ -110,6 +110,23 @@ public sealed class ActivityRegistryTests
     }
 
     [Fact]
+    public void Every_stated_requirement_holds()
+    {
+        using var provider = new ServiceCollection().AddActivity<Invoice>(activity =>
+        {
+            activity.UnavailableWhen(_ => null);
+            activity.UnavailableWithout(host => host.Timers, "Invoices need timers.");
+            activity.UnavailableWithout(host => host.Schedules, "Invoices need schedules.");
+        }).BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<IActivityRegistry>().All);
+
+        Assert.Equal("Invoices need timers.", registration.UnavailableFor(new() { Timers = false }));
+        Assert.Equal("Invoices need schedules.", registration.UnavailableFor(new() { Schedules = false }));
+        Assert.Null(registration.UnavailableFor(new()));
+    }
+
+    [Fact]
     public void Refuses_a_class_without_its_own_type_key()
     {
         var services = new ServiceCollection();

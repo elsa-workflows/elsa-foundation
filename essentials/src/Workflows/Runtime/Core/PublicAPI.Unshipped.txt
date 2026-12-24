@@ -482,7 +482,6 @@ Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOpt
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.RootWriteLeaseDuration.set -> void
 Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions.WorkflowExecutableGarbageCollectionOptions() -> void
 Elsa.Workflows.Runtime.Core.Constants.ActivityOutcomes
-Elsa.Workflows.Runtime.Core.Constants.DurableTimerConstants
 Elsa.Workflows.Runtime.Core.Constants.IncidentResolutionActionKinds
 Elsa.Workflows.Runtime.Core.Constants.IncidentResolutionSystemSources
 Elsa.Workflows.Runtime.Core.Constants.RuntimeActivityPipelineSlots
@@ -7250,8 +7249,6 @@ const Elsa.Workflows.Runtime.Core.Constants.ActivityOutcomes.Default = "Default"
 const Elsa.Workflows.Runtime.Core.Constants.ActivityOutcomes.Done = "Done" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.ActivityOutcomes.False = "False" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.ActivityOutcomes.True = "True" -> string!
-const Elsa.Workflows.Runtime.Core.Constants.DurableTimerConstants.PumpRequestedBy = "runtime.timer" -> string!
-const Elsa.Workflows.Runtime.Core.Constants.DurableTimerConstants.TimerStimulusType = "DurableTimer" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.IncidentResolutionActionKinds.AbsorbFault = "AbsorbFault" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.IncidentResolutionActionKinds.ContinueWithIncidents = "ContinueWithIncidents" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.IncidentResolutionActionKinds.FaultWorkflow = "FaultWorkflow" -> string!
@@ -12498,8 +12495,6 @@ Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceSupport
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceSupport.RuntimeHistorySourceSupport(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceFactKind>! kinds, bool timerOwner = false) -> void
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceSupport.Kinds.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceFactKind>!
 Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceSupport.TimerOwner.get -> bool
-Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceSupport.SourceIntentKind.get -> string?
-static Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceSupport.ForSourceOwner(string! intentKind, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceFactKind>! kinds) -> Elsa.Workflows.Runtime.Core.Models.RuntimeHistorySourceSupport!
 Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpoint.HistoryStartsAtAdmission.get -> bool?
 Elsa.Workflows.Runtime.Core.Models.RuntimeCheckpoint.HistoryStartsAtAdmission.init -> void
 Elsa.Workflows.Runtime.Core.Models.ActivityScopeCleanupRequest.HistoryBookmarks.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.ActivityExecutionBookmarkSummary!>?

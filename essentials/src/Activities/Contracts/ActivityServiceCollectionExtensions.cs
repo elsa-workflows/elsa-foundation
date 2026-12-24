@@ -83,18 +83,23 @@ public sealed class ActivityRegistrationOptions
         KeyPrefix = prefix;
     }
 
-    /// <summary>Returns the author-facing refusal reason, or null when the host can run the activity.</summary>
+    /// <summary>
+    /// Returns the author-facing refusal reason, or null when the host can run the activity. Of several checks, the first
+    /// that refuses gives the reason.
+    /// </summary>
     public void UnavailableWhen(Func<IServiceProvider, string?> availability)
     {
         ArgumentNullException.ThrowIfNull(availability);
-        Availability = availability;
+        var previous = Availability;
+        Availability = previous is null ? availability : provider => previous(provider) ?? availability(provider);
     }
 
-    /// <summary>Refuses the activity with an author-facing reason on a host that lacks a capability.</summary>
+    /// <summary>Refuses the activity with an author-facing reason on a host that lacks a capability. Several requirements add up.</summary>
     public void UnavailableWithout(Func<ActivityRuntimeCapabilities, bool> capability, string reason)
     {
         ArgumentNullException.ThrowIfNull(capability);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        CapabilityRefusal = capabilities => capability(capabilities) ? null : reason;
+        var previous = CapabilityRefusal;
+        CapabilityRefusal = capabilities => previous?.Invoke(capabilities) ?? (capability(capabilities) ? null : reason);
     }
 }

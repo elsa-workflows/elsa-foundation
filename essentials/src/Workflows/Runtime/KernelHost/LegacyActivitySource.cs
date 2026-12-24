@@ -172,7 +172,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
             HasRequired(property), input.IsSensitive || input.IsCredential, input.IsCredential,
             ConnectionType: property.GetCustomAttribute<ActivityConnectionAttribute>()?.ConnectionType)
         {
-            CollectionKind = type.CollectionKind.ToString(), DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
+            CollectionKind = type.CollectionKind.ToString(), Element = type.Element, DisplayName = input.DisplayName ?? property.Name, Description = input.Description, Category = input.Category, Order = input.Order,
             IsNullable = IsNullable(property),
             OmitNullLiteral = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.OmitNullLiteral == true,
             WorkflowReference = property.GetCustomAttribute<Contracts.ActivityInputAttribute>()?.WorkflowReference == true,
@@ -224,7 +224,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
         return new(output.Key ?? property.Name, type.Alias, output.Path ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name),
             output.IsRequired, output.HasSourceRepresentation ? output.SourceRepresentation : null)
         {
-            CollectionKind = type.CollectionKind.ToString(), DisplayName = output.DisplayName ?? property.Name, Description = output.Description,
+            CollectionKind = type.CollectionKind.ToString(), Element = type.Element, DisplayName = output.DisplayName ?? property.Name, Description = output.Description,
             IsNullable = IsNullable(property)
         };
     }
@@ -232,7 +232,7 @@ internal sealed class LegacyActivitySource : Contracts.IActivitySource
     private static Contracts.ActivityResultDescriptor ReadResult(Type result)
     {
         var type = TypeReferenceFactory.FromClrType(result, TypeAliasConvention.CanonicalAlias);
-        return new(type.Alias, type.CollectionKind.ToString());
+        return new(type.Alias, type.CollectionKind.ToString()) { Element = type.Element };
     }
 
     internal sealed record LegacyImplementation(IActivity Activity) : Contracts.IActivityImplementation;

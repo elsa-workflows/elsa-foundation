@@ -220,13 +220,15 @@ public sealed class ExecutableNodeCompiler(
         var bindingRegistration = InstalledRegistry?.Find(catalogActivityType, activityVersion.Version);
         RequirePinnedBindingInputs(bindingRegistration, activityVersion.Version, activity.NodeId,
             inputDefinitions.Where(input => !projectedInputs.StructureKeys.Contains(input.ReferenceKey)).Select(input => input.ReferenceKey));
+        var scriptInputKey = registered?.ScriptInput ??
+            clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey;
         var inputBindings = PinScriptReads(
             activity.NodeId,
             inputBindingCompiler.WithConversionBoundary(clrActivityType,
                 _conversionWarnings.TryGetValue(projection, out var conversionWarnings) ? conversionWarnings : null, activity.NodeId, bindingRegistration)
                 .CompileAll(activity.NodeId, projectedInputs.Definitions, projectedInputs.States),
             projection,
-            clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey,
+            scriptInputKey,
             out var bodyReadPlan,
             out var bodyWritePlan);
         RequireFittingReads(activity.NodeId, inputBindings, projection, workflowVariables, workflowInputs);
@@ -266,7 +268,6 @@ public sealed class ExecutableNodeCompiler(
             throw new ArgumentException($"VF-STATE-002: Structural node '{activity.NodeId}' cannot access workflow state from its body.");
 
         var outputCaptures = CompileOutputCaptures(activity, activityContract, workflowVariables);
-        var scriptInputKey = clrActivityType?.GetCustomAttribute<ActivityScriptOutcomesAttribute>(inherit: true)?.ScriptInputKey;
 
         return new ExecutableNode(
             executableNodeId: activity.NodeId,
@@ -975,8 +976,8 @@ public sealed class ExecutableNodeCompiler(
             supportsBackgroundExecution: registered is null
                 ? activityType!.IsDefined(typeof(BackgroundExecutionSafeAttribute), inherit: true)
                 : registered.Background is not null,
-            accessesUndeclaredVariables: registered is null && VariableReferenceTypes.AccessesUndeclaredVariables(activityType!),
-            accessesWorkflowState: registered?.AccessesWorkflowState ?? AccessesWorkflowStateAttribute.IsAccessedBy(activityType!));
+            accessesUndeclaredVariables: registered is null ? VariableReferenceTypes.AccessesUndeclaredVariables(activityType!) : registered.ScriptInput is not null,
+            accessesWorkflowState: registered is null ? AccessesWorkflowStateAttribute.IsAccessedBy(activityType!) : registered.AccessesWorkflowState || registered.ScriptInput is not null);
     }
 
     /// <summary>

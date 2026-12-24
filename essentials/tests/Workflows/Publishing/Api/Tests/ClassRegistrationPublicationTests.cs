@@ -437,6 +437,27 @@ public sealed class ClassRegistrationPublicationTests
     }
 
     [Fact]
+    public async Task A_registered_script_activity_pins_its_variable_access()
+    {
+        var services = Activities.ActivityServiceCollectionExtensions.AddActivity<ScriptToken>(new ServiceCollection());
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var descriptor = Assert.Single(registry.All).Descriptor;
+        var catalog = SecretBindingCompilerFixture.ActivityVersion(descriptor.Type, Activities.ActivityRegistry.CatalogConsumer,
+            JsonSerializer.SerializeToElement(descriptor, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            [new InputDefinition("Script", "Script", new Elsa.Primitives.Models.TypeReference("String"), null, "Script", null, true)]);
+
+        var executable = await SecretBindingCompilerFixture.CompileAsync(new ActivityNode("script", catalog.Id,
+            [new ArgumentState("Script", ArgumentValue.FromClr("return 1;", "Literal"), null, null, null, null)], []),
+            [], otherVersions: [catalog], installedRegistry: registry);
+
+        var contract = executable.RootActivity.ActivityContract!;
+        Assert.True(contract.AccessesUndeclaredVariables);
+        Assert.True(contract.AccessesWorkflowState);
+    }
+
+    [Fact]
     public async Task Ordinary_registered_input_uses_the_class_member_rule_before_activation()
     {
         var services = Activities.ActivityServiceCollectionExtensions.AddActivity<RenamedInput>(new ServiceCollection());
@@ -533,6 +554,16 @@ public sealed class ClassRegistrationPublicationTests
         var result = compiler.CompileAll("alias-fixture", [input], [literal]);
         var value = result[key].Literal!.InlineValue!.Value;
         Assert.Equal("kept", value.GetProperty("type_name").GetString());
+    }
+
+    [Activities.Activity("Tests.ScriptToken"), Activities.Version("1.0.0"), Activities.ActivityScriptOutcomes(nameof(Script))]
+    private sealed class ScriptToken : Activities.Activity<int>
+    {
+        [Activities.ActivityInput]
+        public string? Script { get; set; }
+
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
     }
 
     [Activities.Activity("Tests.BackgroundToken"), Activities.Version("1.0.0"), Activities.Background]
