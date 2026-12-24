@@ -377,7 +377,7 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
     internal sealed class Cluster : IAsyncDisposable
     {
         private readonly ITestOutputHelper _output;
-        private readonly KernelPublishedExecuteTests.SharedPostgresDatabase _database;
+        private readonly PostgresTestDatabase _database;
         private readonly CancellationTokenSource _deadline;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly List<HostProcess> _hosts = [];
@@ -385,14 +385,13 @@ public sealed class KernelWorkerClusterTests(ITestOutputHelper output)
         internal CancellationToken Token => _deadline.Token;
         internal string Database => _database.ConnectionString;
 
-        private Cluster(ITestOutputHelper output, KernelPublishedExecuteTests.SharedPostgresDatabase database, TimeSpan limit) =>
+        private Cluster(ITestOutputHelper output, PostgresTestDatabase database, TimeSpan limit) =>
             (_output, _database, _deadline) = (output, database, new(limit));
 
         internal static async Task<Cluster> CreateAsync(ITestOutputHelper output, TimeSpan limit, int workflows, PersistenceMode mode, params string[] branches)
         {
-            Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(KernelPublishedExecuteTests.SharedDatabase)),
-                KernelPublishedExecuteTests.SharedDatabaseRequired);
-            var database = await KernelPublishedExecuteTests.SharedPostgresDatabase.CreateAsync("worker_cluster", CancellationToken.None);
+            PostgresTestDatabase.RequireServer();
+            var database = await PostgresTestDatabase.CreateAsync("worker_cluster", CancellationToken.None);
             var cluster = new Cluster(output, database, limit);
             try
             {

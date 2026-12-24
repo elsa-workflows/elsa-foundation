@@ -27,7 +27,7 @@ public sealed partial class KernelPublishedExecuteTests
     {
         internal const long Ended = -1;
 
-        private readonly SharedPostgresDatabase _database;
+        private readonly PostgresTestDatabase _database;
         private readonly bool _atomicAdmission;
         private readonly int _owners;
         private readonly string _artifact;
@@ -36,7 +36,7 @@ public sealed partial class KernelPublishedExecuteTests
         private AsyncServiceScope _stores;
         private HttpClient _http;
 
-        private OneNodeHost(SharedPostgresDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact,
+        private OneNodeHost(PostgresTestDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact,
             Action<IServiceCollection>? configureServices)
         {
             (_database, _app, _stores, _atomicAdmission, _owners, _artifact, _configureServices) =
@@ -54,8 +54,8 @@ public sealed partial class KernelPublishedExecuteTests
             CancellationToken token, int owners = 1, Func<RuntimeDbContext, Task>? prepareStore = null,
             Action<IServiceCollection>? configureServices = null)
         {
-            Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
-            var database = await SharedPostgresDatabase.CreateAsync(name, token);
+            PostgresTestDatabase.RequireServer();
+            var database = await PostgresTestDatabase.CreateAsync(name, token);
             try
             {
                 return await StartAsync(database, atomicAdmission, executables, owners, prepareStore, configureServices, token);
@@ -67,7 +67,7 @@ public sealed partial class KernelPublishedExecuteTests
             }
         }
 
-        private static async Task<OneNodeHost> StartAsync(SharedPostgresDatabase database, bool atomicAdmission, WorkflowExecutable[] executables,
+        private static async Task<OneNodeHost> StartAsync(PostgresTestDatabase database, bool atomicAdmission, WorkflowExecutable[] executables,
             int owners, Func<RuntimeDbContext, Task>? prepareStore, Action<IServiceCollection>? configureServices, CancellationToken token)
         {
             var app = await BuildAsync(database, atomicAdmission, owners, null, configureServices, token);
@@ -104,7 +104,7 @@ public sealed partial class KernelPublishedExecuteTests
             await ServeAsync(token);
         }
 
-        private static Task<WebApplication> BuildAsync(SharedPostgresDatabase database, bool atomicAdmission, int owners,
+        private static Task<WebApplication> BuildAsync(PostgresTestDatabase database, bool atomicAdmission, int owners,
             Action<WorkflowsRuntimeKernelHostingFeature>? configure, Action<IServiceCollection>? configureServices, CancellationToken token) =>
             BuildAtomicHostAsync(database.ConnectionString, database.ConnectionString, null, token, atomicAdmission: atomicAdmission,
                 firstTurn: owners > 1, owners: owners, configureHosting: configure, configureServices: services =>
