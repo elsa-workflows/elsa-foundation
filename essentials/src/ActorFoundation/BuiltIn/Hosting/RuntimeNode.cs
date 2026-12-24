@@ -56,12 +56,38 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     private readonly long[] _due;        // when each held scope's next pass is due, on the node's clock; long.MaxValue: when woken
     private readonly long?[] _oldestWaiting; // when the waiting work was first known ready, on the node's clock
     private readonly IScopeActivation?[] _seen;     // the activation each scope had at the last look: a new one gets a pass at once
+    private readonly string?[] _localInboxWakes;     // one address per scope, since the owner reads the whole scope's inbox
     private readonly SemaphoreSlim _signal = new(0, 1);
     private readonly CancellationTokenSource _exit = new(), _kill = new();     // leave the loop between passes; stop a pass where it is
     private readonly CancellationTokenSource _heartbeatsExit;
     private readonly TaskScheduler _scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private Task? _loop, _heartbeats, _halted;
+    private Task? _passLoop, _balanceLoop, _loop, _heartbeats, _halted;
+    private volatile StopPhase _stopPhase;
+
+    internal enum StopPhase
+    {
+        NotStarted,
+        SignalingLoopExit,
+        JoiningPassAndBalance,
+        JoiningRelease,
+        DrainingEnteredTurns,
+        StoppingOwnedRuntime,
+        JoiningHeartbeats,
+        RunningAfterRelease,
+        SignalingBesideExit,
+        JoiningBeside,
+        ClosingOwner,
+        Finished
+    }
+
+    internal readonly record struct StopSnapshot(StopPhase Phase, TaskStatus? Pass, TaskStatus? Balance,
+        TaskStatus? Heartbeat, TaskStatus? Beside);
+
+    // Sample at the warning without waiting for any of the tasks that may have stalled.
+    internal StopSnapshot ObserveStop() =>
+        new(_halted?.IsCompleted is true ? StopPhase.Finished : _stopPhase,
+            _passLoop?.Status, _balanceLoop?.Status, _heartbeats?.Status, _besideRun?.Status);
     private readonly Func<CancellationToken, Task>? _beside;
     private readonly Func<CancellationToken, Task>? _beforeRelease;
     private readonly Action<Exception>? _onFault;
@@ -109,20 +135,53 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         _due = new long[partitions];
         _oldestWaiting = new long?[partitions];
         _seen = new IScopeActivation?[partitions];
+        _localInboxWakes = new string?[partitions];
     }
 
+    internal int InitialLocalOwners { init => _runtime.InitialLocalOwners = value; }
     public string Node => _runtime.Node;
     public PartitionRuntime Runtime => _runtime;
     public int ScopeOf(InstanceRef actor) => _runtime.ScopeOf(actor);
     public ValueTask WakeAsync(InstanceRef actor, CancellationToken cancellationToken = default) => _runtime.WakeAsync(actor, cancellationToken);
 
-    internal void WakeLocal(InstanceRef actor)
+    internal void WakeLocal(InstanceRef actor) => WakeLocalScope(ScopeOf(actor));
+
+    internal void WakeLocalScope(int scope)
     {
-        var scope = ScopeOf(actor);
         if (_gone || (uint)scope >= (uint)_due.Length) return;
         Volatile.Write(ref _due[scope], 0);
         Signal();
     }
+
+    // The address and partition come from the same committed admission. This only records the hint.
+    // The node's loop delivers it to the current activation without calling the wake transport.
+    internal void WakeLocalInbox(int scope, string actor)
+    {
+        if (_gone || (uint)scope >= (uint)_due.Length) return;
+        Volatile.Write(ref _localInboxWakes[scope], actor);
+        WakeLocalScope(scope);
+    }
+
+    private int _reportingQualifiedWakeError;
+
+    // A qualified submission needs only a local, coalescing hint. It must not depend on transport or error reporting.
+    internal void WakeQualifiedWorkerResult(int partition)
+    {
+        try { WakeLocalScope(partition); }
+        catch (Exception error)
+        {
+            if (Interlocked.CompareExchange(ref _reportingQualifiedWakeError, 1, 0) != 0) return;
+            _ = Task.Run(() =>
+            {
+                try { RecordLoopError(error); }
+                finally { Volatile.Write(ref _reportingQualifiedWakeError, 0); }
+            });
+        }
+    }
+
+    // Installed by the qualification host before exposing its bound result endpoint.
+    internal Action<bool>? CloseQualifiedResults { private get; set; }
+    internal bool IsStopping => Volatile.Read(ref _halted) is not null || _gone;
 
     public async ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default)
     {
@@ -132,7 +191,9 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         lock (_halting)
             if (_halted is null)     // a stop or kill that came first leaves the node unstarted
             {
-                _loop = Task.WhenAll(OnNode(LoopAsync), OnNode(BalanceLoopAsync));
+                _passLoop = OnNode(LoopAsync);
+                _balanceLoop = OnNode(BalanceLoopAsync);
+                _loop = Task.WhenAll(_passLoop, _balanceLoop);
                 if (heartbeatEvery is { } every) _heartbeats = Task.Run(() => HeartbeatLoopAsync(every));
                 if (_beside is { } beside) _besideRun = Task.Run(() => Beside(beside));     // not in _loop: the stop must not wait on it
                 return;
@@ -256,7 +317,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         lock (_halting)
         {
             first = _halted is null;
-            if (first) deadline = cancellationToken.Register(_kill.Cancel);
+            if (first) deadline = cancellationToken.Register(RequestKill);
             halted = _halted ??= StartHalt();
         }
         // Its own outcome: the stop's fault, or a joined caller's own cancellation. A fault is recorded either way.
@@ -271,8 +332,15 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
     /// </summary>
     public async ValueTask KillAsync()
     {
-        _kill.Cancel();
+        RequestKill();
         await HaltAsync();
+    }
+
+    private void RequestKill()
+    {
+        // A provider cancellation callback may block. Decide the submissions before canceling the physical call.
+        CloseQualifiedResults?.Invoke(true);
+        _kill.Cancel();
     }
 
     /// <summary>
@@ -288,7 +356,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         // An infinite dispose deadline is an infinite bound.
         using var bound = new CancellationTokenSource(WithGrace(_disposeDeadline, DisposeGrace));
         var halted = HaltAsync();
-        using (deadline.Token.Register(_kill.Cancel))
+        using (deadline.Token.Register(RequestKill))
             try { await halted.WaitAsync(bound.Token); }
             catch (Exception) { }     // a fault is recorded by the halt itself; the bound's cancellation is noted below
         if (!halted.IsCompleted)     // one instance, so a second dispose of the same stuck node records and logs nothing new
@@ -410,15 +478,28 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         {
             await HaltLoopsAsync();
             if (!_kill.IsCancellationRequested && AfterReleaseAsync is { } afterRelease)
+            {
+                _stopPhase = StopPhase.RunningAfterRelease;
                 await afterRelease(_kill.Token);
+            }
         }
-        finally { _besideEnd.Cancel(); if (_besideRun is not null) await _besideRun; }
+        finally
+        {
+            _stopPhase = StopPhase.SignalingBesideExit;
+            _besideEnd.Cancel();
+            _stopPhase = StopPhase.JoiningBeside;
+            if (_besideRun is not null) await _besideRun;
+        }
+        _stopPhase = StopPhase.ClosingOwner;
         if (!_kill.IsCancellationRequested) AfterCleanStop?.Invoke();
+        _stopPhase = StopPhase.Finished;
     }
 
     private async Task HaltLoopsAsync()
     {
+        _stopPhase = StopPhase.SignalingLoopExit;
         _gone = true;
+        CloseQualifiedResults?.Invoke(false);
         _exit.Cancel();
 
         // The node lease keeps renewing through both drains: the entered actor turns here, then the host's entered jobs
@@ -426,13 +507,16 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         Exception? drainError = null;
         try
         {
+            _stopPhase = StopPhase.JoiningPassAndBalance;
             if (_loop is not null) await _loop;
+            _stopPhase = StopPhase.JoiningRelease;
             Task releases;
             lock (_halting) releases = _releases;
             try { await releases.WaitAsync(_kill.Token); }
             catch (OperationCanceledException) when (_kill.IsCancellationRequested) { }     // a kill does not wait for it
             if (_beforeRelease is { } drain && !_kill.IsCancellationRequested)
             {
+                _stopPhase = StopPhase.DrainingEnteredTurns;
                 var draining = OnNode(() => drain(_kill.Token));
                 try { await draining.WaitAsync(_kill.Token); }
                 catch (OperationCanceledException) when (_kill.IsCancellationRequested) { RecordLater(draining); }
@@ -459,6 +543,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 // A fence the job drain lost before the kill is recorded when it is judged; one the turn drain lost too is
                 // the same loss, recorded already.
                 Action<ScopeOwnershipLostException>? drainLost = drainError is ScopeOwnershipLostException ? null : RecordFault;
+                _stopPhase = StopPhase.StoppingOwnedRuntime;
                 var stopping = OnNode(() => _runtime.StopAsync(_kill.Token, beforeRelease, drainLost).AsTask());
                 if (_options.BeforeStopWait is { } beforeStopWait) await beforeStopWait(stopping);
                 try { await stopping.WaitAsync(_kill.Token); }
@@ -490,7 +575,11 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                 finally { if (_kill.IsCancellationRequested) RecordLater(InterruptedAsync(stopping)); }
             }
         }
-        finally { await StopHeartbeatsAsync(); }
+        finally
+        {
+            _stopPhase = StopPhase.JoiningHeartbeats;
+            await StopHeartbeatsAsync();
+        }
         if (drainError is not null) ExceptionDispatchInfo.Throw(drainError);
     }
 
@@ -609,7 +698,12 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
                     if (_runtime.Activation(scope) != activation) continue;
                     Interlocked.Exchange(ref _due[scope], long.MaxValue);
                     ScopePass next = new(TimeSpan.FromMilliseconds(100)); // retry a throwing pass before the next periodic poll
-                    try { next = await _runtime.PassWithAgeAsync(scope, kill); }
+                    try
+                    {
+                        if (Interlocked.Exchange(ref _localInboxWakes[scope], null) is { } actor)
+                            await activation.WokenAsync(new(actor), kill);
+                        next = await _runtime.PassWithAgeAsync(scope, kill);
+                    }
                     finally
                     {
                         var sampledAt = Now;

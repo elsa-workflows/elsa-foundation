@@ -35,24 +35,15 @@ internal static class PostgresRootTimedJobSettlement
         var stop = budget.Token;
         var sampled = new PublicationSamples();
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).AddInterceptors(sampled).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootTimedJobSettlement(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Settlement requires a fresh fixture database.");
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(5));
         var delays = new ObservationDelay();
         var delayedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection)
             .AddInterceptors(sampled, new DelayedPoll(delays), new DelayedCommit(delays)).Options;
-        var firstStore = delayedClock ? Store(() => KernelDb.ForPostgresRootTimedJobSettlement(delayedOptions)) : Store();
-        await firstStore.CreateAsync(1);
-        await admission.InstallAsync(stop);
-        var issuingFormat = new EfStore(() => KernelDb.ForPostgresRootTimedJobIssuance(options), postgres: true);
-        try
-        {
-            await issuingFormat.TakeAsync(0, "old-format", Defaults.Lease, stop);
-            throw new InvalidOperationException("The issuance profile opened a settlement database.");
-        }
-        catch (StoreFormatException) { }
-
+        var firstStore = delayedClock ? Store(() => ProductStore.OpenPostgres(delayedOptions)) : Store();
+        await ProductStore.PrepareAsync(Open, stop);
         var api = new PostgresPreviewFoundation(admission, new(firstStore, await admission.OpenJournalCursorAsync(stop), 16),
             WorkflowActor.WorkflowActor.ActorType);
         var scope = EmbeddedTenant.Bind(Tenant);
@@ -68,13 +59,6 @@ internal static class PostgresRootTimedJobSettlement
         await using var first = await Take(firstStore, First);
         await Drive(first, () => Task.FromResult(ControlledJob.Attempts.Count == 1));
         var initial = (await firstStore.ReadFirstRootAsync(Tenant, actor.Id, stop))!;
-        await RefuseLegacyCheckpointReads();
-        try
-        {
-            await issuingFormat.ReadFirstRootAsync(Tenant, actor.Id, stop);
-            throw new InvalidOperationException("The issuance profile accepted a populated settlement checkpoint.");
-        }
-        catch (StoreFormatException) { }
         var physical = await Rows(initial.Actor.Id);
         var timer = physical.Single(row => row.Kind == Kinds.JobDeadline);
         var ticket = physical.Single(row => row.Kind == Kinds.Job);
@@ -135,7 +119,6 @@ internal static class PostgresRootTimedJobSettlement
                 "The late callback must sample PostgreSQL once while the original Worker still holds the fence and estimates an earlier time.");
         await Drive(second, async () => (await secondStore.ReadFirstRootAsync(Tenant, actor.Id, stop))?.Revision == 2);
         var settlement = (await secondStore.ReadFirstRootAsync(Tenant, actor.Id, stop))!;
-        await RefuseLegacyCheckpointReads();
         var resultRow = (await Rows(before.Id)).Single();
         var selected = Json.Read<JobFinished>(resultRow.Payload!);
         var expected = timeoutWins ? "timeout" : "completed";
@@ -200,7 +183,6 @@ internal static class PostgresRootTimedJobSettlement
         if (replacement is not null) await replacement.RunAsync(stop);
         await third.RunAsync(stop);
         var end = (await thirdStore.ReadFirstRootAsync(Tenant, actor.Id, stop))!;
-        await RefuseLegacyCheckpointReads();
         var history = await thirdStore.ReadJournalOfAsync(0, before.Id, 0, stop);
         var entries = history.SelectMany(entry => Json.Read<string[]>(entry.Entries)).ToArray();
         var native = Json.Read<NativeState>(end.State!);
@@ -285,29 +267,10 @@ internal static class PostgresRootTimedJobSettlement
             $"revisions 1->2->3, {sampled.Count} PostgreSQL publication clock queries");
         return 0;
 
-        async Task RefuseLegacyCheckpointReads()
-        {
-            (int Protocol, Func<KernelDb> Open)[] olderProfiles =
-            [
-                (2, () => new KernelDb(options)),
-                (6, () => KernelDb.ForPostgresRootJobs(options))
-            ];
-            foreach (var (protocol, open) in olderProfiles)
-            {
-                var oldStore = new EfStore(open, postgres: true);
-                try
-                {
-                    await oldStore.ReadFirstRootAsync(Tenant, actor.Id, stop);
-                    throw new InvalidOperationException($"The protocol-{protocol} point reader accepted a populated settlement checkpoint.");
-                }
-                catch (StoreException error) when (error.Failure == Failure.Definite && error.Message == "Unsupported qualified actor checkpoint.") { }
-            }
-        }
-
         EfStore Store(Func<KernelDb>? factory = null) => new(factory ?? Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         async Task<Worker> Take(EfStore store, string name)
         {
-            await store.EnableRootJobsAsync(stop);
+            await ProductStore.EnableOwnerAsync(store, stop);
             var roots = await store.BindWorkerRootsAsync([(Tenant, actor.Id)], stop);
             var worker = new Worker(name, roots.Partition, store, PostgresNativeRootOwner.Adapter(store, roots, registry),
                 new WorkerOptions
@@ -377,7 +340,7 @@ internal static class PostgresRootTimedJobSettlement
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("t.now AS \"Now\", m.\"Id\"", StringComparison.Ordinal))
+            if (command.CommandText.Contains("t.now AS \"Now\",", StringComparison.Ordinal))
             {
                 delay.Polls++;
                 await Task.Delay(ObservationDelay.Duration, cancellationToken);

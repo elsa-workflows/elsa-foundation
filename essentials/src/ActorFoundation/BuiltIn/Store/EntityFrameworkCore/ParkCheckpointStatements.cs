@@ -25,12 +25,6 @@ internal abstract class ParkCheckpointStatements
     /// <summary>The creator message of a root that is still pending, read in its own operation on <paramref name="db"/>, or null.</summary>
     internal abstract Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token);
 
-    /// <summary>The size a kept private input's self content adds to the row's stored bytes, where the engine stores it apart.</summary>
-    internal abstract string SelfContentBytes { get; }
-
-    /// <summary>The relation that holds the root's private self rows.</summary>
-    internal abstract string PrivateInbox { get; }
-
     /// <summary>
     /// The root's Park mark, outstanding work, pending residue, clearing and Park job pins, or null for a retired or missing root.
     /// <paramref name="endsAttachedChild"/> leaves out the work an attached child's end settles.
@@ -102,10 +96,6 @@ internal sealed class SqliteParkCheckpointStatements : ParkCheckpointStatements
 
     internal override Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference, CancellationToken token) =>
         ReadSqlitePendingCreatorAsync(db, tenant, reference, token);
-
-    internal override string SelfContentBytes => "";
-
-    internal override string PrivateInbox => "\"Messages\"";
 
     internal override Task<ParkMarkRow?> ReadParkMarkAsync(KernelDb db, string actor, int partition, bool endsAttachedChild,
         CancellationToken token) =>

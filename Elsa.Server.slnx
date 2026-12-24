@@ -236,6 +236,9 @@
   <Folder Name="/essentials/src/ActorFoundation/BuiltIn/Store/">
     <Project Path="essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj" />
   </Folder>
+  <Folder Name="/essentials/src/ActorFoundation/BuiltIn/Store/Schema/">
+    <Project Path="essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
+  </Folder>
   <Folder Name="/essentials/src/ActorFoundation/Model/">
     <Project Path="essentials/src/ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj" />
   </Folder>
@@ -258,6 +261,9 @@
     <Project Path="essentials/tests/ActorFoundation/Store/InMemory/Elsa.ActorFoundation.Store.InMemory.csproj" />
     <Project Path="essentials/tests/ActorFoundation/Store/Conformance/Elsa.ActorFoundation.Store.Conformance.csproj" />
     <Project Path="essentials/tests/ActorFoundation/Store/EntityFramework/Elsa.ActorFoundation.Store.EntityFramework.csproj" />
+  </Folder>
+  <Folder Name="/essentials/tests/ActorFoundation/Store/Schema/">
+    <Project Path="essentials/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Activities/">
     <Project Path="essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
@@ -955,6 +961,7 @@
     <Project Path="essentials/tests/Workflows/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Runtime/KernelHost/">
+    <Project Path="essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj" />
     <Project Path="essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj" />
   </Folder>
   <Folder Name="/essentials/tests/Workflows/Runtime/Native/">
@@ -1066,5 +1073,8 @@
   </Folder>
   <Folder Name="/extensions/Dashboard/tests/Workflows/">
     <Project Path="extensions/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/UserTasks/src/">
+    <Project Path="extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
   </Folder>
 </Solution>

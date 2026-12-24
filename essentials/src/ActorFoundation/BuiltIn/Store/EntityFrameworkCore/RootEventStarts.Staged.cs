@@ -19,18 +19,21 @@ internal static partial class RootEventStarts
             """;
     }
 
-    // A protected start's revision belongs to the producer checkpoint. Stage only authority, so its Event
-    // body has one durable copy in the initial publication ticket until the owner materializes it.
-    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(KernelDb db, RootPublicEventTicket ticket,
+    // Freeze the authority while accepting the publication. Its body stays in the ticket or publication row
+    // until the fenced dispatcher materializes the pending starts in pages.
+    internal static async Task<(int Count, long Bytes)> StageMatchesAsync(KernelDb db, string tenant, RootPublicEventTicket ticket,
         int available, long availableBytes, Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
-        var author = ticket.Author ?? throw new InvalidOperationException("Protected starts require an authored publication.");
-        var matches = await FindMatchesAsync(db, author.Tenant, ticket.QualifiedKey, available + 1, bind, token);
+        var matches = await FindMatchesAsync(db, tenant, ticket.QualifiedKey, available + 1, bind, token);
         var bytes = matches.Sum(match => match.Bytes!.Value);
         if (matches.Count > available || bytes > availableBytes)
+        {
+            if (ticket.Author is null)
+                throw new RootPublicEventStarts.FanoutExceeded("The public Event's protected start authorities exceed the acceptance limit.");
             throw new StoreException(Failure.Definite, "The author's protected start authorities exceed the checkpoint limit.");
+        }
         if (matches.Count == 0) return default;
-        var written = await StartTargetStatements.For(db).StageMatchesAsync(db, ticket.Occurrence, author.Tenant, ticket.QualifiedKey,
+        var written = await StartTargetStatements.For(db).StageMatchesAsync(db, ticket.Occurrence, tenant, ticket.QualifiedKey,
             bind, token);
         if (written != matches.Count) throw SourceChanged();
         return (written, bytes);
@@ -44,7 +47,7 @@ internal static partial class RootEventStarts
         return status.HasMatches;
     }
 
-    internal static async Task<bool> DispatchStagedPageAsync(KernelDb db, RootPublicEventDispatch.Publication publication,
+    internal static async Task<bool> DispatchStagedPageAsync(KernelDb db, RootPublicEventDispatch.Publication publication, bool outside,
         Func<FormattableString, FormattableString>? bind, CancellationToken token)
     {
         RequireTransaction(db, bind);
@@ -56,16 +59,21 @@ internal static partial class RootEventStarts
         var body = RootAdmissionWire.DecodePayload(publication.Payload.Text, publication.Payload.Escaped);
         var packed = PackPayload(body);
         var payloadBytes = packed is null ? 0 : Encoding.UTF8.GetByteCount(packed);
+        // External Event IDs are opaque and can contain NUL. Keep the existing durable key encoding
+        // inside the reserved target ID field so both relational providers store the same bytes.
+        var eventId = outside ? OutsideEventIdPrefix + DurableKeyJson.Write(new[] { publication.Occurrence, publication.EventId })
+            : publication.EventId;
+        var outsideIdBytes = outside ? Encoding.UTF8.GetByteCount(eventId) : 0;
         var bytes = 0L;
         var matches = new List<MatchRow>(rows.Count);
         foreach (var row in rows.Take(InMemoryStore.ParkPageLimit))
         {
-            var size = row.Bytes!.Value + payloadBytes + 256;
+            var size = row.Bytes!.Value + payloadBytes + outsideIdBytes + 256;
             if (matches.Count > 0 && bytes + size > ParkRecoveryCredit.LimitBytes) break;
             matches.Add(row);
             bytes += size;
         }
-        var material = new EventRow(publication.Key, publication.EventId, body, publication.KeepUntil)
+        var material = new EventRow(publication.Key, eventId, body, publication.KeepUntil)
             { FoundationTenant = publication.Tenant };
         await InsertMatchesAsync(db, material, publication.KeepUntil, matches, packed, bind, token, publication.Occurrence);
         var last = matches[^1];

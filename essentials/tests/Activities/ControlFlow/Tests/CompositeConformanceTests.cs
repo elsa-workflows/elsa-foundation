@@ -1,0 +1,148 @@
+extern alias ActivityKit;
+
+using System.Text.Json;
+using Xunit;
+using Contract = global::Elsa.Activities;
+using Kit = ActivityKit::Elsa.Activities.Testing;
+using ForActivity = Elsa.Activities.For.Activities.For;
+using ForEachActivity = Elsa.Activities.ForEach.Activities.ForEach;
+using IfActivity = Elsa.Activities.If.Activities.If;
+using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
+using WhileActivity = Elsa.Activities.While.Activities.While;
+using DoActivity = Elsa.Activities.Do.Activities.Do;
+using ParallelActivity = Elsa.Activities.Parallel.Activities.Parallel;
+
+namespace Elsa.Activities.ControlFlow.Tests;
+
+public sealed class CompositeConformanceTests
+{
+    private static readonly Contract.ActivityExecutionContext Context = new("run", "node", "", 0, "effect");
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public Task If_replays_the_chosen_branch_and_can_change_the_untaken_branch() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<IfActivity>(() => new(), run =>
+        {
+            var structure = Encode(new { then = "yes", @else = "no" });
+            var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
+            {
+                [IfActivity.ThenSlotName] = ["yes"], [IfActivity.ElseSlotName] = ["no"]
+            }, new Dictionary<string, JsonElement> { ["Condition"] = Encode(true) }, structure);
+            Assert.Empty(run.StartChildren(structure));
+            Assert.Null(run.StartComposite(Context, inputs));
+            var chosen = Assert.Single(run.Running);
+            Assert.Equal("yes", chosen.Child);
+            Assert.Null(run.MigrateStructure(new(structure, Encode(new { then = "yes", @else = "different" }), run.State)).Refusal);
+            Assert.NotNull(run.MigrateStructure(new(structure, Encode(new { then = "different", @else = "no" }), run.State)).Refusal);
+            var changedInput = inputs with { Inputs = new Dictionary<string, JsonElement> { ["Condition"] = Encode(false) } };
+            Assert.Equal("True", run.CompleteChild(Context, changedInput, Completed(chosen))?.Outcome);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task Switch_replays_the_ordered_selection_with_an_empty_case() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<SwitchActivity>(() => new(), run =>
+        {
+            var structure = Encode(new
+            {
+                mode = "MatchAny",
+                cases = new[]
+                {
+                    new { match = "Notify", conditionInputKey = "a", activity = (string?)"notify" },
+                    new { match = "Empty", conditionInputKey = "b", activity = (string?)null },
+                    new { match = "Approved", conditionInputKey = "c", activity = (string?)"approve" }
+                }
+            });
+            var inputs = new Kit.CompositeInputs(new Dictionary<string, IReadOnlyList<string>>
+            {
+                [SwitchActivity.CaseSlotName("Notify")] = ["notify"], [SwitchActivity.CaseSlotName("Approved")] = ["approve"]
+            }, new Dictionary<string, JsonElement> { ["a"] = Encode(true), ["b"] = Encode(true), ["c"] = Encode(true) }, structure);
+            Assert.Empty(run.StartChildren(structure));
+            Assert.Null(run.StartComposite(Context, inputs));
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(run.Running[1])));
+            Assert.Equal(["Notify", "Empty", "Approved"], run.CompleteChild(Context, inputs, Completed(Assert.Single(run.Running)))?.Outcomes);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task For_replays_distinct_indices_from_its_pinned_range() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ForActivity>(() => new(), run =>
+        {
+            var inputs = Body(ForActivity.BodySlotName, new Dictionary<string, JsonElement> { ["Step"] = Encode(2), ["End"] = Encode(4) });
+            Assert.Null(run.StartComposite(Context, inputs));
+            var first = Assert.Single(run.Running);
+            Assert.Equal(0, first.Variables["index"].GetInt32());
+            var changed = inputs with { Inputs = new Dictionary<string, JsonElement> { ["End"] = Encode(0) } };
+            Assert.Null(run.CompleteChild(Context, changed, Completed(first)));
+            var second = Assert.Single(run.Running);
+            Assert.Equal(2, second.Variables["index"].GetInt32());
+            Assert.Equal("Done", run.CompleteChild(Context, changed, Completed(second))?.Outcome);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task ForEach_replays_a_hidden_index_without_losing_its_retry_obligation() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ForEachActivity>(() => new(), run =>
+        {
+            var inputs = Body(ForEachActivity.BodySlotName, new Dictionary<string, JsonElement>
+                { ["Collection"] = Encode(new[] { "a", "b" }), ["ExposeIndex"] = Encode(false) });
+            Assert.Null(run.StartComposite(Context, inputs));
+            var first = Assert.Single(run.Running);
+            Assert.Equal("a", first.Variables["currentItem"].GetString());
+            Assert.False(first.Variables.ContainsKey("currentIndex"));
+            Assert.NotNull(run.PrepareRetry(first));
+            Assert.Null(run.PrepareRetry(first with { Tag = "99" }));
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(first)));
+            var second = Assert.Single(run.Running);
+            Assert.Equal("b", second.Variables["currentItem"].GetString());
+            Assert.Equal("Done", run.CompleteChild(Context, inputs, Completed(second))?.Outcome);
+            return Task.CompletedTask;
+        }));
+
+    [Fact]
+    public Task While_replays_multiple_passes_until_the_condition_changes() => CheckCondition(() => new WhileActivity(), WhileActivity.BodySlotName);
+
+    [Fact]
+    public Task Do_replays_multiple_passes_until_the_condition_changes() => CheckCondition(() => new DoActivity(), DoActivity.BodySlotName);
+
+    [Fact]
+    public Task Parallel_replays_the_threshold_and_preserves_a_pending_branch_for_retry() =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<ParallelActivity>(() => new(), run =>
+        {
+            var slots = new Dictionary<string, IReadOnlyList<string>> { [ParallelActivity.BranchSlotName("a")] = ["a"], [ParallelActivity.BranchSlotName("b")] = ["b"], [ParallelActivity.BranchSlotName("c")] = ["c"] };
+            var structure = Encode(new { branches = new[] { new { name = "a", activity = "a" }, new { name = "b", activity = "b" }, new { name = "c", activity = "c" } }, threshold = 2 });
+            var inputs = new Kit.CompositeInputs(slots, new Dictionary<string, JsonElement>(), structure);
+            Assert.Null(run.StartComposite(Context, inputs));
+            var first = run.Running[0];
+            Assert.NotNull(run.PrepareRetry(first));
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(first)));
+            Assert.Null(run.PrepareRetry(first));
+            Assert.Equal("Done", run.CompleteChild(Context, inputs, Completed(run.Running[0]))?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    private static Task CheckCondition<T>(Func<T> factory, string slot) where T : Contract.CompositeActivity =>
+        Kit.ActivityConformance.Check(new Kit.ActivityScenario<T>(factory, run =>
+        {
+            var inputs = Body(slot, new Dictionary<string, JsonElement> { ["Condition"] = Encode(true) });
+            Assert.Null(run.StartComposite(Context, inputs));
+            var first = Assert.Single(run.Running);
+            Assert.Null(run.CompleteChild(Context, inputs, Completed(first)));
+            var second = Assert.Single(run.Running);
+            Assert.NotEqual(first.Tag, second.Tag);
+            var stop = inputs with { Inputs = new Dictionary<string, JsonElement> { ["Condition"] = Encode(false) } };
+            Assert.Equal("Done", run.CompleteChild(Context, stop, Completed(second))?.Outcome);
+            Assert.Empty(run.Running);
+            return Task.CompletedTask;
+        }));
+
+    private static Kit.CompositeInputs Body(string slot, IReadOnlyDictionary<string, JsonElement> inputs) =>
+        new(new Dictionary<string, IReadOnlyList<string>> { [slot] = ["body"] }, inputs, Encode(new { body = "body" }));
+
+    private static Contract.ChildCompleted Completed(Contract.ChildActivation child) =>
+        new(child.Activation, child.Child, "Done", null, child.Tag);
+
+    private static JsonElement Encode<T>(T value) => JsonSerializer.SerializeToElement(value, Json);
+}

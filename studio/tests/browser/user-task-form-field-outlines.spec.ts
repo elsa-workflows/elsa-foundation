@@ -1,3 +1,4 @@
+import { confirmNewResource } from "../newResourceDialog";
 import { expect, test } from "@playwright/test";
 
 const scalarSelector = 'input[type="text"], textarea, input[type="number"], input[type="date"]';
@@ -30,7 +31,8 @@ test("built-in and contributed scalar controls use one full-width outline in can
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme });
       await page.goto("/form-designer.html?custom-control");
-      await page.getByRole("button", { name: "Create form", exact: true }).click();
+      await page.getByRole("button", { name: "New form", exact: true }).click();
+      await confirmNewResource(page, "form", "New form");
 
       if (size === "narrow") await page.getByRole("button", { name: "Expand controls panel" }).click();
       const palette = page.getByRole("complementary", { name: "Field palette", exact: true });

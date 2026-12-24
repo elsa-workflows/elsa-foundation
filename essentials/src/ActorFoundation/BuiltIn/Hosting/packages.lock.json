@@ -32,7 +32,17 @@
           "Microsoft.Extensions.Primitives": "10.0.10"
         }
       },
+      "elsa.actorfoundation.builtin.durable": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.ActorFoundation.BuiltIn.Runtime": "[4.0.0-dev, )",
+          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
+        }
+      },
       "elsa.actorfoundation.builtin.runtime": {
+        "type": "Project"
+      },
+      "elsa.actorfoundation.contracts": {
         "type": "Project"
       },
       "Microsoft.Extensions.Configuration.Abstractions": {

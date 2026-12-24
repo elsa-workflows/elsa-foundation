@@ -169,25 +169,35 @@ class CoreServerSmokeTests(unittest.TestCase):
 
     def test_core_variant_omits_trigger_definitions(self):
         """The Core variant runs one smoke whose run_workflow also searches the full definition catalog."""
+        for resume in (False, True):
+            with self.subTest(resume=resume):
+                self.check_core_variant(resume)
+
+    def check_core_variant(self, resume):
+        command = ["smoke.py", "image", "--variant", "core"]
+        if resume:
+            command.append("--verify-core-resume")
+        image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
         with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(sys, "argv", command), \
+                mock.patch.object(smoke, "docker", return_value=image), \
                 mock.patch.object(smoke, "verify_pinned_packages", return_value=7) as pinned, \
                 mock.patch.object(smoke, "disposable_signing_key", return_value="private-test-key") as signing, \
                 mock.patch.object(smoke, "smoke") as run, \
                 mock.patch.object(smoke, "verify_foundation_host_without_attention") as foundation, \
                 mock.patch.object(smoke.tempfile, "TemporaryDirectory", return_value=contextlib.nullcontext(temporary)):
-            args = mock.Mock(variant=smoke.CORE, image_id="sha256:image", image_builder=False, expect_activity=[],
-                             omit_activity=[], expect_trigger=[], omit_trigger=[])
-            smoke.verify_profile(args)
+            smoke.main()
+            args = run.call_args.args[0]
             environment = Path(temporary, "smoke.env").read_text()
             self.assertEqual(Path(temporary, "smoke.env").stat().st_mode & 0o777, 0o600)
-        pinned.assert_called_once_with("sha256:image", allow_add_ons=False, image_builder=False,
+        pinned.assert_called_once_with("sha256:image", allow_add_ons=False,
                                        required_packages=("elsa.foundation.identity.api", "elsa.foundation.identity.openiddict"))
         signing.assert_called_once_with()
         self.assertIn(f"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__SigningKey=private-test-key", environment)
         self.assertRegex(environment, rf"{smoke.SHELL_FEATURES}FoundationIdentityOpenIddict__EncryptionKey=[0-9a-f]{{64}}")
         self.assertNotIn("FoundationIdentityOpenIddict__EncryptionKey=private-test-key", environment)
         foundation.assert_called_once_with("sha256:image")
-        run.assert_called_once_with(args)
+        run.assert_called_once_with(args, verify_resume=resume)
         self.assertEqual(args.pinned_package_count, 7)
         self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
         self.assertEqual(args.expect_activity, [smoke.RUN_JAVASCRIPT])
@@ -196,6 +206,17 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertEqual(args.expect_trigger, [])
         self.assertNotIn("Secrets__EncryptionKey", environment)
         self.assertNotIn("ModuleManagement", environment)
+
+    def test_postgresql_shell_settings_match_the_preset(self):
+        """The migration tool reads the providers from the JSON file, the host from the environment preset."""
+        prefix, suffix = smoke.SHELL_FEATURES, "__Provider"
+        preset = {name[len(prefix):-len(suffix)]: value
+                  for name, _, value in (line.partition("=") for line in
+                                         (smoke.ESSENTIALS_PRESETS / "postgresql.env").read_text().splitlines())
+                  if name.startswith(prefix) and name.endswith(suffix)}
+        settings = json.loads((ROOT / "docker/profiles/essentials/shells.PostgreSql.json").read_text())
+        features = settings["CShells"]["Shells"]["default"]["Features"]
+        self.assertEqual({name: feature["Provider"] for name, feature in features.items()}, preset)
 
     def test_variants_are_the_canonical_profile_names(self):
         """--variant offers essentials, elsa3-import and core, and refuses the retired essentials-curated name."""

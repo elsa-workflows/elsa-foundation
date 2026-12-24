@@ -147,7 +147,7 @@ public sealed class FoundationSelectionCatalogTests
         Assert.DoesNotContain("signingKey", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("migrationAuthorization", json, StringComparison.OrdinalIgnoreCase);
         var group = Assert.Single(catalog.Groups, x => x.Id == "diagnostics-ef");
-        Assert.Equal("5", catalog.Version);
+        Assert.Equal("6", catalog.Version);
         Assert.Equal("diagnostics-ef", group.Id);
         Assert.Equal("2", group.Version);
         Assert.Equal(s_diagnosticsMembers, group.Members.ToArray());
@@ -177,8 +177,8 @@ public sealed class FoundationSelectionCatalogTests
         Assert.Equal("84765f93718964b00ee47f4dae07dbf2572f60d53741fd7ba68426bc696928ea", originalProfile.Digest);
         Assert.Equal(s_expectedMembers, originalProfile.Members.ToArray());
 
-        Assert.Equal("5", FoundationSelectionCatalog.LoadFor(originalPin with { Digest = new string('0', 64) }).Version);
-        Assert.Equal("5", FoundationSelectionCatalog.LoadFor(originalPin with { Version = "unknown" }).Version);
+        Assert.Equal("6", FoundationSelectionCatalog.LoadFor(originalPin with { Digest = new string('0', 64) }).Version);
+        Assert.Equal("6", FoundationSelectionCatalog.LoadFor(originalPin with { Version = "unknown" }).Version);
     }
 
     [Fact]
@@ -277,6 +277,22 @@ public sealed class FoundationSelectionCatalogTests
             finding.Code == "required-dependency-missing" &&
             finding.FeatureId == "DiagnosticsOpenTelemetryEntityFrameworkCore" &&
             finding.DependencyId == "DiagnosticsOpenTelemetry");
+    }
+
+    [Fact]
+    public void Previous_actor_profile_keeps_its_pin_and_current_profile_selects_neutral_hosting()
+    {
+        var previousPin = new CatalogPin("elsa-foundation", "5", "0cfb51f492c5c23fd54d1ad5977ea7b5b8d5673c9fbdcc2bf516c3a036bbfb16");
+        var previous = Assert.Single(FoundationSelectionCatalog.LoadFor(previousPin).Profiles);
+        Assert.Equal("1", previous.Version);
+        Assert.Equal("a4f2974dd8e0649f099078c402576aeb19b1702713927684813244074320f66d", previous.Digest);
+        Assert.Contains("WorkflowsRuntimeKernelOptionalHttpHosting", previous.Members);
+
+        var current = Assert.Single(FoundationSelectionCatalog.Load().Profiles);
+        Assert.Equal("2", current.Version);
+        Assert.Contains("WorkflowsRuntimeKernelHosting", current.Members);
+        Assert.DoesNotContain("WorkflowsRuntimeKernelOptionalHttpHosting", current.Members);
+        Assert.DoesNotContain("KernelActivitiesHttp", current.Members);
     }
 
     [Fact]

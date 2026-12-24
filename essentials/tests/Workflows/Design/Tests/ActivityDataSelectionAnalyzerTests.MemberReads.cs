@@ -22,7 +22,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [Fact]
     public async Task With_member_reads_off_a_result_member_read_is_refused_and_a_member_path_query_offers_nothing()
     {
-        using var provider = Provider(services => services.AddSingleton<IActivitySerializedShapeSource>(new FixedShape(Known())));
+        using var provider = Provider(services => { MemberReadsOff(services); services.AddSingleton<IActivitySerializedShapeSource>(new FixedShape(Known())); });
 
         var stored = await Analyzer(provider).AnalyzeAsync(Document(Sequence(Node("producer"), Node("consumer", Input(Member("producer"))))));
         var offered = await Analyzer(provider).AnalyzeAsync(Document(Sequence(Node("producer"), Node("consumer"))),
@@ -212,7 +212,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     [Fact]
     public async Task With_member_reads_off_a_variable_member_read_is_refused()
     {
-        using var provider = Provider();
+        using var provider = Provider(MemberReadsOff);
 
         var result = await Analyzer(provider).AnalyzeAsync(VariableDocument(Input(VariableMember("customer", "workflow"))));
 
@@ -382,6 +382,9 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
 
     private static void MemberReadsOn(IServiceCollection services) =>
         services.Configure<WorkflowDesignValidatorOptions>(options => options.MemberReads = true);
+
+    private static void MemberReadsOff(IServiceCollection services) =>
+        services.Configure<WorkflowDesignValidatorOptions>(options => options.MemberReads = false);
 
     private static ServiceProvider MemberProvider(ActivitySerializedShape shape, Action<IServiceCollection>? configure = null) => Provider(services =>
     {

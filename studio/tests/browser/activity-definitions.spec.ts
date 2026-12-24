@@ -68,7 +68,7 @@ for (const { theme, width, useCatalogDescription } of [
       description: useCatalogDescription ? null : description,
       headVersionId: "newer-clr-version"
     };
-    const method = { ...browserContractInput(), referenceKey: "method", name: "Method", isNullable: false, isRequired: true, default: { syntax: "Literal", value: "GET" } };
+    const method = { ...browserContractInput(), referenceKey: "method", name: "Method", isRequired: true, default: { syntax: "Literal", value: "GET" } };
     const contract = {
       contractSchemaVersion: "1",
       inputs: [{ ...browserContractInput(), referenceKey: "url", name: "Url" }, method],
@@ -108,7 +108,7 @@ for (const { theme, width, useCatalogDescription } of [
     await expect(page.getByText("Implementation editor unavailable")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Method Text · Required" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "StatusCode Int32?", exact: true })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "ResponseBody List<Text>?" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "ResponseBody List<Text>", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await panel.screenshot({ path: testInfo.outputPath(`clr-overview-${theme}-${width}.png`) });
     const copy = panel.getByRole("button", { name: "Copy signature" });
@@ -127,11 +127,11 @@ for (const { theme, width, useCatalogDescription } of [
     await expect(page.locator("body")).toHaveAttribute("data-copied-signature", [
       "activity Elsa.Activities.Http.Activities.SendHttpRequest",
       "  inputs",
-      "    Url [key url]: String?",
+      "    Url [key url]: String",
       '    Method [key method]: String (required) = "GET"',
       "  outputs",
       "    StatusCode [key status]: Int32?",
-      "    ResponseBody [key body]: List<String>?",
+      "    ResponseBody [key body]: List<String>",
       "  outcomes",
       "    Timeout [key timeout]"
     ].join("\n"));
@@ -160,6 +160,7 @@ for (const theme of ["light", "dark"]) {
       await createBrowserActivity(page, theme);
       state.validationMode = "valid";
       await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
+      await expect(page.getByRole("button", { name: "More activity actions", exact: true })).toBeFocused();
       const advancedDetails = page.locator("details.ad-authoring-advanced").first();
       const advancedSummary = advancedDetails.locator(":scope > summary");
       await advancedSummary.focus();
@@ -192,7 +193,8 @@ for (const theme of ["light", "dark"]) {
       const inputsTab = authoringViews.getByRole("tab", { name: /^Inputs/ });
       const publicationTrigger = page.locator(".studio-split-button-primary");
       await expect(publicationTrigger).toBeVisible();
-      const publicationContrast = await publicationTrigger.evaluate(element => {
+      // The button fades from its busy color, so only a settled reading counts.
+      const publicationContrast = () => publicationTrigger.evaluate(element => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 1;
         const context = canvas.getContext("2d")!;
@@ -209,9 +211,11 @@ for (const theme of ["light", "dark"]) {
         const style = getComputedStyle(element);
         const foreground = luminance(style.color);
         const background = luminance(style.backgroundColor);
-        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        const settled = !element.getAnimations().some(animation => animation instanceof CSSTransition);
+        return settled ? ratio : 0;
       });
-      expect(publicationContrast).toBeGreaterThanOrEqual(4.5);
+      await expect.poll(publicationContrast).toBeGreaterThanOrEqual(4.5);
       const canvas = page.locator(".ad-graph-canvas");
       const canvasTabs = canvas.locator(".ad-authoring-canvas-tabs");
       const centerContent = canvas.locator(".ad-graph-center-content");
@@ -400,6 +404,7 @@ for (const width of [1440, 390]) {
     const activityMore = page.getByRole("button", { name: "More activity actions", exact: true });
     await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
     await expect(editorShell).toBeVisible();
+    await expect(activityTitle).toHaveText("Browser graph activity");
     await expect(activityStatus).toHaveText("Saved");
     await expect(activityStatus.locator("svg.lucide-check")).toBeVisible();
     await expect(page.locator(".ad-draft-context")).not.toContainText("Unpublished changes");
@@ -435,59 +440,76 @@ for (const width of [1440, 390]) {
       expect(statusAndCanvas.statusBottom).toBeLessThanOrEqual(statusAndCanvas.canvasTop + 1);
     }
 
-    const activityStyles = await page.evaluate(() => {
+    const toolbarStyles = () => page.getByRole("button", { name: "Test Run", exact: true }).evaluate(run => {
       const readStyle = (element: Element, includeColor: boolean) => {
         const style = getComputedStyle(element);
         return [style.height, style.borderColor, style.backgroundColor, ...(includeColor ? [style.color] : []), style.fontWeight];
       };
-      const title = document.querySelector(".wf-editor-title > strong")!;
-      const shell = document.querySelector("main.ad-draft-editor.wf-editor")!;
+      const shell = run.closest("main.wf-editor")!;
+      const title = shell.querySelector(".wf-editor-title > strong")!;
+      const save = shell.querySelector(".wf-save-button")!;
+      const publish = shell.querySelector(".studio-split-button-primary")!;
+      const trigger = shell.querySelector(".studio-split-button-trigger")!;
       return {
         title: [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, getComputedStyle(title).lineHeight],
         shellPadding: [getComputedStyle(shell).paddingLeft, getComputedStyle(shell).paddingRight],
         controlRadius: getComputedStyle(shell).getPropertyValue("--wf-radius").trim(),
-        controlRadii: [getComputedStyle(document.querySelector(".wf-save-button")!).borderRadius, getComputedStyle(document.querySelector(".ad-authoring-toolbar-actions .wf-run-button")!).borderRadius],
-        save: readStyle(document.querySelector(".wf-save-button")!, false),
-        publish: readStyle(document.querySelector(".studio-split-button-primary")!, true),
+        controlRadii: [getComputedStyle(save).borderRadius, getComputedStyle(run).borderRadius],
+        save: readStyle(save, false),
+        publish: readStyle(publish, true),
         publishRadii: [
-          getComputedStyle(document.querySelector(".studio-split-button-primary")!).borderRadius,
-          getComputedStyle(document.querySelector(".wf-publish-menu-trigger")!).borderRadius
+          getComputedStyle(publish).borderRadius,
+          getComputedStyle(trigger).borderRadius
         ],
-        run: readStyle(document.querySelector(".ad-authoring-toolbar-actions .wf-run-button")!, true)
+        run: readStyle(run, true)
       };
     });
+    // Linen is the default workspace style, and it restyles these buttons.
+    const useWorkspaceStyle = (style: string) => page.locator("html").evaluate((element, value) => element.setAttribute("data-workspace-style", value), style);
+    // A color reads in another notation while its transition runs, even when it does not change.
+    const expectSettled = () => expect.poll(() => page.evaluate(() =>
+      document.getAnimations().filter(animation => animation instanceof CSSTransition).length)).toBe(0);
+    const comparable = async () => {
+      const { controlRadius: _radius, controlRadii: _radii, ...styles } = await toolbarStyles();
+      return styles;
+    };
+    await expectSettled();
+    const activityStyles = await toolbarStyles();
+    if (width > 600) {
+      const centres = await Promise.all([activitySave, activityPublish, activityRun].map(async button => {
+        const box = (await button.boundingBox())!;
+        return box.y + box.height / 2;
+      }));
+      expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1);
+    }
+    await useWorkspaceStyle("linen");
+    await expectSettled();
+    const activityLinenStyles = await comparable();
 
-    await page.goto(`/?mode=workflow-toolbar&theme=dark&name=Browser%20graph%20activity`);
+    await page.goto(`/?mode=workflow-toolbar&theme=dark&app-styles=1&name=Browser%20graph%20activity`);
     const workflowTitle = page.locator(".wf-editor-title > strong");
     await expect(workflowTitle).toHaveText("Browser graph activity");
-    const workflowStyles = await page.evaluate(() => {
-      const readStyle = (element: Element, includeColor: boolean) => {
-        const style = getComputedStyle(element);
-        return [style.height, style.borderColor, style.backgroundColor, ...(includeColor ? [style.color] : []), style.fontWeight];
-      };
-      const title = document.querySelector(".wf-editor-title > strong")!;
-      const shell = document.querySelector("main.wf-editor")!;
-      return {
-        title: [getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, getComputedStyle(title).lineHeight],
-        shellPadding: [getComputedStyle(shell).paddingLeft, getComputedStyle(shell).paddingRight],
-        controlRadius: getComputedStyle(shell).getPropertyValue("--wf-radius").trim(),
-        controlRadii: [getComputedStyle(document.querySelector(".wf-save-button")!).borderRadius, getComputedStyle(document.querySelector(".wf-run-button")!).borderRadius],
-        save: readStyle(document.querySelector(".wf-save-button")!, false),
-        publish: readStyle(document.querySelector(".studio-split-button-primary")!, true),
-        publishRadii: [
-          getComputedStyle(document.querySelector(".studio-split-button-primary")!).borderRadius,
-          getComputedStyle(document.querySelector(".wf-publish-menu-trigger")!).borderRadius
-        ],
-        run: readStyle(document.querySelector(".wf-run-button")!, true)
-      };
-    });
+    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii } = await toolbarStyles();
     const { controlRadius: activityControlRadius, controlRadii: activityControlRadii, ...activityComparableStyles } = activityStyles;
-    const { controlRadius: workflowControlRadius, controlRadii: workflowControlRadii, ...workflowComparableStyles } = workflowStyles;
     expect(activityControlRadii).toEqual([activityControlRadius, activityControlRadius]);
     expect(workflowControlRadii).toEqual([workflowControlRadius, workflowControlRadius]);
-    expect(activityComparableStyles).toEqual(workflowComparableStyles);
+    await expect.poll(comparable).toEqual(activityComparableStyles);
+    await useWorkspaceStyle("linen");
+    await expect.poll(comparable).toEqual(activityLinenStyles);
   });
 }
+
+test("Activity Definition Save keeps its border and disabled style without the graph editor", async ({ page }) => {
+  await mockActivityDefinitions(page);
+  await page.goto("/?mode=activity-definitions&definition=definition-1&section=editor&draft=draft-1");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await expect(page.locator("main.ad-draft-editor")).not.toHaveClass(/is-graph-designer/);
+  await expect(save).toHaveCSS("border-top-width", "1px");
+  await expect(save).toHaveCSS("border-top-style", "solid");
+  // The workflow editor toolbar uses the same opacity for disabled buttons.
+  await expect(save).toHaveCSS("opacity", "0.75");
+});
 
 test("Activity Definition recovers a failed provider editor asset on the same saved draft", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
@@ -514,7 +536,8 @@ test("Activity Definition recovers a failed provider editor asset on the same sa
   await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: "Designer", exact: true }).click();
   failEditorModule = false;
   await page.getByRole("button", { name: "Reload draft", exact: true }).click();
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  // The button reloads the whole page, including the editor module.
+  await expect(page.getByLabel("Activity Graph designer")).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/draft=activity-draft-browser/);
   expect(state.draftCreationRequests).toHaveLength(0);
 });
@@ -1364,8 +1387,7 @@ test("Activity Definition draft History returns to the exact editor and preserve
   await mockEditorEntry(page, state);
   await page.goto("/workflows/activity-definitions?definition=activity-def-browser&section=editor&draft=activity-draft-browser&returnPlan=plan-exact");
 
-  const history = page.locator(".ad-authoring-history");
-  await history.locator(":scope > summary").click();
+  const history = await openEditorHistory(page);
   await history.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(page).toHaveURL(/section=versions.*originDraft=activity-draft-browser.*returnPlan=plan-exact/);
 
@@ -1380,8 +1402,7 @@ test("Activity Definition published-version History returns to its origin after 
   await mockActivityVersionLifecycle(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1&section=editor&version=version-1");
 
-  const history = page.locator(".ad-authoring-history");
-  await history.locator(":scope > summary").click();
+  const history = await openEditorHistory(page);
   await history.getByRole("button", { name: "Versions", exact: true }).click();
   await expect(page).toHaveURL(/section=versions.*originVersion=version-1/);
   const secondVersion = page.getByRole("button", { name: /2\.0\.0/ });
@@ -1833,6 +1854,7 @@ test("Activity Definition Test Run cancels active evidence and distinguishes ful
 });
 
 test("Activity Definition lifecycle review moves recommendation, retires, clears, restores, revokes, reconciles, and rejects stale state", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("elsa-studio-time-zone", "UTC"));
   test.setTimeout(60_000);
   const state = await mockActivityVersionLifecycle(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1&section=versions&version=version-2");
@@ -1911,7 +1933,7 @@ test("Activity Definition lifecycle review moves recommendation, retires, clears
   dialog = page.getByRole("dialog", { name: "Revoke activity version" });
   await expect(dialog.getByText("AuthoritativeDirect")).toBeVisible();
   await expect(dialog.getByText("DerivedProjection")).toBeVisible();
-  await expect(dialog).toContainText("7/18/2026");
+  await expect(dialog).toContainText("Jul 18, 2026, 12:00:00 PM UTC+00:00");
   await expect(dialog).toContainText(/run data are preserved/i);
   await dialog.getByRole("textbox", { name: /Type semantic version/ }).fill("1.0.0");
   await dialog.getByRole("textbox", { name: /Reason/ }).fill("Security response");
@@ -1933,6 +1955,7 @@ test("Activity Definition lifecycle review moves recommendation, retires, clears
 });
 
 test("Activity Definition dependency explorer keeps exact snapshot pages, repeated occurrences, paths, cursor recovery, and private failures separate", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("elsa-studio-time-zone", "UTC"));
   test.setTimeout(90_000);
   const state = await mockActivityDependencyExplorer(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1&section=relationships");
@@ -1962,7 +1985,7 @@ test("Activity Definition dependency explorer keeps exact snapshot pages, repeat
   await page.keyboard.press("Enter");
   await expect(scanDetails).toHaveJSProperty("open", true);
   await expect(page.getByText("DerivedProjection")).toBeVisible();
-  await expect(page.getByText("7/18/2026")).toBeVisible();
+  await expect(page.getByText("Jul 18, 2026, 12:00:00 PM UTC+00:00")).toBeVisible();
   await expect(page.getByText("workflow-use-a")).toBeVisible();
   await scanSummary.focus();
   await page.keyboard.press("Enter");
@@ -2065,10 +2088,14 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   // Each edit below is an explicit saved boundary. Browser interactions can exceed the
   // debounce window on a loaded runner, so separate changes must not assume one PUT.
   await expectSavedRevision(page, 2);
-  await contractInput.getByText("Advanced", { exact: true }).click();
-  await contractInput.getByRole("checkbox", { name: /Allow null/ }).check();
+  // The declared type governs null support. Check the optional input before setting an explicit null.
+  await expect(contractInput.getByRole("checkbox", { name: "Customer note required" })).not.toBeChecked();
+  await expect(contractInput.getByRole("combobox", { name: /^Default/ })).toHaveValue("none");
+  expect(state.draft.contract.inputs[0]).toMatchObject({
+    type: { alias: "String", collectionKind: "Single" }, isRequired: false, default: null
+  });
+  await contractInput.getByRole("textbox", { name: "Description" }).fill("Optional note");
   await expectSavedRevision(page, 3);
-  await contractInput.getByRole("tab", { name: "General", exact: true }).click();
   await contractInput.getByRole("combobox", { name: /^Default/ }).selectOption("null");
   await contractInput.getByRole("button", { name: "Apply default" }).click();
   await expectSavedRevision(page, 4);
@@ -2084,7 +2111,9 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   await page.reload();
   await expectSavedRevision(page, 6);
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  await expect(page.getByRole("region", { name: "Customer note", exact: true }).getByRole("combobox", { name: /^Default/ })).toHaveValue("null");
+  await page.getByRole("button", { name: "Edit input Customer note", exact: true }).click();
+  await expect(contractInput.getByRole("textbox", { name: "Description" })).toHaveValue("Optional note");
+  await expect(contractInput.getByRole("combobox", { name: /^Default/ })).toHaveValue("null");
   await page.getByRole("tab", { name: "Designer" }).click();
   await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(1);
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
@@ -2112,7 +2141,8 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
     { activityVersionId: "delay-v1" },
     { activityVersionId: "write-line-v1" }
   ] } } } });
-  expect(state.draft.contract).toMatchObject({ inputs: [{ referenceKey: "customer-note", isRequired: false, isNullable: true, default: { syntax: "Literal", value: null }, storageDriverKey: "elsa.json", durability: "Required" }] });
+  expect(state.draft.contract.inputs[0]).not.toHaveProperty("isNullable");
+  expect(state.draft.contract).toMatchObject({ inputs: [{ referenceKey: "customer-note", description: "Optional note", type: { alias: "String", collectionKind: "Single" }, isRequired: false, default: { syntax: "Literal", value: null }, storageDriverKey: "elsa.json", durability: "Required" }] });
 });
 
 test("Activity Definition activity removal uses Studio confirmations in the inspector and sequence", async ({ page }) => {
@@ -2224,12 +2254,14 @@ test("Activity Definition validation distinguishes valid, invalid, unavailable, 
   await expect(page.getByText("hidden-provider-subject-id")).toHaveCount(0);
 
   state.validationMode = "valid";
+  await openAdvancedDetails(page);
   await page.getByRole("button", { name: "Validate saved revision" }).click();
   await page.locator(".ad-diagnostics-panel > details > summary").click();
   await expect(page.getByText("Valid draft")).toBeVisible();
   await expect(page.getByText(/Revision 1 passed validation/)).toBeVisible();
 
   state.validationMode = "forbidden";
+  await openAdvancedDetails(page);
   await page.getByRole("button", { name: "Validate saved revision" }).click();
   await expect(page.getByText(/Draft validation is not authorized/)).toBeVisible();
   await expect(page.getByText("hidden validation identity")).toHaveCount(0);
@@ -2271,6 +2303,16 @@ test("Activity Graph diagnostics focus accessible root context while the exact c
   await expect(page.getByText(/Focused the provider-owned Activity Graph location/)).toBeVisible();
   state.releaseCatalog();
 });
+
+for (const width of [360, 390, 1440]) {
+  test(`keeps the graph editor Save icon compact at ${width}px`, async ({ page }) => {
+    await mockActivityDefinitionAuthoring(page);
+    await page.setViewportSize({ width, height: 900 });
+    await createBrowserActivity(page);
+    await expect(page.locator(".ad-draft-editor")).toHaveClass(/is-graph-designer/);
+    await expect(page.locator(".ad-authoring-toolbar-actions > .wf-save-button")).toHaveCSS("width", "32px");
+  });
+}
 
 for (const theme of ["light", "dark"]) {
   for (const width of [320, 768, 1024, 1440, 2048]) {
@@ -4649,16 +4691,22 @@ async function createBrowserActivity(page: Page, theme = "light") {
   await openAdvancedDetails(page);
 }
 
-async function openEditorDetails(page: Page) {
+async function openEditorHistory(page: Page) {
   await openMoreActions(page);
   const history = page.locator(".ad-authoring-history");
-  await history.locator("summary").click();
+  await history.locator(":scope > summary").click();
+  await expect(history).toHaveJSProperty("open", true);
+  return history;
+}
+
+async function openEditorDetails(page: Page) {
+  const history = await openEditorHistory(page);
   await history.getByRole("button", { name: "Details", exact: true }).click();
 }
 
 async function openMoreActions(page: Page) {
   const details = page.locator("details.ad-authoring-more-actions");
-  if (!await details.count()) return;
+  await expect(details).toBeVisible();
   if (await details.evaluate(element => (element as HTMLDetailsElement).open)) return;
   await details.locator(":scope > summary").click();
   await expect(details).toHaveJSProperty("open", true);
@@ -4674,7 +4722,7 @@ async function openAdvancedDetails(page: Page) {
 }
 
 async function expectSavedRevision(page: Page, revision: number, timeout = 15_000) {
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toHaveText("Saved", { timeout });
+  await expect(page.locator(".ad-draft-context").getByRole("status", { name: "Saved", exact: true })).toHaveText("Saved", { timeout });
   const details = page.locator("details.ad-authoring-advanced");
   const moreActions = page.locator("details.ad-authoring-more-actions");
   const moreActionsWereOpen = await moreActions.count() > 0 && await moreActions.evaluate(element => (element as HTMLDetailsElement).open);
@@ -4745,7 +4793,6 @@ function browserContractInput() {
     uiSpecifications: null,
     type: { alias: "String", collectionKind: "Single" },
     isRequired: false,
-    isNullable: true,
     default: null as { syntax: string; value: string } | null,
     storageDriverKey: "elsa.json",
     durability: "Required"
@@ -4822,9 +4869,7 @@ function browserPublishedActivityResult(status: string, expired: boolean, termin
 
 function initialGraphPayload() { return { rootActivity: { nodeId: "root", activityVersionId: "", inputs: [], outputs: [], structure: null }, variables: [], outputMappings: [] }; }
 function catalogActivity(activityVersionId: string, displayName: string) {
-  const activityTypeKey = displayName === "Sequence" || displayName === "Flowchart"
-    ? `Elsa.Activities.${displayName}.Activities.${displayName}`
-    : `Elsa.${displayName.replaceAll(" ", "")}`;
+  const activityTypeKey = `Elsa.${displayName.replaceAll(" ", "")}`;
   return { activityVersionId, activityTypeKey, version: "1.0.0", category: "Primitives", displayName, description: null, executionType: "sync", inputs: [], outputs: [], designFacets: [], available: true, authoringTemplate: { nodeId: "template", activityVersionId, inputs: [], outputs: [], structure: null } };
 }
 

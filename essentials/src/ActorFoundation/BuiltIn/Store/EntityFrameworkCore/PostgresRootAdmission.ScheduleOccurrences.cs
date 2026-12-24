@@ -16,7 +16,7 @@ internal sealed partial class PostgresRootAdmission
         string actorReference, CancellationToken token, bool requireLineage = false)
     {
         occurrence.Validate();
-        RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
+        FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
         await using var db = create();
         if (!db.UsesRootScheduleSettlement) throw new NotSupportedException("The profile does not confirm scheduled workflow retirement.");
         if (requireLineage && !db.UsesRootScheduleLineage) return false;
@@ -40,7 +40,7 @@ internal sealed partial class PostgresRootAdmission
         StartSpec pinnedWorkflow, CancellationToken token)
     {
         occurrence.Validate();
-        RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
+        FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, pinnedWorkflow);
         var actorType = RootScheduleInventory.RequireActorType(scheduleActorType);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
         await using var db = create();

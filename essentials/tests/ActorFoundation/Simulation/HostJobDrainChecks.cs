@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Kernel.Foundation.InMemory;
 using Kernel.Runtime;
 using Kernel.Runtime.Hosting;
+using Microsoft.Extensions.Logging;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Sim;
@@ -39,7 +40,11 @@ internal static class HostJobDrainChecks
             ("long-drain-workers", LongDrainWorkersAsync),
             ("fault-masked-by-loss", FaultMaskedByLossAsync),
             ("stop-during-set-gain", StopDuringSetGainAsync),
+            ("initial-placement-membership-dip", () => InitialPlacementAsync(withPeers: true)),
+            ("initial-placement-solo", () => InitialPlacementAsync(withPeers: false)),
             ("dispose-deadline", DisposeDeadlineAsync),
+            ("deadline-stop-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: false)),
+            ("deadline-after-release-phase", () => DeadlineStopPhaseAsync(holdAfterRelease: true)),
             ("transient-answer-error", () => TransientAnswerErrorAsync(Failure.Transient)),
             ("queued-start-after-loss", QueuedStartAfterLossAsync),
             ("joined-administration", JoinedAdministrationAsync),
@@ -1112,6 +1117,70 @@ internal static class HostJobDrainChecks
         await stop.WaitAsync(Timeout);
         Check(waited && fixture.Store.Partitions.All(row => row.Owner is null) && !Enumerable.Range(0, partitions).Any(runtime.Owns),
             "a direct stop joins a balance round's set gain and releases what it gained");
+    }
+
+    private static async Task InitialPlacementAsync(bool withPeers)
+    {
+        const int partitions = 8, initialOwners = 4, initialShare = partitions / initialOwners;
+        var window = TimeSpan.FromSeconds(3);
+        var fixture = new Fixture(partitions, manualClock: true);
+        var host = new StuckHost();
+        await using var node = new RuntimeNode("initial-placement", fixture.Store, partitions, new LoopOptions { Window = window })
+        {
+            InitialLocalOwners = initialOwners
+        };
+        var runtime = node.Runtime;
+        string[] peers = ["peer-1", "peer-2", "peer-3"];
+        if (withPeers)
+        {
+            foreach (var peer in peers) await fixture.Store.HeartbeatAsync(peer, window);
+            fixture.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        // Drive the runtime by its membership clock, without starting the wall-clock loops.
+        await runtime.StartAsync(host);
+        Task? pass = null;
+        try
+        {
+            await BalanceAsync(withPeers ? initialOwners : 1, initialShare);
+            if (withPeers)
+            {
+                var held = runtime.Activation(0);
+                pass = runtime.PassAsync(0).AsTask();
+                await host.Stuck.Task.WaitAsync(Timeout);
+
+                // Two previous heartbeats age out before the initial placement window ends.
+                fixture.Advance(TimeSpan.FromMilliseconds(2001));
+                await fixture.Store.HeartbeatAsync(peers[0], window);
+                await BalanceAsync(2, initialShare);
+                foreach (var peer in peers) await fixture.Store.HeartbeatAsync(peer, window);
+                await BalanceAsync(initialOwners, initialShare);
+                Check(ReferenceEquals(held, runtime.Activation(0)) && !pass.IsCompleted,
+                    "the same activation and its held pass survive the membership dip and recovery");
+            }
+            else
+            {
+                var millisecond = TimeSpan.FromMilliseconds(1);
+                fixture.Advance(window - millisecond);
+                await BalanceAsync(1, initialShare);
+                fixture.Advance(millisecond);
+                await BalanceAsync(1, partitions);
+            }
+        }
+        finally
+        {
+            host.Release.TrySetResult();
+            if (pass is not null) await pass.WaitAsync(Timeout);
+        }
+
+        async Task BalanceAsync(int expectedMembers, int expectedShare)
+        {
+            var cluster = await fixture.Store.HeartbeatAsync(runtime.Node, window);
+            Check(cluster.Nodes == expectedMembers, $"placement sees {expectedMembers} members");
+            await runtime.BalanceAsync();
+            var held = Enumerable.Range(0, partitions).Count(runtime.Owns);
+            Check(held == expectedShare, $"placement with {expectedMembers} members holds {held} scopes, expected {expectedShare}");
+        }
     }
 
     // A node disposed without a stop (a later hosted service failed to start) is bounded by its dispose deadline.
@@ -2412,6 +2481,78 @@ internal static class HostJobDrainChecks
         Check(outcome is AggregateException && logged.Count == 2 && logged.Count(entry => ReferenceEquals(entry, own)) == 1 &&
             logged.Count(entry => ReferenceEquals(entry, fault)) == 1 && !logged.Any(entry => entry is AggregateException),
             $"an aggregate of an own cancellation and a release error logs each inner exception once ({string.Join(", ", logged.Select(entry => entry.GetType().Name))})");
+    }
+
+    private static async Task DeadlineStopPhaseAsync(bool holdAfterRelease)
+    {
+        var fixture = new Fixture();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new DeadlineLog();
+        var escalated = false;
+        async Task HoldAsync()
+        {
+            entered.TrySetResult();
+            await release.Task;
+        }
+
+        var phase = holdAfterRelease ? RuntimeNode.StopPhase.RunningAfterRelease : RuntimeNode.StopPhase.JoiningBeside;
+        TaskStatus? beside = holdAfterRelease ? null : TaskStatus.WaitingForActivation;
+        var node = new RuntimeNode("stop-phase", fixture.Store, 1, beside: holdAfterRelease ? null : async token =>
+        {
+            try { await Task.Delay(System.Threading.Timeout.Infinite, token); }
+            finally { await HoldAsync(); }
+        })
+        {
+            AfterReleaseAsync = holdAfterRelease ? _ => HoldAsync() : null
+        };
+        await using var service = new NodeHostedService("test", node.Node, _ => escalated = true, Timeout,
+            async (_, _, token) =>
+            {
+                await node.StartAsync(fixture.Host(node, new JobProbe(), fixture.Store, ownedSet: true), token);
+                return node;
+            }, logger);
+
+        await service.StartAsync(CancellationToken.None);
+        using var deadline = new CancellationTokenSource();
+        var stopping = service.StopAsync(deadline.Token);
+        try
+        {
+            await entered.Task.WaitAsync(Timeout);
+            await WaitFor(() => node.ObserveStop().Phase == phase);
+            deadline.Cancel();
+            var fields = await logger.Warning.Task.WaitAsync(Timeout);
+            Check(Equals(fields["Node"], node.Node) && Equals(fields["StopPhase"], phase) &&
+                Equals(fields["PassTask"], TaskStatus.RanToCompletion) &&
+                Equals(fields["BalanceTask"], TaskStatus.RanToCompletion) &&
+                Equals(fields["HeartbeatTask"], TaskStatus.RanToCompletion) &&
+                Equals(fields["BesideTask"], beside),
+                $"the first deadline warning distinguishes {phase} from completed owner loops");
+        }
+        finally { release.TrySetResult(); }
+        await ExpectCanceled(stopping, deadline.Token);
+        Check(!escalated && logger.Count == 1, "the owner can finish inside the existing escalation grace after one warning");
+    }
+
+    private sealed class DeadlineLog : ILogger
+    {
+        private int _count;
+        internal int Count => Volatile.Read(ref _count);
+        internal TaskCompletionSource<IReadOnlyDictionary<string, object?>> Warning { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel != LogLevel.Warning || state is not IReadOnlyList<KeyValuePair<string, object?>> fields ||
+                !fields.Any(field => field.Key == "Deadline" && field.Value is "application shutdown"))
+                return;
+            Interlocked.Increment(ref _count);
+            Warning.TrySetResult(fields.ToDictionary(field => field.Key, field => field.Value));
+        }
     }
 
     private static async Task<Exception?> OutcomeAsync(Task task)

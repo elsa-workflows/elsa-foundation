@@ -13,7 +13,7 @@ namespace Kernel.Native.Run;
 
 internal static class InlineRootPromotionChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool laterRevision = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = timeout.Token;
@@ -31,23 +31,15 @@ internal static class InlineRootPromotionChecks
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), ForeignKeys = true, Pooling = false
                 }.ToString());
             var sqliteDefinitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => postgres
-                ? laterRevision ? KernelDb.ForPostgresRootInlinePromotionQualification(options.Options)
-                    : KernelDb.ForPostgresRootPreparedStartsQualification(options.Options)
-                : KernelDb.ForSqliteRootRuntime(options.Options, sqliteDefinitions, laterRevision
-                    ? StoreFormat.RootInlinePromotionQualification : StoreFormat.RootPreparedStartsQualification);
+            RootPublicEventHost host = new(WorkflowActorType.ActorType, ProtectsStarts: true);
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, host)
+                : KernelDb.ForSqliteRootRuntime(options.Options, sqliteDefinitions, publicEventHost: host);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
             {
-                if (postgres)
-                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
-            }
-            if (postgres)
-            {
-                await store.CreateAsync(1);
-                await store.InstallPreviewRootSchemaAsync(token);
+                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
+                await ProductStore.PrepareAsync(db, token);
             }
             var lease = TimeSpan.FromSeconds(10);
             var fence = await TakeAsync("inline-first");
@@ -55,22 +47,6 @@ internal static class InlineRootPromotionChecks
             await using (var db = Open())
                 key = postgres ? await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token)
                     : await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-
-            if (!laterRevision)
-            {
-                var (later, laterTurn) = Sealed("late-first-write", 3);
-                try
-                {
-                    await PromoteAsync(later, laterTurn, fence, (_, _) =>
-                        throw new InvalidOperationException("An unsupported revision entered protection."));
-                    throw new InvalidOperationException("An unsupported initial revision was accepted.");
-                }
-                catch (NotSupportedException)
-                {
-                    Check(await CountAsync(later, "FoundationPreparedRootStarts", "Actor", token) == 0,
-                        "a revision that the installed history projector cannot seed is refused before preparation");
-                }
-            }
 
             var (creator, turn) = Sealed("selected-operation", 1);
             var selected = creator.FoundationRootBinding!.Value.Reference;
@@ -124,23 +100,20 @@ internal static class InlineRootPromotionChecks
                 await CountAsync(stale, "Journal", "Instance", token) == 0,
                 "owner movement during executable protection leaves no durable continuation");
             await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
-            if (laterRevision)
+            fence = await TakeAsync("inline-stage-change");
+            var (changed, changedTurn) = Sealed("changed-stage-revision", 2);
+            Check(await PromoteAsync(changed, changedTurn, fence, async (offer, ct) =>
             {
-                fence = await TakeAsync("inline-stage-change");
-                var (changed, changedTurn) = Sealed("changed-stage-revision", 2);
-                Check(await PromoteAsync(changed, changedTurn, fence, async (offer, ct) =>
-                {
-                    await using var db = Open();
-                    return await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        UPDATE "FoundationPreparedRootStarts" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
-                        """, ct) == 1;
-                }) is { Landed: false } &&
-                    await CountAsync(changed, "Instances", "Id", token) == 0 &&
-                    await CountAsync(changed, "Journal", "Instance", token) == 0,
-                    "a changed physical first revision cannot consume a previously authenticated preparation");
-                await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
-                await QualifyLaterNativeAsync();
-            }
+                await using var db = Open();
+                return await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE "FoundationPreparedRootStarts" SET "FirstRevision" = 3 WHERE "Reference" = {offer.Actor.Id}
+                    """, ct) == 1;
+            }) is { Landed: false } &&
+                await CountAsync(changed, "Instances", "Id", token) == 0 &&
+                await CountAsync(changed, "Journal", "Instance", token) == 0,
+                "a changed physical first revision cannot consume a previously authenticated preparation");
+            await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
+            await QualifyLaterNativeAsync();
             return 0;
 
             async Task<PartitionFence> TakeAsync(string node) =>
@@ -152,47 +125,55 @@ internal static class InlineRootPromotionChecks
 
             async Task QualifyLaterNativeAsync()
             {
-                var workflow = new Workflow("inline-native", Wf.Sequence("steps", TestWf.WriteLine("before", "volatile work"),
-                    Wf.Delay("one", 100), Wf.Delay("two", 100), Wf.Event("wait", "resume"), TestWf.WriteLine("after", "cold work")))
+                var workflow = new Workflow("inline-native", TestWf.Sequence("steps", TestWf.WriteLine("before", "volatile work"),
+                    TestWf.Delay("one", 100), TestWf.Delay("two", 100), TestWf.Event("wait", "resume"), TestWf.WriteLine("after", "cold work")))
                     { ExecutableSelection = "private-125-material" };
-                var shortWait = new Workflow("inline-wait", Wf.Event("event", "no-message")) { ExecutableSelection = "private-125-wait" };
+                var shortWait = new Workflow("inline-wait", TestWf.Event("event", "no-message")) { ExecutableSelection = "private-125-wait" };
                 var pure = new Workflow("inline-pure", TestWf.WriteLine("pure", "pure work")) { ExecutableSelection = "private-125-pure" };
-                var longTimer = new Workflow("inline-long-timer", Wf.Sequence("run", Wf.Delay("long", 2_800),
+                var longTimer = new Workflow("inline-long-timer", TestWf.Sequence("run", TestWf.Delay("long", 2_800),
                     TestWf.WriteLine("finish", "durable timer finished"))) { ExecutableSelection = "private-125-timer" };
-                var earlyTimers = new Workflow("inline-earlier-timer", Wf.Parallel("both", null,
-                    Wf.Delay("first", 100), Wf.Delay("earlier", 1_100))) { ExecutableSelection = "private-125-earlier-timer" };
+                var earlyTimers = new Workflow("inline-earlier-timer", TestWf.Parallel("both", null,
+                    TestWf.Delay("first", 100), TestWf.Delay("earlier", 1_100))) { ExecutableSelection = "private-125-earlier-timer" };
                 var job = new Node("timed", typeof(CallService)) { JobTimeout = TimeSpan.FromSeconds(3) };
                 job.Inputs.Add("Service", "inline-service");
                 job.Inputs.Add("Milliseconds", 250);
-                var timedJob = new Workflow("inline-timed", Wf.Sequence("run", Wf.Delay("short", 50), job,
+                var timedJob = new Workflow("inline-timed", TestWf.Sequence("run", TestWf.Delay("short", 50), job,
                     Wf.SetOutput("job-output", "result", Binding.Result("timed")))) { ExecutableSelection = "private-125-timed" };
-                var terminal = new Workflow("inline-terminal", Wf.Sequence("run", Wf.Delay("short", 50),
+                var terminal = new Workflow("inline-terminal", TestWf.Sequence("run", TestWf.Delay("short", 50),
                     Wf.Node<FinishAcrossCutoff>("finish-across-cutoff"),
                     Wf.SetOutput("set-output", "result", "committed terminal"))) { ExecutableSelection = "private-125-terminal" };
+                var cancelled = new Workflow("inline-cancelled", TestWf.Sequence("run", TestWf.Delay("short", 50),
+                    Wf.Node<CancelAcrossCutoff>("cancel-across-cutoff"),
+                    Wf.SetOutput("set-output", "result", "after the cancel"))) { ExecutableSelection = "private-125-cancelled" };
+                var cancelledWait = new Workflow("inline-cancelled-wait", TestWf.Parallel("fork", null, TestWf.Event("event", "never"),
+                    Wf.Node<CancelNow>("cancel-now"))) { ExecutableSelection = "private-125-cancelled-wait" };
+                var cancelledRecall = new Workflow("inline-cancelled-recall", TestWf.Parallel("fork", null,
+                    TestWf.Sequence("cancelling", TestWf.Delay("short", 50), Wf.Node<CancelRecallAcrossCutoff>("cancel-across-cutoff")),
+                    TestWf.Delay("recalled", 1_380))) { ExecutableSelection = "private-125-cancelled-recall" };
                 var selectedChild = new Workflow("inline-selected-child", Wf.SetOutput("child", "value", "selected inline child"))
                     { ExecutableSelection = "private-125-child" };
-                var parent = new Workflow("inline-parent", Wf.Sequence("run", Wf.Delay("short", 60),
-                    Wf.Dispatch("dispatch", selectedChild.Id, wait: true), Wf.SetOutput("parent", "result", Binding.Result("dispatch", "Output.value"))))
+                var parent = new Workflow("inline-parent", TestWf.Sequence("run", TestWf.Delay("short", 60),
+                    TestWf.Dispatch("dispatch", selectedChild.Id, wait: true), Wf.SetOutput("parent", "result", Binding.Result("dispatch", "Output.value"))))
                     { ExecutableSelection = "private-125-parent" };
-                var parkWorkflow = new Workflow("inline-park", Wf.Sequence("run", TestWf.WriteLine("once", "before inline Park"), Wf.Delay("failed-timer", 90),
+                var parkWorkflow = new Workflow("inline-park", TestWf.Sequence("run", TestWf.WriteLine("once", "before inline Park"), TestWf.Delay("failed-timer", 90),
                     Wf.Node<FailAfterLocalTimer>("trigger-failure"), TestWf.WriteLine("after", "after inline Park")))
                     { ExecutableSelection = "private-125-park" };
-                var initialParkWorkflow = new Workflow("inline-park-first", Wf.Sequence("run", Wf.Node<FailInitialTurn>("first-failure"),
+                var initialParkWorkflow = new Workflow("inline-park-first", TestWf.Sequence("run", Wf.Node<FailInitialTurn>("first-failure"),
                     Wf.SetOutput("result", "input", Binding.Var("input", "marker")))) { ExecutableSelection = "private-125-initial-park" };
-                var orderedParkWorkflow = new Workflow("inline-park-ordered", Wf.Parallel("fork", null,
-                    Wf.Sequence("left", Wf.Delay("left-timer", 90), Wf.Node<FailOrderedTurn>("ordered-failure"), TestWf.WriteLine("left-output", "left after recovery")),
-                    Wf.Sequence("right", Wf.Delay("right-timer", 90), TestWf.WriteLine("right-output", "right after recovery")),
-                    Wf.Sequence("later", Wf.Delay("later-timer", 1_200), TestWf.WriteLine("later-output", "later after recovery"))))
+                var orderedParkWorkflow = new Workflow("inline-park-ordered", TestWf.Parallel("fork", null,
+                    TestWf.Sequence("left", TestWf.Delay("left-timer", 90), Wf.Node<FailOrderedTurn>("ordered-failure"), TestWf.WriteLine("left-output", "left after recovery")),
+                    TestWf.Sequence("right", TestWf.Delay("right-timer", 90), TestWf.WriteLine("right-output", "right after recovery")),
+                    TestWf.Sequence("later", TestWf.Delay("later-timer", 1_200), TestWf.WriteLine("later-output", "later after recovery"))))
                     { ExecutableSelection = "private-125-ordered-park" };
                 var shortJob = new Node("short-job", typeof(PostgresRootTimedJobSettlement.ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) };
                 var catchTimeout = Wf.Node<PostgresRootTimedJobSettlement.CatchTimeout>("catch-timeout").With(shortJob);
-                var volatileJobWorkflow = new Workflow("inline-volatile-job", Wf.Sequence("run", catchTimeout,
+                var volatileJobWorkflow = new Workflow("inline-volatile-job", TestWf.Sequence("run", catchTimeout,
                     Wf.SetOutput("job-result", "result", Binding.Result("catch-timeout")))) { ExecutableSelection = "private-125-volatile-job" };
                 var mixedJob = new Node("mixed-job", typeof(CallService)) { JobTimeout = TimeSpan.FromMilliseconds(900) };
                 mixedJob.Inputs.Add("Milliseconds", 100);
-                var mixedMailbox = new Workflow("inline-mixed-mailbox", Wf.Parallel("parallel", null, Wf.Delay("independent-timer", 350), mixedJob))
+                var mixedMailbox = new Workflow("inline-mixed-mailbox", TestWf.Parallel("parallel", null, TestWf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };
-                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, parent,
+                Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, cancelledRecall, parent,
                     parkWorkflow, initialParkWorkflow, orderedParkWorkflow, volatileJobWorkflow, mixedMailbox];
                 var permittedStarts = inlineWorkflows.ToDictionary(
                     selected => WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral)).TypeData,
@@ -207,6 +188,7 @@ internal static class InlineRootPromotionChecks
                 string? unwrittenActor = null;
                 var jobPublications = 0;
                 TurnCommit? checkpoint = null;
+                var checkpoints = new Dictionary<string, TurnCommit>(StringComparer.Ordinal);
                 Message? firstCreator = null;
                 PendingRootStart? offered = null;
                 string? acceptedWait = null;
@@ -226,11 +208,13 @@ internal static class InlineRootPromotionChecks
                     { CommitSql = CommitSql.Owned, ProtectChildBirths = ProtectChildrenAsync, AdmissionPressure = pressure };
                 var checkingPressure = false;
                 var protectionCalls = 0;
+                var protectorOffers = new HashSet<string>(StringComparer.Ordinal);
                 var requests = new InlineRootRequests(scope, WorkflowActorType.ActorType, (requested, material) =>
                     permittedStarts.TryGetValue(requested.TypeData, out var selected) &&
                     model.MatchesInlineMaterial(material, selected.Id, selected.Definition, selected.ExecutableSelection),
                     async (offer, ct) =>
                     {
+                        lock (protectorOffers) protectorOffers.Add(offer.Actor.Id);
                         if (checkingPressure)
                         {
                             protectionCalls++;
@@ -271,6 +255,7 @@ internal static class InlineRootPromotionChecks
                             if (identity.Reference == refusedWait) refusedActor = identity.Actor;
                         }
                         checkpoint = sealedTurn;
+                        checkpoints[sealedTurn.Instance] = sealedTurn;
                         firstCreator = accepted;
                     }
                 };
@@ -283,6 +268,12 @@ internal static class InlineRootPromotionChecks
                     new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
                         rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024), ownerOptions);
                 requests.Attach(physical, owner, _ => { });
+                // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
+                // Without it a slow run reached the later scenarios after the lease expired (#6922). The short-lease case below
+                // uses its own owner. A beat also refreshes admission pressure with the fixture's live node count; the rate
+                // checks advance their clock far enough that this count does not change them.
+                var ownerBeat = new NodeHeartbeat(owner.Node, physical, [owner], lease, lease);
+                var lastBeat = Environment.TickCount64;
                 Check(await StartAsync("unowned-pressure", pure) is { Disposition: InlineStartDisposition.Unavailable, RefusalReason: null },
                     "a start without an owned fence releases its unused rate reservation");
                 Check(await owner.GainAsync(0, token), "the real provider owner claims the inline partition");
@@ -332,17 +323,9 @@ internal static class InlineRootPromotionChecks
 
                     await using (var db = Open())
                     {
-                        var changed = false;
-                        try
-                        {
-                            changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                                UPDATE "FoundationRootBirths" SET "FirstRevision" = 2 WHERE "Reference" = {reference}
-                                """, token) != 0;
-                        }
-                        catch (System.Data.Common.DbException error) when (error.Message.Contains("first revision is immutable", StringComparison.Ordinal)) { }
-                        Check(!changed && await db.Database.SqlQuery<long>($"""
+                        Check(await db.Database.SqlQuery<long>($"""
                             SELECT "FirstRevision" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {reference}
-                            """).SingleAsync(token) == 3, "the physical birth protects the authenticated first revision from update");
+                            """).SingleAsync(token) == 3, "the birth keeps the authenticated first revision");
                     }
                     var beforeMixed = owner.PositionOf(0);
                     var refused = Queue("refused-inline-timer", longTimer);
@@ -376,6 +359,7 @@ internal static class InlineRootPromotionChecks
                             "the committed journal uses the fenced position and pure completion leaves no durable run or preparation");
                     }
                     await QualifyTerminalAsync();
+                    await QualifyCancelledAsync();
                     var delayed = QueueExpected("long-timer", longTimer, 1);
                     var runningJob = QueueExpected("timed-job", timedJob, 2);
                     await WaitForAsync(Task.WhenAll(delayed.Outcome, runningJob.Outcome));
@@ -430,7 +414,12 @@ internal static class InlineRootPromotionChecks
                     var early = await QualifyEarlierTimerAsync();
                     var parentRun = QueueExpected("accepted-child", parent, 2);
                     await WaitForAsync(parentRun.Outcome);
-                    var protectedChild = childOffers[parentRun.Reference.Id];
+                    if (!childOffers.TryGetValue(parentRun.Reference.Id, out var protectedChild))
+                    {
+                        var offerless = await physical.ReadFirstRootAsync(scope.Tenant, parentRun.Reference.Id, token);
+                        Check(false, $"the protected parent offers its child before its checkpoint ({await parentRun.Outcome}, " +
+                            $"row {(offerless is null ? "absent" : $"{offerless.Status} revision {offerless.Revision}")})");
+                    }
                     Check(await parentRun.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
                         await physical.ReadFirstRootAsync(scope.Tenant, parentRun.Reference.Id, token) is { Revision: 2, Children: { } children } &&
                         ChildRegistry.Read(children) is [var member] && member.Id == protectedChild.Child && protectedChild.Attempts == 2 &&
@@ -596,6 +585,49 @@ internal static class InlineRootPromotionChecks
                         $"a promoted birth records its executable label, and a finished root that is not retired keeps it present ({executable}, {present})");
                 }
 
+                // A step's Cancel (#6739) ends a first turn Cancelled, and the inline commit records that end.
+                async Task QualifyCancelledAsync()
+                {
+                    unwrittenRevision = 0;
+                    var queued = QueueExpected("cancelled-first-write", cancelled, 2);
+                    await WaitUnwrittenAsync(1);
+                    await WaitForAsync(CancelAcrossCutoff.Entered.Task);
+                    await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
+                    CancelAcrossCutoff.Release.SetResult();
+                    await owner.DrainEnteredTurnsAsync(token);
+                    var disposition = await queued.Outcome.WaitAsync(token);
+                    var row = await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token);
+                    Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Cancelled) &&
+                        row is { Revision: 2, TerminalRevision: 2, TerminalAt: not null, Status: InstanceStatus.Cancelled },
+                        $"a first turn that a step cancels commits Cancelled with its terminal time ({disposition}, row status {row?.Status})");
+
+                    // A Cancel that withdraws a wait its own first turn subscribed drops that wait with the turn (#6923): nothing is
+                    // left to store, so the start ends Cancelled without a write and the protector is never offered it. A start in
+                    // the same batch still completes.
+                    var withdrawn = QueueExpected("cancelled-wait", cancelledWait, 1);
+                    var beside = QueueExpected("beside-cancelled-wait", shortWait, 1);
+                    await WaitForAsync(Task.WhenAll(withdrawn.Outcome, beside.Outcome));
+                    Check(await withdrawn.Outcome == new InlineRootResult(InlineRootDisposition.WriteFree, InstanceStatus.Cancelled) &&
+                        !ProtectorOffered(withdrawn.Reference.Id) &&
+                        await physical.ReadFirstRootAsync(scope.Tenant, withdrawn.Reference.Id, token) is null &&
+                        await beside.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
+                        $"a first turn that a step cancels while withdrawing its own wait ends Cancelled without a write ({await withdrawn.Outcome}, {await beside.Outcome})");
+
+                    // A Cancel that recalls a timer an earlier in-memory turn sent, and that is still pending, is still refused alone.
+                    unwrittenRevision = 0;
+                    var recalled = QueueExpected("cancelled-recall", cancelledRecall, 2);
+                    var besideRecall = QueueExpected("beside-cancelled-recall", shortWait, 1);
+                    await WaitForAsync(CancelRecallAcrossCutoff.Entered.Task);
+                    await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
+                    CancelRecallAcrossCutoff.Release.SetResult();
+                    await owner.DrainEnteredTurnsAsync(token);
+                    var recall = await recalled.Outcome.WaitAsync(token);
+                    Check(recall == new InlineRootResult(InlineRootDisposition.Refused) && !ProtectorOffered(recalled.Reference.Id) &&
+                        await physical.ReadFirstRootAsync(scope.Tenant, recalled.Reference.Id, token) is null &&
+                        await besideRecall.Outcome.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
+                        $"a first turn that a step cancels while recalling an in-memory timer is refused alone ({recall}, {await besideRecall.Outcome})");
+                }
+
                 async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
                 {
                     unwrittenRevision = 0;
@@ -605,10 +637,22 @@ internal static class InlineRootPromotionChecks
                         "the first branch finishes without writing its parallel sibling's earlier timer");
                     await Task.Delay(ownerOptions.ShortWait + TimeSpan.FromMilliseconds(25), token);
                     await owner.FlushAsync(token);
-                    Check(await queued.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
+                    var outcome = await queued.Outcome;
+                    var stored = await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token);
+                    // The failure names each part this check combines: the latest checkpoint may be another actor's.
+                    var own = stored is null ? null : checkpoints.GetValueOrDefault(stored.Actor.Id);
+                    await using var births = Open();
+                    var birthFirst = await births.Database.SqlQuery<long?>($"""
+                        SELECT "FirstRevision" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {queued.Reference.Id}
+                        """).SingleOrDefaultAsync(token);
+                    static string Revisions(TurnCommit? prepared) =>
+                        string.Join(", ", prepared?.Sent.Select(sent => FoundationSelfSend.AuthoredRevision(sent)) ?? []);
+                    Check(outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
                         checkpoint?.Sent is [var earlier] && FoundationSelfSend.AuthoredRevision(earlier) == 1 &&
-                        await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Revision: 2 },
-                        "flush promotes the pending timer under its original authored revision and the checkpoint's first durable revision");
+                        stored is { Revision: 2 },
+                        "flush promotes the pending timer under its original authored revision and the checkpoint's first durable revision " +
+                        $"({outcome}; latest checkpoint {checkpoint?.Instance} sent [{Revisions(checkpoint)}]; " +
+                        $"own checkpoint {own?.Instance} sent [{Revisions(own)}]; birth first revision {birthFirst}; root revision {stored?.Revision})");
                     return queued.Reference;
                 }
 
@@ -993,8 +1037,21 @@ internal static class InlineRootPromotionChecks
                     {
                         token.ThrowIfCancellationRequested();
                         await owner.RunAsync(token);
+                        await BeatAsync();
                         if (!receipt.IsCompleted) await Task.Delay(5, token);
                     }
+                }
+
+                bool ProtectorOffered(string reference)
+                {
+                    lock (protectorOffers) return protectorOffers.Contains(reference);
+                }
+
+                async Task BeatAsync()
+                {
+                    if (Environment.TickCount64 - lastBeat < lease.TotalMilliseconds / 3) return;
+                    lastBeat = Environment.TickCount64;
+                    await ownerBeat.BeatAsync(token);
                 }
 
                 async Task WaitUnwrittenAsync(long revision)
@@ -1003,6 +1060,7 @@ internal static class InlineRootPromotionChecks
                     {
                         token.ThrowIfCancellationRequested();
                         await owner.RunAsync(token);
+                        await BeatAsync();
                         if (unwrittenRevision < revision) await Task.Delay(5, token);
                     }
                 }
@@ -1070,6 +1128,37 @@ internal static class InlineRootPromotionChecks
             await Release.Task.WaitAsync(context.CancellationToken);
             return Complete();
         }
+    }
+
+    public sealed class CancelAcrossCutoff : Activity
+    {
+        internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(context.CancellationToken);
+            return Cancel("The step cancelled its run.");
+        }
+    }
+
+    public sealed class CancelRecallAcrossCutoff : Activity
+    {
+        internal static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal static readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async ValueTask<Transition> ExecuteAsync(ActivityContext context)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(context.CancellationToken);
+            return Cancel("The step cancelled its run.");
+        }
+    }
+
+    public sealed class CancelNow : Activity
+    {
+        protected override ValueTask<Transition> ExecuteAsync(ActivityContext context) => new(Cancel("The step cancelled its run."));
     }
 
     public sealed class FailAfterLocalTimer : CompositeActivity

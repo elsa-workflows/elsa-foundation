@@ -37,7 +37,7 @@ internal static partial class KernelAuthoredEventChecks
             var qualified = scope.Tenant + "_" + Sb7Key;
             var model = new Sb7Actor(authored);
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token, pagedPublicEvents: true);
+                Path.Combine(directory.FullName, "store.db"), inBatch, token);
             await using var initialOwner = owner;
 
             var subscribers = new List<Contract.ActorRef>(Sb7Actors);

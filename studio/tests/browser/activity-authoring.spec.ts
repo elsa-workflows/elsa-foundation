@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 for (const style of ["quiet", "focus", "open"]) for (const theme of ["light", "dark"]) {
   test(`draft header has a clear title and secondary status (${style}, ${theme})`, async ({ page }, testInfo) => {
@@ -151,8 +151,7 @@ for (const theme of ["light", "dark"]) {
     await expect(variables.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(2);
     await expect(variables.getByRole("textbox", { name: "Variable name", exact: true }).first()).toHaveValue("LineCount");
 
-    await page.locator(".ad-authoring-advanced > summary").click();
-    await page.getByRole("button", { name: "Edit code", exact: true }).click();
+    await openActivityCode(page);
     const projection = JSON.parse(await page.getByRole("textbox", { name: "Activity Definition JSON" }).inputValue());
     expect(projection.implementation.payload.variables[0]).toMatchObject({ name: "LineCount", storageDriverKey: "elsa.json", initialValue: { syntax: "Literal", value: "0" } });
     expect(projection.contract.inputs.map((input: { name: string }) => input.name)).toEqual(["Subtotal", "Shipping"]);
@@ -168,7 +167,10 @@ test("edits a reusable activity interface without losing unapplied defaults or s
   await page.goto("/?mode=activity-authoring&theme=dark");
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
   await expect(page.getByText("Advanced interface details", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Stable reference key" })).toHaveValue("subtotal");
+  await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();
+  const subtotal = page.getByRole("region", { name: "Subtotal", exact: true });
+  await subtotal.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await expect(subtotal.getByRole("textbox", { name: "Stable reference key", exact: true })).toHaveValue("subtotal");
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Discount");
   await page.getByRole("textbox", { name: "Input name", exact: true }).press("Enter");
@@ -178,7 +180,7 @@ test("edits a reusable activity interface without losing unapplied defaults or s
   await member.getByRole("combobox", { name: /^Default/ }).selectOption("literal");
   await member.getByRole("textbox", { name: "Value", exact: true }).fill("2.5");
   await expect(page.getByRole("button", { name: "Test Run", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Shipping Number", exact: true }).click();
+  await editNumberInput(page, "Shipping");
   await expect(member).toBeVisible();
   await expect(member.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("2.5");
   await member.getByRole("textbox", { name: "Value", exact: true }).fill("2x");
@@ -189,10 +191,9 @@ test("edits a reusable activity interface without losing unapplied defaults or s
   await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
   await page.reload();
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  await page.getByRole("button", { name: "Discount Number", exact: true }).click();
+  await editNumberInput(page, "Discount");
   await expect(member.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("2.5");
-  await page.locator(".ad-authoring-advanced > summary").click();
-  await page.getByRole("button", { name: "Edit code", exact: true }).click();
+  await openActivityCode(page);
   const projection = JSON.parse(await page.getByRole("textbox", { name: "Activity Definition JSON" }).inputValue());
   expect(projection.contract.inputs.find((input: { referenceKey: string }) => input.referenceKey === "discount").default).toEqual({ syntax: "Literal", value: 2.5 });
   expect(projection.implementation.payload.outputMappings).toEqual([{ outputReferenceKey: "amount", source: { syntax: "Input", value: { referenceKey: "subtotal" } } }]);
@@ -204,6 +205,7 @@ for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
     await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
+    await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();
     await expect(page.getByRole("region", { name: "Subtotal", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole("tab", { name: /^Outputs \(\d+\)$/ }).click();
@@ -214,13 +216,31 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
+// The lazy graph subscribes to capabilities and replaces the initial tab strip as it mounts.
+// Wait for the designer before counting reads or measuring the rendered tabs.
+async function expectActivityGraphReady(page: Page) {
+  const designer = page.getByRole("main", { name: "Activity Graph designer", exact: true });
+  await expect(designer).toBeVisible();
+  await expect(designer.getByRole("tablist", { name: "Activity Definition authoring views", exact: true })).toBeVisible();
+}
+
 test("keeps existing members visible without misclassifying a capability outage", async ({ page }) => {
   await page.goto("/?mode=activity-authoring&theme=dark&capabilities=unavailable");
+  await expectActivityGraphReady(page);
   await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  await expect(page.getByText("Contract options unavailable", { exact: true })).toBeVisible();
+  const requests = () => page.evaluate(() => performance.getEntriesByName("activity-capabilities-unavailable", "mark").length);
+  const unavailable = page.getByText("Contract options unavailable", { exact: true });
+  await expect(unavailable).toBeVisible();
+  await expect(page.getByRole("alert").filter({ has: unavailable })).toContainText(
+    "Contract options unavailable Studio could not load", { useInnerText: true });
+  const settledRequests = await requests();
+  expect(settledRequests).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Edit input Subtotal", exact: true }).click();
   await expect(page.getByRole("region", { name: "Subtotal", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add input", exact: true })).toBeDisabled();
   await expect(page.getByText(/This mutable draft is invalid until/)).toHaveCount(0);
+  await expect(unavailable).toBeVisible();
+  expect(await requests()).toBe(settledRequests);
 });
 
 for (const theme of ["light", "dark", "material"]) for (const width of [390, 1440]) {
@@ -284,6 +304,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
   test(`activity tabs keep their spacing (${theme}, ${width})`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
+    await expectActivityGraphReady(page);
     const tabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
     await expect(tabs.getByRole("tab", { name: "Designer", exact: true })).toBeVisible();
     const geometry = () => tabs.evaluate(element => {
@@ -315,6 +336,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
   test(`Activity Definition and workflow views share compact tabs (${theme}, ${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=activity-authoring&theme=${theme}`);
+    await expectActivityGraphReady(page);
     const activityTabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
     const activityGeometry = await activityTabs.evaluate(element => {
       const style = getComputedStyle(element);
@@ -365,4 +387,17 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 360]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
   });
+}
+
+async function editNumberInput(page: Page, name: string) {
+  const edit = page.getByRole("button", { name: `Edit input ${name}`, exact: true });
+  const row = page.getByRole("row").filter({ has: edit });
+  await expect(row.getByRole("cell", { name: "Number", exact: true })).toBeVisible();
+  await edit.click();
+}
+
+async function openActivityCode(page: Page) {
+  await page.getByRole("button", { name: "More activity actions", exact: true }).click();
+  await page.locator(".ad-authoring-advanced > summary").click();
+  await page.getByRole("button", { name: "Edit code", exact: true }).click();
 }

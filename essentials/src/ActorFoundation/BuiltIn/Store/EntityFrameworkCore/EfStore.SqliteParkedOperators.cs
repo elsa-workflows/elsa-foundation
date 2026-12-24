@@ -166,8 +166,12 @@ public sealed partial class EfStore
         if (changed != 1) return false;
         await WriteRootListAsync(db, root.Actor, null, token);
         if (turn.Ends)
-            return (job.Value.Live is not { } live || await DeleteRootTimedRowsAsync(db, actor, live.Ids, token)) &&
-                (turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, root.Tenant, token));
+        {
+            if (!turn.BindParkJobPage(job, out var effects)) return false;
+            return (effects?.JobPage is not null || job.Value.Live is not { } live ||
+                    await DeleteRootTimedRowsAsync(db, actor, live.Ids, token)) &&
+                (effects is null || await effects.BindAsync(db, root.Tenant, token));
+        }
         if (turn.Clearing is null)
             await db.Database.ExecuteSqlInterpolatedAsync(WithParkInputScopeParameters(db, $"""
                 UPDATE "Messages" SET "Seen" = 0, "Trial" = 0

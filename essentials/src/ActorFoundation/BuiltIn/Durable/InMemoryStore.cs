@@ -339,10 +339,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     }
                     earlier?.UnionWith(turn.Consumed);
                     earlier?.UnionWith(turn.Done);
-                    if (turn.Row is { Retired: false } owner && previous?.Creation == owner.Creation &&
-                        previous.NextJobGeneration is { } oldGeneration &&
-                        (owner.NextJobGeneration is null || owner.NextJobGeneration.Value < oldGeneration))
-                        throw new StoreException(Failure.Definite, "A job generation counter cannot move backwards within its creation.");
+                    CreationProtocol.ValidateProgress(turn, previous);
                     StoreBatchRules.ValidateActorSends(turn, previous);
                     ValidateFoundationHeader(turn);
                     if (ValidateParkDrain(turn, previous, epochs, now) is { } expiryWindow)
@@ -808,7 +805,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
 
     private EventWrite PrepareEventWrite(EventDelivery delivery, ref long serial)
     {
-        var message = delivery.Message.Start is null ? delivery.Message : delivery.At(checked(++serial));
+        var message = delivery.Message.Start is null ? delivery.Message : delivery.At(checked(++serial).ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (delivery.FoundationTenant is { } tenant && message.Start is { } start)
         {
             var address = new CreationAddress(message.Target.Id, 1);

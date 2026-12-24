@@ -20,34 +20,30 @@ internal static class PostgresHeldStartChecks
     private const string Node = "held-start-node";
     private const long RequestTimeout = 10_000;
 
-    internal static async Task<int> RunAsync(bool protectedStarts = false, bool shipped = false)
+    internal static async Task<int> RunAsync(bool protectedStarts)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => shipped
-            ? PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: true)
-            : protectedStarts ? KernelDb.ForPostgresRootPreparedStartsQualification(options) : KernelDb.ForPostgresRootReplies(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options, protectedStarts);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        if (protectedStarts) await store.InstallPreviewRootSchemaAsync(stop);
-        else await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("orders", Wf.Sequence("main",
-                Wf.HttpEndpoint("start", "orders"),
-                Wf.Respond("created", Binding.Result("start", "Body.name"), 201))))
-            .Add(Wf.Workflow("slow", Wf.Sequence("main",
-                Wf.HttpEndpoint("start", "slow"),
+            .Add(Wf.Workflow("orders", TestWf.Sequence("main",
+                PrototypeHttp.HttpEndpoint("start", "orders"),
+                PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))))
+            .Add(Wf.Workflow("slow", TestWf.Sequence("main",
+                PrototypeHttp.HttpEndpoint("start", "slow"),
                 Wf.Node<PostgresHeldDirectChecks.ApprovalSignal>("approve"),
-                Wf.Respond("approved", "approved"))))
-            .Add(Wf.Workflow("early", Wf.Sequence("main",
-                Wf.HttpEndpoint("start", "early", respondBeforeCommit: true),
-                Wf.Respond("early-response", "early", 202))));
+                PrototypeHttp.Respond("approved", "approved"))))
+            .Add(Wf.Workflow("early", TestWf.Sequence("main",
+                PrototypeHttp.HttpEndpoint("start", "early", respondBeforeCommit: true),
+                PrototypeHttp.Respond("early-response", "early", 202))));
         var routes = new HttpRoutes(registry);
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
 
@@ -119,7 +115,7 @@ internal static class PostgresHeldStartChecks
             {
                 await blocker.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationPreparedRootStarts" IN ACCESS EXCLUSIVE MODE""", stop);
                 Require(await starts.StartAsync("one-way-contended", spec, stop).AsTask()
-                        .WaitAsync(RootPreparedStarts.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
+                        .WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
                         { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
                         offers.Count == 2,
                     "the one-way budget cancels a contended PostgreSQL preparation lock before any protection call");
@@ -355,12 +351,10 @@ internal static class PostgresHeldStartChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootReplies(options);
+        KernelDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty PostgreSQL database");
-        var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
         var clock = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, WorkflowActor.WorkflowActor.ActorType,
             PostgresPreviewHosting.CreateRequests(Open, Node, WorkflowActor.WorkflowActor.ActorType), cancellationToken: stop);
@@ -411,8 +405,8 @@ internal static class PostgresHeldStartChecks
         Require(overtaken == 0 && failures >= 20,
             $"after {failures} failed time reads, each response is still delivered before the end sent after the failure");
 
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("orders", Wf.Sequence("main",
-            Wf.HttpEndpoint("start", "orders"), Wf.Respond("created", Binding.Result("start", "Body.name"), 201))));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("orders", TestWf.Sequence("main",
+            PrototypeHttp.HttpEndpoint("start", "orders"), PrototypeHttp.Respond("created", Binding.Result("start", "Body.name"), 201))));
         var routes = new HttpRoutes(registry);
         await using var service = new PostgresPreviewHostedService(Open, Node, new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]),
             message => throw new InvalidOperationException(message), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: requests);

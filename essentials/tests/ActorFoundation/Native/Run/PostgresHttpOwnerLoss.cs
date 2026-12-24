@@ -30,14 +30,12 @@ internal static class PostgresHttpOwnerLoss
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         var stop = limit.Token;
         var options = DatabaseOptions();
-        var open = OpenDatabase(options, heldEvent);
+        var open = OpenDatabase(options);
         await using var db = open();
         Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use a fresh database for the owner-loss fixture.");
         var store = CreateStore(open, fence);
         var admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
-        await store.CreateAsync(1);
-        if (heldEvent) await store.InstallPreviewRootSchemaAsync(stop);
-        else await admission.InstallAsync(stop);
+        await ProductStore.PrepareAsync(open, stop);
         var scope = EmbeddedTenant.Bind(Tenant);
         var receiver = new PostgresDirectRequests(admission, store, Receiver);
         var arrivals = new ConcurrentQueue<Reply>();
@@ -211,7 +209,7 @@ internal static class PostgresHttpOwnerLoss
 
         async Task CheckReceiverResetAsync(KernelServing configured)
         {
-            var (host, worker) = await PrepareEventOwnerAsync(store, Receiver, configured.Registry,
+            var (host, worker) = await PostgresHeldDirectChecks.PrepareAsync(store, Receiver, configured.Registry,
                 new WorkerOptions { Lease = Lease, Transport = receiver }, stop);
             await host.HeartbeatAsync(Lease, stop);
             await using var activation = await host.ActivateAsync(0, stop)
@@ -265,7 +263,7 @@ internal static class PostgresHttpOwnerLoss
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = limit.Token;
-        var open = OpenDatabase(DatabaseOptions(), heldEvent);
+        var open = OpenDatabase(DatabaseOptions());
         var store = CreateStore(open, fence);
         var node = OwnerNode(Environment.ProcessId);
         await using var carrier = await LiveCarrier.OpenAsync(open, node, _ => { }, stop);
@@ -285,9 +283,8 @@ internal static class PostgresHttpOwnerLoss
             },
             OnJournal = _ => { if (pause == "after" && terminalPrepared) Pause("landed"); }
         };
-        var (host, worker) = heldEvent
-            ? await PrepareEventOwnerAsync(store, node, (await CreateEventServingAsync(stop)).Registry, workerOptions, stop)
-            : await PostgresHeldDirectChecks.PrepareAsync(store, node, new WorkflowRegistry().Add(PostgresHeldDirectChecks.Build()), workerOptions, stop);
+        var registry = heldEvent ? (await CreateEventServingAsync(stop)).Registry : new WorkflowRegistry().Add(PostgresHeldDirectChecks.Build());
+        var (host, worker) = await PostgresHeldDirectChecks.PrepareAsync(store, node, registry, workerOptions, stop);
         await host.HeartbeatAsync(Lease, stop);
         var activation = await host.ActivateAsync(0, stop);
         if (activation is null)
@@ -360,13 +357,12 @@ internal static class PostgresHttpOwnerLoss
         return new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
     }
 
-    private static Func<KernelDb> OpenDatabase(DbContextOptions<KernelDb> options, bool heldEvent) => heldEvent
-        ? () => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
-        : () => KernelDb.ForPostgresRootReplies(options);
+    private static Func<KernelDb> OpenDatabase(DbContextOptions<KernelDb> options) =>
+        () => ProductStore.OpenPostgres(options);
 
     private static async Task<KernelServing> CreateEventServingAsync(CancellationToken stop)
     {
-        var serving = new KernelServing(capabilities: new(Schedules: false));
+        var serving = new KernelServing(capabilities: new(Schedules: false)).WithPrototypeHttp();
         var chart = ExecutableOf("event-approval", "event-approval", Node("flow", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
@@ -376,26 +372,12 @@ internal static class PostgresHttpOwnerLoss
                 Node("open", Types.HttpEndpoint, EndpointInputs("approval/start", true)),
                 Node("approve", Types.HttpEndpoint, EndpointInputs("approval/wait", false)),
                 Node("answer", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "approved")]))]));
-        await serving.ServeHostWorkflowAsync(NativeExecutableMapper.Map(chart, serving.Capabilities), stop);
+        await serving.ServeHostWorkflowAsync(MapPrototype(chart, serving.Capabilities), stop);
         return serving;
 
         static object Edge(string from, string to) => new { source = new { nodeId = from, port = "Done" }, target = new { nodeId = to } };
         static Elsa.Workflows.Runtime.Core.Models.RuntimeInputBinding[] EndpointInputs(string path, bool start) =>
             [Literal("Path", path), Literal("SupportedMethods", new[] { "POST" }), Literal("CanStartWorkflow", start, "Boolean")];
-    }
-
-    private static async Task<(DurableHost Host, Worker Worker)> PrepareEventOwnerAsync(EfStore store, string node,
-        WorkflowRegistry registry, WorkerOptions options, CancellationToken stop)
-    {
-        await store.EnableRootSelfSendsAsync(stop);
-        await store.EnableRootJobsAsync(stop);
-        await store.EnableRootChildrenAsync(stop);
-        var (roots, count) = await store.BindWorkerPartitionAsync(0, stop);
-        var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry)]);
-        var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
-            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes);
-        var worker = new Worker(node, 0, store, adapter, options with { Partitions = count });
-        return (new DurableHost([worker]), worker);
     }
 
     private static EfStore CreateStore(Func<KernelDb> open, string fence) =>

@@ -247,7 +247,7 @@ public sealed class WorkbenchHostProcessTests(FoundationHostFeed feed, ITestOutp
             foreach (var feature in new[]
             {
                 "ActorDecisionsWorkflows", "ActorHttpConnections", "KernelActivitiesHttp", "KernelWorkflowDashboardQueries",
-                "WorkflowsRuntimeKernelHosting", "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelUserTasksApi"
+                "UserTasksRuntime", "WorkflowsRuntimeKernelHosting", "WorkflowsRuntimeKernelRetainedApi", "WorkflowsRuntimeKernelUserTasksApi"
             })
                 settings[$"CShells:Shells:default:Features:{feature}"] = "false";
         }

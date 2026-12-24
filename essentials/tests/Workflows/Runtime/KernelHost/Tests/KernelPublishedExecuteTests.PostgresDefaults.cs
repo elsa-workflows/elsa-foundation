@@ -24,15 +24,15 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed partial class KernelPublishedExecuteTests
 {
     [Fact]
-    public void A_shared_kernel_store_installs_in_the_prepare_phase_before_the_ef_modules_migrate()
+    public void The_kernel_store_migrates_in_the_prepare_phase_with_the_other_ef_modules()
     {
         var services = new ServiceCollection();
         new WorkflowsRuntimeKernelHostingFeature { Provider = "PostgreSql" }.ConfigureServices(services);
         var registration = Assert.Single(services.Select(descriptor => descriptor.ImplementationInstance).OfType<ShellInitializerRegistration>(),
-            candidate => candidate.InitializerType == typeof(InstallSharedKernelStore));
+            candidate => candidate.InitializerType == typeof(PrepareKernelStore));
         Assert.Equal(LifecyclePhase.Prepare, registration.Phase);
-        // After the composition validators (-100 to -49) and before EfModuleMigrator (0).
-        Assert.InRange(registration.Order, -48, -1);
+        // After the composition validators (-100 to -49), at the order of EfModuleMigrator.
+        Assert.Equal(0, registration.Order);
     }
 
     [SkippableFact]
@@ -59,26 +59,6 @@ public sealed partial class KernelPublishedExecuteTests
         var connection = runtime.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.GetConnectionString();
         Assert.Equal(connection, storage.AtomicAdmissionConnectionString);
         Assert.Equal(EfPostgresConnectionDefaults.Apply(database.ConnectionString), connection);
-    }
-
-    [SkippableFact]
-    public async Task PostgreSql_a_shared_database_with_a_kernel_table_but_no_store_marker_is_refused()
-    {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var database = await SharedPostgresDatabase.CreateAsync("defaults_stale", deadline.Token);
-        await using (var foreign = new Npgsql.NpgsqlConnection(database.ConnectionString))
-        {
-            await foreign.OpenAsync(deadline.Token);
-            // A kernel table its install creates by DDL of its own, left without the store marker.
-            await using var create = new Npgsql.NpgsqlCommand("""CREATE TABLE "FoundationRootBirths" ("Id" text PRIMARY KEY)""", foreign);
-            await create.ExecuteNonQueryAsync(deadline.Token);
-        }
-        await using var app = await BuildAtomicHostAsync(null, database.ConnectionString, null, deadline.Token,
-            firstTurn: null, owners: null, atomicAdmission: null);
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            app.Services.GetRequiredService<KernelShellRuntime>().InstallSharedStoreFirstAsync(deadline.Token));
-        Assert.Contains("FoundationRootBirths", refused.Message, StringComparison.Ordinal);
     }
 
     [SkippableFact]
@@ -111,19 +91,63 @@ public sealed partial class KernelPublishedExecuteTests
         Assert.Equal(EfPostgresConnectionDefaults.Apply(foundation.ConnectionString), storage.AtomicAdmissionConnectionString);
     }
 
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PostgreSql_a_host_that_validates_runs_workflows_without_permission_to_create_tables(bool oneDatabase)
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var token = deadline.Token;
+        var user = $"kernel_app_{Guid.NewGuid():N}";
+        var password = Guid.NewGuid().ToString("N");
+        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase)!;
+        await SharedPostgresDatabase.ExecuteAsync(maintenance, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
+        try
+        {
+            await using var engine = await SharedPostgresDatabase.CreateAsync("restricted_engine", token);
+            await using var runtime = await SharedPostgresDatabase.CreateAsync("restricted_runtime", token);
+            var engineOwner = oneDatabase ? runtime.ConnectionString : engine.ConnectionString;
+            // A pipeline applies the migrations as the owner of the database.
+            await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(engineOwner, new(), token);
+            await using (var owner = await BuildAtomicHostAsync(null, runtime.ConnectionString, null, token))
+            await using (var scope = await owner.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
+                await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+            foreach (var database in new[] { engine, runtime })
+                await SharedPostgresDatabase.ExecuteAsync(database.ConnectionString, $"""
+                    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+                    GRANT USAGE ON SCHEMA public TO {user};
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {user};
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {user};
+                    """, token);
+            string As(string connection) => new Npgsql.NpgsqlConnectionStringBuilder(connection) { Username = user, Password = password }.ToString();
+
+            await using var app = await BuildAtomicHostAsync(oneDatabase ? null : As(engine.ConnectionString), As(runtime.ConnectionString), null, token,
+                firstTurn: null, owners: null, atomicAdmission: null,
+                configureServices: services => services.Configure<EfMigrateOptions>(options => options.Policy = EfMigratePolicy.Validate));
+            var storage = await RunDefaultsAsync(app, token, migrateRuntime: false);
+
+            Assert.Equal(oneDatabase, storage.AtomicFirstTurn);
+            var denied = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+                SharedPostgresDatabase.ExecuteAsync(As(engineOwner), "CREATE TABLE not_allowed (id integer)", token));
+            Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+        }
+        finally { await SharedPostgresDatabase.ExecuteAsync(maintenance, $"DROP ROLE {user}", CancellationToken.None); }
+    }
+
     // Publishes one workflow, starts the shell, runs the workflow to its end through Execute and returns the storage.
-    private static async Task<KernelShellStorage> RunDefaultsAsync(Microsoft.AspNetCore.Builder.WebApplication app, CancellationToken token)
+    private static async Task<KernelShellStorage> RunDefaultsAsync(Microsoft.AspNetCore.Builder.WebApplication app, CancellationToken token,
+        bool migrateRuntime = true)
     {
         var executable = ExecutableOf("defaults-run", "defaults-run", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "defaults"))));
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
-        // The host's own order on an empty database: the Prepare step installs a shared kernel store before the EF modules
-        // migrate (a no-op for a kernel database of its own), then Runtime migrates, then the shell starts.
+        // The host's own order: the kernel store and Runtime migrate, then the shell starts.
         var shell = app.Services.GetRequiredService<KernelShellRuntime>();
-        await shell.InstallSharedStoreFirstAsync(token);
-        await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        await shell.PrepareStoreAsync(token);
+        if (migrateRuntime) await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
         await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
         var id = executable.Identity;
         var now = DateTimeOffset.UtcNow;

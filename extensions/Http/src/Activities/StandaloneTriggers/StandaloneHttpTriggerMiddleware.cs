@@ -1,3 +1,4 @@
+using Elsa.Activities.Http.Kernel;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -126,7 +127,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
             else if (mode == "WorkflowResponse")
             {
                 if (delivery.Recipients.Count != 1 || scopes is null) throw new TriggerOperationException("unavailable", "Workflow-owned response observation is unavailable.");
-                await RespondAsync(context, owner.Scope, acceptedItem, delivery.Recipients[0].StartIdentity.WorkflowExecutionId);
+                await RespondAsync(context, owner.Scope, acceptedItem, delivery.Recipients[0].StartIdentity.WorkflowExecutionId, accepted.Replayed);
             }
             else throw new TriggerOperationException("unavailable", "The captured HTTP response mode is unsupported.");
             writeCompleted = true;
@@ -201,7 +202,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
         return observed;
     }
 
-    private async Task RespondAsync(HttpContext context, TriggerScope scope, RuntimePostCommitOutboxItem source, string executionId)
+    private async Task RespondAsync(HttpContext context, TriggerScope scope, RuntimePostCommitOutboxItem source, string executionId, bool replayed)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         deadline.CancelAfter(options.Value.SyncRequestTimeout);
@@ -214,6 +215,13 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, IRoute
                 if (first && operation.ServiceProvider.GetService<IRuntimePostCommitOutboxProcessor>() is { } processor)
                 {
                     first = false;
+                    // An authorized replay can already have a committed response while its source handoff is pending.
+                    if (replayed && operation.ServiceProvider.GetService<IRuntimeStandaloneHttpResponseReader>() is { } replayReader &&
+                        await replayReader.ReadAsync(scope, source.OutboxItemId, deadline.Token) is { State: RuntimeStandaloneHttpResponseState.Ready } ready)
+                    {
+                        await WriteRetainedAsync(context, source.OutboxItemId, ready, operation.ServiceProvider, deadline.Token);
+                        return;
+                    }
                     // Prompt the ordinary bounded processor; recovery and peer workers retain ownership afterwards.
                     await processor.ProcessAsync(new(1, intentKind: RuntimeStandaloneIngressSource.StandaloneTriggerDeliveryKind), deadline.Token);
                 }

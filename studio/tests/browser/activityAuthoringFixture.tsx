@@ -112,7 +112,10 @@ export function ActivityAuthoringFixture() {
           definition: { definitionId: "quote-activity", activityTypeKey: "elsa.user.quote", tenantId: "browser-fixture", displayName: parameters.get("name") ?? (agent ? "Proofreader" : "Prepare order quote"), category: "Commerce", description: "A reusable quote activity.", contentAuthority: { kind: "Design", authorityKey: "elsa.activity-design" }, headVersionId: null, recommendedVersionId: null },
           lifecycle: { draftCount: 1, versionCount: 0, head: null, recommendation: null }, actions: [], updatedAt: timestamp
         };
-        if (url === "/fixture/authoring-capabilities" && parameters.get("capabilities") === "unavailable") throw new Error("Authoring capabilities unavailable in this fixture scenario");
+        if (url === "/fixture/authoring-capabilities" && parameters.get("capabilities") === "unavailable") {
+          performance.mark("activity-capabilities-unavailable");
+          throw new Error("Authoring capabilities unavailable in this fixture scenario");
+        }
         if (url === "/fixture/authoring-capabilities") return {
           contractSchemaVersions: ["1"], providers: agent ? [{ providerKey: "elsa.agent", displayName: "Agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }] : [{ providerKey: "elsa.activity-graph", displayName: "Designer", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [] }],
           types: [

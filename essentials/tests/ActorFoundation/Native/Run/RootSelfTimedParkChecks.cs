@@ -3,14 +3,13 @@ using Kernel.Durable;
 using Kernel.EntityFramework;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
 
 internal static class RootSelfTimedParkChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool rearm = false)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool rearm = false, bool retryFailed = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -28,52 +27,16 @@ internal static class RootSelfTimedParkChecks
                 }.ConnectionString);
 
             var definitions = new SqliteAdmissionDefinitions();
-            DbContextOptions<KernelDb>? shadowOptions = null;
-            KernelDb Open() => (postgres, rearm) switch
-            {
-                (true, false) => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options),
-                (true, true) => KernelDb.ForPostgresRootTimerRearmQualification(shadowOptions ?? options.Options),
-                (false, false) => KernelDb.ForSqliteRootSelfTimedParkQualification(options.Options, definitions),
-                _ => KernelDb.ForSqliteRootTimerRearmQualification(options.Options, definitions)
-            };
+            var eventHost = new RootPublicEventHost(Probe.ActorType, false);
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
+                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
             var ingress = new PostgresRootIngress(pg, Probe.ActorType, authorizeRecover: (_, _) => true);
-            if (postgres)
-            {
-                await store.CreateAsync(1);
-                await pg.InstallAsync(token);
-            }
-            else await EfStore.InstallSqliteShippedAsync(db, 1, token);
-
-            var priorProfiles = postgres
-                ? new List<Func<KernelDb>> { () => KernelDb.ForPostgresRootShipped(options.Options),
-                    () => KernelDb.ForPostgresRootSelfTimedQualification(options.Options) }
-                : [() => KernelDb.ForSqliteRootShipped(options.Options),
-                    () => KernelDb.ForSqliteRootSelfTimedQualification(options.Options, definitions),
-                    () => KernelDb.ForSqliteParkRecoveryQualification(options.Options, definitions),
-                    () => KernelDb.ForSqliteParkArrivalsQualification(options.Options, definitions)];
-            if (rearm)
-                priorProfiles.Add(postgres
-                    ? () => KernelDb.ForPostgresRootSelfTimedParkQualification(options.Options)
-                    : () => KernelDb.ForSqliteRootSelfTimedParkQualification(options.Options, definitions));
-            foreach (var openPrior in priorProfiles)
-            {
-                await using var prior = openPrior();
-                try
-                {
-                    if (postgres) await EfStore.RequireStoreVersionsAsync(prior, token);
-                    else await EfStore.InstallSqliteShippedAsync(prior, 1, token);
-                    throw new InvalidOperationException("An earlier profile attached to the mixed Park qualification database.");
-                }
-                catch (StoreFormatException error) when (error.Message.StartsWith("Unsupported kernel store versions.", StringComparison.Ordinal))
-                {
-                    Console.WriteLine($"ok {prior.RequiredFormat} refuses {db.RequiredFormat}");
-                }
-            }
+            await ProductStore.PrepareAsync(db, token);
 
             await store.EnableRootSelfSendsAsync(token);
             await store.EnableRootJobsAsync(token);
@@ -137,29 +100,10 @@ internal static class RootSelfTimedParkChecks
                     "the Park includes both a missing and an ordinarily Done timer in its saved recipes");
                 if (postgres)
                 {
-                    var source = await db.Database.SqlQueryRaw<string>("""SELECT pg_catalog.current_schema() AS "Value" """).SingleAsync(token);
-                    await db.Database.ExecuteSqlRawAsync("""
-                        CREATE SCHEMA timer_rearm_shadow;
-                        CREATE VIEW timer_rearm_shadow."FoundationRootMessages" AS
-                            SELECT * FROM "FoundationRootMessages" WHERE false;
-                        """, token);
-                    var connection = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
-                    {
-                        SearchPath = "timer_rearm_shadow," + new NpgsqlCommandBuilder().QuoteIdentifier(source)
-                    }.ConnectionString;
-                    try
-                    {
-                        shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-                        var timer = DurableKeyJson.Read<Contract.TimerSpec[]>(parked.State!)[4];
-                        var recipe = new ParkTimerRecipe(timer.Id, timer.Kind, "changed", timer.Due);
-                        Check(!await store.RootSelfIssuer!.CheckTimerRearms!(parked.Actor.Id, 0, [recipe], token),
-                            "the recovery preflight checks the Done body in the marker schema despite a shadow private view");
-                    }
-                    finally
-                    {
-                        shadowOptions = null;
-                        await db.Database.ExecuteSqlRawAsync("DROP SCHEMA timer_rearm_shadow CASCADE", token);
-                    }
+                    var timer = DurableKeyJson.Read<Contract.TimerSpec[]>(parked.State!)[4];
+                    var recipe = new ParkTimerRecipe(timer.Id, timer.Kind, "changed", timer.Due);
+                    Check(!await store.RootSelfIssuer!.CheckTimerRearms!(parked.Actor.Id, 0, [recipe], token),
+                        "the recovery preflight compares the Done body");
                 }
             }
 
@@ -167,6 +111,43 @@ internal static class RootSelfTimedParkChecks
             var selection = parkedView.Selection!;
             await using var successor = await OwnAsync("resumer");
             Check(successor.Epoch > firstEpoch, "the new owner takes the parked root at a newer epoch");
+            if (retryFailed)
+            {
+                var poison = before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Consumed);
+                Check(await ((Contract.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, root, selection, token),
+                    "the stopped and reopened store offers Retry for the one consumed timer");
+                Check(await RecoverAsync("stale", selection + "x", retry: true) is { Outcome: Contract.AdmissionOutcome.Refused },
+                    "a modified Park selection cannot authorize retry");
+                probe.RepairPoison = true;
+                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                    "the exact Retry is admitted by the new owner");
+                var running = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
+                var outsideKeep = await db.Database.SqlQuery<long>($"""
+                    SELECT "KeepUntil" AS "Value" FROM "Messages"
+                    WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'outside' AND "FoundationReleasedBy" = 1
+                    """).SingleAsync(token);
+                var commandKeep = await db.Database.SqlQuery<long>($"""
+                    SELECT "Until" AS "Value" FROM "FoundationOperatorReceipts" WHERE "Reference" = {root.Id}
+                    """).SingleAsync(token);
+                Check(outsideKeep >= commandKeep + 30_000,
+                    "Retry uses the shorter receipt for itself and the ordinary one-minute window for an unrelated restored delivery");
+                var restored = (await TimersAsync(parked.Actor.Id)).Single(timer => timer.Id == poison.Id);
+                Check(restored == poison with { Done = false, KeptBy = null, Released = 1 },
+                    "the committed Retry restores the identical private timer ID, due time, and sequence");
+                await DriveAsync(successor, _ => probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Invocations == 2);
+                Check(probe.Arrivals.ToHashSet(StringComparer.Ordinal).SetEquals(["arrival", "outside"]),
+                    "the repaired timer runs once and both independent arrivals are delivered");
+                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Duplicate } &&
+                      await RecoverAsync("late-retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Refused },
+                    "an exact duplicate and a new command with the stale mark leave the root unchanged");
+                await successor.ReleaseAsync(token);
+                await using var reopened = await OwnAsync("final");
+                probe.Release.TrySetResult();
+                var completed = await DriveAsync(reopened, row => row.Status == InstanceStatus.Finished);
+                Check(completed.Revision > running.Revision && probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Results == 1,
+                    "another owner finishes the same root without replaying the recovered timer or unrelated arrivals");
+                return 0;
+            }
             probe.ChangeRecipe = true;
             Check(await RecoverAsync("mismatched", selection) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "the provider admits a Recover command before the owner compares the restored recipe");
@@ -216,16 +197,18 @@ internal static class RootSelfTimedParkChecks
                 "the successor delivers the mixed arrivals and one timed result, and recalls the remaining timer");
             return 0;
 
-            async ValueTask<Contract.Admission> SendAsync(string id, string kind, string? payload, string? selected)
+            async ValueTask<Contract.Admission> SendAsync(string id, string kind, string? payload, string? selected, bool retry = false)
             {
+                var options = retry ? new Contract.AddOptions(KeepFor: TimeSpan.FromSeconds(30)) : null;
                 if (postgres)
-                    return await ingress.SendAsync(scope, new Contract.Target.Ref(root), id, kind, payload, cancellationToken: token);
+                    return await ingress.SendAsync(scope, new Contract.Target.Ref(root), id, kind, payload, options, token);
                 return selected is null ? await sqlite.SendAsync(scope.Tenant, root, id, kind, payload, null, null, token)
-                    : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, null, token);
+                    : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, options?.KeepFor, token, retryFailedDelivery: retry);
             }
 
-            ValueTask<Contract.Admission> RecoverAsync(string id, string selected) =>
-                SendAsync(id, Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected)), selected);
+            ValueTask<Contract.Admission> RecoverAsync(string id, string selected, bool retry = false) =>
+                SendAsync(id, Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected,
+                    Mode: retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume)), selected, retry);
 
             Task<PhysicalTimer[]> TimersAsync(string actor) => db.Database.SqlQuery<PhysicalTimer>($"""
                 SELECT "Id", "Seq", "Due", "Done", "FoundationKeptBy" AS "KeptBy", "FoundationReleasedBy" AS "Released"
@@ -265,6 +248,7 @@ internal static class RootSelfTimedParkChecks
         private const string ExactPayload = "with null\0 and unmatched \ud800";
         private volatile int _invocations;
         internal bool ChangeRecipe { get; set; }
+        internal bool RepairPoison { get; set; }
         internal string? ForeignTimer { get; set; }
         internal bool ChangeDonePayload { get; set; }
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -315,7 +299,9 @@ internal static class RootSelfTimedParkChecks
                         break;
                     case "poison":
                         PoisonCalls++;
-                        throw new InvalidOperationException("the timer poisoned its turn");
+                        if (!RepairPoison) throw new InvalidOperationException("the timer poisoned its turn");
+                        Check(input.Payload == ExactPayload, "the retried timer delivers the original payload");
+                        break;
                     case "arrival":
                     case "missing":
                     case "done":

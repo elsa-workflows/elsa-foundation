@@ -14,12 +14,14 @@ import { nativeDashboardsJourney } from "./nativeDashboardsJourney";
 import { dashboardComparisonJourney } from "./dashboardComparisonJourney";
 import { dashboardHomeJourney } from "./dashboardHomeJourney";
 import { activityDefinitionTitleJourney } from "./activityDefinitionTitleJourney";
+import { activityVersionChangeJourney } from "./activityVersionChangeJourney";
 import { collectionVariableDefaultsJourney } from "./collectionVariableDefaultsJourney";
 import { publishedActivityTestRunJourney } from "./publishedActivityTestRunJourney";
 import { tabbedSecretsJourney } from "./tabbedSecretsJourney";
 import { templateToastJourney } from "./templateToastJourney";
 import { executableActivityBindingsJourney, executableDesignerJourney } from "./executableDesignerJourney";
 import { compactInputsJourney } from "./compactInputsJourney";
+import { workflowFoldersJourney } from "./workflowFoldersJourney";
 import { executionNavigationJourney } from "./executionNavigationJourney";
 import { historyOccurrenceQualificationJourney } from "./historyOccurrenceQualificationJourney";
 import { nativeHistoryOwnersJourney } from "./nativeHistoryOwnersJourney";
@@ -34,6 +36,7 @@ import { userTaskGroupedInputsJourney } from "./userTaskGroupedInputsJourney";
 import { userTasksJourney } from "./userTasksJourney";
 import { userTaskFormsJourney } from "./userTaskFormsJourney";
 import { decisionsJourney } from "./decisionsJourney";
+import { startTriggerPlacementJourney } from "./startTriggerPlacementJourney";
 import { settingsTabsJourney } from "./settingsTabsJourney";
 import { assertToastPlacementHolds, holdToastForPlacement, releaseToastPlacementHolds } from "./toastPlacementControl";
 import { structuredLogsJourney } from "./structuredLogsJourney";
@@ -54,6 +57,7 @@ import { phoneContentJourney } from "./phoneContentJourney";
 import { scriptVariableWritesJourney } from "./scriptVariableWritesJourney";
 import { timeZoneJourney } from "./timeZoneJourney";
 import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
+import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -153,9 +157,15 @@ test("nullability defaults and execution diagnostics", async ({ page }, info) =>
 test("exact published activity Test Run shows committed results", async ({ page }, info) => publishedActivityTestRunJourney(page, info, capture));
 
 test("activity definition identity survives reopening", async ({ page }, info) => activityDefinitionTitleJourney(page, info, capture));
+test("review and apply an exact activity version change", async ({ page }, info) => {
+  const creations: CreatedWorkflow[] = [];
+  createdWorkflows.set(page, creations);
+  await activityVersionChangeJourney(page, info, capture, id => creations.push({ url: `${process.env.UX_BACKEND_URL}/design/workflows/definitions`, id }));
+});
 test("collection variable defaults", async ({ page }, info) => collectionVariableDefaultsJourney(page, info, capture));
 
 test("business decisions authoring and explanations", async ({ page }, info) => decisionsJourney(page, info, capture));
+test("start trigger placement and recovery", async ({ page }, info) => startTriggerPlacementJourney(page, info, capture));
 test("settings tabs and preserved edits", async ({ page }, info) => settingsTabsJourney(page, info, capture));
 test("structured logs table accessibility", async ({ page }, info) => structuredLogsJourney(page, info, capture));
 test("structured logs readability and recovery", async ({ page }, info) => structuredLogsReadabilityJourney(page, info, capture));
@@ -1281,6 +1291,10 @@ test("variable rename updates script reads and lists the rest", async ({ page },
   await variableRenameJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
+test("nested workflow folders and the Recycle bin", async ({ page }, info) => {
+  await workflowFoldersJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
 test("variable lifecycle warnings and refusals", async ({ page }, info) => {
   await variableLifecycleJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
@@ -1354,6 +1368,10 @@ test.describe("timezone presentation", () => {
 
 test("workflow state native and imported authoring and inspection", async ({ page }, info) => {
   await stepWorkflowStateJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
+});
+
+test("run error names the step as authored", async ({ page }, info) => {
+  await runErrorStepNamesJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 
 test("Switch MatchAny case activities survive authoring publication and execution", async ({ page }, info) => {

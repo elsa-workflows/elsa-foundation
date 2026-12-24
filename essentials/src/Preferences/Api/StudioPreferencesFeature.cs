@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Studio.Preferences.Core;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.studio-preferences")]
 [ManifestFeatureCategory("Studio")]
 [ShellFeature(
     name: "StudioPreferences",

@@ -16,6 +16,8 @@ public sealed record ActivityInputDescriptor(
     bool WorkflowReference = false, string? ConnectionType = null)
 {
     public bool IsNullable { get; init; }
+    [JsonIgnore]
+    public bool OmitNullLiteral { get; init; }
     public string? CollectionKind { get; init; }
     public SecretBindingRefusalReason? SecretBindingRefusal { get; init; }
     public string? DisplayName { get; init; }
@@ -70,7 +72,12 @@ public sealed record ActivityPaletteDescriptor(
 
 public sealed record BackgroundPlacement(string? TimeoutInput, long DefaultTimeoutMilliseconds, string? TimeoutOutcome);
 
-public sealed record ActivityValueOutcomeDescriptor(string InputKey, string? UnmatchedOutcome = null);
+public sealed record ActivityValueOutcomeDescriptor(string InputKey, string? UnmatchedOutcome = null)
+{
+    /// <summary>Whether each successful completion selects a named outcome when the input configures outcomes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SelectsOnEveryCompletion { get; init; }
+}
 
 public sealed record ActivityResultDescriptor(string Type, string? CollectionKind = null);
 

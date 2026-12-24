@@ -91,9 +91,6 @@ internal sealed class PostgresLiveJobStatements : CommonLiveJobStatements
         return await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
     }
 
-    internal override Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token) =>
-        db.Database.SqlQueryRaw<long>($"""SELECT {RootClockMilliseconds} AS "Value" """).SingleAsync(token);
-
     internal override Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "FoundationProtectedTimedJobs" WHERE "Actor" = {actor} AND "InboxScope" = {RootTimedJobScope} AND "Id" = ANY({ids})
@@ -114,10 +111,6 @@ internal sealed class SqliteLiveJobStatements : CommonLiveJobStatements
         await RequireSqliteOperationalFormatAsync(db, token);
         return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
     }
-
-    // Timed job issuance is a PostgreSQL qualification profile (StoreFormat.RootTimedJobIssuance); no SQLite profile carries it.
-    internal override Task<long> ReadIssuanceClockAsync(KernelDb db, CancellationToken token) =>
-        throw new NotSupportedException("Timed job issuance requires PostgreSQL.");
 
     internal override Task ReleaseAsync(KernelDb db, string actor, string[] ids, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""

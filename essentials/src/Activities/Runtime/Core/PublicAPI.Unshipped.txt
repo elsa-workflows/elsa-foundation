@@ -877,3 +877,23 @@ Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext.DefaultOnNull.init 
 Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext.UndefinedAsNull.get -> bool
 Elsa.Activities.Runtime.Core.Models.ActivityExecutionContext.UndefinedAsNull.init -> void
 Elsa.Activities.Runtime.Core.Contracts.IActivityExecutionContext.Warnings.get -> Elsa.Expressions.Core.Contracts.IExecutionWarningSink?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.KeyPrefix.get -> string?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.KeyPrefix.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PersistedFrameType.get -> string?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PersistedFrameType.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PublishStart.get -> bool
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PublishStart.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.ReadsVersionZeroWaitState.get -> bool
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.ReadsVersionZeroWaitState.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowReferenceMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyWorkflowReferenceMetadata.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.PreserveAbsentCaptures.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LowercaseResultMapKeys.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LowercaseResultMapKeys.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyLiteralInputAdapters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter!>?
+Elsa.Activities.Runtime.Core.Models.RuntimeActivityRegistration.LegacyLiteralInputAdapters.init -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter.RuntimeLiteralInputAdapter(System.Func<System.Text.Json.Nodes.JsonNode?, System.Text.Json.Nodes.JsonNode?>! normalize, string! refusal) -> void
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter.Normalize.get -> System.Func<System.Text.Json.Nodes.JsonNode?, System.Text.Json.Nodes.JsonNode?>!
+Elsa.Activities.Runtime.Core.Models.RuntimeLiteralInputAdapter.Refusal.get -> string!

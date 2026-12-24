@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.TestSupport;
-using Elsa.Workflows.Runtime.KernelHost;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Postgres;
@@ -25,7 +24,7 @@ internal static partial class KernelAuthoredEventChecks
         Func<Contract.BoundScope, CancellationToken, Task<long>> ReadTail,
         Func<Contract.BoundScope, long, long, int, CancellationToken, Task<IReadOnlyList<EventStartScanItem>>> ReadPage);
 
-    internal static async Task<int> RunStartsAsync(string provider, bool inBatch, bool retainReceipts = false, bool orderedScan = false)
+    internal static async Task<int> RunStartsAsync(string provider, bool inBatch)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = stop.Token;
@@ -35,14 +34,14 @@ internal static partial class KernelAuthoredEventChecks
         const string eventKey = "event:Order";
         var registry = new WorkflowRegistry().Add(Producer("first-publisher", "Order", "old payload"))
             .Add(Producer("next-publisher", "Order", "new payload"))
-            .Add(Wf.Workflow("null-publisher", Wf.Publish("publish", "Order")));
-        var chart = NativeExecutableMapper.Map(ExecutableOf("chart-start", "published-orders", Node("chart", Types.Flowchart,
+            .Add(Wf.Workflow("null-publisher", TestWf.Publish("publish", "Order")));
+        var chart = MapPrototype(ExecutableOf("chart-start", "published-orders", Node("chart", Types.Flowchart,
             structure: Structure("elsa.flowchart.structure", new
             {
                 startNodeId = "start",
                 connections = new[] { new { source = new { nodeId = "start", port = "Done" }, target = new { nodeId = "seen" } } }
             }), slots: [Slot("Flowchart.Activities", EventNode(), SetOutput("seen", "seen", Result("value", "start", "Payload")))])));
-        var native = NativeExecutableMapper.Map(ExecutableOf("native-start", "published-orders", Sequence("root", EventNode(),
+        var native = MapPrototype(ExecutableOf("native-start", "published-orders", Sequence("root", EventNode(),
             SetOutput("seen", "seen", Result("value", "start", "Payload")))));
         registry.Add(chart).Add(native);
         var old = Register(chart, "old-activation");
@@ -52,7 +51,7 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var (open, ingress, reads, owner, eventPort, _) = await OpenAsync(model, provider, Path.Combine(directory.FullName, "store.db"),
-                inBatch, token, eventStarts: true, retainReceipts, orderedScan);
+                inBatch, token, eventStarts: true, protectsStarts: true);
             await using var owned = owner;
             var events = eventPort ?? throw new InvalidOperationException("The event start port is missing.");
             Check(await events.Apply(scope, slot, 5, [old], token) == EventRegistrationResult.Applied &&
@@ -60,7 +59,7 @@ internal static partial class KernelAuthoredEventChecks
                 "the same event and slot register independently for two bound tenants");
             await PublishAsync("first-publisher");
             var selectedOld = (await events.List(scope, null, token)).Single();
-            var firstTail = orderedScan ? await events.ReadTail(scope, token) : 0;
+            var firstTail = await events.ReadTail(scope, token);
             Check(selectedOld is { Revision: 5, Key: eventKey, Registration.ActivationId: "old-activation" } &&
                 selectedOld.Payload == JsonSerializer.Serialize("old payload") && (await events.List(other, null, token)).Count == 0,
                 "an authored publication captures its exact active Flowchart source, trigger and payload in the producer checkpoint");
@@ -71,13 +70,12 @@ internal static partial class KernelAuthoredEventChecks
                   await events.Apply(scope, slot, 6, [next], token) == EventRegistrationResult.Duplicate &&
                   !await events.Drained(scope, slot, 5, token),
                 "replacement linearizes at the provider revision and keeps accepted predecessor work pinned");
-            if (retainReceipts)
             {
                 await using var db = open();
                 var capturedDeadline = await db.Database.SqlQuery<bool>($"""
                     SELECT t."ReceiptUntil" = e."KeepUntil" AS "Value"
                     FROM "FoundationEventStartTargets" t
-                    JOIN "Events" e ON e."Id" = t."EventId" AND e."Key" = t."Key"
+                    JOIN "FoundationPublicEventPublications" e ON e."Tenant" = t."Tenant" AND e."EventId" = {DurableKeyJson.Write(selectedOld.EventId)}
                     WHERE t."Tenant" = {scope.Tenant} AND t."Id" = {selectedOld.Id}
                     """).SingleAsync(token);
                 Check(capturedDeadline, "the selected target keeps the publisher's exact accepted receipt deadline");
@@ -97,15 +95,12 @@ internal static partial class KernelAuthoredEventChecks
             var selectedNew = pending.Single(item => item.Revision == 6);
             Check(selectedNew.Registration == next && selectedNew.Payload == JsonSerializer.Serialize("new payload"),
                 "a subsequent publish sees only the replacement registration");
-            if (orderedScan)
-            {
-                var nextTail = await events.ReadTail(scope, token);
-                Check(firstTail > 0 && nextTail > firstTail &&
-                    (await events.ReadPage(scope, 0, firstTail, 16, token)) is [{ Target: var earlier }] && earlier == selectedOld &&
-                    (await events.ReadPage(scope, firstTail, nextTail, 16, token)) is [{ Target: var later }] && later == selectedNew &&
-                    await events.ReadTail(other, token) == 0,
-                    "the fixed tenant scan visits earlier work and leaves later captured targets for the next pass");
-            }
+            var nextTail = await events.ReadTail(scope, token);
+            Check(firstTail > 0 && nextTail > firstTail &&
+                (await events.ReadPage(scope, 0, firstTail, 16, token)) is [{ Target: var earlier }] && earlier == selectedOld &&
+                (await events.ReadPage(scope, firstTail, nextTail, 16, token)) is [{ Target: var later }] && later == selectedNew &&
+                await events.ReadTail(other, token) == 0,
+                "the fixed tenant scan visits earlier work and leaves later captured targets for the next pass");
 
             static Contract.StartSpec Unexpected(EventStartTarget _) => throw new InvalidOperationException("No start may be composed.");
             static ValueTask<bool> UnexpectedProtect(PendingRootStart _, CancellationToken __) =>
@@ -115,7 +110,7 @@ internal static partial class KernelAuthoredEventChecks
             {
                 var pressure = RootAdmissionPressure.CreateDefault();
                 var requests = PostgresPreviewHosting.CreateRequests(open, "event-pressure", PublicWorkflow.ActorType,
-                    deduplicationWindow: null, pressure);
+                    deduplicationWindow: null, pressure, (_, _) => ValueTask.FromResult(true));
                 pressureRelay = PostgresPreviewHosting.BindEventStarts(open, scope, requests);
                 await using var db = open();
                 var keys = await db.Partitions.Select(partition => partition.Id).ToArrayAsync(token);
@@ -201,7 +196,6 @@ internal static partial class KernelAuthoredEventChecks
                 (await events.Start(scope, selectedOld.Id, Unexpected, UnexpectedProtect, token)) is
                     { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == actor,
                 "retirement and ordinary receipt expiry preserve the exact target receipt without re-composing or pinning a new birth");
-            if (retainReceipts)
             {
                 Check(await events.Prune(scope, token) == 0, "the late settlement opens a fresh physical replay window");
                 await using var db = open();
@@ -232,6 +226,7 @@ internal static partial class KernelAuthoredEventChecks
                     Contract.Kinds.Start, cancellationToken: token);
                 var reference = result.Actor ?? throw new InvalidOperationException($"Publisher refused: {result}");
                 await UntilAsync(async () => (await reads.GetAsync(scope, reference, token))?.Header.Status == Contract.ActorStatus.Finished);
+                await MatchedAsync(open, token);
             }
 
             Contract.StartSpec Compose(EventStartTarget target)

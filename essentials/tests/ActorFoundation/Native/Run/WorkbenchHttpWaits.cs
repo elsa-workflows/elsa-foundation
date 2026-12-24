@@ -1,27 +1,23 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHost.TestSupport;
 
 namespace Elsa.Workbench.Qualification;
 
-internal static partial class WorkbenchPostgresPreview
+internal static partial class WorkbenchChecks
 {
-    internal static async Task RunHttpWaitsAsync(string executable, bool postgres, bool gated, bool stock)
+    internal static async Task RunHttpWaitsAsync(string executable, bool postgres)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var token = deadline.Token;
         var workspace = Directory.CreateTempSubdirectory("elsa-workbench-http-waits-");
         var sqlite = postgres ? null : Path.Combine(workspace.FullName, "kernel.sqlite");
-        var connection = postgres && !stock
-            ? Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a disposable PostgreSQL database.")
-            : "";
         try
         {
-            using var host = stock ? WorkbenchProcess.StartStock(executable, workspace, sqlite)
-                : WorkbenchProcess.Start(executable, connection, enabled: true, "publications", null, sqlite, workspace);
+            using var host = WorkbenchProcess.Start(executable, workspace, sqlite);
             using var client = await OpenClientAsync(host);
-            var stockExecution = stock ? await CheckStockExecutionAsync() : null;
+            var stockExecution = await CheckStockExecutionAsync();
             var waitsToResumeAfterRestart = new List<(string Kind, string Order, string Run, string ActivityExecution)>();
 
             foreach (var (kind, flowchart) in new[] { ("native", false), ("chart", true) })
@@ -34,18 +30,6 @@ internal static partial class WorkbenchPostgresPreview
                 var cancelled = await NodeAsync("cancelled", "Elsa.WriteHttpResponse",
                     ("Body", BodyFrom("wait")));
                 var publication = await PublishAsync($"HTTP wait {kind}", [start, accepted, wait, cancelled], flowchart);
-                if (gated)
-                {
-                    Require(!publication.Ok && publication.Body.Contains(KernelHostCapabilities.HttpWaitUnavailable, StringComparison.Ordinal),
-                        $"{kind}: the authored RouteValues binding reaches kernel publication and the unavailable provider gate refuses it ({publication.Body}).");
-                    var control = await EndpointAsync("start", $"{kind}/control/{{Id}}", starts: true);
-                    var startOnly = await PublishAsync($"HTTP start {kind}", [control, accepted], flowchart);
-                    Require(startOnly.Ok, $"{kind}: the provider still accepts the authored start-only workflow ({startOnly.Body}).");
-                    using var reply = await client.PostAsync($"/workflows/http/{kind}/control/A%2Fb%2541", null, token);
-                    Require(reply.StatusCode == HttpStatusCode.Accepted && await reply.Content.ReadAsStringAsync(token) == "A/b%41",
-                        $"{kind}: the existing start route returns 202 with the exact decoded route value.");
-                    continue;
-                }
                 Require(publication.Ok, $"{kind}: the normal publication route accepts the authored HTTP wait ({publication.Body}).");
 
                 const string a = "A/b%41";
@@ -61,52 +45,40 @@ internal static partial class WorkbenchPostgresPreview
                 await ResumeAsync(client, kind, b);
                 await ExpectStateAsync(client, first, "Running");
                 await ExpectStateAsync(client, second, "Completed");
-                if (stock)
-                    waitsToResumeAfterRestart.Add((kind, a, first, await FindPendingWaitAsync(client, first)));
-                else
-                {
-                    await ResumeAsync(client, kind, a);
-                    await ExpectStateAsync(client, first, "Completed");
-                }
+                waitsToResumeAfterRestart.Add((kind, a, first, await FindPendingWaitAsync(client, first)));
             }
 
-            if (!gated)
-            {
-                var clashes = await EndpointAsync("start", "chart/orders/{Other}/cancel", starts: true);
-                var conflict = await PublishAsync("Start conflicting with a published wait", [clashes], flowchart: false);
-                Require(!conflict.Ok && conflict.Body.Contains("are a start and a wait", StringComparison.Ordinal),
-                    "publication refuses a start claiming the HTTP method and template shape of a served wait");
-            }
+            var clashes = await EndpointAsync("start", "chart/orders/{Other}/cancel", starts: true);
+            var conflict = await PublishAsync("Start conflicting with a published wait", [clashes], flowchart: false);
+            Require(!conflict.Ok && conflict.Body.Contains("are a start and a wait", StringComparison.Ordinal),
+                "publication refuses a start claiming the HTTP method and template shape of a served wait");
 
             var originalProcess = host.Id;
             await host.StopAsync();
-            if (stockExecution is not null)
+            using var restarted = WorkbenchProcess.Start(executable, workspace, sqlite);
+            using var session = await OpenClientAsync(restarted);
+            Require(restarted.Id != originalProcess, $"Workbench restarted in a new process ({originalProcess} to {restarted.Id}).");
+
+            foreach (var (kind, order, run, pendingActivity) in waitsToResumeAfterRestart)
             {
-                using var restarted = WorkbenchProcess.StartStock(executable, workspace, sqlite);
-                using var session = await OpenClientAsync(restarted);
-                Require(restarted.Id != originalProcess, $"Workbench restarted in a new process ({originalProcess} to {restarted.Id}).");
-
-                foreach (var (kind, order, run, pendingActivity) in waitsToResumeAfterRestart)
-                {
-                    Require(await FindPendingWaitAsync(session, run) == pendingActivity,
-                        $"{kind}: Workbench recovered the original pending activity {pendingActivity} on {run}.");
-                    await ResumeAsync(session, kind, order);
-                    await ExpectCompletedRunAsync(session, run, "PublishedRun");
-                    var terminalActivity = await ReadCompletedWaitAsync(session, run, pendingActivity);
-                    using var replay = await PostAsync(session, kind, order, "cancel");
-                    Require(replay.StatusCode == HttpStatusCode.NotFound,
-                        $"{kind}: replay cannot consume the completed wait on {run} (HTTP {(int)replay.StatusCode}).");
-                    await ExpectStateAsync(session, run, "Completed");
-                    Require(await ReadCompletedWaitAsync(session, run, pendingActivity) == terminalActivity,
-                        $"{kind}: {run} retains exactly one wait completion and one terminal activity after replay.");
-                }
-
-                if (sqlite is not null)
-                    await CheckStockSqliteRestartAsync(session, stockExecution, sqlite);
-                await restarted.StopAsync();
-                if (sqlite is null)
-                    await WorkbenchProcess.CheckStockPostgresStoresAsync(stockExecution.PublishedActor, stockExecution.TestActor, token);
+                Require(await FindPendingWaitAsync(session, run) == pendingActivity,
+                    $"{kind}: Workbench recovered the original pending activity {pendingActivity} on {run}.");
+                await ResumeAsync(session, kind, order);
+                await ExpectCompletedRunAsync(session, run, "PublishedRun");
+                var terminalActivity = await ReadCompletedWaitAsync(session, run, pendingActivity);
+                using var replay = await PostAsync(session, kind, order, "cancel");
+                Require(replay.StatusCode == HttpStatusCode.NotFound,
+                    $"{kind}: replay cannot consume the completed wait on {run} (HTTP {(int)replay.StatusCode}).");
+                await ExpectStateAsync(session, run, "Completed");
+                Require(await ReadCompletedWaitAsync(session, run, pendingActivity) == terminalActivity,
+                    $"{kind}: {run} retains exactly one wait completion and one terminal activity after replay.");
             }
+
+            if (sqlite is not null)
+                await CheckStockSqliteRestartAsync(session, stockExecution, sqlite);
+            await restarted.StopAsync();
+            if (sqlite is null)
+                await WorkbenchProcess.CheckPostgresStoresAsync(stockExecution.PublishedActor, stockExecution.TestActor, token);
 
             async Task<string> FindPendingWaitAsync(HttpClient session, string run)
             {
@@ -168,13 +140,12 @@ internal static partial class WorkbenchPostgresPreview
             async Task<HttpClient> OpenClientAsync(WorkbenchProcess process)
             {
                 await process.WaitReadyAsync(token);
-                if (!stock) await process.WaitForKernelServingAsync(token);
                 var address = new Uri(await process.ListeningAsync(token));
                 Require(address.IsLoopback && address.Port != 5095, "the Workbench uses a dedicated loopback listener");
                 var session = new HttpClient(new HttpClientHandler { CookieContainer = new(), AllowAutoRedirect = false }) { BaseAddress = address };
                 try
                 {
-                    if (stock) await WaitForStockShellAsync(session);
+                    await WaitForStockShellAsync(session);
                     using var login = await session.PostAsJsonAsync("/_elsa/identity/login", new { username = "admin", password = "Password123!" }, token);
                     Require(login.IsSuccessStatusCode, "the administrator signs in through the normal identity route");
                     return session;
@@ -272,7 +243,7 @@ internal static partial class WorkbenchPostgresPreview
                 using var reply = await PostAsync(client, kind, order, "ship");
                 Require(reply.StatusCode == HttpStatusCode.Accepted && await reply.Content.ReadAsStringAsync(token) == order,
                     $"{kind}: the authored start returns 202 and sees the exact decoded route value.");
-                return reply.Headers.GetValues(KernelHttpEdge.WorkflowInstanceIdHeader).Single();
+                return reply.Headers.GetValues("X-Elsa-Workflow-Instance-Id").Single();
             }
 
             async Task ResumeAsync(HttpClient session, string kind, string order)
@@ -362,4 +333,52 @@ internal static partial class WorkbenchPostgresPreview
     }
 
     private sealed record StockWorkflowExecution(string PublishedActor, string TestActor, string ArtifactId, string SourceReferenceId);
+
+    private static async Task RequireActivityTimelineAsync(HttpClient session, string route, string run, CancellationToken token)
+    {
+        using var timeline = await session.GetAsync($"{route}/activity-executions?limit=20", token);
+        if (!timeline.IsSuccessStatusCode) throw new InvalidOperationException($"The activity timeline returned {(int)timeline.StatusCode}: {await timeline.Content.ReadAsStringAsync(token)}");
+        using var firstPage = JsonDocument.Parse(await timeline.Content.ReadAsStringAsync(token));
+        var activities = firstPage.RootElement.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("execution")).ToArray();
+        var ids = activities.Select(activity => activity.GetProperty("activityExecutionId").GetString()!).ToHashSet(StringComparer.Ordinal);
+        var child = activities.FirstOrDefault(activity => activity.GetProperty("provenance")
+            .TryGetProperty("parentActivityExecutionId", out var parent) && parent.GetString() is { } id && ids.Contains(id));
+        Require(activities.Length == ids.Count && activities.Length > 1 && child.ValueKind != JsonValueKind.Undefined &&
+                firstPage.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
+                activities.Select(activity => activity.GetProperty("executionSequence").GetInt64()).SequenceEqual(
+                    Enumerable.Range(1, activities.Length).Select(sequence => (long)sequence)) &&
+                activities.All(activity => activity.GetProperty("workflowExecutionId").GetString() == run &&
+                    activity.GetProperty("status").GetString() == "Completed" &&
+                    activity.GetProperty("scheduledAt").GetDateTimeOffset() <= activity.GetProperty("startedAt").GetDateTimeOffset() &&
+                    activity.GetProperty("startedAt").GetDateTimeOffset() <= activity.GetProperty("completedAt").GetDateTimeOffset()),
+            "the standard activity timeline shows the committed order, nesting and turn times for the exact kernel run");
+
+        var childId = child.GetProperty("activityExecutionId").GetString()!;
+        var encodedChild = Uri.EscapeDataString(childId);
+        using var browse = await session.GetAsync($"{route}/activity-executions?limit=1&anchorActivityExecutionId={encodedChild}", token);
+        var browseBody = await browse.Content.ReadAsStringAsync(token);
+        if (!browse.IsSuccessStatusCode) throw new InvalidOperationException($"Activity browse returned {(int)browse.StatusCode}: {browseBody}");
+        using var page = JsonDocument.Parse(browseBody);
+        Require(page.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
+                page.RootElement.GetProperty("items").EnumerateArray().Single().GetProperty("execution")
+                    .GetProperty("activityExecutionId").GetString() == childId,
+            "standard activity browsing anchors on the exact activity execution");
+        var previousCursor = page.RootElement.GetProperty("previousCursor").GetString()!;
+        using var prior = await session.GetAsync($"{route}/activity-executions?limit=1&cursor={Uri.EscapeDataString(previousCursor)}", token);
+        if (!prior.IsSuccessStatusCode) throw new InvalidOperationException($"Activity continuation returned {(int)prior.StatusCode}: {await prior.Content.ReadAsStringAsync(token)}");
+        using var priorPage = JsonDocument.Parse(await prior.Content.ReadAsStringAsync(token));
+        Require(priorPage.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
+                priorPage.RootElement.GetProperty("items").EnumerateArray().Single().GetProperty("execution")
+                    .GetProperty("activityExecutionId").GetString() == child.GetProperty("provenance").GetProperty("parentActivityExecutionId").GetString(),
+            "the standard activity continuation returns the prior execution in the committed timeline");
+
+        using var inspection = await session.GetAsync($"{route}/activity-executions/{encodedChild}", token);
+        var inspectionBody = await inspection.Content.ReadAsStringAsync(token);
+        if (!inspection.IsSuccessStatusCode) throw new InvalidOperationException($"Activity inspection returned {(int)inspection.StatusCode}: {inspectionBody}");
+        using var point = JsonDocument.Parse(inspectionBody);
+        Require(point.RootElement.GetProperty("workflowExecutionId").GetString() == run &&
+                point.RootElement.GetProperty("activityExecutionId").GetString() == childId &&
+                point.RootElement.GetProperty("completedAt").GetString() == child.GetProperty("completedAt").GetString(),
+            "standard activity inspection matches the committed activity in the timeline");
+    }
 }

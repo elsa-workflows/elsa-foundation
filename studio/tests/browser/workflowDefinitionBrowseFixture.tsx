@@ -51,19 +51,27 @@ function recordDefinitionPageRequest(url: string) {
 type DefinitionPage = { items: ReturnType<typeof definition>[]; nextContinuationToken: string | null };
 type DeferredPageRequest = {
   searchTerm: string;
+  resolve(): void;
   reject(error: Error): void;
 };
 
 const deferredSearchTerms = new Set<string>();
 const deferredPageRequests: DeferredPageRequest[] = [];
+function takeDeferredRequest(searchTerm: string) {
+  const index = deferredPageRequests.findIndex(request => request.searchTerm === searchTerm);
+  if (index < 0) throw new Error(`No deferred workflow-definition request for "${searchTerm}"`);
+  return deferredPageRequests.splice(index, 1)[0];
+}
+
 const browseTestControl = {
   deferNext(searchTerm: string) {
     deferredSearchTerms.add(searchTerm);
   },
+  resolvePending(searchTerm: string) {
+    takeDeferredRequest(searchTerm).resolve();
+  },
   rejectPending(searchTerm: string, message: string) {
-    const index = deferredPageRequests.findIndex(request => request.searchTerm === searchTerm);
-    if (index < 0) throw new Error(`No deferred workflow-definition request for "${searchTerm}"`);
-    deferredPageRequests.splice(index, 1)[0].reject(new Error(message));
+    takeDeferredRequest(searchTerm).reject(new Error(message));
   }
 };
 
@@ -114,8 +122,8 @@ const context = {
               : { items: [definition("workflow-page-one", "First page renewal")], nextContinuationToken: continuationToken };
 
         if (deferredSearchTerms.delete(searchTerm)) {
-          return await new Promise<DefinitionPage>((_, reject) => {
-            deferredPageRequests.push({ searchTerm, reject });
+          return await new Promise<DefinitionPage>((resolve, reject) => {
+            deferredPageRequests.push({ searchTerm, resolve: () => resolve(response), reject });
           });
         }
         return response;

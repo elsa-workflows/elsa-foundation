@@ -1,9 +1,11 @@
+import { confirmNewResource } from "../newResourceDialog";
 import { expect, test } from "@playwright/test";
 
 test("Boolean properties keep display visible and separate validation from answer labels", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/form-designer.html");
-  await page.getByRole("button", { name: "Create form", exact: true }).click();
+  await page.getByRole("button", { name: "New form", exact: true }).click();
+  await confirmNewResource(page, "form", "New form");
   await page.getByRole("complementary", { name: "Field palette" }).getByRole("button", { name: "Yes / no", exact: true }).click();
 
   const properties = page.getByRole("complementary", { name: "Field properties" });
@@ -35,7 +37,8 @@ test("property controls remain usable without horizontal overflow in narrow ligh
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto("/form-designer.html");
-    await page.getByRole("button", { name: "Create form", exact: true }).click();
+    await page.getByRole("button", { name: "New form", exact: true }).click();
+    await confirmNewResource(page, "form", "New form");
     await page.getByRole("button", { name: "Expand controls panel" }).click();
     await page.getByRole("complementary", { name: "Field palette" }).getByRole("button", { name: "Yes / no", exact: true }).click();
     await page.getByRole("button", { name: "Expand properties panel" }).click();
@@ -52,7 +55,8 @@ test("Date fields show common properties without an empty type-specific section"
       await page.setViewportSize(viewport);
       await page.emulateMedia({ colorScheme });
       await page.goto("/form-designer.html");
-      await page.getByRole("button", { name: "Create form", exact: true }).click();
+      await page.getByRole("button", { name: "New form", exact: true }).click();
+      await confirmNewResource(page, "form", "New form");
       if (size === "narrow") await page.getByRole("button", { name: "Expand controls panel" }).click();
       await page.getByRole("complementary", { name: "Field palette" }).getByRole("button", { name: "Date", exact: true }).click();
       if (size === "narrow") await page.getByRole("button", { name: "Expand properties panel" }).click();

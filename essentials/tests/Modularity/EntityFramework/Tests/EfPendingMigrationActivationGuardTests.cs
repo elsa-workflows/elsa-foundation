@@ -3,8 +3,14 @@ using Elsa.Modularity.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 using static Elsa.Modularity.EntityFramework.Tests.ActivationGuardHarness;
+
+[assembly: EfModule("Tests.SelfConnecting", typeof(Elsa.Modularity.EntityFramework.Tests.SelfConnectingDbContext), HistoryModule = "ElsaSelfConnectingTests",
+    Sqlite = typeof(Elsa.Modularity.EntityFramework.Tests.SelfConnectingDbContext), ConnectsItself = true)]
 
 namespace Elsa.Modularity.EntityFramework.Tests;
 
@@ -72,6 +78,16 @@ public sealed class EfPendingMigrationActivationGuardTests : IDisposable
         await ApplyMigrationsAsync("Secrets", connection);
 
         Assert.True((await guard.EvaluateAsync(request)).IsAllowed);
+    }
+
+    /// <summary>The guard cannot know which database such a module uses, so its feature's own start applies the policy.</summary>
+    [Fact]
+    public async Task Leaves_a_module_that_finds_its_own_database_to_the_features_own_start()
+    {
+        var decision = await _harness.Guard(EfMigratePolicy.Validate, null, typeof(SelfConnectingProbeFeature).Assembly)
+            .EvaluateAsync(Request(Enabled("SelfConnectingProbe", connection: ConnectionTo(_harness.Database("elsewhere")))));
+
+        Assert.True(decision.IsAllowed);
     }
 
     /// <summary>
@@ -369,5 +385,23 @@ public sealed class EfPendingMigrationActivationGuardTests : IDisposable
             Assert.DoesNotContain(connection, text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Data Source", text, StringComparison.OrdinalIgnoreCase);
         }
+    }
+}
+
+/// <summary>A feature whose module finds its own database.</summary>
+[UsesEfModule("Tests.SelfConnecting")]
+public sealed class SelfConnectingProbeFeature
+{
+    public string Provider { get; set; } = "Sqlite";
+}
+
+public sealed class SelfConnectingDbContext(DbContextOptions<SelfConnectingDbContext> options) : DbContext(options);
+
+[DbContext(typeof(SelfConnectingDbContext))]
+[Migration("20261224000000_Initial")]
+public sealed class SelfConnectingInitial : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
     }
 }

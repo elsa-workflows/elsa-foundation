@@ -1,10 +1,13 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
+using Native = Kernel.Native;
+using NativeActor = Kernel.WorkflowActor.WorkflowActor;
 
 namespace Kernel.Native.Run;
 
@@ -19,6 +22,7 @@ internal static partial class SqliteHostLifetimeChecks
         var directory = Directory.CreateTempSubdirectory(TimedJobKind);
         try
         {
+            await CheckReportedTimeoutAsync(Path.Combine(directory.FullName, "reported-timeout.db"), fenceInBatch, token);
             var path = Path.Combine(directory.FullName, "timed.db");
             await InstallFoundationAsync(path, TimedJobKind, token);
             var scope = EmbeddedTenant.Bind(TimedJobKind);
@@ -89,6 +93,8 @@ internal static partial class SqliteHostLifetimeChecks
             await service.StopAsync(token);
             Require(service.LastError is null, "the timed job host stops cleanly");
             await CheckTimedTakeoverAsync(Path.Combine(directory.FullName, "takeover.db"), scope, fenceInBatch, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-clean.db"), scope, fenceInBatch, cancelStop: false, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-cancelled.db"), scope, fenceInBatch, cancelStop: true, token);
             return 0;
 
             async Task<Contract.ActorRef> StartAsync(string definition)
@@ -116,6 +122,76 @@ internal static partial class SqliteHostLifetimeChecks
                     message.InboxScope == EfStore.RootTimedJobScope, token), "settlement leaves no physical ticket, deadline or result");
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    private static async Task CheckReportedTimeoutAsync(string path, bool fenceInBatch, CancellationToken token)
+    {
+        await InstallFoundationAsync(path, NativeActor.ActorType, token);
+        var scope = EmbeddedTenant.Bind(TimedJobKind);
+        var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, NativeActor.ActorType, cancellationToken: token);
+        var registry = new Native.WorkflowRegistry()
+            .Add(Workflow("reported-error", new Native.Node("job", typeof(ReportsTimeoutText))))
+            .Add(Workflow("real-deadline", new Native.Node("job", typeof(WaitsForDeadline))));
+        var actor = new NativeActor([new Native.NativeExecutionModel(registry)]);
+        var definitions = new SqliteAdmissionDefinitions();
+        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
+        await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "native-reported-timeout", actor,
+            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
+        await service.StartAsync(token);
+
+        var reported = await RunAsync("reported-error");
+        Require(reported is { Status: InstanceStatus.Faulted, TerminalRevision: 3, Jobs: null } &&
+            SubStatus(reported) == "job", $"a direct Native job reporting timeout faults instead of taking TimedOut (actual {reported.Status}/{SubStatus(reported)})");
+        var deadline = await RunAsync("real-deadline");
+        var journal = await store.ReadJournalOfAsync(0, deadline.Actor.Id, 0, token);
+        var reachedTimeout = journal.Sum(row => JsonSerializer.Deserialize<JsonElement[]>(row.Entries)!
+            .Count(entry => entry.ValueKind == JsonValueKind.String && entry.GetString() == "finish:elapsed:TimedOut"));
+        Require(deadline is { Status: InstanceStatus.Finished, TerminalRevision: 3, Jobs: null } &&
+            reachedTimeout == 1, "an actual deadline takes the declared TimedOut branch exactly once");
+        await service.StopAsync(token);
+        Require(service.LastError is null, "the classification controls leave a clean owner");
+
+        async Task<EfStore.RootImage> RunAsync(string definition)
+        {
+            var start = NativeActor.Start(Native.NativeExecutionModel.Start(definition));
+            var committed = await ingress.SendAsync(scope, new Contract.Target.Start(start), definition,
+                Contract.Kinds.Start, cancellationToken: token);
+            Require(committed is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the timed Native test workflow is admitted");
+            while (true)
+            {
+                if (service.LastError is { } error) throw new InvalidOperationException("The timed Native test owner failed.", error);
+                var image = await store.ReadFirstRootAsync(scope.Tenant, committed.Actor!.Value.Id, token);
+                if (image is { TerminalRevision: not null }) return image;
+                await Task.Delay(20, token);
+            }
+        }
+
+        static Native.Workflow Workflow(string definition, Native.Node job) =>
+            Native.Wf.Workflow(definition, Native.TestWf.Flowchart("flow",
+                [job, Native.Wf.Finish("elapsed", "TimedOut")], [new Native.Connection("job", "elapsed", "TimedOut")]));
+
+        static string? SubStatus(EfStore.RootImage image)
+        {
+            using var document = JsonDocument.Parse(image.TypeData);
+            return document.RootElement.TryGetProperty("SubStatus", out var value) ? value.GetString() : null;
+        }
+    }
+
+    [Native.Background(DefaultTimeoutMilliseconds = 20_000, TimeoutOutcome = "TimedOut")]
+    public sealed class ReportsTimeoutText : Native.Activity<string>
+    {
+        protected override ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context) =>
+            throw new InvalidOperationException("timeout");
+    }
+
+    [Native.Background(DefaultTimeoutMilliseconds = 2_000, TimeoutOutcome = "TimedOut")]
+    public sealed class WaitsForDeadline : Native.Activity<string>
+    {
+        protected override async ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
+            return Complete("unexpected");
+        }
     }
 
     private static async Task CheckTimedTakeoverAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)

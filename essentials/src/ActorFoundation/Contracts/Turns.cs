@@ -68,5 +68,7 @@ public interface IActorTurn
     /// <summary>Submits independently erasable assignment evidence with this checkpoint.</summary>
     void CaptureAssignment(ActorAssignmentCapture assignment) { }
     void End(ActorStatus status, object? output = null);
+    /// <summary>Ends the actor with bounded metadata carried only on its parent's terminal notice.</summary>
+    void EndWithChildNotice(ActorStatus status, object? output, string noticeMetadata) => End(status, output);
     void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels);
 }

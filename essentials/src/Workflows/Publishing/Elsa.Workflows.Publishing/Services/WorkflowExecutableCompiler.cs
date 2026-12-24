@@ -664,14 +664,14 @@ public sealed class WorkflowExecutableCompiler(
         }
 
         var conflictingNode = snapshot
-            .GroupBy(claim => claim.ExecutableNodeId, StringComparer.Ordinal)
+            .GroupBy(claim => (claim.ExecutableNodeId, claim.ReferenceInput))
             .FirstOrDefault(group => group
                 .Select(claim => (claim.ArtifactId, claim.ArtifactHash))
                 .Distinct()
                 .Skip(1)
                 .Any());
         if (conflictingNode is not null)
-            throw new ArgumentException($"Executable node '{conflictingNode.Key}' has conflicting dependency claims.");
+            throw new ArgumentException($"Executable node '{conflictingNode.Key.ExecutableNodeId}' has conflicting dependency claims.");
 
         var dependencies = new List<WorkflowExecutableDependency>();
         foreach (var artifactGroup in snapshot

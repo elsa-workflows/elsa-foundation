@@ -19,7 +19,7 @@ public sealed class ModuleSchemaFinalizationTests : IDisposable
     public void Every_module_context_maps_the_finalization_tables_beside_its_history_table(string provider)
     {
         var contexts = ModuleContextCatalog.Contexts(provider);
-        Assert.Equal(ModuleContextCatalog.DeclaredHistoryTables().Count, contexts.Count);
+        Assert.Equal(EfModuleCatalog.Discover(ModuleContextCatalog.Modules).Count(module => module.ProviderContext(provider) is not null), contexts.Count);
         var tables = new List<string>();
         foreach (var type in contexts)
         {

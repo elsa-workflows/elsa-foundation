@@ -21,13 +21,9 @@ internal abstract class RootSelfStatements
         : throw new NotSupportedException("Root self-sends have no statements for this database engine.");
 
     /// <summary>
-    /// Reads the root issuer key that self handles derive from, after the engine's store format check. PostgreSQL first installs
-    /// its private inbox view and insert trigger through <paramref name="create"/> where the store format allows it.
+    /// Reads the root issuer key that self handles derive from, after the engine's store format check.
     /// </summary>
-    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, Func<KernelDb> create, CancellationToken token);
-
-    /// <summary>The relation that reads a self row with its private content, which an ordinary root with self-sends polls.</summary>
-    internal abstract string PrivateInbox { get; }
+    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token);
 
     /// <summary>The database clock in Unix milliseconds that publishes a timed job's result.</summary>
     internal abstract Task<long> ReadTimedJobClockAsync(KernelDb db, CancellationToken token);

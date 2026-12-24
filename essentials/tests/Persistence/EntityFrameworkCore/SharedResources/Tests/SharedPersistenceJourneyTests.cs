@@ -164,14 +164,17 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         {
             SharedPersistenceHostFixture.ConfigureNamedRuntimeTargets(directory);
             DeclareNamedResources(Path.Combine(directory, "appsettings.json"));
+            WorkbenchConfigurationFile.PrepareReloadObservation(directory);
         });
         var initialGeneration = await ReadinessGenerationAsync(host.Client);
         const string history = "__EFMigrationsHistory_ElsaActivitiesDesign";
         Assert.True(await HasTableAsync(firstConnection, history));
         Assert.False(await HasTableAsync(secondConnection, history));
 
-        SelectNamedResource(Path.Combine(host.ContentRoot, "shells.json"), "candidate");
-        await WaitForAuthoredResourceAsync(host, "candidate");
+        await WorkbenchConfigurationFile.WriteAndAssertBlueprintValueAsync(host, Path.Combine(host.ContentRoot, "shells.json"),
+            root => WorkbenchConfigurationFile.SetValue(root,
+                ["CShells", "Shells", "default", "Configuration", "Elsa", "Persistence", "DefaultResource"], "candidate"),
+            "Elsa:Persistence:DefaultResource", "candidate");
         var refused = await ReloadAsync(host);
         Assert.True((bool?)refused["success"] is false);
         Assert.Null(refused["newShell"]);
@@ -205,31 +208,6 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
             ["candidate"] = new JsonObject { ["Provider"] = "PostgreSql", ["ConnectionName"] = "ReloadSecond" }
         };
         File.WriteAllText(appsettings, root.ToJsonString());
-    }
-
-    private static void SelectNamedResource(string shellFile, string resource)
-    {
-        var root = JsonNode.Parse(File.ReadAllText(shellFile))!;
-        var configuration = root["CShells"]!["Shells"]!["default"]!["Configuration"]!;
-        configuration["Elsa"] ??= new JsonObject();
-        configuration["Elsa"]!["Persistence"] ??= new JsonObject();
-        configuration["Elsa"]!["Persistence"]!["DefaultResource"] = resource;
-        var temporary = shellFile + ".candidate";
-        File.WriteAllText(temporary, root.ToJsonString());
-        File.Move(temporary, shellFile, overwrite: true);
-    }
-
-    private static async Task WaitForAuthoredResourceAsync(WorkbenchProcess host, string resource)
-    {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var token = deadline.Token;
-        while (true)
-        {
-            var blueprint = await host.ManagementClient.GetFromJsonAsync<JsonObject>("/_admin/shells/default/blueprint", token);
-            if (string.Equals((string?)blueprint?["configurationData"]?["Elsa:Persistence:DefaultResource"], resource, StringComparison.Ordinal))
-                return;
-            await Task.Delay(100, token);
-        }
     }
 
     private static async Task<JsonNode> ReloadAsync(WorkbenchProcess host)

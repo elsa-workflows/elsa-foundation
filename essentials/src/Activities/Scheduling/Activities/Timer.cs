@@ -1,5 +1,9 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scheduling.Activities;
 
@@ -32,7 +36,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 [RefusesSecretBinding(nameof(Interval), SecretBindingRefusalReason.FixedAtPublish)]
 [Activity("Elsa.Timer", Icon = "Timer")]
 [TriggerActivity]
-public sealed class Timer : Activity<TimerResult>
+public sealed class Timer : Activity<TimerResult>, Contracts.IActivity
 {
     /// <summary>The stable activity type key the trigger/schedule providers match on.</summary>
     public const string ActivityType = "Elsa.Timer";
@@ -41,12 +45,17 @@ public sealed class Timer : Activity<TimerResult>
     /// The recurrence interval, as an authored literal: an ISO-8601 duration (<c>PT5M</c>) or a
     /// <see cref="TimeSpan"/> string (<c>00:05:00</c>). Drives the stimulus hash and the recurring schedule.
     /// </summary>
+    [Contracts.ActivityInput(Key = nameof(Interval))]
     [ActivityInput(Key = nameof(Interval))]
     [Required]
     public string Interval { get; set; } = null!;
 
     protected override ValueTask<ActivityTransition<TimerResult>> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(ActivityTransition.Complete(new TimerResult(Interval)));
+
+    ValueTask<Contracts.ActivityTransition> Contracts.IActivity.ExecuteAsync(Contracts.ActivityExecutionContext context) =>
+        ValueTask.FromResult(new Contracts.ActivityTransition(Contracts.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(new { interval = Interval }), "Done"));
 }
 
 /// <summary>The atomic result produced when a recurring timer starts a workflow.</summary>

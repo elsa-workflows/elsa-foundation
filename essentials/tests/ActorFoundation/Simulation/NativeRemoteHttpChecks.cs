@@ -43,11 +43,11 @@ internal static partial class NativeHttpEdgeChecks
         var transport = new LocalTransport(receiver, requests);
         var originalLink = new DisconnectableReplyTransport(transport);
         var ingress = new InMemoryIngress(store, requests, receiver);
-        var registry = new WorkflowRegistry().Add(Wf.Workflow("approval", Wf.Sequence("main",
-            Wf.HttpEndpoint("start", "begin"),
-            Wf.Respond("start-response", "created", 201),
-            Wf.HttpEndpoint("resume", "approve"),
-            Wf.Respond("approval-response", Binding.Result("resume", "Body.name")))));
+        var registry = new WorkflowRegistry().Add(Wf.Workflow("approval", TestWf.Sequence("main",
+            PrototypeHttp.HttpEndpoint("start", "begin"),
+            PrototypeHttp.Respond("start-response", "created", 201),
+            PrototypeHttp.HttpEndpoint("resume", "approve"),
+            PrototypeHttp.Respond("approval-response", Binding.Result("resume", "Body.name")))));
         var routes = new HttpRoutes(registry);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token = deadline.Token;

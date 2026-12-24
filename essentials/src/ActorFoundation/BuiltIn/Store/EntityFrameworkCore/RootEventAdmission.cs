@@ -23,8 +23,9 @@ internal static partial class RootEventAdmission
         var statements = LiveEventStatements.For(db);
         if ((await ReadReceiptAsync()).Duplicate) return HeldRootAdmission.Duplicate;
 
-        var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token);
+        var waits = await ReadWaitsAsync(db, statements, request.Tenant, qualified, BindSource, token, id);
         if (waits.Count == 0) return HeldRootAdmission.NoWaiter;
+        if (request.SingleWait && waits.Count != 1) return HeldRootAdmission.Refused;
         if (waits.Count > FoundationMetadataLimits.MaxTurnSends) throw FanoutFull();
         var messages = new List<MessageEntity>(waits.Count);
         var address = request.Address;
@@ -62,6 +63,7 @@ internal static partial class RootEventAdmission
         }
 
         await statements.EnqueueAsync(db, messages, until, BindSource, "/*event-source*/", token);
+        if (request.SingleWait) request.Receiver = new Contract.ActorRef(waits[0].Reference!);
         return HeldRootAdmission.Accepted;
 
         FormattableString BindSource(FormattableString sql) => BindEventSource(sql, bindPostgresSource);
@@ -90,7 +92,8 @@ internal static partial class RootEventAdmission
             var occurrence = db.UsesRootPublicEventStarts
                 ? FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new[] { "authored", publication.Key, publication.Id }))
                 : null;
-            var waits = await ReadWaitsAsync(db, statements, publication.FoundationTenant!, publication.Key, BindSource, token);
+            var waits = await ReadWaitsAsync(db, statements, publication.FoundationTenant!, publication.Key, BindSource, token,
+                publication.Id);
             count += waits.Count;
             if (count > FoundationMetadataLimits.MaxTurnSends) throw AuthoredFanoutFull();
             var messages = new List<MessageEntity>(waits.Count);
@@ -120,7 +123,7 @@ internal static partial class RootEventAdmission
             }
             if (occurrence is not null)
             {
-                if (!FitsRetainedEventPayload(publication.Payload))
+                if (!FoundationMetadataLimits.FitsRetainedEventPayload(publication.Payload))
                     throw new RootPublicEventStarts.FanoutExceeded("The retained event exceeds the root delivery envelope limit.");
                 var captured = await RootPublicEventStarts.CaptureAsync(db, publication.FoundationTenant!, publication.Key, publication.Id,
                     occurrence, publication.Payload, FoundationMetadataLimits.MaxTurnSends - count, FoundationMetadataLimits.MessageContentBytes - bytes,
@@ -141,9 +144,9 @@ internal static partial class RootEventAdmission
     }
 
     private static async Task<List<LiveEventStatements.WaitTarget>> ReadWaitsAsync(KernelDb db, LiveEventStatements statements,
-        string tenant, string qualified, Func<FormattableString, FormattableString> bindSource, CancellationToken token)
+        string tenant, string qualified, Func<FormattableString, FormattableString> bindSource, CancellationToken token, string? eventId = null)
     {
-        var waits = await statements.ReadWaitsAsync(db, tenant, qualified, bindSource, token);
+        var waits = await statements.ReadWaitsAsync(db, tenant, qualified, bindSource, token, eventId);
         RequireSource(waits[0].SourceReady);
         return waits is [{ Actor: null }] ? [] : waits;
 

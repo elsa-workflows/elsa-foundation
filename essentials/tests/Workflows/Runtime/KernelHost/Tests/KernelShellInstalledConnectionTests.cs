@@ -151,8 +151,8 @@ public sealed class KernelShellInstalledConnectionTests
                 };
                 ping.Inputs["connection"] = Binding.Literal(new JsonObject { ["connection"] = "partner", ["type"] = "http" });
                 ping.Inputs["url"] = Binding.Literal(receiver.Urls.First() + "/ping");
-                await serving.ServeHostWorkflowAsync(Wf.Workflow("installed-connector", Wf.Flowchart("steps",
-                    [Wf.HttpEndpoint("start", workflowPath), ping, Wf.Respond("answer", Binding.Result("ping"), contentType: "application/json")],
+                await serving.ServeHostWorkflowAsync(Wf.Workflow("installed-connector", TestWf.Flowchart("steps",
+                    [PrototypeHttp.HttpEndpoint("start", workflowPath), ping, PrototypeHttp.Respond("answer", Binding.Result("ping"), contentType: "application/json")],
                     [new Connection("start", "ping", "Done"), new Connection("ping", "answer", "Done")])), token);
                 var handler = new KernelHttpRequestHandler(serving, shell.IngressAsync,
                     host.GetRequiredService<KernelShellStorage>().ReadClockAsync, scope, "/workflows/http",

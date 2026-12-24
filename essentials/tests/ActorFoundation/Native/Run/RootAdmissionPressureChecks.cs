@@ -40,11 +40,10 @@ internal static class RootAdmissionPressureChecks
             if (postgres)
             {
                 Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
-                await store.CreateAsync(1);
-                await store.InstallPreviewRootSchemaAsync(token);
+                await ProductStore.PrepareAsync(Open, token);
             }
             else
-                await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                await ProductStore.InstallSqliteAsync(db, 1, token);
 
             const string node = "pressure-node";
             var scope = ContractScopes.Bind("pressure-probe");

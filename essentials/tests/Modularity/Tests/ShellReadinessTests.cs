@@ -382,6 +382,63 @@ public sealed class ShellReadinessTests
         Assert.Equal("shell_activation_cancelled", harness.State.Snapshot.Code);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StopBeforePublicationWinsInEitherActivationCancellationOrder(bool deliverCancellationFirst)
+    {
+        using var testTrace = new Activity("elsa.test.shell-readiness").Start();
+        using var telemetry = new ShellActivationTelemetryRecorder();
+        var bound = TimeSpan.FromSeconds(10);
+        using var runnerCancellation = new CancellationTokenSource();
+        var activationStarted = new TaskCompletionSource<(CancellationToken Parent, Task InitialPass)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var harness = WarmupHarness.Create(decorateRunner: inner =>
+            new DelayedCancellationRunner(inner, runnerCancellation.Token, activationStarted));
+        harness.Gate.IgnoreCancellation = true;
+        await harness.Warmup.StartAsync(CancellationToken.None);
+        harness.Lifetime.SignalStarted();
+        await harness.Gate.WaitUntilEnteredAsync();
+        var (parent, initialPass) = await activationStarted.Task.WaitAsync(bound);
+
+        using var boundedWait = new CancellationTokenSource();
+        var firstStop = harness.Warmup.StopAsync(boundedWait.Token);
+        boundedWait.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstStop.WaitAsync(bound));
+        Assert.True(parent.IsCancellationRequested);
+        Assert.Equal(ShellReadinessStatus.Starting, harness.State.Snapshot.Status);
+        Assert.False(initialPass.IsCompleted);
+
+        var secondStop = harness.Warmup.StopAsync(CancellationToken.None);
+        Assert.False(secondStop.IsCompleted);
+        if (deliverCancellationFirst)
+            await runnerCancellation.CancelAsync();
+        harness.Gate.Release();
+        await secondStop.WaitAsync(bound);
+
+        Assert.Equal(deliverCancellationFirst ? TaskStatus.Canceled : TaskStatus.RanToCompletion, initialPass.Status);
+        Assert.Equal(ShellReadinessStatus.Failed, harness.State.Snapshot.Status);
+        Assert.Equal("shell_activation_cancelled", harness.State.Snapshot.Code);
+        Assert.Null(harness.State.Snapshot.Generation);
+        await harness.Warmup.StartAsync(CancellationToken.None).WaitAsync(bound);
+        Assert.Equal(1, harness.Gate.Attempts);
+        telemetry.AssertAttempt(
+            testTrace.TraceId,
+            ShellActivationTelemetry.CancelledOutcome,
+            deliverCancellationFirst ? ShellActivationTelemetry.CancelledOutcome : ShellActivationTelemetry.SuccessOutcome);
+    }
+
+    private sealed class DelayedCancellationRunner(IShellActivationRunner inner, CancellationToken runnerCancellation,
+        TaskCompletionSource<(CancellationToken Parent, Task InitialPass)> activationStarted) : IShellActivationRunner
+    {
+        public IShellActivationRun Start(IReadOnlyList<string> shellNames, ShellActivationRetryPolicy? retryPolicy = null,
+            IShellActivationAttemptObserver? observer = null, CancellationToken startupCancellationToken = default)
+        {
+            var run = inner.Start(shellNames, retryPolicy, observer, runnerCancellation);
+            activationStarted.SetResult((startupCancellationToken, run.InitialPass));
+            return run;
+        }
+    }
+
     [Fact]
     public async Task StopBeforeApplicationStartedPublishesCancelledState()
     {
@@ -423,6 +480,8 @@ public sealed class ShellReadinessTests
         harness.Gate.Release();
         await WaitForStatusAsync(harness.State, ShellReadinessStatus.Ready);
 
+        // Overall telemetry is recorded when the ready publication finishes.
+        await harness.Warmup.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
         telemetry.AssertAttempt(
             testTrace.TraceId,
             ShellActivationTelemetry.SuccessOutcome,
@@ -618,7 +677,8 @@ public sealed class ShellReadinessTests
             bool warmDefaultShell = true,
             IShellRegistry? registry = null,
             bool gateFeatureDiscovery = false,
-            bool includeBackgroundTaskProbe = false)
+            bool includeBackgroundTaskProbe = false,
+            Func<IShellActivationRunner, IShellActivationRunner>? decorateRunner = null)
         {
             var lifetime = new ControlledHostApplicationLifetime();
             var state = new ShellReadinessState(TimeProvider.System);
@@ -670,9 +730,10 @@ public sealed class ShellReadinessTests
             var featureCatalogGate = gateFeatureDiscovery
                 ? new GatedRuntimeFeatureCatalog(provider.GetRequiredService<IRuntimeFeatureCatalog>())
                 : null;
-            var warmup = featureCatalogGate is null
-                ? ActivatorUtilities.CreateInstance<DefaultShellWarmup>(provider)
-                : ActivatorUtilities.CreateInstance<DefaultShellWarmup>(provider, featureCatalogGate);
+            var runner = provider.GetRequiredService<IShellActivationRunner>();
+            var warmup = new DefaultShellWarmup(lifetime, featureCatalogGate ?? provider.GetRequiredService<IRuntimeFeatureCatalog>(),
+                decorateRunner?.Invoke(runner) ?? runner, state, provider.GetRequiredService<IOptions<ShellReadinessOptions>>(),
+                NullLogger<DefaultShellWarmup>.Instance);
             return new WarmupHarness(
                 provider,
                 warmup,

@@ -247,7 +247,7 @@ public sealed class MappedRunTests
             StructureTestsGraph(),
             SetOutput("approved", "approved", VariableRead("value", "v-out")),
             Intrinsic("finish", WorkflowIntrinsicKind.Finish, null, Literal(WorkflowIntrinsicInputKeys.Outcome, "Approved", "String")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-x", "x"), Variable("v-out", "out")));
+        var workflow = MapPrototype(Executable(root, Variable("v-x", "x"), Variable("v-out", "out")));
 
         var turn = await NativeTurn.StartAsync(workflow, GraphOutputOptions(), input: new JsonObject { ["Order"] = new JsonObject { ["id"] = "order-42", ["amount"] = 12 } });
 
@@ -366,7 +366,7 @@ public sealed class MappedRunTests
     {
         var executable = ReusableExpressions(defaultLanguage, "default", "output", outputLanguage: outputLanguage);
         var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = language => language == "boundary-test" };
-        var refusal = Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(executable, capabilities));
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() => MapPrototype(executable, capabilities));
 
         Assert.Equal("calculator", refusal.Node);
         Assert.Equal(member, refusal.Input);
@@ -406,7 +406,7 @@ public sealed class MappedRunTests
         });
         await adapter.LoadLanguagesAsync();
         var capabilities = KernelHostCapabilities.All with { SupportsExpressionLanguage = adapter.SupportsLanguage };
-        return await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable, capabilities), new() { Expressions = adapter });
+        return await NativeTurn.StartAsync(MapPrototype(executable, capabilities), new() { Expressions = adapter });
     }
 
     private static WorkflowExecutable ReusableExpressions(string language, string defaultSource, string outputSource, bool supplyNull = false,
@@ -476,7 +476,7 @@ public sealed class MappedRunTests
             fallback: new VariableReadFallback([]));
         var root = Sequence("root", Set("seed", "v-out", Literal("value", 50, "Int32")),
             MappingStructureTests.Graph("approve", out _, assigned: script), SetOutput("approved", "approved", VariableRead("value", "v-out")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+        var workflow = MapPrototype(Executable(root, Variable("v-out", "out")));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);
         new JavaScriptFeature().ConfigureServices(services);
@@ -517,7 +517,7 @@ public sealed class MappedRunTests
         var root = Sequence("root",
             MappingStructureTests.Graph("approve", out _, assigned: VariableRead("value", "v-total", scope: "approve"), inner: steps),
             SetOutput("approved", "approved", VariableRead("value", "v-out")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+        var workflow = MapPrototype(Executable(root, Variable("v-out", "out")));
         var services = new ServiceCollection();
         new ExpressionsFeature().ConfigureServices(services);
         new JavaScriptFeature().ConfigureServices(services);
@@ -558,7 +558,7 @@ public sealed class MappedRunTests
         var graph = MappingStructureTests.Graph("approve", out _, isNullable: isNullable, amount: Request("amount", "amount"), outputType: "Double");
         var root = Sequence("root", graph, SetOutput("approved", "approved", VariableRead("value", "v-out")),
             SetOutput("legacy", "legacy", Literal("value", null)));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-out", "out")));
+        var workflow = MapPrototype(Executable(root, Variable("v-out", "out")));
 
         var turn = await NativeTurn.StartAsync(workflow, GraphOutputOptions(), input: new JsonObject { ["amount"] = JsonNode.Parse(amountJson) });
 
@@ -580,7 +580,7 @@ public sealed class MappedRunTests
     [Fact]
     public async Task Console_activities_write_to_their_own_model_output()
     {
-        var workflow = Native.Wf.Workflow("console", Native.Wf.Sequence("root",
+        var workflow = Native.Wf.Workflow("console", Native.TestWf.Sequence("root",
             Native.TestWf.WriteLine("line", "first"), Native.TestWf.WriteLines("lines", Native.Binding.Literal(new[] { "second", "third" }))));
         using var first = new StringWriter();
         using var second = new StringWriter();
@@ -606,7 +606,7 @@ public sealed class MappedRunTests
             SetOutput("item-out", "item", VariableRead("value", "v-item")),
             SetOutput("position-out", "position", VariableRead("value", "v-position")),
             SetOutput("index-out", "index", VariableRead("value", "v-index")));
-        var workflow = NativeExecutableMapper.Map(Executable(root, Variable("v-item", "item"), Variable("v-position", "position"), Variable("v-index", "lastIndex")));
+        var workflow = MapPrototype(Executable(root, Variable("v-item", "item"), Variable("v-position", "position"), Variable("v-index", "lastIndex")));
 
         var turn = await NativeTurn.StartAsync(workflow);
 
@@ -647,7 +647,7 @@ public sealed class MappedRunTests
     {
         var selected = ExactPlan("selected", "expected");
         var replacement = ExactPlan("replacement", "wrong");
-        var child = Native.Wf.Workflow("child", Native.Wf.Sequence("empty"));
+        var child = Native.Wf.Workflow("child", Native.TestWf.Sequence("empty"));
         var registry = new Native.WorkflowRegistry().Add(replacement);
         var loads = new List<string>();
         var model = new Native.NativeExecutionModel(registry, new FixtureNativeOptions
@@ -671,8 +671,8 @@ public sealed class MappedRunTests
         Assert.Same(replacement, registry.Get(selected.Id));
         Assert.Equal("expected", finished.Output?["value"]?.GetValue<string>());
 
-        static Native.Workflow ExactPlan(string selection, string output) => new("same-id", Native.Wf.Sequence("root",
-            Native.Wf.Dispatch("dispatch", "child", wait: false), Native.Wf.SetOutput("output", "value", output)))
+        static Native.Workflow ExactPlan(string selection, string output) => new("same-id", Native.TestWf.Sequence("root",
+            Native.TestWf.Dispatch("dispatch", "child", wait: false), Native.Wf.SetOutput("output", "value", output)))
             { ExecutableSelection = selection };
     }
 
@@ -725,11 +725,11 @@ public sealed class MappedRunTests
     [Fact]
     public async Task A_migration_uses_the_selected_runs_logical_definition_after_cold_material_resolution()
     {
-        var source = new Native.Workflow("before", Native.Wf.Event("wait", "ready"), definition: "logical")
+        var source = new Native.Workflow("before", Native.TestWf.Event("wait", "ready"), definition: "logical")
             { ExecutableSelection = "first-material" };
         var canonical = new Native.Workflow(source.Id, source.Root, definition: "original-source")
             { ExecutableSelection = source.ExecutableSelection };
-        var target = new Native.Workflow("after", Native.Wf.Event("wait", "ready"), definition: source.Definition)
+        var target = new Native.Workflow("after", Native.TestWf.Event("wait", "ready"), definition: source.Definition)
             { ExecutableSelection = "second-material" };
         var turn = await NativeTurn.StartAsync(source);
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(canonical).Add(target));
@@ -745,7 +745,7 @@ public sealed class MappedRunTests
     [InlineData(true)]
     public async Task A_dispatch_starts_the_artifact_the_host_serves_for_its_definition(bool wait)
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+        var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
         // A publish lands between any two reads: a second read would see version 5.
         var reads = 0;
@@ -770,9 +770,9 @@ public sealed class MappedRunTests
     [InlineData(true)]
     public async Task A_dispatch_keeps_the_identity_from_its_exact_served_selection(bool wait)
     {
-        var parent = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+        var parent = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoice", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
-        var selected = NativeExecutableMapper.Map(ExecutableOf("invoice-id", "invoice", WriteLine("old", Literal("text", "old"))));
+        var selected = MapPrototype(ExecutableOf("invoice-id", "invoice", WriteLine("old", Literal("text", "old"))));
         var replacement = new Native.Workflow(selected.Id, new Native.Node("replacement", typeof(Native.WriteLine)), definition: selected.Definition)
             { ExecutableSelection = "different material" };
         var registry = new Native.WorkflowRegistry().Add(parent).Add(selected);
@@ -795,7 +795,7 @@ public sealed class MappedRunTests
     [InlineData(true)]
     public async Task A_dispatch_of_a_definition_the_host_does_not_publish_faults_before_a_child_starts(bool wait)
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+        var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
         var resolves = new List<string>();
         var publishing = new FixtureNativeOptions
@@ -805,7 +805,7 @@ public sealed class MappedRunTests
             ResolveWorkflow = (id, _) =>
             {
                 resolves.Add(id);
-                return ValueTask.FromResult<Native.Workflow?>(NativeExecutableMapper.Map(ExecutableOf(id, id, WriteLine("w", Literal("text", "stored")))));
+                return ValueTask.FromResult<Native.Workflow?>(MapPrototype(ExecutableOf(id, id, WriteLine("w", Literal("text", "stored")))));
             },
         };
 
@@ -823,7 +823,7 @@ public sealed class MappedRunTests
     [InlineData(true)]
     public async Task A_dispatch_of_a_definition_several_channels_serve_without_a_default_faults(bool wait)
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+        var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "invoicing", "String"), Literal("WaitForCompletion", wait, "Boolean")])));
 
         var turn = await NativeTurn.StartAsync(workflow, new FixtureNativeOptions { ServedWorkflow = _ => Native.ServedDefinition.SeveralServe });
@@ -837,9 +837,9 @@ public sealed class MappedRunTests
     [Fact]
     public async Task A_dispatch_of_a_workflow_the_registry_holds_starts_it_on_a_publishing_host()
     {
-        var workflow = NativeExecutableMapper.Map(Executable(Node("dispatch", Types.Dispatch,
+        var workflow = MapPrototype(Executable(Node("dispatch", Types.Dispatch,
             [Literal("WorkflowDefinitionId", "helper", "String"), Literal("WaitForCompletion", true, "Boolean")])));
-        var helper = NativeExecutableMapper.Map(ExecutableOf("helper", "helper", WriteLine("w", Literal("text", "help"))));
+        var helper = MapPrototype(ExecutableOf("helper", "helper", WriteLine("w", Literal("text", "help"))));
         var model = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow).Add(helper),
             new FixtureNativeOptions { ServedWorkflow = _ => Native.ServedDefinition.None });
 

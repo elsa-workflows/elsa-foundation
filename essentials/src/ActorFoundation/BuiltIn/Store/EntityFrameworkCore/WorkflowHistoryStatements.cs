@@ -84,28 +84,30 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         var bound = projection.Qualified;
         var encodedType = EncodeListFilter(DurableKeyJson.Write(type));
         var encodedDefinition = definition is null ? null : EncodeListFilter(DurableKeyJson.Write(new KeyValuePair<string, string>("definition", definition)));
-        var rows = await db.Database.SqlQuery<RootWorkflowHistoryRow>(StoreDefinitionsRevision.AddPostgresStamp($"""
+        var rows = await db.Database.SqlQuery<RootWorkflowHistoryRow>(StoreDefinitionsRevision.AddPostgresStamp(WithHistoryFormat(db, projectionVersion, $"""
             WITH kernel AS (
                 SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
             ), format AS (
-                SELECT "Version" FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton"
+                /*history-format*/
             ), readiness AS (
                 -- A renamed source can still serve its projection until a canonical source replaces it.
                 SELECT EXISTS (
-                    SELECT 1 FROM pg_catalog.pg_trigger source
-                    JOIN pg_catalog.pg_class relation ON relation.oid = source.tgrelid
-                    JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                        AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                    WHERE relation.relnamespace = (SELECT relnamespace FROM pg_catalog.pg_class
+                    SELECT 1 FROM pg_catalog.pg_class relation
+                    WHERE relation.relkind = 'r' AND relation.relnamespace = (SELECT relnamespace FROM pg_catalog.pg_class
                             WHERE oid = to_regclass('"FoundationWorkflowHistory"'))
-                        AND (to_regclass('"Instances"') IS NULL OR source.tgrelid = to_regclass('"Instances"'))
-                        AND source.tgname::text = ANY({triggers}) AND source.tgenabled IN ('O', 'A')
-                        AND (NOT {bound} OR 3 = (
+                        AND (CASE WHEN to_regclass('"Instances"') IS NOT NULL THEN relation.oid = to_regclass('"Instances"')
+                            ELSE {triggers.Length} = 0 OR relation.relhastriggers END)
+                        AND {triggers.Length} = (
+                            SELECT count(*) FROM pg_catalog.pg_trigger source
+                            JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
+                                AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
+                            WHERE source.tgrelid = relation.oid
+                                AND source.tgname::text = ANY({triggers}) AND source.tgenabled IN ('O', 'A'))
+                        AND (NOT {bound} OR {(db.UsesMigrations ? 2 : 3)} = (
                             SELECT count(*) FROM pg_catalog.pg_class dependency
                             WHERE dependency.relnamespace = relation.relnamespace AND dependency.oid IN (
                                 to_regclass('"FoundationActorList"'), to_regclass('"KernelStoreVersions"'),
                                 to_regclass('"FoundationWorkflowHistoryFormat"'))))
-                    GROUP BY source.tgrelid HAVING count(*) = {triggers.Length}
                 ) AS "TriggerEnabled"
             ), page AS (
                 SELECT l."Reference", l."Status", l."Header", h."UpdatedAt"
@@ -129,7 +131,7 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
                 floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
             FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN kernel ON true
             ORDER BY page."UpdatedAt" DESC, page."Reference" COLLATE "C"
-            """)).ToListAsync(token);
+            """))).ToListAsync(token);
         var first = rows[0];
         RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
         RequireHistoryVersion(first.Version, projectionVersion);
@@ -141,6 +143,12 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         }).ToArray();
         return new(items, first.AsOf);
     }
+
+    // The store marker covers the history of a store that the migrations create. The other formats keep a version of its own.
+    private static FormattableString WithHistoryFormat(KernelDb db, int version, FormattableString query) =>
+        System.Runtime.CompilerServices.FormattableStringFactory.Create(query.Format.Replace("/*history-format*/", db.UsesMigrations
+            ? FormattableString.Invariant($"""SELECT {version} AS "Version" """)
+            : """SELECT "Version" FROM "FoundationWorkflowHistoryFormat" WHERE "Singleton" """, StringComparison.Ordinal), query.GetArguments());
 
     internal override string JsonRows(string alias, (string Name, string Type)[] columns) =>
         $"(SELECT {string.Join(", ", columns.Select((column, i) => $"(j.value ->> {i})::{column.Type} AS \"{column.Name}\""))} FROM json_array_elements({{0}}::json) AS j(value)) {alias}";
@@ -174,7 +182,7 @@ internal sealed class PostgresWorkflowHistoryStatements : WorkflowHistoryStateme
         """, "json_each(CASE WHEN json_typeof(cell) = 'object' THEN cell ELSE json_build_object() END)", """
         json_build_object('NativeStructure', 1, 'Kind', cell->'Kind', 'At', cell->'At',
             'Frame', cell->'Frame', 'Node', cell->'Node', 'Parent', cell->'Parent')::text
-        """);
+        """, sqlite: false);
 
     internal override string AuditScopeRows => PostgresPlaybackScopeRows;
 
@@ -260,7 +268,7 @@ internal sealed class SqliteWorkflowHistoryStatements : WorkflowHistoryStatement
         "json_each(cell)", """
         json_object('NativeStructure', 1, 'Kind', json_extract(cell, '$.Kind'), 'At', json_extract(cell, '$.At'),
             'Frame', json_extract(cell, '$.Frame'), 'Node', json_extract(cell, '$.Node'), 'Parent', json_extract(cell, '$.Parent'))
-        """);
+        """, sqlite: true);
 
     internal override string AuditScopeRows => SqlitePlaybackScopeRows;
 

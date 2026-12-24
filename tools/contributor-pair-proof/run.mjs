@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { createPairCompose } from "./pair-compose.mjs";
 import { observeEditor } from "./diagnostics.mjs";
 import { observeWorkflowCreation, selectFlowchartRoot } from "./creation.mjs";
 
@@ -126,12 +127,6 @@ function summarizePullOutput(output) {
   }
   const layerSummary = allowedStatuses.filter(status => counts[status]).map(status => `${status}=${counts[status]}`).join(", ") || "not reported";
   return { outcome, layerSummary };
-}
-
-function replaceExactlyOnce(source, before, after, label) {
-  const count = source.split(before).length - 1;
-  assert.equal(count, 1, `canonical Compose ${label} changed; review it before using this proof`);
-  return source.replace(before, after);
 }
 
 async function assertPortFree(port) {
@@ -698,13 +693,7 @@ async function main() {
   await assertPortFree(ports.studio);
 
   stage = "compose-configuration";
-  const composeSource = await readFile(path.join(repoRoot, "docker/compose/docker-compose.images.yml"), "utf8");
-  let isolated = composeSource;
-  isolated = replaceExactlyOnce(isolated, "name: elsa-stack", `name: ${projectName}`, "project name");
-  isolated = replaceExactlyOnce(isolated, "image: elsaworkflows/elsa-workbench:latest", `image: ${images.workbench.ref}`, "Workbench image");
-  isolated = replaceExactlyOnce(isolated, "image: elsaworkflows/elsa-studio:latest", `image: ${images.studio.ref}`, "Studio image");
-  isolated = replaceExactlyOnce(isolated, '- "13000:8080"', '- "127.0.0.1:13000:8080"', "Workbench loopback port");
-  isolated = replaceExactlyOnce(isolated, '- "14000:8080"', '- "127.0.0.1:14000:8080"', "Studio loopback port");
+  const isolated = await createPairCompose(projectName, images);
   tempDir = await mkdtemp(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "elsa-published-pair-"));
   composeFile = path.join(tempDir, "docker-compose.images.yml");
   await writeFile(composeFile, isolated, { mode: 0o600 });
@@ -712,7 +701,7 @@ async function main() {
   validateComposeConfig(resolved);
   assertNoPreexistingProjectResources();
   ownershipApproved = true;
-  log("Canonical Production Compose copy validated: immutable images, loopback ports, project-owned named volumes");
+  log("Pinned Production Compose (48bfcea5) validated: immutable images, loopback ports, project-owned named volumes");
 
   stage = "image-manifest-provenance";
   const imageWasCached = {};

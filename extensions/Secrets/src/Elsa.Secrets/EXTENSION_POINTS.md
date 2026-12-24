@@ -4,15 +4,18 @@ The `Elsa.Secrets` package provides default services and shell feature registrat
 
 ## Persistence
 
-`Elsa.Secrets.Persistence.EntityFrameworkCore` is the durable replacement for `ISecretRepository`, per accepted
-[ADR 0073](../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md). The contracts in this
-package remain provider-free. Enable `SecretsEntityFrameworkCore` and configure its provider and connection; the
-registration records a `SecretRepositoryBackend` and throws if a different backend is already selected, so
-selection is order-independent rather than last-write-wins. See
-[`Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md)
-and that module's README for the model, migrations and host settings.
+`services.AddSecrets()` registers `InMemorySecretRepository` by default. For durable persistence,
+use `Elsa.Secrets.Persistence.EntityFrameworkCore`. Follow the [host setup and verification guide](../Persistence/EntityFrameworkCore/README.md#enable)
+to select one backend per shell and check which repository and provider are active.
+The contracts in this package remain provider-free, per
+[ADR 0073](../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md).
 
-Tenant id, normalized secret name and a tombstone form the row key: the tombstone is empty for the secret holding a
+Inject `ISecretRepository` to read and write secret records and page through them with `ListPageAsync`.
+For revision checks, test whether that instance implements `IRevisionAwareSecretRepository`.
+The [EF Core repository](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) implements it.
+The in-memory repository does not.
+
+In EF Core, tenant id, normalized secret name and a tombstone form the row key. The tombstone is empty for the secret holding a
 name and the secret's id once it is deleted, so a soft delete frees the name while the deleted secret keeps its row and
 versions. Searchable and filterable values are projected into typed
 columns, and the complete secret is retained in a JSON payload. Every repository operation runs inside an explicit
@@ -51,11 +54,16 @@ The default `ISecretValueProtector` writes a versioned, key-id-tagged payload (`
 - `encrypted`: writes protected payload material through `ISecretValueProtector`.
 - `configuration`: resolves values from `IConfiguration` using a stored configuration key.
 
-Connection-owned field secrets and OAuth grant and PKCE secrets are created in the store named by
-`Elsa:Secrets:DefaultWritableStoreName` (`SecretsOptions.DefaultWritableStoreName`), which defaults to
-`encrypted`. A host that registers its own writable `ISecretStore` selects it by that configured name;
-it does not reuse the name `encrypted`. Startup fails if the configured store is not registered or is
-not writable.
+`ISecretStore` handles secret payloads independently of the repository selection.
+The default writable store (`encrypted` unless configured) applies when creating secrets for
+connection-owned fields, OAuth grants and PKCE. Resolution and rotation use the store name saved
+with each secret.
+
+In a plain .NET host, call `services.AddSecrets(configuration)` to bind
+`Elsa:Secrets:DefaultWritableStoreName` or set `SecretsOptions.DefaultWritableStoreName` in code.
+In CShells, set `DefaultWritableStoreName` under `CShells:Shells:<shell>:Features:Secrets`.
+Register a custom writable store under its own name. Startup fails if the selected store is missing
+or read-only.
 
 ## Runtime Integration
 

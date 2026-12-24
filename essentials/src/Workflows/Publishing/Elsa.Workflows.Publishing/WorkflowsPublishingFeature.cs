@@ -128,6 +128,7 @@ public class WorkflowsPublishingFeature : IShellFeature
         services.TryAddScoped<ActivityTreeProjector>();
         services.TryAddScoped<WorkflowExecutableAuthoredInputsSidecar>();
         services.TryAddScoped<ExecutableNodeCompiler>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, WorkflowReferencePinSource>());
         // Spec 261 FR-513: the side-effect profile the compiler would compile, for design-time validators.
         services.TryAddScoped<IActivitySideEffectProfileReader, ActivitySideEffectProfileReader>();
         services.TryAddScoped<WorkflowExecutablePlacementSidecarContext>();

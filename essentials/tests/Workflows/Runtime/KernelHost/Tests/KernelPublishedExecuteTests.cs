@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
+using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
 using Elsa.Expressions;
@@ -46,20 +47,28 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
+using Xunit.Abstractions;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
-public sealed partial class KernelPublishedExecuteTests
+public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output)
 {
     private const string FoundationDatabase = "KERNEL_EXECUTE_FOUNDATION_POSTGRES";
     private const string RuntimeDatabase = "KERNEL_EXECUTE_RUNTIME_POSTGRES";
     private const string RateLimitedSubject = "rate-limited-inline";
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
 
+    private enum StandardExecuteCoverage { Combined, Admission, Recovery }
+
     [Fact]
-    public Task Sqlite_standard_execute_admits_published_native_and_flowchart() => RunAsync(false);
+    public Task Sqlite_standard_execute_admits_published_native_and_flowchart() =>
+        RunAsync(false, coverage: StandardExecuteCoverage.Admission, timing: new(output));
+
+    [Fact]
+    public Task Sqlite_standard_execute_recovers_published_native_and_flowchart() =>
+        RunAsync(false, coverage: StandardExecuteCoverage.Recovery, timing: new(output));
 
     [Fact]
     public Task Sqlite_workflow_recovery_projects_reduced_history() => RunAsync(false, reducedHistoryOnly: true);
@@ -95,20 +104,6 @@ public sealed partial class KernelPublishedExecuteTests
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
         return RunAsync(true, directTests: true, recordEphemeralTestCompletion: recordCompletion, heldEphemeralTests: true);
     }
-
-    [Fact]
-    public Task Sqlite_shipped_test_runs_keep_held_http_and_exact_children() => ShippedTestRunsAsync(postgres: false);
-
-    [SkippableFact]
-    public Task PostgreSql_shipped_test_runs_keep_held_http_and_exact_children()
-    {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
-        return ShippedTestRunsAsync(postgres: true);
-    }
-
-    private static Task ShippedTestRunsAsync(bool postgres) =>
-        RunAsync(postgres, directTests: true, recordEphemeralTestCompletion: false, heldEphemeralTests: true, shippedTestRuns: true);
 
     [SkippableFact]
     public Task PostgreSql_ephemeral_test_runs_attach_the_exact_compiled_child()
@@ -159,13 +154,17 @@ public sealed partial class KernelPublishedExecuteTests
     }
 
     private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool? recordEphemeralTestCompletion = null,
-        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false, bool reducedHistoryOnly = false)
+        bool attachedTests = false, bool heldEphemeralTests = false, bool reducedHistoryOnly = false,
+        ExecuteTiming? timing = null, StandardExecuteCoverage coverage = StandardExecuteCoverage.Combined)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var directory = postgres ? null : Directory.CreateDirectory(
-            Path.Combine(Directory.GetCurrentDirectory(), $"kernel-published-execute-{Guid.NewGuid():N}"));
+        var budget = TimeSpan.FromSeconds(60);
+        using var deadline = new CancellationTokenSource(budget);
+        timing?.Start(budget);
+        DirectoryInfo? directory = null;
         try
         {
+            directory = postgres ? null : Directory.CreateDirectory(
+                Path.Combine(Directory.GetCurrentDirectory(), $"kernel-published-execute-{Guid.NewGuid():N}"));
             var foundation = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase) : null;
             var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)! : new SqliteConnectionStringBuilder
             {
@@ -174,14 +173,20 @@ public sealed partial class KernelPublishedExecuteTests
             if (postgres) Assert.NotEqual(new Npgsql.NpgsqlConnectionStringBuilder(foundation).Database,
                 new Npgsql.NpgsqlConnectionStringBuilder(runtime).Database);
             await RunAsync(postgres ? "PostgreSql" : "Sqlite", directory?.FullName, foundation, runtime, directTests, inline,
-                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, reducedHistoryOnly, deadline.Token);
+                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, reducedHistoryOnly, deadline.Token, timing, coverage);
+        }
+        catch
+        {
+            timing?.CaptureFailure(deadline.Token);
+            timing?.WriteFailure();
+            throw;
         }
         finally { directory?.Delete(recursive: true); }
     }
 
     private static async Task RunAsync(string provider, string? directory, string? foundation, string runtime, bool directTests, bool inline,
-        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, bool reducedHistoryOnly,
-        CancellationToken token)
+        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool reducedHistoryOnly,
+        CancellationToken token, ExecuteTiming? timing, StandardExecuteCoverage coverage)
     {
         var canonical = ExecutableOf("execute-native", "canonical-publication", Sequence("sequence",
             SetOutput("input", "message", Request("input", "message")), SetOutput("variable", "seed", VariableRead("input", "seed-key"))),
@@ -228,8 +233,7 @@ public sealed partial class KernelPublishedExecuteTests
         var uncertain = Ephemeral(ExecutableOf("inline-uncertain", "inline-uncertain", Sequence("sequence",
             Node("blocked-script", Types.RunJavaScript, [Literal("Script", "return 1;", "String")]))));
         var refusedInlineTest = Ephemeral(ExecutableOf("inline-test-refused", "inline-test-refused", Sequence("sequence",
-            Node("child", Types.Dispatch, [Literal("WorkflowDefinitionId", canonical.Identity.DefinitionId, "String"),
-                Literal("WaitForCompletion", true, "Boolean")]))));
+            Node("missing", "Acme.NotInstalled"))));
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -265,34 +269,30 @@ public sealed partial class KernelPublishedExecuteTests
             builder.Services.AddSingleton(new PersistenceModeOptions { RecordCompletion = record });
         var kernel = new WorkflowsRuntimeKernelFeature();
         kernel.ConfigureServices(builder.Services);
-        Compiled.RegisterFixtureActivities(builder.Services);
+        // The imported compatibility fixture still reads a historical Event wait. Its module owns the old key.
+        new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(builder.Services);
+        var verifiesRecovery = !recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline;
+        var usesHttp = heldEphemeralTests || verifiesRecovery;
+        Compiled.RegisterFixtureActivities(builder.Services, projectPrototypeRequests: false);
+        var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
+        if (usesHttp)
+        {
+            new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(builder.Services);
+            new Elsa.Http.HttpFeature(new CShells.Features.ShellFeatureContext(new ShellSettings(new ShellId("default")), []))
+                .ConfigureServices(builder.Services);
+            httpActivities.ConfigureServices(builder.Services);
+            Compiled.UseRegisteredHttpActivities(builder.Services);
+        }
         var kernelHosting = new WorkflowsRuntimeKernelHostingFeature
         {
             Provider = provider,
             SqlitePath = directory is null ? null : Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine(directory, "foundation.db")),
             PostgresConnectionString = foundation
         };
-        if (shippedTestRuns)
-            kernelHosting.ConfigureServices(builder.Services);
-        else if (heldEphemeralTests)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateHeldEphemeralHttpQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else if (attachedTests)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateAttachedTestRunQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else if (recordEphemeralTestCompletion.HasValue)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateEphemeralTestRunQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else if (directTests)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateDirectTestRunQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else kernelHosting.ConfigureServices(builder.Services);
+        kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
+        if (usesHttp) httpActivities.PostConfigureServices(builder.Services);
         // #6752: Cancel's Terminate replies can be scripted, so its unconfirmed (503) answers are driven through the endpoint.
         var operatorDescriptor = builder.Services.Last(item => item.ServiceType == typeof(KernelOperatorIngress));
         var operators = (KernelOperatorIngress)operatorDescriptor.ImplementationInstance!;
@@ -321,7 +321,7 @@ public sealed partial class KernelPublishedExecuteTests
         }
 
         var scopeAdmission = new FixtureTestScopeAdmission();
-        if (recordEphemeralTestCompletion is false)
+        if (recordEphemeralTestCompletion is false || heldEphemeralTests)
         {
             var admissionDescriptor = builder.Services.Single(item => item.ServiceType == typeof(IWorkflowTestScopeAdmissionStore));
             builder.Services.Remove(admissionDescriptor);
@@ -333,22 +333,28 @@ public sealed partial class KernelPublishedExecuteTests
         app.UseAuthorization();
         retainedApi.MapEndpoints(app, app.Environment);
         kernelHosting.MapEndpoints(app, app.Environment);
+        if (usesHttp) httpActivities.MapEndpoints(app, app.Environment);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
+        timing?.Mark("runtime-migration");
         await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        timing?.Mark("workflow-publication");
         var materials = stores.GetRequiredService<IWorkflowExecutableStore>();
         await materials.SaveAsync(canonical, token);
         await materials.SaveAsync(flowchart, token);
         await materials.SaveAsync(waiting, token);
-        await materials.SaveAsync(recoverable, token);
-        await materials.SaveAsync(recoverableFlowchart, token);
         await PublishAsync(alias, "blue");
         await PublishAsync(sibling, "default");
         await PublishAsync(flowchart, "default");
         await PublishAsync(waiting, "default");
-        await PublishAsync(recoverable, "default");
-        await PublishAsync(recoverableFlowchart, "default");
+        if (verifiesRecovery)
+        {
+            await materials.SaveAsync(recoverable, token);
+            await materials.SaveAsync(recoverableFlowchart, token);
+            await PublishAsync(recoverable, "default");
+            await PublishAsync(recoverableFlowchart, "default");
+        }
         await materials.SaveAsync(pure, token);
         await PublishAsync(pure, "default");
         if (recordEphemeralTestCompletion.HasValue)
@@ -366,9 +372,11 @@ public sealed partial class KernelPublishedExecuteTests
             }
         }
         var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        timing?.Mark("shell-start");
         await shell.StartAsync(token);
         try
         {
+            timing?.Mark("app-start");
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
@@ -418,7 +426,14 @@ public sealed partial class KernelPublishedExecuteTests
                 return;
             }
 
+            if (coverage == StandardExecuteCoverage.Recovery)
+            {
+                await VerifyFullRecoveryAsync(EmbeddedTenant.Bind(Scope.Value), await shell.ReadAsync(token));
+                return;
+            }
+
             var target = WorkflowActivationReferenceIdentity.Create("publish-native-blue");
+            timing?.Mark("execute-admission");
             using var ambiguous = await ExecuteAsync(canonical.Identity.ArtifactId, new { });
             Assert.Equal(HttpStatusCode.Conflict, ambiguous.StatusCode);
             using var wrongTenant = await ExecuteAsync(alias.Identity.ArtifactId, new { sourceReferenceId = target }, tenant: "another-tenant");
@@ -447,6 +462,7 @@ public sealed partial class KernelPublishedExecuteTests
             var pins = pinScope.ServiceProvider.GetRequiredService<IRuntimeKernelExecutablePinStore>();
             Assert.Empty(await pins.ListPinnedExecutableArtifactIdsAsync(token));
 
+            timing?.Mark("native-execution");
             using var native = await ExecuteAsync(alias.Identity.ArtifactId, new { sourceReferenceId = target });
             var completed = await VerifyAsync(native, alias, canonical.Identity, "blue", "authored-input", "authored-variable");
             // A published root is born with its definition and executable labels, and its birth row records the executable.
@@ -454,6 +470,7 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(canonical.Identity.ArtifactId, born["executable"]);
             Assert.Equal(alias.Identity.DefinitionId, born["definition"]);
             Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
+            timing?.Mark("flowchart-execution");
             using var flow = await ExecuteAsync(flowchart.Identity.ArtifactId, new { inputs = new { message = "flowchart-input" } }, tenant: "default");
             var completedFlow = await VerifyAsync(flow, flowchart, flowchart.Identity, "default", "flowchart-input");
             // The activations' open protection rows cover both published starts (#6350): neither writes a pin, and the
@@ -462,8 +479,10 @@ public sealed partial class KernelPublishedExecuteTests
             var rooted = await stores.GetRequiredService<IWorkflowExecutableStore>().ListMaterialRetentionRootIdsAsync(token);
             Assert.Contains(canonical.Identity.ArtifactId, rooted);
             Assert.Contains(flowchart.Identity.ArtifactId, rooted);
+            timing?.Mark("execute-idempotency");
             await VerifyIdempotencyKeyAsync();
 
+            timing?.Mark("retention-and-delete");
             var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
             Assert.True((await coordinator.DeactivateAsync(new(alias, "blue", WorkflowActivationSource.Publishing, 1), token)).Succeeded);
             var references = stores.GetRequiredService<IWorkflowExecutableSourceReferenceStore>();
@@ -489,11 +508,13 @@ public sealed partial class KernelPublishedExecuteTests
                 await using var locked = new SqliteConnection(connection.ToString());
                 await locked.OpenAsync(token);
                 await using var write = locked.BeginTransaction(deferred: false);
+                timing?.Mark("delete-competing-writer");
                 using var busy = await DeleteAsync(completed, manage: true);
                 Assert.Equal(HttpStatusCode.Conflict, busy.StatusCode);
                 await write.RollbackAsync(token);
                 Assert.NotNull(await reads.GetAsync(bound, new(completed), token));
             }
+            timing?.Mark("delete-and-authorization");
             await VerifyDeletedAsync(completed);
             await VerifyExecutableRetentionAsync(http, canonical.Identity.ArtifactId, target, count: 0, HttpStatusCode.NotFound, token);
 
@@ -505,10 +526,16 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Equal(HttpStatusCode.NotFound, deniedPurge.StatusCode);
             Assert.Equal(Contract.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(reauthorized), token))?.Header.Status);
             await VerifyDeletedAsync(reauthorized);
+            timing?.Mark("cancellation");
             await VerifyCancellationAsync(completedFlow);
-            var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute);
-            await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, nativeParkSelection);
+            if (coverage != StandardExecuteCoverage.Admission) await VerifyFullRecoveryAsync(bound, reads);
             if (provider == "PostgreSql") await VerifyReducedHistoryProjectionsAsync();
+
+            async Task VerifyFullRecoveryAsync(Contract.BoundScope owner, Contract.IActorReads recoveryReads)
+            {
+                var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute, owner, recoveryReads);
+                await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, owner, recoveryReads, nativeParkSelection);
+            }
 
             async Task VerifyReducedHistoryProjectionsAsync()
             {
@@ -734,7 +761,7 @@ public sealed partial class KernelPublishedExecuteTests
                 }
             }
 
-            async Task SeedAssignmentReadFixtureAsync(Contract.ActorRef actor)
+            async Task SeedAssignmentReadFixtureAsync(Contract.ActorRef actor, Contract.BoundScope owner)
             {
                 await using System.Data.Common.DbConnection db = directory is null
                     ? new Npgsql.NpgsqlConnection(foundation)
@@ -753,7 +780,7 @@ public sealed partial class KernelPublishedExecuteTests
                     VALUES (@tenant, @reference, 1, 1, @expires, @payload)
                     """;
                 foreach (var (name, value) in new (string, object)[]
-                    { ("tenant", bound.Tenant), ("reference", actor.Id),
+                    { ("tenant", owner.Tenant), ("reference", actor.Id),
                         ("expires", DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds()), ("payload", "110"u8.ToArray()) })
                 {
                     var parameter = command.CreateParameter();
@@ -793,18 +820,26 @@ public sealed partial class KernelPublishedExecuteTests
                 return Convert.ToInt64(await command.ExecuteScalarAsync(token));
             }
 
-            async Task<string> VerifyRecoveryAsync(WorkflowExecutable executable, string path, string? otherSelection = null)
+            async Task<string> VerifyRecoveryAsync(WorkflowExecutable executable, string path,
+                Contract.BoundScope bound, Contract.IActorReads reads, string? otherSelection = null)
             {
+                // Both labels are fixed test phases. Never record URLs or actor references.
+                var phase = otherSelection is null ? "native-recovery" : "flowchart-recovery";
+                timing?.Mark($"{phase}/execute");
                 expressions.IsAvailable = false;
                 using var start = await ExecuteAsync(executable.Identity.ArtifactId, new { });
                 Assert.Equal(HttpStatusCode.OK, start.StatusCode);
                 var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await start.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
                 var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
                 var projected = new ProjectedRun(reads, bound, actor, executable.Identity.DefinitionId, Contract.History.Full);
+                timing?.Mark($"{phase}/initial-projection");
                 await projected.ReadAsync(Contract.ActorStatus.Running, parked: false, token);
                 var waitRoute = "/fixture/workflows/" + path;
+                timing?.Mark($"{phase}/faulting-post");
                 using var first = await http.PostAsync(waitRoute, null, token);
+                timing?.Mark($"{phase}/parked-projection");
                 var park = await projected.ReadAsync(Contract.ActorStatus.Faulted, parked: true, token);
+                timing?.Mark($"{phase}/recovery-status");
                 using var forbidden = await RecoveryAsync(HttpMethod.Get, manage: false);
                 Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
                 using var hidden = await RecoveryAsync(HttpMethod.Get, tenant: "another-tenant");
@@ -818,10 +853,12 @@ public sealed partial class KernelPublishedExecuteTests
                 var selected = Assert.IsType<string>(park.Selection);
                 if (otherSelection is null)
                 {
+                    timing?.Mark($"{phase}/assignment-fixture");
                     if (reads is Contract.IActorAssignmentCapture { SupportsAssignmentCapture: true })
-                        await SeedAssignmentReadFixtureAsync(actor);
-                    await VerifyTenantReadIsolationAsync(http, reads, bound, actor, executable.Identity.DefinitionId, token);
+                        await SeedAssignmentReadFixtureAsync(actor, bound);
+                    await VerifyTenantReadIsolationAsync(http, reads, bound, actor, executable.Identity.DefinitionId, token, timing);
                 }
+                timing?.Mark($"{phase}/park-inspection");
                 using var missingGrant = await InspectParkAsync(inspect: false);
                 Assert.Equal(HttpStatusCode.NotFound, missingGrant.StatusCode);
                 using var foreignEvidence = await InspectParkAsync(tenant: "another-tenant");
@@ -854,6 +891,7 @@ public sealed partial class KernelPublishedExecuteTests
 
                 if (directory is not null && otherSelection is null)
                 {
+                    timing?.Mark($"{phase}/recover-competing-writer");
                     var pathToFoundation = Path.Combine(directory, "foundation.db");
                     var ingress = await app.Services.GetRequiredService<KernelShellStorage>().OpenOperatorsAsync(
                         (scope, target, kind) => scope.Tenant == bound.Tenant && target == actor && kind == Contract.Kinds.Recover,
@@ -869,6 +907,7 @@ public sealed partial class KernelPublishedExecuteTests
                     Assert.Equal(TimeSpan.FromSeconds(1), refused.RetryAfter);
                 }
 
+                timing?.Mark($"{phase}/first-recover");
                 using var accepted = await RecoveryAsync(HttpMethod.Post, selection: selected);
                 Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
                 await projected.ReadAsync(Contract.ActorStatus.Running, parked: false, token);
@@ -879,6 +918,7 @@ public sealed partial class KernelPublishedExecuteTests
                 using var retiredSelection = await RecoveryAsync(HttpMethod.Post, selection: selected);
                 Assert.Equal(HttpStatusCode.Conflict, retiredSelection.StatusCode);
 
+                timing?.Mark($"{phase}/repark-post");
                 using var repark = await http.PostAsync(waitRoute, null, token);
                 using var parkedAgain = await RecoveryAsync(HttpMethod.Get);
                 Assert.Equal(HttpStatusCode.OK, parkedAgain.StatusCode);
@@ -889,13 +929,16 @@ public sealed partial class KernelPublishedExecuteTests
                 Assert.Equal(HttpStatusCode.Conflict, previousPark.StatusCode);
                 Assert.NotNull((await reads.GetAsync(bound, actor, token))?.Park);
                 expressions.IsAvailable = true;
+                timing?.Mark($"{phase}/second-recover");
                 using var acceptedAgain = await RecoveryAsync(HttpMethod.Post, selection: freshSelection);
                 Assert.Equal(HttpStatusCode.Accepted, acceptedAgain.StatusCode);
                 while (await reads.GetAsync(bound, actor, token) is not { Park: null }) await Task.Delay(40, token);
 
+                timing?.Mark($"{phase}/recovered-post");
                 using var second = await http.PostAsync(waitRoute, null, token);
                 Assert.Equal(HttpStatusCode.OK, second.StatusCode);
                 Assert.Equal("recovered", await second.Content.ReadAsStringAsync(token));
+                timing?.Mark($"{phase}/terminal-projection");
                 var ended = await projected.ReadAsync(Contract.ActorStatus.Finished, parked: false, token);
                 var output = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads)
                     .ReadTerminalOutputAsync(bound, actor, Assert.IsType<long>(ended.Header.EndedAt), includeValues: true, cancellationToken: token);
@@ -1051,6 +1094,7 @@ public sealed partial class KernelPublishedExecuteTests
                 await ExpectAsync(HttpStatusCode.Conflict, "could not be cancelled yet", requests: 1);
 
                 // The 5 s budget runs on the real clock. Like the rest of the Cancel verification, it runs only in the standard rows.
+                timing?.Mark("cancellation/reply-budget");
                 terminates.Answer(async cancel => { await Task.Delay(Timeout.Infinite, cancel); throw new UnreachableException(); });
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, KernelRunCancellation.UnsettledDetail, requests: 1);
                 terminates.Answer(null);
@@ -1151,19 +1195,23 @@ public sealed partial class KernelPublishedExecuteTests
                 var scopeStore = services.GetRequiredService<IWorkflowTestScopeStore>();
                 var durableBefore = await DurableRowCountAsync();
                 var prepared = await PrepareAsync(immediate);
+                var lostAcknowledgments = 0;
                 scopeAdmission.BeganHeld = async (scope, attempt, cancellation) =>
                 {
                     Assert.Equal(prepared.Test, scope);
                     var committed = await scopeStore.FindAsync(scope.ScopeId, cancellation);
                     Assert.Equal(WorkflowTestRunInlineState.Pending, committed?.InlineStart);
                     Assert.Equal(attempt, committed?.HeldInlineAttempt);
+                    lostAcknowledgments++;
                     throw new TimeoutException("The physical reservation committed and its acknowledgment was lost.");
                 };
                 try
                 {
                     var lost = await DispatchAsync(prepared.Request, TimeSpan.FromSeconds(5));
-                    Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, lost.CommandDispatch.Status);
-                    Assert.Null(lost.TestRunHttpReply);
+                    Assert.Equal(1, lostAcknowledgments);
+                    Assert.True(lost.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Deferred, lost.CommandDispatch.Reason);
+                    Assert.False(lost.CommandDispatch.IsShed);
+                    Assert.Null(lost.TestRunHeldReply);
                     var restored = await scopeStore.FindAsync(prepared.Test.ScopeId, token);
                     Assert.Null(restored?.HeldInlineAttempt);
                     Assert.Null(restored?.InlineStart);
@@ -1172,7 +1220,7 @@ public sealed partial class KernelPublishedExecuteTests
                 finally { scopeAdmission.BeganHeld = null; }
 
                 var unqueued = await DispatchAsync(prepared.Request, TimeSpan.Zero);
-                Assert.Equal(408, unqueued.TestRunHttpReply?.StatusCode);
+                Assert.Equal(408, unqueued.TestRunHeldReply?.Payload.GetProperty("StatusCode").GetInt32());
                 var cleared = await scopeStore.FindAsync(prepared.Test.ScopeId, token);
                 Assert.Null(cleared?.HeldInlineAttempt);
                 Assert.Null(cleared?.InlineStart);
@@ -1207,7 +1255,7 @@ public sealed partial class KernelPublishedExecuteTests
                         var uncertain = await StartAsync(immediate, TimeSpan.FromSeconds(5));
                         Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, uncertain.Dispatch.CommandDispatch.Status);
                         Assert.False(uncertain.Dispatch.TestRunCompletedWithoutRecord);
-                        Assert.Null(uncertain.Dispatch.TestRunHttpReply);
+                        Assert.Null(uncertain.Dispatch.TestRunHeldReply);
                         Assert.Equal(WorkflowTestRunInlineState.Pending, (await scopeStore.FindAsync(uncertain.Test.ScopeId, token))?.InlineStart);
                     }
                     finally { scopeAdmission.Settling = null; }
@@ -1223,7 +1271,7 @@ public sealed partial class KernelPublishedExecuteTests
                         var refused = await StartAsync(immediate, TimeSpan.FromSeconds(10));
                         Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5));
                         Assert.Equal(WorkflowExecutionCommandDispatchStatus.Rejected, refused.Dispatch.CommandDispatch.Status);
-                        Assert.Null(refused.Dispatch.TestRunHttpReply);
+                        Assert.Null(refused.Dispatch.TestRunHeldReply);
                         Assert.Equal(WorkflowTestRunInlineState.Refused, (await scopeStore.FindAsync(refused.Test.ScopeId, token))?.InlineStart);
                     }
                     finally { pinBoundary.BeforeTestAdmission = null; }
@@ -1235,8 +1283,8 @@ public sealed partial class KernelPublishedExecuteTests
                 {
                     await scripts.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
                     var timedOut = await beginning;
-                    Assert.Equal(408, timedOut.Dispatch.TestRunHttpReply?.StatusCode);
-                    Assert.False(timedOut.Dispatch.TestRunHttpReply?.OwnerAccepted);
+                    Assert.Equal(408, timedOut.Dispatch.TestRunHeldReply?.Payload.GetProperty("StatusCode").GetInt32());
+                    Assert.False(timedOut.Dispatch.TestRunHeldReply?.OwnerAccepted);
                     var during = await scopeStore.FindAsync(timedOut.Test.ScopeId, token);
                     Assert.Equal(WorkflowTestRunInlineState.Pending, during?.InlineStart);
                 }
@@ -1251,11 +1299,11 @@ public sealed partial class KernelPublishedExecuteTests
                 {
                     await scripts.AfterReply.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
                     var live = await answering.WaitAsync(TimeSpan.FromSeconds(5), token);
-                    var reply = Assert.IsType<WorkflowTestRunHttpReply>(live.Dispatch.TestRunHttpReply);
-                    Assert.Equal(201, reply.StatusCode);
-                    Assert.Equal("held-ephemeral-owner", reply.Body);
+                    var reply = Assert.IsType<WorkflowTestRunHeldReply>(live.Dispatch.TestRunHeldReply);
+                    Assert.Equal(201, reply.Payload.GetProperty("StatusCode").GetInt32());
+                    Assert.Equal("held-ephemeral-owner", reply.Payload.GetProperty("Body").GetString());
                     Assert.True(reply.OwnerAccepted);
-                    Assert.False(reply.Headers.ContainsKey("x-elsa-workflow-instance-id"));
+                    Assert.False(reply.Payload.GetProperty("Headers").TryGetProperty("x-elsa-workflow-instance-id", out _));
                     Assert.False(live.Dispatch.TestRunCompletedWithoutRecord);
                     Assert.Equal(WorkflowExecutionCommandDispatchStatus.Deferred, live.Dispatch.CommandDispatch.Status);
                     Assert.Equal(WorkflowTestRunInlineState.Pending, (await scopeStore.FindAsync(live.Test.ScopeId, token))?.InlineStart);
@@ -1280,21 +1328,21 @@ public sealed partial class KernelPublishedExecuteTests
 
                 async Task CheckImmediateAsync((WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchResult Dispatch) first)
                 {
-                    var reply = Assert.IsType<WorkflowTestRunHttpReply>(first.Dispatch.TestRunHttpReply);
-                    Assert.Equal(201, reply.StatusCode);
-                    Assert.Equal("held-ephemeral-owner", reply.Body);
+                    var reply = Assert.IsType<WorkflowTestRunHeldReply>(first.Dispatch.TestRunHeldReply);
+                    Assert.Equal(201, reply.Payload.GetProperty("StatusCode").GetInt32());
+                    Assert.Equal("held-ephemeral-owner", reply.Payload.GetProperty("Body").GetString());
                     Assert.True(reply.OwnerAccepted);
                     if (recordCompletion)
                     {
                         Assert.False(first.Dispatch.TestRunCompletedWithoutRecord);
-                        Assert.Equal(first.Dispatch.WorkflowExecutionId, reply.Headers["x-elsa-workflow-instance-id"]);
+                        Assert.Equal(first.Dispatch.WorkflowExecutionId, reply.Payload.GetProperty("Headers").GetProperty("x-elsa-workflow-instance-id").GetString());
                         Assert.True((await production.GetAsync(new(first.Dispatch.WorkflowExecutionId), token)).Missing);
                         Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(services, first.Dispatch.WorkflowExecutionId, token));
                         return;
                     }
 
                     Assert.True(first.Dispatch.TestRunCompletedWithoutRecord);
-                    Assert.False(reply.Headers.ContainsKey("x-elsa-workflow-instance-id"));
+                    Assert.False(reply.Payload.GetProperty("Headers").TryGetProperty("x-elsa-workflow-instance-id", out _));
                     await RequireNoRecordAsync(first.Test, first.Source);
                     Assert.Equal(durableBefore, await DurableRowCountAsync());
                 }
@@ -1318,7 +1366,7 @@ public sealed partial class KernelPublishedExecuteTests
                 async Task<WorkflowExecutionStartDispatchResult> DispatchAsync(WorkflowExecutionStartDispatchRequest request, TimeSpan budget) =>
                     await dispatcher.DispatchAsync(request, WorkflowExecutableReferenceScope.TestRun, new()
                     {
-                        TestRunHttpBudget = new(System.Diagnostics.Stopwatch.GetTimestamp(), budget)
+                        TestRunReplyBudget = new(System.Diagnostics.Stopwatch.GetTimestamp(), budget)
                     }, token);
 
                 Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchRequest Request)>
@@ -1494,7 +1542,7 @@ public sealed partial class KernelPublishedExecuteTests
                     var (test, source, receipt) = await SubmitEphemeralTestAsync(authoring.ServiceProvider, executable);
                     scopeId = test.ScopeId;
                     Assert.Equal(WorkflowExecutionCommandDispatchStatus.Rejected, receipt.CommandDispatch.Status);
-                    Assert.Contains(KernelHostCapabilities.DispatchUnavailable, receipt.CommandDispatch.Reason);
+                    Assert.Contains("Acme.NotInstalled", receipt.CommandDispatch.Reason);
                     Assert.Equal(source.SourceReferenceId, receipt.PinnedSource?.SourceReferenceId);
 
                     // Publishing closes the scope for a rejected dispatch. Do not carry its presentation into the new scope.
@@ -1906,7 +1954,16 @@ public sealed partial class KernelPublishedExecuteTests
                     await Task.Delay(80, token);
             }
         }
-        finally { await shell.StopAsync(CancellationToken.None); }
+        catch
+        {
+            timing?.CaptureFailure(token);
+            throw;
+        }
+        finally
+        {
+            if (timing is { HasFailed: false }) timing.Mark("shell-stop");
+            await shell.StopAsync(CancellationToken.None);
+        }
 
         async Task PublishAsync(WorkflowExecutable executable, string slot, long expectedRevision = 0)
         {
@@ -1968,7 +2025,12 @@ public sealed partial class KernelPublishedExecuteTests
     private static WorkflowExecutable HeldExecutable(string id, params ExecutableNode[] afterEndpoint) => Ephemeral(ExecutableOf(id, id,
         Sequence("root", [Node("http", Types.HttpEndpoint,
             [Literal("Path", "held/entry", "String"), Literal("SupportedMethods", new[] { "POST" }),
-             Literal("CanStartWorkflow", true, "Boolean"), Literal("ResponseMode", "Sync", "String")]), .. afterEndpoint])));
+             Literal("CanStartWorkflow", true, "Boolean"), Literal("ResponseMode", "Sync", "String")],
+            metadata: new Dictionary<string, string>
+            {
+                [Elsa.Workflows.Runtime.Core.Constants.TriggerNodeMetadata.ExecutionTypeKey] =
+                    Elsa.Workflows.Runtime.Core.Constants.TriggerNodeMetadata.TriggerExecutionType
+            }), .. afterEndpoint])));
 
     private static ExecutableNode HeldResponse() => Node("response", Types.WriteHttpResponse,
         [Literal("StatusCode", 201, "Int32"), Literal("ContentType", "text/plain", "String"), Literal("Body", "held-ephemeral-owner", "String")]);

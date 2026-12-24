@@ -37,7 +37,12 @@ public sealed record EventDelivered(string Key, string Id, string Wait);
 public sealed record JobFinished(string Key, string? Result, string? Error);
 
 /// <summary>A notice with Final set to false reports a Park and leaves the parent waiting.</summary>
-public sealed record ChildFinished(ActorRef Child, ActorStatus Status, string? Output, bool Final);
+public sealed record ChildFinished(ActorRef Child, ActorStatus Status, string? Output, bool Final)
+{
+    /// <summary>Optional opaque metadata authored with the exact child's committed end.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NoticeMetadata { get; init; }
+}
 
 public sealed record TimerSpec(string Id, string Kind, string? Payload, long Due);
 

@@ -178,10 +178,10 @@ def main(args):
         config = ET.Element("configuration")
         sources = ET.SubElement(config, "packageSources")
         ET.SubElement(sources, "clear")
-        for key, value in (("candidate", str(feed)), ("nuget.org", "https://api.nuget.org/v3/index.json"), ("CShells", "https://f.feedz.io/valence-works/cshells/nuget/index.json")):
+        for key, value in (("candidate", str(feed)), ("nuget.org", "https://api.nuget.org/v3/index.json")):
             ET.SubElement(sources, "add", key=key, value=value)
         mapping = ET.SubElement(config, "packageSourceMapping")
-        for key, patterns in (("candidate", IDS), ("nuget.org", ("*",)), ("CShells", ("CShells", "CShells.*"))):
+        for key, patterns in (("candidate", IDS), ("nuget.org", ("*", "CShells", "CShells.*"))):
             source = ET.SubElement(mapping, "packageSource", key=key)
             for pattern in patterns:
                 ET.SubElement(source, "package", pattern=pattern)

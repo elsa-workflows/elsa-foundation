@@ -246,3 +246,7 @@ Keep these in mind:
 - **A retry delay is a minimum.** A due retry runs at the next outbox sweep, every 10 seconds by default.
 - **Studio test runs end after 30 minutes.** **Runs** never lists a test run. After 30 minutes the host ends a test run that is still running or waiting and removes one that has finished; its run page then reports that the run was not found. Ending a test run never compensates. For anything that may wait for an operator, use a published run.
 - **Deleting a run that has not finished cancels it first.** Deleting a run that waits for an operator, or whose retry is scheduled, stops it and then removes its history. Cancellation never compensates, so the steps it had not undone stay done in the systems they touched.
+
+---
+
+[Edit this page on GitHub](https://github.com/elsa-workflows/elsa-foundation/edit/main/website/docs/essentials/compensation.md).

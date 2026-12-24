@@ -68,6 +68,9 @@ internal static partial class Compiled
             model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, strategy, model.PersistenceMode,
             model.WorkflowVariables, model.ValuePolicies);
 
+    public static Kernel.Native.Workflow MapPrototype(WorkflowExecutable executable, KernelHostCapabilities? capabilities = null) =>
+        TestSupport.PrototypeExecutableMapper.Map(executable, capabilities);
+
     public static WorkflowExecutable ExecutableOf(string artifactId, string definitionId, ExecutableNode root, params RuntimeVariableDeclaration[] variables) =>
         new(new WorkflowExecutableIdentity(artifactId, definitionId, $"{definitionId}-version", "1", $"sha256:{artifactId}"), root,
             new Dictionary<string, WorkflowExecutableResumeTarget>(), DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
@@ -192,6 +195,11 @@ internal static partial class Compiled
     public static RuntimeInputBinding VariableMember(string input, string variableKey, params string[] segments) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.VariableMember, Selection(segments),
             variable: new RuntimeVariableReference(variableKey, WorkflowScope));
+
+    /// <summary>A member read of a variable that the container <paramref name="scope"/> declares.</summary>
+    public static RuntimeInputBinding ScopedVariableMember(string input, string variableKey, string scope, params string[] segments) =>
+        new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.VariableMember, Selection(segments),
+            variable: new RuntimeVariableReference(variableKey, scope));
 
     public static RuntimeInputBinding Request(string input, string member, ValueConversionPlan? plan = null) =>
         new(input, new ValueTypeDescriptor("Object"), Durable, RuntimeInputBindingSource.WorkflowRequest, workflowRequest: new RuntimeWorkflowRequestReference(member),

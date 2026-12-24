@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workbench.Qualification;
 
-internal static partial class WorkbenchPostgresPreview
+internal static partial class WorkbenchChecks
 {
     internal static async Task RunAssignmentCaptureAsync(string executable, bool postgres)
     {
@@ -139,8 +139,9 @@ internal static partial class WorkbenchPostgresPreview
                     try
                     {
                         using var unavailable = await client.GetAsync(PayloadPath(run, rows[0]), token);
-                        Require((int)unavailable.StatusCode >= 500 &&
-                            !(await unavailable.Content.ReadAsStringAsync(token)).Contains("110", StringComparison.Ordinal),
+                        var status = (int)unavailable.StatusCode;
+                        Require(status >= 500, $"a durable audit failure returns a server error (HTTP {status})");
+                        Require(!(await unavailable.Content.ReadAsStringAsync(token)).Contains("110", StringComparison.Ordinal),
                             "a durable audit failure withholds the original JSON");
                     }
                     finally
@@ -208,7 +209,7 @@ internal static partial class WorkbenchPostgresPreview
         finally { workspace.Delete(recursive: true); }
 
         WorkbenchProcess Start(IReadOnlyDictionary<string, string>? policy = null) =>
-            WorkbenchProcess.StartStock(executable, workspace, sqlite, kernelSettings: policy);
+            WorkbenchProcess.Start(executable, workspace, sqlite, kernelSettings: policy);
 
         KernelDb OpenDatabase()
         {

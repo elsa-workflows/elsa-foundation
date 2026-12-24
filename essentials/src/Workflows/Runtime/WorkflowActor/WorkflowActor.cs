@@ -149,7 +149,8 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         if (header.Status == ActorStatus.Running && modelTurn.Status != ActorStatus.Running)
         {
             RetainResponse(turn, workflow.RetainedResponseKey, null);
-            turn.End(modelTurn.Status, modelTurn.Output);
+            if (modelTurn.ChildNoticeMetadata is { } receipt) turn.EndWithChildNotice(modelTurn.Status, modelTurn.Output, receipt);
+            else turn.End(modelTurn.Status, modelTurn.Output);
         }
     }
 
@@ -445,6 +446,10 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
             labels[name] = value;
             return true;
         }
+
+        internal string? ChildNoticeMetadata { get; private set; }
+
+        public void SetChildNoticeMetadata(string metadata) => ChildNoticeMetadata = metadata;
 
         public void SetStatus(ActorStatus status, string? subStatus, object? output)
         {

@@ -224,7 +224,10 @@ internal sealed class EfRuntimeKernelEventPublicationStore(RuntimeDbContext cont
                 mode is not (null or nameof(PersistenceMode.Durable)) ||
                 binding.Metadata.GetValueOrDefault(RuntimeKernelEventPublication.ModeMetadata) != mode)
                 throw new InvalidDataException("The staged Event binding does not match its authored publication node.");
-            entries.Add(new(binding.ExecutableNodeId, name));
+            entries.Add(new(binding.ExecutableNodeId, name)
+            {
+                Key = binding.Metadata.GetValueOrDefault(RuntimeKernelEventPublication.PublishKeyMetadata)
+            });
         }
         return [.. entries];
     }

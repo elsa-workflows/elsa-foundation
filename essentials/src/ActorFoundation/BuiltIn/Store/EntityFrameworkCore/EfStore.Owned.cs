@@ -56,22 +56,25 @@ public sealed partial class EfStore
     private sealed record PinnedCommit(DbTransaction Transaction, uint? Marker, Func<ValueTask> Release);
 
     private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null,
-        PinnedCommit? pinned = null)
+        PinnedCommit? pinned = null, MySqlSessionAbort? abort = null)
     {
         var dialect = RequireDialect();
-        await using var db = create();
+        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+        var db = lifetime.Database;
         // Borrowed: another store owns the transaction and commits it. Pinned: this store opened and pinned it for the
         // batch's preparation reads, and this commit continues in it and commits it.
         var joined = borrowed ?? pinned?.Transaction;
         if (joined is not null)
             db.Database.SetDbConnection(joined.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
+        RequireOrdinaryJournals(db, batch, root);
         db.Database.AutoSavepointsEnabled = false;
         // An already-open connection can have a caller's active reader, which prevents unregistering a temporary function.
         var formatFunction = db.Database.IsSqlite() && !db.UsesSqliteShippedInstall &&
             db.RequiredFormat == StoreFormat.Current &&
             db.Database.GetDbConnection() is SqliteConnection { State: ConnectionState.Closed } connection
             ? SqliteOwnedFormat.NameFor(connection) : null;
+        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         await using var transaction = joined is null
             ? await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken))
             : await db.Database.UseTransactionAsync(joined, cancellationToken)
@@ -120,6 +123,7 @@ public sealed partial class EfStore
         var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
         if (formatFunction is not null) c.Statement(SqliteOwnedFormat.Check(formatFunction), Expect.Skip);
         var window = batch.Window;
+        if (abort is not null) c.Statement("SET " + MySqlSessionAbort.IdleLimit(batch.Lease));       // in the fence's own round trip
         // The fence is the first write (E9: the partition rows are locked first, k of them in ascending partition id).
         // The checked mode sends other writes after the fence holds. The in-batch mode sends them with the fence.
         var fences = Fenced(batch);
@@ -141,6 +145,7 @@ public sealed partial class EfStore
         var exact = Engine is SqlServerEngine or MySqlEngine;      // keys carry IssuedWire
         var rows = new RowGroups(dialect, db.Model, exact)
         {
+            KeepsTenantRuns = KeepsTenantRuns(db),
             SequencedJournal = db.UsesRootSequencedJournal ? WorkflowHistoryStatements.For(db) : null,
             Playback = db.UsesRootPlayback ? db.UsesRootPlaybackDescendants ? 2 : 1 : 0
         };
@@ -227,6 +232,8 @@ public sealed partial class EfStore
         if (batch.ClearJobTrials.Count != 0 && !await ClearJobTrialsAsync(db, batch, cancellationToken))
             return new Committed(false, 0, []);
         if (root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
+        if (db.UsesRootWorkerAssignments && !await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
+            return new Committed(false, 0, []);
         if (newKeeping.Count != 0)
             await RootPublicEventLiveWaits.CaptureAsync(db, newKeeping, now, bindEventSource, cancellationToken);
         if (publications is { Count: > 0 })
@@ -241,7 +248,8 @@ public sealed partial class EfStore
                 foreach (var publication in publications)
                 {
                     var ticket = RootPublicEventTicket.Authored(publication.Event, publication.Ticket, now);
-                    var staged = await RootEventStarts.StageMatchesAsync(db, ticket, authorities, authorityBytes, bindEventSource, cancellationToken);
+                    var staged = await RootEventStarts.StageMatchesAsync(db, publication.Event.FoundationTenant!, ticket, authorities,
+                        authorityBytes, bindEventSource, cancellationToken);
                     authorities -= staged.Count;
                     authorityBytes -= staged.Bytes;
                     await ticket.EnqueueAsync(db, bindEventSource, cancellationToken);
@@ -253,7 +261,7 @@ public sealed partial class EfStore
                 await RootEventAdmission.PublishAuthoredAsync(db, publications.Select(publication => publication.Event).ToArray(),
                     now, bindEventSource, cancellationToken);
         }
-        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
+        if (PastCommitStep(sentAt, batch) || abort?.TryCommit(batch.Lease) == false) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
@@ -446,24 +454,28 @@ public sealed partial class EfStore
     public async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
     {
         await using var caller = ProtectMySqlCaller(cancellationToken);
-        try { return await TakeSetAsync(partitions, node, lease, caller?.Token ?? cancellationToken); }
+        using var abort = EndTakeAfter(lease, caller?.Token ?? cancellationToken);
+        try { return await TakeSetAsync(partitions, node, lease, abort, caller?.Token ?? cancellationToken); }
         catch (Exception error) when (caller is { CallerCancelled: true })
         {
             throw await caller.CallerExceptionAsync(error);
         }
+        catch (Exception e) when (abort is { Aborted: true } && e is not StoreException) { throw EndedTake(abort, e); }
         catch (Exception e) when (TransientTake(e) is { } transient) { throw transient; }
     }
 
-    private async ValueTask<OwnedLease> TakeSetAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken)
+    private async ValueTask<OwnedLease> TakeSetAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
         if (partitions.Count == 0) return new([], 0);
         var ids = List(partitions.Distinct().Order());
-        await using var db = create();
+        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+        var db = lifetime.Database;
+        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         var begun = await BeginNodeTakeAsync(db, lease, cancellationToken);
         await using var transaction = begun.Transaction;
         await using var reset = begun.Reset;       // disposed before the transaction, on its open connection
         // The node lease (K1b): the owners' node records read first, then this node's own written, then the rows below.
-        var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, cancellationToken);
+        var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, abort, cancellationToken);
         var take = """ "Owner" = {0}, "Epoch" = "Epoch" + 1""";
         var free = NodeReadInUpdate ? $"""("Owner" IS NULL OR "Owner" = {"{0}"} OR NOT EXISTS (SELECT 1 FROM "Nodes" n WHERE n."Id" = "Partitions"."Owner" AND n."LeaseUntil" >= {Now}))"""     // MUTATION
             : $"""("Owner" IS NULL OR "Owner" = {"{0}"}{(expired.Count == 0 ? "" : $" OR \"Owner\" IN ({string.Join(", ", expired.Select((_, i) => $"{{{i + 1}}}"))})")})""";
@@ -489,6 +501,7 @@ public sealed partial class EfStore
             await db.Database.ExecuteSqlRawAsync(Q($"""UPDATE "Messages" SET "Attempts" = "Attempts" + 1 WHERE "Done" = {False} AND ({trials})"""),
                 cancellationToken);
         }
+        if (abort?.TryCommit(lease) == false) throw new OperationCanceledException("The take outlasted the lease before COMMIT.");
         await transaction.CommitAsync(cancellationToken);
         return new([.. rows.OrderBy(r => r.Id).Select(r => new PartitionFence(r.Id, r.Epoch, r.Position))], rows.Count > 0 ? rows.Min(r => r.Now) : 0);
     }
@@ -591,6 +604,9 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     /// <summary>Whether the journal rows' Playback rows are written too (EfStore.RootHistoryWriter.cs): 0 no, 1 Playback, 2 Playback with descendant scopes.</summary>
     public int Playback { get; init; }
 
+    /// <summary>Whether the store holds tenants' runs, which only their checkpoint writer changes (EfStore.KeepsTenantRuns).</summary>
+    public bool KeepsTenantRuns { get; init; }
+
     /// <summary>The journal insert, up to its column list.</summary>
     public const string Journal = """INSERT INTO "Journal" ("Partition", "Position", "Instance", "Revision", "Entries")""";
 
@@ -619,6 +635,16 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
     private static string Names(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => $"\"{c.Name}\""));
     private static string Refs(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => c.Ref("s")));
 
+    /// <summary>
+    /// The stored row an update may replace, as part of its WHERE: a retired run stays retired, only an ended run retires and
+    /// it keeps its status, and a live run's job counter never moves backwards. A refused row is a count that does not match.
+    /// <see cref="EfStore.Replaces"/> is the same rule for a commit that EF writes.
+    /// </summary>
+    private string Allowed(string stored, string retired, string status, string counter) =>
+        $"""{stored}"Retired" <> {dialect.True}{NoTenant(stored)} AND ({retired} = {dialect.True} AND {stored}"Status" <> {(int)InstanceStatus.Running} AND {stored}"Status" = {status} OR {retired} <> {dialect.True} AND ({stored}"NextJobGeneration" IS NULL OR {stored}"NextJobGeneration" <= {counter}))""";
+
+    private string NoTenant(string stored) => KeepsTenantRuns ? $""" AND {stored}"FoundationReference" IS NULL""" : "";
+
     /// <summary>Writes everything gathered to <paramref name="c"/>; <paramref name="bound"/> and <paramref name="epoch"/> are an owned set's bound and a mark's epoch.</summary>
     public void Flush(OwnedCommand c, Func<string> bound, Func<string> epoch)
     {
@@ -637,14 +663,14 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
             {
                 case Kind.InstanceDelete:
                     dialect.Checked(c, dialect.DeleteJoin("Instances", Source([C<InstanceEntity>("Id"), C<InstanceEntity>("Revision")]),
-                        """t."Id" = s."vId" AND t."Revision" = s."vRevision" """), rows.Count);
+                        $"""t."Id" = s."vId" AND t."Revision" = s."vRevision"{NoTenant("t.")} """), rows.Count);
                     break;
                 case Kind.InstanceUpdate:
                 {
                     var columns = Of<InstanceEntity>(InstanceColumns);
                     var source = Source([.. columns, C<InstanceEntity>("Id", "Actor"), C<InstanceEntity>("Revision", "Expected")]);
                     dialect.Checked(c, dialect.UpdateJoin("Instances", [.. columns.Skip(1).Select(column => (column.Name, column.Ref("s")))], source,
-                        """t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" """), rows.Count);
+                        $"""t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" AND {Allowed("t.", "s.\"vRetired\"", "s.\"vStatus\"", "s.\"vNextJobGeneration\"")}"""), rows.Count);
                     break;
                 }
                 case Kind.InstanceInsert:
@@ -669,7 +695,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                 case Kind.JournalInsert:
                 {
                     var columns = Of<JournalEntity>(["Partition", "Position", "Instance", "Revision", "Entries"]);
-                    // In send order: a journal row of an actor follows its earlier ones (the Root journal triggers check it).
+                    // In send order: a journal row of an actor follows its earlier ones.
                     dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
                     // Then their sequenced journal ranges, from the entry counts the host counted (row value 5).
                     if (SequencedJournal is { } statements)
@@ -750,7 +776,7 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
         {
             case Kind.InstanceDelete:
                 foreach (var row in rows)
-                    dialect.Checked(c, $"""DELETE FROM "Instances" WHERE "Id" = {P(C<InstanceEntity>("Id"), row[0])} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[1])}""", 1);
+                    dialect.Checked(c, $"""DELETE FROM "Instances" WHERE "Id" = {P(C<InstanceEntity>("Id"), row[0])} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[1])}{NoTenant("")}""", 1);
                 return true;
             case Kind.InstanceUpdate:
             {
@@ -760,7 +786,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
                     var set = string.Join(", ", columns.Skip(1).Select((column, i) => $"\"{column.Name}\" = {P(column, row[i + 1])}"));
                     var alias = P(columns[0], row[columns.Length]);       // a provider-equal spelling (AliasUpdateGuard), or null; one text either way
                     var actor = $" AND ({alias} IS NULL OR \"Id\" = {alias})";
-                    dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])}""", 1);
+                    string Value(string name) { var i = Array.IndexOf(InstanceColumns, name); return P(columns[i], row[i]); }
+                    dialect.Checked(c, $"""UPDATE "Instances" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])} AND {Allowed("", Value("Retired"), Value("Status"), Value("NextJobGeneration"))}""", 1);
                 }
                 return true;
             }

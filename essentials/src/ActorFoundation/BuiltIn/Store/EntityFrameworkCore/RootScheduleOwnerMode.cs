@@ -8,7 +8,7 @@ internal static class RootScheduleOwnerMode
     internal const string Table = "FoundationScheduleOwnerMode";
 
     internal static bool Applies(KernelDb db) => db.UsesRootScheduleControls &&
-        (db.RequiredFormat == StoreFormat.RootShipped || db.UsesRootAuthoredEvents || db.UsesRootDirectTestRuns);
+        (db.UsesRootAuthoredEvents || db.UsesRootDirectTestRuns);
 
     // Seed only as part of creating the store. A missing row on an existing store is damage, not an unbound owner.
     internal static void ConfigureModel(ModelBuilder model, bool sqlite)
@@ -32,10 +32,12 @@ internal static class RootScheduleOwnerMode
         // Null is unbound; an empty actor type is a bound standalone owner. A contender never overwrites the winner.
         var expected = auxiliaryActor ?? "";
         await RootScheduleStatements.For(db).BindOwnerModeAsync(db, expected, bindSource, token);
-        await RequireAsync(db, expected, token, bindSource);
+        var saved = await RequireAsync(db, expected, token, bindSource);
+        if (db.UsesMigrations && !StringComparer.Ordinal.Equals(saved.WorkerTenant, db.WorkerTenant))
+            throw new NotSupportedException("This store requires the same worker dispatcher and tenant as its first owner.");
     }
 
-    internal static async Task RequireAsync(KernelDb db, string expected, CancellationToken token,
+    internal static async Task<RootScheduleStatements.OwnerMode> RequireAsync(KernelDb db, string expected, CancellationToken token,
         Func<FormattableString, FormattableString>? bindSource = null)
     {
         var saved = await RootScheduleStatements.For(db).ReadOwnerModeAsync(db, bindSource, token);
@@ -47,6 +49,7 @@ internal static class RootScheduleOwnerMode
             throw new NotSupportedException("Start the managed schedule owner before admitting schedule work.");
         if (!StringComparer.Ordinal.Equals(saved.ScheduleActor, expected))
             throw new NotSupportedException("This root store is bound to a different schedule owner mode or actor type.");
+        return saved;
     }
 
     private sealed class OwnerModeRow

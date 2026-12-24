@@ -27,10 +27,10 @@ internal sealed partial class PostgresRootAdmission
         TimeSpan? keepFor, DirectReply? reply, ProtectRootStartAsync protectRootStart, CancellationToken token, CancellationToken commitToken,
         string? eventTarget = null)
     {
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var windowMs = (long)ReceiptWindow(deduplicationWindow, keepFor).TotalMilliseconds;
         var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            reply is null ? RootPreparedStarts.OneWayOperation(operation) : operation;
+            reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
         var digest = FoundationRootCreator.OperationDigest(storedOperation);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
         var (duplicate, plan) = await PrepareAsync();
@@ -76,7 +76,7 @@ internal sealed partial class PostgresRootAdmission
 
         // The preparation stays consumed only if the original receipt, birth, and creator transaction commits.
         var write = await RootAdmissionStatements.For(db).WriteStartAsync(db, pin, new(tenant, digest, stage.Reference, windowMs,
-            ClaimFirst: false, plan.Creator, stage.Fingerprint, Fits: true, plan.Header, plan.Payload, reply?.Address), token);
+            plan.Creator, stage.Fingerprint, plan.Header, plan.Payload, reply?.Address), token);
         if (!await RootAdmissionStatements.For(db).IsBeforeDeadlineAsync(db, stage.Deadline, token)) return null;
         if (!write.Claimed)
         {

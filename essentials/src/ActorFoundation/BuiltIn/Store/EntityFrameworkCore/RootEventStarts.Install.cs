@@ -107,7 +107,7 @@ internal static partial class RootEventStarts
         {
             if (createPublicAuthority)
                 await db.Database.ExecuteSqlRawAsync(BridgeTables(RootAuthoredStandaloneEvents.Host, RootAuthoredStandaloneEvents.Transfers,
-                    RootAuthoredStandaloneEvents.PageIndex, db.AllowsDisabledAuthoredStandaloneEvents), token);
+                    RootAuthoredStandaloneEvents.PageIndex), token);
             else
                 await db.Database.ExecuteSqlRawAsync("""
                     LOCK TABLE ONLY "FoundationAuthoredStandaloneEventHost", ONLY "FoundationAuthoredStandaloneEventTransfers" IN ACCESS SHARE MODE
@@ -193,8 +193,7 @@ internal static partial class RootEventStarts
                 CREATE INDEX "{publicTargets}_p" ON "{publicTargets}" {RootPublicEventStarts.PendingTargetColumns};
                 """);
 
-        if (bridge) await ExecuteTwinAsync(BridgeTables(bridgeHost, bridgeTransfers, bridgeTransfers + "_p",
-            db.AllowsDisabledAuthoredStandaloneEvents));
+        if (bridge) await ExecuteTwinAsync(BridgeTables(bridgeHost, bridgeTransfers, bridgeTransfers + "_p"));
 
         var prefix = references?.Prefix ?? "";
         var same = await db.Database.SqlQuery<bool>($"""
@@ -239,8 +238,8 @@ internal static partial class RootEventStarts
         Task ExecuteTwinAsync(string sql) => db.Database.ExecuteSqlRawAsync(references?.Rewrite(sql) ?? sql, token);
     }
 
-    private static string BridgeTables(string host, string transfers, string pageIndex, bool optionalPublisher) => $"""
-        CREATE TABLE "{host}" ({RootAuthoredStandaloneEvents.HostColumns(sqlite: false, optionalPublisher)});
+    private static string BridgeTables(string host, string transfers, string pageIndex) => $"""
+        CREATE TABLE "{host}" ({RootAuthoredStandaloneEvents.HostColumns(sqlite: false)});
         CREATE TABLE "{transfers}" ({RootAuthoredStandaloneEvents.TransferColumns(sqlite: false)});
         CREATE INDEX "{pageIndex}" ON "{transfers}" {RootAuthoredStandaloneEvents.PageColumns};
         """;

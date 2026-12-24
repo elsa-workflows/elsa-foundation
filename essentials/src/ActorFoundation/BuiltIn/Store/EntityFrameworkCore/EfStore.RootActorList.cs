@@ -26,7 +26,7 @@ public sealed partial class EfStore
                 SELECT 1 FROM (VALUES ('"Instances"'), ('"Messages"'), ('"Journal"'), ('"Partitions"'), ('"KernelStoreVersions"'),
                     ('"FoundationRootIssuer"'), ('"FoundationRootBirths"'), ('"FoundationRootReceipts"'),
                     ('"FoundationActorList"'), ('"FoundationWorkflowHistory"'), ('"FoundationWorkflowHistoryFormat"'),
-                    ('"FoundationRetentionPolicies"')) expected(name)
+                    ('"FoundationRetentionPolicies"'), ('"FoundationParkSkippedEvents"')) expected(name)
                 JOIN pg_catalog.pg_class relation ON relation.oid = to_regclass(expected.name)
                 JOIN pg_catalog.pg_namespace ns ON ns.oid = relation.relnamespace
                 WHERE ns.nspname IS DISTINCT FROM pg_catalog.current_schema()
@@ -38,10 +38,9 @@ public sealed partial class EfStore
     // The actor list has one projector. What it projects and which triggers its readers require follow the root
     // capabilities: terminal marks with TerminalSelection, the delete of retired roots with Retirement (format 13 already
     // carries it), Park columns with ParkInspection (kept by the Park metadata trigger), and the v1 projection otherwise.
-    // Written: the writer keeps the list and history (EfStore.RootListWriter.cs), and only the checkpoint writer guard stays.
+    // Written: the writer keeps the list and history (EfStore.RootListWriter.cs), with no trigger.
     internal sealed record ActorListProjection(bool TerminalMarks, bool Retires, bool Park, bool ParkRevision, bool ParkResolution, bool Written)
     {
-        private const string CheckpointWriter = "kernel_require_root_checkpoint_writer";
         private const string QualifiedGuard = "kernel_require_root_actor_list_v13";
 
         internal static ActorListProjection Of(KernelDb db) => new(db.UsesRootTerminalSelection,
@@ -53,9 +52,9 @@ public sealed partial class EfStore
         private string Projector => Qualified ? "kernel_project_root_actor_list_v13" : "kernel_project_root_actor_list";
         // A schema-bound list encodes read filters locally and requires the list and marker in the trigger's schema.
         internal bool SchemaBound => Qualified || Park;
-        // The triggers that keep the actor's own row: the checkpoint writer guard and the projector.
-        internal string[] SourceTriggers => Written ? [CheckpointWriter]
-            : Qualified ? [CheckpointWriter, QualifiedGuard, Projector] : [CheckpointWriter, Projector];
+        // The triggers that project the actor's own row, where the writer does not.
+        internal string[] SourceTriggers => Written ? []
+            : Qualified ? [QualifiedGuard, Projector] : [Projector];
         internal string[] ListTriggers => Park && !Written ? [.. SourceTriggers, "kernel_project_root_park_metadata"] : SourceTriggers;
         internal string[] WorkflowHistoryTriggers => Written ? SourceTriggers : [.. SourceTriggers, "kernel_project_root_workflow_history_v1"];
         internal string TerminalMarkColumn => TerminalMarks ? """l."TerminalRevision" """ : "NULL::bigint";
@@ -225,11 +224,21 @@ public sealed partial class EfStore
     internal static Task InstallRootActorListAsync(KernelDb db, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlRawAsync(ActorListProjection.Of(db).InstallSql, cancellationToken);
 
-    internal const string RootChildParentProjection = """
-        (SELECT p."Reference" FROM "Instances" child JOIN "FoundationRootBirths" p
-            ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
-            WHERE child."FoundationReference" = l."Reference" AND child."FoundationTenant" = l."Tenant")
+    // Reach the listed actor's Instances row through its own birth: both seeks use a primary key. FoundationReference has no
+    // index and retired rows stay in Instances, so matching on it would scan every retained run for each listed actor (#6906).
+    // On PostgreSQL the birth's actor is "C"-collated; compare it under the Instances key collation too, as LoadRootsAsync does.
+    internal static string RootChildParentProjection(bool postgres) => $$"""
+        (SELECT p."Reference" FROM "FoundationRootBirths" own
+            JOIN "Instances" child ON {{(postgres ? PostgresChildInstanceKey : SqliteChildInstanceKey)}}
+                AND child."FoundationReference" = own."Reference" AND child."FoundationTenant" = own."Tenant"
+            JOIN "FoundationRootBirths" p ON p."Actor" = child."Parent" AND p."Tenant" = child."FoundationTenant" AND p."Creation" = 1
+            WHERE own."Reference" = l."Reference" AND own."Tenant" = l."Tenant")
         """;
+
+    private const string PostgresChildInstanceKey =
+        "child.\"Id\" = own.\"Actor\" COLLATE pg_catalog.\"default\" AND child.\"Id\" COLLATE pg_catalog.\"C\" = own.\"Actor\"";
+
+    private const string SqliteChildInstanceKey = "child.\"Id\" = own.\"Actor\"";
 
     // Apply the same complete-escape transform as the projector. List parameters can then be
     // cast to jsonb directly, without resolving a function through the client's search path.

@@ -20,7 +20,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var file = Path.Combine(temp.FullName, "retirement.db");
             var foundation = new SqliteEmbeddedFoundation(file, "retirement-policy", RetirementKind);
-            await foundation.InstallShippedAsync(token);
+            await foundation.InstallAsync(token);
             var policies = (Contract.IActorRetentionPolicies)foundation;
             var scope = EmbeddedTenant.Bind(RetirementKind);
             var immediate = new Contract.ActorRetentionWindows(Finished: TimeSpan.Zero);
@@ -43,10 +43,11 @@ internal static partial class SqliteHostLifetimeChecks
             var fresh = await AdmitAsync("fresh");
             var compound = await AdmitAsync("running");
             var racesJob = await AdmitAsync("running-job");
+            var leftovers = await AdmitAsync("leftovers");
             await using (var host = OpenHost())
             {
                 await host.StartAsync(token);
-                foreach (var root in new[] { finished, expired, protectedActor, fresh, compound, racesJob })
+                foreach (var root in new[] { finished, expired, protectedActor, fresh, compound, racesJob, leftovers })
                     await WaitForRootAsync(reader, scope.Tenant, root, 1, token);
                 var initial = (await reader.ReadFirstRootAsync(scope.Tenant, finished.Id, token))!;
                 var stamp = Seal(initial, finished);
@@ -74,6 +75,16 @@ internal static partial class SqliteHostLifetimeChecks
                     await Task.Delay(25, token);
                 Require(await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token) is { Revision: 1, Status: InstanceStatus.Finished },
                     "the owner preserves an authored deletion-protected actor under immediate durable retention");
+
+                var ended = (await reader.ReadFirstRootAsync(scope.Tenant, leftovers.Id, token))!;
+                using (var probed = new SqliteLeftoverProbe(ended.Actor.Id, "i.\"Parent\" IS NULL OR"))
+                {
+                    Require(await DeleteAsync(leftovers, "leftovers", Seal(ended, leftovers)) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                        "a Delete is admitted for the run that gets leftovers");
+                    await WaitForRetirementAsync(ended.Actor.Id, InstanceStatus.Finished);
+                    Require(probed.Reads == SqliteLeftoverProbe.Leftovers.Length + 1,
+                        $"a run is not retired with jobs, children, handles or a subscription, and is retired once they are gone ({probed.Reads} reads)");
+                }
                 await host.StopAsync(token);
                 Require(host.LastError is null, "the retirement owner stops cleanly");
             }
@@ -112,8 +123,13 @@ internal static partial class SqliteHostLifetimeChecks
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "the ready job-issuing input precedes the admitted compound operation");
 
             await using var successor = OpenHost();
-            await successor.StartAsync(token);
-            await WaitForRetirementAsync(before.Actor.Id, InstanceStatus.Cancelled);
+            using (var probed = new SqliteLeftoverProbe(before.Actor.Id, "i.\"Parent\" IS NULL OR", SqliteLeftoverProbe.RunningLeftovers))
+            {
+                await successor.StartAsync(token);
+                await WaitForRetirementAsync(before.Actor.Id, InstanceStatus.Cancelled);
+                Require(probed.Reads == SqliteLeftoverProbe.RunningLeftovers.Length + 1,
+                    $"a running run is not deleted with a parent or an undone internal message either, and is deleted once they are gone ({probed.Reads} reads)");
+            }
             Require(await held.WaitAsync(token) is { Error: "missing" }, "compound retirement answers the pending held caller once");
             Require(await db.Messages.AllAsync(row => row.Target != before.Actor.Id || row.Done && row.Start == null &&
                 row.Payload == null && row.ReplyTo == null, token), "compound retirement clears its entire pending receipt footprint");
@@ -137,6 +153,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the next command ends the actor and settles the retained job");
             await successor.StopAsync(token);
             Require(successor.LastError is null, "the successor stops cleanly");
+            await RequireLineageRefusalOutsideRuntimeAsync(temp, file, scope.Tenant, compound.Id, before.Actor.Id, token);
             return 0;
 
             SqliteEmbeddedHostedService OpenHost(TimeSpan? cachedWindow = null) =>
@@ -173,6 +190,43 @@ internal static partial class SqliteHostLifetimeChecks
             }
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    // #6928: only the shipped root runtime proves the SQLite lineage's commit source. The shipped context opens the same
+    // store with the lineage capability its callers check, without that runtime, so both lineage writers refuse it before
+    // their first command. Each writer is a separate entry; the private lineage read is the first step of both.
+    private static async Task RequireLineageRefusalOutsideRuntimeAsync(DirectoryInfo temp, string file, string tenant,
+        string reference, string actor, CancellationToken token)
+    {
+        var commands = new Counting();
+        await using var shipped = OpenFoundationDb(file, interceptor: commands);
+        Require(shipped.UsesRootScheduleLineage && !shipped.UsesSqliteRootRuntime,
+            "the shipped SQLite context carries schedule lineage without the root runtime");
+        var stored = Snapshot();
+        await RefusedAsync(() => RootScheduleLineage.BindChildrenAsync(shipped, tenant, reference, ["lineage-witness"], token),
+            "child binding refuses a SQLite store outside the shipped root runtime");
+        await RefusedAsync(() => RootScheduleLineage.MarkRetiredAsync(shipped, tenant, reference, actor, 0, 0, token),
+            "retirement refuses a SQLite store outside the shipped root runtime");
+        var after = Snapshot();
+        Require(commands.Commands == 0 && after.Count == stored.Count &&
+            stored.All(entry => after.TryGetValue(entry.Key, out var bytes) && bytes.AsSpan().SequenceEqual(entry.Value)),
+            "both refusals run no command and leave every store file byte-identical");
+
+        // The store and any WAL or shared-memory file beside it; the host lock file is not the store's.
+        Dictionary<string, byte[]> Snapshot() => temp.EnumerateFiles(Path.GetFileName(file) + "*")
+            .Where(item => item.Name != Path.GetFileName(file) + ".host-lock")
+            .ToDictionary(item => item.Name, item => File.ReadAllBytes(item.FullName));
+
+        static async Task RefusedAsync(Func<Task> action, string witness)
+        {
+            try { await action(); }
+            catch (StoreFormatException error) when (error.Message == "The SQLite lineage owner has no shipped root runtime.")
+            {
+                Require(true, witness);
+                return;
+            }
+            throw new InvalidOperationException(witness);
+        }
     }
 
     private sealed class RetirementActor : Contract.IActorType

@@ -9,7 +9,7 @@ sealed partial class CreationWitness
     internal void RefusalTakeover(bool missing, string control)
     {
         var trace = new List<string>(); _world.Log = trace.Add;
-        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", Wf.Node<IdentityReceiver>("receiver").With(Wf.Event("finish", "finish"))));
+        NativeWorkflows.Registry.Add(Wf.Workflow("creation-probe", Wf.Node<IdentityReceiver>("receiver").With(TestWf.Event("finish", "finish"))));
         Apply(new("take", Actor.Id)); Send(Kinds.Start, 1, start: Spec(1)); Drain();
         Send(Kinds.Suspend, 1); Drain();
         Require(Row.Suspended, "C8", "normal suspend did not reach its durable boundary");

@@ -166,7 +166,7 @@ public static partial class SqliteEmbeddedHosting
                 using var write = AcquireFile(path);
                 var operators = CreateAdmission(write, window, pressure, format, eventHost);
                 return await operators.OperateAsync(scope.Tenant, actor, id, kind, command.Selection!, options?.DueAt, options?.KeepFor,
-                    cancellationToken, thenDelete: command.ThenDelete);
+                    cancellationToken, thenDelete: command.ThenDelete, retryFailedDelivery: command.Mode == Contract.RecoverMode.Retry);
             }
 
             using var file = AcquireFile(path);
@@ -233,7 +233,9 @@ public static partial class SqliteEmbeddedHosting
                 payload is not { Length: > 0 and <= 2_048 })
                 return default;
             var command = RootAdmissionWire.ReadOperatorCommand(payload);
-            if (command is not { Mode: Contract.RecoverMode.Resume, Handles: null, Reason: null }) return default;
+            if (command is not { Handles: null, Reason: null } ||
+                command.Mode != Contract.RecoverMode.Resume && (kind != Contract.Kinds.Recover || command.Mode != Contract.RecoverMode.Retry))
+                return default;
             if (command.ExpectedTarget is { } expected && expected != exact.Actor)
                 return (exact.Actor, null, Contract.RefusalReason.TargetMismatch);
             if (command.ThenDelete && (kind != Contract.Kinds.Terminate || command.ExpectedTarget != exact.Actor ||

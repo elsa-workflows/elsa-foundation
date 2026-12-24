@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Kernel.Native;
 
@@ -32,7 +33,11 @@ public abstract record Binding
 
 public sealed record LiteralBinding(JsonNode? Value) : Binding;
 /// <summary>A variable, or a member of it by a dotted path (a workflow input's member is the variable <c>input</c>'s).</summary>
-public sealed record VariableBinding(string Name, string? Path = null) : Binding;
+public sealed record VariableBinding(string Name, string? Path = null) : Binding
+{
+    /// <summary>The member picked out of the value read, or null to read it whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
+}
 
 /// <summary>A fact of the running instance.</summary>
 public sealed record InstanceBinding(InstanceField Field) : Binding;
@@ -84,7 +89,12 @@ public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IRe
     public bool SameAs(ScriptAccess? other) => other is not null && WorkflowState == other.WorkflowState &&
         Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);
 }
-public sealed record ResultBinding(string Node, string? Path) : Binding;
+public sealed record ResultBinding(string Node, string? Path) : Binding
+{
+    /// <summary>The member picked out of the value read, or null to read it whole.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
+}
+internal sealed record SegmentedResultBinding(string Node, IReadOnlyList<string> Segments) : Binding;
 public sealed record ExpressionBinding(string Text) : Binding;
 
 // ---- the graph -----------------------------------------------------------------------------------------------------
@@ -159,12 +169,15 @@ public sealed class Node(string id, Type type)
 
     public string Id { get; } = id;
     public Type Type { get; } = type;
+    internal string? DeclaredActivityType { get; init; }
+    internal IReadOnlyList<string> PrototypeAbsentCaptures { get; } = typeof(IPrototypeCaptureBehavior).IsAssignableFrom(type)
+        ? ((IPrototypeCaptureBehavior)Activator.CreateInstance(type)!).PreserveAbsentCaptures : [];
     public Dictionary<string, Binding> Inputs { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Node> Children { get; } = [];
     public List<Connection> Connections { get; } = [];
     /// <summary>For a flowchart: the gateway kind of a child, by its id.</summary>
     public Dictionary<string, Gateway> Gateways { get; } = new(StringComparer.Ordinal);
-    /// <summary>For a Switch: its cases, in the order they are tried. A case's branch is the child in its slot (<see cref="Native.Switch.CaseSlot"/>).</summary>
+    /// <summary>For a Switch: its cases, in the order they are tried, and the slot each branch fills.</summary>
     public List<SwitchCase> Cases { get; } = [];
     /// <summary>For a GraphActivity: what it declares.</summary>
     public GraphBoundary? Graph { get; set; }
@@ -196,6 +209,8 @@ public sealed class Node(string id, Type type)
     public bool FaultsOnLostUpdate { get; init; }
     /// <summary>The exact immutable dependency selected at compilation for this Dispatch Workflow in a Test Run.</summary>
     public TestRunChildSelection? TestRunChild { get; init; }
+    internal IReadOnlyDictionary<string, TestRunChildSelection> WorkflowReferencePins { get; init; } =
+        new Dictionary<string, TestRunChildSelection>(StringComparer.Ordinal);
     /// <summary>For a registered leaf or composite: the .NET activity it runs.</summary>
     internal HostedActivityRef? Hosted { get; init; }
     /// <summary>
@@ -203,6 +218,11 @@ public sealed class Node(string id, Type type)
     /// composite reads (spec 1265). Part of the node's recovery material.
     /// </summary>
     internal JsonNode? Structure { get; init; }
+    internal JsonNode? PreparedStructure { get; set; }
+    internal IReadOnlyList<Node> CompositeStartChildren { get; set; } = [];
+    internal IReadOnlyList<Node> CompositeDirectStarts { get; set; } = [];
+    internal IReadOnlyList<Node> CompositeScheduledStartPaths { get; set; } = [];
+    internal IReadOnlyDictionary<string, NativeCompositeVariable>? CompositeVariables { get; set; }
     internal bool? RegisteredFirstBurst { get; init; }
     internal bool CanRunBeforeRecord => !Background && !External && Hosted is not { AccessesWorkflowState: true } && Hosted?.Secrets is not { Count: > 0 } &&
         (RegisteredFirstBurst ?? NativeFirstBurstTypes.GetOrAdd(Type, static type =>
@@ -210,6 +230,9 @@ public sealed class Node(string id, Type type)
             type.IsDefined(typeof(TimerWaitAttribute), inherit: false)));
     internal bool External, Background;
 }
+
+/// <summary>A composite's separately mapped scope declaration and the initial value used for an activation.</summary>
+internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? InitialValue);
 
 /// <summary>Identifies the compiled executable that one isolated Dispatch Workflow may start.</summary>
 public sealed record TestRunChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
@@ -245,11 +268,11 @@ public sealed class Workflow
             node.Background = node.Type.IsDefined(typeof(BackgroundAttribute)) || node.Type == typeof(RegisteredLeaf) && node.Hosted?.Background is not null;
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
-            if (node.Type == typeof(Switch)) Switch.Validate(node, id);
+            if (PrototypeCompositeShape.Definition(node.Type) is { } prototype) prototype.Validate(node, id);
             else if (node.Cases.Count != 0) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' has cases and is no Switch.");
             if (node.Type == typeof(GraphActivity)) GraphActivity.Validate(node, id);
             else if (node.Graph is not null) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares a boundary and is no GraphActivity.");
-            if (node.Type == typeof(Complete)) GraphActivity.ValidateExit(node, Boundary(parent), id);
+            if (typeof(IPrototypeBoundaryExit).IsAssignableFrom(node.Type)) GraphActivity.ValidateExit(node, Boundary(parent), id);
             if (node.Type == typeof(SetOutput))
             {
                 var boundary = Boundary(parent);
@@ -492,7 +515,15 @@ internal static class Hydrator
         var inputs = new JsonObject();
         foreach (var (name, binding) in node.Inputs.OrderBy(input => input.Key, StringComparer.Ordinal))
         {
-            try { inputs[name] = evaluate(binding)?.DeepClone(); }
+            try
+            {
+                var value = evaluate(binding);
+                if ((value is null || value.GetValueKind() == System.Text.Json.JsonValueKind.Null) &&
+                    node.Hosted!.RequiredNullRefusals.TryGetValue(name, out var target))
+                    throw new NativeExpressionException($"{NullContract.RefusedCode}: {target} does not accept null.")
+                        { Code = NullContract.RefusedCode };
+                inputs[name] = value?.DeepClone();
+            }
             catch (NativeExpressionException failed) when (failed.Input is null) { throw failed.For(name); }
         }
         return inputs;

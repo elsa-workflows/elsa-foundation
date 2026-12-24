@@ -8,6 +8,7 @@ namespace Elsa.Workflows.Publishing.Releases;
 
 /// <summary>Opt-in transport parsing only; grants no owner import, publication or start capability.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-releases")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "WorkflowReleaseTransport", DisplayName = "Workflow release transport", Description = "Bounded compiler-free release transport and declared graph verification; owner semantic validation remains required.")]
 public class WorkflowReleaseTransportFeature : IShellFeature, IPostConfigureShellServices

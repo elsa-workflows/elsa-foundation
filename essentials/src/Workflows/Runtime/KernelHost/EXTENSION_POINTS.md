@@ -3,7 +3,7 @@
 The per-project catalog of `Elsa.Workflows.Runtime.KernelHost`, which serves a shell's publications on the clean-slate
 kernel. The [README](README.md) describes the serving rules and limits; this catalog lists what the project implements,
 what it adds, and what it consumes. It also records what `Elsa.Workflows.Runtime.KernelInProcessHosting` registers for
-the runner (the secret mask and the connection admission), since that project has no catalog of its own.
+the runner (the secret mask and the connection admission) and how it selects the engine store, since that project has no catalog of its own.
 
 ## Composition
 
@@ -53,6 +53,25 @@ module's availability reason for the pinned activity version.
 - **Override:** register your own mask before the feature, or `services.Replace(...)` it after. A protected HTTP job on
   the kernel does not resolve it: `KernelShellRuntime` masks that job's values with its own `DefaultRuntimeSecretMask`.
 
+## Selected providers
+
+### `IEngineStoreProvider` *(Contract — `Elsa.ActorFoundation.BuiltIn.Hosting`, namespace `Kernel.Foundation.Hosting`; selected by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
+- **Kind:** Named provider. A shell can register several and uses exactly one, chosen by the hosting feature's `Provider` setting.
+- **Signature:** `Name`, `Create(EngineStoreHost)`, which returns an `IEngineStore`. A store that can also write in the
+  Runtime store's transaction returns an `ITransactionSharingEngineStore`.
+- **Implementations:** `SqliteEngineStoreProvider` and `PostgresEngineStoreProvider`. The hosting feature creates these two itself
+  from its `SqlitePath` and `PostgresConnectionString` settings.
+- **Add one:** register an instance from your own shell feature with
+  `services.AddSingleton<IEngineStoreProvider>(new MyProvider(...))`, and set `Provider` to its name. The feature order does not
+  matter: the host selects it in `PostConfigureServices`. The provider brings its own settings and prepares its own schema. The host's
+  EF migration policy (apply or validate) reaches only the two built-in providers; yours needs a setting of its own.
+- **Refusals:** a name that nobody registered, a name that is registered twice, a built-in name, and a registration that is not an instance
+  fail composition. `AtomicAdmission: true` is refused for a store that cannot share a transaction.
+- **Limit:** a package outside this repository can wrap a built-in provider, as the host tests do, but cannot write one from
+  scratch: the owner that runs actors attaches to `InlineRootRequests` through the engine's internal store contract. Until
+  [ADR 0102](../../../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) is complete, a new
+  kind of database needs changes in this repository too.
+
 ## Registered scoped state
 
 ### `WorkflowConnectionAdmission` *(Core model — `Elsa.Workflows.Runtime.Core.Models`; registered by `Elsa.Workflows.Runtime.KernelInProcessHosting`)*
@@ -88,7 +107,7 @@ module's availability reason for the pinned activity version.
 
 - `KernelServing` is a sealed host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
   `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
-  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` over its executable store as
+  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` with its store and installed activity registry as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
 - `KernelHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
   and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused
@@ -130,6 +149,6 @@ The optional `IActorCommittedStateReads` foundation read (spec 1266) returns one
 commit. The shipped SQLite and PostgreSQL profiles implement it; an isolated scope reads only an isolated Test Run root
 and an ordinary scope only an ordinary root. `KernelRuns.ReadCommittedStateAsync` calls it when the host's reads
 offer it and returns nothing otherwise. Kernel run inspection uses it to show a run's current workflow variable values;
-the retained API applies the sensitive-inspect permission to them, as it does to outputs. Actor user task reconciliation
-(`KernelUserTaskRuntime` in KernelInProcessHosting) reads each task's run checkpoint through the same read and refuses
-user task waits when the host's reads do not offer it.
+the retained API applies the sensitive-inspect permission to them, as it does to outputs. The registered User Tasks
+module reads its tracked waits through `IWorkflowWaits` and uses the exact resumed event receipt to settle the durable
+task journal.

@@ -52,8 +52,9 @@ public sealed class SecretsEntityFrameworkCoreFeatureTests
         Assert.NotSame(repository, second.ServiceProvider.GetRequiredService<ISecretRepository>());
         Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ISecretRepository)).Lifetime);
         var hosted = Assert.Single(provider.GetServices<IHostedService>().OfType<EfModuleMigrator<SecretsDbContext>>());
-        var initializer = Assert.Single(provider.GetServices<IShellInitializer>().OfType<EfModuleMigrator<SecretsDbContext>>());
-        Assert.Same(hosted, initializer);
+        Assert.Same(provider.GetRequiredService<EfModuleMigrator<SecretsDbContext>>(), hosted);
+        Assert.Single(provider.GetServices<ShellInitializerRegistration>(),
+            registration => registration.InitializerType == typeof(EfModuleMigrator<SecretsDbContext>));
     }
 
     [Theory]

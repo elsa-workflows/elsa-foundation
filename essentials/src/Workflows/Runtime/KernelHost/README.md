@@ -6,7 +6,7 @@ the Native model's definitions.
 
 - `NativeExecutableMapper` maps a `WorkflowExecutable` to a `Kernel.Native.Workflow`, or refuses it with a
   `NativeMappingRefusedException` (`activity-unsupported` or `binding-unsupported`) that names the node and, where it
-  matters, the input. `MapStoredAsync` maps a stored artifact by its id, which a host passes as
+  matters, the input. A host passes its installed `IActivityRegistry` to `MapStoredAsync` and uses the result as
   `NativeExecutionOptions.ResolveWorkflow`: after a restart the registry holds what the slots serve, and an instance
   started on an earlier version loads that version from the executable store at its next turn.
 - `KernelActivationCoordinator` is a kernel host's `IWorkflowActivationCoordinator`. It maps first, checks the routes
@@ -40,7 +40,7 @@ the Native model's definitions.
     instead."
   - without child workflows, a Dispatch Workflow, waited or not: "Dispatch Workflow doesn't run on this host yet. Remove
     it, or start the other workflow from an HTTP endpoint or an event."
-  - with an edge that serves no wait routes (`HttpWaits: false`), an HTTP Endpoint that waits: one anywhere but where
+  - with an edge that serves no wait routes (`RequestWaits: false`), an HTTP Endpoint that waits: one anywhere but where
     the workflow begins, or one there whose start-a-workflow option (`CanStartWorkflow`) is off, as it is by default on
     the old core: "An HTTP Endpoint that waits for a request doesn't run on this host yet: only one that starts the
     workflow does. Turn on its start-a-workflow option and put it where the workflow begins, or wait for an event
@@ -50,8 +50,7 @@ the Native model's definitions.
     state and history size limits still bound the turn, and so does `MaxActivitiesPerBurst` (10,000 activities, the
     same however loaded the host is). `MaxBurstDuration` (30 s) is a backstop that keeps one turn from holding its node,
     not a correctness bound. Past either the workflow faults with `native.burst.limit`, saying what it ran and what to
-    change. The 1,000-item ForEach cap stands. A PostgreSQL host reads whether its store format takes self-sends from
-    `PostgresPreviewHosting.TakesSelfSends`.
+    change. The 1,000-item ForEach cap stands. The built-in PostgreSQL and SQLite stores take self-sends.
 - `KernelHttpEdge` matches a request's method and edge-relative path against the published routes before reading its body.
   `Start` makes a workflow start with the request and its decoded route values as the trigger. With `HttpWaits` enabled,
   `Wait` makes an event request on the resolved key of the published template. A mid-flow HTTP Endpoint declares a literal
@@ -82,13 +81,19 @@ Each is refused with the node and input named, and the refusal says what to chan
   a run begins. Unbound, an HttpEndpoint only waits and an Event may start a run, as on the old core.
 - A loop body reads its own loop's item or index, or an outer loop's when no loop between declares the same name. A read
   of an outer loop's item from inside an inner ForEach is refused.
-- A Flowchart's start node is placed first among its children, which is where Native starts. A start node that a
-  connection leads to, while another child has none, is refused, since Native would start at that other child.
+- The Flowchart module supplies the compiled graph and trigger entry paths. It refuses an explicit start with an
+  inbound connection when another child has none.
+- A completed registered leaf can return ordered `Effect.Exit` selections. The kernel applies them together to the
+  nearest enclosing reusable activity, where the boundary resolves the outcomes and captures the reusable result.
+  Complete uses this contract. Its registration treats a stored null literal for the optional computed outcome as
+  absent. The flag is read by the host from the registration, so the designer still publishes the same input shape.
 - A result read the mapper has no path for is refused, such as an HttpEndpoint's whole result; the reads it maps are in
   [definitions on the kernel](../../../../../docs/architecture/definitions-on-the-kernel.md#mapping-rules). An
   HttpEndpoint's ParsedContent reads alike for a JSON or text body; for a body with no content type the old core reads
   null and Native the body.
-- Container-scoped variables, other than a loop's item and index, and a Parallel with a threshold and an empty branch.
+- A Flowchart's own variables. A Sequence, or an installed composite whose structure supports scoped variables, runs the
+  ones it declares, except one whose protection policy this host cannot keep.
+- A Parallel with a threshold and an empty branch.
 - A Dispatch Workflow names a definition; the Native model asks the host's `NativeExecutionOptions.ServedWorkflow` for
   the artifact that serves it when the child starts. It is read inside the turn, so a turn that runs again after a lost
   commit may start a version published in between.
@@ -97,6 +102,9 @@ Not refused, but different from the old core: a Publish Event with a correlation
 hold that correlation id, as on the old core, and starts no run. Event starts listen on the event name alone
 ([spec 1259](../../../../../specs/1259-kernel-event-inputs/spec.md)). An event from outside a workflow (the event
 ingress or the operator resume) carries no correlation id, so it reaches every Event wait of its name.
+
+The registered Flowchart wraps historical live checkpoints in a versioned envelope on their next callback. A rollback to a
+binary that predates the envelope requires the stopped pre-upgrade store backup.
 
 ## Serving
 
@@ -118,8 +126,8 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
   references, and their slots from the slot authority. It serves each active slot as `EnsureServingAsync` does. A host
   runs it before its node runs a turn, so a due turn of an instance in flight finds its workflow served.
 - After a restart the registry holds the versions the slots serve. An instance started on an earlier version loads it at
-  its next turn, through `NativeExecutionOptions.ResolveWorkflow` (`NativeExecutableMapper.MapStoredAsync` over the
-  executable store). The loaded version joins the registry and serves no route or schedule. A migration's check reads
+  its next turn, through `NativeExecutionOptions.ResolveWorkflow` (`NativeExecutableMapper.MapStoredAsync` with the
+  executable store and the host's installed activity registry). The loaded version joins the registry and serves no route or schedule. A migration's check reads
   the registry only, so it names such a version unavailable until a turn has loaded it.
 - A definition serves one scheduled channel in release 1. Its schedule actors are keyed by definition and trigger, so a
   second slot that would schedule the same trigger is refused at the serving check, and the refusal says to publish

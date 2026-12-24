@@ -201,6 +201,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The SQLite file activity design, workflow design and the import share.</summary>
     public string DesignDatabase => Path.Join(_root.FullName, "design.db");
 
+    internal string ActorDatabase => Path.Join(_root.FullName, "kernel.db");
+
     /// <summary>
     /// Starts a host, activates its shell, waits for its startup tasks (catalog reconciliation among them) and checks the
     /// catalog holds the built-in activities an imported body converts to. Without <paramref name="withPublishing"/> the
@@ -379,8 +381,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         var features = $"CShells:Shells:{ShellName}:Features:";
         var design = Sqlite(Path.Join(root, "design.db"));
-        var hosting = withHttp ? WorkflowsRuntimeKernelHostingFeature.FeatureName
-            : WorkflowsRuntimeKernelOptionalHttpHostingFeature.FeatureName;
+        const string hosting = WorkflowsRuntimeKernelHostingFeature.FeatureName;
         const string artifacts = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
         var settings = new Dictionary<string, string?>
         {
@@ -397,7 +398,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         foreach (var feature in Features
                      .Concat(withPublishing ? ["Elsa3ImportActivitiesPublishing"] : [])
                      .Concat(withPublishSeam ? [Elsa3ImportPublishSeamFeature.Name] : [])
-                     .Concat(withHttp ? [] : ["KernelActivitiesScheduling"]))
+                     .Concat(withHttp ? ["KernelActivitiesHttp"] : []))
             settings.TryAdd($"{features}{feature}", null);
         return settings;
     }
@@ -425,6 +426,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "ActivitiesDispatchWorkflowDesign",
         "ActivitiesGraphDesign",
         "ActivitiesGraphRuntimeHosting",
+        "KernelActivitiesScheduling",
         "ActivitiesDesignApi",
         "ActivitiesDesignEntityFrameworkCore",
         "ActivitiesDesignReconciliation",
@@ -858,6 +860,20 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             return null;
         var output = await runs.ReadTerminalOutputAsync(actor, endedAt, includeValues: true);
         return output?.Values is { } values ? JsonNode.Parse(values)?.AsObject() : null;
+    }
+
+    /// <summary>
+    /// The value a step's input or output held, by input key or output name, read as an operator reads it: inspection lists
+    /// the recorded value and the payload route returns it.
+    /// </summary>
+    public async Task<JsonNode?> ReadStepValueAsync(ActivityExecutionInspectionSummaryProjection step, ActivityExecutionInspectionValueSubject subject, string name)
+    {
+        var path = $"runtime/workflows/instances/{Uri.EscapeDataString(step.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(step.ActivityExecutionId)}";
+        var inspection = await GetJsonAsync(path);
+        var recorded = inspection["valueSnapshots"]!.AsArray().LastOrDefault(value =>
+                (string?)value!["subject"] == subject.ToString() && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
+            ?? throw new Xunit.Sdk.XunitException($"Step '{step.ExecutableNodeId}' has no recorded {subject} '{name}': {inspection.ToJsonString()}");
+        return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload?format=plain"))["payload"];
     }
 
     // ---- HTTP ----------------------------------------------------------------------------------------------------

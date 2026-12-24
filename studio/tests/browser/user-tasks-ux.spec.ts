@@ -1,3 +1,4 @@
+import { showFormControls, showFormProperties, turnOffFormAutosave } from "../formDesignerPanels";
 import { confirmNewResource } from "../newResourceDialog";
 import { expect, test } from "@playwright/test";
 
@@ -63,11 +64,9 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     await expect(formId).toHaveValue("purchase-form-with-a-long-identifier");
     await expect(page.getByRole("tab", { name: "Versions", exact: true })).toBeVisible();
     const fieldPalette = page.getByRole("complementary", { name: "Field palette", exact: true });
-    const expandControls = page.getByRole("button", { name: "Expand controls panel", exact: true });
-    if (await expandControls.isVisible()) await expandControls.click();
+    await showFormControls(page);
     await fieldPalette.getByRole("button", { name: "Text input", exact: true }).click();
-    const expandProperties = page.getByRole("button", { name: "Expand properties panel", exact: true });
-    if (await expandProperties.isVisible()) await expandProperties.click();
+    await showFormProperties(page);
     const existingFormCheckbox = page.getByRole("checkbox", { name: "Required", exact: true });
     expect((await existingFormCheckbox.boundingBox())!.width).toBeLessThanOrEqual(20);
     expect((await existingFormCheckbox.boundingBox())!.height).toBeLessThanOrEqual(20);
@@ -83,9 +82,9 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     await expect(formId).toBeEnabled();
     await formId.fill("new-form");
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("New form");
-    if (await expandControls.isVisible()) await expandControls.click();
+    await showFormControls(page);
     await fieldPalette.getByRole("button", { name: "Text input", exact: true }).click();
-    if (await expandProperties.isVisible()) await expandProperties.click();
+    await showFormProperties(page);
     const newFormCheckbox = page.getByRole("checkbox", { name: "Required", exact: true });
     expect((await newFormCheckbox.boundingBox())!.width).toBeLessThanOrEqual(20);
     expect((await newFormCheckbox.boundingBox())!.height).toBeLessThanOrEqual(20);
@@ -149,6 +148,7 @@ for (const width of [360, 1440]) {
     const versionsTab = page.getByRole("tab", { name: "Versions", exact: true });
     await expect(designerTab).toHaveAttribute("aria-selected", "true");
     await expect(workspace.getByRole("tab")).toHaveCount(4);
+    await turnOffFormAutosave(page);
     if (width <= 600) await page.getByRole("button", { name: "Expand properties panel" }).click();
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("Unsaved designer copy");
     await designerTab.press("End");

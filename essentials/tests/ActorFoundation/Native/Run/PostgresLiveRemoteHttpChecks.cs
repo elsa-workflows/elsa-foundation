@@ -44,7 +44,7 @@ internal static class PostgresLiveRemoteHttpChecks
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootShipped(options, new(LiveWorkflowActor.ActorType, false));
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, LiveWorkflowActor.ActorType, protectsStarts: false);
         var ownerConnection = new NpgsqlConnectionStringBuilder(connection)
         {
             ApplicationName = "elsa-live-reply-owner",
@@ -55,20 +55,19 @@ internal static class PostgresLiveRemoteHttpChecks
         await using var db = Open();
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the PostgreSQL database is empty");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
 
         const string owner = "a-workflow-owner";
         const string caller = "z-http-caller";
         var scope = ContractScopes.Bind("postgres-live-replies");
         var body = new string('π', 96 * 1024);
-        var serving = new KernelServing(capabilities: new(Schedules: false, Children: false, HttpWaits: false));
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("reply", Wf.Sequence("main",
-            Wf.HttpEndpoint("open", "reply"), Wf.Respond("answer", body, 202))), stop);
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("oversized", Wf.Sequence("main",
-            Wf.HttpEndpoint("open", "oversized"), Wf.Node<OverWireBudget>("answer"))), stop);
-        await serving.ServeHostWorkflowAsync(Wf.Workflow("end-only", Wf.HttpEndpoint("open", "end-only")), stop);
-        var flowchart = NativeExecutableMapper.Map(ExecutableOf("mapped-http", "mapped-http",
+        var serving = new KernelServing(capabilities: new(Schedules: false, Children: false, RequestWaits: false)).WithPrototypeHttp();
+        await serving.ServeHostWorkflowAsync(Wf.Workflow("reply", TestWf.Sequence("main",
+            PrototypeHttp.HttpEndpoint("open", "reply"), PrototypeHttp.Respond("answer", body, 202))), stop);
+        await serving.ServeHostWorkflowAsync(Wf.Workflow("oversized", TestWf.Sequence("main",
+            PrototypeHttp.HttpEndpoint("open", "oversized"), Wf.Node<OverWireBudget>("answer"))), stop);
+        await serving.ServeHostWorkflowAsync(Wf.Workflow("end-only", PrototypeHttp.HttpEndpoint("open", "end-only")), stop);
+        var flowchart = MapPrototype(ExecutableOf("mapped-http", "mapped-http",
             Node("flow", Types.Flowchart, structure: Structure("elsa.flowchart.structure", new
             {
                 startNodeId = "open",
@@ -79,7 +78,7 @@ internal static class PostgresLiveRemoteHttpChecks
                 Node("answer", Types.WriteHttpResponse, [Literal("StatusCode", 201, "Int32"), Literal("Body", "mapped flowchart")]))])),
             serving.Capabilities);
         await serving.ServeHostWorkflowAsync(flowchart, stop);
-        var model = new LiveWorkflowActor([new NativeExecutionModel(serving.Registry)]);
+        var model = new LiveWorkflowActor([new PrototypeEffectModel(new NativeExecutionModel(serving.Registry))]);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(125), PollInterval = TimeSpan.FromMilliseconds(25) };
         var edge = PostgresPreviewHosting.CreateRequests(Open, caller, model.Type);
         var ownerEdge = PostgresPreviewHosting.CreateRequests(Open, owner, model.Type);
@@ -240,7 +239,7 @@ internal static class PostgresLiveRemoteHttpChecks
         {
             var body = JsonValue.Create(new string('π', 3 * 1024 * 1024));
             var reply = Values.From(new NativeHttpResponse(202, "text/plain", body));
-            return new(Complete().With(new EmitEffect("response", reply)));
+            return new(Complete().With(PrototypeEffects.Emit("response", reply)));
         }
     }
 

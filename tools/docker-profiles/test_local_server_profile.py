@@ -57,23 +57,20 @@ class LocalServerProfileTests(unittest.TestCase):
             self.assertEqual(initial_status, helper.git(original, "status", "--porcelain"))
 
     def test_profile_choices_are_the_canonical_recipes(self):
-        """--profile builds essentials or core; Image Builder accepts only Core, whose recipe needs no settings or add-ons."""
         root = Path(__file__).resolve().parents[2]
-        for arguments, profile, image_builder in (
-            ([], "essentials", False), (["--profile", "essentials"], "essentials", False),
-            (["--profile", "core"], "core", False), (["--profile", "core", "--image-builder"], "core", True),
+        for arguments, profile in (
+            ([], "essentials"), (["--profile", "essentials"], "essentials"),
+            (["--profile", "core"], "core"),
         ):
             with self.subTest(arguments=arguments), patch.object(helper, "build") as build, \
                     patch("sys.argv", ["local-server-profile.py", *arguments]):
                 helper.main()
                 self.assertEqual(build.call_args.args[1], profile)
-                self.assertEqual(build.call_args.args[5], image_builder)
                 self.assertTrue((root / helper.PROFILE_ROOT / profile / "Dockerfile").is_file())
         for arguments, message in (
             (["--profile", "essentials-curated"], "invalid choice"),
             (["--profile", "elsa3-import"], "invalid choice"),
-            (["--image-builder"], "--image-builder currently supports the core profile"),
-            (["--profile", "essentials", "--image-builder"], "--image-builder currently supports the core profile"),
+            (["--profile", "core", "--image-builder"], "unrecognized arguments: --image-builder"),
         ):
             with self.subTest(arguments=arguments), patch.object(helper, "build") as build, \
                     patch("sys.argv", ["local-server-profile.py", *arguments]), \

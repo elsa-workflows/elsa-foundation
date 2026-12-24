@@ -85,74 +85,31 @@ class CorePreviewCompositionTests(unittest.TestCase):
                 acceptance.sqlite_markers(path)
             self.assertFalse(path.exists())
 
-    @staticmethod
-    def marker_source(definitions):
-        return """
+    def test_the_shipped_marker_comes_from_the_store_source(self):
+        source = """
             internal const int StoreSchemaVersion = 3;
             internal const int JournalCodecVersion = 1;
-            internal static StoreFormat RootShipped => Current with { MessageProtocol = 34 };
-            private const int Sqlite = 2;
-            private const int PostgreSql = 1;
-            private const int PostgreSqlShippedRevision = 19;
-            _ when db.RequiredFormat == StoreFormat.RootShipped ||
-                db.RequiredFormat == StoreFormat.RootOptionalAuthoredStandaloneEventQualification =>
-                sqlite ? SqliteShippedRevision : PostgreSqlShippedRevision,
-        """ + definitions
-
-    def test_sqlite_markers_accept_a_decimal_or_a_same_file_alias(self):
-        for declarations in (
-            "private const int SqliteShippedRevision = 17;",
-            "private const int SqliteShippedRevision = SqlitePlaybackDescendantsRevision;\n"
-            "private const int SqlitePlaybackDescendantsRevision = 17;",
-            "private const int SqliteShippedRevision = SqlitePlaybackDescendantsRevision;\n"
-            "private const int SqlitePlaybackDescendantsRevision = SqliteDefinitionRevision;\n"
-            "private const int SqliteDefinitionRevision = 17;",
-        ):
-            with self.subTest(declarations=declarations), patch.object(acceptance, "STORE_VERSIONS") as source:
-                source.read_text.return_value = self.marker_source(declarations)
-                self.assertEqual([(1, 3, 34, 1), (2, 2, 17, 24)], acceptance.shipped_markers('sqlite'))
-                self.assertEqual([(1, 3, 34, 1), (2, 1, 19, 24)], acceptance.shipped_markers('postgres'))
-
-    def test_assignment_capture_uses_the_current_provider_revisions(self):
-        declarations = self.marker_source("""
-            internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
-            _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture => sqlite ? 40 : 37,
-        """).replace('MessageProtocol = 34', 'MessageProtocol = 40')
-        arm = '_ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,\n'
-        with patch.object(acceptance, "STORE_VERSIONS") as source:
-            source.read_text.return_value = declarations + arm
-            self.assertEqual([(1, 3, 40, 1), (2, 2, 41, 24)], acceptance.shipped_markers('sqlite'))
-            self.assertEqual([(1, 3, 40, 1), (2, 1, 38, 24)], acceptance.shipped_markers('postgres'))
-            for invalid in (declarations, declarations + arm + arm):
-                source.read_text.return_value = invalid
+            internal static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
+            internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
+        """
+        with patch.object(acceptance, "STORE_VERSIONS") as versions:
+            versions.read_text.return_value = source
+            self.assertEqual([(1, 3, 42, 1)], acceptance.shipped_markers())
+            for invalid in (source.replace('= 42 }', '= unknown }'), source.replace('StoreSchemaVersion = 3', 'StoreSchemaVersion = Other'),
+                            source + source):
+                versions.read_text.return_value = invalid
                 with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
-                    acceptance.shipped_markers('sqlite')
+                    acceptance.shipped_markers()
 
-    def test_sqlite_markers_refuse_an_unresolved_ambiguous_or_cyclic_alias(self):
-        for declarations in (
-            "",
-            "private const int Revision = 17;\nprivate const int Revision = 18;",
-            "private const int Revision = SqliteShippedRevision;",
-            "private const int Revision = 16 + 1;",
-        ):
-            with self.subTest(declarations=declarations), patch.object(acceptance, "STORE_VERSIONS") as source:
-                source.read_text.return_value = self.marker_source("private const int SqliteShippedRevision = Revision;\n" + declarations)
-                with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):
-                    acceptance.shipped_markers('sqlite')
+    def test_a_store_that_an_earlier_preview_installed_is_refused(self):
+        expected = acceptance.shipped_markers()
+        with self.assertRaisesRegex(ValueError, 'shipped markers'):
+            acceptance.require_markers('SQLite', [*expected, (2, 2, 42, 34)], expected)
 
-    def test_a_legacy_definitions_stamp_cannot_qualify_the_shipped_store(self):
-        for provider in ('sqlite', 'postgres'):
-            with self.subTest(provider=provider):
-                expected = acceptance.shipped_markers(provider)
-                format_row, definitions_row = expected
-                old_rows = [format_row, (*definitions_row[:3], 0)]
-                with self.assertRaisesRegex(ValueError, 'shipped markers'):
-                    acceptance.require_markers(provider, old_rows, expected)
-
-    def test_a_different_sqlite_profile_is_refused_even_with_both_markers(self):
+    def test_a_different_sqlite_profile_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "kernel.sqlite"
-            expected = acceptance.shipped_markers('sqlite')
+            expected = acceptance.shipped_markers()
             with closing(sqlite3.connect(path)) as store:
                 store.execute('PRAGMA journal_mode = WAL')
                 store.execute('CREATE TABLE "KernelStoreVersions" ("Id", "StoreSchema", "MessageProtocol", "JournalCodec")')

@@ -3,18 +3,19 @@ using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
 using Kernel.Foundation.Contracts;
 using Kernel.Foundation.Sqlite;
+using Kernel.Native.Run;
 using Kernel.Native;
 using Kernel.WorkflowActor;
 
 namespace Elsa.Workbench.Qualification;
 
-internal static partial class WorkbenchPostgresPreview
+internal static partial class WorkbenchChecks
 {
     private static async Task VerifyNativeDestinationsAsync(string directory, CancellationToken token)
     {
         const string variable = "balance";
         var definition = new Workflow("assignment-destination-proof",
-            Wf.Sequence("root",
+            TestWf.Sequence("root",
                 Wf.Node<FixtureResult>("bound-result").Capture(variable),
                 Wf.GraphActivity("shadow", new GraphBoundary { Variables = [new(variable)] },
                     Wf.Set("local-write", variable, Binding.Literal(840))),
@@ -34,7 +35,7 @@ internal static partial class WorkbenchPostgresPreview
         var scope = EmbeddedTenant.Bind("fixture-assignments");
         var foundation = new SqliteEmbeddedFoundation(Path.Combine(directory, "assignment-destination.sqlite"),
             "assignment-destination-owner", WorkflowActor.ActorType);
-        await foundation.InstallShippedAsync(token);
+        await foundation.InstallAsync(token);
         await using var owner = foundation.CreateHostedService(new WorkflowActor([model]), reason => throw new InvalidOperationException(reason));
         await owner.StartAsync(token);
         var reads = foundation.CreateReads();

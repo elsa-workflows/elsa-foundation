@@ -77,6 +77,10 @@ public interface IActorParkInboxReads
 {
     bool SupportsParkInbox { get; }
 
+    /// <summary>Whether this committed Park selection has one supported and exact failed delivery to retry.</summary>
+    ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+
     /// <summary>Returns null if the selected mark changed or the Park advanced since the preceding page.</summary>
     ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,
         PageToken? from = null, CancellationToken cancellationToken = default);
@@ -103,6 +107,13 @@ public interface IActorCommittedStateReads
 {
     ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>Optional positive proof that the exact actor incarnation was durably retired in the bound scope.</summary>
+public interface IActorCommittedRetirementReads
+{
+    /// <summary>Returns false when a matching committed retirement cannot be established.</summary>
+    ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Optional bounded access to the retained, actor-local sequence of committed journal entries.</summary>

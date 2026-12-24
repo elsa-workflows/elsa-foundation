@@ -114,21 +114,21 @@ public sealed class NativeEventInputsTests
         var (_, waiting) = await WaitAsync(Wait(expiresAt: Deadline));
         var deadline = Deadline.ToUnixTimeMilliseconds();
 
-        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1));
-        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline));
+        Assert.Single(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline - 1, EventCorrelation.LegacyTestWaitLabel));
+        Assert.Empty(NativeTestRunWaitControl.ReadActive(waiting.Native, deadline, EventCorrelation.LegacyTestWaitLabel));
     }
 
     [Fact]
     public async Task A_local_publish_resumes_the_wait_of_its_own_instance_without_a_kernel_publish()
     {
-        var workflow = Wf.Workflow("workflow", Wf.Parallel("root", null, Wait(), Publish(local: true)));
+        var workflow = Wf.Workflow("workflow", TestWf.Parallel("root", null, Wait(), Publish(local: true)));
         var model = Model(workflow);
         var first = await NativeTurn.StartAsync(model, workflow);
 
         Assert.Empty(first.Published);
         var local = Assert.Single(first.Sent);
         Assert.Equal(first.Instance.Ref, local.Target);
-        Assert.Equal(NativeKinds.LocalEvent, local.Message.Kind);
+        Assert.Equal(NativeKinds.LocalKey, local.Message.Kind);
 
         var resumed = await first.ResumeAsync(model);
         Assert.Equal(Contract.ActorStatus.Finished, resumed.Status);
@@ -138,7 +138,7 @@ public sealed class NativeEventInputsTests
     [Fact]
     public async Task A_local_publish_with_a_correlation_id_resumes_only_the_waits_that_hold_it()
     {
-        var workflow = Wf.Workflow("workflow", Wf.Parallel("root", null,
+        var workflow = Wf.Workflow("workflow", TestWf.Parallel("root", null,
             Wait("a", correlationId: "order-1"), Wait("b", correlationId: "order-1"), Wait("other", correlationId: "order-2"), Wait("plain"),
             Publish(correlationId: "order-1", local: true)));
         var model = Model(workflow);
@@ -154,7 +154,7 @@ public sealed class NativeEventInputsTests
     [Fact]
     public async Task A_local_publish_does_not_resume_a_wait_past_its_match_deadline()
     {
-        var workflow = Wf.Workflow("workflow", Wf.Parallel("root", null,
+        var workflow = Wf.Workflow("workflow", TestWf.Parallel("root", null,
             Wait("late", expiresAt: DateTimeOffset.FromUnixTimeMilliseconds(NativeTurn.DefaultNow)), Wait("open"), Publish(local: true)));
         var model = Model(workflow);
         var first = await NativeTurn.StartAsync(model, workflow);
@@ -168,7 +168,7 @@ public sealed class NativeEventInputsTests
     public async Task A_cancelled_correlated_wait_removes_both_subscriptions()
     {
         // The first branch to finish ends the Parallel and cancels the other: here the wait for "other" wins.
-        var workflow = Wf.Workflow("workflow", Wf.Parallel("root", 1, Wait("paid", correlationId: "order-1"), Wait("other", name: "other")));
+        var workflow = Wf.Workflow("workflow", TestWf.Parallel("root", 1, Wait("paid", correlationId: "order-1"), Wait("other", name: "other")));
         var model = Model(workflow);
         var waiting = await NativeTurn.StartAsync(model, workflow);
         var paid = waiting.Native.Waits.Single(wait => waiting.Native.Frames[wait.Value.Frame].Node == "paid").Key;
@@ -184,7 +184,7 @@ public sealed class NativeEventInputsTests
     [Fact]
     public async Task A_local_publish_without_a_correlation_id_resumes_a_correlated_wait()
     {
-        var workflow = Wf.Workflow("workflow", Wf.Parallel("root", null, Wait(correlationId: "order-1"), Publish(local: true)));
+        var workflow = Wf.Workflow("workflow", TestWf.Parallel("root", null, Wait(correlationId: "order-1"), Publish(local: true)));
         var model = Model(workflow);
 
         var resumed = await (await NativeTurn.StartAsync(model, workflow)).ResumeAsync(model);
@@ -210,7 +210,7 @@ public sealed class NativeEventInputsTests
     {
         var wait = Wait();
         wait.Inputs["ExpiresAt"] = "not a date";
-        var workflow = Wf.Workflow("waiter", Wf.Sequence("root", wait));
+        var workflow = Wf.Workflow("waiter", TestWf.Sequence("root", wait));
 
         var turn = await NativeTurn.StartAsync(Model(workflow), workflow);
 
@@ -230,7 +230,7 @@ public sealed class NativeEventInputsTests
 
     private static Node Publish(string? correlationId = null, bool local = false, string payload = "paid")
     {
-        var node = Wf.Publish("publish", "paid", payload);
+        var node = TestWf.Publish("publish", "paid", payload);
         if (correlationId is not null) node.Inputs["CorrelationId"] = correlationId;
         if (local) node.Inputs["IsLocalEvent"] = true;
         return node;
@@ -240,7 +240,7 @@ public sealed class NativeEventInputsTests
 
     private static async Task<(NativeExecutionModel Model, NativeTurn Waiting)> WaitAsync(Node wait)
     {
-        var workflow = Wf.Workflow("waiter", Wf.Sequence("root", wait));
+        var workflow = Wf.Workflow("waiter", TestWf.Sequence("root", wait));
         var model = Model(workflow);
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(Contract.ActorStatus.Running, waiting.Status);
@@ -248,7 +248,7 @@ public sealed class NativeEventInputsTests
     }
 
     private static Task<NativeTurn> PublishAsync(string? correlationId, string payload = "paid") =>
-        NativeTurn.StartAsync(Wf.Workflow("publisher", Wf.Sequence("root", Publish(correlationId, payload: payload))));
+        NativeTurn.StartAsync(Wf.Workflow("publisher", TestWf.Sequence("root", Publish(correlationId, payload: payload))));
 
     // The kernel delivers a publication to every subscription of its exact key.
     private static Contract.Message[] Deliveries(NativeExecutionModel model, NativeTurn waiting, NativeTurn publisher) =>

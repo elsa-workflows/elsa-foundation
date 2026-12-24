@@ -237,9 +237,11 @@ for (const theme of ["light", "dark"] as const) {
     await focusEditor.press("Escape");
     await expect(dataCell).toBeFocused();
     const toolbarButton = page.getByRole("button", { name: "More table actions", exact: true });
-    const surfaceColor = await page.locator(".decision-table-scroll").evaluate(element => getComputedStyle(element).backgroundColor);
-    expect(await toolbarButton.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(surfaceColor);
-    expect(await page.getByRole("button", { name: "More decision actions", exact: true }).evaluate(element => getComputedStyle(element).backgroundColor)).toBe(surfaceColor);
+    // Overflow menu triggers share the fill of the other default Studio buttons, which the workspace style sets.
+    const buttonColor = await page.locator('.decisions-page .studio-button[data-variant="default"]:not(.studio-overflow-menu-trigger):enabled').first()
+      .evaluate(element => getComputedStyle(element).backgroundColor);
+    expect(await toolbarButton.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(buttonColor);
+    expect(await page.getByRole("button", { name: "More decision actions", exact: true }).evaluate(element => getComputedStyle(element).backgroundColor)).toBe(buttonColor);
     await toolbarButton.focus();
     await expect(toolbarButton).toBeFocused();
     const focusState = await dataCell.evaluate(element => ({
@@ -287,11 +289,7 @@ for (const theme of ["light", "dark"] as const) {
     const actions = page.getByRole("button", { name: "Actions for rule 1", exact: true });
     const actionCellWidth = await actions.evaluate(element => element.closest("td")!.getBoundingClientRect().width);
     expect(actionCellWidth).toBeLessThanOrEqual(64);
-    const actionSurface = await actions.evaluate(element => ({
-      background: getComputedStyle(element).backgroundColor,
-      surface: getComputedStyle(element.closest(".decision-table-scroll")!).backgroundColor
-    }));
-    expect(actionSurface.background).toBe(actionSurface.surface);
+    expect(await actions.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(buttonColor);
     await actions.click();
     const menu = page.getByRole("menu", { name: "Actions for rule 1", exact: true });
     await expect(menu.getByRole("menuitem", { name: "Duplicate below" })).toBeVisible();

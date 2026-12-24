@@ -13,7 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <EmbeddedResource Include="ReleasedSqlitePredecessor.sql" />
     <Compile Include="../../../../../prototypes/kernel-model/ef/Kernel.Ef.Run/Wire.cs" Link="Wire.cs" />
     <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
     <Compile Include="../../Simulation/NativeTerminalFixture.cs" Link="NativeTerminalFixture.cs" />
@@ -30,6 +29,7 @@
     <ProjectReference Include="../../TestSupport/Elsa.ActorFoundation.TestSupport.csproj" />
     <ProjectReference Include="../../../../src/Workflows/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj" />
     <ProjectReference Include="../../../../src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />
+    <ProjectReference Include="../../../Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj" />
     <ProjectReference Include="../../../../src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
     <Compile Include="../../../Workflows/Runtime/KernelHost/Tests/Compiled.cs" Link="Compiled.cs" />
     <ProjectReference Include="../../../../src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj" />
@@ -38,8 +38,5 @@
     <Using Include="Kernel.Runtime" />
     <Using Include="Kernel.Durable" />
     <Using Include="Kernel.Workflows" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="../../../../../tools/ci/actor-foundation/WorkbenchPostgresPreview.cs" Link="WorkbenchPostgresPreview.cs" />
   </ItemGroup>
 </Project>

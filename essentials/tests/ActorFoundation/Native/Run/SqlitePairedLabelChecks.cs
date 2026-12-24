@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
 using WorkflowActorType = Kernel.WorkflowActor.WorkflowActor;
+using static Kernel.Native.TestWf;
 using static Kernel.Native.Wf;
 
 namespace Kernel.Native.Run;
@@ -68,7 +69,7 @@ internal static class SqlitePairedLabelChecks
         else
             Require(File.Exists(path) && File.Exists(referencesPath), "resume requires the original SQLite file and actor IDs");
 
-        await foundation.InstallShippedAsync(token);
+        await foundation.InstallAsync(token);
         var reads = foundation.CreateReads();
         var ingress = await foundation.OpenIngressAsync(token);
         await using var owner = foundation.CreateHostedService(actor, reason => throw new InvalidOperationException(reason));

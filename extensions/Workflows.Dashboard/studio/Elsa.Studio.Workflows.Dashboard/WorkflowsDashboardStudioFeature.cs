@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Studio.Workflows.Dashboard;
 
 [ManifestRuntimeKind(ElsaRuntimeKinds.Studio)]
+[ManifestExtension("capabilityGroupId", "elsa.dashboards")]
 [ManifestFeatureCategory("Studio")]
 [ManifestFeatureCategory("Workflows")]
 [StudioModule("workflows-dashboard", "Workflow dashboard widgets", "dashboard-widgets", "http")]

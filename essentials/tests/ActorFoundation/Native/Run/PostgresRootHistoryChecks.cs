@@ -56,7 +56,7 @@ internal static class PostgresRootHistoryChecks
 
             if (delayed) await Send("ordinary", "unmatched");
             var store = Store();
-            await using var active = await PostgresNativeRootOwner.ActivateAsync(store, "history-owner", scope.Tenant, actor.Id, registry, ct);
+            await using var active = await PostgresNativeRootOwner.ActivateAsync(store, "history-owner", scope.Tenant, actor.Id, registry, ct, plain: true);
             async Task Pass()
             {
                 await active.WokenAsync(null, ct);

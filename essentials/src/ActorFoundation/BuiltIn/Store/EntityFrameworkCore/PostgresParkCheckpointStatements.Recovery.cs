@@ -6,10 +6,6 @@ namespace Kernel.EntityFramework;
 
 internal sealed partial class PostgresParkCheckpointStatements
 {
-    internal override string SelfContentBytes => """+ coalesce(octet_length(k."FoundationSelfContent"), 0)""";
-
-    internal override string PrivateInbox => PostgresPrivateInboxView;
-
     internal override Task<ParkMarkRow?> ReadParkMarkAsync(KernelDb db, string actor, int partition, bool endsAttachedChild,
         CancellationToken token)
     {
@@ -95,6 +91,13 @@ internal sealed partial class PostgresParkCheckpointStatements
             : new RecoverableRootJob();
         if (footprint is not { } job || turn.Recovered && (job.KeepsRegistration != facts.KeepsRegisteredJob ||
             kept.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed) + (job.ConsumedId is null ? 0 : 1) != facts.Consumed)) return false;
+        var failed = turn.Recovered && facts.Mark is { } mark
+            ? await ReadFailedParkDeliveryAsync(db, turn.Root.Tenant, turn.Root.Reference, mark, token) : null;
+        if (turn.Recovered && failed != facts.FailedInput) return false;
+        var retry = facts.RestoresFailedDelivery(turn.Command.Operator!);
+        if (turn.Recovered && retry && (failed is null || !FitsRetryPage(kept, failed))) return false;
+        if (turn.Recovered && !retry && failed is not null)
+            await RememberSkippedParkEventAsync(db, turn.Root.Reference, failed, token);
         if (!await BindRootTimerRearmsAsync(db, turn.Root, turn.JournalRevision, turn.SelfIssuer, turn.Rearms, facts.RestorableTimers, token))
             return false;
         var envelope = turn.Command with { Operator = turn.Command.Operator with { RootParkFacts = null } };
@@ -123,8 +126,15 @@ internal sealed partial class PostgresParkCheckpointStatements
         var cleared = kept.Where(row => row.KeptBy == (short)ParkKeepReason.Consumed).ToArray();
         if (arrived.Length + cleared.Length != kept.Count) return false;
         var window = turn.Command.Operator.RootParkWindow!.Value;
-        if (turn.Recovered && (!await RestoreAsync() ||
-            !await ClearParkRowsAsync(db, turn.Root, cleared, window, token) ||
+        if (turn.Recovered && !await RestoreAsync()) return false;
+        if (turn.Recovered && retry)
+        {
+            var now = await db.Database.SqlQueryRaw<long>(
+                """SELECT floor(extract(epoch from transaction_timestamp()) * 1000)::bigint AS "Value" """).SingleAsync(token);
+            if (!await ReleaseFailedParkDeliveryAsync(db, failed!, generation, checked(now + window), token)) return false;
+            cleared = cleared.Where(row => (row.Id, row.Scope) != (failed!.Id, failed.Scope)).ToArray();
+        }
+        if (turn.Recovered && (!await ClearParkRowsAsync(db, turn.Root, cleared, window, token) ||
             !await RequeueParkPublicationsAsync(db, turn.Root, token))) return false;
         // The worker forgets inputs it read before Recover so the released cohort gets the first poll.
         // Pending calls and controls must become visible again even when they were read before the Park.

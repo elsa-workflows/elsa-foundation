@@ -9,6 +9,7 @@ namespace Elsa.Workflows.Publishing.Releases.Runtime.Source;
 
 /// <summary>Optional exact source material/template expansion. No compiler, target lookup, import or activation.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
+[ManifestExtension("capabilityGroupId", "elsa.workflow-releases")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(name: "WorkflowReleaseRuntimeSourceClosure", DisplayName = "Workflow release Runtime source closure",
     Description = "Exports explicitly authorized, bounded native/model/template dependencies under exact source retention.", DependsOn = new object[] { "WorkflowReleaseRuntime" })]

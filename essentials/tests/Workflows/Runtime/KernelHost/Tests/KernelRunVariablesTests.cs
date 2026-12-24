@@ -1,4 +1,7 @@
+using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Elsa.Api.AspNetCore;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Persistence.Core.Contracts;
@@ -14,9 +17,15 @@ using Elsa.Workflows.Runtime.KernelApi;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.KernelPublishedExecuteTests;
 
 namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 
@@ -45,11 +54,36 @@ public sealed class KernelRunVariablesTests
         Variable("v-input", "input", "mine", "String"),
         new RuntimeVariableDeclaration("v-token", "Token", new ValueTypeDescriptor("String"), Sensitive));
 
+    [Theory]
+    [InlineData(Modes.Durable, "activity-level")]
+    [InlineData(Modes.Balanced, "boundary-level")]
+    public async Task A_waiting_runs_details_report_the_committed_execution_mode(string mode, string granularity)
+    {
+        var executable = Orders();
+        var workflow = MapPrototype(executable);
+        var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
+        var waiting = await NativeTurn.StartAsync(model, workflow, mode: mode);
+        for (var turn = 0; turn < 4 && waiting.Native.Waits.Count == 0; turn++)
+            waiting = await waiting.ResumeAsync(model);
+        Assert.Single(waiting.Native.Waits);
+
+        var reads = new Reads((Run("waiting", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true),
+            JsonSerializer.Serialize(waiting.Native)));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "waiting");
+
+        Assert.Equal("Suspended", view.Instance.Status);
+        Assert.Equal((mode, granularity), (view.PersistenceMode, view.InspectionGranularity));
+        Assert.Contains("Total=15", Describe(view));
+        Assert.Equal((Scope, new ActorRef("waiting")), Assert.Single(reads.StateReads));
+    }
+
     [Fact]
     public async Task A_suspended_run_and_an_ended_run_show_each_workflow_variables_current_value()
     {
         var executable = Orders();
-        var workflow = NativeExecutableMapper.Map(executable);
+        var workflow = MapPrototype(executable);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), new FixtureNativeOptions());
         var waiting = await NativeTurn.StartAsync(model, workflow);
         Assert.Equal(ActorStatus.Running, waiting.Status);
@@ -81,7 +115,7 @@ public sealed class KernelRunVariablesTests
     public async Task A_reader_without_the_sensitive_inspect_permission_sees_each_variable_redacted()
     {
         var executable = Orders();
-        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var waiting = await NativeTurn.StartAsync(MapPrototype(executable));
         var reads = new Reads((Run("suspended", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), JsonSerializer.Serialize(waiting.Native)));
         using var shell = await ShellAsync(reads, executable, values: false);
 
@@ -103,43 +137,162 @@ public sealed class KernelRunVariablesTests
         var view = await DetailsAsync(shell, "old");
 
         Assert.Equal(["input=absent", "Note=null", "Token=redacted:The variable is sensitive.", "Total=3"], Describe(view));
+        Assert.Equal(("Balanced", "boundary-level"), (view.PersistenceMode, view.InspectionGranularity));
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("not json")]
-    public async Task A_run_whose_state_cannot_be_read_carries_no_variables(string? state)
+    [InlineData("null")]
+    [InlineData("""{"Mode":null}""")]
+    [InlineData("""{"Mode":"unknown"}""")]
+    public async Task A_run_whose_state_cannot_be_read_carries_no_variables_or_inspection_mode(string? state)
     {
         var executable = Orders();
         var reads = new Reads((Run("gone", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000), state));
         using var shell = await ShellAsync(reads, executable, values: true);
 
-        Assert.Null((await DetailsAsync(shell, "gone")).Variables);
+        var view = await DetailsAsync(shell, "gone");
+
+        Assert.Null(view.Variables);
+        AssertNoModeFacts(view);
     }
 
     [Fact]
-    public async Task A_run_whose_executable_the_store_no_longer_holds_carries_no_variables()
+    public async Task A_run_can_report_its_committed_mode_without_its_executable_material()
     {
         var executable = Orders();
-        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var waiting = await NativeTurn.StartAsync(MapPrototype(executable));
+        waiting.Native.Mode = Modes.Durable;
         var reads = new Reads((Run("orphan", ActorStatus.Running, "gone@1", suspended: true), JsonSerializer.Serialize(waiting.Native)));
         using var shell = await ShellAsync(reads, executable, values: true);
 
-        Assert.Null((await DetailsAsync(shell, "orphan")).Variables);
-        Assert.Empty(reads.StateReads);
+        var view = await DetailsAsync(shell, "orphan");
+
+        Assert.Null(view.Variables);
+        Assert.Equal(("Durable", "activity-level"), (view.PersistenceMode, view.InspectionGranularity));
+        Assert.Equal((Scope, new ActorRef("orphan")), Assert.Single(reads.StateReads));
     }
 
     [Fact]
-    public async Task A_state_read_that_times_out_leaves_the_details_without_variables()
+    public async Task A_timeout_reading_a_durable_checkpoint_leaves_its_inspection_mode_unreported()
     {
         var executable = Orders();
-        var reads = new Reads((Run("busy", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true), "{}")) { Failure = new TimeoutException() };
+        var reads = new Reads((Run("busy", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true),
+            """{"Mode":"Durable"}""")) { Failure = new TimeoutException() };
         using var shell = await ShellAsync(reads, executable, values: true);
 
         var view = await DetailsAsync(shell, "busy");
 
         Assert.Equal("Suspended", view.Instance.Status);
         Assert.Null(view.Variables);
+        AssertNoModeFacts(view);
+    }
+
+    [Fact]
+    public async Task Cancelling_checkpoint_inspection_preserves_the_cancellation()
+    {
+        var executable = Orders();
+        using var cancellation = new CancellationTokenSource();
+        var reads = new Reads((Run("cancelled-read", ActorStatus.Running, executable.Identity.ArtifactId), null))
+        {
+            BeforeFailure = cancellation.Cancel,
+            Failure = new TimeoutException()
+        };
+        using var shell = await ShellAsync(reads, executable, values: true);
+        using var request = shell.CreateScope();
+
+        var cancelled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request.ServiceProvider
+            .GetRequiredService<IWorkflowInstanceDetailsService>().GetAsync(new("cancelled-read"), cancellation.Token));
+        Assert.Equal(cancellation.Token, cancelled.CancellationToken);
+    }
+
+    [Fact]
+    public async Task The_ephemeral_start_stamp_supplies_the_mode_even_without_a_readable_checkpoint()
+    {
+        var executable = Orders();
+        var reads = new Reads((Run("ephemeral", ActorStatus.Finished, executable.Identity.ArtifactId, endedAt: 2_000, ephemeral: true), null));
+        using var shell = await ShellAsync(reads, executable, values: true);
+
+        var view = await DetailsAsync(shell, "ephemeral");
+
+        Assert.Equal(("Ephemeral", "boundary-level"), (view.PersistenceMode, view.InspectionGranularity));
+    }
+
+    [Fact]
+    public async Task The_instance_endpoint_serializes_established_modes_and_omits_the_unknown_pair()
+    {
+        var executable = Orders();
+        var artifact = executable.Identity.ArtifactId;
+        var reads = new Reads(
+            (Run("durable", ActorStatus.Running, artifact, suspended: true), """{"Mode":"Durable","Variables":{"Total":3}}"""),
+            (Run("balanced", ActorStatus.Running, artifact, suspended: true), """{"Mode":"Balanced"}"""),
+            (Run("ephemeral", ActorStatus.Finished, artifact, endedAt: 2_000, ephemeral: true), null),
+            (Run("absent", ActorStatus.Finished, artifact, endedAt: 2_000), null),
+            (Run("unreadable", ActorStatus.Finished, artifact, endedAt: 2_000), "invalid state"),
+            (Run("timed-out", ActorStatus.Running, artifact, suspended: true), """{"Mode":"Durable"}""")) { TimedOutActor = "timed-out" };
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        builder.Services.AddElsaEndpoints();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddAuthentication("KernelExecuteFixture")
+            .AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("KernelExecuteFixture", _ => { });
+        builder.Services.AddAuthorization();
+        var feature = ConfigureShell(builder.Services, reads, values: false);
+        await using var app = builder.Build();
+        await ((InMemoryWorkflowExecutableStore)app.Services.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(executable);
+        app.UseAuthentication();
+        app.UseAuthorization();
+        feature.MapEndpoints(app, app.Environment);
+        await app.StartAsync();
+
+        var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
+        using var http = new HttpClient { BaseAddress = new(address) };
+        http.DefaultRequestHeaders.Add("X-Fixture-Subject", "accepted");
+        using (var denied = await http.GetAsync("/runtime/workflows/instances/durable"))
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        http.DefaultRequestHeaders.Add("X-Fixture-Read", "true");
+
+        JsonSerializerOptions strict = new(JsonSerializerDefaults.Web)
+        {
+            RespectRequiredConstructorParameters = true,
+            RespectNullableAnnotations = true
+        };
+        await CheckAsync("durable", "Durable", "activity-level");
+        await CheckAsync("balanced", "Balanced", "boundary-level");
+        await CheckAsync("ephemeral", "Ephemeral", "boundary-level");
+        var absent = await CheckAsync("absent", null, null);
+        await CheckAsync("unreadable", null, null);
+        await CheckAsync("timed-out", null, null);
+        foreach (var required in new[] { "instance", "activities", "incidents", "outputs" })
+        {
+            var missing = absent.DeepClone().AsObject();
+            Assert.True(missing.Remove(required));
+            Assert.Throws<JsonException>(() => missing.Deserialize<WorkflowInstanceDetailsView>(strict));
+        }
+
+        async Task<JsonObject> CheckAsync(string id, string? mode, string? granularity)
+        {
+            using var response = await http.GetAsync($"/runtime/workflows/instances/{id}");
+            var raw = await response.Content.ReadAsStringAsync();
+            Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode}: {raw}");
+            var json = JsonNode.Parse(raw)!.AsObject();
+            var view = Assert.IsType<WorkflowInstanceDetailsView>(json.Deserialize<WorkflowInstanceDetailsView>(strict));
+            Assert.Equal(id, view.Instance.WorkflowExecutionId);
+            Assert.Equal((mode, granularity), (view.PersistenceMode, view.InspectionGranularity));
+            Assert.Equal(mode is not null, json.ContainsKey("persistenceMode"));
+            Assert.Equal(granularity is not null, json.ContainsKey("inspectionGranularity"));
+            return json;
+        }
+    }
+
+    private static void AssertNoModeFacts(WorkflowInstanceDetailsView view)
+    {
+        Assert.Null(view.PersistenceMode);
+        Assert.Null(view.InspectionGranularity);
+        var json = JsonSerializer.SerializeToElement(view);
+        Assert.False(json.TryGetProperty(nameof(view.PersistenceMode), out _));
+        Assert.False(json.TryGetProperty(nameof(view.InspectionGranularity), out _));
     }
 
     [Theory]
@@ -148,7 +301,7 @@ public sealed class KernelRunVariablesTests
     public async Task An_isolated_Test_Run_reads_its_variables_from_the_isolated_reads_unless_it_tests_a_published_activity(bool activity)
     {
         var executable = Orders();
-        var waiting = await NativeTurn.StartAsync(NativeExecutableMapper.Map(executable));
+        var waiting = await NativeTurn.StartAsync(MapPrototype(executable));
         var view = Run("test", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true);
         var ordinary = new Reads();
         var isolated = new Reads((view, JsonSerializer.Serialize(waiting.Native)));
@@ -156,13 +309,14 @@ public sealed class KernelRunVariablesTests
         var header = new Kernel.WorkflowActor.WorkflowRunHeader(executable.Identity.ArtifactId, DefinitionId, true, null, null)
         {
             Model = NativeExecutionModel.ModelKey,
+            Ephemeral = activity,
             TestStart = new("scope", DateTimeOffset.UnixEpoch.AddYears(60), Tenant, "partition", "source",
                 activity ? IPublishedActivityTestRunReader.SourceKind : "WorkflowDraft", "source-id", null, "version", "artifact", "digest", null)
         };
         var run = new KernelRunReader.Run(KernelRunStates.From(view, header, executable.Identity, Tenant), header, executable, view,
             new KernelRuns(isolatedScope, _ => ValueTask.FromResult<IActorReads>(isolated)));
 
-        var frame = await new KernelRunVariables(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
+        var (_, frame) = await new KernelRunInspection(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(ordinary)))
             .ReadAsync(run, CancellationToken.None);
 
         Assert.Empty(ordinary.StateReads);
@@ -192,26 +346,33 @@ public sealed class KernelRunVariablesTests
     private static async Task<ServiceProvider> ShellAsync(Reads reads, WorkflowExecutable executable, bool values)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
-        services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(PersistenceAccessContext.Scoped(new PersistenceScope(Tenant))));
-        services.AddSingleton<IActivityInspectionContextAsync>(new Inspection(values));
-        services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
-        services.AddSingleton(TimeProvider.System);
-        services.AddFoundationIdentityAbstractions();
-        var feature = new WorkflowsRuntimeKernelRetainedApiFeature();
-        feature.ConfigureServices(services);
-        feature.PostConfigureServices(services);
+        ConfigureShell(services, reads, values);
         var shell = services.BuildServiceProvider();
         await ((InMemoryWorkflowExecutableStore)shell.GetRequiredService<IWorkflowExecutableStore>()).SaveAsync(executable);
         return shell;
     }
 
-    private static ActorView Run(string id, ActorStatus status, string workflow, bool suspended = false, long? endedAt = null)
+    private static WorkflowsRuntimeKernelRetainedApiFeature ConfigureShell(IServiceCollection services, Reads reads, bool values)
+    {
+        services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
+        services.AddSingleton<IPersistenceAccessContextAccessor>(new Access(PersistenceAccessContext.Scoped(new PersistenceScope(Tenant))));
+        services.AddSingleton<IActivityInspectionContextAsync>(new Inspection(values));
+        services.AddSingleton(new KernelRuns(Scope, _ => ValueTask.FromResult<IActorReads>(reads)));
+        services.AddSingleton(TimeProvider.System);
+        services.AddFoundationIdentityAbstractions(options =>
+            options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { "KernelExecuteFixture" });
+        var feature = new WorkflowsRuntimeKernelRetainedApiFeature();
+        feature.ConfigureServices(services);
+        feature.PostConfigureServices(services);
+        return feature;
+    }
+
+    private static ActorView Run(string id, ActorStatus status, string workflow, bool suspended = false, long? endedAt = null, bool ephemeral = false)
     {
         var typeData = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["Model"] = NativeExecutionModel.ModelKey, ["Workflow"] = workflow, ["Version"] = 14, ["Suspended"] = suspended,
-            ["Ephemeral"] = false, ["History"] = History.Full, ["StartedAt"] = 1_000L
+            ["Ephemeral"] = ephemeral, ["History"] = History.Full, ["StartedAt"] = 1_000L
         });
         return new ActorView(new ActorHeader(new ActorRef(id), Kernel.WorkflowActor.WorkflowActor.ActorType, Tenant, status, null, null, endedAt,
             typeData, new Dictionary<string, string> { ["definition"] = DefinitionId }), null, null, 3_000);
@@ -223,11 +384,18 @@ public sealed class KernelRunVariablesTests
         public List<(BoundScope Scope, ActorRef Actor)> StateReads { get; } = [];
 
         public Exception? Failure { get; init; }
+        public Action? BeforeFailure { get; init; }
+        public string? TimedOutActor { get; init; }
 
         public ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
         {
             StateReads.Add((scope, actor));
-            if (Failure is not null) throw Failure;
+            if (Failure is not null)
+            {
+                BeforeFailure?.Invoke();
+                throw Failure;
+            }
+            if (actor.Id == TimedOutActor) throw new TimeoutException();
             return ValueTask.FromResult(runs.Where(run => run.View.Header.Ref == actor)
                 .Select(run => (CommittedActorCheckpoint?)new CommittedActorCheckpoint(run.State, run.View.Header.Status, false)).FirstOrDefault());
         }

@@ -47,6 +47,12 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
     private bool _balancing, _listening;
     private Cluster? _cluster;      // K1b: what the node's last renewing heartbeat saw, for the balancing round
 
+    // A group launching together should not make its first node take the entire store
+    // and immediately give up live callers. Limit new acquisitions for at most one
+    // membership window. Releases and renewals always use the real membership.
+    internal int InitialLocalOwners { get; set; } = 1;
+    private long? _firstMembership;
+
     public string Node => node;
     public int Partitions => partitions;
     public IWakeSignal Wake { get; } = wake ?? new InProcessWakeSignal();
@@ -421,7 +427,21 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
             catch (Exception) { return; }
         }
         var scopes = Enumerable.Range(0, partitions).ToList();
-        var (release, take) = Balancer.Plan(partitions, cluster, scopes.Where(Owns).ToList(), scopes.Where(Activating).ToList(), flaws);
+        var owned = scopes.Where(Owns).ToList();
+        var activating = scopes.Where(Activating).ToList();
+        var (release, take) = Balancer.Plan(partitions, cluster, owned, activating, flaws);
+        if (InitialLocalOwners > 1)
+        {
+            _firstMembership ??= cluster.Now;
+            if (cluster.Now - _firstMembership.Value >= (long)window.TotalMilliseconds)
+                InitialLocalOwners = 1;
+            else
+            {
+                var share = 1 + (partitions - 1) / InitialLocalOwners;
+                var available = Math.Max(0, share - owned.Union(activating).Count());
+                if (take.Count > available) take = take.Take(available).ToArray();
+            }
+        }
         if (release.Count > 1 && _host is IScopeSetRelease { SupportsSetRelease: true } setHost)
         {
             if (release.Any(scope => _passing[scope] || _activating[scope] || _releasing[scope])) return;     // hand the set over when every surplus scope is idle

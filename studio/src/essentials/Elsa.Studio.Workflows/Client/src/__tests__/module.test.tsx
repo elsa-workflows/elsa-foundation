@@ -10,9 +10,7 @@ import { register, type WorkflowDesignerPanelContext } from "../module";
 import { activationSlotReadsUnavailableReason, type Publication } from "../api/publishing";
 import type { WorkflowActivationSlot } from "../api/runtime";
 import { activationSlot, deactivatedActivationSlot, importedActivationSlot, publicationRecord, versionDetails } from "./fixtures/publicationSlots";
-import { createEnumWorkflowRunInputEditorContribution } from "../workflowRunInputEditorContributions";
-import { isConnectEndOverExistingWorkflowNode, resolveConnectEndSource } from "../workflow-editor/connectEndHelpers";
-import { createDraftSnapshotId, insertSequenceNodeAfter } from "../workflow-editor/editorHelpers";
+import { createDraftSnapshotId } from "../workflow-editor/editorHelpers";
 import { ValidationPanel } from "../workflow-editor/editorPanels";
 import { WorkflowLazyBoundary } from "../WorkflowLazyBoundary";
 import { setDialogs } from "../workflow-editor/dialogs";
@@ -116,50 +114,6 @@ describe("workflows module", () => {
     } finally {
       flushSync(() => root.unmount());
     }
-  });
-
-  it("treats a connect-end captured by the source handle as an empty-canvas release when the pointer is over the pane", () => {
-    const sourceHandle = document.createElement("div");
-    sourceHandle.className = "react-flow__handle";
-    const pane = document.createElement("div");
-    pane.className = "react-flow__pane";
-    const elementFromPoint = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
-    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: vi.fn(() => pane) });
-
-    try {
-      const event = new MouseEvent("mouseup", { bubbles: true, clientX: 300, clientY: 240 });
-      sourceHandle.dispatchEvent(event);
-
-      expect(isConnectEndOverExistingWorkflowNode(event)).toBe(false);
-    } finally {
-      if (elementFromPoint) Object.defineProperty(document, "elementFromPoint", elementFromPoint);
-      else Reflect.deleteProperty(document, "elementFromPoint");
-    }
-  });
-
-  it("resolves a connect-end source from React Flow connection state when the start ref is empty", () => {
-    expect(resolveConnectEndSource(null, {
-      fromNode: { id: "write-line-1" },
-      fromHandle: { id: "Done" }
-    })).toEqual({ nodeId: "write-line-1", handleId: "Done" });
-  });
-
-  it("inserts a picked Sequence activity immediately after the connection source", () => {
-    const nodes = [
-      { id: "a", position: { x: 40, y: 0 }, data: {} },
-      { id: "b", position: { x: 320, y: 0 }, data: {} },
-      { id: "c", position: { x: 600, y: 0 }, data: {} }
-    ];
-
-    const result = insertSequenceNodeAfter(nodes, "b", {
-      id: "new",
-      position: { x: 0, y: 0 },
-      data: {}
-    });
-
-    expect(result.map(node => node.id)).toEqual(["a", "b", "new", "c"]);
-    expect(result.map(node => node.position.x)).toEqual([40, 320, 600, 880]);
-    expect(nodes[2].position.x).toBe(600);
   });
 
   it("does not register the importer from Workflows even when the backend supports it", () => {
@@ -327,65 +281,6 @@ describe("workflows module", () => {
       flushSync(() => root.unmount());
       consoleError.mockRestore();
     }
-  });
-
-  it("passes late module run-input contributions through every routed run surface", () => {
-    const api = testApi();
-    register(api);
-    const editor = createEnumWorkflowRunInputEditorContribution({
-      id: "contoso.order-status",
-      supports: input => input.type.alias === "Contoso.OrderStatus",
-      options: [{ value: "pending", label: "Pending" }]
-    });
-    api.workflowRunInputEditors!.add(editor);
-
-    for (const routeId of ["workflows-definitions", "workflows-executables", "workflows-executable-inspector"]) {
-      const route = api.routes.list().find(candidate => candidate.id === routeId);
-      const renderRoute = route?.component as (props: { navigate(path: string): void }) => React.ReactElement<{ children: React.ReactNode }>;
-      const boundary = renderRoute({ navigate: vi.fn() });
-      const surface = React.Children.only(boundary.props.children) as React.ReactElement<{ runInputEditors: unknown[] }>;
-      expect(surface.props.runInputEditors).toEqual([editor]);
-    }
-  });
-
-  it("passes built-in and host-registered Test Run stimulus editors into the designer route", () => {
-    const api = testApi();
-    register(api);
-    const customEditor = {
-      id: "contoso.test-drive.custom-start",
-      supports: ({ option }: { option: { driverId?: string | null } }) => option.driverId === "Contoso.CustomStart",
-      component: () => null,
-      validate: () => undefined,
-      serialize: ({ draft }: { draft: string }) => JSON.parse(draft)
-    };
-    api.workflowTestStimulusEditors?.add(customEditor);
-
-    const route = api.routes.list().find(candidate => candidate.id === "workflows-definitions")!;
-    const renderRoute = route.component as (props: { navigate(path: string): void }) => React.ReactElement<{ children: React.ReactNode }>;
-    const boundary = renderRoute({ navigate: vi.fn() });
-    const surface = React.Children.only(boundary.props.children) as React.ReactElement<{ testStimulusEditors: unknown[] }>;
-
-    expect(surface.props.testStimulusEditors).toContain(customEditor);
-    const editorIds = (surface.props.testStimulusEditors as { id: string }[]).map(editor => editor.id);
-    expect(editorIds).toHaveLength(4);
-    expect(editorIds).toEqual(expect.arrayContaining([
-      "elsa.workflows.test-stimulus.http-request",
-      "elsa.workflows.test-stimulus.event",
-      "elsa.workflows.test-stimulus.schedule-fire-now",
-      customEditor.id
-    ]));
-  });
-
-  it("keeps the JSON fallback when hosted by a pre-slot SDK registry", () => {
-    const { workflowRunInputEditors: _unsupportedSlot, ...api } = testApi();
-
-    expect(() => register(api)).not.toThrow();
-    const route = api.routes.list().find(candidate => candidate.id === "workflows-definitions")!;
-    const renderRoute = route.component as (props: { navigate(path: string): void }) => React.ReactElement<{ children: React.ReactNode }>;
-    const boundary = renderRoute({ navigate: vi.fn() });
-    const surface = React.Children.only(boundary.props.children) as React.ReactElement<{ runInputEditors: unknown[] }>;
-
-    expect(surface.props.runInputEditors).toEqual([]);
   });
 
   it("runs active definition actions from the row menu and soft-deletes with confirmation", async () => {
@@ -4037,15 +3932,29 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it.each([true, false])("only reads and offers Park recovery for a caller who can manage the run (%s)", async canManage => {
+  it.each([
+    { canManage: false, canRetry: true, mode: "denied" },
+    { canManage: true, canRetry: true, mode: "Retry" },
+    { canManage: true, canRetry: true, mode: "Resume" },
+    { canManage: true, canRetry: false, mode: "Resume" },
+    { canManage: true, canRetry: undefined, mode: "Resume" }
+  ])("Park recovery requires management and preserves operator intent ($mode, allowed $canRetry)", async ({ canManage, canRetry, mode }) => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       unobserve() {}
       disconnect() {}
     });
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const commands: unknown[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith("/wfexec-1/recovery")) return response({ status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture" });
+      if (url.endsWith("/wfexec-1/recovery")) {
+        if (init?.method === "POST") {
+          commands.push(JSON.parse(String(init.body)));
+          return response(null, 202);
+        }
+        return response(commands.length > 0 ? { status: "NotParked" }
+          : { status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture", canRetry });
+      }
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
         return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Faulted", canManage }), permissions: { canManage, canInspectValues: false } }));
       if (url.startsWith("https://server.example/runtime/workflows/executables/artifact-1")) return response(executableDetail());
@@ -4060,12 +3969,27 @@ describe("workflows module", () => {
     });
     const { container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", undefined, false, capabilities);
     await waitForRunWorkbench(container);
-    const recovery = () => [...container.querySelectorAll("button")].find(button => button.textContent === "Recover");
+    const button = (label: string) => [...container.querySelectorAll("button")].find(item => item.textContent === label);
     if (canManage) {
-      await vi.waitFor(() => expect(recovery()).toBeDefined());
+      await vi.waitFor(() => expect(button("Resume without retry")).toBeDefined());
+      const advanced = button("Resume without retry")!.closest("details")!;
+      expect(advanced.open).toBe(false);
+      expect(advanced.textContent).toContain("waiting indefinitely");
+      expect(!!button("Retry failed delivery")).toBe(canRetry === true);
+      if (canRetry) expect(button("Retry failed delivery")?.dataset.variant).toBe("primary");
+      if (mode === "Resume") advanced.open = true;
+      const selected = button(mode === "Resume" ? "Resume without retry" : "Retry failed delivery")!;
+      selected.focus();
+      selected.click();
+      selected.click();
+      await vi.waitFor(() => expect(container.textContent).toContain("This run is no longer parked."));
+      expect(commands).toEqual([mode === "Retry" ? { mode, retryToken: "fixture" } : { mode, token: "fixture" }]);
+      expect(button("Retry failed delivery")).toBeUndefined();
+      expect(button("Resume without retry")).toBeUndefined();
     } else {
       await flushPromises();
-      expect(recovery()).toBeUndefined();
+      expect(button("Retry failed delivery")).toBeUndefined();
+      expect(button("Resume without retry")).toBeUndefined();
       expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/wfexec-1/recovery"))).toBe(false);
     }
     await unmount();

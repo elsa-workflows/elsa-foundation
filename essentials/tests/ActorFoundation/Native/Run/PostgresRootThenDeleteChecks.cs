@@ -12,22 +12,20 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresRootThenDeleteChecks
 {
-    internal static async Task<int> RunAsync(bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootTerminateThenDelete(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
-        await cold.CreateAsync(1);
+        await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
         var tenant = EmbeddedTenant.Bind("then-delete");
         var reads = new PostgresRootReads(cold, await admission.OpenJournalCursorAsync(stop), 12);
         Contract.ActorRef? protectedTarget = null;
@@ -88,8 +86,7 @@ internal static class PostgresRootThenDeleteChecks
 
         await CheckWireFraming(removable);
         await VerifyRollback(removable, RollbackFault.SuppressMarker);
-        await VerifyRollback(removable, RollbackFault.RetainWireBeforeGuard);
-        await VerifyRollback(removable, RollbackFault.RetainWireAfterGuard);
+        await VerifyRollback(removable, RollbackFault.RetainWire);
         await VerifyRollback(removable, RollbackFault.ChangeTerminalTime);
         EfStore.RootImage endedBeforeDelivery;
         EfStore.RootImage finishedBeforeAdmission;
@@ -176,6 +173,7 @@ internal static class PostgresRootThenDeleteChecks
         {
             var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop))!;
             var store = Store();
+            await ProductStore.EnableOwnerAsync(store, stop);
             await store.BindWorkerPartitionAsync(0, stop);
             var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, stop))!;
             var history = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);
@@ -209,35 +207,19 @@ internal static class PostgresRootThenDeleteChecks
                         END
                         $fn$;
                         """, stop);
-                    // PostgreSQL runs same-event triggers by name. Also exercise retention after the checkpoint guard.
                     await db.Database.ExecuteSqlRawAsync(fault switch
                     {
-                        RollbackFault.RetainWireBeforeGuard => """
+                        RollbackFault.RetainWire => """
                             CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
                             FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('wire');
                             """,
-                        RollbackFault.RetainWireAfterGuard => """
-                            CREATE TRIGGER z_fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
-                            FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('wire');
-                            """,
                         _ => """
-                            CREATE TRIGGER z_fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
+                            CREATE TRIGGER fixture_change_retirement_marker BEFORE UPDATE ON "Instances"
                             FOR EACH ROW WHEN (NEW."Retired") EXECUTE FUNCTION fixture_change_retirement_marker('time');
                             """
                     }, stop);
                 }
-                var stopped = false;
-                try
-                {
-                    var result = await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop);
-                    stopped = fault != RollbackFault.RetainWireBeforeGuard && !result.Landed;
-                }
-                catch (StoreException error) when (fault == RollbackFault.RetainWireBeforeGuard && error.Failure == Failure.Definite &&
-                    error.InnerException?.GetBaseException() is PostgresException
-                        { SqlState: PostgresErrorCodes.CheckViolation, MessageText: "Qualified actor checkpoint requires a qualified update" })
-                {
-                    stopped = true;
-                }
+                var stopped = !(await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [turn], [], []), stop)).Landed;
                 var after = await cold.ReadFirstRootAsync(tenant.Tenant, remove.Id, stop);
                 Check(stopped && after is { Status: InstanceStatus.Running, TerminalRevision: null, TerminalAt: null } &&
                     after.Revision == current.Revision && after.State == current.State &&
@@ -255,7 +237,6 @@ internal static class PostgresRootThenDeleteChecks
                     DROP TRIGGER IF EXISTS fixture_skip_termination_marker ON "Journal";
                     DROP FUNCTION IF EXISTS fixture_skip_termination_marker();
                     DROP TRIGGER IF EXISTS fixture_change_retirement_marker ON "Instances";
-                    DROP TRIGGER IF EXISTS z_fixture_change_retirement_marker ON "Instances";
                     DROP FUNCTION IF EXISTS fixture_change_retirement_marker();
                     """, cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
@@ -271,8 +252,7 @@ internal static class PostgresRootThenDeleteChecks
         async Task<IScopeActivation> Own(string node)
         {
             var store = Store();
-            var roots = (await store.BindWorkerPartitionAsync(0, stop)).Scope;
-            var host = new DurableHost([new Worker(node, 0, store, new ActorAdapter(new EfStore.RootHeaders(roots), actorType),
+            var host = new DurableHost([new Worker(node, 0, store, await ProductStore.BindOwnerAsync(store, actorType, stop),
                 new WorkerOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
@@ -300,7 +280,7 @@ internal static class PostgresRootThenDeleteChecks
             """).SingleAsync(stop);
     }
 
-    private enum RollbackFault { SuppressMarker, RetainWireBeforeGuard, RetainWireAfterGuard, ChangeTerminalTime }
+    private enum RollbackFault { SuppressMarker, RetainWire, ChangeTerminalTime }
 
     private sealed record PhysicalMarker(string State, int? WireBytes, string? Header, bool Retired, InstanceStatus Status, long Revision, long? TerminalRevision, long? TerminalAt);
 

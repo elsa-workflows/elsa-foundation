@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Kernel.Durable;
 using Kernel.EntityFramework;
 using Kernel.Foundation.Hosting;
+using Kernel.Runtime.Hosting;
 using Microsoft.Data.Sqlite;
 using Contract = Kernel.Foundation.Contracts;
 
@@ -27,7 +28,7 @@ public static partial class SqliteEmbeddedHosting
         var publicEventHost = db.UsesRootPublicEventHost
             ? new RootPublicEventHost(actorType, protectRootStart is not null) { AuthoredStandaloneTenant = authoredStandaloneTenant }
             : null;
-        return new(file.Path, node, actorType, window, db.UsesRootPublicEventStarts, db.UsesRootKeyedStarts, publicEventHost,
+        return new(file.Path, node, actorType, window, publicEventHost,
             pressure, qualificationFormat, protectRootStart);
     }
 
@@ -39,10 +40,10 @@ public static partial class SqliteEmbeddedHosting
         private readonly Admission admission;
         private readonly HeldRootRequests edge;
         private readonly ProtectRootStartAsync? protectRootStart;
+        private RuntimeNode? startWake;
         private readonly ConcurrentDictionary<Task, byte> abandonedWrites = new();
 
-        internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, bool supportsPublicEvents,
-            bool supportsKeys, RootPublicEventHost? publicEventHost, RootAdmissionPressure? pressure = null, StoreFormat? qualificationFormat = null,
+        internal SqliteDirectRequests(string path, string node, string actorType, TimeSpan window, RootPublicEventHost? publicEventHost, RootAdmissionPressure? pressure = null, StoreFormat? qualificationFormat = null,
             ProtectRootStartAsync? protectRootStart = null)
         {
             (this.path, this.node, this.actorType, DeduplicationWindow) = (path, node, actorType, window);
@@ -50,7 +51,7 @@ public static partial class SqliteEmbeddedHosting
             QualificationFormat = qualificationFormat;
             PublicEventHost = publicEventHost;
             this.protectRootStart = protectRootStart;
-            admission = new(this, path, window, protectRootStart, supportsPublicEvents, supportsKeys);
+            admission = new(this, path, window, protectRootStart);
             edge = new(admission, node, actorType);
         }
 
@@ -60,6 +61,10 @@ public static partial class SqliteEmbeddedHosting
         internal RootPublicEventHost? PublicEventHost { get; }
         internal Requests Pending => edge.Pending;
         internal HeldRootRequests HeldEdge => edge;
+
+        internal void AttachStartWake(RuntimeNode runtime) => Interlocked.CompareExchange(ref startWake, runtime, null);
+
+        internal void DetachStartWake(RuntimeNode runtime) => Interlocked.CompareExchange(ref startWake, null, runtime);
 
         internal void RequireBinding(string databasePath, string configuredType, string? owner = null)
         {
@@ -201,26 +206,16 @@ public static partial class SqliteEmbeddedHosting
             catch (Exception) { } // The caller's wait has already settled.
         }
 
-        private sealed class Admission(SqliteDirectRequests owner, string path, TimeSpan window, ProtectRootStartAsync? protectRootStart,
-            bool supportsPublicEvents, bool supportsKeys) : IHeldRootAdmission
+        private sealed class Admission(SqliteDirectRequests owner, string path, TimeSpan window, ProtectRootStartAsync? protectRootStart)
+            : IHeldRootAdmission
         {
-            public bool SupportsEvents => SupportsPublicEvents || (owner.QualificationFormat is { } format
-                ? format == StoreFormat.RootLiveEventQualification || format == StoreFormat.RootPlaybackDescendantsQualification ||
-                  format == StoreFormat.RootManagedSchedulesQualification || format == StoreFormat.RootPreparedStartsQualification ||
-                  format == StoreFormat.RootInlinePromotionQualification ||
-                  format == StoreFormat.RootAuthoredEventsQualification || format == StoreFormat.RootEventStartsQualification ||
-                  format == StoreFormat.RootEventStartReceiptsQualification || format == StoreFormat.RootEventStartScanQualification ||
-                  format == StoreFormat.RootDirectTestRunQualification || format == StoreFormat.RootSharedActivationQualification ||
-                  format == StoreFormat.RootKeyedStartsQualification || format is { SupportsIsolatedInlineQualification: true }
-                : TakesHttpWaits);
+            public bool SupportsEvents => true;
+            public bool SupportsPublicEvents => true;
+            public bool SupportsKeys => true;
 
             public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionKind.Input, (admission, attempt, ct) =>
                     admission.PublishRequestAsync(request, key, payload, ct, attempt), token);
-
-            public bool SupportsPublicEvents { get; } = supportsPublicEvents;
-
-            public bool SupportsKeys { get; } = supportsKeys;
 
             public Task<Contract.Admission?> AdmitKeyAsync(HeldRootRequest request, Contract.Target.Key key, string kind,
                 string? payload, CancellationToken token)
@@ -270,8 +265,11 @@ public static partial class SqliteEmbeddedHosting
                     throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
                 }
                 token.ThrowIfCancellationRequested();
-                return await WriteWithFileAsync(RootAdmissionKind.Start, attempt,
+                var accepted = await WriteWithFileAsync(RootAdmissionKind.Start, attempt,
                     (admission, ct) => admission.StartProtectedAsync(tenant, operation, spec, request, ct, attempt, stage, eventTarget), token);
+                if (accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor } && actor.Id == stage.Reference)
+                    Volatile.Read(ref owner.startWake)?.WakeLocalInbox(stage.Partition, stage.Actor);
+                return accepted;
 
                 static Contract.Admission? Duplicate(string? existing) => existing is null ? null :
                     new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(existing));

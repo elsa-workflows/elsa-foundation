@@ -1,7 +1,9 @@
+using System.Data.Common;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
@@ -11,6 +13,7 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -68,6 +71,7 @@ public sealed class KernelShellManagedScheduleTests
     {
         var material = ExecutableOf("managed-timer-v1", "original-timer-source", Sequence("sequence",
             Node(Trigger, Types.Timer, [Literal("Interval", "PT5S", "String")]), Completion(marker: "timer")));
+        material = WithMode(material, PersistenceMode.Durable);
         var timer = PublishedVersion(material, "managed-timer", "2");
         var shadow = PublishedVersion(material, "managed-shadow-timer", "5");
         var cron = ExecutableOf("managed-cron-v1", "managed-cron", Node("flowchart", Types.Flowchart,
@@ -78,10 +82,12 @@ public sealed class KernelShellManagedScheduleTests
             }),
             slots: [Slot("Flowchart.Activities",
                 Node(Trigger, "Elsa.Cron", [Literal("Expression", "*/2 * * * * *", "String")]), Completion(marker: "cron"))]));
+        const string refusedArtifact = "managed-timer-refused";
+        var rollback = new RefuseScheduleCommit(refusedArtifact);
         WorkflowActivationResult timerPublication, shadowPublication, cronPublication;
-        await using (var publisher = OpenShell())
+        await using (var publisher = OpenShell(rollback: rollback))
         {
-            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync(token);
+            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
             var publishingScopes = publisher.GetRequiredService<IServiceScopeFactory>();
             await using (var scope = await publishingScopes.CreateAsyncScopeAsync(Persistence))
             {
@@ -92,9 +98,27 @@ public sealed class KernelShellManagedScheduleTests
             timerPublication = await PublishAsync(publishingScopes, timer, tenant: null);
             shadowPublication = await PublishAsync(publishingScopes, shadow, tenant: PersistenceScope.DefaultValue);
             cronPublication = await PublishAsync(publishingScopes, cron, tenant: PersistenceScope.DefaultValue);
+            var rejected = ExecutableOf(refusedArtifact, timer.Identity.DefinitionId, Sequence("sequence",
+                Node(Trigger, Types.Timer, [Literal("Interval", "PT1S", "String")]), Completion(marker: "refused")));
+            var selected = new TriggerScope(Persistence, null);
+            var oldControl = await ControlAndClaimsAsync(publishingScopes, selected, timerPublication);
+            Assert.Single(oldControl.Claims);
+
+            rollback.Arm();
+            var outcome = await PublishAsync(publishingScopes, rejected, tenant: null,
+                expectedRevision: timerPublication.Slot.Revision, expectSuccess: false);
+            Assert.True(rollback.Observed);
+            Assert.Equal(WorkflowActivationStep.SlotTransition, outcome.FailedStep);
+            Assert.Null(outcome.CompensationDiagnostic);
+            Assert.Equal(timerPublication.Slot.Revision, outcome.Slot.Revision);
+            Assert.Equal(timerPublication.Slot.ActiveActivationId, outcome.Slot.ActiveActivationId);
+            var remaining = await ControlAndClaimsAsync(publishingScopes, selected, timerPublication);
+            Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(oldControl.Control), JsonSerializer.SerializeToUtf8Bytes(remaining.Control));
+            Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(oldControl.Claims), JsonSerializer.SerializeToUtf8Bytes(remaining.Claims));
         }
 
-        await using (var host = OpenShell())
+        var initialStop = provider == "Sqlite" ? new SqliteScheduleStopLog("initial-cold") : null;
+        await using (var host = OpenShell(initialStop))
         {
             var serving = host.GetRequiredService<KernelServing>();
             Require(serving.Capabilities.Schedules && serving.Slots.Count == 0,
@@ -111,26 +135,32 @@ public sealed class KernelShellManagedScheduleTests
                 Require(timerRun.Occurrence.ScheduleReference != shadowRun.Occurrence.ScheduleReference && timerRun.ActorReference != shadowRun.ActorReference,
                     "both logical definitions sharing a canonical artifact keep independent timers and workflow births");
                 await VerifyAsync(host, cron, cron.Identity, cronPublication, tenant: PersistenceScope.DefaultValue);
+                await using var read = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
+                var occurrences = read.ServiceProvider.GetRequiredService<IRuntimeKernelScheduleOccurrenceRetirementStore>();
+                var delivered = await occurrences.ListMaterializedAsync(new(Persistence, null), null, 32, token);
+                Assert.DoesNotContain(delivered, occurrence => occurrence.Occurrence.Executable.ArtifactId == refusedArtifact);
             }
-            finally { await StopAsync(shell); }
+            finally { await StopAsync(shell, initialStop); }
         }
 
         // Let one Timer become due with the Foundation owner down, then replace its Runtime publication before a new owner starts.
         await Task.Delay(TimerInterval + TimeSpan.FromMilliseconds(300), token);
         var replacementMaterial = ExecutableOf("managed-timer-v2", "replacement-timer-source", Sequence("sequence",
             Node(Trigger, Types.Timer, [Literal("Interval", "PT5S", "String")]), Completion(marker: "republished-timer")));
+        replacementMaterial = WithMode(replacementMaterial, PersistenceMode.Durable);
         var replacement = PublishedVersion(replacementMaterial, timer.Identity.DefinitionId, "3");
         WorkflowActivationResult republished;
         await using (var publisher = OpenShell())
         {
-            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync(token);
+            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
             var scopes = publisher.GetRequiredService<IServiceScopeFactory>();
             await using (var write = await scopes.CreateAsyncScopeAsync(Persistence))
                 await write.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(replacementMaterial, token);
             republished = await PublishAsync(scopes, replacement, tenant: PersistenceScope.DefaultValue,
                 expectedRevision: timerPublication.Slot.Revision);
         }
-        await using (var restarted = OpenShell())
+        var replacementStop = provider == "Sqlite" ? new SqliteScheduleStopLog("replacement-cold") : null;
+        await using (var restarted = OpenShell(replacementStop))
         {
             var shell = restarted.GetRequiredService<KernelShellRuntime>();
             await new StartKernelShell(shell).InitializeAsync(token);
@@ -145,7 +175,7 @@ public sealed class KernelShellManagedScheduleTests
                     "the installed shell carried the old due Timer by the Foundation clock despite the Runtime process clock skew");
                 Console.WriteLine($"ok {provider} republish carried old timer due {carried.Occurrence.Due:O} at Foundation cutover {active!.Owner!.Continuity!.FoundationActivatedAt:O}");
             }
-            finally { await StopAsync(shell); }
+            finally { await StopAsync(shell, replacementStop); }
         }
 
         async Task<RuntimeKernelScheduleMaterializedOccurrence> VerifyAsync(ServiceProvider host, WorkflowExecutable executable,
@@ -174,6 +204,9 @@ public sealed class KernelShellManagedScheduleTests
                         Require(start is not null && KernelExecutableSelection.Read(start.Type, start.TypeData) is { } selection &&
                             selection.Definition == executable.Identity.DefinitionId && selection.Executable == canonicalMaterial,
                             $"the accepted start pins exact canonical material separately from {key}'s logical definition");
+                        var mode = executable.PersistenceMode == PersistenceMode.Durable ? Kernel.Native.Modes.Durable : Kernel.Native.Modes.Balanced;
+                        Require(JsonSerializer.Deserialize<Kernel.Native.NativeStart>(start!.Input!)?.Mode == mode,
+                            $"the managed occurrence pins the publication's {mode} mode");
                         var actor = await shellRuns.GetAsync(new(delivery.ActorReference), wait.Token);
                         if (actor.Run is not { } run || run.View.Header.Status == Contract.ActorStatus.Running) continue;
                         Require(run.View.Header.Status == Contract.ActorStatus.Finished && run.Run.Workflow == executable.Identity.ArtifactId &&
@@ -195,28 +228,59 @@ public sealed class KernelShellManagedScheduleTests
             }
         }
 
-        static async Task StopAsync(KernelShellRuntime shell)
+        static async Task StopAsync(KernelShellRuntime shell, SqliteScheduleStopLog? log)
         {
+            log?.BeginStop();
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await new StopKernelShell(shell).TerminateAsync(stop.Token);
+            using var observation = log?.ObserveDeadline(stop.Token);
+            var stopping = new StopKernelShell(shell).TerminateAsync(stop.Token);
+            log?.ObserveTask(stopping);
+            await stopping;
+            log?.EndStop();
         }
 
-        ServiceProvider OpenShell()
+        async Task<(RuntimeKernelScheduleControl Control, WorkflowTriggerBinding[] Claims)> ControlAndClaimsAsync(
+            IServiceScopeFactory scopes, TriggerScope selected, WorkflowActivationResult publication)
         {
-            var storage = KernelShellStorage.CreateManagedSchedulesQualification(provider, path, foundation);
+            await using var read = await scopes.CreateAsyncScopeAsync(Persistence);
+            var services = read.ServiceProvider;
+            var controls = services.GetRequiredService<IRuntimeKernelScheduleControlReader>();
+            var control = Assert.IsType<RuntimeKernelScheduleControl>(
+                await controls.FindAsync(selected, $"schedule:{publication.Slot.WorkflowDefinitionId}:{Trigger}", token));
+            var bindings = await services.GetRequiredService<IWorkflowTriggerBindingStore>()
+                .ListAllByActivationAsync(publication.Slot.ActiveActivationId!, token);
+            return (control, bindings.Where(binding => binding is { IsActive: true, Cardinality: TriggerCardinality.ReservationOnly }).ToArray());
+        }
+
+        ServiceProvider OpenShell(SqliteScheduleStopLog? stopLog = null, RefuseScheduleCommit? rollback = null)
+        {
+            var storage = KernelShellStorage.Create(provider, path, foundation);
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddSingleton<TimeProvider>(new SkewedRuntimeClock());
-            services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
+            services.AddLogging(builder =>
+            {
+                builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning);
+                if (stopLog is not null) builder.AddProvider(stopLog);
+            });
             KernelRuntimeFixture.Add(services, provider, runtime);
+            if (rollback is not null)
+            {
+                if (provider == "Sqlite") services.ConfigureDbContext<RuntimeSqliteDbContext>(options => options.AddInterceptors(rollback));
+                else services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(rollback));
+            }
+            new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
+            new Elsa.Activities.Scheduling.KernelActivitiesSchedulingFeature().ConfigureServices(services);
             new WorkflowsRuntimeKernelHostingFeature().ConfigureServices(services, storage);
+            var kernel = new WorkflowsRuntimeKernelFeature();
+            kernel.ConfigureServices(services);
             Compiled.RegisterFixtureActivities(services);
-            new WorkflowsRuntimeKernelFeature().PostConfigureServices(services);
+            kernel.PostConfigureServices(services);
             return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         }
 
         async Task<WorkflowActivationResult> PublishAsync(IServiceScopeFactory publishingScopes, WorkflowExecutable executable, string? tenant,
-            long expectedRevision = 0)
+            long expectedRevision = 0, bool expectSuccess = true)
         {
             await using var scope = await publishingScopes.CreateAsyncScopeAsync(Persistence);
             var provider = scope.ServiceProvider;
@@ -228,14 +292,52 @@ public sealed class KernelShellManagedScheduleTests
                 WorkflowExecutableReferenceScope.Published, TenantId: tenant);
             var result = await provider.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(new(executable, source,
                 KernelServing.DefaultSlotName, $"publish-{identity.DefinitionId}-{identity.ArtifactId}", WorkflowActivationSource.Publishing, expectedRevision), token);
-            Require(result.Succeeded, $"publication of {identity.ArtifactId} failed at {result.FailedStep}: {result.Diagnostic}");
+            Require(result.Succeeded == expectSuccess,
+                $"publication of {identity.ArtifactId} reported {result.Succeeded} at {result.FailedStep}: {result.Diagnostic}");
             return result;
         }
     }
 
     private static WorkflowExecutable PublishedVersion(WorkflowExecutable material, string definition, string version) =>
-        new(material.Identity with { DefinitionId = definition, DefinitionVersionId = $"{definition}-{version}", ArtifactVersion = version },
-            material.RootActivity, material.ResumeTargets, material.CreatedAt, material.CompatibilityMetadata, material.IncidentStrategy);
+        WithMode(material, material.PersistenceMode,
+            material.Identity with { DefinitionId = definition, DefinitionVersionId = $"{definition}-{version}", ArtifactVersion = version });
+
+    private static WorkflowExecutable WithMode(WorkflowExecutable material, PersistenceMode? mode, WorkflowExecutableIdentity? identity = null) =>
+        new(identity ?? material.Identity, material.RootActivity, material.ResumeTargets, material.CreatedAt, material.CompatibilityMetadata,
+            material.InputContract, material.Dependencies, material.RuntimeRequirements, material.StorageDriverRequirements,
+            material.IncidentStrategy, mode, material.WorkflowVariables, material.ValuePolicies);
+
+    private sealed class RefuseScheduleCommit(string artifact) : DbTransactionInterceptor
+    {
+        private bool _armed;
+        public bool Observed { get; private set; }
+
+        public void Arm() => _armed = true;
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
+            TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            if (!_armed || Observed) return result;
+            await using var command = transaction.Connection!.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                SELECT EXISTS (SELECT 1 FROM "elsa_runtime_kernel_schedule_control" WHERE CAST("ContentJson" AS TEXT) LIKE @artifact)
+                   AND EXISTS (SELECT 1 FROM "elsa_runtime_workflow_trigger_binding" WHERE "IsActive" AND "ArtifactId" = @encoded)
+                """;
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "artifact";
+            var encoded = EfRelationalIdentity.Encode(artifact);
+            parameter.Value = "%\"" + encoded + "\"%";
+            command.Parameters.Add(parameter);
+            var claim = command.CreateParameter();
+            claim.ParameterName = "encoded";
+            claim.Value = encoded;
+            command.Parameters.Add(claim);
+            if (!Convert.ToBoolean(await command.ExecuteScalarAsync(cancellationToken))) return result;
+            Observed = true;
+            throw new InvalidOperationException("The schedule control and active claim were staged together. Refuse this commit.");
+        }
+    }
 
     private sealed class SkewedRuntimeClock : TimeProvider
     {

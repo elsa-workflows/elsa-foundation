@@ -45,7 +45,7 @@ public record HttpEndpointOptions
     /// exceeding it are rejected with <c>413 Content Too Large</c> before any dispatch. This is a conservative
     /// transport guard: the stimulus payload is persisted durably on the started instance, so an
     /// unbounded body would become unbounded durable state. An endpoint's authored <c>RequestSizeLimit</c>
-    /// overrides it. Defaults to 1 MiB.
+    /// may lower it. Defaults to 1 MiB.
     /// </summary>
-    public long MaxRequestBodyBytes { get; init; } = 1024 * 1024;
+    public long MaxRequestBodyBytes { get; set; } = 1024 * 1024;
 }
