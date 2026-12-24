@@ -256,9 +256,8 @@ if (args is ["root-prepared-waits", var waitProvider and ("postgres" or "sqlite"
     return await PreparedWaitChecks.RunAsync(waitProvider == "postgres", waitFence == "in-batch");
 if (args is ["root-retained-response", var responseProvider and ("postgres" or "sqlite"), var responseFence and ("checked" or "in-batch")])
     return await RetainedRootResponseChecks.RunAsync(responseProvider == "postgres", responseFence == "in-batch");
-if (args is ["pg-held-start"]) return await PostgresHeldStartChecks.RunAsync();
-if (args is ["pg-protected-held-start"]) return await PostgresHeldStartChecks.RunAsync(protectedStarts: true);
-if (args is ["pg-protected-held-start", "shipped"]) return await PostgresHeldStartChecks.RunAsync(protectedStarts: true, shipped: true);
+if (args is [var heldStart and ("pg-held-start" or "pg-protected-held-start")])
+    return await PostgresHeldStartChecks.RunAsync(protectedStarts: heldStart == "pg-protected-held-start");
 if (args is [var childRun and ("shipped-child-workflows" or "protected-child-workflows"),
         var childProvider and ("postgres" or "sqlite"), var childFence and ("checked" or "in-batch" or "default")])
     return childProvider == "postgres"

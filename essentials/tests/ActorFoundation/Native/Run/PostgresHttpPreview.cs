@@ -37,14 +37,13 @@ internal static class PostgresHttpPreview
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootReplies(options);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
         await using var db = Open();
         Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var store = Store();
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await store.CreateAsync(1);
-        await admission.InstallAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
         var tenant = EmbeddedTenant.Bind("approval");
         var receiver = new PostgresDirectRequests(admission, store, Receiver);
         var preview = new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
