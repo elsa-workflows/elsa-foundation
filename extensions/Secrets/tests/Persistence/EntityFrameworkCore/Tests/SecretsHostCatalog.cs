@@ -2,7 +2,6 @@ using System.IO;
 using System.Reflection;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
-using Elsa.Secrets.Features;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;

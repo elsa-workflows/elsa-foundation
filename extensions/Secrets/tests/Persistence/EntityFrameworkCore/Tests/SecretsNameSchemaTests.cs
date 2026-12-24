@@ -2,7 +2,7 @@ using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.SchemaFinalization;
 using Elsa.Persistence.Schema;
 using Elsa.Persistence.Schema.SchemaFinalization;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.Data.Sqlite;

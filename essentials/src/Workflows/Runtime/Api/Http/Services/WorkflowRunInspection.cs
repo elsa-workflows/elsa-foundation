@@ -245,7 +245,7 @@ internal sealed class WorkflowRunInspection(
         {
             var sensitiveInputs = canInspectValues && (nodeSensitive || await IncidentSensitiveAsync(workflowExecutionId, activityExecutionId,
                 execution.ExecutableNodeId, incident.Metadata, chain, sensitive, lookups, depth: 0, cancellationToken));
-            incidents.Add(Incident(incident.IncidentId, execution.ActivityExecutionId, incident.Causation?.ExecutableNodeId ?? execution.ExecutableNodeId,
+            incidents.Add(Incident(incident.IncidentId, execution.ActivityExecutionId, execution.ExecutableNodeId,
                 incident.Severity, incident.Status, incident.FailureType, incident.Message, incident.IsBlocking, incident.CreatedAt, incident.ResolvedAt,
                 canInspectValues, sensitiveInputs));
         }

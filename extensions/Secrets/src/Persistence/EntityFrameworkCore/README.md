@@ -32,7 +32,7 @@ naming both backends. Otherwise, EF replaces all unkeyed `ISecretRepository` reg
 In a CShells host, include the module assembly in feature discovery and enable
 `SecretsEntityFrameworkCore` alongside `Secrets` in `shells.json`. The example uses a separate
 SQLite file. For persistence alone, omit `SecretsApi`. To expose the API in a web host,
-reference `Elsa.Secrets.Api` and make sure feature discovery finds `SecretsApiFeature`
+reference `Elsa.Secrets` and make sure feature discovery finds `SecretsApiFeature`
 and its dependency, `ApiCapabilitiesFeature`.
 
 ```json

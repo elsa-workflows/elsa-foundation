@@ -6,8 +6,8 @@ using Elsa.Agent.Core.Contracts;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Features;
-using Elsa.Secrets.Features;
 using Elsa.Persistence.Core.Contracts;
+using Elsa.Secrets;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

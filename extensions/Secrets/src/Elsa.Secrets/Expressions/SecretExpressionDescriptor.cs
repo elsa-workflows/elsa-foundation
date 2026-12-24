@@ -1,6 +1,6 @@
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
 
 namespace Elsa.Secrets.Expressions;
 

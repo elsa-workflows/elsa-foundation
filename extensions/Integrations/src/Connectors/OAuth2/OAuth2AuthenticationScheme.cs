@@ -1,8 +1,6 @@
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Core.Options;
+using Elsa.Secrets.Core.Stores;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Integrations.Connectors.OAuth2;
