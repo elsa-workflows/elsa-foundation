@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using static Kernel.EntityFramework.RootAdmissionWire;
 using static Kernel.EntityFramework.PostgresRootAdmissionStatements;
 
@@ -10,17 +11,15 @@ namespace Kernel.EntityFramework;
 /// <summary>Store operations for externally generated root starts in the single-host PostgreSQL preview.
 /// The calling host supplies the tenant from its bound ingress scope. Schema installation is explicit.</summary>
 internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeSpan deduplicationWindow, bool lockOrdinaryWrites = false,
-    RootAdmissionPressure? pressure = null, string? scheduleActorType = null)
+    RootAdmissionPressure? pressure = null, string? scheduleActorType = null, OwnerWake? wake = null)
 {
     internal RootAdmissionPressure? Pressure => pressure;
 
+    internal OwnerWake? Wake => wake;
+
     internal bool UsesDatabaseFactory(Func<KernelDb> factory) => create == factory;
 
-    internal sealed record Receipt(string Reference, bool Duplicate)
-    {
-        // The actor whose creator message this admission committed. Its owner has not heard of that row.
-        internal InstanceRef? EnqueuedActor { get; init; }
-    }
+    internal sealed record Receipt(string Reference, bool Duplicate);
     internal sealed record PinnedRootSource(uint Marker, uint Namespace, RootIssuer? Issuer, long? PreparedTable = null) : RootSource(Issuer)
     {
         internal override bool SameStore(RootSource other) =>
@@ -249,6 +248,12 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
             : AdmitProtectedRootAsync(tenant, operation, spec, keepFor, reply, protectRootStart, cancellationToken, cancellationToken);
     }
 
+    private async Task CommitAsync(KernelDb db, IDbContextTransaction transaction, CancellationToken cancellationToken)
+    {
+        await transaction.CommitAsync(cancellationToken);
+        wake?.Send(db.InboxWrites);
+    }
+
     private async Task<Receipt?> AdmitCoreAsync(string tenant, string operation, StartSpec spec, long? due,
         TimeSpan? keepFor, DirectReply? reply, CancellationToken cancellationToken)
     {
@@ -305,7 +310,8 @@ internal sealed partial class PostgresRootAdmission(Func<KernelDb> create, TimeS
         if (!write.Claimed) return await Replay();
         if (!write.Enqueued)
             throw new InvalidOperationException("A generated root start must commit its creator with the receipt.");
-        await transaction.CommitAsync(cancellationToken);
+        db.InboxWrites.Add(actor.Partition);
+        await CommitAsync(db, transaction, cancellationToken);
         attempt?.Committed();
         return new(reference, false);
 

@@ -265,7 +265,7 @@ public sealed partial class EfStore
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
-            RetiredReplies = db.RetiredReplies ?? [], RetentionRefusals = retentionRefusals
+            RetiredReplies = db.RetiredReplies ?? [], RetentionRefusals = retentionRefusals, InboxWrites = db.InboxWrites
         };
     }
 

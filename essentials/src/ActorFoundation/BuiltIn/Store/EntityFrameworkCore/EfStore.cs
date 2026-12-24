@@ -261,6 +261,10 @@ public class KernelDb : DbContext
     internal bool UsesRootOperatorReplies => Has(RootCapabilities.OperatorReplies);
 
     internal List<RetiredReply>? RetiredReplies { get; set; }
+
+    /// <summary>The partitions whose inbox the open transaction wrote where their owner cannot see it. Whoever commits
+    /// tells those owners (<see cref="OwnerWake"/>); otherwise they find the rows at their next periodic poll.</summary>
+    internal HashSet<int> InboxWrites { get; } = [];
     internal Dictionary<string,string> AliasGuards {get;}=new(StringComparer.Ordinal);
     internal HashSet<string> InsertAliasGuards {get;}=new(StringComparer.Ordinal);
     internal HashSet<string> GuardedAliases {get;}=new(StringComparer.Ordinal);
