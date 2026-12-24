@@ -5,7 +5,6 @@ import { authSessionEndedEvent, authSessionStartedEvent, type StudioEndpointCont
 import type { WorkflowDraft, WorkflowTestRunView } from "../../workflow-model/workflowTypes";
 import { getDraftSignature } from "../../editor/editorHelpers";
 import { useTestRunRestoration } from "../useTestRunRestoration";
-import { sha256 } from "../../shared/sha256";
 
 const api = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("../../publishing/publishingApi", () => ({ getWorkflowTestRun: api.read }));
@@ -32,9 +31,8 @@ async function saveReceipt() {
 }
 beforeEach(() => {
   vi.resetAllMocks(); sessionStorage.clear();
-  vi.stubGlobal("crypto", { subtle: { digest: vi.fn(async (_algorithm: string, bytes: Uint8Array) => {
-    return sha256(bytes).buffer;
-  }) } });
+  // Without Web Crypto the SDK hashes the snapshot itself.
+  vi.stubGlobal("crypto", undefined);
   api.read.mockResolvedValue(view);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   props = { context, definitionId: "definition", draft, testRun: null, onRestore: restored };
