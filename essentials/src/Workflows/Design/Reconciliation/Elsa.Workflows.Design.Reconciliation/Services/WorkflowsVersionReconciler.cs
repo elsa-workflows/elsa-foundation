@@ -309,11 +309,17 @@ public sealed class WorkflowsVersionReconciler(
 
     private void LogRefused(string definitionId, string version, IReadOnlyList<ValidationError> refusals)
     {
-        // A validator's message can quote authored content, so only the rule and the place it was broken are logged.
+        // A validator's message can quote authored content, so only the rule and the place it was broken are logged. The
+        // message about an unknown activity quotes ids only, and says which activity to install.
         foreach (var refusal in refusals)
-            logger.LogWarning(
-                "Skipping workflow definition '{def}' v{v}: {rule} at '{path}'",
-                definitionId, version, refusal.Type, refusal.Path);
+        {
+            if (refusal.Type == ValidationCategories.UnknownActivityVersion)
+                logger.LogWarning("Skipping workflow definition '{def}' v{v}: {message}", definitionId, version, refusal.Message);
+            else
+                logger.LogWarning(
+                    "Skipping workflow definition '{def}' v{v}: {rule} at '{path}'",
+                    definitionId, version, refusal.Type, refusal.Path);
+        }
     }
 
     private void LogIgnoredSoftDeleteOnUnownedDefinition(string definitionId, bool incomingDeleted)

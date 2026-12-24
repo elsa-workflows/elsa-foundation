@@ -546,8 +546,8 @@ public sealed class WorkflowsVersionReconcilerTests
             ToContributeClaims = [NewClaim("wf-new", "1.0.0"), NewClaim("wf-existing", "2.0.0"), NewClaim("wf-throws", "1.0.0"), NewClaim("wf-valid", "1.0.0")],
             Validation = new()
             {
-                ["wf-new"] = () => [new("a/inputs/text", "InputOutput/MissingRequired", authoredValue), new("b", "Graph/UnknownActivityVersion", authoredValue)],
-                ["wf-existing"] = () => [new("c", "Graph/UnknownActivityVersion", authoredValue)],
+                ["wf-new"] = () => [new("a/inputs/text", "InputOutput/MissingRequired", authoredValue), new("b", "Graph/UnhandledStructure", authoredValue)],
+                ["wf-existing"] = () => [new("c", "Graph/UnhandledStructure", authoredValue)],
                 ["wf-throws"] = () => throw new FormatException(authoredValue),
                 ["wf-valid"] = () => [new("d", "Variables/Unused", "advice") { Severity = ValidationSeverities.Warning }]
             }
@@ -569,10 +569,29 @@ public sealed class WorkflowsVersionReconcilerTests
         Assert.Equal(
         [
             "Skipping workflow definition 'wf-new' v1.0.0: InputOutput/MissingRequired at 'a/inputs/text'",
-            "Skipping workflow definition 'wf-new' v1.0.0: Graph/UnknownActivityVersion at 'b'",
-            "Skipping workflow definition 'wf-existing' v2.0.0: Graph/UnknownActivityVersion at 'c'",
+            "Skipping workflow definition 'wf-new' v1.0.0: Graph/UnhandledStructure at 'b'",
+            "Skipping workflow definition 'wf-existing' v2.0.0: Graph/UnhandledStructure at 'c'",
             "Skipping workflow definition 'wf-throws' v1.0.0: Validation/Faulted at '$workflow'"
         ], log.Warnings.Select(warning => warning.Message));
+    }
+
+    [Fact]
+    public async Task A_refused_item_names_the_activity_version_the_host_lacks()
+    {
+        const string message = "Activity 'greet' references activity version 'Acme.Greet@1.2.0', which does not exist in the activity catalog.";
+        var sender = new CapturingSender
+        {
+            ToContribute = [BuildIncomingVersion("wf-new", "1.0.0")],
+            Validation = new() { ["wf-new"] = () => [new("greet", ValidationCategories.UnknownActivityVersion, message)] }
+        };
+        var log = new RecordingLogger<WorkflowsVersionReconciler>();
+        var reconciler = NewReconciler(
+            sender, new StubDefinitionStore(), new StubVersionStore(), new SpyMaterializeDefinitionCommand(), new SpyMaterializeVersionCommand(),
+            DuplicateHandling.Skip, logger: log);
+
+        await reconciler.Reconcile(CancellationToken.None);
+
+        Assert.Equal($"Skipping workflow definition 'wf-new' v1.0.0: {message}", Assert.Single(log.Warnings).Message);
     }
 
     [Fact]
