@@ -45,3 +45,16 @@ export async function expectRunDiagram(page: Page, layout: "tabs" | "docked") {
     await expect(views).toHaveCount(0);
   }
 }
+
+/** The run timeline opens on its activities. Its events are a second view, and on narrower workbenches the timeline is a tab. */
+export async function openRunEvents(page: Page) {
+  const tab = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Timeline", exact: true });
+  const events = page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true });
+  await expect(async () => {
+    if (await tab.isVisible()) await tab.click({ timeout: 1000 });
+    await events.click({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
+  await expect(timeline).toBeVisible();
+  return timeline;
+}
