@@ -2,6 +2,7 @@ using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -373,7 +374,7 @@ public sealed class KernelCoordinatorTests
         Assert.True(host.Serving.Registry.Contains("ticks@1"));
         Assert.Equal("orders", host.Serving.Registry.Get("orders@1").Definition);
         Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
-        Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow);
+        Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow?.Id);
         Assert.Equal(
             ["register schedule-start:ticks:tick ticks@1", $"set schedule:ticks:tick {timer.Slot.Revision} interval:PT1M"],
             host.Schedules.Calls);
@@ -574,7 +575,7 @@ public sealed class KernelCoordinatorTests
         Assert.Contains("unavailable", failed.Diagnostic, StringComparison.Ordinal);
         // The slot names the activation it served before, and so does this host.
         Assert.Equal("ticks-1", failed.Slot.ActiveActivationId);
-        Assert.Equal("ticks@1", host.Serving.ServedWorkflow("ticks").Workflow);
+        Assert.Equal("ticks@1", host.Serving.ServedWorkflow("ticks").Workflow?.Id);
         Assert.Equal("ticks@1", host.Schedules.Runs["schedule-start:ticks:tick"]!.Workflow);
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-1"));
         Assert.NotEqual(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-2"));
@@ -750,25 +751,52 @@ public sealed class KernelCoordinatorTests
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
         await host.ActivateAsync(Orders("orders@2"), "orders-2");
-        await host.ActivateAsync(ExecutableOf("orders-preview@1", "orders", HttpWorkflow("orders-preview", "preview")), "orders-preview", slot: "preview");
 
-        Assert.Equal("orders@2", host.Serving.ServedWorkflow("orders").Workflow);
+        Assert.Equal("orders@2", host.Serving.ServedWorkflow("orders").Workflow?.Id);
         Assert.Null(host.Serving.ServedWorkflow("unknown").Workflow);
         var options = new FixtureNativeOptions { ServedWorkflow = host.Serving.ServedWorkflow };
-        Assert.Equal("orders@2", options.ServedWorkflow!("orders").Workflow);
+        Assert.Equal("orders@2", options.ServedWorkflow!("orders").Workflow?.Id);
+    }
+
+    // Spec 1255 FR-005: the default channel does not decide between two live versions.
+    [Fact]
+    public async Task A_definition_served_by_two_versions_is_ambiguous_even_when_one_is_the_default()
+    {
+        using var host = new Host();
+        await host.ActivateAsync(ExecutableOf("reports@1", "reports", HttpWorkflow("reports-1", "stable")), "reports-1");
+        await host.ActivateAsync(ExecutableOf("reports@2", "reports", HttpWorkflow("reports-2", "preview")), "reports-2", slot: "preview");
+
+        AssertRefused(WorkflowTargetFault.Ambiguous("reports"), host.Serving.ServedWorkflow("reports"));
     }
 
     [Fact]
-    public async Task A_definition_served_in_several_channels_without_a_default_serves_several()
+    public async Task A_definition_two_channels_serve_from_one_version_serves_that_version()
+    {
+        using var host = new Host();
+        var reports = ExecutableOf("reports@1", "reports", WriteLine("write", Literal("text", "report")));
+        await host.ActivateAsync(reports, "reports-a", slot: "a");
+        await host.ActivateAsync(reports, "reports-b", slot: "b");
+
+        Assert.Equal("reports@1", host.Serving.ServedWorkflow("reports").Workflow?.Id);
+    }
+
+    [Fact]
+    public async Task A_definition_two_channels_serve_from_two_versions_is_ambiguous()
     {
         using var host = new Host();
         await host.ActivateAsync(ExecutableOf("reports-a@1", "reports", HttpWorkflow("reports-a", "a")), "reports-a", slot: "a");
-        Assert.Equal("reports-a@1", host.Serving.ServedWorkflow("reports").Workflow);
+        Assert.Equal("reports-a@1", host.Serving.ServedWorkflow("reports").Workflow?.Id);
 
         await host.ActivateAsync(ExecutableOf("reports-b@1", "reports", HttpWorkflow("reports-b", "b")), "reports-b", slot: "b");
 
-        Assert.Equal(Native.ServedDefinition.SeveralServe, host.Serving.ServedWorkflow("reports"));
-        Assert.Equal(Native.ServedDefinition.None, host.Serving.ServedWorkflow("unknown"));
+        AssertRefused(WorkflowTargetFault.Ambiguous("reports"), host.Serving.ServedWorkflow("reports"));
+        AssertRefused(WorkflowTargetFault.NotPublished("unknown"), host.Serving.ServedWorkflow("unknown"));
+    }
+
+    private static void AssertRefused(string message, Native.ServedDefinition answer)
+    {
+        Assert.Null(answer.Workflow);
+        Assert.Equal(new Native.ActivityFault(WorkflowTargetFault.Code, message), answer.Refusal);
     }
 
     [Fact]
@@ -870,7 +898,7 @@ public sealed class KernelCoordinatorTests
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.TriggerObserverNotification), (failed.Outcome, failed.FailedStep));
         Assert.Equal("orders-1", failed.Slot.ActiveActivationId);
         Assert.True(host.Serving.Routes().TryStart("POST", "orders", out var route) && route == ("orders@1", "in"));
-        Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow);
+        Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow?.Id);
     }
 
     [Fact]
@@ -915,7 +943,7 @@ public sealed class KernelCoordinatorTests
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.TriggerObserverNotification), (failed.Outcome, failed.FailedStep));
         Assert.Equal("ticks-1", failed.Slot.ActiveActivationId);
-        Assert.Equal("ticks@1", host.Serving.ServedWorkflow("ticks").Workflow);
+        Assert.Equal("ticks@1", host.Serving.ServedWorkflow("ticks").Workflow?.Id);
         Assert.Equal("ticks@1", host.Schedules.Runs["schedule-start:ticks:tick"]!.Workflow);
         Assert.Equal(claim, Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1")));
     }
@@ -959,7 +987,7 @@ public sealed class KernelCoordinatorTests
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.TriggerObserverNotification), (failed.Outcome, failed.FailedStep));
         Assert.Equal((activation, initial.Slot.Revision + 2), (failed.Slot.ActiveActivationId, failed.Slot.Revision));
         Assert.Null(failed.CompensationDiagnostic);
-        Assert.Equal(identity.ArtifactId, host.Serving.ServedWorkflow(identity.DefinitionId).Workflow);
+        Assert.Equal(identity.ArtifactId, host.Serving.ServedWorkflow(identity.DefinitionId).Workflow?.Id);
         var restored = await host.Bindings.ListAllByActivationAsync(activation);
         Assert.Equal(claims.Select(claim => claim with { IsActive = true }).OrderBy(claim => claim.TriggerBindingId),
             restored.OrderBy(claim => claim.TriggerBindingId));
@@ -1296,7 +1324,7 @@ public sealed class KernelCoordinatorTests
         Assert.Equal("second", servedNext.Output?["Result"]?.GetValue<string>());
         // The older version joined the registry, and serves nothing: its definition's route and Dispatch reach the served one.
         Assert.True(host.Serving.Registry.Contains("waits@1"));
-        Assert.Equal("waits@2", host.Serving.ServedWorkflow("waits").Workflow);
+        Assert.Equal("waits@2", host.Serving.ServedWorkflow("waits").Workflow?.Id);
     }
 
     [Theory]
@@ -1390,7 +1418,7 @@ public sealed class KernelCoordinatorTests
         var replacement = await host.ActivateAsync(ExecutableOf("pauses@2", "pauses", WriteLine("line", Literal("text", "Can run"))), "pauses-2");
         Assert.Equal(WorkflowActivationOutcome.Activated, replacement.Outcome);
         Assert.Equal("pauses-1", replacement.ReplacedActivationId);
-        Assert.Equal("pauses@2", host.Serving.ServedWorkflow("pauses").Workflow);
+        Assert.Equal("pauses@2", host.Serving.ServedWorkflow("pauses").Workflow?.Id);
     }
 
     // A start route only, as an edge that serves no wait routes takes it.

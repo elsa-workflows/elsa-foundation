@@ -182,7 +182,7 @@ public sealed class SendHttpRequestParityRunTests
         Assert.Equal(liquid ? "Hello Acme" : "Acme", Assert.Single(receiver.Requests).Body);
     }
 
-    [Fact(Skip = "#6664: the run faults with code expression.failed, but the kernel host retains no fault message, so 'not text' cannot be checked.")]
+    [Fact]
     public async Task Script_object_content_with_a_text_type_faults_before_any_request()
     {
         await using var receiver = await Receiver.Start();
@@ -193,7 +193,7 @@ public sealed class SendHttpRequestParityRunTests
 
         var run = await host.RunAsync(await ImportPublish(host, Definition(Sequence(call))));
 
-        Assert.Contains("not text", await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId) ?? run.Describe());
+        Assert.Contains("not text", await host.ReadFaultMessagesAsync(run));
         Assert.Empty(receiver.Requests);
     }
 

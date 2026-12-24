@@ -359,9 +359,9 @@ section lists what is applied.
   and repeated fields stay joined, each as one value in an array. The HTTP Endpoint's whole result is not mapped.
 - **Captures and input.** Output captures become `Node.Captures`, and the input contract becomes the run's input.
 - **Dispatch.** A Dispatch Workflow names a definition, and the Native child start takes a workflow id. The mapper keeps
-  the definition id as given. When the child starts, the Native model asks the host's
-  `NativeExecutionOptions.ServedWorkflow` for the artifact that serves the definition, and starts the id itself when
-  the host has none.
+  the definition id as given, and the exact child that publication pinned for a fixed id. The child starts on that pin.
+  Without one, the Native model asks the host's `NativeExecutionOptions.ServedWorkflow` for the artifact that serves the
+  definition when the child starts. A refusal from the host faults the step.
   - The child starts with the Dispatch Workflow's correlation id, or with its parent's when none is set.
   - A waited child is the parent's own (attached). The foundation ends it with a cancelled parent, a cancelled
     Dispatch Workflow cancels it, and the parent is told of every end of the child, an operator's cancel included.
