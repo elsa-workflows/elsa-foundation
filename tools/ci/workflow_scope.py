@@ -29,8 +29,6 @@ def select(event_name: str, changed: list[str] | None, patterns: dict[str, list[
         return result
     for name, filters in patterns.items():
         result[name] = changed is None or any(matches(path, pattern) for path in changed for pattern in filters)
-    # The kernel gate is not a required check, so it reports on the pull request only.
-    result['kernel'] = result['kernel'] and event_name == 'pull_request'
     return result
 
 
