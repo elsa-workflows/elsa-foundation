@@ -10,7 +10,6 @@
     <InternalsVisibleTo Include="Elsa.Activities.Sequence" />
     <InternalsVisibleTo Include="Elsa.Activities.Primitives" />
     <InternalsVisibleTo Include="Elsa.Activities.Scheduling" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Design.Core" />
     <InternalsVisibleTo Include="Elsa.Activities.Testing" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <ProjectReference Include="../../Primitives/Primitives/Elsa.Primitives.csproj" />

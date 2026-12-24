@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Text.Json;
 using Elsa.Primitives.Extensions;
 using Elsa.Primitives.Models;
-using Elsa.Primitives.Versioning;
 
 namespace Elsa.Activities;
 
@@ -17,7 +16,7 @@ internal static class ActivityClassDescriptor
             throw new InvalidOperationException($"Activity class '{type.FullName}' must be concrete.");
         var declaration = type.GetCustomAttribute<ActivityAttribute>(inherit: false) ??
             throw new InvalidOperationException($"Activity class '{type.FullName}' must declare an activity key.");
-        var version = ReadVersion(type);
+        var version = VersionAttribute.Of(type);
         var result = ResultType(type);
         var inputs = DeclaredInputs(type).Select(input => ReadInput(type, input.Member, input.Attribute)).ToArray();
         var outputs = result?.GetProperties(InstanceProperties).Select(ReadOutput).OfType<ActivityOutputDescriptor>().ToArray() ?? [];
@@ -77,24 +76,6 @@ internal static class ActivityClassDescriptor
             return ActivityKind.Leaf;
 
         throw new InvalidOperationException($"Activity class '{type.FullName}' has no activity callback contract.");
-    }
-
-    internal static string ReadVersion(Type type)
-    {
-        if (type.GetCustomAttribute<VersionAttribute>() is { } declared)
-        {
-            if (SemVer.TryParse(declared.Version, out _))
-                return declared.Version;
-            throw new InvalidOperationException($"Activity class '{type.FullName}' declares invalid version '{declared.Version}'.");
-        }
-
-        var informational = type.Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (informational is not null && SemVer.TryParse(informational, out _))
-            return informational;
-        if (type.Assembly.GetName().Version is { } version)
-            return $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
-
-        throw new InvalidOperationException($"Activity class '{type.FullName}' has no semantic version.");
     }
 
     private static Type? ResultType(Type type)

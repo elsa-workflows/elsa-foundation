@@ -1349,3 +1349,4 @@ static Elsa.Activities.ActivityUnit.operator ==(Elsa.Activities.ActivityUnit lef
 Elsa.Activities.ActivityRegistration.ValueTypes.get -> System.Collections.Generic.IReadOnlyCollection<System.Type!>!
 Elsa.Activities.ActivityResultDescriptor.Element.get -> Elsa.Primitives.Models.TypeReference?
 Elsa.Activities.ActivityResultDescriptor.Element.init -> void
+static Elsa.Activities.VersionAttribute.Of(System.Type! activity) -> string!
