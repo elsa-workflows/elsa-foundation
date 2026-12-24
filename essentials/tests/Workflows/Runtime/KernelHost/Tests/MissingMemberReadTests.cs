@@ -276,7 +276,7 @@ public sealed class MissingMemberReadTests
 
         var turn = await NativeTurn.StartAsync(workflow, input: Input());
 
-        AssertFailed(turn, "VF-SEL-001", "Node 'placed', input 'Total'");
+        AssertFailed(turn, "VF-SEL-001", "Node 'placed', input default 'Total'");
         AssertNotStarted(turn);
     }
 

@@ -29,7 +29,7 @@ using Elsa.Events;
 using Elsa.Locking.FileSystem;
 using Elsa.Tasks;
 using Elsa.Workflows.Runtime.Resumption;
-using Elsa.Secrets.Features;
+using Elsa.Secrets;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.SystemText;
 using Elsa.Workflows.Runtime.Core.Contracts;

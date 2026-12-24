@@ -1,5 +1,5 @@
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Types;
 
 namespace Elsa.Secrets.Types;
 

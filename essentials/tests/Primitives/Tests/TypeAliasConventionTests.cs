@@ -48,4 +48,22 @@ public class TypeAliasConventionTests
     {
         Assert.Equal(expected, TypeAliasConvention.IsShapedJson(alias));
     }
+
+    [Theory]
+    [InlineData("System.Text.Json.Nodes.JsonObject?", CollectionKind.Single, DeclaredJsonShape.Object)]
+    [InlineData("String", CollectionKind.Dictionary, DeclaredJsonShape.Object)]
+    [InlineData("JsonArray", CollectionKind.Single, DeclaredJsonShape.Array)]
+    [InlineData("Any", CollectionKind.List, DeclaredJsonShape.Array)]
+    [InlineData("JsonObject", CollectionKind.HashSet, DeclaredJsonShape.Array)]
+    [InlineData("JsonValue", CollectionKind.Single, DeclaredJsonShape.SingleValue)]
+    [InlineData("System.Int32?", CollectionKind.Single, DeclaredJsonShape.SingleValue)]
+    [InlineData("DateOnly", CollectionKind.Single, DeclaredJsonShape.SingleValue)]
+    [InlineData("JsonElement", CollectionKind.Single, DeclaredJsonShape.Unknown)]
+    [InlineData("Any", CollectionKind.Single, DeclaredJsonShape.Unknown)]
+    [InlineData("File", CollectionKind.Single, DeclaredJsonShape.Unknown)]
+    [InlineData("Acme.Customer", CollectionKind.Single, DeclaredJsonShape.Unknown)]
+    public void A_declared_type_has_one_json_shape_or_an_unknown_one(string alias, CollectionKind kind, DeclaredJsonShape expected)
+    {
+        Assert.Equal(expected, TypeAliasConvention.JsonShapeOf(alias, kind));
+    }
 }

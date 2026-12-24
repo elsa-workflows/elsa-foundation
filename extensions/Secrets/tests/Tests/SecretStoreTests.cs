@@ -1,8 +1,8 @@
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Stores;
+using Elsa.Secrets.Encryption;
 using Elsa.Secrets.Stores;
 using Microsoft.Extensions.Configuration;
-using Elsa.Secrets.Options;
-using Elsa.Secrets.Services;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;

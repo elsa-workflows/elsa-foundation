@@ -7,11 +7,13 @@ import { studioBackendLink } from "./studioBackendLink";
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Execution = { activityExecutionId: string; authoredActivityId: string; executableNodeId: string; status: string };
 type Observed = { workflowExecutionId: string; status: string; sourceReferenceId?: string | null; sourceKind?: string | null; runKind?: string | null;
-  executableNodeId?: string; apiMessage?: string; uiMessage?: string };
+  executableNodeId?: string; apiMessage?: string; uiMessage?: string; runIncidents?: RunIncident[] };
+type RunIncident = { incidentId: string; activityExecutionId: string | null; executableNodeId: string | null; message: string; isBlocking: boolean };
 
 /**
  * A step that fails while its inputs are read is named as its author named it, beside its node id, where the run is
- * read (#6959): on a published run and on a Test Run of the draft. Real composed host; no intercepted response.
+ * read (#6959): on a published run and on a Test Run of the draft. The run's Issues list the incident the step and its
+ * container report (#6963). Real composed host; no intercepted response.
  */
 export async function runErrorStepNamesJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
@@ -65,14 +67,22 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   async function readFailedStep(workflowExecutionId: string, observed: Observed) {
     const path = `/runtime/workflows/instances/${encodeURIComponent(workflowExecutionId)}`;
     await expect.poll(async () => observed.status = await runStatus(route => page.request.fetch(base + route), workflowExecutionId), { timeout: 60_000 }).toBe("Faulted");
-    const run = await api<{ instance: { sourceReferenceId?: string | null; sourceKind?: string | null; runKind?: string | null } }>(path);
-    Object.assign(observed, { sourceReferenceId: run.instance.sourceReferenceId, sourceKind: run.instance.sourceKind, runKind: run.instance.runKind });
+    const run = await api<{ instance: { sourceReferenceId?: string | null; sourceKind?: string | null; runKind?: string | null }; incidents: RunIncident[] }>(path);
+    Object.assign(observed, { sourceReferenceId: run.instance.sourceReferenceId, sourceKind: run.instance.sourceKind, runKind: run.instance.runKind, runIncidents: run.incidents });
     const executions = await api<{ items: { execution: Execution }[] }>(`${path}/activity-executions`);
     const step = executions.items.find(item => item.execution.authoredActivityId === nodeId)?.execution;
     expect(step, `The run recorded an execution of ${nodeId}`).toBeTruthy();
     observed.executableNodeId = step!.executableNodeId;
-    const detail = await api<{ incidents: { message: string }[] }>(`${path}/activity-executions/${encodeURIComponent(step!.activityExecutionId)}`);
-    observed.apiMessage = detail.incidents[0]?.message;
+    // The run lists what its steps report, the step that failed first and then the container that failed with it.
+    for (const [index, item] of ["greet", "root"].entries()) {
+      const execution = executions.items.find(candidate => candidate.execution.authoredActivityId === item)!.execution;
+      const detail = await api<{ incidents: { incidentId: string; message: string }[] }>(`${path}/activity-executions/${encodeURIComponent(execution.activityExecutionId)}`);
+      expect(detail.incidents, `${item} reports one incident`).toHaveLength(1);
+      if (item === nodeId) observed.apiMessage = detail.incidents[0]!.message;
+      expect(run.incidents[index], `The run lists the incident ${item} reports`).toMatchObject({ incidentId: detail.incidents[0]!.incidentId,
+        activityExecutionId: execution.activityExecutionId, executableNodeId: execution.executableNodeId, message: detail.incidents[0]!.message, isBlocking: true });
+    }
+    expect(run.incidents).toHaveLength(2);
     named(observed.apiMessage, step!.executableNodeId);
     return step!;
   }
@@ -121,6 +131,28 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await shownInFull(runInspector, proof.published);
   await capture(page, info, "published-run-incident");
+
+  // The run's Issues list both incidents, and open one.
+  const issuesTab = runInspector.getByRole("tab", { name: "Issues (2)", exact: true });
+  await issuesTab.click();
+  await expect(issuesTab).toHaveAttribute("aria-selected", "true");
+  await expect(runInspector.getByText("No incidents recorded.", { exact: true })).toHaveCount(0);
+  const issues = runInspector.locator(".wf-instance-incident");
+  await expect(issues).toHaveCount(2);
+  await expect(issues.first().locator("strong")).toHaveText(stepName);
+  for (const [index, incident] of proof.published.runIncidents!.entries())
+    await expect(issues.nth(index)).toHaveAttribute("data-incident-id", incident.incidentId);
+  await expect(issues.first().locator(".wf-instance-incident-cause")).toHaveText(proof.published.apiMessage!);
+  await issues.first().scrollIntoViewIfNeeded();
+  await capture(page, info, "published-run-issues");
+  await issues.first().getByRole("button", { name: "Open incident details", exact: true }).click();
+  const incidentDialog = page.getByRole("dialog", { name: "Incident details", exact: true });
+  await expect(incidentDialog.locator(".wf-incident-message")).toHaveText(proof.published.apiMessage!);
+  await expect(incidentDialog.locator(".wf-incident-next-step-copy")).toContainText("This run has ended (Faulted).");
+  await expect(incidentDialog.getByRole("button", { name: /^Copy incident / })).toBeInViewport({ ratio: 1 });
+  await capture(page, info, "published-run-incident-details");
+  await incidentDialog.getByRole("button", { name: "Close incident details", exact: true }).click();
+  await expect(incidentDialog).toHaveCount(0);
 
   // Test Run of the draft, started from the editor with the same order.
   await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${encodeURIComponent(created.definition.id)}`));

@@ -2,7 +2,7 @@
 
 Baseline: `main` at `057adc44f` plus the specification commit `30dfd01ec`. Every "verified" statement below was
 read in that tree; everything else is a proposed implementation shape, not existing code. Scope is phase 0 of
-[the Connections and Secrets model](../../docs/plans/connections-and-secrets-model.md) (decisions D1 and D10 only).
+[the Connections and Secrets model](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/connections-and-secrets-model.md) (decisions D1 and D10 only).
 Connections, authentication schemes, OAuth and external secret stores stay out. Plan review round 1 (2026-10-01)
 re-read every code claim it changed (R2, R3, R3a, R7, R8, R10, R11, R12) in the same tree. Plan review round 2
 (2026-10-01) did the same for R3a, R5, R7, R11 and R12, on the branch tree that carries `057adc44f`'s source

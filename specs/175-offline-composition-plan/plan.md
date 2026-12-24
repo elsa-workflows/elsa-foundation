@@ -2,7 +2,7 @@
 
 **Branch**: `codex/2001-offline-composition-plan` | **Date**: 2026-09-25 | **Spec**: [spec.md](spec.md)
 
-**Input**: [Story #2001](https://github.com/elsa-workflows/elsa-foundation/issues/2001), [command contract](../../docs/reports/runtime-composition/developer-plan-command-contract.md), and [selection-planner contract](../174-profile-selection-planner/contracts/selection-planner-v1.md).
+**Input**: [Story #2001](https://github.com/elsa-workflows/elsa-foundation/issues/2001), [command contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/developer-plan-command-contract.md), and [selection-planner contract](../174-profile-selection-planner/contracts/selection-planner-v1.md).
 
 ## Summary
 
@@ -69,7 +69,7 @@ specs/175-offline-composition-plan/
 
 ## Phase 1: Design and contracts
 
-[data-model.md](data-model.md) defines the additive evidence row and file adapters. [contracts/cli-v1.md](contracts/cli-v1.md) pins invocation, exit, and output behavior. [quickstart.md](quickstart.md) gives runnable positive and negative validation cases. The [command decision](../../docs/reports/runtime-composition/developer-plan-command-contract.md) remains the canonical rationale.
+[data-model.md](data-model.md) defines the additive evidence row and file adapters. [contracts/cli-v1.md](contracts/cli-v1.md) pins invocation, exit, and output behavior. [quickstart.md](quickstart.md) gives runnable positive and negative validation cases. The [command decision](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/developer-plan-command-contract.md) remains the canonical rationale.
 
 ## Verification and review
 

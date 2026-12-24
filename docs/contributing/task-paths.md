@@ -15,14 +15,14 @@ Moved from `AGENTS.md` (#2578). `AGENTS.md` keeps a task-to-entry-point table.
 
 1. Start from the user intent and the relevant constitution section.
 2. Use [Critical Constitution Review](../skills/catalog.md#critical-constitution-review) or [Work Unit Planner](../skills/catalog.md#work-unit-planner).
-3. Record uncertain or unratified decisions in [docs/reports/unfinished-work.md](../reports/unfinished-work.md) or a linked work unit.
+3. Record uncertain or unratified decisions in a GitHub issue or a linked work unit.
 4. Keep development flows amendable; do not freeze a process before the architecture work proves it.
 
 ## Codebase verification
 
 1. Use [Verify Codebase Against Constitution](../skills/catalog.md#verify-codebase-against-constitution).
 2. Check project references, extension-point catalogs, tests, stubs, and external packages.
-3. Produce a report before proposing code changes.
+3. Report the findings before proposing code changes.
 
 ## Backend e2e tests
 

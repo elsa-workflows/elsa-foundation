@@ -1,9 +1,9 @@
 using System.Security.Claims;
 using Elsa.Attention.Core;
 using Elsa.Secrets.Attention;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Services;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Persistence;
+using Elsa.Secrets.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Microsoft.Extensions.Time.Testing;

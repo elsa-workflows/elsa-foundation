@@ -2,10 +2,10 @@ using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Http;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Exceptions;
-using Elsa.Secrets.Core.Models;
-using Elsa.Secrets.Core.Options;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Stores;
+using Elsa.Secrets.Core.Types;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 

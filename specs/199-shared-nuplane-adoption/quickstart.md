@@ -2,7 +2,7 @@
 
 ## Stable adoption checkpoint — 2026-10-11
 
-Foundation PR #2530 merged released Nuplane `0.0.11` and CShells `0.0.30` at `9f09cf8dc78efc611fd99cd90ab1fa70efe709ff`. Root and independent review accepted exact-head CI, fresh-cache stable consumer/actual-host/demo qualification and Ubuntu/Windows backend proof. Resulting-main CI, Maps, Packages and Docker publication passed. See the [release acceptance record](../../docs/reports/modular-hosting-release-plan.md#foundation-stable-adoption-checkpoint--2026-10-11). Pruning and settled-readiness remain separate.
+Foundation PR #2530 merged released Nuplane `0.0.11` and CShells `0.0.30` at `9f09cf8dc78efc611fd99cd90ab1fa70efe709ff`. Root and independent review accepted exact-head CI, fresh-cache stable consumer/actual-host/demo qualification and Ubuntu/Windows backend proof. Resulting-main CI, Maps, Packages and Docker publication passed. See the [release acceptance record](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/modular-hosting-release-plan.md#foundation-stable-adoption-checkpoint--2026-10-11). Pruning and settled-readiness remain separate.
 
 ## Historical preparation and final-qualification procedure
 

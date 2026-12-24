@@ -118,7 +118,7 @@ the pair EF emits would promise an atomicity the server cannot deliver. `DELIMIT
 client directive — the `mysql` CLI and MySQL Workbench consume them and never send them — so apply a MySQL
 artifact with a client that understands `DELIMITER`. Validated on `mysql:8.4.11`, which is the image every
 MySQL suite in this repository pins; the provider's stated floor is MySQL 8.0
-([spike](../../docs/reports/ef-core-persistence/mysql-provider-spike.md)), and nothing below 8.4.11 has
+([spike](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/mysql-provider-spike.md)), and nothing below 8.4.11 has
 been exercised here.
 
 **SQLite is refused, not scripted.** EF cannot generate an idempotent script for SQLite

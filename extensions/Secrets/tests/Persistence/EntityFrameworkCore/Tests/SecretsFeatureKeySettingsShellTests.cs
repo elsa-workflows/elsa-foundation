@@ -1,6 +1,5 @@
 using CShells.Lifecycle;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core.Encryption;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
