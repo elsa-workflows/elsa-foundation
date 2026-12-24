@@ -56,6 +56,26 @@ public sealed class WorkflowRunHealthServiceTests
     }
 
     [Fact]
+    public async Task ARangeOfTooManyBucketsIsRefusedBeforeTheyAreBuilt()
+    {
+        var source = new AvailableDataSource();
+        var service = new WorkflowRunHealthService(source);
+
+        var query = Query(Now, Now.AddHours(744)) with { Bucket = WorkflowRunHealthBucketSize.Hour };
+
+        await service.QueryAsync(query);
+        Assert.Equal(744, source.ObservedQuery?.Buckets.Count);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        await Assert.ThrowsAsync<WorkflowRunHealthQueryException>(async () =>
+            await service.QueryAsync(query with { To = Now.AddYears(20) }));
+
+        // Twenty years of hours take several megabytes.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
+        Assert.Equal(744, source.ObservedQuery?.Buckets.Count);
+    }
+
+    [Fact]
     public async Task DayBucketUsesIanaCalendarAcrossSpringDstBoundary()
     {
         var from = new DateTimeOffset(2026, 3, 29, 0, 0, 0, TimeSpan.FromHours(1));

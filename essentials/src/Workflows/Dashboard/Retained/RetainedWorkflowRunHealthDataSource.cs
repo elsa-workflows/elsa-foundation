@@ -16,7 +16,6 @@ public sealed class RetainedWorkflowRunHealthDataSource(
     IActivityInspectionContextAsync? inspection = null) : IWorkflowRunHealthDataSource
 {
     private const int MaximumSourceRows = 100_000;
-    private const int MaximumBucketCount = 744;
     private const int MaximumTopDefinitions = 5;
 
     public bool IsAvailable => runs is not null && inspection is not null;
@@ -28,9 +27,6 @@ public sealed class RetainedWorkflowRunHealthDataSource(
         ArgumentNullException.ThrowIfNull(request);
         if (runs is null || inspection is null)
             throw new InvalidOperationException("Unavailable workflow run-health providers cannot execute queries.");
-        if (request.Buckets.Count > MaximumBucketCount)
-            throw new WorkflowRunHealthQueryException(
-                $"At most {MaximumBucketCount} workflow run-health buckets may be queried at once.");
 
         var query = request.Query;
         var buckets = request.Buckets.Select(range => new Counts(range)).ToArray();
