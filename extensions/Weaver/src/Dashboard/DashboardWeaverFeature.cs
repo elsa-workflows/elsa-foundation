@@ -1,5 +1,6 @@
 using CShells.Features;
 using CShells.Lifecycle;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Weaver;
 using Elsa.Weaver.Core.Contracts;
 using Elsa.Weaver.Core.Models;
@@ -8,7 +9,6 @@ using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Studio.Dashboard.Core.Authoring;
-using Elsa.Studio.Dashboard.Core.Contracts;
 using Elsa.Studio.Dashboard.Core.Resources;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

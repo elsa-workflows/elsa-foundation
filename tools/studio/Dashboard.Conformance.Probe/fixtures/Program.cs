@@ -12,7 +12,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Ownership;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Studio.Dashboard.Api;
-using Elsa.Studio.Dashboard.Core.Contracts;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;

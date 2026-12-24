@@ -1,12 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Weaver.Core.Contracts;
 using Elsa.Weaver.Core.Models;
 using Elsa.Events;
 using Elsa.Studio.Dashboard.Core.Authoring;
-using Elsa.Studio.Dashboard.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Events;
-using Elsa.Studio.Dashboard.Core.Models;
 using Elsa.Studio.Dashboard.Core.Resources;
 using Elsa.Studio.Dashboard.Management;
 using Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;

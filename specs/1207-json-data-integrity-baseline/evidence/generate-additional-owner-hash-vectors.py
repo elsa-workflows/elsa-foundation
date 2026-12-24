@@ -176,8 +176,8 @@ def generate():
         ("authoring-schema", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.AuthoringSchemaExporter", "ComputeFingerprint", "sha256:", "rawJson", {}),
         ("authoring-json", "Elsa.Workflows.Design.Api", "Elsa.Workflows.Design.Api.Services.WorkflowAuthoringRevision", "JsonDigest", "", "rawJson", {}),
         ("draft-state", "Elsa.Workflows.Design.Persistence.Core", "Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash", "Compute", "", "text", {}),
-        ("git-file", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson", "HashFile", "", "text", {}),
-        ("git-compact", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson", "Sha256Hex", "", "text", {}),
+        ("git-file", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "HashFile", "", "text", {}),
+        ("git-compact", "Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson", "Sha256Hex", "", "text", {}),
         ("archive-json", "Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore", "Elsa.Workflows.Publishing.Releases.Persistence.EntityFrameworkCore.EfReleaseArchiveStore`1", "JsonDigest", "", "utf8",
          dict(declaringType="Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext", declaringAssembly="Elsa.Decisions.Persistence.EntityFrameworkCore")),
     ]

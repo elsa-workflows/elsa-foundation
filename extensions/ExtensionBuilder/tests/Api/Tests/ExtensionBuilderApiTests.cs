@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Elsa.Api.AspNetCore;
-using Elsa.ExtensionBuilder.Api.Extensions;
 using Elsa.Modularity.Core.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

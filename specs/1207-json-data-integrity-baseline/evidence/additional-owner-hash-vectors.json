@@ -2608,7 +2608,7 @@
   {
     "name": "git-file/base",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2621,7 +2621,7 @@
   {
     "name": "git-file/spelling",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2634,7 +2634,7 @@
   {
     "name": "git-file/missing",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2647,7 +2647,7 @@
   {
     "name": "git-file/null",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2660,7 +2660,7 @@
   {
     "name": "git-file/order",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2673,7 +2673,7 @@
   {
     "name": "git-file/number",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2686,7 +2686,7 @@
   {
     "name": "git-file/root-null",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2699,7 +2699,7 @@
   {
     "name": "git-file/malformed",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "HashFile",
     "arguments": [
       {
@@ -2711,7 +2711,7 @@
   {
     "name": "git-compact/base",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {
@@ -2724,7 +2724,7 @@
   {
     "name": "git-compact/spelling",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {
@@ -2737,7 +2737,7 @@
   {
     "name": "git-compact/missing",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {
@@ -2750,7 +2750,7 @@
   {
     "name": "git-compact/null",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {
@@ -2763,7 +2763,7 @@
   {
     "name": "git-compact/order",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {
@@ -2776,7 +2776,7 @@
   {
     "name": "git-compact/number",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {
@@ -2789,7 +2789,7 @@
   {
     "name": "git-compact/root-null",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {
@@ -2802,7 +2802,7 @@
   {
     "name": "git-compact/malformed",
     "assembly": "Elsa.Workflows.Design.Reconciliation.Git",
-    "type": "Elsa.Workflows.Design.Reconciliation.Git.Services.GitCanonicalJson",
+    "type": "Elsa.Workflows.Design.Reconciliation.Git.Export.GitCanonicalJson",
     "method": "Sha256Hex",
     "arguments": [
       {

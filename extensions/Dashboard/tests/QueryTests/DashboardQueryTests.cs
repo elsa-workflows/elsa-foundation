@@ -1,9 +1,6 @@
 using System.Text.Json;
 using Elsa.Events;
-using Elsa.Studio.Dashboard.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Events;
-using Elsa.Studio.Dashboard.Core.Exceptions;
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Management;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;

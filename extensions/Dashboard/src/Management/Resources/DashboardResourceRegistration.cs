@@ -1,4 +1,4 @@
-using Elsa.Studio.Dashboard.Core.Models;
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Studio.Dashboard.Core.Resources;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

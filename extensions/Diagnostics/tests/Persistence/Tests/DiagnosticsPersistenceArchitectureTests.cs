@@ -1,5 +1,4 @@
 using Elsa.Diagnostics.OpenTelemetry.Core.Contracts;
-using Elsa.Diagnostics.Persistence.Extensions;
 using Elsa.Diagnostics.Persistence.Observability;
 using Elsa.Diagnostics.StructuredLogs.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;

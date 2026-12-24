@@ -1,7 +1,6 @@
 using Elsa.Tasks.Testing;
-using Elsa.Workflows.Design.Reconciliation.Git.Options;
-using Elsa.Workflows.Design.Reconciliation.Git.Services;
-using Elsa.Workflows.Design.Reconciliation.Git.Startup;
+using Elsa.Workflows.Design.Reconciliation.Git;
+using Elsa.Workflows.Design.Reconciliation.Git.Export;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Xunit;

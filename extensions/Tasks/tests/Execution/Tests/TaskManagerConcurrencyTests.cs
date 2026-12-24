@@ -1,5 +1,4 @@
 using System.Reflection;
-using Elsa.Tasks.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 

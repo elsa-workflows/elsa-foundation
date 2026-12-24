@@ -1,7 +1,5 @@
 using Elsa.Events.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Contracts;
-using Elsa.Studio.Dashboard.Core.Events;
-using Elsa.Studio.Dashboard.Core.Exceptions;
+using Elsa.Studio.Dashboard.Core.Query;
 
 namespace Elsa.Studio.Dashboard.Management.Query;
 

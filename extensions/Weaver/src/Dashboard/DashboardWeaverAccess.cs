@@ -1,6 +1,6 @@
+using Elsa.Studio.Dashboard.Core.Query;
 using Elsa.Weaver.Core.Contracts;
 using Elsa.Weaver.Core.Models;
-using Elsa.Studio.Dashboard.Core.Models;
 using Elsa.Studio.Dashboard.Core.Resources;
 using Microsoft.Extensions.Hosting;
 
