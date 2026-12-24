@@ -34,8 +34,8 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
   const published = await backend.api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
   // The host is shared, so earlier runs count too: the same window is read before and after this journey's own runs.
   const now = Date.now(), hour = 3_600_000;
-  const window = new URLSearchParams({ from: new Date(now - hour).toISOString(), to: new Date(now + hour).toISOString(), timeZone: "UTC", bucket: "hour" });
-  const count = () => backend.api<Health>(`/_elsa/workflows/dashboard/runs?${window}`);
+  const range = new URLSearchParams({ from: new Date(now - hour).toISOString(), to: new Date(now + hour).toISOString(), timeZone: "UTC", bucket: "hour" });
+  const count = () => backend.api<Health>(`/_elsa/workflows/dashboard/runs?${range}`);
   const before = await count();
   for (const [customer, status] of [[{ name: "Ada" }, "Completed"], [{}, "Faulted"]] as const) {
     const run = await executeWorkflow<{ workflowExecutionId: string }>((path, data) => backend.response(path, "POST", data),
