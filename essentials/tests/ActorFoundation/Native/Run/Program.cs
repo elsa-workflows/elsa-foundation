@@ -394,10 +394,8 @@ if (args is ["pg-root-park-inspection", var parkReadWriter and ("owned" or "ef")
     return await PostgresRootParkOpeningChecks.RunAsync(parkReadWriter == "owned", parkReadFence == "in-batch", inspection: true);
 if (args is ["pg-shipped-history", var shippedHistoryFence and ("checked" or "in-batch")])
     return await PostgresShippedHistoryChecks.RunAsync(shippedHistoryFence == "in-batch");
-if (args is ["pg-root-parked-operators", var parkedWriter and ("owned" or "ef"), var parkedFence and ("checked" or "in-batch")])
-    return await PostgresRootParkedOperatorChecks.RunAsync(parkedWriter == "owned", parkedFence == "in-batch");
-if (args is ["pg-root-parked-operators", var parkedWriterShipped and ("owned" or "ef"), var parkedFenceShipped and ("checked" or "in-batch"), "shipped"])
-    return await PostgresRootParkedOperatorChecks.RunAsync(parkedWriterShipped == "owned", parkedFenceShipped == "in-batch", shippedSet: true);
+if (args is ["pg-root-parked-operators", "owned", var parkedFence and ("checked" or "in-batch"), .. var parkedPart] && parkedPart.Length <= 1)
+    return await PostgresRootParkedOperatorChecks.RunAsync(parkedFence == "in-batch", parkedPart is [var part] ? part : null);
 if (args is ["pg-root-state-family", "owned", var familyFence and ("checked" or "in-batch")])
     return await PostgresRootStateFamilyChecks.RunAsync(familyFence == "in-batch");
 if (args is ["pg-root-retention", "owned", var policyFence and ("in-batch" or "checked")])
