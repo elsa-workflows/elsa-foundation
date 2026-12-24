@@ -44,61 +44,14 @@ internal sealed partial class Burst
         var timeout = work.Timeout ?? RegisteredWork.DefaultTimeout;
         // Durable deadlines have millisecond resolution. Keep a positive sub-millisecond request positive.
         var budget = (long)Math.Ceiling(timeout.TotalMilliseconds);
-        var deadline = checked(turn.Now + budget);
-        if (HasJobSlot())
-        {
-            IssueRegisteredWork(frame.Id, arguments, TimeSpan.FromMilliseconds(budget), deadline);
-            return;
-        }
-
-        // Registering the wait starts its original timeout budget, including time queued for a slot.
-        var timer = turn.SendToSelf(NativeKinds.Timer, new TimerFired(wait), deadline);
-        _s.Waits[wait] = new(frame.Id, "timer", timer)
-        {
-            Due = deadline,
-            PendingRegisteredWork = arguments,
-            OpeningWaitPrefix = arguments.OpeningWaitPrefix,
-            PublicWaitId = arguments.OpeningWaitPrefix is null ? null : arguments.PublicWaitId
-        };
-    }
-
-    private KeyValuePair<string, WaitEntry>? NextStagedRegisteredWork()
-    {
-        foreach (var entry in _s.Waits)
-            if (entry.Value.PendingRegisteredWork is not null &&
-                !_s.Agenda.Exists(work => work.Resume && !work.Gone && work.Frame == entry.Value.Frame))
-                return entry;
-        return null;
-    }
-
-    private void IssueStagedRegisteredWork(string id, WaitEntry wait)
-    {
-        TimeSpan? remaining = null;
-        if (wait.Due is { } due)
-        {
-            turn.Recall(wait.Key);
-            if (due <= turn.Now)
-            {
-                _s.Waits[id] = wait with { Key = "" };
-                Resume(id, null);
-                return;
-            }
-            remaining = TimeSpan.FromMilliseconds(due - turn.Now);
-        }
-        IssueRegisteredWork(wait.Frame, wait.PendingRegisteredWork!, remaining, wait.Due);
-    }
-
-    private void IssueRegisteredWork(string frame, RegisteredWorkRequest arguments, TimeSpan? timeout, long? deadline)
-    {
-        var key = RegisteredWork.Key(arguments.WaitId);
-        turn.StartRegisteredWork(key, arguments, timeout);
-        if (options.MaxOutstandingJobs != int.MaxValue) _releasedJobSlots.Add(key);
-        _s.Waits[arguments.WaitId] = new(frame, RegisteredWork.Kind, key)
+        var key = RegisteredWork.Key(wait);
+        turn.StartRegisteredWork(key, arguments, TimeSpan.FromMilliseconds(budget));
+        _s.Waits[wait] = new(frame.Id, RegisteredWork.Kind, key)
         {
             OpeningWaitPrefix = arguments.OpeningWaitPrefix,
             PublicWaitId = arguments.OpeningWaitPrefix is null ? null : arguments.PublicWaitId,
             Job = turn.SavesWaitRecipes
-                ? new Contract.JobSpec(key, JsonSerializer.Serialize(arguments)) { Deadline = deadline }
+                ? new Contract.JobSpec(key, JsonSerializer.Serialize(arguments)) { Deadline = checked(turn.Now + budget) }
                 : null
         };
     }
@@ -106,7 +59,7 @@ internal sealed partial class Burst
     private bool HandleRegisteredWork(Contract.JobFinished result)
     {
         if (RegisteredWork.WaitId(result.Key) is not { } id) return false;
-        if (_s.Waits.TryGetValue(id, out var wait) && wait.Kind == RegisteredWork.Kind && wait.PendingRegisteredWork is null && wait.Key == result.Key)
+        if (_s.Waits.TryGetValue(id, out var wait) && wait.Kind == RegisteredWork.Kind && wait.Key == result.Key)
             Resume(id, Values.From(result));
         return true;
     }

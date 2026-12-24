@@ -26,10 +26,13 @@ publishes, tags or approves a candidate. The product is `4.0.0`; its packages ke
    being released. Do this after the code is restructured, or the baselines are written twice.
 5. Reduce the migrations to one initial migration per context and provider
    ([#2580](https://github.com/elsa-workflows/elsa-foundation/issues/2580)).
-6. In the repository settings, create the environment `release` with the owner as required
-   reviewer, and give it the `NUGET_API_KEY`, `FEEDZ_API_KEY`, `NPM_API_KEY`, `DOCKER_USERNAME` and `DOCKER_PASSWORD`
-   secrets. If the `studio-publish` environment limits its branches, allow `release/*`, or the Studio candidate cannot
-   be signed.
+6. In the repository settings, check that the environment `release` requires the owner's approval, and put the
+   `NUGET_API_KEY` and `NPM_API_KEY` that publish the release behind it. An approval protects a key only when that key
+   is stored nowhere but in the environment: every workflow on every branch can read an organization or repository
+   secret without it. So create both keys anew, store them only in `release`, and then take this repository off the
+   access list of the organization secrets with those names. `FEEDZ_API_KEY`, `DOCKER_USERNAME` and `DOCKER_PASSWORD`
+   stay organization secrets, because previews publish with them, so the approval does not protect them. If the
+   `studio-publish` environment limits its branches, allow `release/*`, or the Studio candidate cannot be signed.
 
 ## Candidate
 

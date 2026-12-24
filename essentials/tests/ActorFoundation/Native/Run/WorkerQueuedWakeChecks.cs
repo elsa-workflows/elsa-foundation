@@ -18,7 +18,7 @@ internal static partial class WorkerStagedWakeChecks
         var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
         var errors = new ConcurrentQueue<Exception>();
         var stopChecks = 0;
-        var pump = new QualifiedWorkerPickup(Tenant, store.RouteAsync, TimeSpan.FromMilliseconds(300));
+        var pump = CheckJobWorkers.For(Tenant, actor, store.RouteAsync, TimeSpan.FromMilliseconds(300));
         // The entire witness completes before periodic discovery can mask a lost hint.
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, IsStopping, errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
         try
@@ -54,19 +54,18 @@ internal static partial class WorkerStagedWakeChecks
             store.CompleteC.TrySetResult();
             await store.AppliedC.Task.WaitAsync(token);
 
-            store.Admit(3, "stale");
-            notify(3);
-            await store.StaleRouteHeld.Task.WaitAsync(token);
             store.Withdraw(3);
-            store.ReleaseStale.TrySetResult();
+            store.Admit(3, "elsewhere");
+            notify(3);
+            await store.StagedElsewhere.Task.WaitAsync(token);
             store.Admit(4, "refused");
             notify(4);
             await store.RefusedRoute.Task.WaitAsync(token);
             var beforeRefusal = Volatile.Read(ref stopChecks);
             await Task.Delay(TimeSpan.FromMilliseconds(200), token);
-            Check(store.Reads(3) == 1 && store.Reads(4) == 1 && store.QueuedScans == 1 && store.Grants.Count == 3 &&
+            Check(store.Reads(3) == 1 && store.Reads(4) == 1 && store.QueuedScans == 1 && store.Grants.Count == 4 &&
                   Volatile.Read(ref stopChecks) - beforeRefusal < 64,
-                "withdrawn and refused routes neither grant nor reschedule their own scans");
+                "a job of a partition owned elsewhere runs here, and a refused route neither grants nor reschedules its own scan");
 
             store.Admit(5, "stop");
             notify(5);
@@ -74,13 +73,13 @@ internal static partial class WorkerStagedWakeChecks
             stop.Cancel();
             await store.StopRouteCancelled.Task.WaitAsync(token);
             await loop.WaitAsync(token);
-            Check(Volatile.Read(ref adapter.WakeQueued) is null && store.Grants.Count == 3 && errors.IsEmpty,
+            Check(Volatile.Read(ref adapter.WakeQueued) is null && store.Grants.Count == 4 && errors.IsEmpty,
                 "shutdown detaches the notifier and returns while the cancelled route is still held");
             store.ReleaseStopRoute.TrySetResult();
             await store.StopRouteReturned.Task.WaitAsync(token);
             notify(5);
-            Check(store.Reads(5) == 1 && store.Grants.Count == 3 && actor.Entries == 3 &&
-                  store.Applications.ToArray() is ["b", "c"], "a late route and the detached notification cannot grant or apply");
+            Check(store.Reads(5) == 1 && store.Grants.Count == 4 && actor.Entries == 4 &&
+                  store.Applications.ToArray() is ["b", "c"], "a late route and the detached notification cannot grant, and the result of the partition owned elsewhere stays for its owner");
             return 0;
         }
         finally
@@ -89,7 +88,6 @@ internal static partial class WorkerStagedWakeChecks
             store.ReleaseStartup.TrySetResult();
             store.ReleaseGuards();
             store.ReleaseRenewal.TrySetResult();
-            store.ReleaseStale.TrySetResult();
             store.ReleaseStopRoute.TrySetResult();
             await loop;
         }
@@ -110,7 +108,7 @@ internal static partial class WorkerStagedWakeChecks
         var actor = new Actor(store.InvokeAsync);
         var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
         var errors = new ConcurrentQueue<Exception>();
-        var pump = new QualifiedWorkerPickup(Tenant, store.RouteAsync, originLimit: 1);
+        var pump = CheckJobWorkers.For(Tenant, actor, store.RouteAsync, jobsPerWorkflow: 1);
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
             errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
         try
@@ -146,6 +144,9 @@ internal static partial class WorkerStagedWakeChecks
 
     private sealed class SaturatedStore : IWorkerJobStore
     {
+        public Task<WorkerJobCount> CountWorkerJobsAsync(string tenant, int limit, CancellationToken token) =>
+            Task.FromResult(new WorkerJobCount(0, 0));
+
         private readonly ConcurrentDictionary<WorkerJobIdentity, byte> _queued = new();
         private readonly ConcurrentDictionary<WorkerJobIdentity, WorkerJobGrant> _entered = new();
         private readonly ConcurrentDictionary<WorkerJobIdentity, WorkerJobGrant> _staged = new();
@@ -172,8 +173,7 @@ internal static partial class WorkerStagedWakeChecks
         internal TaskCompletionSource ReleasePage { get; } = Gate();
         internal TaskCompletionSource AppliedSibling { get; } = Gate();
         internal void AdmitSibling() => _queued[Job(2, "c") with { Key = "sibling", Generation = 1 }] = 0;
-        internal TaskCompletionSource StaleRouteHeld { get; } = Gate();
-        internal TaskCompletionSource ReleaseStale { get; } = Gate();
+        internal TaskCompletionSource StagedElsewhere { get; } = Gate();
         internal TaskCompletionSource RefusedRoute { get; } = Gate();
         internal TaskCompletionSource StopRouteHeld { get; } = Gate();
         internal TaskCompletionSource StopRouteCancelled { get; } = Gate();
@@ -205,10 +205,6 @@ internal static partial class WorkerStagedWakeChecks
                     // Extra bounded candidates keep the pump in scope 1 until both eligible routes resolve.
                     await _releaseGuards.Task.WaitAsync(token);
                     return false;
-                case "stale":
-                    StaleRouteHeld.TrySetResult();
-                    await ReleaseStale.Task.WaitAsync(token);
-                    return true;
                 case "refused":
                     RefusedRoute.TrySetResult();
                     return false;
@@ -275,7 +271,7 @@ internal static partial class WorkerStagedWakeChecks
             return page;
         }
 
-        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token)
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token)
         {
             if (candidate.OccupiedSlots > 0)
             {
@@ -283,7 +279,7 @@ internal static partial class WorkerStagedWakeChecks
                 return Task.FromResult<QueuedWorkerDispatch?>(null);
             }
             return Task.FromResult<QueuedWorkerDispatch?>(_queued.ContainsKey(candidate.Job)
-                ? new(candidate, Model, "published", null, candidate.Job.Key, Binding) : null);
+                ? new(candidate, Model, null, candidate.Job.Key, Binding, Deadline, null) : null);
         }
 
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,
@@ -312,13 +308,14 @@ internal static partial class WorkerStagedWakeChecks
                 RenewalHeld.TrySetResult();
                 await ReleaseRenewal.Task.WaitAsync(token);
             }
-            return null;
+            return grant;
         }
 
         public Task<StageWorkerCompletion> StageWorkerCompletionAsync(WorkerJobGrant grant, JobFinished outcome, CancellationToken token)
         {
             if (outcome.Key != grant.Job.Key || _entered.GetValueOrDefault(grant.Job) != grant || !_staged.TryAdd(grant.Job, grant))
                 throw Unexpected();
+            if (outcome.Key == "elsewhere") StagedElsewhere.TrySetResult();
             return Task.FromResult(StageWorkerCompletion.Staged);
         }
 
@@ -343,6 +340,7 @@ internal static partial class WorkerStagedWakeChecks
         public Task<ExpiredWorkerGrantPage> ReadExpiredWorkerGrantsAsync(string tenant, int partition,
             ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
+        public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
 
         private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

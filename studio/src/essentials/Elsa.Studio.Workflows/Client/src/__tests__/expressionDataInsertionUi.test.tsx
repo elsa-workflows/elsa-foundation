@@ -227,6 +227,51 @@ it("with member reads off, offers no member navigation and inserts the whole val
   expect(request.mock.calls.every(call => (call[3]?.memberPath ?? []).length === 0)).toBe(true);
   await vi.waitFor(() => expect(document.activeElement).toBe(content()));
 });
+it("keeps editor focus when a source is inserted before the chooser's next paint", async () => {
+  memberReads = false;
+  click(container.querySelector<HTMLButtonElement>(".studio-code-editor-preview")!);
+  await vi.waitFor(() => expect(content()).not.toBeNull());
+  content().focus(); key(content(), "a", true);
+
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = -1;
+  const schedule = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+    const id = nextFrame--;
+    frames.set(id, callback);
+    return id;
+  });
+  const cancelFrame = window.cancelAnimationFrame.bind(window);
+  const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(id => {
+    if (id < 0) frames.delete(id);
+    else cancelFrame(id);
+  });
+  function paint() {
+    for (const id of [...frames.keys()]) {
+      const callback = frames.get(id);
+      frames.delete(id);
+      callback?.(performance.now());
+    }
+  }
+  try {
+    click(insertButton());
+    paint(); // The loading panel takes focus before its options arrive.
+    await vi.waitFor(() => expect(sourceOption()).toBeDefined());
+    expect(document.activeElement).toBe(document.querySelector(".wf-data-chooser-panel"));
+    click(sourceOption());
+    await request.mock.results.at(-1)!.value;
+    expect(changes).toBe(1);
+    expect(document.activeElement).toBe(content());
+    paint(); // The options' autofocus frame races the close commit.
+    expect(document.activeElement).toBe(content());
+  } finally {
+    schedule.mockRestore();
+    cancel.mockRestore();
+  }
+  await vi.waitFor(() => expect(document.querySelector("[role='dialog']")).toBeNull());
+  expect(stored()).toMatchObject({ source: "args.data", parameters: { data: parameter } });
+  expect(changes).toBe(1);
+  expect(document.activeElement).toBe(content());
+});
 it("with member reads off, keeps a stored request-path parameter and its member access unchanged", async () => {
   memberReads = false;
   const legacy = { kind: "WorkflowRequest", memberKey: "payload", path: "body.customer" };

@@ -52,7 +52,7 @@ internal static class ProfileCapabilityChecks
             Check(db.RequiredFormat == StoreFormat.Current with { MessageProtocol = protocol } && db.Capabilities == capabilities,
                 $"{name} has protocol {protocol} and exactly its capabilities");
             Check((db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments, db.UsesRootParkedTimedJobs, db.UsesRootMultiTimedJobs) ==
-                (protocol == 159, protocol is 154 or 159, protocol is 147 or 154 or 159, protocol is 146 or 147 or 154 or 159), $"{name} takes only its own worker paths");
+                (protocol >= 159, protocol >= 154, protocol >= 147, protocol >= 146), $"{name} takes only its own worker paths");
             Check(db.RootStateFamily == (capabilities == RootCapabilities.None ? new("!kernel-state/4:public-root:", false, false)
                     : capabilities == multiJob ? new("!kernel-state/13:public-root-composed:timed-jobs+stable-body:", true, true)
                     : new RootStateFamily("!kernel-state/13:public-root-composed:timed-jobs+stable-body+replies:", true, true)),
@@ -73,13 +73,6 @@ internal static class ProfileCapabilityChecks
         // Each root read refuses an unsupported store before it sends any SQL (#6350).
         using var shippedPostgres = KernelDb.ForPostgresRootShipped(postgres, host);
         using var runtimeSqlite = Sqlite(StoreFormat.RootFailedDeliveryRecovery);
-        using var dispatchedPostgres = KernelDb.ForPostgresRootShipped(postgres, host, "worker");
-        using var dispatchedSqlite = KernelDb.ForSqliteRootRuntime(sqlite, new SqliteAdmissionDefinitions(), publicEventHost: host, workerTenant: "worker");
-        foreach (var (direct, dispatched) in new[] { (shippedPostgres, dispatchedPostgres), (runtimeSqlite, dispatchedSqlite) })
-            Check(dispatched.RequiredFormat == direct.RequiredFormat && dispatched.UsesMigrations && direct.UsesMigrations &&
-                dispatched.UsesRootWorkerPickup && dispatched.UsesRootWorkerAssignments && dispatched.UsesRootParkedTimedJobs &&
-                dispatched.UsesRootMultiTimedJobs && ReferenceEquals(dispatched.Model, direct.Model),
-                "the dispatched owner and direct actor host share a migrated model and format");
         using var installSqlite = KernelDb.ForSqliteRootShipped(sqlite);
         using var plainSqlite = new KernelDb(sqlite);
         using var plainSqlServer = new KernelDb(sqlServer);

@@ -246,8 +246,7 @@ MongoDB remains a prototype. Its qualification and production support are [on ho
 #### Workflow background jobs for 4.0 GA
 
 On 20 December 2026 the owner amended the release scope for background jobs within workflows. The following are
-requirements for GA. The built-in workflow host currently runs jobs locally on the owning node, with one outstanding
-job per workflow root in stock Workbench on SQLite and PostgreSQL.
+requirements for GA. [What is built](../architecture/job-workers.md#what-is-built) describes the current state.
 
 1. Independent activities already eligible for background execution can overlap by default within a bound. Existing
    placement and dependency rules apply. Sequence stays ordered and workflow state writes stay serialized.
@@ -286,9 +285,9 @@ job per workflow root in stock Workbench on SQLite and PostgreSQL.
    the default and with host overrides. Reassess the default using those results.
 10. Automatic producer backpressure is the default for sustained overload. Slow the affected producer at a safe
     durable boundary before it creates additional work. A detached enqueue that commits still lets its workflow
-    continue without worker acknowledgement. Hosts can choose monitoring-only mode, which applies no job-specific
-    queue ceiling or producer pause. Both modes expose queue health and retain existing ingress and storage
-    safeguards. Deferred choices include hard rejection of internally generated work and custom backlog policies.
+    continue without worker acknowledgement. Hosts expose queue health and retain existing ingress and storage
+    safeguards. No mode only reports pressure: a high limit of jobs per host has the same effect. Deferred choices
+    include hard rejection of internally generated work and custom backlog policies.
 11. Keep the existing pre-GA upgrade policy and schema review. Qualify changes on fresh disposable stores.
     Incompatible readers and writers must refuse before processing, including after a restart. The
     [RC migration freeze](https://github.com/elsa-workflows/elsa-foundation/issues/2580) and
@@ -306,8 +305,8 @@ execution slot and continued progress in an eligible pool while another is offli
 keeps its slot across owner transfer and that worker loss or settlement releases it once, including on settlement
 replay. Verify the default, an explicit limit of one, and a higher override across local and remote assignments.
 Verify the automatic pause survives restart and production resumes as capacity returns. Preserve accepted work,
-original deadlines, independent branches, eligible pools, draining, result delivery and recovery. Verify
-monitoring-only reports pressure without pausing producers, with no lost or duplicate jobs in either mode.
+original deadlines, independent branches, eligible pools, draining, result delivery and recovery, with no
+lost or duplicate jobs.
 Pressure thresholds, worker capacity, the public API shape, transport and topology, unavailable-capacity policy,
 protocol and storage representation, and migration remain open.
 [Decisions 1–3](https://github.com/elsa-workflows/elsa-foundation/issues/6993#issuecomment-7886915538),

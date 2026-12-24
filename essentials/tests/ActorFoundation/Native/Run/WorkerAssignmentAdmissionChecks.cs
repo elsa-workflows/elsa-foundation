@@ -1208,7 +1208,9 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     var firstFence = owner.Fences.Single();
                     var rollback = cascadeCut == "park-attached-rollback";
-                    var retainReceipt = cascadeCut == "park-attached-receipt";
+                    // The Park opens on the result of the last job, which the actor cannot apply. The other jobs go on.
+                    var brokenResult = cascadeCut == "park-attached-result";
+                    var retainReceipt = brokenResult || cascadeCut == "park-attached-receipt";
                     await DriveAsync(owner, async () => (await ReadAssignmentsAsync()).Any(row =>
                         row.OriginActor == parent.Actor.Id && row.OriginCreation == parent.Actor.Creation && row.Actor != parent.Actor.Id));
                     var carrier = (await ReadAssignmentsAsync()).Single(row => row.OriginActor == parent.Actor.Id && row.Actor != parent.Actor.Id);
@@ -1216,8 +1218,17 @@ internal static class WorkerAssignmentAdmissionChecks
                     Check(carrier.Slot is null && await store.TryGrantWorkerJobAsync(carrierIdentity, "free-slot-probe", 1,
                         TimeSpan.FromMinutes(2), token) is null, "the entered job holds the final slot for the exact shared origin");
 
-                    Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == Contract.AdmissionOutcome.Accepted,
-                        "ordinary unrelated input was admitted to the attached actor");
+                    var outcome = new JobFinished(jobs[^1].Key, "{\"ok\":true}", null);
+                    if (brokenResult)
+                    {
+                        Check(await store.CommitWorkerJobResultAsync(grant!, outcome, owner.Fences.Single(), TimeSpan.FromSeconds(35),
+                            TimeSpan.FromMinutes(2), token) == ResultDisposition.Accepted, "the owner accepts a result that the actor cannot apply");
+                        rows = [.. rows.Where(row => row.JobGeneration != last.Generation)];
+                        entered = await ReadOwnAssignmentsAsync();
+                    }
+                    else
+                        Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == Contract.AdmissionOutcome.Accepted,
+                            "ordinary unrelated input was admitted to the attached actor");
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { ParkAt: not null });
                     var parked = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
                     var protectedRows = await ProtectedAsync();
@@ -1225,8 +1236,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         parked.Jobs == parent.Jobs && parked.Children == parent.Children && (await TimedAsync(read)).SequenceEqual(rows) &&
                         (await ReadOwnAssignmentsAsync()).SequenceEqual(entered) && protectedRows.SequenceEqual(rows.Select(row => row.Id).Order(StringComparer.Ordinal)),
                         "ordinary Park keeps exact timed rows, protections and the entered grant");
-                    var outcome = new JobFinished(jobs[^1].Key, "{\"ok\":true}", null);
-                    if (retainReceipt)
+                    if (retainReceipt && !brokenResult)
                     {
                         var receipt = store.QueueWorkerJobResultAsync(owner, grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
                         await DriveAsync(owner, () => Task.FromResult(receipt.IsCompleted));
@@ -1388,10 +1398,12 @@ internal static class WorkerAssignmentAdmissionChecks
                         var page = await LedgerAsync();
                         Check(page.Length == (pending ? 1 : 0) && (!pending || page[0] == new CascadeLedger(terminalRevision, CascadeProtocol.PageLimit)),
                             "exact jobs-first continuation and cursor");
-                        var live = rows.Where(row => row.JobGeneration >= settledJobs).ToArray();
+                        // The consumed result takes the first position of the first page.
+                        var settled = brokenResult && settledJobs > 0 ? settledJobs - 1 : settledJobs;
+                        var live = rows.Where(row => row.JobGeneration >= settled).ToArray();
                         Check((await TimedAsync(read)).SequenceEqual(live) &&
                             (await ProtectedAsync()).SequenceEqual(live.Select(row => row.Id).Order(StringComparer.Ordinal)) &&
-                            (await ReadOwnAssignmentsAsync()).SequenceEqual(entered.Where(row => row.Generation >= settledJobs || row.ReceiptUntil is not null)),
+                            (await ReadOwnAssignmentsAsync()).SequenceEqual(entered.Where(row => row.Generation >= settled || row.ReceiptUntil is not null)),
                             $"exact protected timed and assignment suffix after {settledJobs} logical jobs");
                         if (sentChildren is { } sent)
                         {
@@ -1977,8 +1989,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         await Task.Delay(20, token);
                 }
 
-                Check(await RenewAsync(a, extension) is null && (await RowAsync(a)).EnteredAt is null,
-                    "a grant must enter before it can renew");
+                Check(await RenewAsync(a, TimeSpan.FromMilliseconds(1)) == a && (await RowAsync(a)).EnteredAt is null,
+                    "a grant can renew before its job starts");
                 Check(await store.TryEnterWorkerJobAsync(a, token) is not null &&
                     await store.TryEnterWorkerJobAsync(b, token) is not null && await AssignAsync(jobs[2], "blocked") is null,
                     "only the two entered grants occupy slots");
@@ -2149,9 +2161,9 @@ internal static class WorkerAssignmentAdmissionChecks
                 var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
                 if (verifyRenewal)
                     Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil &&
-                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token) is null &&
+                        await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMilliseconds(1), token) == a &&
                         (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
-                        "an exact entered grant cannot renew while the workflow remains suspended");
+                        "a job that has started keeps its grant while the workflow is suspended");
                 Check(await store.ReadRootTimedJobPublicationTimeAsync(token) < a.LeaseUntil && !await store.TryExpireWorkerGrantAsync(a, token) &&
                     await store.TryEnterWorkerJobAsync(a, token) is null && await SettleAsync(a) == ResultDisposition.Refused,
                     "suspension disallows entry and result delivery without expiring a valid worker lease early");
@@ -2744,7 +2756,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     if (load.StartsCarrier) turn.Start(new(Kind, "carrier"), detached: true);
                     turn.State = Json.Write(load.Jobs);
                 }
-                else if (turn.Inbox is [{ Kind: "park-cascade" }]) throw new InvalidOperationException("Diagnostic attached Park.");
+                else if (turn.Inbox is [{ Kind: "park-cascade" or Contract.Kinds.JobFinished }]) throw new InvalidOperationException("Diagnostic attached Park.");
                 else if (turn.Inbox is [{ Kind: "author-end" }]) turn.End(Contract.ActorStatus.Cancelled);
                 else if (turn.Inbox is [{ Kind: Contract.Kinds.Start }]) turn.State = "0";
             }

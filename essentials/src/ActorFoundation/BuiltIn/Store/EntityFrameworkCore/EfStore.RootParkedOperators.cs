@@ -279,19 +279,21 @@ public sealed partial class EfStore
         {
             effects = ChildEffects;
             if (effects is not { JobPage: { } page }) return true;
-            if (pinnedJob?.ConsumedId is not null)
+            // The Park writer settles a consumed pin. It still takes one logical position, the first, in the first cascade page.
+            var jobs = (effects.Cascade?.Jobs?.Entries ?? page.Jobs).ToLookup(job => JobResultId(Root.Actor, job) == pinnedJob?.ConsumedId);
+            var (consumed, running) = (jobs[true].ToArray(), jobs[false].ToList());
+            if (running.Count == 0)
             {
-                // The Park writer settles a consumed pin. It still takes one logical position in the first cascade page.
                 effects = effects with { JobPage = null };
                 return true;
             }
-            var entries = effects.Cascade?.Jobs?.Entries ?? page.Jobs;
-            if (pinnedJob?.Live is not { } live || ReadParkedMembership(live.Proof, Root.Actor, entries.ToList()) is not { } members)
+            if (pinnedJob?.Live is not { } live || ReadParkedMembership(live.Proof, Root.Actor, running) is not { } members)
                 return false;
-            if (effects.Cascade is { Jobs: { } jobs } cascade && members.Length > page.Jobs.Length)
-                effects = effects with { Cascade = cascade with { Jobs = jobs with
-                    { ParkedSuffix = Json.Write(members[page.Jobs.Length..]) } } };
-            effects = effects with { JobPage = page with { ProtectedMembers = members[..page.Jobs.Length] } };
+            var count = page.Jobs.Length - consumed.Length;
+            if (effects.Cascade is { Jobs: { } pending } cascade && members.Length > count)
+                effects = effects with { Cascade = cascade with { Jobs = pending with
+                    { Entries = [.. consumed, .. running], ParkedSuffix = Json.Write(members[count..]) } } };
+            effects = effects with { JobPage = page with { Jobs = [.. running.Take(count)], ProtectedMembers = members[..count] } };
             return true;
         }
 

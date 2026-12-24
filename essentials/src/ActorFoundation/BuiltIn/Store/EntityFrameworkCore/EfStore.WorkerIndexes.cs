@@ -25,11 +25,10 @@ public sealed partial class EfStore
     private static WorkerIndex[] WorkerIndexesFor(KernelDb db) =>
         db.UsesRootWorkerPickup ? WorkerIndexes : [OriginSlotIndex, PendingResultIndex];
 
-    // The migrations create these indexes in every store. The context that prepares a store has no worker tenant, so this does not
-    // depend on whether the host will run workers.
+    // The migrations create these indexes in every store.
     internal static async Task RequireWorkerIndexesAsync(KernelDb db, CancellationToken token)
     {
-        if (!db.UsesMigrations && !db.UsesRootWorkerPickup) return;
+        if (!db.UsesRootWorkerPickup) return;
         if (db.Database.IsNpgsql())
         {
             await RequirePostgresWorkerIndexesAsync(db, WorkerIndexes, token);

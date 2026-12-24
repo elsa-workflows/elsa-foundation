@@ -77,8 +77,8 @@ function createDashboardApi(responseState: string, permissions: string[]): ElsaS
     if (path === homeLayoutRoute) throw httpNotFound();
     if (path === "/design/workflows/definitions") return workflowDefinitions as T;
     if (path === "/runtime/workflows/instances/page") {
-      const activeIncidents = request.searchParams.get("incidentHealth") === "active";
-      return (activeIncidents ? attentionRuns : recentRuns) as T;
+      const failed = request.searchParams.get("status") === "Faulted";
+      return (failed ? attentionRuns : recentRuns) as T;
     }
     if (path === "/_elsa/workflows/dashboard/definitions") return portfolioSnapshot(responseState) as T;
     if (path === "/_elsa/workflows/dashboard/runs") return runHealthSnapshot(request.searchParams, responseState) as T;

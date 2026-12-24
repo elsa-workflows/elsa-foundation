@@ -36,6 +36,7 @@
     {
       "project": "essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
       "tier": "pr",
+      "trait": "child-process",
       "medianMinutes": null
     },
     {

@@ -259,6 +259,18 @@ describe("workflow run history", () => {
     await waitFor(() => expect(container.textContent).toContain("execution-1"));
   });
 
+  it("shows a linked status on its button and leaves More filters closed", async () => {
+    window.history.replaceState({}, "", "/workflows/instances?status=Faulted");
+    const getJson = vi.fn(async (url: string) => url === "/capabilities" ? capabilities : page("failed-run"));
+    const container = render(context(getJson), vi.fn());
+
+    await waitFor(() => expect(container.textContent).toContain("failed-run"));
+    expect(buttonByText(container, "Faulted").getAttribute("aria-pressed")).toBe("true");
+    expect(buttonByTextOptional(container, "Needs attention")).toBeFalsy();
+    const moreFilters = [...container.querySelectorAll(".studio-disclosure-fold-trigger")].find(trigger => trigger.textContent?.includes("More filters"));
+    expect(moreFilters?.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("applies primary triage choices immediately and preserves unrelated advanced drafts", async () => {
     window.history.replaceState({}, "", "/workflows/instances?pageSize=10");
     const getJson = vi.fn(async (url: string) => {

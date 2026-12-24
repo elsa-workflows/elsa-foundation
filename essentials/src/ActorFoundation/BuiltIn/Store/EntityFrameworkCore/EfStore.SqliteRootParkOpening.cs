@@ -18,8 +18,9 @@ public sealed partial class EfStore
         var openRevision = prior?.Revision ?? revision;
         var priorStatus = park.Opening ? InstanceStatus.Running : InstanceStatus.Faulted;
         var pinsResult = recorded && RecordsConsumedRootJob(db);
-        var live = park.Opening && !recorded && park.Jobs is not null
-            ? await ReadLiveRootJobAsync(db, root.Actor, root.Partition, park.Model, park.Jobs, token) : null;
+        var consumedId = pinsResult ? ParkStorageId(park.Inputs[0]) : null;
+        var live = park.Opening && WithoutConsumedJob(park.Jobs, root.Actor, consumedId) is { } liveJobs
+            ? await ReadLiveRootJobAsync(db, root.Actor, root.Partition, park.Model, liveJobs, token) : null;
         if (live is not null) await ProtectLiveJobAsync(db, root.Actor, root.Partition, live, token);
         var write = WithParkJobResult(db, $"""
             UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {park.EncodedFault},
@@ -33,7 +34,7 @@ public sealed partial class EfStore
                 AND "FoundationTenant" = {root.Tenant} AND "FoundationReference" = {root.Reference}
                 AND EXISTS (SELECT 1 FROM "FoundationRootBirths" WHERE "Actor" = {root.Actor} AND "Partition" = {root.Partition}
                     AND "Tenant" = {root.Tenant} AND "Reference" = {root.Reference} AND "Creation" = 1 AND "Fingerprint" = {root.Fingerprint})
-            """, pinsResult ? ParkStorageId(park.Inputs[0]) : null);
+            """, consumedId);
         write = WithLiveParkJob(db, write, live?.Proof);
         if (!pinsResult && await db.Database.ExecuteSqlInterpolatedAsync(write, token) != 1) return false;
         foreach (var group in park.Inputs.GroupBy(ParkStorageScope))

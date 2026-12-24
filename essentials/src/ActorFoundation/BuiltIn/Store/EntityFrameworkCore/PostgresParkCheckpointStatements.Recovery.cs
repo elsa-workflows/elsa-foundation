@@ -89,7 +89,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             ? await ReadRecoverableRootJobAsync(db, turn.Root.Actor, turn.Root.Partition, facts.RecoverableJobRegistry, prior.ParkJobResult,
                 prior.ParkLiveJob, token)
             : new RecoverableRootJob();
-        if (footprint is not { } job || turn.Recovered && (job.KeepsRegistration != facts.KeepsRegisteredJob ||
+        if (footprint is not { } job || turn.Recovered && (job.LiveRegistry != facts.RecoveredJobRegistry ||
             kept.Count(row => row.KeptBy == (short)ParkKeepReason.Consumed) + (job.ConsumedId is null ? 0 : 1) != facts.Consumed)) return false;
         var failed = turn.Recovered && facts.Mark is { } mark
             ? await ReadFailedParkDeliveryAsync(db, turn.Root.Tenant, turn.Root.Reference, mark, token) : null;
@@ -113,7 +113,7 @@ internal sealed partial class PostgresParkCheckpointStatements
             UPDATE "Instances" SET "Revision" = {turn.JournalRevision}, "FoundationWriteRevision" = {turn.JournalRevision},
                 "Status" = CASE WHEN {turn.Recovered} THEN {(int)InstanceStatus.Running} ELSE "Status" END,
                 "Fault" = CASE WHEN {turn.Recovered} THEN NULL ELSE "Fault" END,
-                "Jobs" = CASE WHEN {turn.Recovered && !facts.KeepsRegisteredJob} THEN NULL ELSE "Jobs" END,
+                "Jobs" = CASE WHEN {turn.Recovered} THEN {facts.RecoveredJobRegistry}::text ELSE "Jobs" END,
                 "FoundationParkAt" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkAt" END,
                 "FoundationParkRevision" = CASE WHEN {turn.Recovered} THEN NULL ELSE "FoundationParkRevision" END,
                 "FoundationParkGeneration" = {generation} /*park-job-result*/
@@ -148,13 +148,12 @@ internal sealed partial class PostgresParkCheckpointStatements
         long? at = turn.Recovered ? null : prior.At, revision = turn.Recovered ? null : prior.Revision;
         var fault = turn.Recovered ? null : prior.Fault;
         var status = turn.Recovered ? InstanceStatus.Running : turn.Prior;
-        var registry = facts.KeepsRegisteredJob ? facts.RecoverableJobRegistry : null;
         return await db.Database.SqlQuery<bool>(WithParkInputScopeParameters(db, $"""
             SELECT EXISTS (SELECT 1 FROM "Instances" WHERE "Id" = {turn.Root.Actor} AND "Partition" = {turn.Root.Partition}
                     AND "Revision" = {turn.JournalRevision} AND "FoundationWriteRevision" = {turn.JournalRevision} AND "Status" = {(int)status}
                     AND "Fault" IS NOT DISTINCT FROM {fault}::text AND "FoundationParkAt" IS NOT DISTINCT FROM {at}::bigint
                     AND "FoundationParkRevision" IS NOT DISTINCT FROM {revision}::bigint AND "FoundationParkGeneration" = {generation}
-                    AND (NOT {turn.Recovered} OR "Jobs" IS NOT DISTINCT FROM {registry}::text)
+                    AND (NOT {turn.Recovered} OR "Jobs" IS NOT DISTINCT FROM {facts.RecoveredJobRegistry}::text)
                     AND "NextJobGeneration" IS NOT DISTINCT FROM {prior.NextJobGeneration}::bigint
                     AND "StateVersion" = {prior.StateVersion} AND sha256(convert_to("State", 'UTF8')) = {prior.StateDigest}
                     AND sha256(convert_to("FoundationHeader", 'UTF8')) = {prior.HeaderDigest})

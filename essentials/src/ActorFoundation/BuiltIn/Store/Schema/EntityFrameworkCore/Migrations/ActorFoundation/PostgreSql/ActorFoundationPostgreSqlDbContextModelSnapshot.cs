@@ -1885,10 +1885,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("text")
                         .UseCollation("C");
 
-                    b.Property<string>("WorkerTenant")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
                     b.HasKey("Singleton");
 
                     b.ToTable("FoundationScheduleOwnerMode", null, t =>

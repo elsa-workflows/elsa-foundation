@@ -104,7 +104,8 @@ internal static class PostgresShippedFormatChecks
         await CheckRootTrialTakeoverAsync(Open, store, waitingActor, neighborActor, stop);
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var service = new PostgresPreviewHostedService(Open, Node, actor, message => escalated.TrySetResult(message),
-            new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: foundation.Requests);
+            new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: foundation.Requests)
+            .WithJobs(scope.Tenant, actor);
         await service.StartAsync(stop);
         Contract.ActorRef retainedAcrossExtension;
         try
@@ -199,7 +200,8 @@ internal static class PostgresShippedFormatChecks
                 var replies = PostgresPreviewHosting.CreateRequests(Open, successor, WorkflowActor.WorkflowActor.ActorType);
                 await using var restart = await PostgresPreviewHosting.StartAsync(Open, successor, actor,
                     error => throw new InvalidOperationException(error), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, stop,
-                    onFault: null, replies, fenceInBatch: inBatch, retentionWindow: static _ => TimeSpan.Zero);
+                    onFault: null, replies, fenceInBatch: inBatch, retentionWindow: static _ => TimeSpan.Zero,
+                    jobWorkers: CheckJobWorkers.For(scope.Tenant, actor));
                 await check();
                 await restart.StopAsync(stop);
             }, extended: new(), stop);
@@ -338,7 +340,8 @@ internal static class PostgresShippedFormatChecks
             (bound, _, kind) => ReferenceEquals(bound, scope) && kind == Contract.Kinds.Recover, requests, cancellationToken: token);
         await using var owner = await PostgresPreviewHosting.StartAsync(open, node, actor,
             reason => throw new InvalidOperationException(reason), new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) },
-            token, onFault: null, replies: requests, fenceInBatch: inBatch);
+            token, onFault: null, replies: requests, fenceInBatch: inBatch,
+            jobWorkers: CheckJobWorkers.For(scope.Tenant, actor));
 
         async Task<Contract.Admission> StartAsync(string id) =>
             await foundation.SendAsync(scope, new Contract.Target.Start(new(actor.Type, id)), id, Contract.Kinds.Start, cancellationToken: token);

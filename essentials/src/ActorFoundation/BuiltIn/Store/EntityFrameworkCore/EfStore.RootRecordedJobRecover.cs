@@ -27,13 +27,10 @@ public sealed partial class EfStore
             .Replace("/*park-live-job*/", RecordsConsumedRootJob(db) ? """i."FoundationParkLiveJob" """ : "CAST(NULL AS text)",
                 StringComparison.Ordinal), query.GetArguments());
 
-    private static async Task<string?> ReadConsumedRootJobAsync(KernelDb db, string actor, int partition, string? registry,
-        CancellationToken token)
-    {
-        if (!RecordsConsumedRootJob(db) || JobRegistry.Read(registry) is not [var job]) return null;
-        var id = StoredJobId(InboxKey.JobResult(actor, job.Key, 1, job.Generation));
-        return await RootLiveJobStatements.For(db).ReadConsumedAsync(db, id, actor, partition, job.Generation, token);
-    }
+    private static async Task<bool> KeepsConsumedRootJobAsync(KernelDb db, string actor, int partition, string registry,
+        string consumedId, CancellationToken token) =>
+        RecordsConsumedRootJob(db) && JobRegistry.Read(registry).FindAll(job => JobResultId(actor, job) == consumedId) is [var job] &&
+        await RootLiveJobStatements.For(db).ReadConsumedAsync(db, consumedId, actor, partition, job.Generation, token) is not null;
 
     internal static async Task<bool> ClearConsumedRootJobAsync(KernelDb db, string actor, int partition, string? consumedId,
         CancellationToken token) =>

@@ -24,6 +24,18 @@ public sealed class KernelShellStoreConfigurationTests
         Assert.True(Assert.IsType<KernelShellStorage>(registration.ImplementationInstance).IsSelected);
     }
 
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(32, 0)]
+    public void A_host_that_could_never_run_a_job_is_refused(int perHost, int perWorkflow)
+    {
+        var feature = CreateFeature("SQLite", useWebHost: false);
+        (feature.JobsPerHost, feature.JobsPerWorkflow) = (perHost, perWorkflow);
+
+        Assert.Contains("JobsPerHost and JobsPerWorkflow", Assert.Throws<InvalidOperationException>(() =>
+            feature.ConfigureServices(new ServiceCollection())).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void An_unknown_provider_is_refused_with_the_names_that_can_be_used()
     {
