@@ -1,6 +1,6 @@
 extern alias ActivityContracts;
 
-using System.Text.Json;
+using Elsa.UserTasks.Durability;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.UserTasks;
@@ -156,39 +156,22 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
     private async ValueTask ReconcileAsync(IActorUserTaskJournal journal, UserTaskRecord task, CancellationToken token)
     {
         if (!Owns(task) || task.ActorRecipient is not { } owner || !NeedsWork(task)) return;
-        var status = await waits.FindAsync(owner.ActorId, owner.WaitId, token);
-        var accepted = task.Decision?.Response;
-        if (task.Status == UserTaskStatus.Completed && accepted is not null)
+        var completionId = task.Status is UserTaskStatus.Completed or UserTaskStatus.CompletionPending
+            ? task.Decision?.Response.CompletionId : null;
+        var action = await UserTaskWork.Bookmark.ReconcileAsync(waits, events, owner.ActorId, owner.WaitId,
+            task.Id, completionId, task.Status == UserTaskStatus.Completed, token);
+        switch (action)
         {
-            if (status is { State: Contracts.WaitState.Resumed } && status.EventId == accepted.CompletionId)
-            {
-                await waits.AcknowledgeAsync(owner.ActorId, owner.WaitId, accepted.CompletionId, token);
-                status = await waits.FindAsync(owner.ActorId, owner.WaitId, token);
-            }
-            if (status.State == Contracts.WaitState.Gone && task.Acknowledge(accepted.CompletionId) is { } acknowledged)
-                await journal.TryWriteAsync(acknowledged, task.Revision, token);
-            return;
-        }
-
-        if (task.Status == UserTaskStatus.CompletionPending && accepted is not null)
-        {
-            if (status is { State: Contracts.WaitState.Resumed } && status.EventId == accepted.CompletionId)
-            {
+            case JournalAction.Complete:
                 await TransitionAsync(journal, task, UserTaskStatus.Completed, "completed", token);
-                return;
-            }
-
-            if (status.State == Contracts.WaitState.Live)
-            {
-                await events.PublishAsync(UserTaskWork.Key(task.Id),
-                    JsonSerializer.SerializeToElement(new UserTaskSignal(task.Id, accepted.CompletionId), UserTaskWork.Json),
-                    new(accepted.CompletionId, KeepFor: UserTaskWork.JobTimeout), token);
-                return;
-            }
+                break;
+            case JournalAction.Cancel:
+                await TransitionAsync(journal, task, UserTaskStatus.Cancelled, "cancelled", token);
+                break;
+            case JournalAction.Acknowledge when completionId is not null && task.Acknowledge(completionId) is { } acknowledged:
+                await journal.TryWriteAsync(acknowledged, task.Revision, token);
+                break;
         }
-
-        if (status.State == Contracts.WaitState.Gone)
-            await TransitionAsync(journal, task, UserTaskStatus.Cancelled, "cancelled", token);
     }
 
     private static bool NeedsWork(UserTaskRecord task) =>
