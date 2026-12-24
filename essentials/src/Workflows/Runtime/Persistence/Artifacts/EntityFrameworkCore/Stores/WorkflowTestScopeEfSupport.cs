@@ -83,7 +83,4 @@ internal static class WorkflowTestScopeEfSupport
         row.ContentJson = RuntimeArtifactJson.Serialize(record);
         row.SchemaVersion = RuntimeWorkflowTestScopeEfModule.SchemaVersion;
     }
-
-    /// <summary>Stages the provider-neutral revision touch used by test-scoped admission.</summary>
-    public static void StageAdmission(WorkflowTestScopeEntity row) => row.Revision = checked(row.Revision + 1);
 }

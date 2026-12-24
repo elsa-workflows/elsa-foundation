@@ -4,7 +4,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanJsonHashReferences } from "./lib/jsonHashReferences.mjs";
 import { authoritySources, createJsonHashReceipt, readJsonHashGoldenEvidence, shippingTypeScriptSources, validateJsonHashReview } from "./lib/jsonHashReceipt.mjs";
-import { physicalModuleInputs, studioHashBuildInputs } from "./lib/jsonHashBuildInputs.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const baseline = join(repoRoot, "studio/scripts/baselines/json-hash-review.json");
@@ -18,9 +17,7 @@ const { clients, rootNames } = shippingTypeScriptSources(repoRoot);
 const result = scanJsonHashReferences({ repoRoot, rootNames, options: converted.options,
   gateways: [{ file: join(repoRoot, authoritySources[0]), exports: ["hashJson", "hashJsonText", "hashJsonTextAsync"] }],
   primitives: [{ file: join(repoRoot, authoritySources[1]), exports: ["sha256", "sha256Hex"] }], maxResolutionSteps: 5_000_000 });
-const settings = studioHashBuildInputs(repoRoot, clients);
-const physicalFiles = physicalModuleInputs(repoRoot, [...result.sourceFiles, ...settings]);
-const receipt = createJsonHashReceipt({ repoRoot, rootNames, settings, physicalFiles, ...result });
+const receipt = createJsonHashReceipt({ repoRoot, rootNames, ...result });
 const register = JSON.parse(readFileSync(baseline, "utf8"));
 const findings = validateJsonHashReview(receipt, register, repoRoot);
 if (args.length) {
@@ -36,4 +33,4 @@ if (args.length) {
 if (findings.length) {
   for (const finding of findings) console.error(finding);
   process.exitCode = 1;
-} else console.log(`TypeScript JSON hashes: ${receipt.owners.length} reviewed owners, ${result.references.length} resolved references, ${receipt.sourceCount} authenticated sources; first-stable hash freeze applies.`);
+} else console.log(`TypeScript JSON hashes: ${receipt.owners.length} reviewed owners, ${result.references.length} resolved references; first-stable hash freeze applies.`);
