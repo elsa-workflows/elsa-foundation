@@ -1335,7 +1335,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     if (recordCompletion)
                     {
                         Assert.False(first.Dispatch.TestRunCompletedWithoutRecord);
-                        Assert.Equal(first.Dispatch.WorkflowExecutionId, reply.Payload.GetProperty("Headers").GetProperty("x-elsa-workflow-instance-id").GetString());
+                        Assert.Equal(first.Dispatch.WorkflowExecutionId, reply.Payload.GetProperty("Headers").GetProperty("x-elsa-workflow-instance-id")[0].GetString());
                         Assert.True((await production.GetAsync(new(first.Dispatch.WorkflowExecutionId), token)).Missing);
                         return;
                     }
