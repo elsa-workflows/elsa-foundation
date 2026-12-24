@@ -26,24 +26,19 @@ internal static class RootSelfTimedUnionChecks
                     DataSource = Path.Combine(directory!.FullName, "union.db"), ForeignKeys = true
                 }.ConnectionString);
             var definitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => postgres ? KernelDb.ForPostgresRootSelfTimedQualification(options.Options)
-                : KernelDb.ForSqliteRootSelfTimedQualification(options.Options, definitions);
+            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, new(Probe.ActorType, false))
+                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: new(Probe.ActorType, false));
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             const string tenant = "mixed-sends";
             var postgresAdmission = new PostgresRootAdmission(Open, TimeSpan.Zero);
             var sqliteAdmission = new SqliteRootAdmission(Open, TimeSpan.Zero, definitions);
-            if (postgres)
-            {
-                await store.CreateAsync(1);
-                await postgresAdmission.InstallAsync(token);
-            }
-            else
-                await EfStore.InstallSqliteShippedAsync(db, 1, token);
+            await ProductStore.PrepareAsync(db, token);
 
             var actor = new Probe();
             await store.EnableRootSelfSendsAsync(token);
             await store.EnableRootJobsAsync(token);
+            await store.EnableRootChildrenAsync(token);
             var rootScope = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(rootScope), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);

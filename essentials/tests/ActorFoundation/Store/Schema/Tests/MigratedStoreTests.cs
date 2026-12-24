@@ -137,7 +137,7 @@ public sealed class MigratedStoreTests : IDisposable
     [Fact]
     public async Task The_engine_maps_only_columns_that_the_migrations_create()
     {
-        await using var engine = PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(
+        await using var engine = PostgresPreviewHosting.CreateShippedContext(
             new DbContextOptionsBuilder<KernelDb>().UseNpgsql("Host=localhost;Database=elsa").Options, ActorType, protectsStarts: true, Tenant);
         await using var schema = Schema();
         var created = Columns(schema).ToHashSet(StringComparer.Ordinal);

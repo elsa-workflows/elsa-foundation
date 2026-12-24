@@ -206,7 +206,7 @@ public sealed partial class EfStore
                 turn.Inputs.All(input => input.Operator is null));
         if (turn.Status is not (InstanceStatus.Running or InstanceStatus.Finished) && !timedFault && !terminated ||
             turn.Current.Suspended && !terminated || turn.OperatorSuspension is not null ||
-            !turn.TimedJob && turn.JobCompletion is not null || turn.Values is not null ||
+            !turn.TimedJob && turn.JobCompletion is not null ||
             (turn.Issue is not null || turn.Recalls is not null) && !db.UsesRootSelfProtocol)
             throw new NotSupportedException("The staged SQLite root worker supports ordinary and timed job checkpoints.");
 

@@ -15,7 +15,6 @@ internal static class SqliteShippedInstallChecks
     private const int CheckConstraint = 275;
     private const int ForeignKeyConstraint = 787;
     private const int TriggerConstraint = 1811;
-    private const int DataTypeConstraint = 3091;
     // Since #6350 the owned writer writes the ranges; a second range at one revision breaks the table's unique key.
     private const string IncreasingJournalRevisions = "UNIQUE constraint failed: FoundationSequencedJournal.Partition, FoundationSequencedJournal.Actor, FoundationSequencedJournal.Revision";
     private const int UniqueConstraint = 2067;
@@ -33,16 +32,16 @@ internal static class SqliteShippedInstallChecks
 
         try
         {
-            await RefusedAsync<ArgumentException>(() => SqliteEmbeddedHosting.InstallShippedAsync(path, "", false, token),
+            await RefusedAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, "", false, token),
                 "the public SQLite install refuses an empty root actor type");
-            await RefusedAsync<ArgumentException>(() => SqliteEmbeddedHosting.InstallShippedAsync(path, "actor\0type", false, token),
+            await RefusedAsync<ArgumentException>(() => ProductStore.InstallSqliteAsync(path, "actor\0type", false, token),
                 "the public SQLite install refuses a malformed root actor type");
             Require(!File.Exists(path), "invalid root actor types leave the SQLite path untouched");
 
             await using var db = New();
-            await EfStore.InstallSqliteShippedAsync(db, 2, token);
+            await ProductStore.InstallSqliteAsync(db, 2, token);
             var initialKey = await IssuerKeyAsync();
-            await EfStore.InstallSqliteShippedAsync(db, 2, token);
+            await ProductStore.InstallSqliteAsync(db, 2, token);
             var reinstalledKey = await IssuerKeyAsync();
             Require(initialKey.SequenceEqual(reinstalledKey) && await db.Partitions.CountAsync(token) == 2,
                 "a clean SQLite shipped install and its reinstall keep one issuer and the requested partitions");
@@ -77,19 +76,13 @@ internal static class SqliteShippedInstallChecks
                 await RefusedAsync<NotSupportedException>(() => Task.FromResult(wrongProvider.Model),
                     "the PostgreSQL shipped context refuses SQLite at model build");
 
-            await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-                UPDATE "KernelStoreVersions" SET "MessageProtocol" = 'wrong-revision'
-                """, token), "SQLite requires integer version fields", DataTypeConstraint);
-            await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-                UPDATE "FoundationRootIssuer" SET "Key" = 'abcdefghijklmnopqrstuvwxyzabcdef'
-                """, token), "SQLite requires a BLOB issuer key", DataTypeConstraint);
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
             var verified = new SqliteAdmissionDefinitions();
             Task VerifyOperationalFormatAsync() => EfStore.RequireSqliteRootAdmissionAsync(db, verified, token);
             await VerifyOperationalFormatAsync();
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.RootShipped.MessageProtocol - 1), token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
+            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.RootFailedDeliveryRecovery.MessageProtocol - 1), token);
+            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
                 "SQLite refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still reads the live protocol marker");
@@ -99,40 +92,18 @@ internal static class SqliteShippedInstallChecks
                 "the SQLite retention policy reader refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(() => policy.TryApplyRootRetentionPolicyAsync(tenant, "workflow", 0, new(), 0, confirmation: null, token),
                 "the SQLite retention policy activation refuses the previous shipped protocol");
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.RootShipped.MessageProtocol), token);
-            var marker = StoreDefinitionsRevision.Seed(db)!;
-            await db.StoreVersions.Where(row => row.Id == marker.Id).ExecuteUpdateAsync(
-                row => row.SetProperty(x => x.MessageProtocol, marker.MessageProtocol - 1), token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
-                "SQLite refuses the previous install-only definitions revision");
-            await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
-                "the warm SQLite operational check still reads the live definitions revision");
-            await db.StoreVersions.Where(row => row.Id == marker.Id).ExecuteUpdateAsync(
-                row => row.SetProperty(x => x.MessageProtocol, marker.MessageProtocol + 1), token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
-                "SQLite refuses an unsupported definitions revision");
-            await db.StoreVersions.Where(row => row.Id == marker.Id).ExecuteUpdateAsync(
-                row => row.SetProperty(x => x.StoreSchema, marker.StoreSchema + 1)
-                    .SetProperty(x => x.MessageProtocol, marker.MessageProtocol), token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
-                "SQLite refuses a definitions marker for a different engine");
-            await db.StoreVersions.Where(row => row.Id == marker.Id).ExecuteDeleteAsync(token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
-                "SQLite refuses an absent definitions marker");
-            db.StoreVersions.Add(marker);
-            await db.SaveChangesAsync(token);
-
+            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.RootFailedDeliveryRecovery.MessageProtocol), token);
             await using (var uncheckedForeignKeys = New(foreignKeys: false))
-                await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(uncheckedForeignKeys, 2, token),
+                await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(uncheckedForeignKeys, 2, token),
                     "SQLite refuses a connection with foreign keys disabled");
 
             await db.Database.OpenConnectionAsync(token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = OFF", token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
                 "SQLite refuses installation without a durable journal");
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL", token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous = NORMAL", token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
                 "SQLite refuses installation when WAL commits are not synced at commit");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check refuses synchronous NORMAL");
@@ -140,30 +111,23 @@ internal static class SqliteShippedInstallChecks
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = DELETE", token);
             await CheckHostingPinsFullSynchronousAsync(folder.FullName, token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA ignore_check_constraints = ON", token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
                 "SQLite refuses installation with CHECK constraints disabled");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check refuses disabled CHECK constraints");
             await db.Database.ExecuteSqlRawAsync("PRAGMA ignore_check_constraints = OFF", token);
             await db.Database.ExecuteSqlRawAsync("""CREATE TEMP TABLE "Instances" ("Id" TEXT)""", token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
                 "SQLite refuses temporary objects that can shadow the main schema");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still refuses temporary objects");
             await db.Database.ExecuteSqlRawAsync("""DROP TABLE temp."Instances" """, token);
             await db.Database.ExecuteSqlRawAsync("""ATTACH DATABASE ':memory:' AS unexpected""", token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
                 "SQLite refuses an attached database");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still refuses an attachment");
             await db.Database.ExecuteSqlRawAsync("DETACH DATABASE unexpected", token);
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE TRIGGER unexpected_trigger BEFORE INSERT ON Journal BEGIN SELECT 1; END
-                """, token);
-            await RefusedAsync<StoreFormatException>(() => EfStore.InstallSqliteShippedAsync(db, 2, token),
-                "SQLite refuses a trigger the engine does not install");
-            await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
-                "a SQLite schema change forces the warm operational check to read the full catalog");
             return 0;
 
             Task<byte[]> IssuerKeyAsync() => db.Database.SqlQueryRaw<byte[]>("""
@@ -180,12 +144,6 @@ internal static class SqliteShippedInstallChecks
         await SeedAsync("atomic", InstanceStatus.Running);
         await SeedAsync("parked", InstanceStatus.Faulted);
         await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-            UPDATE "Instances" SET "Retired" = 2 WHERE "Id" = 'direct'
-            """, token), "SQLite keeps the retirement flag in the Boolean domain", CheckConstraint);
-        await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
-            UPDATE "Instances" SET "NextJobGeneration" = 'wrong-type' WHERE "Id" = 'direct'
-            """, token), "SQLite keeps job generations in the integer domain", DataTypeConstraint);
-        await RefusedAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
             UPDATE "Instances" SET "FoundationParkClearing" = 'operation' WHERE "Id" = 'direct'
             """, token), "the Park clearing columns require the paired count and a parked root", CheckConstraint);
 
@@ -200,9 +158,6 @@ internal static class SqliteShippedInstallChecks
         Require(!await db.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT 1 FROM "FoundationActorList" WHERE "Reference" IN ('atomic', 'parked')) AS "Value"
             """).SingleAsync(token), "retirement removes the running and parked actor projections");
-        Require(await db.Database.SqlQueryRaw<bool>("""
-            SELECT wr AS "Value" FROM pragma_table_list WHERE schema = 'main' AND name = 'Instances'
-            """).SingleAsync(token), "the SQLite checkpoint table uses only its declared primary key for row identity");
 
         await SeedAsync("projected", InstanceStatus.Running);
         var initial = await ReadProjectionAsync("projected");

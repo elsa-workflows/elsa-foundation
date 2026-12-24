@@ -14,10 +14,8 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     private readonly (Durable.Requests Requests, string Node)? local;
     private readonly Func<Contract.ActorHeader, TimeSpan?>? retentionWindow;
     private readonly IRootDispatchHeaders? roots;
-    private readonly RootValueReader? rootValueReader;
     private readonly Durable.FoundationSelfIssuer? issueSelf;
     private readonly Func<string, string>? rootJobHandle;
-    private readonly bool rootTimedJobIssuance;
     private readonly bool rootHeldReplies;
     private readonly int rootTerminalOutputLimit;
     private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
@@ -41,17 +39,14 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     }
 
     internal ActorAdapter(IRootDispatchHeaders roots, Contract.IActorType actor, Durable.FoundationSelfIssuer? issueSelf = null,
-        Func<string, string>? rootJobHandle = null, bool rootTimedJobIssuance = false,
+        Func<string, string>? rootJobHandle = null,
         Func<CancellationToken, ValueTask<long>>? rootTimedJobClock = null, bool rootHeldReplies = false,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, int rootTerminalOutputLimit = 0,
         Contract.IActorType? auxiliaryActor = null, (Durable.Requests Requests, string Node)? local = null) =>
-        (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobIssuance, this.rootTimedJobClock, this.rootHeldReplies,
+        (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
             this.retentionWindow, this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
-            (roots, actor, issueSelf, rootJobHandle, rootTimedJobIssuance, rootTimedJobClock, rootHeldReplies, retentionWindow,
+            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, retentionWindow,
                 rootTerminalOutputLimit, auxiliaryActor, local);
-
-    internal ActorAdapter(IRootDispatchHeaders roots, Contract.IActorType actor, RootValueReader rootValueReader)
-        : this(roots, actor) => this.rootValueReader = rootValueReader;
 
     internal static void RequireAuxiliaryActor(Contract.IActorType primary, Contract.IActorType auxiliary)
     {
@@ -426,7 +421,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         var delivery = input.Taken[input.From];
         var ambient = TurnAmbient(input, header, delivery);
         var turn = new ActorTurn(inMemory, roots, input, header, ambient, issueSelf, rootJobHandle,
-            rootTimedJobIssuance || rootTimedJobSettlement, rootValueReader, rootTerminalOutputLimit,
+            rootTimedJobSettlement, rootTerminalOutputLimit,
             auxiliaryActor is null ? null : actor.Type);
         input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
         var handler = roots is null ? actor : RootActor(header.Type)

@@ -12,7 +12,7 @@ namespace Kernel.Native.Run;
 
 internal static partial class SqliteHostLifetimeChecks
 {
-    internal static async Task<int> RunParkArrivalsAsync(bool fenceInBatch, bool recovery = false, bool authored = false, bool shipped = false)
+    internal static async Task<int> RunParkArrivalsAsync(bool fenceInBatch, bool recovery = false, bool authored = false)
     {
         const string fixture = "sqlite-park-arrivals";
         const string payload = """{"input":"retained"}""";
@@ -34,28 +34,15 @@ internal static partial class SqliteHostLifetimeChecks
             if (authored) builder.AddInterceptors(cohortPlan);
             var options = builder.Options;
             var definitions = new SqliteAdmissionDefinitions();
-            KernelDb Open() => shipped ? KernelDb.ForSqliteRootRuntime(options, definitions, publicEventHost: new(fixture, false))
-                : recovery ? KernelDb.ForSqliteParkRecoveryQualification(options, definitions)
-                : KernelDb.ForSqliteParkArrivalsQualification(options, definitions);
+            KernelDb Open() => KernelDb.ForSqliteRootRuntime(options, definitions, publicEventHost: new(fixture, false));
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
-            await EfStore.InstallSqliteShippedAsync(db, partitions, token);
-            if (!shipped)
-            {
-                await using var publicProfile = KernelDb.ForSqliteRootShipped(options);
-                try
-                {
-                    await EfStore.InstallSqliteShippedAsync(publicProfile, partitions, token);
-                    throw new InvalidOperationException("The shipped context attached to the Park arrivals qualification file.");
-                }
-                catch (StoreFormatException) { Console.WriteLine("ok the shipped context refuses the qualification format"); }
-            }
-
+            await ProductStore.InstallSqliteAsync(db, partitions, token);
             var scope = EmbeddedTenant.Bind(fixture);
             var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1), definitions);
             var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
             var store = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-            if (shipped) await store.EnableRootSelfSendsAsync(token);
+            await store.EnableRootSelfSendsAsync(token);
             await store.EnableRootJobsAsync(token);
             await store.EnableRootChildrenAsync(token);
             Func<CommitBatch, CancellationToken, Task>? afterCommit = null;
@@ -130,23 +117,17 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 Require(successor.ClaimedPartitions().Order().SequenceEqual(new[] { 0, 1 }),
                     "SQLite Recover polls with an owned set of two partitions");
-                if (shipped)
-                {
-                    var path = Path.Combine(directory.FullName, "park.db");
-                    var ordinaryIngress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, fixture, cancellationToken: token);
-                    var operatorIngress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, fixture,
-                        (caller, target, kind) => ReferenceEquals(caller, scope) && target == actor && kind == Contract.Kinds.Recover,
-                        cancellationToken: token);
-                    var commandWire = Json.Write(new Contract.OperatorCommand(view.Selection!, ExpectedTarget: actor));
-                    Require(await ordinaryIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", Contract.Kinds.Recover, commandWire,
-                            cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Refused } &&
-                        await operatorIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", Contract.Kinds.Recover, commandWire,
-                            cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
-                        "the shipped SQLite ingress requires host authorization for selected Recover");
-                }
-                else
-                    Require(await admission.OperateAsync(scope.Tenant, actor, "recover", Kinds.Recover, view.Selection!, null, null, token) is
-                        { Outcome: Contract.AdmissionOutcome.Accepted }, "the SQLite recovery candidate admits an immediate selected Recover");
+                var path = Path.Combine(directory.FullName, "park.db");
+                var ordinaryIngress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, fixture, cancellationToken: token);
+                var operatorIngress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, fixture,
+                    (caller, target, kind) => ReferenceEquals(caller, scope) && target == actor && kind == Contract.Kinds.Recover,
+                    cancellationToken: token);
+                var commandWire = Json.Write(new Contract.OperatorCommand(view.Selection!, ExpectedTarget: actor));
+                Require(await ordinaryIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", Contract.Kinds.Recover, commandWire,
+                        cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Refused } &&
+                    await operatorIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", Contract.Kinds.Recover, commandWire,
+                        cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                    "the shipped SQLite ingress requires host authorization for selected Recover");
                 rollback.Armed = true;
                 while (!rollback.Observed && successor.Owns)
                 {
@@ -222,18 +203,14 @@ internal static partial class SqliteHostLifetimeChecks
                 await CheckRecordedJobRecoverAsync(recoveryOwner, large);
                 await CheckLiveJobRecoverAsync(recoveryOwner, publishFirst: false);
                 await CheckLiveJobRecoverAsync(recoveryOwner, publishFirst: true);
-                if (shipped)
-                {
-                    await CheckLiveJobRecoverAsync(recoveryOwner, publishFirst: false, terminate: true);
-                    await CheckRecoverAfterTerminalAsync(recoveryOwner);
-                }
+                await CheckLiveJobRecoverAsync(recoveryOwner, publishFirst: false, terminate: true);
+                await CheckRecoverAfterTerminalAsync(recoveryOwner);
                 await CheckReparkFifoAsync(recoveryOwner);
                 await CheckParkInboxCatchUpAsync(recoveryOwner);
                 var guardFile = new SqliteConnectionStringBuilder(connection) { DataSource = Path.Combine(directory.FullName, "guard.db") };
                 var guardOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(guardFile.ConnectionString).Options;
-                await using var guards = shipped ? KernelDb.ForSqliteRootShipped(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false))
-                    : KernelDb.ForSqliteParkRecoveryQualification(guardOptions);
-                await EfStore.InstallSqliteShippedAsync(guards, 1, token);
+                await using var guards = KernelDb.ForSqliteRootShipped(guardOptions, publicEventHost: new(fixture, ProtectsStarts: false));
+                await ProductStore.InstallSqliteAsync(guards, 1, token);
                 await SqliteShippedInstallChecks.CheckStoredRulesAsync(guards, token);
                 return 0;
             }
@@ -533,7 +510,7 @@ internal static partial class SqliteHostLifetimeChecks
                         """, token);
 
                     var sampler = new EfStore(Open, postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
-                    if (shipped) await sampler.EnableRootSelfSendsAsync(token);
+                    await sampler.EnableRootSelfSendsAsync(token);
                     await sampler.EnableRootJobsAsync(token);
                     await sampler.EnableRootChildrenAsync(token);
                     sampler.BindSqliteWorkerNode(executor.Withholds);

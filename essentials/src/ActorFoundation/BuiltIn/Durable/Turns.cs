@@ -299,7 +299,6 @@ public sealed class TurnOutcome(string instance)
     public List<Delivery> Consumed = [], Held = [];
     public List<InboxKey> Cancelled = [];
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls;
-    internal IReadOnlyList<FoundationValue>? FoundationValues;
     internal IReadOnlyList<Message>? FoundationRootChildSends;
     internal IReadOnlyList<Message>? FoundationRootPublications;
     internal TerminalOutput? FoundationTerminalOutput;

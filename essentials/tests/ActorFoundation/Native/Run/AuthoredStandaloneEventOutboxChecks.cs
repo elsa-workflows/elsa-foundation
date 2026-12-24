@@ -21,31 +21,27 @@ internal static class AuthoredStandaloneEventOutboxChecks
     private static readonly Contract.BoundScope Foreign = ContractScopes.Bind("foreign");
     private static readonly Contract.BoundScope Isolated = EmbeddedTenant.Isolate(Scope, "test-run");
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool? relayEnabled = null)
+    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool relayEnabled)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
         var actor = new Publisher();
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
-        var publisher = relayEnabled == false ? null : Scope;
+        var publisher = relayEnabled ? Scope : null;
         if (postgres)
         {
             var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb OpenFor(Contract.BoundScope? scope) => relayEnabled.HasValue
-                ? PostgresPreviewHosting.CreateOptionalAuthoredStandaloneEventsQualificationContext(options, actor.Type, scope)
-                : PostgresPreviewHosting.CreateAuthoredStandaloneEventQualificationContext(options, actor.Type, false, scope!);
+            KernelDb OpenFor(Contract.BoundScope? scope) =>
+                PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: true, scope);
             KernelDb Open() => OpenFor(publisher);
-            Task Install(Contract.BoundScope? scope) => relayEnabled.HasValue
-                ? PostgresPreviewHosting.InstallOptionalAuthoredStandaloneEventsQualificationAsync(options, actor.Type, scope, token)
-                : PostgresPreviewHosting.InstallAuthoredStandaloneEventQualificationAsync(options, actor.Type, false, scope!, token);
+            Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
-            var store = new EfStore(Open, postgres: true);
             await Install(publisher);
 
-            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type);
+            var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, actor.Type, Allow);
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
             var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
@@ -53,45 +49,13 @@ internal static class AuthoredStandaloneEventOutboxChecks
                     fault, requests, fenceInBatch, _ => TimeSpan.Zero, new Kernel.WorkflowActor.ScheduleActor())
             };
             IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => PostgresPreviewHosting.BindAuthoredStandaloneEvents(Open, scope);
-            if (relayEnabled.HasValue)
-            {
-                await using (hosted)
-                    await CheckAsync(hosted, foundation, foundation, Bind, token, relayEnabled.Value);
-                var wrong = relayEnabled.Value ? null : Scope;
-                await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(() => OpenFor(wrong), actor.Type,
-                    cancellationToken: token), "the PostgreSQL ingress refuses another relay mode");
-                await using var db = Open();
-                await CheckOptionalAuthorityAsync(db, publisher, Install, Bind, token);
-                return 0;
-            }
             await using (hosted)
-                await CheckAsync(hosted, foundation, foundation, Bind, token);
-            KernelDb Stock() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false);
-            await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(Stock, actor.Type, cancellationToken: token),
-                "the shipped PostgreSQL format refuses a private event transfer store");
-            await PostgresPreviewHosting.InstallAuthoredStandaloneEventQualificationAsync(options, actor.Type, false, Scope, token);
-            await RequireRefusalAsync(() => PostgresPreviewHosting.InstallAuthoredStandaloneEventQualificationAsync(options,
-                actor.Type, false, Foreign, token), "a reopened PostgreSQL install refuses another publisher scope");
-            await using (var db = Open())
-            {
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP INDEX "IX_FoundationAuthoredStandaloneEventTransfers_Page"
-                    """, token);
-                await RequireRefusalAsync(() => store.InstallPreviewRootSchemaAsync(token),
-                    "the initialized PostgreSQL profile refuses transfer index drift");
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE INDEX "IX_FoundationAuthoredStandaloneEventTransfers_Page"
-                    ON "FoundationAuthoredStandaloneEventTransfers" ("CommittedAt", "Occurrence")
-                    """, token);
-                await db.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "FoundationAuthoredStandaloneEventTransfers" RENAME TO "PreviousAuthoredEventTransfers"
-                    """, token);
-                await RequireRefusalAsync(() => store.InstallPreviewRootSchemaAsync(token),
-                    "the initialized PostgreSQL profile refuses removal of its transfer relation");
-                Require(await db.Database.SqlQueryRaw<bool>("""
-                        SELECT pg_catalog.to_regclass('"FoundationAuthoredStandaloneEventTransfers"') IS NULL AS "Value"
-                        """).SingleAsync(token), "the PostgreSQL installer did not create an empty queue");
-            }
+                await CheckAsync(hosted, foundation, foundation, Bind, token, relayEnabled);
+            var wrong = relayEnabled ? null : Scope;
+            await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(() => OpenFor(wrong), actor.Type,
+                cancellationToken: token), "the PostgreSQL ingress refuses another relay mode");
+            await using var installed = Open();
+            await CheckOptionalAuthorityAsync(installed, publisher, Install, Bind, token);
         }
         else
         {
@@ -99,32 +63,19 @@ internal static class AuthoredStandaloneEventOutboxChecks
             try
             {
                 var path = Path.Combine(folder.FullName, "foundation.db");
-                SqliteEmbeddedFoundation OpenFor(string node, Contract.BoundScope? scope) => relayEnabled.HasValue
-                    ? SqliteEmbeddedFoundation.ForOptionalAuthoredStandaloneEventsQualification(path, node, actor.Type, scope)
-                    : SqliteEmbeddedFoundation.ForAuthoredStandaloneEventQualification(path, node, actor.Type, scope!);
+                SqliteEmbeddedFoundation OpenFor(string node, Contract.BoundScope? scope) =>
+                    SqliteEmbeddedFoundation.WithRootStartProtection(path, node, actor.Type, Allow, scope);
                 var foundation = OpenFor(Node, publisher);
-                await foundation.InstallShippedAsync(token);
+                await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
                     _ => TimeSpan.Zero, loop, fenceInBatch);
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
-                        foundation.BindAuthoredStandaloneEvents, token, relayEnabled != false);
-                if (relayEnabled.HasValue)
-                {
-                    var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite($"Data Source={path};Pooling=False").Options;
-                    await using var db = new KernelDb(options);
-                    await CheckOptionalAuthorityAsync(db, publisher, scope => OpenFor("cold-reader", scope).InstallShippedAsync(token),
-                        foundation.BindAuthoredStandaloneEvents, token);
-                    return 0;
-                }
-                var reopened = SqliteEmbeddedFoundation.ForAuthoredStandaloneEventQualification(path, "cold-reader", actor.Type, Scope);
-                await reopened.InstallShippedAsync(token);
-                Require((await reopened.BindAuthoredStandaloneEvents(Scope).ReadAsync(cancellationToken: token)).Count == 0,
-                    "a newly bound SQLite host sees acknowledgements after reopen");
-                await RequireRefusalAsync(() => SqliteEmbeddedFoundation.ForAuthoredStandaloneEventQualification(path, Node, actor.Type, Foreign)
-                    .InstallShippedAsync(token), "a reopened SQLite install refuses another publisher scope");
-                await RequireRefusalAsync(() => new SqliteEmbeddedFoundation(path, Node, actor.Type).InstallShippedAsync(token),
-                    "the shipped SQLite format refuses a private event transfer store");
+                        foundation.BindAuthoredStandaloneEvents, token, relayEnabled);
+                var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite($"Data Source={path};Pooling=False").Options;
+                await using var db = new KernelDb(options);
+                await CheckOptionalAuthorityAsync(db, publisher, scope => OpenFor("cold-reader", scope).InstallAsync(token),
+                    foundation.BindAuthoredStandaloneEvents, token);
             }
             finally { folder.Delete(recursive: true); }
         }
@@ -132,7 +83,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
     }
 
     private static async Task CheckAsync(IHostedService owner, Contract.IIngress ingress, Contract.IActorReads reads,
-        Func<Contract.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token, bool relayEnabled = true)
+        Func<Contract.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token, bool relayEnabled)
     {
         var outbox = bind(Scope);
         if (!relayEnabled)
@@ -265,6 +216,8 @@ internal static class AuthoredStandaloneEventOutboxChecks
         }
         throw new InvalidOperationException(description);
     }
+
+    private static ValueTask<bool> Allow(PendingRootStart start, CancellationToken token) => ValueTask.FromResult(true);
 
     private static void Refused(string reason) => throw new InvalidOperationException(reason);
 

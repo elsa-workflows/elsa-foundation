@@ -63,7 +63,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
                 return ChildBirthProtectionOutcome.Refused;
             if (selected.TestStart is { } test)
             {
-                if (!foundation.TakesAttachedTestRuns || testActors is not { IsHostIsolated: true } isolated || birth.Tenant != isolated.Tenant ||
+                if (testActors is not { IsHostIsolated: true } isolated || birth.Tenant != isolated.Tenant ||
                     birth.Parent is not { } parent || selected.Executable is not { } child ||
                     KernelExecutableSelection.Read(parent.Type, parent.TypeData) is not
                         { Executable: not null, TestStart: { } parentTest } parentSelection ||
@@ -389,7 +389,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             using var timer = new PeriodicTimer(CleanupCadence, clock);
             do
             {
-                if (foundation.TakesPreparedStarts) await PrunePreparedStartsAsync(token);
+                await PrunePreparedStartsAsync(token);
                 // Before the pin page: a pass with no open pins ends the iteration early.
                 await ReleaseProtectionsAsync(token);
                 try
@@ -519,7 +519,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             if (PendingRootStart.OwnsIssuance(exact.Issuance))
             {
                 var selectedTenant = exact.IsolatedTenant is null ? actors : testActors;
-                if (!foundation.TakesPreparedStarts || selectedTenant is null ||
+                if (selectedTenant is null ||
                     exact.IsolatedTenant is { } isolated && isolated != selectedTenant.Tenant)
                     return RuntimeKernelExecutablePinProof.Unresolved;
                 var root = await foundation.ConfirmPreparedStartAsync(selectedTenant, new(exact.ActorReference), exact.Issuance, cancellationToken);
@@ -532,8 +532,7 @@ internal sealed class KernelExecutableProtection(IServiceScopeFactory scopes, Pe
             }
 
             var childTenant = exact.IsolatedTenant is null ? actors : testActors;
-            if (childTenant is null || exact.IsolatedTenant is { } childIsolated &&
-                (!foundation.TakesAttachedTestRuns || childTenant.Tenant != childIsolated))
+            if (childTenant is null || exact.IsolatedTenant is { } childIsolated && childTenant.Tenant != childIsolated)
                 return RuntimeKernelExecutablePinProof.Unresolved;
             var proof = await foundation.ConfirmChildBirthAsync(childTenant, new(exact.ActorReference), exact.Issuance, cancellationToken);
             return proof switch

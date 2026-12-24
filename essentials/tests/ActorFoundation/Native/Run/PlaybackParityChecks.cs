@@ -7,12 +7,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Contract = Kernel.Foundation.Contracts;
 
-namespace Elsa.Workbench.Qualification;
+namespace Kernel.Native.Run;
 
 // The writer/reader conformance check of #6350: the shipped profile's writer classifies journal entries in the host, and
 // the history audit re-derives the same rows with the projection's own SQL. A corpus of edge entries goes through real
 // owned commits on each engine; the audit must find no difference, and must find each deliberate one.
-internal static partial class WorkbenchPostgresPreview
+internal static partial class PlaybackChecks
 {
     // Each array is one record message, so one journal row. The first row (the probe's start) holds f1.
     private static readonly string[] ParityCorpus =
@@ -57,7 +57,7 @@ internal static partial class WorkbenchPostgresPreview
         : [.. ParityCorpus.Select((row, index) => index != 1 ? row
             : row.TrimEnd()[..^1] + """, {"NativeStructure":1,"Kind":2,"At":1000,"Frame":"q","Node":"\u0000n"}]""")];
 
-    internal static async Task<int> RunPlaybackParityAsync(bool postgres)
+    internal static async Task<int> RunWriterParityAsync(bool postgres)
     {
         var corpus = Corpus(postgres);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
@@ -70,22 +70,23 @@ internal static partial class WorkbenchPostgresPreview
                 throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ConnectionString).Options;
+        var definitions = new SqliteAdmissionDefinitions();
         KernelDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false)
-            : KernelDb.ForSqliteRootShipped(options);
+            : KernelDb.ForSqliteRootRuntime(options, definitions);
         try
         {
             SqliteEmbeddedFoundation? sqliteHost = null;
             if (postgres)
             {
                 await using (var empty = Open())
-                    Require(await Kernel.Native.Run.PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
-                await PostgresPreviewHosting.InstallShippedAsync(options, actor.Type, protectsStarts: false, token);
+                    Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the parity fixture is an empty database");
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type, protectsStarts: false), token, Defaults.ServerPartitions);
             }
             else
             {
                 sqliteHost = new SqliteEmbeddedFoundation(sqlite!, node, actor.Type);
-                await sqliteHost.InstallShippedAsync(token);
+                await sqliteHost.InstallAsync(token);
             }
             var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, actor.Type) : null;
             IHostedService owner = sqliteHost is null
@@ -141,7 +142,7 @@ internal static partial class WorkbenchPostgresPreview
                 "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
-                await new EfStore(() => OpenPlayback(options, postgres, new SqliteAdmissionDefinitions(), qualification: null), postgres)
+                await new EfStore(Open, postgres)
                     .ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()
@@ -210,8 +211,8 @@ internal static partial class WorkbenchPostgresPreview
                 }
                 Console.WriteLine("ok the audit re-derives inline promotion's history of the edge entries");
             }
-            if (postgres) await RefusePlaybackLayoutDriftAsync(Open, token);
-            else Require(await HistoryAudit.RunAsync(postgres: false, sqlite!, []) == 0, "the history-audit command reads the SQLite file read-only");
+            if (!postgres)
+                Require(await HistoryAudit.RunAsync(postgres: false, sqlite!, []) == 0, "the history-audit command reads the SQLite file read-only");
             return 0;
         }
         finally
@@ -243,70 +244,4 @@ internal static partial class WorkbenchPostgresPreview
     }
 
     private sealed record ParityTail(int Partition, string Actor, long Position);
-
-    // PostgreSQL readiness still refuses a drifted layout the writer depends on (the checks the projector scenarios exercised).
-    private static async Task RefusePlaybackLayoutDriftAsync(Func<KernelDb> open, CancellationToken token)
-    {
-        (string Drift, string Apply, string Restore)[] drifts =
-        [
-            ("same-name scope index with the wrong Actor collation", """
-                DROP INDEX kernel_playback_scope_unknown;
-                CREATE INDEX kernel_playback_scope_unknown ON "FoundationJournalPlaybackScopes"
-                    ("Partition", "Actor" COLLATE pg_catalog."default", "Sequence") WHERE "Known" = 0;
-                """, """
-                DROP INDEX kernel_playback_scope_unknown;
-                CREATE INDEX kernel_playback_scope_unknown ON "FoundationJournalPlaybackScopes" ("Partition", "Actor", "Sequence") WHERE "Known" = 0;
-                """),
-            ("missing cascade from raw Journal to sequenced history", """
-                ALTER TABLE "FoundationSequencedJournal" DROP CONSTRAINT "FoundationSequencedJournal_Partition_Position_fkey";
-                """, """
-                ALTER TABLE "FoundationSequencedJournal" ADD CONSTRAINT "FoundationSequencedJournal_Partition_Position_fkey"
-                    FOREIGN KEY ("Partition", "Position") REFERENCES "Journal" ("Partition", "Position") ON DELETE CASCADE;
-                """),
-            ("Playback parent column with the default collation", """
-                ALTER TABLE "FoundationJournalPlayback" ALTER COLUMN "Parent" TYPE text COLLATE pg_catalog."default";
-                """, """
-                ALTER TABLE "FoundationJournalPlayback" ALTER COLUMN "Parent" TYPE text COLLATE "C";
-                """),
-            ("missing Playback parent column", """
-                ALTER TABLE "FoundationJournalPlayback" RENAME COLUMN "Parent" TO "Ancestor";
-                """, """
-                ALTER TABLE "FoundationJournalPlayback" RENAME COLUMN "Ancestor" TO "Parent";
-                """)
-        ];
-        await using var db = open();
-        foreach (var (drift, apply, restore) in drifts)
-        {
-            await db.Database.ExecuteSqlRawAsync(apply, token);
-            try
-            {
-                await StartOwnerAsync();
-                throw new InvalidOperationException($"The owner allowed the {drift}.");
-            }
-            catch (StoreFormatException error) when (error.Message is "The installed playback projection is incomplete." or
-                "The installed sequenced journal projection is incomplete.")
-            {
-                Console.WriteLine($"ok the PostgreSQL owner rejects the {drift} before starting a node ({error.Message})");
-            }
-            finally
-            {
-                // The fixture is restored even after the check's deadline.
-                using var restoring = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                await db.Database.ExecuteSqlRawAsync(restore, restoring.Token);
-            }
-        }
-        await StartOwnerAsync();
-        Console.WriteLine("ok the restored layout starts the PostgreSQL owner again");
-
-        async Task StartOwnerAsync()
-        {
-            const string node = "playback-layout-drift";
-            var actor = new PlaybackObservationProbe();
-            var requests = PostgresPreviewHosting.CreateRequests(open, node, actor.Type);
-            await using var owner = new PostgresPreviewHostedService(open, node, actor,
-                message => throw new InvalidOperationException(message), requests: requests);
-            await owner.StartAsync(token);
-            await owner.StopAsync(token);
-        }
-    }
 }

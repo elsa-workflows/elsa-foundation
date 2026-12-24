@@ -43,13 +43,9 @@ public class WorkflowsRuntimeKernelHostingFeature : WorkflowsRuntimeKernelInProc
 
     internal override void ConfigureHostServices(IServiceCollection services, KernelShellStorage storage, BoundScope tenant)
     {
-        if (storage.TakesPreparedStarts)
-        {
-            services.Replace(ServiceDescriptor.Scoped<IWorkflowExecutionStartService>(sp =>
-                new WorkflowExecutionStartService(sp.GetRequiredService<KernelPublishedRunDispatcher>(), tenant.Tenant,
-                    sp.GetService<IHttpContextAccessor>(), sp.GetService<NormalizedPrincipalValidator>())));
-        }
-
+        services.Replace(ServiceDescriptor.Scoped<IWorkflowExecutionStartService>(sp =>
+            new WorkflowExecutionStartService(sp.GetRequiredService<KernelPublishedRunDispatcher>(), tenant.Tenant,
+                sp.GetService<IHttpContextAccessor>(), sp.GetService<NormalizedPrincipalValidator>())));
     }
 
     internal override void ConfigureStartDispatcher(IServiceCollection services) =>

@@ -611,8 +611,8 @@ internal sealed partial class ActorAdapter
 
         bool SupportsSends(Durable.InstanceRow row)
         {
-            if ((!rootTimedJobIssuance && !rootTimedJobSettlement) || issueSelf is null)
-                return (rootTimedJobIssuance || rootTimedJobSettlement) && Durable.RootJobTicket.StartsTimedPair(outcome.Sent, row.Id, row.Model) ||
+            if (!rootTimedJobSettlement || issueSelf is null)
+                return rootTimedJobSettlement && Durable.RootJobTicket.StartsTimedPair(outcome.Sent, row.Id, row.Model) ||
                     outcome.Sent.All(message => SupportedSend(message, row));
             var jobSends = outcome.Sent.Where(Durable.RootJobTicket.IsTimedSend).ToArray();
             return (jobSends.Length == 0 || Durable.RootJobTicket.StartsTimedJobs(jobSends, row.Id, row.Model, roots?.SupportsMultipleTimedJobs == true)) &&

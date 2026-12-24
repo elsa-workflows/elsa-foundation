@@ -55,7 +55,7 @@ internal static class WorkerReceiptCleanupChecks
                     await store.CreateAsync(1);
                     await store.InstallPreviewRootSchemaAsync(token);
                 }
-                else await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                else await ProductStore.InstallSqliteAsync(db, 1, token);
 
                 await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
                 await SeedReceiptsAsync(db, OtherTenant, "due", Due, 1, token);

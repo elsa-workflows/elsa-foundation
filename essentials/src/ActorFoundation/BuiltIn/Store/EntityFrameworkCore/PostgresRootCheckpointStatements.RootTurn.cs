@@ -97,9 +97,7 @@ internal sealed partial class PostgresRootCheckpointStatements
                     WHERE "Instance" = {turn.Current.Actor.Id}))
             """, turn.Wire), cancellationToken);
         if (updated == 1) await EfStore.WriteRootListAsync(db, turn.Current.Actor.Id, turn.Header, cancellationToken);
-        return updated == 1 && (turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, cancellationToken)) &&
-            (turn.Values is not { Count: > 0 } values ||
-            await EfStore.WriteRootValuesAsync(db, turn.Current.Actor, values, cancellationToken));
+        return updated == 1 && (turn.ChildEffects is null || await turn.ChildEffects.BindAsync(db, turn.Tenant, cancellationToken));
     }
 
     // Settle, consume and update in one statement, after the exact revision is locked. The steps and their

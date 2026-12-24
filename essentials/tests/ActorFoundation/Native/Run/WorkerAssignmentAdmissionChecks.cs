@@ -66,7 +66,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await store.CreateAsync(partitions);
                     await store.InstallPreviewRootSchemaAsync(token);
                 }
-                else await EfStore.InstallSqliteShippedAsync(db, partitions, token);
+                else await ProductStore.InstallSqliteAsync(db, partitions, token);
             }
             await RequireIncompatibleRefusalAsync();
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));

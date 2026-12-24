@@ -492,7 +492,7 @@ public sealed partial class EfStore
         if (db.UsesAuthoredStandaloneEvents)
         {
             yield return Table(RootAuthoredStandaloneEvents.Host,
-                RootAuthoredStandaloneEvents.HostColumns(sqlite: true, db.AllowsDisabledAuthoredStandaloneEvents));
+                RootAuthoredStandaloneEvents.HostColumns(sqlite: true));
             yield return Table(RootAuthoredStandaloneEvents.Transfers, RootAuthoredStandaloneEvents.TransferColumns(sqlite: true));
             yield return Index(RootAuthoredStandaloneEvents.PageIndex, RootAuthoredStandaloneEvents.Transfers, RootAuthoredStandaloneEvents.PageColumns);
         }

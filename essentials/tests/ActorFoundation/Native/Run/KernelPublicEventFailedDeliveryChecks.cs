@@ -18,8 +18,8 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch: true, token, failedDeliveryRecovery: true,
-                qualificationDeduplicationWindow: TimeSpan.FromSeconds(5),
+                Path.Combine(directory.FullName, "store.db"), inBatch: true, token, protectsStarts: true,
+                deduplicationWindow: TimeSpan.FromSeconds(5),
                 authorizeOperator: (called, _, kind) => called == scope && kind == Contract.Kinds.Recover);
             await using var first = owner;
             var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "public-park-fixture", null)),

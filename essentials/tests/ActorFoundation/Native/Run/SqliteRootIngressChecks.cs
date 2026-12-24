@@ -33,7 +33,7 @@ internal static class SqliteRootIngressChecks
             await RefusedAsync<StoreFormatException>(() => SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token),
                 "SQLite ingress requires an installed store");
             await using var db = Open();
-            await EfStore.InstallSqliteShippedAsync(db, 2, token);
+            await ProductStore.InstallSqliteAsync(db, 2, token);
             var foundation = await SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token);
             var start = new Contract.Target.Start(new(ActorType, "definition", Payload));
             var aliasPath = Path.Combine(folder.FullName, "KERNEL.DB");
@@ -80,19 +80,17 @@ internal static class SqliteRootIngressChecks
             Require(directKeys.Count == 2 && directKeys[0] == initial.Id && directKeys[1] != initial.Id,
                 "the new occurrence has a distinct stored identity");
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Seq" = {long.MaxValue} WHERE "Id" = {creatorRow.Id} AND "InboxScope" = 0
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER refuse_enqueue BEFORE INSERT ON "Messages" BEGIN SELECT RAISE(ABORT, 'enqueue'); END
                 """, token);
             await RefusedAsync<SqliteException>(() => StartAsync("retry"),
-                "a sequence outside the strict integer domain fails enqueue and rolls back start admission");
+                "a failed enqueue rolls back start admission");
             var failedDigest = FoundationRootCreator.OperationDigest("retry");
             Require(!await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "FoundationRootReceipts" WHERE "Operation" = {failedDigest})
                     OR (SELECT count(*) FROM "FoundationRootBirths") <> 1 AS "Value"
                 """).SingleAsync(token), "a failed creator leaves neither its receipt nor its birth");
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Messages" SET "Seq" = {creatorRow.Seq} WHERE "Id" = {creatorRow.Id} AND "InboxScope" = 0
-                """, token);
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_enqueue", token);
             Require(await StartAsync("retry") is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "a retry after the rolled back enqueue admits a new root");
 
@@ -128,18 +126,7 @@ internal static class SqliteRootIngressChecks
 
             await RefusedAsync<NotSupportedException>(() => foundation.RequestAsync(scope, target, "held", "advance", null, null, new(null, 1), token).AsTask(),
                 "staged SQLite ingress requires the later held-reply slice before it accepts requests");
-            var index = await db.Database.SqlQueryRaw<string>("""
-                SELECT sql AS "Value" FROM main.sqlite_schema WHERE name = 'IX_FoundationRootJournal_Outcome'
-                """).SingleAsync(token);
-            await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_FoundationRootJournal_Outcome\"", token);
-            await RefusedAsync<StoreFormatException>(() => StartAsync("after-ddl"),
-                "an already open ingress rechecks the definitions after reacquiring the file");
-            await RefusedAsync<StoreFormatException>(() => SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token),
-                "opening ingress verifies the exact installed definitions");
-            await db.Database.ExecuteSqlRawAsync(index.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal), token);
-
-            var marker = StoreDefinitionsRevision.Seed(db)!;
-            await db.StoreVersions.Where(row => row.Id == marker.Id).ExecuteDeleteAsync(token);
+            await db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId).ExecuteDeleteAsync(token);
             await RefusedAsync<StoreFormatException>(() => SendAsync("after-marker-change"),
                 "an already open ingress rechecks the store stamp in its write transaction");
             return 0;

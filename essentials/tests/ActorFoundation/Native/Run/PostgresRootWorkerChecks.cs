@@ -32,7 +32,7 @@ internal static class PostgresRootWorkerChecks
         KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: true);
         await using var db = Open();
         Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use an empty atomic admission database.");
-        await PostgresPreviewHosting.InstallShippedAsync(options, PublicActor.ActorType, protectsStarts: true, publisherScope: null, stop);
+        await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType, protectsStarts: true), stop, Defaults.ServerPartitions);
         await db.Database.ExecuteSqlRawAsync("""CREATE TABLE "AtomicPinFixture" ("Actor" text PRIMARY KEY)""", stop);
 
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
@@ -122,7 +122,7 @@ internal static class PostgresRootWorkerChecks
             reference = admission.Reference;
         }
         if (reference is null || phase is not ("birth" or "restart" or "bounds" or "budget-birth" or "budget-restart")) throw new ArgumentException("Supply the birth or restart phase and its reference.");
-        await using var owner = await PostgresNativeRootOwner.ActivateAsync(store, $"preview-{Environment.ProcessId}", tenant, reference, registry);
+        await using var owner = await PostgresNativeRootOwner.ActivateAsync(store, $"preview-{Environment.ProcessId}", tenant, reference, registry, plain: true);
         Console.WriteLine($"owner {Environment.ProcessId}");
         if (birth)
         {

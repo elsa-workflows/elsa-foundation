@@ -3740,7 +3740,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     ? new((original with { }).AsKernelTicket(), (completed.Message with { }).AsKernelTicket(),
                         completed.JobDeadline is null ? null : completed.CompletedAt) : null,
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
-            FoundationValues = unit.FoundationValues,
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
             FoundationTerminalOutput = unit.FoundationTerminalOutput,

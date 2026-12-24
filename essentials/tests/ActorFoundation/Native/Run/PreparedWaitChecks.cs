@@ -42,11 +42,9 @@ internal static class PreparedWaitChecks
             var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreatePreparedWaitQualificationContext(options, ActorType);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, protectsStarts: true);
             await using (var db = Open()) Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "dedicated PostgreSQL is empty");
-            var store = new EfStore(Open, postgres: true);
-            await store.CreateAsync(1);
-            await store.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(Open, token);
             var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, ActorType, Allow, TimeSpan.FromMilliseconds(150));
             var peer = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node + "-peer", ActorType, Allow, TimeSpan.FromMilliseconds(150));
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
@@ -57,17 +55,12 @@ internal static class PreparedWaitChecks
             })
                 await QualifyAsync(hosted, foundation, foundation, PostgresPreviewHosting.BindPreparedRootStartQualification(Open, requests, Tenant),
                     PostgresPreviewHosting.BindPreparedRootStartQualification(Open, peer, Tenant), Open, token);
-            await store.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(Open, token);
             await using var proof = Open();
             Require(await proof.Database.SqlQueryRaw<long>("""
                 SELECT count(*) AS "Value" FROM "FoundationPreparedWaitReceipts"
                 """)
                 .SingleAsync(token) == 2, "reinstallation preserves both original pinned source receipts");
-            await proof.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "FoundationPreparedWaitReceipts" RENAME TO "MissingPreparedWaitReceipts"
-                """, token);
-            try { await store.InstallPreviewRootSchemaAsync(token); throw new InvalidOperationException("The missing installed receipt relation was recreated."); }
-            catch (StoreFormatException) { Console.WriteLine("ok the initialized profile refuses a missing prepared wait ledger"); }
         }
         else
         {
@@ -75,23 +68,17 @@ internal static class PreparedWaitChecks
             try
             {
                 var path = Path.Combine(folder.FullName, "prepared-waits.db");
-                var foundation = SqliteEmbeddedFoundation.ForPreparedWaitQualification(path, Node, ActorType, Allow);
+                var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow);
                 var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = path, Pooling = false, DefaultTimeout = 8
                 }.ToString()).Options;
-                KernelDb Open() => KernelDb.ForSqliteRootShipped(options, StoreFormat.RootPreparedWaitQualification);
-                await foundation.InstallShippedAsync(token);
+                KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
+                await foundation.InstallAsync(token);
                 await using (var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
                     _ => null, loop, fenceInBatch))
                     await QualifyAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindPreparedRootStartQualification(Tenant), foundation.BindPreparedRootStartQualification(Tenant), Open, token);
-                try
-                {
-                    await SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, Node, ActorType, Allow).InstallShippedAsync(token);
-                    throw new InvalidOperationException("The previous private provider accepted the newer physical definitions.");
-                }
-                catch (StoreFormatException) { Console.WriteLine("ok private response-only profile refuses the prepared wait ledger"); }
             }
             finally { folder.Delete(recursive: true); }
         }

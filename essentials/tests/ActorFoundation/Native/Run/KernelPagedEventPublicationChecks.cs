@@ -23,7 +23,7 @@ internal static partial class KernelAuthoredEventChecks
         {
             var path = Path.Combine(directory.FullName, "store.db");
             var (open, ingress, reads, owner, events, restart) = await OpenAsync(model, provider,
-                path, inBatch, token, eventStarts: authored, publicStarts: true, pagedPublicEvents: !physicalPages,
+                path, inBatch, token, eventStarts: authored,
                 authorizeOperator: parkPublication ? (_, _, _) => true : null);
             await using var initialOwner = owner;
             var actors = new List<Contract.ActorRef>();
@@ -222,11 +222,6 @@ internal static partial class KernelAuthoredEventChecks
         await using (var db = open())
         {
             await using var tx = await db.Database.BeginTransactionAsync(token);
-            // Use the forthcoming profile's state shape for this isolated storage witness. The normal product provisioner
-            // and the owned ticket use this same definition once wired to the new protocol.
-            await db.Database.ExecuteSqlRawAsync($"""
-                CREATE TABLE "{RootPublicEventDispatch.Table}" ({RootPublicEventDispatch.Columns(db.Database.IsSqlite())})
-                """, token);
             var bind = await BindPageSourceAsync(db);
             await RootPublicEventPublications.InsertAsync(db, tenant, qualified, eventId, occurrence, incarnation, occurrence,
                 PagedEventActor.Payload, now, keepUntil, keepUntil, sql => RootPublicEventStarts.Bind(sql, bind), token);
@@ -278,8 +273,6 @@ internal static partial class KernelAuthoredEventChecks
                 """).SingleAsync(token);
             Check(status == (int)Contract.PublicationStatus.Matched && (await ReadTicketAsync(db)).Done,
                 "the publication records Matched and settles its ticket with the final delivery");
-            // Restore this private fixture's installed schema before opening its existing host again.
-            await db.Database.ExecuteSqlRawAsync("DROP TABLE \"FoundationPublicEventDispatch\"", token);
         }
 
         async Task<RootEventAdmission.LiveMatchPage> PageAsync(bool commit = true, bool replay = false)

@@ -65,7 +65,7 @@ internal static partial class StockParkWorkerChecks
         {
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connectionString).Options;
             KernelDb Open() => qualify ? PostgresPreviewHosting.CreateParkedTimedJobsQualificationContext(options, Kind)
-                : PostgresPreviewHosting.CreateFailedDeliveryRecoveryContext(options, Kind, protectsStarts: true, publisherScope: null);
+                : PostgresPreviewHosting.CreateShippedContext(options, Kind, protectsStarts: true, publisherScope: null);
             if (qualify) await PostgresPreviewHosting.InstallParkedTimedJobsQualificationAsync(options, Kind, token);
             else
             {
@@ -83,9 +83,9 @@ internal static partial class StockParkWorkerChecks
         {
             var path = receipt + ".db";
             var foundation = qualify ? SqliteEmbeddedFoundation.ForParkedTimedJobsQualification(path, node, Kind, Protect)
-                : SqliteEmbeddedFoundation.WithFailedDeliveryRecovery(path, node, Kind, Protect, publisherScope: null);
-            if (qualify) await foundation.InstallShippedAsync(token);
-            else await foundation.PrepareStoreAsync(ProductStore.MigrateSqliteAsync, token);
+                : SqliteEmbeddedFoundation.WithRootStartProtection(path, node, Kind, Protect, publisherScope: null);
+            if (qualify) await foundation.InstallAsync(token);
+            else await foundation.InstallAsync(token);
             owner = foundation.CreateHostedService(probe, Environment.FailFast);
             starts = foundation.BindProtectedRootStarts(scope);
             ingress = await foundation.OpenIngressWithOperatorsAsync(Authorize, token);

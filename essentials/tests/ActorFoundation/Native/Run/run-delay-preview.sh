@@ -2,18 +2,17 @@
 set -euo pipefail
 : "${KERNEL_PREVIEW_POSTGRES:?Supply a fresh, dedicated PostgreSQL database}"
 cd "$(dirname "$0")"
-writer=${1:-owned}
-fence=${2:-checked}
-[[ "$writer" == owned || "$writer" == ef ]] && [[ "$fence" == checked || "$fence" == in-batch ]] || { echo "Usage: $0 [owned|ef] [checked|in-batch]" >&2; exit 2; }
+fence=${1:-checked}
+[[ "$fence" == checked || "$fence" == in-batch ]] || { echo "Usage: $0 [checked|in-batch] [balanced|durable|recall]" >&2; exit 2; }
 dotnet restore --locked-mode
 dotnet build -c Release --no-restore
-case "${3:-balanced}" in
+case "${2:-balanced}" in
   balanced|fire) preview=pg-delay-preview ;;
   durable) preview=pg-durable-delay-preview ;;
   recall) preview=pg-delay-recall-preview ;;
   *) echo "Use balanced, durable, or recall for the Delay preview." >&2; exit 2 ;;
 esac
-run=(dotnet bin/Release/net10.0/Kernel.Native.Run.dll "$preview" "$writer" "$fence")
+run=(dotnet bin/Release/net10.0/Kernel.Native.Run.dll "$preview" owned "$fence")
 waiting="$("${run[@]}" birth)"
 printf '%s\n' "$waiting"
 read -r phase pid actor epoch due issued handle cursor <<<"$waiting"

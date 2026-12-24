@@ -20,8 +20,8 @@ internal static class RootTimedJobOverlapChecks
 
     internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, string scenario)
     {
-        var legacy = scenario is "legacy-single" or "legacy-overlap";
-        var overlap = scenario is "overlap" or "same-turn" or "legacy-overlap" or "timeout" or "terminal";
+        var shipped = scenario is "shipped-single" or "shipped-overlap";
+        var overlap = scenario is "overlap" or "same-turn" or "shipped-overlap" or "timeout" or "terminal";
         var sameTurn = scenario == "same-turn";
         var timeout = scenario == "timeout";
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(75));
@@ -40,15 +40,15 @@ internal static class RootTimedJobOverlapChecks
                 }.ConnectionString);
 
             var definitions = new SqliteAdmissionDefinitions();
-            KernelDb Profile(bool original) => (postgres, original) switch
+            KernelDb Profile(bool shipped) => (postgres, shipped) switch
             {
-                (true, true) => KernelDb.ForPostgresRootSelfTimedQualification(options.Options),
+                (true, true) => KernelDb.ForPostgresRootShipped(options.Options, new(Probe.ActorType, false)),
                 (true, false) => KernelDb.ForPostgresRootMultiTimedJobQualification(options.Options),
-                (false, true) => KernelDb.ForSqliteRootSelfTimedQualification(options.Options, definitions),
+                (false, true) => KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: new(Probe.ActorType, false)),
                 (false, false) => KernelDb.ForSqliteRootMultiTimedJobQualification(options.Options, definitions)
             };
-            KernelDb Open() => Profile(legacy);
-            KernelDb OpenIncompatible() => Profile(!legacy);
+            KernelDb Open() => Profile(shipped);
+            KernelDb OpenIncompatible() => Profile(!shipped);
             EfStore NewStore() => new(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             var store = NewStore();
             var postgresAdmission = new PostgresRootAdmission(Open, TimeSpan.Zero);
@@ -58,11 +58,10 @@ internal static class RootTimedJobOverlapChecks
                 if (postgres)
                 {
                     Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL database starts empty");
-                    await store.CreateAsync(1);
-                    await postgresAdmission.InstallAsync(token);
+                    await ProductStore.PrepareAsync(Open, token);
                 }
                 else
-                    await EfStore.InstallSqliteShippedAsync(db, 1, token);
+                    await ProductStore.InstallSqliteAsync(db, 1, token);
 
                 Console.WriteLine($"provider={db.Database.ProviderName} profile={db.RequiredFormat} in-batch={fenceInBatch} case={scenario}");
             }
@@ -172,10 +171,13 @@ internal static class RootTimedJobOverlapChecks
                     WriteSnapshot("after-failed-b", refused);
                     if (secondAdmissionFailure is { } refusal)
                     {
-                        if (legacy)
+                        if (shipped)
+                        {
                             Check(refused.Image.Revision == 1 && RequireJobs(refused, First).Single() == firstJob &&
                                 refused.Inbox.Any(message => message.Kind == AdmitSecond) && !firstActor.Attempts.ContainsKey(Second),
-                                "the original profile refuses B before its callback or checkpoint and preserves A");
+                                "the shipped store refuses B before its callback or checkpoint and preserves A");
+                            return 0;
+                        }
                         throw new InvalidOperationException("The generated root must durably admit B while A remains pending.", refusal);
                     }
                     throw;
@@ -327,6 +329,7 @@ internal static class RootTimedJobOverlapChecks
             {
                 await backing.EnableRootSelfSendsAsync(token);
                 await backing.EnableRootJobsAsync(token);
+                if (shipped) await backing.EnableRootChildrenAsync(token);
                 var scope = postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(scope), actor, backing.RootSelfIssuer,
                     rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);

@@ -108,11 +108,6 @@ internal static partial class SqliteHostLifetimeChecks
                     "the retirement transaction removes exactly its own history row from the durable projection");
             await host.StopAsync(token);
             Require(host.LastError is null, "the SQLite workflow history owner stops cleanly");
-
-            await using (var db = OpenFoundationDb(file, definitions))
-                await db.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_FoundationWorkflowHistory_Chronology\"", token);
-            // Since #6350 the writer keeps the history (no projector trigger); a drifted history definition is still refused.
-            await ExpectFoundationFailureAsync<StoreFormatException>(() => HistoryAsync(), "workflow history refuses a drifted shipped definition");
             return 0;
 
             Task<EfStore.RootWorkflowHistoryPage> HistoryAsync(string? definition = null, InstanceStatus? status = null,

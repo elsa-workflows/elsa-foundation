@@ -162,14 +162,12 @@ public sealed partial class EfStore
         {
             if (_ordinaryRoots is not null)
                 throw new InvalidOperationException("The PostgreSQL owner is already bound.");
-            if (db.UsesRootJobProtocol != RootJobsEnabled || db.UsesRootTimedJobIssuance != RootTimedJobIssuanceEnabled ||
+            if (db.UsesRootJobProtocol != RootJobsEnabled ||
                 db.UsesRootTimedJobSettlement != RootTimedJobSettlementEnabled || db.UsesRootTimedJobPreview != RootTimedJobPreviewEnabled ||
                 db.UsesRootMultiTimedJobs != RootMultiTimedJobsEnabled)
                 throw new StoreFormatException("The root owner must initialize its job capability before binding to the job profile.");
             if (RootTimedJobs && !RootTimedJobPreviewEnabled && (scope.Discover || scope.Actors.Length != 1))
                 throw new NotSupportedException("The timed job fixture binds exactly one generated root.");
-            if (db.UsesRootValueProtocol != RootValuesEnabled)
-                throw new StoreFormatException("The PostgreSQL owner must initialize its value capability before binding to the value qualification profile.");
             scope.RequiresCommittedTerminal = db.UsesRootRetirement;
             scope.RequiresDurableRetentionPolicy = db.UsesRootRetentionPolicy;
             scope.KeepsParkInputs = db.UsesRootParkOpening;
@@ -380,8 +378,6 @@ public sealed partial class EfStore
         await RequireStoreVersionsAsync(db, token);
         if (db.UsesRootJobProtocol)
             throw new NotSupportedException("The PostgreSQL job profile requires the qualified Worker checkpoint writer.");
-        if (db.UsesRootValueProtocol)
-            throw new NotSupportedException("The PostgreSQL value qualification requires the qualified Worker checkpoint writer.");
         if (db.UsesRootStableBody)
             throw new NotSupportedException("The PostgreSQL stable-body profile requires the qualified Worker checkpoint writer.");
         return await CommitAsync(new CommitBatch(fence.Partition, fence.Epoch, fence.Position, lease, false, [prepared.JournalTurn!], [], []),
@@ -389,7 +385,7 @@ public sealed partial class EfStore
     }
 
     private sealed record RootCheckpoints(IReadOnlyList<QualifiedRootCheckpoint> Commands, IReadOnlyDictionary<string, long> Revisions,
-        bool JobProfile, bool TimedJobIssuance, bool TimedJobSettlement, bool TimedJobPreview, bool MultiTimedJobs, bool ValueProfile, IReadOnlySet<string> DeferredJournal,
+        bool JobProfile, bool TimedJobSettlement, bool TimedJobPreview, bool MultiTimedJobs, IReadOnlySet<string> DeferredJournal,
         bool SqliteRuntime)
         : QualifiedRootCheckpoint(0)
     {
@@ -412,10 +408,9 @@ public sealed partial class EfStore
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken cancellationToken)
         {
             if (db.UsesSqliteRootRuntime != SqliteRuntime) return false;
-            if (db.UsesRootJobProtocol != JobProfile || db.UsesRootTimedJobIssuance != TimedJobIssuance ||
+            if (db.UsesRootJobProtocol != JobProfile ||
                 db.UsesRootTimedJobSettlement != TimedJobSettlement || db.UsesRootTimedJobPreview != TimedJobPreview ||
-                db.UsesRootMultiTimedJobs != MultiTimedJobs ||
-                db.UsesRootValueProtocol != ValueProfile)
+                db.UsesRootMultiTimedJobs != MultiTimedJobs)
                 return false;
             if (Commands.Count > 0 && Commands.All(command => command is InlineRootCheckpoint { SharedStart: not null }))
                 return await RootCheckpointStatements.For(db).BindSharedInlineAsync(db, Commands.Cast<InlineRootCheckpoint>().ToArray(), cancellationToken);
@@ -918,8 +913,8 @@ public sealed partial class EfStore
     }
 
     private RootCheckpoints WorkerCheckpoints(IReadOnlyList<QualifiedRootCheckpoint> commands, Dictionary<string, long> revisions,
-        HashSet<string> deferred) => new(commands, revisions, RootJobsEnabled, RootTimedJobIssuanceEnabled, RootTimedJobSettlementEnabled,
-            RootTimedJobPreviewEnabled, RootMultiTimedJobsEnabled, RootValuesEnabled, deferred, SqliteRuntime: !postgres);
+        HashSet<string> deferred) => new(commands, revisions, RootJobsEnabled, RootTimedJobSettlementEnabled,
+            RootTimedJobPreviewEnabled, RootMultiTimedJobsEnabled, deferred, SqliteRuntime: !postgres);
 
     private static bool InputsMatch(WorkerRoot root, TurnCommit turn, bool jobs = false) =>
         turn.Done.All(k => k.Scope == InboxKey.FoundationOccurrenceScope && root.Owns(k)) &&
@@ -1021,10 +1016,9 @@ public sealed partial class EfStore
         var row = turn.Row;
         if (turn.FoundationRootChildSends is not null && _rootChildReference is null) throw RootShape();
         var childEffects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
+        // This store has no table for values a turn keeps outside its state.
+        if (turn.FoundationValues is not null) throw RootShape();
         var recalls = turn.FoundationSelfRecalls;
-        var values = turn.FoundationValues;
-        if (values is not null && (!RootValuesEnabled || turn.Expected is null || turn.FoundationRootOperator is not null))
-            throw RootShape();
         if (recalls is not null && (RootSelfIssuer is null || turn.Expected is null ||
             recalls.Any(key => SelfActor(key) != root.Actor) ||
             turn.Consumed.Any(recalls.Contains) || turn.Sent.Any(m => recalls.Contains(m.InboxKey)))) throw RootShape();
@@ -1073,7 +1067,6 @@ public sealed partial class EfStore
                     : _rootChildReference is not null && (terminated || cancelled))
                 ? cascade : null,
             FoundationRootJobCompletion = RootJobsEnabled ? turn.FoundationRootJobCompletion : null,
-            FoundationValues = values,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationTerminalOutput = turn.FoundationTerminalOutput,
             FoundationAssignmentCaptures = turn.FoundationAssignmentCaptures,
@@ -1090,8 +1083,7 @@ public sealed partial class EfStore
         if (change is not null && (change.TypeData != header.Header.TypeData || change.Labels.Count != header.Header.Labels.Count ||
             change.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value))) throw RootShape();
 
-        if (RootTimedJobIssuanceEnabled && turn.Expected is not null ||
-            RootTimedJobs && !RootTimedJobPreviewEnabled && turn.Expected is null && !RootJobTicket.StartsTimedPair(turn.Sent, root.Actor, row.Model)) throw RootShape();
+        if (RootTimedJobs && !RootTimedJobPreviewEnabled && turn.Expected is null && !RootJobTicket.StartsTimedPair(turn.Sent, root.Actor, row.Model)) throw RootShape();
         var jobState = RootJobsEnabled ? new RootJobState(row.Jobs, row.NextJobGeneration) : null;
         PreparedRoot WithSends(PreparedRoot prepared, Message[] sends)
         {
@@ -1195,7 +1187,7 @@ public sealed partial class EfStore
             if (!(terminated || cancelled || timedFault || row.Status == InstanceStatus.Finished) || turn.Sent.Count != 0 ||
                 recalls is not null && !cancelled && row.Status != InstanceStatus.Finished && !recallsAtFaultedEnd ||
                 row.Jobs is not null || turn.FoundationRootJobCompletion is not null ||
-                values is not null || inputs.Any(input => input.Kind == Kinds.Job)) throw RootShape();
+                inputs.Any(input => input.Kind == Kinds.Job)) throw RootShape();
             return WithRootChildEffects(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
                 row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
                 jobState: new(null, current.NextJobGeneration), terminalGrowth: header.TerminalGrowth, settledJobs: settledJobs),
@@ -1206,7 +1198,7 @@ public sealed partial class EfStore
         if (RootJobsEnabled) ValidateRootJobChange(current, row, inputs, turn.Sent, turn.FoundationRootJobCompletion, RootTimedJobs);
         return WithSends(PrepareRootTurn(root.Tenant, root.Reference, current, inputs, fence, row.Status, state,
             row.StateVersion, header.Header.TypeData, header.Header.Labels, turn.Journal, recalls?.Select(key => key.Id).ToArray(),
-            jobState: jobState, jobCompletion: turn.FoundationRootJobCompletion, values: values, terminalGrowth: header.TerminalGrowth), wires);
+            jobState: jobState, jobCompletion: turn.FoundationRootJobCompletion, terminalGrowth: header.TerminalGrowth), wires);
 
         Task<RootImage?> ReadCurrentRootAsync() => pinnedScope is null
             ? ReadFirstRootAsync(root.Tenant, root.Reference, cancellationToken)

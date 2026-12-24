@@ -12,7 +12,7 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresChildWorkflowChecks
 {
-    internal static async Task<int> RunAsync(bool? fenceInBatch = null, bool shipped = false, bool protectBirths = false)
+    internal static async Task<int> RunAsync(bool? fenceInBatch = null, bool protectBirths = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(70));
         var token = deadline.Token;
@@ -21,23 +21,12 @@ internal static class PostgresChildWorkflowChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
-        KernelDb Open() => shipped
-            ? PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
-            : KernelDb.ForPostgresRootChildrenQualification(options);
+        KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false);
         await using (var empty = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
 
         var store = new EfStore(Open, postgres: true);
-        if (shipped)
-        {
-            await PostgresPreviewHosting.InstallShippedAsync(options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false, token);
-            Check(PostgresPreviewHosting.TakesChildren(Open), "the PostgreSQL shipped host advertises owned child starts");
-        }
-        else
-        {
-            await store.CreateAsync(2);
-            await store.InstallPreviewRootSchemaAsync(token);
-        }
+        await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
 
         var aliases = new WorkflowRegistry()
             .Add(Wf.Workflow("child", TestWf.Sequence("child-sequence", Wf.Node<ReleaseChild>("gate"),
@@ -58,13 +47,10 @@ internal static class PostgresChildWorkflowChecks
             .Add(Wf.Workflow("bulk-parent", Wf.Node<ReleaseChild>("wait")))
             .Add(Wf.Workflow("detached-parent", TestWf.Dispatch("dispatch", "detached-child", wait: false)))
             .Add(Wf.Workflow("detached-child", Wf.Node<ReleaseChild>("wait")));
-        if (shipped)
-        {
-            NativeChildOutcomeChecks.AddTo(aliases);
-            NativeTerminalJobRecallChecks.AddTo(aliases);
-            NativeLeafCancelChecks.AddTo(aliases);
-            NativeChildSettlementCancelChecks.AddTo(aliases);
-        }
+        NativeChildOutcomeChecks.AddTo(aliases);
+        NativeTerminalJobRecallChecks.AddTo(aliases);
+        NativeLeafCancelChecks.AddTo(aliases);
+        NativeChildSettlementCancelChecks.AddTo(aliases);
         var partner = new BlockingPartner();
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new WorkflowActor.WorkflowActor([new NativeExecutionModel(aliases,
@@ -104,9 +90,8 @@ internal static class PostgresChildWorkflowChecks
         var parentPlans = new ParentReferenceReadChecks.Observation(postgres: true);
         var plannedOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(
             Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
-        var parentProbe = new EfStore(() => shipped
-            ? PostgresPreviewHosting.CreateShippedContext(plannedOptions, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
-            : KernelDb.ForPostgresRootChildrenQualification(plannedOptions), postgres: true);
+        var parentProbe = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(plannedOptions,
+            WorkflowActor.WorkflowActor.ActorType, protectsStarts: false), postgres: true);
         await ParentReferenceReadChecks.VerifyAsync(postgres: true, db, parentProbe, parentPlans, scope.Tenant, childReference.Id,
             reference.Id, Check, token);
         Check(await foundation.GetAsync(ContractScopes.Bind("other-tenant"), childReference, token) is null,
@@ -121,11 +106,11 @@ internal static class PostgresChildWorkflowChecks
             await birth.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved &&
             await abandoned.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
             "a live child and an absent issuance from a still-eligible parent both retain their pins");
-        var leafCancel = shipped ? await NativeLeafCancelChecks.StartAsync(Open, scope, foundation, foundation, token) : default;
+        var leafCancel = await NativeLeafCancelChecks.StartAsync(Open, scope, foundation, foundation, token);
         // The settlement shape starts two children in one turn, which the protected lane reserves for its own batch.
-        var settlementCancel = shipped && protection is null
+        var settlementCancel = protection is null
             ? await NativeChildSettlementCancelChecks.StartAsync(Open, scope, foundation, foundation, token) : null;
-        var terminalRecall = shipped ? await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, scope, foundation, foundation, token) : [];
+        var terminalRecall = await NativeTerminalJobRecallChecks.VerifyFirstOwnerAsync(Open, scope, foundation, foundation, token);
         await service.StopAsync(token);
 
         const string nextNode = "child-workflow-successor";
@@ -137,14 +122,11 @@ internal static class PostgresChildWorkflowChecks
         await successor.StartAsync(token);
         try
         {
-            if (shipped)
-            {
-                await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, scope, nextFoundation, nextFoundation, terminalRecall, token);
-                await NativeChildOutcomeChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, token);
-                await NativeLeafCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, leafCancel, token);
-                if (settlementCancel is not null)
-                    await NativeChildSettlementCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, settlementCancel, token);
-            }
+            await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, scope, nextFoundation, nextFoundation, terminalRecall, token);
+            await NativeChildOutcomeChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, token);
+            await NativeLeafCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, leafCancel, token);
+            if (settlementCancel is not null)
+                await NativeChildSettlementCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, settlementCancel, token);
             Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "arm-child-fault", ChildFixtureActor.ArmFault,
                 cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the successor admitted the child's timer trigger");
             var parkedChild = await WaitForAsync(childReference, image => image.ParkAt is not null, successor);

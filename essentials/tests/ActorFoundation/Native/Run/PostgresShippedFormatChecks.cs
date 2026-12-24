@@ -18,11 +18,9 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Native.Run;
 
-// S7 (#4229): the shipped PostgreSQL format, installed and hosted as a host does: PostgresPreviewHosting's shipped
-// context, InstallPreviewRootSchemaAsync, a Foundation with held requests and a PostgresPreviewHostedService answering
-// through them. A held start is answered from its own turn and then runs a job; a timed job passes its deadline; a selected
-// Terminate and Delete reach the roots, with workflow history beside them. The shipped marker refuses the preview formats
-// it replaces, which are recreated, and they refuse it.
+// S7 (#4229): the PostgreSQL store as a host creates and serves it: the EF migrations, a Foundation with held requests and
+// a PostgresPreviewHostedService answering through them. A held start is answered from its own turn and then runs a job; a timed job passes its deadline; a selected
+// Terminate and Delete reach the roots, with workflow history beside them.
 // A Terminate of a root whose timed job runs settles the job in its terminal commit, and a Delete retires it after.
 // Deferred to the next slice, since the PostgreSQL root dispatch refuses both on every format today: output written after a
 // job turn (it reaches only a caller whose delivery the turn consumed), and a Native workflow that ends Faulted (a root
@@ -46,31 +44,19 @@ internal static class PostgresShippedFormatChecks
         await using (var db = Open())
         {
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
-            Require(db.RequiredFormat == StoreFormat.RootShipped &&
-                    db.Capabilities == RootProfiles.Shipped && RootProfiles.MissingPrerequisites(db.Capabilities) == RootCapabilities.None,
-                "the shipped context selects RootShipped with its closed capability set");
-            Require(db.SupportsCorePreview && db.UsesRootReplyProtocol && db.UsesRootJobProtocol && db.UsesRootTimedJobSettlement &&
-                    db.UsesRootTimedJobPreview && db.UsesRootTerminalSelection && db.UsesRootRetirement && db.UsesRootOperatorReplies &&
-                    db.UsesRootParkInspection && db.UsesRootParkArrivals && db.UsesRootComposedParkRecovery && db.SupportsRootWorkflowHistory,
-                "the shipped format carries held replies, timed jobs, selected operators with retirement, Park inspection, arrivals, Recover and workflow history");
-            Require(db.UsesRootSelfProtocol && db.UsesRootTimers && db.UsesRootTimerRearm,
-                "the shipped format carries actor-owned self-sends, durable timers and Park timer re-arm");
-            Require(!db.UsesRootValueProtocol && !db.UsesRootJobPreview && !db.UsesRootTimedJobIssuance,
-                "the shipped format excludes values, untimed-only jobs and timed-job issuance");
+            Require(db.UsesMigrations, "a host opens the store of the EF migrations");
         }
         await CheckStartupWithActiveReadersAsync(connection, stop);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch);
-        await store.CreateAsync(1);
-        await store.InstallPreviewRootSchemaAsync(stop);
-        await store.InstallPreviewRootSchemaAsync(stop);
+        await ProductStore.PrepareAsync(Open, stop);
+        await ProductStore.PrepareAsync(Open, stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
         await CheckNoTriggersAsync(Open, stop);
-        await CheckDefinitionRevisionAsync(Open, store, stop);
+        await CheckFormatMarkerAsync(Open, store, stop);
         await CheckFormatLockAsync(Open, stop);
         await CheckProofCadenceAsync(Open, store, stop);
         await CheckNamespaceReplacementAsync(Open, connection, stop);
         await CheckStartNamespaceReplacementAsync(Open, connection, stop);
-        await RefusalsAsync(connection, options, stop);
 
         var registry = new WorkflowRegistry()
             // Answers its caller from the start's own turn, then runs a job.
@@ -313,7 +299,7 @@ internal static class PostgresShippedFormatChecks
             var fixture = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(fixture.ConnectionString).Options;
             const string actorType = WorkflowActor.WorkflowActor.ActorType;
-            await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, token);
+            await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
             await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false);
             await using (var activity = await context.Database.BeginTransactionAsync(token))
             {
@@ -324,50 +310,16 @@ internal static class PostgresShippedFormatChecks
                     """, token);
                 using var restart = CancellationTokenSource.CreateLinkedTokenSource(token);
                 restart.CancelAfter(TimeSpan.FromSeconds(10));
-                await PostgresPreviewHosting.InstallShippedAsync(options, actorType, protectsStarts: false, restart.Token);
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), restart.Token, Defaults.ServerPartitions);
                 Require(true, "same-version startup verifies the shipped store while active readers and writers hold its tables");
             }
-            await PostgresPreviewHosting.InstallShippedAsync(options, token);
-            Require(!await context.Database.SqlQueryRaw<bool>("""
-                SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class c
-                    JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
-                    WHERE ns.nspname = pg_catalog.current_schema() AND c.relname LIKE 'kref_%') AS "Value"
-                """).SingleAsync(token), "startup leaves no verification tables after it returns");
-
-            await context.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "FoundationPreparedWaitReceipts" RENAME TO "HiddenPreparedWaitReceipts"
-                """, token);
-            await RequireStartupRefusalAsync("same-version startup refuses a missing prepared-wait authority");
-            await context.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "HiddenPreparedWaitReceipts" RENAME TO "FoundationPreparedWaitReceipts";
-                ALTER INDEX "IX_FoundationRootInbox_Inspectable" RENAME TO "ShippedInspectable";
-                CREATE UNIQUE INDEX "IX_FoundationRootInbox_Inspectable" ON "Messages" ("Id");
-                """, token);
-            await RequireStartupRefusalAsync("same-version startup refuses an incompatible Park inbox index");
-            await context.Database.ExecuteSqlRawAsync("""
-                DROP INDEX "IX_FoundationRootInbox_Inspectable";
-                ALTER INDEX "ShippedInspectable" RENAME TO "IX_FoundationRootInbox_Inspectable";
-                ALTER TABLE "FoundationActorList" RENAME TO "HiddenActorList";
-                """, token);
-            // Since #6350 the writer projects the list and its Park metadata; startup still requires the list it writes.
-            await RequireStartupRefusalAsync("same-version startup refuses a missing actor list");
-            await context.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "HiddenActorList" RENAME TO "FoundationActorList";
-                ALTER TABLE "FoundationRootChildCascades" RENAME TO "HiddenChildCascades";
-                """, token);
-            await RequireStartupRefusalAsync("same-version startup refuses an incomplete physical root source");
-            await context.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "HiddenChildCascades" RENAME TO "FoundationRootChildCascades";
-                DELETE FROM "FoundationPublicEventHost";
-                """, token);
-            await RequireStartupRefusalAsync("same-version startup without configuration refuses a missing Event host singleton");
-
-            async Task RequireStartupRefusalAsync(string label)
+            await context.Database.ExecuteSqlRawAsync("""DELETE FROM "FoundationPublicEventHost" """, token);
+            try
             {
-                try { await PostgresPreviewHosting.InstallShippedAsync(options, token); }
-                catch (StoreFormatException) { Require(true, label); return; }
-                throw new InvalidOperationException(label);
+                await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType, protectsStarts: false), token, Defaults.ServerPartitions);
+                throw new InvalidOperationException("Startup accepted a store without its Event host row.");
             }
+            catch (StoreFormatException) { Require(true, "same-version startup refuses a missing Event host singleton"); }
         }
         finally
         {
@@ -465,38 +417,36 @@ internal static class PostgresShippedFormatChecks
         Require(installed.Count == 0, $"the shipped PostgreSQL store has no triggers and no trigger functions ({string.Join(", ", installed)})");
     }
 
-    private static async Task CheckDefinitionRevisionAsync(Func<KernelDb> open, EfStore store, CancellationToken token)
+    private static async Task CheckFormatMarkerAsync(Func<KernelDb> open, EfStore store, CancellationToken token)
     {
         await using var db = open();
-        var expected = StoreDefinitionsRevision.Seed(db)!;
+        var expected = await db.StoreVersions.AsNoTracking().SingleAsync(token);
         var marker = db.StoreVersions.Where(row => row.Id == expected.Id);
-        Require(await marker.ExecuteDeleteAsync(token) == 1, "new PostgreSQL installs have a definitions marker");
-        await RequireMarkerRefusedAsync(db, "PostgreSQL treats an absent marker as legacy revision 1 and refuses it after the revision advances", token);
+        Require(await marker.ExecuteDeleteAsync(token) == 1, "a new PostgreSQL store has one format marker");
+        await RequireMarkerRefusedAsync(db, "PostgreSQL refuses a store without its format marker", token);
         db.StoreVersions.Add(expected);
         await db.SaveChangesAsync(token);
-        await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol - 1), token);
-        await RequireMarkerRefusedAsync(db, "PostgreSQL refuses the previous install-only definitions revision", token);
         await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol + 1), token);
         try
         {
-            await RequireMarkerRefusedAsync(db, "PostgreSQL refuses an unsupported definitions revision", token);
-            await RefusesRevisionAsync(() => store.PartitionCountAsync(token).AsTask());
-            await RefusesRevisionAsync(() => store.ReadRootActorAsync("tenant", "missing", token));
-            await RefusesRevisionAsync(() => store.ReadRootActorListAsync("tenant", "", null, null, [], null, null, 1, token));
-            await RefusesRevisionAsync(() => store.ReadRootRetentionQuoteAsync("tenant", "workflow", new(), new(), null, null, token));
-            await RefusesRevisionAsync(() => store.ReadRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", token));
-            await RefusesRevisionAsync(() => store.TryApplyRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", 0, new(), 0, confirmation: null, token));
-            await RefusesRevisionAsync(() => store.ReadRootJournalAsync("tenant", "missing", 1, 1, token));
-            await RefusesRevisionAsync(() => store.ReadRootInboxAsync("tenant", "missing", 0, "", 1, token));
-            await RefusesRevisionAsync(() => store.ReadRootWorkflowHistoryAsync("tenant", "type", null, null, null, null, null, null, 1, token));
-            Require(true, "the owner and all shipped snapshot readers reject a mismatched definitions revision");
+            await RequireMarkerRefusedAsync(db, "PostgreSQL refuses a store of another format", token);
+            await RefusesFormatAsync(() => store.PartitionCountAsync(token).AsTask());
+            await RefusesFormatAsync(() => store.ReadRootActorAsync("tenant", "missing", token));
+            await RefusesFormatAsync(() => store.ReadRootActorListAsync("tenant", "", null, null, [], null, null, 1, token));
+            await RefusesFormatAsync(() => store.ReadRootRetentionQuoteAsync("tenant", "workflow", new(), new(), null, null, token));
+            await RefusesFormatAsync(() => store.ReadRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", token));
+            await RefusesFormatAsync(() => store.TryApplyRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", 0, new(), 0, confirmation: null, token));
+            await RefusesFormatAsync(() => store.ReadRootJournalAsync("tenant", "missing", 1, 1, token));
+            await RefusesFormatAsync(() => store.ReadRootInboxAsync("tenant", "missing", 0, "", 1, token));
+            await RefusesFormatAsync(() => store.ReadRootWorkflowHistoryAsync("tenant", "type", null, null, null, null, null, null, 1, token));
+            Require(true, "the owner and all shipped snapshot readers refuse a store of another format");
         }
         finally
         {
             await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol), token);
         }
 
-        // An operation that waits for the format lock must see the revision committed by the locker.
+        // An operation that waits for the format lock must see the format committed by the locker.
         await using var advancing = open();
         await using var advance = await advancing.Database.BeginTransactionAsync(token);
         await EfStore.LockCompatibleStoreFormatAsync(advancing, token, exclusive: true);
@@ -515,19 +465,19 @@ internal static class PostgresShippedFormatChecks
         await advance.CommitAsync(token);
         try
         {
-            await RefusesRevisionAsync(() => waiting);
-            Require(true, "the operation sees the new definitions revision after its format lock wait");
+            await RefusesFormatAsync(() => waiting);
+            Require(true, "the operation sees the new format after its format lock wait");
         }
         finally
         {
             await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol), token);
         }
 
-        static async Task RefusesRevisionAsync(Func<Task> query)
+        static async Task RefusesFormatAsync(Func<Task> query)
         {
             try { await query(); }
             catch (StoreFormatException) { return; }
-            throw new InvalidOperationException("The shipped query accepted a mismatched definitions revision.");
+            throw new InvalidOperationException("The query accepted a store of another format.");
         }
     }
 
@@ -758,8 +708,8 @@ internal static class PostgresShippedFormatChecks
 
             // A migration that waits for its lock while the schema is swapped holds the lock of the table that left. It
             // must not go on against the table that took the name: that one's operations are not excluded by its lock.
-            await using (var working = PostgresPreviewHosting.CreateShippedContext(settings))
-            await using (var migrating = PostgresPreviewHosting.CreateShippedContext(settings))
+            await using (var working = KernelDb.ForPostgresRootShipped(settings))
+            await using (var migrating = KernelDb.ForPostgresRootShipped(settings))
             await using (var migration = await migrating.Database.BeginTransactionAsync(token))
             {
                 Task locking;
@@ -790,7 +740,7 @@ internal static class PostgresShippedFormatChecks
                 ALTER SCHEMA pin_departed RENAME TO pin_swap;
                 """, token);
 
-            await using var passing = PostgresPreviewHosting.CreateShippedContext(settings);
+            await using var passing = KernelDb.ForPostgresRootShipped(settings);
             await using var advancing = open();
             await using var advance = await advancing.Database.BeginTransactionAsync(token);
             // The exclusive format lock of the store in pin_swap, as its migration takes it.
@@ -847,7 +797,7 @@ internal static class PostgresShippedFormatChecks
 
             async Task PinAsync()
             {
-                await using var db = PostgresPreviewHosting.CreateShippedContext(settings);
+                await using var db = KernelDb.ForPostgresRootShipped(settings);
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 await PostgresRootAdmissionStatements.PinRootNamespaceAsync(db, token);
                 await transaction.CommitAsync(token);
@@ -873,27 +823,15 @@ internal static class PostgresShippedFormatChecks
             BEGIN
                 FOREACH source IN ARRAY ARRAY['pin_swap', 'pin_replacement'] LOOP
                     EXECUTE format('CREATE SCHEMA %I', source);
-                    EXECUTE format('CREATE TABLE %I."KernelStoreVersions" (LIKE "KernelStoreVersions" INCLUDING ALL)', source);
-                    EXECUTE format('INSERT INTO %I."KernelStoreVersions" SELECT * FROM "KernelStoreVersions"', source);
-                    FOREACH relation IN ARRAY ARRAY['FoundationRootIssuer', 'FoundationRootBirths', 'Instances', 'Messages',
-                        'Partitions', 'Nodes', 'Journal', 'Subscriptions', 'FoundationDirectReceipts', 'FoundationActorList',
-                        'FoundationRootReceipts', 'Events', 'FoundationOperatorReceipts', 'FoundationRootChildCascades'] LOOP
+                    FOR relation IN SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = pg_catalog.current_schema() LOOP
                         EXECUTE format('CREATE TABLE %I.%I (LIKE %I INCLUDING ALL)', source, relation, relation);
                     END LOOP;
+                    EXECUTE format('INSERT INTO %I."KernelStoreVersions" SELECT * FROM "KernelStoreVersions"', source);
                     EXECUTE format('INSERT INTO %I."FoundationRootIssuer" SELECT * FROM "FoundationRootIssuer"', source);
                 END LOOP;
             END
             $fixture$;
             """, token);
-        if (observer.UsesRootScheduleLineage)
-        {
-            foreach (var schema in new[] { "pin_swap", "pin_replacement" })
-            {
-                await observer.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT pg_catalog.set_config('search_path', {schema}, true)", token);
-                await RootScheduleLineage.InstallPostgresAsync(observer, token);
-            }
-        }
         await transaction.CommitAsync(token);
     }
 
@@ -934,7 +872,7 @@ internal static class PostgresShippedFormatChecks
                 var swap = new SwapBeforeStartStatement(observer, statement);
                 var settings = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(new NpgsqlConnectionStringBuilder(connection)
                     { SearchPath = "pin_swap" }.ConnectionString).AddInterceptors(swap).Options;
-                var admission = new PostgresRootAdmission(() => PostgresPreviewHosting.CreateShippedContext(settings),
+                var admission = new PostgresRootAdmission(() => KernelDb.ForPostgresRootShipped(settings),
                     TimeSpan.FromHours(1), lockOrdinaryWrites: true);
                 var spec = new StartSpec("native", "waits", size == 0 ? null : Json.Write(new string('a', size)));
                 try
@@ -1158,8 +1096,6 @@ internal static class PostgresShippedFormatChecks
             .ToDictionaryAsync(row => row.Target, token);
     }
 
-    // The protocol 40 fixture and each other format refuse each other's marker, including protocol 41
-    // which shares the checkpoint family. Each other protocol is installed in its own schema.
     // The receipt of a start refers to its birth, whatever the size of the input, and a start too large to store leaves neither.
     private static async Task CheckLargeStartsAsync(Func<KernelDb> open, Contract.BoundScope scope, Contract.IIngress ingress, CancellationToken token)
     {
@@ -1185,42 +1121,6 @@ internal static class PostgresShippedFormatChecks
         Require(await StartAsync("too-large", tooLarge) is { Outcome: Contract.AdmissionOutcome.Refused }, "a start too large to store is refused");
         var after = await CountAsync();
         Require(after == (before.Receipts + 1, before.Births + 1, before.Messages + 1), "only the admitted start left rows");
-    }
-
-    private static async Task RefusalsAsync(string connection, DbContextOptions<KernelDb> shipped, CancellationToken stop)
-    {
-        foreach (var (name, schema, open) in new (string, string, Func<DbContextOptions<KernelDb>, KernelDb>)[]
-        {
-            ("ordinary 2", "refuse_2", options => new KernelDb(options)), ("Native jobs 6", "refuse_6", KernelDb.ForPostgresRootJobs),
-            ("timed Native jobs 18", "refuse_18", KernelDb.ForPostgresRootTimedJobPreview),
-            ("direct replies 10", "refuse_10", KernelDb.ForPostgresRootReplies),
-            ("operator replies 17", "refuse_17", KernelDb.ForPostgresRootOperatorReplies),
-            // S5b-3b: format 25 changed format 24's triggers and stored framing under the same capability set, so a database
-            // installed as format 24 is recreated too.
-            ("shipped 24", "refuse_24", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 24 },
-                RootProfiles.ParkCompositionBase)),
-            ("shipped 25", "refuse_25", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 25 },
-                RootProfiles.ParkCompositionBase)),
-            ("shipped 26", "refuse_26", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 26 },
-                RootProfiles.ParkRecoveryComposition)),
-            ("shipped 27", "refuse_27", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 27 },
-                RootProfiles.TimerRearmQualification)),
-            ("shipped 32", "refuse_32", options => KernelDb.ForUnshippedComposition(options, StoreFormat.Current with { MessageProtocol = 32 },
-                RootProfiles.LiveEventQualification)),
-            ("failed-delivery recovery 41", "refuse_41", options => KernelDb.ForPostgresFailedDeliveryRecovery(options))
-        })
-        {
-            await using (var other = open(shipped))
-                await RequireMarkerRefusedAsync(other, $"the {name} profile refuses the protocol 40 marker", stop);
-            await using (var db = PostgresPreviewHosting.CreateShippedContext(shipped))
-                await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + schema, stop);
-            var otherOptions = new DbContextOptionsBuilder<KernelDb>()
-                .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema }.ConnectionString).Options;
-            await using (var created = open(otherOptions))
-                await created.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
-            await using (var protocol40 = PostgresPreviewHosting.CreateShippedContext(otherOptions))
-                await RequireMarkerRefusedAsync(protocol40, $"the protocol 40 profile refuses the {name} marker", stop);
-        }
     }
 
     private static async Task RequireMarkerRefusedAsync(KernelDb db, string description, CancellationToken stop)
