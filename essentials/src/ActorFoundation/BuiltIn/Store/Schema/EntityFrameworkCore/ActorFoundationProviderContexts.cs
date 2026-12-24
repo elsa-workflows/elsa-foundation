@@ -22,7 +22,12 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
 
         modelBuilder.Entity<RootBirthEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootBirths_Tenant", Tenant));
         modelBuilder.Entity<RetentionPolicyEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRetentionPolicies_Tenant", Tenant));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "\"Cursor\" < jsonb_array_length(\"Children\")"));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", """
+            "Cursor" < jsonb_array_length("Children") + coalesce(jsonb_array_length("Jobs"->'Entries'), 0)
+            """));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Jobs", """
+            "Jobs" IS NULL OR coalesce(jsonb_array_length("Jobs"->'Entries') > 0, false)
+            """));
 
         modelBuilder.Entity<JournalEntryEntity>(b =>
         {
@@ -45,7 +50,8 @@ public sealed class ActorFoundationPostgreSqlDbContext(DbContextOptions<ActorFou
 
         // JSON the database reads into has a type of its own, without an order.
         PropertyBuilder<string>[] documents = [modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Type),
-            modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Labels), modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Children)];
+            modelBuilder.Entity<ActorListItemEntity>().Property(x => x.Labels), modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Children),
+            modelBuilder.Entity<ChildCascadeEntity>().Property(x => x.Jobs)];
         foreach (var document in documents) document.HasColumnType("jsonb").Metadata.SetCollation(null);
     }
 
@@ -60,7 +66,13 @@ public sealed class ActorFoundationSqliteDbContext(DbContextOptions<ActorFoundat
     {
         modelBuilder.Entity<RootBirthEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootBirths_Tenant", Tenant));
         modelBuilder.Entity<RetentionPolicyEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRetentionPolicies_Tenant", Tenant));
-        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "json_valid(\"Children\") AND \"Cursor\" < json_array_length(\"Children\")"));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", """
+            json_valid("Children") AND json_type("Children") = 'array' AND
+            "Cursor" < json_array_length("Children") + coalesce(json_array_length("Jobs", '$.Entries'), 0)
+            """));
+        modelBuilder.Entity<ChildCascadeEntity>().ToTable(t => t.HasCheckConstraint("CK_FoundationRootChildCascades_Jobs", """
+            "Jobs" IS NULL OR json_valid("Jobs") AND coalesce(json_array_length("Jobs", '$.Entries') > 0, false)
+            """));
 
         // Removing an actor from the list removes its history with it. The PostgreSQL store deletes both.
         modelBuilder.Entity<WorkflowHistoryEntity>().HasOne<ActorListItemEntity>().WithMany()

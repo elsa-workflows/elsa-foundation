@@ -116,18 +116,16 @@ public static partial class SqliteEmbeddedHosting
             var shipped = rootType is not null;
             var eventHost = requests?.PublicEventHost ?? (requests is null && rootType is not null ? new(rootType, false) : null);
             KernelDb Open() => shipped ? KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-                qualificationFormat: requests?.QualificationFormat, publicEventHost: eventHost) : new(file.Options);
+                qualificationFormat: requests?.QualificationFormat, publicEventHost: eventHost, workerTenant: workerPickup?.Tenant) : new(file.Options);
 
             int partitions;
             bool selfSends, publicEventMaintenance;
             int terminalOutputLimit;
-            if (workerPickup is not null) workerResults ??= new();
             await using (var db = Open())
             {
-                if (workerPickup is not null && !db.UsesRootWorkerPickup)
-                    throw new NotSupportedException("Worker pickup requires the pickup qualification profile.");
-                if (workerResults is not null && !db.UsesRootWorkerAssignments)
-                    throw new NotSupportedException("Worker result submission requires the worker assignment qualification profile.");
+                if (workerPickup is not null) workerResults ??= new();
+                QualifiedWorkerPickup.RequireOwner(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments,
+                    workerPickup, workerResults is not null);
                 selfSends = db.UsesRootSelfProtocol;
                 publicEventMaintenance = db.UsesRootPublicEventStarts;
                 if (auxiliaryActorType is not null && (!db.UsesRootScheduleInventory || !db.UsesRootTimedJobSettlement))

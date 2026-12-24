@@ -36,7 +36,7 @@ internal static partial class StockParkWorkerChecks
             var scope = EmbeddedTenant.Bind(Tenant);
             KernelDb Open() => postgres ? KernelDb.ForPostgresParkedTimedJobsQualification(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootParkedTimedJobsQualification, eventHost);
-            KernelDb Open42() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
+            KernelDb OpenShipped() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
                 : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootFailedDeliveryRecovery, eventHost);
             EfStore NewStore(Func<KernelDb> factory) => new(factory, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             var store = NewStore(Open);
@@ -154,11 +154,11 @@ internal static partial class StockParkWorkerChecks
 
             async Task RefuseIncompatibleAsync(string phase)
             {
-                var old = NewStore(Open42);
+                var old = NewStore(OpenShipped);
                 var first = await CountsAsync();
                 await Refuse(async () => { await old.ReadFirstRootAsync(Tenant, "root", token); });
                 await Refuse(async () => { await old.NodeHeartbeatAsync("old-format", lease, lease, token); });
-                Check(await CountsAsync() == first, $"the protocol 42 reader and writer refuse the {phase} store before changing it");
+                Check(await CountsAsync() == first, $"the shipped-format reader and writer refuse the {phase} store before changing it");
 
                 async Task<(int Instances, int Nodes, int Messages)> CountsAsync()
                 {
@@ -172,7 +172,7 @@ internal static partial class StockParkWorkerChecks
                     {
                         return;
                     }
-                    throw new InvalidOperationException("The protocol 42 client did not refuse the qualified store.");
+                    throw new InvalidOperationException("The shipped-format client did not refuse the qualified store.");
                 }
             }
         }

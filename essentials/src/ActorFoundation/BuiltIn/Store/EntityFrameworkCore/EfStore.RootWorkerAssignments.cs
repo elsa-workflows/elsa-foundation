@@ -62,11 +62,44 @@ public sealed partial class EfStore
 
     internal static async Task RequirePostgresWorkerPickupIndexesAsync(KernelDb db, CancellationToken token)
     {
-        if (!db.UsesRootWorkerPickup) return;
+        // A migrated store always contains the worker indexes. The host prepares it before binding a worker tenant.
+        if (!db.UsesMigrations && !db.UsesRootWorkerPickup) return;
         await RequirePostgresAssignmentSlotIndexAsync(db, token);
         await RequirePostgresWorkerPickupIndexAsync(db, token);
         await RequireReceiptDueIndexAsync(db, token);
+        // A column name alone does not establish index ordering. Check the three five-key scans together
+        // during startup, without adding catalog work to individual grants or polling.
+        var ordered = await db.Database.SqlQuery<string>($"""
+            SELECT c.relname::text AS "Value"
+            FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+            JOIN pg_catalog.pg_am am ON am.oid = c.relam
+            WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass
+                AND am.amname = 'btree' AND i.indisvalid AND i.indisready AND i.indislive
+                AND i.indnkeyatts = 5 AND i.indnatts = 5 AND i.indoption::text = '0 0 0 0 0'
+                AND (c.relname IN ({RootWorkerAssignmentSlotIndex}, {WorkerPickupIndex})
+                    OR (c.relname = {WorkerCompletionPendingIndex} AND NOT i.indisunique
+                        AND pg_catalog.pg_get_indexdef(i.indexrelid, 1, true) = '"Partition"'
+                        AND pg_catalog.pg_get_indexdef(i.indexrelid, 2, true) = '"Tenant"'
+                        AND pg_catalog.pg_get_indexdef(i.indexrelid, 3, true) = '"Actor"'
+                        AND pg_catalog.pg_get_indexdef(i.indexrelid, 4, true) = '"Creation"'
+                        AND pg_catalog.pg_get_indexdef(i.indexrelid, 5, true) = '"Generation"'
+                        AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"PendingResult" IS NOT NULL'))
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_catalog.generate_series(0, 4) k(n)
+                    LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[k.n] AND NOT a.attisdropped
+                    LEFT JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[k.n]
+                    WHERE a.attcollation IS DISTINCT FROM i.indcollation[k.n] OR o.opcdefault IS DISTINCT FROM true
+                        OR o.opcnamespace IS DISTINCT FROM 'pg_catalog'::regnamespace
+                        OR o.opcmethod IS DISTINCT FROM am.oid OR o.opcintype IS DISTINCT FROM a.atttypid)
+            """).ToListAsync(token);
+        foreach (var index in new[] { RootWorkerAssignmentSlotIndex, WorkerPickupIndex, WorkerCompletionPendingIndex })
+            if (!ordered.Contains(index, StringComparer.Ordinal))
+                throw WorkerIndexRefusal(index);
     }
+
+    // The host stops on this, so it names the index and says how to continue.
+    private static StoreFormatException WorkerIndexRefusal(string index) =>
+        new($"The worker index {index} is missing or differs from this build. Create it again as this build's engine migration defines it, then restart.");
 
     // The slot invariant depends on this unique partial index, even on an already initialized store.
     private static async Task RequirePostgresAssignmentSlotIndexAsync(KernelDb db, CancellationToken token)
@@ -84,7 +117,7 @@ public sealed partial class EfStore
                     AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"Slot" IS NOT NULL'
             ) AS "Value"
             """).SingleAsync(token))
-            throw new StoreFormatException("The PostgreSQL worker assignment slot constraint differs from this build.");
+            throw WorkerIndexRefusal(RootWorkerAssignmentSlotIndex);
     }
 
     // The qualification host classifies its own work-carrier type. The provider takes its origin from
