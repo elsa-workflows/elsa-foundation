@@ -140,11 +140,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check evidence artifact sizes
+      - name: Check the BPMN evidence restorer
+        run: python3 tools/bpmn/test_restore_evidence.py
+
+      # Existing mess never fails a pull request; only what the diff adds does. The base is the one "Classify the change
+      # scope" explains.
+      - name: Check that the change adds no mess
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
         run: |
-          python3 tools/ci/check_evidence_sizes.py --self-test
-          python3 tools/ci/check_evidence_sizes.py
-          python3 tools/bpmn/test_restore_evidence.py
+          python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
+          if [[ -n "$BASE_SHA" ]]; then python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"; fi
 
       - name: Classify the change scope
         id: scope
