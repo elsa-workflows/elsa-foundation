@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Design.Core.Authoring;
+namespace Elsa.Workflows;
 
 /// <summary>The kebab-case key a C# name gets in authored state.</summary>
 internal static class StableKey

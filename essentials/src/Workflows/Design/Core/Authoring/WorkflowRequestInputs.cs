@@ -2,7 +2,7 @@ using System.Reflection;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Primitives.Models;
 
-namespace Elsa.Workflows.Design.Core.Authoring;
+namespace Elsa.Workflows;
 
 /// <summary>
 /// Turns the request of a workflow written in C# into the workflow's inputs: one for each public property, under the key that
