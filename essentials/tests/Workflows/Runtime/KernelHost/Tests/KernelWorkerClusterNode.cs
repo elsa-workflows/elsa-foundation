@@ -1,0 +1,229 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using CShells;
+using Elsa.Api.AspNetCore;
+using Elsa.Expressions.Core.Contracts;
+using Elsa.Foundation.Identity.Authorization;
+using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Foundation.Identity.Extensions;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Api.Authorization;
+using Elsa.Workflows.Runtime.Api.Models;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit;
+using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
+
+namespace Elsa.Workflows.Runtime.KernelHost.Tests;
+
+/// <summary>
+/// One Elsa host of a cluster, in a process of its own: the kernel shell with worker pickup on and the shipped Execute endpoint,
+/// over a PostgreSQL database that the Runtime store and the kernel share. A test starts several and may kill or pause one.
+/// A test of a single host can build it in its own process, and give it another store.
+/// </summary>
+internal static class KernelWorkerClusterNode
+{
+    internal const string Command = "worker-cluster-node";
+    internal const string NodeHeader = "X-Fixture-Node";
+    internal static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
+
+    /// <param name="Database">Where the Runtime store is.</param>
+    /// <param name="HostCapacity">The jobs this host runs at once.</param>
+    /// <param name="KernelDatabase">Where the kernel is, when it does not share the Runtime store's database. A path for SQLite.</param>
+    internal sealed record Settings(string Name, string Database, int HostCapacity = 2, int? Owners = null,
+        string Provider = "PostgreSql", string? KernelDatabase = null);
+
+    internal static async Task<int> RunAsync(string settings)
+    {
+        await using var app = Build(JsonSerializer.Deserialize<Settings>(settings)!);
+        var shell = app.Services.GetRequiredService<KernelShellRuntime>();
+        await shell.StartAsync(CancellationToken.None);
+        await app.StartAsync();
+        Console.WriteLine("ready " + app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
+        // The parent asks for a graceful stop with a line. A closed pipe is a parent that died.
+        await Console.In.ReadLineAsync();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        await shell.StopAsync(CancellationToken.None);
+        Console.WriteLine($"stopped {(long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds}");
+        await app.StopAsync();
+        return 0;
+    }
+
+    internal static WebApplication Build(Settings settings)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
+        builder.Logging.ClearProviders();
+        builder.Logging.AddSimpleConsole(console => { console.SingleLine = true; console.TimestampFormat = "HH:mm:ss.fff "; console.UseUtcTimestamp = true; });
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        var services = builder.Services;
+        services.AddElsaEndpoints();
+        services.AddHttpContextAccessor();
+        services.AddAuthentication("KernelExecuteFixture").AddScheme<AuthenticationSchemeOptions, KernelPublishedExecuteTests.FixtureAuthentication>("KernelExecuteFixture", _ => { });
+        services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal)
+            { "KernelExecuteFixture" });
+        services.AddPermissionContributor<WorkflowPublishingPermissionContributor>();
+        services.AddAuthorization();
+        services.AddSingleton<IWorkflowExecutableStartPolicy, AllowStarts>();
+        services.AddSingleton<IWellKnownTypeRegistry, KernelPublishedExecuteTests.FixtureTypes>();
+        services.AddSingleton(new ShellSettings(new ShellId("default")));
+        services.AddSingleton<IPortableExpressionEvaluator, NoExpressions>();
+        KernelRuntimeFixture.Add(services, settings.Provider, settings.Database);
+        var api = new WorkflowsRuntimeKernelRetainedApiFeature();
+        api.ConfigureServices(services);
+        var kernel = new WorkflowsRuntimeKernelFeature();
+        kernel.ConfigureServices(services);
+        new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(services);
+        new Elsa.Activities.ControlFlow.ActivitiesControlFlowFeature().ConfigureServices(services);
+        new Elsa.Activities.Sequence.ActivitiesSequenceFeature().ConfigureServices(services);
+        var http = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
+        http.ConfigureServices(services);
+        // Each outgoing workflow request names the process that made it.
+        services.ConfigureHttpClientDefaults(clients => clients.ConfigureHttpClient(client =>
+            client.DefaultRequestHeaders.Add(NodeHeader, settings.Name)));
+        var hosting = new WorkflowsRuntimeKernelHostingFeature
+        {
+            Provider = settings.Provider,
+            SqlitePath = settings.Provider == "Sqlite" ? settings.KernelDatabase : null,
+            PostgresConnectionString = settings.Provider == "Sqlite" ? null : settings.KernelDatabase,
+            JobsPerHost = settings.HostCapacity,
+            AtomicFirstTurnOwners = settings.Owners
+        };
+        hosting.ConfigureServices(services);
+        kernel.PostConfigureServices(services);
+        api.PostConfigureServices(services);
+        http.PostConfigureServices(services);
+        var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        api.MapEndpoints(app, app.Environment);
+        hosting.MapEndpoints(app, app.Environment);
+        app.MapPost("/fixture/test-runs/{artifact}", StartTestRunAsync);
+        app.MapGet("/fixture/test-runs/{run}", async (string run, KernelTestRuns runs, CancellationToken token) =>
+            (await runs.Reads.GetAsync(new(run), token)).Run is { } read
+                ? Results.Ok(new TestRun(run, read.View.Header.Status.ToString(), read.Run.SubStatus)) : Results.NotFound());
+        return app;
+    }
+
+    internal sealed record TestRun(string Run, string Status, string? SubStatus);
+
+    // The dispatch that Studio's Test Run makes, without the draft it starts from.
+    private static async Task<TestRun> StartTestRunAsync(string artifact, IServiceScopeFactory scopes, CancellationToken token)
+    {
+        await using var scope = await scopes.CreateAsyncScopeAsync(Scope);
+        var services = scope.ServiceProvider;
+        var id = (await services.GetRequiredService<IWorkflowExecutableStore>().FindAsync(artifact, token))!.Identity;
+        var now = DateTimeOffset.UtcNow;
+        var test = new WorkflowTestScope(Guid.NewGuid().ToString("N"), now.AddMinutes(30), Scope.Value, new(Scope.Value));
+        await services.GetRequiredService<IWorkflowTestScopeStore>().CreateAsync(test, now, token);
+        var source = new WorkflowExecutableSourceReference(test.ScopeId, id.ArtifactId, "workflow-draft-snapshot", "draft:witness",
+            id.ArtifactVersion, id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, null,
+            WorkflowExecutableReferenceScope.TestRun, ExpiresAt: test.ExpiresAt, TenantId: test.TenantId);
+        await services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(source, token);
+        var start = new WorkflowExecutionStartDispatchRequest(id.ArtifactId, "workflow-designer-test-run",
+            workflowExecutionId: null, idempotencyKey: null, metadata: null, variables: null, inputs: null,
+            stimulusInput: null, triggerNodeId: null, runKind: WorkflowRunKind.TestRun,
+            sourceSelection: new(sourceReferenceId: source.SourceReferenceId),
+            provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
+            parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
+            authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
+                new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
+            startAuthority: null, dispatchNestingDepth: 0, testScope: test);
+        var result = await services.GetRequiredService<IWorkflowDirectTestRunDispatcher>()
+            .DispatchAsync(start, WorkflowExecutableReferenceScope.TestRun, cancellationToken: token);
+        return new(result.WorkflowExecutionId, result.CommandDispatch.Status.ToString(), result.CommandDispatch.Reason);
+    }
+
+    /// <summary>Creates both schemas and publishes the workflows, before any host runs.</summary>
+    internal static async Task PublishAsync(Settings settings, IEnumerable<WorkflowExecutable> workflows, CancellationToken token)
+    {
+        await using var app = Build(settings with { Name = "publisher" });
+        await using var scope = await app.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
+        await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        await app.Services.GetRequiredService<KernelShellRuntime>().PrepareStoreAsync(token);
+        foreach (var workflow in workflows)
+        {
+            await scope.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(workflow, token);
+            var id = workflow.Identity;
+            var now = DateTimeOffset.UtcNow;
+            var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
+                id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
+            var result = await scope.ServiceProvider.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
+                new(workflow, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+            Assert.True(result.Succeeded, result.Diagnostic);
+        }
+    }
+
+    internal static async Task<WorkflowExecutionStartDispatchView> ExecuteAsync(HttpClient host, string workflow, CancellationToken token)
+    {
+        while (true)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/runtime/workflows/executables/{workflow}/execute")
+                { Content = JsonContent.Create(new { sourceReferenceId = WorkflowActivationReferenceIdentity.Create("publish-" + workflow) }) };
+            request.Headers.Add("X-Fixture-Subject", "accepted");
+            using var response = await host.SendAsync(request, token);
+            // A host that just started may not own a partition yet. It answers so before it queues anything.
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                await Task.Delay(100, token);
+                continue;
+            }
+            Assert.True(response.StatusCode == HttpStatusCode.OK, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync(token)}");
+            return (await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))!;
+        }
+    }
+
+    /// <summary>Parallel requests, then one request after the join. The receiver sees <c>/job/{id}/{branch}</c>.</summary>
+    internal static WorkflowExecutable ParallelJobs(string id, string receiver, PersistenceMode mode, params string[] branches) =>
+        Jobs(id, receiver, mode, call => Node("parallel", "Elsa.Parallel",
+            structure: Structure("elsa.parallel.structure", new { branches = branches.Select(branch => new { name = branch, activity = branch }).ToArray() }),
+            slots: branches.Select(branch => Slot($"Parallel.Branch[{branch}]", call(branch))).ToArray()));
+
+    /// <summary>The same requests, one after the other.</summary>
+    internal static WorkflowExecutable SequentialJobs(string id, string receiver, PersistenceMode mode, params string[] branches) =>
+        Jobs(id, receiver, mode, call => Sequence("ordered", branches.Select(call).ToArray()));
+
+    private static WorkflowExecutable Jobs(string id, string receiver, PersistenceMode mode, Func<Func<string, ExecutableNode>, ExecutableNode> work)
+    {
+        ExecutableNode Call(string branch) => SendHttp(branch, [Literal("Url", $"{receiver}/job/{id}/{branch}", "Uri"), Literal("Timeout", "00:00:45", "TimeSpan")]);
+        var workflow = ExecutableOf(id, id, Sequence("sequence", work(Call), Call("downstream")));
+        return new(workflow.Identity, workflow.RootActivity, workflow.ResumeTargets, workflow.CreatedAt, workflow.CompatibilityMetadata,
+            workflow.InputContract, workflow.Dependencies, workflow.RuntimeRequirements, workflow.StorageDriverRequirements,
+            workflow.IncidentStrategy, persistenceMode: mode);
+    }
+
+    private sealed class AllowStarts : IWorkflowExecutableStartPolicy
+    {
+        public ValueTask<WorkflowExecutableStartDecision> EvaluateAsync(WorkflowExecutableStartPolicyContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(WorkflowExecutableStartDecision.Allow());
+    }
+
+    private sealed class NoExpressions : IPortableExpressionEvaluator
+    {
+        public ValueTask<JsonElement> EvaluateAsync(Elsa.Expressions.Core.Models.ExpressionEvaluationRequest request) =>
+            throw new NotSupportedException("The cluster workflows have no expressions.");
+    }
+}
+
+internal static class KernelHostTestProgram
+{
+    // The test runner loads this assembly as a library. Only a cluster test starts it as a program.
+    private static async Task<int> Main(string[] args) => args is [KernelWorkerClusterNode.Command, var settings]
+        ? await KernelWorkerClusterNode.RunAsync(settings) : 2;
+}

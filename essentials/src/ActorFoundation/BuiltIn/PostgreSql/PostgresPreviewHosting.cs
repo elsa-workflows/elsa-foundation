@@ -255,7 +255,7 @@ public static partial class PostgresPreviewHosting
     /// The held callers this node answers, required on a store with held replies (<c>ReplyProtocol</c>) and refused on any
     /// other: <see cref="PostgresPreviewFoundation.Requests"/> of a Foundation opened with this node as its reply node.
     /// </param>
-    public static Task<RuntimeNode> StartAsync(Func<KernelDb> create, string node, Contract.IActorType actor,
+    internal static Task<RuntimeNode> StartAsync(Func<KernelDb> create, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, CancellationToken cancellationToken = default,
         Action<Exception>? onFault = null, PostgresDirectRequests? requests = null)
     {
@@ -270,7 +270,7 @@ public static partial class PostgresPreviewHosting
         Action<Exception>? onFault, IReplyTransport? replies, bool? fenceInBatch = null,
         Func<Contract.ActorHeader, TimeSpan?>? retentionWindow = null, Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, PostgresDirectRequests? localRequests = null,
-        QualifiedWorkerResults? workerResults = null, QualifiedWorkerPickup? workerPickup = null)
+        QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
     {
         ArgumentNullException.ThrowIfNull(create);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
@@ -299,11 +299,8 @@ public static partial class PostgresPreviewHosting
         int terminalOutputLimit;
         await using (var db = create())
         {
-            if (db.UsesMigrations && !StringComparer.Ordinal.Equals(db.WorkerTenant, workerPickup?.Tenant))
-                throw new NotSupportedException("The selected dispatcher must match the configured worker tenant.");
-            if (workerPickup is not null) workerResults ??= new();
-            QualifiedWorkerPickup.RequireOwner(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments,
-                workerPickup, workerResults is not null);
+            if (jobWorkers is not null) workerResults ??= new();
+            JobWorkers.RequireStore(db.UsesRootWorkerPickup, db.UsesRootWorkerAssignments, jobWorkers, workerResults is not null);
             nativeJobs = db.UsesRootJobProtocol;
             publicEventMaintenance = db.UsesRootPublicEventStarts;
             liveReplyRelay = db.UsesRootPlaybackDescendants;
@@ -332,7 +329,7 @@ public static partial class PostgresPreviewHosting
 
         var pressure = requestEdge?.Pressure;
         var store = new EfStore(create, postgres: true, fenceInBatch: fenceInBatch)
-            { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths };
+            { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         if (selfSends) await store.EnableRootSelfSendsAsync(cancellationToken);
         if (nativeJobs) await store.EnableRootJobsAsync(cancellationToken);
         await store.EnableRootChildrenAsync(cancellationToken);
@@ -363,7 +360,7 @@ public static partial class PostgresPreviewHosting
         var relayStop = relay is null ? null : new CancellationTokenSource();
         Task? relaying = null;
         var relayStopping = 0;
-        var pickupReady = workerPickup is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workersReady = jobWorkers is null ? null : new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // Starts, events and commands are committed by the edge of whichever node receives them, and an owner's commit can
         // write to another owner's inbox. The node that commits tells the owner of the partition, on this node or
         // another, through PostgreSQL notifications.
@@ -394,7 +391,7 @@ public static partial class PostgresPreviewHosting
                 runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
                 workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
             }
-            pickupReady?.SetResult();
+            workersReady?.SetResult();
             return runtime;
         }
         catch
@@ -415,7 +412,7 @@ public static partial class PostgresPreviewHosting
             try
             {
                 List<Task> loops = [watchdog.RunAsync(stop), ExpiredRowSweep.RunAsync(store, RecordLoopError, stop)];
-                if (pickupReady is not null) loops.Add(RunPickupAsync(stop));
+                if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
                 if (publicEvents is not null)
                     loops.Add(RootPublicEventStarts.RunMaintenanceAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop));
                 await Task.WhenAll(loops);
@@ -430,10 +427,10 @@ public static partial class PostgresPreviewHosting
             }
         }
 
-        async Task RunPickupAsync(CancellationToken stop)
+        async Task RunJobWorkersAsync(JobWorkers workers, CancellationToken stop)
         {
-            await pickupReady!.Task.WaitAsync(stop);
-            await workerPickup!.RunAsync(store, adapter, workerResults!.AcceptStagedAsync, partitions,
+            await workersReady!.Task.WaitAsync(stop);
+            await workers.RunAsync(store, adapter, workerResults!.AcceptStagedAsync, partitions,
                 scope => reporter!.Runtime.Activation(scope) is not null, () => reporter!.IsStopping,
                 RecordLoopError, options.PollInterval, stop);
         }

@@ -94,7 +94,7 @@ internal static partial class SqliteHostLifetimeChecks
                         SELECT EXISTS (SELECT 1 FROM "Messages" WHERE "Target" = {operatorRoot.Actor.Id} AND "Kind" = {Kinds.Terminate}
                             AND "Done" AND "FoundationKeptBy" IS NULL AND "Start" IS NULL) AS "Value"
                         """).SingleAsync(token), "a callback throwing on Terminate opens the Park and the owner settles the command outside the kept set");
-                var jobPark = await ImageAsync(faultingResult, 3, owner);
+                var jobPark = await ImageAsync(faultingResult, 2, owner);
                 Require(jobPark is { Status: InstanceStatus.Faulted, Fault: JobResultFault, ParkAt: > 0, State: ParkState,
                     NextJobGeneration: 1, TerminalRevision: null } && JobRegistry.Read(jobPark.Jobs) is [{ Key: "faulting-result", Generation: 0 }] &&
                     await initialDb.Database.SqlQuery<bool>($"""
@@ -122,7 +122,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(successorActor.CreatorFaults == 0 && successorActor.ContinuationFaults == 0 &&
                 await ImageAsync(creator, 1, successor) is { Fault: CreatorFault, Revision: 1 } &&
                 await ImageAsync(continuation, 3, successor) is { Fault: ContinuationFault, Revision: 3, State: ParkState } &&
-                successorActor.JobResultFaults == 0 && await ImageAsync(faultingResult, 3, successor) is { Fault: JobResultFault, Revision: 3 },
+                successorActor.JobResultFaults == 0 && await ImageAsync(faultingResult, 2, successor) is { Fault: JobResultFault, Revision: 2 },
                 "the new owner makes progress without replaying the retained fault inputs");
             await using (var db = OpenFoundationDb(file))
                 Require(!successorActor.JobEntered.Task.IsCompleted && await db.Messages.AsNoTracking().CountAsync(row =>
@@ -136,7 +136,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService Host(string node, ParkOpeningActor actor, SqliteEmbeddedHosting.SqliteDirectRequests? replies) =>
                 SqliteEmbeddedHostedService.ForFoundation(file, node, actor,
-                    reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies);
+                    reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies).WithJobs(scope.Tenant, actor);
 
             async Task<Contract.ActorRef> StartAsync(string definition)
             {

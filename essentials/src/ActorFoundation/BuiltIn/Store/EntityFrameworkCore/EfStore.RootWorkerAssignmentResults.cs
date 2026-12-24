@@ -65,7 +65,6 @@ public sealed partial class EfStore
         {
             Checked = true;
             if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker results require the qualification profile.");
-            if (db.Database.IsNpgsql()) await RequirePostgresWorkerIndexAsync(db, OriginSlotIndex, token);
             var job = Grant.Job;
             var key = DurableKeyJson.Write(job.Key);
             var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);

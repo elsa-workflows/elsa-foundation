@@ -7,28 +7,28 @@ public sealed partial class EfStore
     internal sealed record LiveRootJob(string Proof, string[] Ids);
     internal sealed record LiveRootJobRow(string Id, string Kind, long Seq, long Due, bool Valid = true);
 
-    internal readonly record struct RecoverableRootJob(string? ConsumedId = null, LiveRootJob? Live = null)
-    {
-        internal bool KeepsRegistration => Live is not null;
-    }
+    /// <summary>
+    /// What a Park holds of a root's jobs: the result that it consumed, and the jobs that go on with their registry.
+    /// </summary>
+    internal readonly record struct RecoverableRootJob(string? ConsumedId = null, LiveRootJob? Live = null, string? LiveRegistry = null);
 
     internal static async Task<RecoverableRootJob?> ReadRecoverableRootJobAsync(KernelDb db, string actor, int partition,
         string? registry, string? pinnedResult, string? pinnedLive, CancellationToken token)
     {
         if (registry is null) return pinnedResult is null && pinnedLive is null ? new RecoverableRootJob() : null;
-        if (pinnedResult is not null)
-            return pinnedLive is null && pinnedResult == await ReadConsumedRootJobAsync(db, actor, partition, registry, token)
-                ? new(ConsumedId: pinnedResult) : null;
+        if (pinnedResult is not null && !await KeepsConsumedRootJobAsync(db, actor, partition, registry, pinnedResult, token)) return null;
+        var liveRegistry = WithoutConsumedJob(registry, actor, pinnedResult);
+        if (liveRegistry is null) return pinnedLive is null ? new(pinnedResult) : null;
         if (pinnedLive is null) return null;
         if (db.UsesRootParkedTimedJobs)
-            return await ReadParkedTimedJobsAsync(db, actor, partition, registry, pinnedLive, token) is { } protectedJobs
-                ? new(Live: protectedJobs) : null;
-        if (JobRegistry.Read(registry) is not [var job]) return null;
+            return await ReadParkedTimedJobsAsync(db, actor, partition, liveRegistry, pinnedLive, token) is { } protectedJobs
+                ? new(pinnedResult, protectedJobs, liveRegistry) : null;
+        if (JobRegistry.Read(liveRegistry) is not [var job]) return null;
 
         // Opening already authenticated the bodies. The reference rows protect them until timed settlement.
         var rows = await RootLiveJobStatements.For(db).ReadLiveMetadataAsync(db, actor, partition, job.Generation, token);
         var live = DescribeLiveRootJob(rows);
-        return live?.Proof == pinnedLive ? new(Live: live) : null;
+        return live?.Proof == pinnedLive ? new(pinnedResult, live, liveRegistry) : null;
     }
 
     internal static async Task<LiveRootJob?> ReadLiveRootJobAsync(KernelDb db, string actor, int partition, string model,
@@ -125,7 +125,8 @@ public sealed partial class EfStore
     internal static async Task<bool> BindRecoverableRootJobAsync(KernelDb db, string actor, int partition, RecoverableRootJob job,
         CancellationToken token)
     {
-        if (job.Live is not { Ids: var ids }) return await ClearConsumedRootJobAsync(db, actor, partition, job.ConsumedId, token);
+        if (!await ClearConsumedRootJobAsync(db, actor, partition, job.ConsumedId, token)) return false;
+        if (job.Live is not { Ids: var ids }) return true;
 
         // The existing ticket and deadline or published result keep their sequence, due time and generation.
         // Offer them again to the owner following the recovered cohort.

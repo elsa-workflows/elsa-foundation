@@ -1182,8 +1182,7 @@ public sealed class KernelCoordinatorTests
             scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>(), executable.Identity.ArtifactId))!;
         var queued = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(before)), before);
         var arguments = System.Text.Json.JsonSerializer.Deserialize<Native.BackgroundArgs>(Assert.Single(queued.Jobs).Arguments!)!;
-        var deadline = Assert.Single(queued.Native.Waits).Value.Job!.Deadline;
-        Assert.Equal(NativeTurn.DefaultNow + 1_000, deadline);
+        Assert.Equal(1_000, arguments.TimeLimit);
 
         var upgraded = new Elsa.Activities.ActivityRegistry([new(original.Descriptor with { Version = "1.1.0" }, original.Create)]);
         var coordinator = host.NewCoordinator(host.Switch, activityRegistry: upgraded);

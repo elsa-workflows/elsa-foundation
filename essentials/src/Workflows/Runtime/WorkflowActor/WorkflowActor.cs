@@ -357,7 +357,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
             { Model = workflow.Model, History = workflow.History, Ephemeral = workflow.Ephemeral, PublishedStart = workflow.PublishedStart, TestStart = workflow.TestStart };
     }
 
-    private sealed record WorkflowJobArguments(string Model, string? Arguments);
+    internal sealed record WorkflowJobArguments(string Model, string? Arguments);
 
     private sealed class WorkflowJob(IJob original, string? arguments) : IJob
     {

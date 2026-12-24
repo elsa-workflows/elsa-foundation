@@ -228,6 +228,7 @@ internal static class RootSelfTimedParkChecks
 
             async Task<EfStore.RootImage> DriveAsync(Worker owner, Func<EfStore.RootImage, bool> ready)
             {
+                await using var jobs = CheckJobWorkers.Run(store, owner, adapter, scope.Tenant, probe);
                 while (true)
                 {
                     if (await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { } row && ready(row)) return row;
@@ -290,7 +291,7 @@ internal static class RootSelfTimedParkChecks
                         turn.StartJob("work", timeout: TimeSpan.FromSeconds(20));
                         var timers = new List<Contract.TimerSpec>
                         {
-                            Timer("poison", rearm ? 2500 : 850), Timer("arrival", rearm ? 4000 : 1800), Timer("future", 30_000)
+                            Timer("poison", 2500), Timer("arrival", 4000), Timer("future", 30_000)
                         };
                         if (rearm) timers.AddRange([Timer("missing", 3000), Timer("done", 6000)]);
                         turn.State = DurableKeyJson.Write(timers);
