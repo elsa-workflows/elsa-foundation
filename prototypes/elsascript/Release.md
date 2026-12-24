@@ -4,7 +4,7 @@ The sample uses a local bare Git repository. It creates application tag `v4.2.0`
 
 ## Try it locally
 
-Run from the prototype after building Studio. In the packaged tryout, set both `bin` and `cli` to the distribution folder and CLI path as shown in its README.
+Run from the prototype after building Studio. In the packaged tryout, use `bin=.` in the first line below.
 
 ```sh
 bin=Studio/bin/Release/net10.0
@@ -32,9 +32,9 @@ workflow Greeting(): String {
 
 - `@id` stays with a workflow across file moves. `@version` is optional. Reusing an explicit version with changed content blocks release. Publish a higher semantic version or omit the annotation.
 - Automatic numbering begins at 1.0.0. Changed content increments the major number. Unchanged content reuses the allocated version. The planner considers the last allocation even if an entry temporarily disappears.
-- The script fingerprint covers the checked structure, reachable helper bodies, activity signatures and a fixture catalog revision. Maintain that revision when changing fixture implementations. The comparison ignores comments, positions and formatting. The stored workflow package retains the original UTF-8 text and includes an independent digest in its release record.
+- The script fingerprint covers the checked structure, reachable helper bodies, activity signatures, the identity and version of the registered release parser when used, and a fixture catalog revision. Maintain that revision when changing fixture implementations. The comparison ignores comments, positions and formatting. The stored workflow package retains the original UTF-8 text and includes an independent digest in its release record.
 - Supported JSON uses an object or array of version envelopes with `definitionId`, optional `version` and `state.rootActivity`. A single root document with `definitionId` and `rootActivity` also works. Use one entry per ID per release. This is a structural preview and packaging adapter. The fixture executes ElsaScript only. It does not publish JSON into a production Elsa runtime.
-- The local CLI accepts an alternate history through `IReleaseHistory` in host code. `ReleasePlanner.Plan` accepts an `IWorkflowVersionProvider` for automatic increments. Explicit versions and immutable reuse still pass the same checks. `ReleaseManifest` has no dependency on Git. A future integration can supply it to the code that creates application tags. This prototype never rewrites those tags.
+- The CLI uses Git. Hosts can implement `IReleaseHistory` for another history store. `ReleasePlanner.Plan` accepts an `IWorkflowVersionProvider` for automatic increments. Explicit versions and immutable reuse still pass the same checks. `ReleaseManifest` has no dependency on Git. A future integration can supply it to the code that creates application tags. This prototype never rewrites those tags.
 
 ## Use in a release job
 

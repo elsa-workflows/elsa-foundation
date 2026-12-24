@@ -1,4 +1,9 @@
 {
   "extends": "../../../../studio/src/essentials/Elsa.Studio.Hosting/Client/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@codemirror/*": ["../../../../studio/src/essentials/Elsa.Studio.CodeEditor/Client/node_modules/@codemirror/*"]
+    }
+  },
   "include": ["src"]
 }

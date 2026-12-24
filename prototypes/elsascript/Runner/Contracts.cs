@@ -44,6 +44,23 @@ public static class Contracts
         Add("waitForEvidence", evidence, request, Fields(("within", duration)));
         Add("remindOwner", unit, request);
         Add("delay", unit, duration);
+        void Help(string name, string parameters, string text) =>
+            c.Help.Add(name, new(parameters.Split(' '), text, "Local simulation"));
+        Help("currentCandidate", "version", "Find the current release candidate for a version.");
+        Help("requiredPlatforms", "candidate", "List the platforms required to qualify the candidate.");
+        Help("qualify", "candidate platform", "Run one platform check and collect its evidence.");
+        Help("independentReview", "candidate options", "Request an independent review. Reassign after the specified duration.");
+        Help("isCurrent", "candidate", "Check whether this candidate is still current.");
+        Help("summarize", "candidate checks review", "Combine platform evidence and independent review into a release report.");
+        Help("requestApproval", "owner report", "Wait for the owner to approve or hold the release.");
+        Help("reviewCode", "revision", "Review the revision and return blocking findings.");
+        Help("implementFixes", "revision findings", "Apply the findings and return an updated revision and summary.");
+        Help("recordRevision", "revision summary", "Record the revision and change summary.");
+        Help("askMaintainer", "revision review", "Escalate unresolved findings to the maintainer.");
+        Help("waitForEvidence", "request options", "Wait for evidence until the deadline.");
+        Help("remindOwner", "request", "Remind the owner of the outstanding request.");
+        c.Help.Add("delay", new(["duration"], "Suspend until the timer expires.", "Native timer"));
+        RegisteredActivities.Install(c);
         return c;
     }
 

@@ -19,6 +19,7 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
     private readonly object gate = new();
     private readonly SemaphoreSlim running = new(1);
     private Session? pending;
+    private string? runningFile, runningRevision;
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
     public object List()
@@ -88,7 +89,7 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         }
     }
 
-    public async Task<object> Run(RunRequest request)
+    public async Task<object> Run(RunRequest request, Func<object, Task> report)
     {
         var file = Read(request.Name);
         if (request.Revision != file.Revision) throw new RevisionConflict();
@@ -102,7 +103,21 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         try
         {
             if (pending != null) throw new InvalidOperationException("A run is waiting for approval. Reload to review it.");
-            await session.Pump();
+            runningFile = file.Name;
+            runningRevision = file.Revision;
+            var count = 0;
+            string? last = null;
+            await session.Pump(async cp =>
+            {
+                var frames = string.Join(",", cp.Live.Values.Select(p => $"{p.Frame}/{p.Sequence}"));
+                if (last == frames || count > 24) return;
+                last = frames;
+                count++;
+                // Observe a real turn before dispatching its pending operations. Only the local UI is paced.
+                await report(new { cp.RunId, session.Entry, status = "Running", active = count <= 24 ? Active(session) : [],
+                    file = runningFile, revision = runningRevision });
+                if (count <= 12) await Task.Delay(cp.Live.Count >= 4 ? 600 : 300);
+            });
             return Describe(session);
         }
         finally { running.Release(); }
@@ -129,6 +144,9 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         finally { running.Release(); }
     }
 
+    private static object[] Active(Session session) => session.Run.Live.Values
+        .Select(p => new { p.Name, p.At.Line, p.At.Column }).Distinct().ToArray();
+
     private object Describe(Session session)
     {
         var task = session.Run.Pending.FirstOrDefault(r => r.Operation == "requestApproval");
@@ -136,6 +154,7 @@ internal sealed class Workspace(string path, bool packaged, bool writable)
         pending = key == null ? null : session;
         return new { session.Run.RunId, status = session.Run.Status.ToString(), session.Run.Output, task = key,
             owner = task?.Text(0), report = task?[1], session.World.PeakChecks, session.Entry,
-            revision = WorkflowSources.Revision(session.Source) };
+            file = runningFile, revision = runningRevision, active = Active(session), session.Run.Fault,
+            registered = session.Run.Invoked };
     }
 }

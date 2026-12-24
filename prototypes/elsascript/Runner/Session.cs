@@ -46,7 +46,7 @@ public sealed partial class Session
             NativeExecutionModel.Start(workflow, Modes.Durable, Inputs));
     }
 
-    public async Task Pump()
+    public async Task Pump(Func<Checkpoint, Task>? progress = null)
     {
         var (script, model, start) = Load();
         if (Run.ModelVersion != model.StateVersion)
@@ -64,8 +64,17 @@ public sealed partial class Session
             if (envelope != null && (active == null || envelope.Due <= World.Due(active)))
             {
                 await Deliver(envelope, model, start);
-                foreach (var pending in Run.Pending)
-                    World.Admit(pending, Run);
+                if (progress != null && Run.Live.Count > 0) await progress(Run);
+                foreach (var pending in Run.Pending.ToArray())
+                {
+                    if (pending.Operation == RegisteredActivities.Name)
+                    {
+                        var reply = await RegisteredActivities.Execute(pending, Run);
+                        Observe(pending, reply);
+                        SendResponse(pending, reply, script);
+                    }
+                    else World.Admit(pending, Run);
+                }
                 continue;
             }
             if (active == null)

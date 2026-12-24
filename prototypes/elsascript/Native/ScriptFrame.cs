@@ -4,6 +4,12 @@ using Kernel.Native;
 
 namespace ElsaScript.Native;
 
+/// <summary>Observational only. The Native frame owns scheduling and completion.</summary>
+public sealed record CallMarker(string Frame, string? Name, Location At, int Sequence)
+{
+    public const string Prefix = "elsascript.call:";
+}
+
 internal sealed record Handler(int Target, string Name, int Depth);
 
 internal sealed class Activation
@@ -62,14 +68,22 @@ internal sealed class ScriptFrame : CompositeActivity
     protected override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
         var state = context.GetState<Activation>();
+        EndCall(context, state);
         state.Stack.Add(child.Result?.DeepClone());
         Run(context, state);
     }
     protected override void OnChildFaulted(CompositeContext context, ChildFaulted child)
     {
         var state = context.GetState<Activation>();
+        EndCall(context, state);
         if (Handle(context, state, child.Fault))
             Run(context, state);
+    }
+
+    private void EndCall(CompositeContext context, Activation state)
+    {
+        if (Instructions[state.Position - 1].Code == Op.Call)
+            context.Record(CallMarker.Prefix + JsonSerializer.Serialize(new CallMarker(context.FrameId, null, default, state.Sequence)));
     }
 
     private static bool Handle(CompositeContext context, Activation state, ActivityFault fault)
@@ -180,6 +194,8 @@ internal sealed class ScriptFrame : CompositeActivity
                             scope["__items"] = state.Pop()?.DeepClone();
                         var tag = (++state.Sequence).ToString(System.Globalization.CultureInfo.InvariantCulture);
                         context.SetState(state);
+                        if (op.Code == Op.Call)
+                            context.Record(CallMarker.Prefix + JsonSerializer.Serialize(new CallMarker(context.FrameId, op.Name, op.At, state.Sequence)));
                         context.Schedule(context.Children[op.N], tag, scope);
                         return;
                     case Op.Next:

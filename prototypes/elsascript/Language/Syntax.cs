@@ -19,7 +19,7 @@ internal readonly record struct Token(string Text, Location At, int Offset);
 
 internal static class Lexer
 {
-    internal static List<Token> Scan(string source)
+    internal static List<Token> Scan(string source, bool editing = false)
     {
         if (source.Length > 256_000)
             throw new ScriptError(new(1, 1), "Source exceeds 256,000 characters.");
@@ -44,6 +44,7 @@ internal static class Lexer
             {
                 while (i < source.Length && Peek() != '\n')
                     Take();
+                if (editing) tokens.Add(new(source[start..i], at, start));
                 continue;
             }
             if (c == '/' && Peek(1) == '*')
@@ -52,10 +53,9 @@ internal static class Lexer
                 Take();
                 while (i < source.Length && !(Peek() == '*' && Peek(1) == '/'))
                     Take();
-                if (i == source.Length)
-                    throw new ScriptError(at, "Unterminated comment.");
-                Take();
-                Take();
+                if (i < source.Length) { Take(); Take(); }
+                else if (!editing) throw new ScriptError(at, "Unterminated comment.");
+                if (editing) tokens.Add(new(source[start..i], at, start));
                 continue;
             }
             if (c == '"')
@@ -68,9 +68,8 @@ internal static class Lexer
                     if (i < source.Length)
                         Take();
                 }
-                if (i == source.Length)
-                    throw new ScriptError(at, "Unterminated string.");
-                Take();
+                if (i < source.Length) Take();
+                else if (!editing) throw new ScriptError(at, "Unterminated string.");
             }
             else if (char.IsAsciiLetterOrDigit(c) || c == '_')
                 while (char.IsAsciiLetterOrDigit(Peek()) || Peek() == '_')
@@ -80,7 +79,7 @@ internal static class Lexer
                 Take();
                 Take();
             }
-            else if ("@{}()[]=!,;:.?+-*/%<>".Contains(c))
+            else if (editing || "@{}()[]=!,;:.?+-*/%<>".Contains(c))
                 Take();
             else
                 throw new ScriptError(at, $"Unexpected character '{c}'.");
@@ -123,6 +122,7 @@ public sealed record Syntax(Kind Kind, Location At, string Name = "", params Syn
     public JsonNode? Value { get; init; }
     public Shape? Annotation { get; init; }
     public int Limit { get; init; } = int.MaxValue;
+    public (int Start, int End)? CallRange { get; init; }
     public (int Start, int Length)? LiteralRange { get; init; }
 }
 
@@ -463,6 +463,9 @@ internal sealed class Parser(string source)
         if (t.Text == "await")
             throw Error("Calls already wait. Remove 'await'.");
         var name = Name();
-        return Eat("(") ? new(Kind.Call, t.At, name, Items(")", () => Expr())) : new(Kind.Read, t.At, name);
+        if (!Eat("(")) return new(Kind.Read, t.At, name);
+        var arguments = Items(")", () => Expr());
+        return new(Kind.Call, t.At, name, arguments)
+            { CallRange = (t.Offset, tokens[index - 1].Offset + 1) };
     }
 }

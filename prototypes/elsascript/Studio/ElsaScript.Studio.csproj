@@ -8,6 +8,9 @@
     <ProjectReference Include="../../../studio/src/essentials/Elsa.Studio.Hosting.Themes/Elsa.Studio.Hosting.Themes.csproj" />
     <ProjectReference Include="../../../essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj" />
     <Content Update="shells.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Studio resolves DI from ASP.NET. The sibling CLI uses the base runtime and needs its own copies. -->
+    <Content Include="../Runner/bin/$(Configuration)/$(TargetFramework)/Microsoft.Extensions.DependencyInjection.dll;../Runner/bin/$(Configuration)/$(TargetFramework)/Microsoft.Extensions.DependencyInjection.Abstractions.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="OrderDispatch.cs" />
     <EmbeddedResource Include="../examples/release.elsa" LogicalName="ReleaseTemplate" />
   </ItemGroup>

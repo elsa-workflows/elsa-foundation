@@ -42,7 +42,7 @@ async function main() {
   console.log("Chromium", browser.version());
   async function visit(url, width = 1440, mode = "light") {
     const p = await browser.newPage({ viewport: { width, height: 940 }, colorScheme: mode });
-    p.on("pageerror", e => errors.push(e.message));
+    p.on("pageerror", e => { console.error(e.message); errors.push(e.message); });
     p.on("response", r => {
       if (r.status() >= 400 && ![400,409].includes(r.status()) && !r.url().endsWith("/theme-store/capabilities/management"))
         errors.push(r.status() + " " + r.url());
@@ -71,6 +71,86 @@ async function main() {
       const release = path.join(folder, "Release.elsa");
       const original = fs.readFileSync(release, "utf8");
       await capture(p, "release");
+      const active = p.locator(".es-map [data-live] > .es-label");
+      const selected = p.locator(".es-map [data-selected] > .es-label");
+      const token = (kind,text) => p.locator(".es-token-"+kind).filter({hasText:text}).first();
+      const jumps = label => p.locator(".es-jump").filter({hasText:label}).first();
+      const menu = p.locator(".cm-tooltip-autocomplete");
+      await expect(token("duration","24h")).toBeVisible();
+      await expect(token("comment","Keep")).toBeVisible();
+      await expect(token("annotation","id")).toBeVisible();
+      await token("call","independentReview").click();
+      await expect(selected).toContainText("independentReview");
+      await jumps("CheckPlatforms").click();
+      await expect(p.locator(".cm-activeLine")).toContainText("checks: CheckPlatforms");
+      await p.keyboard.press("F12");
+      await expect(p.locator(".cm-activeLine")).toContainText("workflow CheckPlatforms");
+      await expect(selected).toContainText("CheckPlatforms");
+      await capture(p,"definition");
+      await token("call","summarize").click();
+      await p.keyboard.press("ArrowRight");
+      await p.locator(".cm-line").filter({hasText:"const report ="}).click();
+      await p.keyboard.press("End");
+      await p.keyboard.press("ArrowLeft");
+      await expect(p.locator(".es-hint")).toContainText("Parameter · review");
+      await capture(p,"signature");
+      await token("field","ready").dblclick();
+      await p.keyboard.press("Backspace");
+      await expect(p.locator(".es-warning")).toContainText("identifier");
+      await expect(p.locator(".es-map")).toHaveAttribute("data-stale","true");
+      await expect(p.locator(".es-map")).toContainText("requestApproval");
+      await expect(timeout).toHaveCount(0);
+      await expect(button("Run")).toBeDisabled();
+      await p.keyboard.press("Control+Space");
+      await expect(menu).toContainText("candidate");
+      await expect(menu).toContainText("checks");
+      await expect(menu).toContainText("review");
+      await expect(menu).toContainText("ready");
+      await capture(p,"completion");
+      await menu.getByRole("option").filter({hasText:"ready"}).click();
+      await expect(timeout).toHaveValue("24h");
+      await expect(button("Run")).toBeEnabled();
+      await expect(source).toContainText("report.ready");
+      console.log("PASS  syntax, linked cursor and diagram, F12, signature, incomplete member, stale guard, completion");
+      await choose.selectOption("Version.elsa");
+      await token("call","parseRelease").hover();
+      await expect(p.locator(".es-doc")).toContainText("Releases.ParseRelease v1.0.0");
+      await capture(p,"registry-hover");
+      await p.mouse.move(10,10);
+      await token("call","parseRelease").dblclick();
+      await p.keyboard.type("pars");
+      await expect(menu).toContainText("parseRelease");
+      await capture(p,"registry-completion");
+      await menu.getByRole("option").filter({hasText:"parseRelease"}).click();
+      await expect(button("Run")).toBeEnabled();
+      await source.click();
+      await p.keyboard.press("ControlOrMeta+a");
+      const versionSource = fs.readFileSync(path.join(folder,"Version.elsa"),"utf8");
+      await p.keyboard.insertText(versionSource.replace('parseRelease("4.0.0-rc.2")', 'parseRelease(42)'));
+      await expect(p.locator(".es-warning")).toContainText("Expected String");
+      await expect(p.locator(".cm-lintRange-error")).toHaveText("42");
+      await capture(p,"input-error");
+      await button("Show error").click();
+      await expect(p.locator(".cm-activeLine")).toContainText("parseRelease(42)");
+      await p.keyboard.press("ControlOrMeta+a");
+      await p.keyboard.insertText(versionSource.replace("    const release = ", " const   release="));
+      await button("Format").click();
+      await expect(button("Run")).toBeEnabled();
+      await expect(source).toContainText("const release = parseRelease");
+      await source.click();
+      await p.keyboard.press("ControlOrMeta+z");
+      await expect(source).toContainText("const   release=");
+      await button("Format").click();
+      await expect(button("Run")).toBeEnabled();
+      await button("Run").click();
+      await p.waitForFunction(() => document.querySelector(".es-executing")?.textContent === "parseRelease"
+        && document.querySelector(".es-map [data-live] > .es-label")?.textContent.includes("parseRelease"));
+      await expect(p.locator(".es-result")).toContainText("v4.0.0-rc.2 (preview)");
+      await expect(p.locator(".es-result")).toContainText("Registered activity · Releases.ParseRelease v1.0.0");
+      await expect(active).toHaveCount(0);
+      await capture(p,"registered");
+      console.log("PASS  registered activity documentation, typed diagnostic, formatting, undo, dispatch and output");
+      await choose.selectOption("Release.elsa");
       await timeout.selectOption("48h");
       await expect(source).toContainText("48h");
       await button("Undo edit").click();
@@ -83,16 +163,31 @@ async function main() {
       await expect(timeout).toHaveValue("12h");
       await capture(p,"reopened");
       await button("Run").click();
+      await p.waitForFunction(() => {
+        const count = selector => [...document.querySelectorAll(selector)].filter(n => n.textContent.includes("qualify")).length;
+        return count(".es-executing") === 3 && count(".es-map [data-live] > .es-label") === 3;
+      });
+      await capture(p, "parallel");
       await button("Approve").waitFor();
+      await expect(active).toContainText("requestApproval");
+      await expect(p.locator(".es-executing")).toHaveText("requestApproval");
       await expect(button("Run")).toBeDisabled();
       await expect(p.locator(".es-checks")).toContainText("linux passed");
       const pending = await p.locator(".es-result small").innerText();
       await choose.selectOption("Review.elsa");
+      await expect(active).toHaveCount(0);
+      await expect(p.locator(".es-executing")).toHaveCount(0);
       await expect(p.locator(".es-result small")).toHaveText(pending);
       await p.reload();
       await expect(p.locator(".es-result small")).toHaveText(pending);
       await expect(button("Run")).toBeDisabled();
+      await expect(active).toContainText("requestApproval");
       await capture(p, "approval");
+      await timeout.selectOption("48h");
+      await expect(active).toHaveCount(0);
+      await expect(p.locator(".es-executing")).toHaveCount(0);
+      await button("Undo edit").click();
+      await expect(active).toContainText("requestApproval");
       await button("Approve").click();
       await expect(p.locator(".es-result")).toContainText("approved");
       await choose.selectOption("Dispatch.json");
@@ -128,7 +223,7 @@ async function main() {
       const cli = path.join(path.dirname(host),"elsascript-cli.dll");
       const receipt = execFileSync("python3",[path.join(__dirname,"../demo_release.py"),artifact,folder,cli],{encoding:"utf8"});
       fs.writeFileSync(path.join(evidence,"receipt.json"),receipt);
-      assert.equal(JSON.parse(receipt).manifest.workflows.length,4);
+      assert.equal(JSON.parse(receipt).manifest.workflows.length,5);
       await choose.selectOption("Release.elsa");
       await timeout.selectOption("8h");
       fs.writeFileSync(release,original + "// external change\n");
@@ -139,7 +234,7 @@ async function main() {
       await capture(p, "conflict");
       await p.close();
       console.log("PASS  cancel, keyboard, create, invalid source, repair, save, run, stale edit");
-      for (const [width, mode] of [[1440,"dark"],[390,"light"],[360,"dark"]]) {
+      for (const [width, mode] of [[1440,"dark"],[390,"light"],[390,"dark"],[360,"light"],[360,"dark"]]) {
         const small = await visit(url,width,mode);
         await capture(small, mode + "-" + width);
         await small.close();
@@ -168,6 +263,10 @@ async function main() {
       await p.getByRole("button",{name:"Hold",exact:true}).click();
       await expect(p.locator(".es-result")).toContainText("held");
       await capture(p,"package");
+      await p.getByLabel("Workflow file").selectOption("Version.elsa");
+      await expect(p.getByRole("button",{name:"Format",exact:true})).toHaveCount(0);
+      await p.getByRole("button",{name:"Run",exact:true}).click();
+      await expect(p.locator(".es-result")).toContainText("v4.0.0-rc.2 (preview)");
       await p.getByLabel("Workflow file").selectOption("demo.greeting.elsa");
       await p.getByRole("button",{name:"Run",exact:true}).click();
       await expect(p.locator(".es-result")).toContainText("Hello, Elsa!");
@@ -175,6 +274,10 @@ async function main() {
       console.log("PASS  offline package, version, hold");
     });
     assert.deepEqual(errors,[]);
+  } catch (e) {
+    for (const context of browser.contexts())
+      for (const page of context.pages()) await page.screenshot({path:path.join(evidence,"failure.png")}).catch(()=>{});
+    throw e;
   } finally { await browser.close(); fs.rmSync(temp,{recursive:true,force:true}); }
 }
 main().catch(e=>{ console.error(e); process.exitCode=1; });

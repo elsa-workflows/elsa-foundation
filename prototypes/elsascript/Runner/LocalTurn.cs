@@ -17,6 +17,10 @@ public sealed class Checkpoint
     public JsonNode State { get; set; } = null!;
     public List<Envelope> Queue { get; set; } = [];
     public List<Request> Pending { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Dictionary<string, CallMarker> Live { get; } = new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public HashSet<string> Invoked { get; } = new();
     public List<string> History { get; set; } = [];
     public long Now { get; set; }
     public int Serial { get; set; }
@@ -34,6 +38,12 @@ internal sealed class LocalTurn(Checkpoint cp, WorkflowStart start, Message mess
     public object? Ambient => null;
     public void Record(object entry)
     {
+        if (entry is string marker && marker.StartsWith(CallMarker.Prefix, StringComparison.Ordinal))
+        {
+            var call = JsonSerializer.Deserialize<CallMarker>(marker[CallMarker.Prefix.Length..])!;
+            if (call.Name == null) cp.Live.Remove(call.Frame);
+            else cp.Live[call.Frame] = call;
+        }
         if (entry is string line && line.StartsWith(Request.Prefix, StringComparison.Ordinal))
         {
             var call = JsonSerializer.Deserialize<Request>(line[Request.Prefix.Length..])!;
@@ -48,6 +58,7 @@ internal sealed class LocalTurn(Checkpoint cp, WorkflowStart start, Message mess
         cp.Fault = subStatus;
         if (status != ActorStatus.Running)
         {
+            cp.Live.Clear();
             cp.Pending.Clear();
             cp.Queue.Clear();
         }

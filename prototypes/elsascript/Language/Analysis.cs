@@ -51,8 +51,10 @@ public sealed record Shape(string Name, Shape? Element = null, Dictionary<string
 }
 
 public sealed record Signature(Shape Result, params Shape[] Inputs);
+public sealed record CallHelp(string[] Parameters, string Documentation, string Origin);
 public sealed class Catalog
 {
+    public Dictionary<string, CallHelp> Help { get; } = new();
     public Dictionary<string, Signature> Calls { get; } = new();
     public Dictionary<string, Shape> Types { get; } = new();
     public Catalog()
@@ -82,9 +84,9 @@ public sealed record Script(Dictionary<string, Definition> Workflows, Dictionary
     public static Script Compile(string source, Catalog catalog) => new Checker(new Parser(source).Parse(), catalog).Check();
 }
 
-internal sealed class Checker(Dictionary<string, Definition> definitions, Catalog catalog)
+internal sealed class Checker(Dictionary<string, Definition> definitions, Catalog catalog, CursorProbe? probe = null)
 {
-    private sealed record Local(Shape Type, bool Mutable, Shape Declared);
+    private sealed record Local(Shape Type, bool Mutable, Shape Declared, Location Declaration);
     private sealed class Scope : Dictionary<string, Local>
     {
         public Scope() { }
@@ -95,7 +97,7 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
         }
         public void Bind(string name, Shape type, Location at, bool mutable = false)
         {
-            if (!TryAdd(name, new(type, mutable, type)))
+            if (!TryAdd(name, new(type, mutable, type, at)))
                 throw new ScriptError(at, $"Duplicate or shadowed binding '{name}'.");
         }
         public Local Find(string name, Location at) => TryGetValue(name, out var item) ? item
@@ -298,6 +300,8 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
     {
         var p = x.Parts;
         var at = x.At;
+        if (probe != null && (probe.At == at || probe.EnclosingCall == at && probe.Bindings == null))
+            probe.Bindings = env.ToDictionary(e => e.Key, e => (e.Value.Type, e.Value.Declaration));
         Shape E(int i) => Expression(p[i], env);
         Shape type;
         switch (x.Kind)
@@ -309,7 +313,9 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
                 type = env.Find(x.Name, at).Type;
                 break;
             case Kind.Field:
-                type = Field(E(0), x.Name, at);
+                var receiver = E(0);
+                if (probe?.At == at) probe.Receiver = receiver;
+                type = Field(receiver, x.Name, at);
                 break;
             case Kind.Index:
                 type = Item(E(0), at);
@@ -371,6 +377,7 @@ internal sealed class Checker(Dictionary<string, Definition> definitions, Catalo
             default:
                 throw new ScriptError(at, "Invalid expression.");
         }
+        if (probe?.At == at) probe.Type = type;
         return expressions[x] = type;
     }
 

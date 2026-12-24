@@ -11,7 +11,7 @@ return await Cli.MainAsync(args);
 internal static class Cli
 {
     private const string Usage = """
-        ElsaScript 0.2 · innovation CLI · local fixture host
+        ElsaScript 0.3 · innovation CLI · local host
         release --help                   Plan, package or tag a committed workflow directory
         try [FILE]                       Guided local run with interactive owner decisions
         check FILE                       Validate all definitions and bindings
@@ -39,7 +39,7 @@ internal static class Cli
             if (args[0] == "catalog")
             {
                 var catalog = Contracts.Create();
-                Print(new { activities = catalog.Calls, types = catalog.Types });
+                Print(new { activities = catalog.Calls, types = catalog.Types, help = catalog.Help });
                 return 0;
             }
             if (args.Length < 2)

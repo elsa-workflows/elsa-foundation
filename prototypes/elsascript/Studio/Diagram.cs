@@ -6,8 +6,9 @@ using ElsaScript.Native;
 namespace Innovation.Studio;
 
 internal sealed record PreviewRequest(string Name, string Source, string? Entry);
+internal sealed record ToolRequest(string Source, int Position = 0);
 internal sealed record TimeoutEdit(int Start, string Literal);
-internal sealed record Step(string Label, string Kind, Step[] Children, int? Line = null, TimeoutEdit? Timeout = null);
+internal sealed record Step(string Label, string Kind, Step[] Children, int? Line = null, TimeoutEdit? Timeout = null, int? From = null, int? To = null, int Column = 1);
 
 internal static class Diagram
 {
@@ -25,7 +26,19 @@ internal static class Diagram
             var roots = docs.Select(doc => Activity(((doc["state"] ?? doc)["rootActivity"] ?? doc).AsObject())).ToArray();
             return new { diagram = roots.Length == 1 ? roots[0] : new Step("Definitions", "collection", roots) };
         }
-        var script = Script.Compile(request.Source, Contracts.Create());
+        var catalog = Contracts.Create();
+        var service = new LanguageService(catalog);
+        var colors = service.Highlight(request.Source);
+        try { return ProjectScript(request, catalog, colors); }
+        catch (ScriptError e)
+        {
+            return new { colors, problem = new { message = e.Message, range = LanguageService.Diagnostic(request.Source, e.At) } };
+        }
+    }
+
+    private static object ProjectScript(PreviewRequest request, Catalog catalog, SpanInfo[] colors)
+    {
+        var script = Script.Compile(request.Source, catalog);
         var entry = request.Entry != null && script.Workflows.ContainsKey(request.Entry)
             ? request.Entry : script.Workflows.Keys.First();
         var definition = script.Workflows[entry];
@@ -33,7 +46,9 @@ internal static class Diagram
         return new
         {
             entry, entries = script.Workflows.Keys, id = definition.Id, version = definition.Version,
-            inputs = Contracts.Defaults(entry), diagram = Visit(definition.Body, request.Source) with { Label = entry }
+            inputs = Contracts.Defaults(entry), colors,
+            diagrams = script.Workflows.Values.Select(d => new { d.Name, line = d.At.Line,
+                tree = Visit(d.Body, request.Source) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
         };
     }
 
@@ -44,15 +59,15 @@ internal static class Diagram
         if (node.Kind is Kind.Bind or Kind.Unpack or Kind.Discard or Kind.Assign &&
             node.Parts[0].Kind is Kind.Call or Kind.Parallel or Kind.Map) return Child(node.Parts[0]);
         if (node.Kind == Kind.Parallel)
-            return new("Parallel", "parallel", node.Parts.Select(Branch).ToArray(), node.At.Line);
+            return new("Parallel", "parallel", node.Parts.Select(Branch).ToArray(), node.At.Line, Column: node.At.Column);
         if (node.Kind == Kind.If)
         {
             var branches = new[] { new Step("Then", "branch", [Child(node.Parts[1])]),
                 new Step("Else", "branch", node.Parts[2].Parts.Length == 0 ? [] : [Child(node.Parts[2])]) };
-            return new("If " + Expression(node.Parts[0]), "decision", branches, node.At.Line);
+            return new("If " + Expression(node.Parts[0]), "decision", [.. Calls(node.Parts[0]).Select(Child), .. branches], node.At.Line, Column: node.At.Column);
         }
         if (node.Kind == Kind.Try)
-            return new("Try", "group", [Child(node.Parts[0]), new("Catch", "branch", [Child(node.Parts[1])])], node.At.Line);
+            return new("Try", "group", [Child(node.Parts[0]), new("Catch", "branch", [Child(node.Parts[1])])], node.At.Line, Column: node.At.Column);
         if (node.Kind is Kind.For or Kind.Map or Kind.While or Kind.Do)
         {
             var limit = node.Limit == int.MaxValue ? "" : $" · limit {node.Limit}";
@@ -61,10 +76,10 @@ internal static class Diagram
                 Kind.Map => $"Parallel for {node.Name}{limit}", Kind.For => $"For {node.Name}",
                 Kind.Do => "Do while " + Expression(node.Parts[0]), _ => "While " + Expression(node.Parts[0])
             };
-            return new(loop, "loop", [Child(node.Parts[1])], node.At.Line);
+            return new(loop, "loop", [Child(node.Parts[1])], node.At.Line, Column: node.At.Column);
         }
         if (node.Kind == Kind.Block)
-            return new("", "block", node.Parts.Select(Child).ToArray(), node.At.Line);
+            return new("", "block", node.Parts.Select(Child).ToArray(), node.At.Line, Column: node.At.Column);
         if (node.Kind == Kind.Call)
         {
             TimeoutEdit? edit = null;
@@ -72,7 +87,8 @@ internal static class Diagram
                 Array.IndexOf(options.Keys, "reassignAfter") is int index && index >= 0 &&
                 options.Parts[index] is { Kind: Kind.Literal, Name: "Duration", LiteralRange: { } range })
                 edit = new(range.Start, source.Substring(range.Start, range.Length));
-            return new(node.Name, "call", node.Parts.Where(p => p.Kind == Kind.Call).Select(Child).ToArray(), node.At.Line, edit);
+            return new(node.Name, "call", node.Parts.SelectMany(Calls).Select(Child).ToArray(), node.At.Line, edit,
+                node.CallRange?.Start, node.CallRange?.End, node.At.Column);
         }
         var label = node.Kind switch
         {
@@ -80,8 +96,11 @@ internal static class Diagram
             Kind.Return when node.Parts.Length > 0 => "Return " + Expression(node.Parts[0]),
             _ => node.Kind.ToString()
         };
-        return new(label, "step", node.Parts.Where(p => p.Kind is Kind.Call or Kind.Parallel or Kind.Map).Select(Child).ToArray(), node.At.Line);
+        return new(label, "step", node.Parts.SelectMany(Calls).Select(Child).ToArray(), node.At.Line, Column: node.At.Column);
     }
+
+    private static IEnumerable<Syntax> Calls(Syntax node) => node.Kind is Kind.Call or Kind.Parallel or Kind.Map
+        ? [node] : node.Parts.SelectMany(Calls);
 
     private static string Expression(Syntax x) => x.Kind switch
     {

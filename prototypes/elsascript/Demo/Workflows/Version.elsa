@@ -1,0 +1,6 @@
+@id("elsa.version")
+workflow ReleaseVersion(): String {
+    const release = parseRelease("4.0.0-rc.2")
+    if (release.prerelease) return release.tag + " (preview)"
+    return release.tag
+}

@@ -58,7 +58,28 @@ api.MapGet("/template", () =>
 api.MapGet("/file", (string name) => workspace.Read(name));
 api.MapPost("/save", (SaveRequest req) => workspace.Save(req));
 api.MapPost("/preview", (PreviewRequest req) => Diagram.Project(req));
-api.MapPost("/run", (RunRequest req) => workspace.Run(req));
+var language = new LanguageService(Contracts.Create());
+api.MapPost("/language", (ToolRequest req) => language.Query(req.Source, req.Position));
+api.MapPost("/format", (ToolRequest req) => new { source = language.Format(req.Source) });
+api.MapPost("/run", async (RunRequest req, HttpContext http) =>
+{
+    http.Response.ContentType = "application/x-ndjson";
+    async Task Write(object item)
+    {
+        if (http.RequestAborted.IsCancellationRequested) return;
+        await http.Response.WriteAsync(JsonSerializer.Serialize(item, JsonSerializerOptions.Web) + "\n");
+        await http.Response.Body.FlushAsync();
+    }
+    try
+    {
+        var result = await workspace.Run(req, Write);
+        await Write(new { result });
+    }
+    catch (Exception e) when (http.Response.HasStarted && e is InvalidDataException or InvalidOperationException or ScriptError)
+    {
+        await Write(new { error = e.Message });
+    }
+});
 api.MapGet("/pending", workspace.Pending);
 api.MapPost("/decide", (Decision req) => workspace.Decide(req));
 app.MapElsaStudio();

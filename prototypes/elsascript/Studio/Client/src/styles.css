@@ -85,3 +85,64 @@
 @media (pointer: coarse) {
   .es-workspace :is(button,input,select,summary) { min-height: 44px; }
 }
+
+/* The script module supplies only the language surface. Studio owns shell and controls. */
+.es-script {
+  --es-keyword: light-dark(#783a9b, #d6a5ff);
+  --es-call: light-dark(#0c56a4, #91c6ff);
+  --es-type: light-dark(#006a68, #69d6c6);
+  --es-string: light-dark(#9a4105, #ffbb84);
+  --es-annotation: light-dark(#9e275e, #ff9ec6);
+}
+.es-script .cm-editor { border: 0; font-size: 13px; }
+.es-script .cm-editor.cm-focused { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+.es-script .cm-scroller { min-height: 270px; font-family: var(--studio-font-mono); line-height: 1.65; }
+.es-script .cm-content { padding: 10px 0; caret-color: var(--studio-text); }
+.es-script .cm-line { padding: 0 12px; }
+.es-script .cm-gutters { background: var(--studio-surface); color: var(--studio-text-muted); border-color: var(--studio-border); }
+.es-script .cm-lineNumbers .cm-gutterElement { padding: 0 9px; }
+.es-script .cm-activeLine { background-color: color-mix(in srgb,var(--studio-accent) 7%,transparent); }
+.es-script .cm-content ::selection, .es-script .cm-content::selection { background: color-mix(in srgb,var(--studio-accent) 26%,transparent); }
+.es-token-keyword { color: var(--es-keyword); font-weight: 600; }
+.es-token-type,.es-token-field { color: var(--es-type); }
+.es-token-call { color: var(--es-call); font-weight: 550; }
+.es-token-string, .es-token-number { color: var(--es-string); }
+.es-token-annotation,.es-token-duration { color: var(--es-annotation); font-weight: 600; }
+.es-token-comment { color: var(--studio-text-muted); font-style: italic; }
+.es-script .cm-tooltip { font-size: 12px; max-width: min(440px, 85vw); }
+.es-script .cm-tooltip-autocomplete > ul > li { padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; }
+.es-script .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--studio-accent); color: var(--studio-accent-contrast,white); }
+.es-script .cm-completionDetail { opacity: .9; margin-left: 14px; }
+.es-hint, .es-doc, .es-script .cm-completionInfo {
+  padding: 9px 12px; font-size: 12px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere;
+}
+.es-hint { display: flex; flex-wrap: wrap; gap: 5px 12px; border-top: 1px solid var(--studio-border); font-family: var(--studio-font-ui); }
+.es-hint > span { color: var(--studio-text-muted); }
+.es-hint > strong { color: var(--es-type); }
+.es-map > .es-node + .es-node { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--studio-border); }
+.es-label .es-jump {
+  color: inherit; background: transparent; padding: 0; border: 0; cursor: pointer; font: inherit; text-align: left;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.es-jump:hover { text-decoration: underline; }
+.es-jump:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 3px; }
+.es-map .es-node[data-selected] > .es-label { color: var(--es-call, var(--studio-text)); }
+.es-map .es-node[data-selected]:not(.es-block), .es-node[data-selected].es-block > .es-label {
+  box-shadow: 0 0 0 2px var(--studio-accent); background: color-mix(in srgb, var(--studio-accent) 9%, var(--studio-surface));
+}
+.es-node[data-live], .es-script .cm-line.es-live-line {
+  background: color-mix(in srgb, var(--studio-success) 13%, var(--studio-surface)) !important;
+  box-shadow: inset 3px 0 var(--studio-success);
+}
+.es-executing { text-decoration: underline 2px var(--studio-success); text-underline-offset: 3px; }
+.es-live, .es-receipt { color: var(--studio-success-fg); font-size: 12px; overflow-wrap: anywhere; }
+.es-activity,.es-receipt { padding: 5px 0; overflow-wrap: anywhere; }
+.es-map[data-stale] { background: var(--studio-bg); }
+.es-warning button { margin-left: 8px; }
+.es-workspace .studio-code-editor-header code { overflow-wrap: anywhere; min-width: 0; }
+@container (max-width: 840px) {
+  .es-script .cm-scroller { min-height: 200px; }
+  .es-script .cm-completionDetail { display: none; }
+  .es-script .cm-line { padding: 0 5px; }
+  .es-script .cm-lineNumbers .cm-gutterElement { padding: 0 5px; }
+}

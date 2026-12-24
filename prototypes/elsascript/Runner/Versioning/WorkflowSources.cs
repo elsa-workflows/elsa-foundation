@@ -71,6 +71,8 @@ public static class WorkflowSources
             json.WriteStartArray();
             json.WriteStringValue(name);
             JsonSerializer.Serialize(json, script.Signatures[name], ReleaseJson.Options);
+            if (name == RegisteredActivities.Name)
+                json.WriteStringValue($"{RegisteredActivities.Descriptor.Type}@{RegisteredActivities.Descriptor.Version}");
             if (script.Workflows.TryGetValue(name, out var definition))
             {
                 JsonSerializer.Serialize(json, definition.Parameters.Keys);

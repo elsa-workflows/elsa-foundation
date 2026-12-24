@@ -270,6 +270,54 @@ Check(Next(greeting + " workflow Unused() {}").Record.Manifest.Workflows.Single(
 Check(Next(greeting.Replace("Hello", "Hi")).Record.Manifest.Workflows.Single().Version == "1.2.4", "Custom increment ignored");
 Check(Next("@version(\"2.0.0\") " + greeting).Record.Manifest.Workflows.Single().Version == "2.0.0", "Explicit bump ignored");
 await Refuse(() => Task.FromResult(Next("@version(\"1.2.3+alias\") " + greeting)), "Build metadata cannot create another version");
+var timer = Session.Create("workflow Timer() { delay(1s) }", "Timer", new(), new());
+var frames = new List<CallMarker>();
+await timer.Pump(cp => { frames.AddRange(cp.Live.Values); return Task.CompletedTask; });
+Check(frames.Any(x => x.Name == "delay" && x.At == new Location(1, 20)) && timer.Run.Live.Count == 0, "Timer markers");
+var service = new LanguageService(Contracts.Create());
+LanguageInfo At(string text)
+{
+    var pos = text.IndexOf('|');
+    return service.Query(text.Remove(pos, 1), pos);
+}
+var typed = At(Sample("release").Replace("report.ready", "report.|"));
+Check(typed.Items.Select(i => i.Label).Order().SequenceEqual(new[] { "candidate", "checks", "ready", "review" }), "Report members while incomplete");
+Check(At(Sample("release").Replace("report.ready", "report.checks[0].|")).Items.Any(s => s.Label == "passed"), "Indexed receiver");
+Check(At(Sample("release").Replace("report.ready", "report.review.|")).Items.Any(s => s.Label == "blockers"), "Chained member");
+var nested = At(Sample("release").Replace("CheckPlatforms(rc),", "CheckPlatforms(r|c),"));
+Check(nested.Items.Any(i => i.Label == "rc") && nested.Items.All(i => i.Label != "checks" && i.Label != "review"), "Sibling leakage");
+Check(nested.Definition == Sample("release").IndexOf("rc ="), "Local declaration");
+Check(At(Sample("release").Replace("CheckPlatforms(rc),", "CheckPlat|forms(rc),")).Definition ==
+      Sample("release").LastIndexOf("CheckPlatforms"), "Workflow definition");
+Check(At(Sample("release").Replace("summarize(rc, checks", "summarize(rc, |checks")).Signature?.Parameter == "checks", "Active parameter");
+Check(At("workflow X() { return independentReview(currentCandidate(\"4.0\"), {|").Signature?.Parameter == "options", "Nested argument");
+Check(At("workflow X(rc: Candidate) { return qualify(|) }").Items.Any(i => i.Label == "rc"), "Argument scope");
+Check(At("workflow X() { // report.|\n}").Items.Length == 0, "Comment");
+Check(At("workflow X() { const n = parseRelease(\"4.0.0\")\n return n.|").Items.Any(i => i.Label == "prerelease" && i.Detail == "Bool"), "Partial draft");
+Check(At("workflow X() { return par| }").Items.Single(i => i.Label == "parseRelease").Documentation.Contains("Releases.ParseRelease"), "Registration completion");
+Check(At("workflow X() { return parseRel|ease(\"4.0.0\") }").Hover!.Contains("version: String"), "Descriptor help");
+Check(At("workflow X() { return parseRelease(|").Signature?.Parameter == "version", "Incomplete signature");
+Reject("workflow W() { return parseRelease(42) }", "Expected String");
+var registered = await Run("workflow W() { return parseRelease(\"4.0.0-rc.2\") }");
+Check(registered.Run.Output!["tag"]!.GetValue<string>() == "v4.0.0-rc.2" &&
+    registered.Run.Output["prerelease"]!.GetValue<bool>() && registered.Run.History.Any(s => s.Contains("registered Releases.ParseRelease 1.0.0")), "Activity callback");
+Check((await Run("workflow W() { return parseRelease(\"bad\") }")).Run.Fault == "InvalidVersion", "Activity fault");
+Check(!(await Run("workflow W() { return parseRelease(\"4.1.0\").prerelease }")).Run.Output!.GetValue<bool>(), "Stable flag");
+const string messy = "@id(\"demo\")\r\nworkflow  X( ):String{\r\n// 🛠️  Keep this.\r\n const   t=\"a   b\"\r\nreturn t\r\n}\r\n";
+var pretty = service.Format(messy);
+Check(pretty.Contains("    const t = \"a   b\"\r\n") && pretty.Contains("// 🛠️  Keep this.\r\n") && service.Format(pretty) == pretty, "Formatting");
+foreach (var sample in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "examples"), "*.elsa"))
+{
+    var before = File.ReadAllText(sample);
+    var after = service.Format(before);
+    Check(service.Format(after) == after, "Format idempotence " + sample);
+    var a = Script.Compile(before, Contracts.Create());
+    var b = Script.Compile(after, Contracts.Create());
+    Check(a.Workflows.Values.All(w => WorkflowSources.Fingerprint(a, w) == WorkflowSources.Fingerprint(b, b.Workflows[w.Name])), "Semantics " + sample);
+}
+Check(service.Highlight("@id(\"x\") workflow X() { delay(24h) /* note */ }").Select(t => t.Kind).ToHashSet()
+    .IsSupersetOf(["keyword", "call", "annotation", "string", "duration", "comment"]), "Highlights");
+Check(LanguageService.Diagnostic("x.foo", new(1, 2)) == new SpanInfo(2, 5, "error"), "Field range");
 Console.WriteLine($"Passed {count} assertions on the Native model, fixture host, language and releases.");
 
 internal sealed class TestVersions : IWorkflowVersionProvider

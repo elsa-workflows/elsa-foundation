@@ -1,6 +1,6 @@
-# ElsaScript 0.2 · Innovation
+# ElsaScript 0.3 · Innovation
 
-This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one extra feature and a local fixture host.
+This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and a registered release activity.
 
 ## Open Studio
 
@@ -13,11 +13,26 @@ cp -R Demo/Workflows "$demo/"
 dotnet Studio/bin/Release/net10.0/ElsaScript.Studio.dll --folder "$demo/Workflows" --write --open
 ```
 
-In **Release.elsa**, change **Reassign after** from 24h to 12h. Check that the comment survives, undo the edit, then change it again. Save, reload and run. Choose **Approve** or **Hold** in the local fixture. Select **CheckPlatforms** to inspect its three branches. Use **New script** for a fresh file. The editor saves drafts even with diagnostics and runs only valid saved sources. A revision conflict preserves your unsaved text. Copy it before choosing Reload.
+In **Release.elsa**, change **Reassign after** from 24h to 12h. Check that the comment survives, undo the edit, then change it again. Save, reload and run. Choose **Approve** or **Hold** in the local fixture. Click **CheckPlatforms** in the diagram and press F12 to inspect its three branches. The Run entry selector controls which workflow starts. Use **New script** for a fresh file. The editor saves drafts even with diagnostics and runs only valid saved sources. A revision conflict preserves your unsaved text. Copy it before choosing Reload.
 
 The JSON example and the compiled C# example are read-only. The latter is a regular `WorkflowDefinition` registered by this host. It never evaluates C# files from the mount. Sequence children render in order. Other opaque structures stay collapsed. The script diagram projects structured blocks and calls, with a single editable literal for the review timeout. The source remains authoritative.
 
 See [Git releases and offline packages](Release.md) to try the entire release in a temporary repository. The CLI has one explicit remote write operation, `release publish`. The Studio host never invokes Git.
+
+## Explore 0.3
+
+1. Open **Release.elsa**. Delete \`ready\` from \`report.ready\`. Use **Suggest** or Ctrl+Space after the dot. Choose \`ready\` to repair the expression. The last valid diagram stays visible during errors. Navigation and inspector edits resume only after the new source validates.
+2. Hover an activity, place the caret in \`summarize(rc, checks, review)\` and move across the arguments. The signature below the editor identifies the active parameter. **Definition** or F12 follows local references and helper workflows in this file. Use **Format** or Shift+Alt+F to normalize spacing and indentation. The formatter retains existing line breaks, strings and comments. Undo with the editor shortcut. Mod+S saves a draft.
+3. Open **Version.elsa**. Hover \`parseRelease\`, inspect its inputs and result, and run it. Change the version to \`4.1.0\`, save and run again. Passing an integer instead underlines the argument. A malformed version string reaches the activity and raises \`InvalidVersion\`.
+4. Run **Release.elsa**. Green indicates active work, including all three platform checks, independent review and the approval wait. The source and diagram follow actual Native callbacks. The current editor selection uses an outline. Change files or edit the source while the decision is pending. The approval remains pinned and the highlights clear until the matching revision is visible again.
+
+### How the proof works
+
+\`Language/LanguageService.cs\` uses the parser, checker and catalog without referencing Studio or CodeMirror. Queries use UTF-16 offsets. For an incomplete expression the checker probes a temporary copy. It can recover a missing member or argument, although unrelated earlier syntax errors can limit suggestions. The compiler remains authoritative for execution. Formatting is explicit, available on valid documents, and checks the token stream and result before applying an undoable edit.
+
+The local composition in \`Runner/RegisteredActivities.cs\` uses Elsa's \`AddActivity<ParseRelease>()\` and \`IActivityRegistry\`. This custom, deterministic C# leaf exposes \`Releases.ParseRelease\` version 1.0.0. Its descriptor supplies the call name, documentation, input and output types. The host resolves the version, creates the implementation in a service scope, binds the string input and invokes \`IActivity.ExecuteAsync\`. The response returns to the Native frame through a composite signal. The activity identity contributes to fingerprints only when referenced. The explicit binding is limited to this one registered leaf. The local host has no general plug-in loader or remote activity discovery. Review, approval and platform providers remain simulated.
+
+The Studio module uses the shared editor adapter extension point. It streams up to 24 different active sets from the local run and briefly paces the first 12 for readability. The final state is always returned. This view samples Native turn boundaries. It does not single-step pure expressions or replay elapsed time. Running the CLI has no presentation delay. Language Server Protocol, AI assistance and full two-way graph editing remain outside this experiment.
 
 ## Try it
 
