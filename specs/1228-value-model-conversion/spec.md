@@ -24,6 +24,10 @@ or are refused at import, never at publish. .NET objects stay out of scripts.
 
 > **Approved** by the coordinator on 2026-11-16. Every decision it applies is agreed. A later change to an ADR it
 > applies is rechecked here.
+>
+> **Amended**: FR-021a to FR-021c and User Story 5 scenarios 5 to 8, approved by the owner, Sipke Schoorstra, in
+> [#6629](https://github.com/elsa-workflows/elsa-foundation/pull/6629). Not implemented yet
+> ([#4844](https://github.com/elsa-workflows/elsa-foundation/issues/4844)).
 
 | ADR | What this spec takes from it | Text applied |
 |---|---|---|
@@ -249,6 +253,14 @@ JSON.
    dictionary and its element arrays, and diagnostics show that whole type.
 4. **Given** `{"X-Test": ["1"]}` bound to `WriteHttpResponse.Headers`, **When** the workflow runs, **Then** the
    response carries the header.
+5. **Given** an activity result declared `JsonArray`, **When** it is bound to a `JsonObject` or `Boolean` input with
+   `Auto`, **Then** publication refuses it with `VF-COER-001`, reason `JsonShapeMismatch`, naming both shapes.
+6. **Given** a `JsonObject` result bound to a `String` input, **When** the binding asks for `JsonString`, **Then** it
+   publishes and the input receives the JSON text; with `Auto` it is refused.
+7. **Given** a result declared `JsonValue` on a `Boolean` input, **When** the run produces `true`, **Then** the input is
+   true; **When** it produces `"true"`, **Then** the step faults with `input.conversion.failed`.
+8. **Given** an `Any` expression on a `JsonObject` input, **When** the run produces an array, **Then** the step faults
+   with "a JSON array is not a JSON object"; **When** it produces `null`, **Then** spec 1232 decides, not this check.
 
 ---
 
@@ -382,6 +394,40 @@ sensitive and redacted where the variable is.
 - **FR-021**: Publication MUST treat `Any`, `JsonElement`, `JsonElement?`, `JsonNode` and their full .NET names as
   the same kind when it checks an expression's declared type against an input's. `JsonObject` and `JsonArray`
   accept `Any` and check the shape at run time. They stay JSON (structured) representations; only the shape differs.
+- **FR-021a**: Publication MUST refuse an `Auto` binding whose declared source can never have the JSON shape its target
+  needs. The check reads the two declarations only, never a value. Each side has one shape; a nullable form, and a short
+  or full .NET name, has the shape of its type:
+
+  | Shape | Declared types |
+  | --- | --- |
+  | Object | `JsonObject`; a dictionary |
+  | Array | `JsonArray`; an array, list or set |
+  | Single value | `JsonValue`; `Boolean`, `String`, the numbers, `Guid`, the date and time types, enums |
+  | Unknown | every name of the dynamic kind (FR-021); formatted content, whatever its declared type; a member read whose type is not declared; any other registered type, because a converter decides its JSON |
+
+  | Source shape | Object target | Array target | Single-value target |
+  | --- | --- | --- | --- |
+  | Object | Fits | Refuse | Refuse |
+  | Array | Refuse | Fits | Refuse |
+  | Single value | Refuse | Refuse | Fits |
+  | Unknown | Check at run time | Check at run time | Check at run time |
+
+  A target of unknown shape is outside the check. *Fits* means only that the shape does not refuse the binding: the other
+  conversion rules still decide on element types, ranges and FR-025, so a binding this host cannot convert is refused as
+  before. A `JsonValue` source fits every scalar at publication because its declaration does not say which kind of value
+  it holds; at run time `true` fills a `Boolean` and `"true"` does not.
+
+  An explicit conversion wins: `JsonString` still writes an object or an array as text into a `String` input.
+
+  The refusal is `VF-COER-001` with the reason `JsonShapeMismatch`, and its message names both declarations and both
+  shapes: "a JSON array can never fill a JSON object".
+- **FR-021b**: At run time a JSON conversion MUST check the value's actual shape against its target, also when the source
+  declared a fitting shape, because an activity can return something else than it declares. A mismatch faults the step
+  with the code every failed conversion has (`input.conversion.failed`, or `capture.conversion.failed` for an output
+  captured into a variable), in the wording a scalar target already uses: "a JSON array is not a JSON object". JSON
+  `null` is never a shape mismatch, at publication or at run time: the null rules of spec 1232 decide it.
+- **FR-021c**: The Elsa 3 converter MUST refuse at import, under FR-024, a binding that FR-021a would refuse at
+  publication. FR-021a does not widen what FR-023 converts.
 - **FR-022**: A type MUST be able to describe nested collections, such as a dictionary of string arrays, and
   diagnostics MUST show the whole type (Q3).
 
