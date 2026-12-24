@@ -248,6 +248,14 @@ A replacement `IAddWorkflowDefinitionCommand` returns the definition's committed
 
 The Draft-validation contributor (`IDraftValidator`) lives in [`Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md`](../Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md). Subscribers also extend this domain by handling the Background events below.
 
+### `ICodeFirstWorkflow` *(Core: `Elsa.Workflows.Design.Core`)*
+
+- **Kind:** A workflow written in C#.
+- **Implement:** derive from `WorkflowDefinition<TRequest, TResult>`, or from `WorkflowDefinition<TRequest>` when the
+  workflow has no result. The host uses the interface to compile the class.
+- **Registration:** `AddWorkflow<TWorkflow>()` in `AddElsa`. See the
+  [Elsa.Hosting README](../../../../../extensions/Hosting/src/Elsa.Hosting/README.md).
+
 ### `IExpressionAuthoringContextSource` *(Core — `Elsa.Workflows.Design.Core`)*
 
 - **Kind:** Authoritative location-to-metadata contributor.
