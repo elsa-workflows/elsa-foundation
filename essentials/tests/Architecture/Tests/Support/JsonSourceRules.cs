@@ -6,7 +6,7 @@ namespace Elsa.Architecture.Tests;
 /// <summary>Finds JSON options that do not start from <c>JsonBaseline</c> and hashes of JSON that bypass <c>JsonHashInput</c>.</summary>
 internal static class JsonSourceRules
 {
-    private static readonly HashSet<string> HashTypes = ["SHA1", "SHA256", "SHA384", "SHA512", "MD5"];
+    private static readonly HashSet<string> HashMethods = ["HashData", "ComputeHash", "AppendData"];
     private static readonly HashSet<string> JsonWriters = ["ToJsonString", "GetRawText"];
 
     public readonly record struct Finding(int Line, string Source);
@@ -20,8 +20,8 @@ internal static class JsonSourceRules
             "JsonSerializerOptions" => member is "Default" or "Web",
             _ => false
         },
-        InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Expression: var hasher } } call =>
-            Name(hasher) is { } type && HashTypes.Contains(type) && call.ArgumentList.Arguments.Any(argument => IsJson(argument.Expression)),
+        InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: var method } } call =>
+            HashMethods.Contains(method) && call.ArgumentList.Arguments.Any(argument => IsJson(argument.Expression)),
         _ => false
     }).Select(node => new Finding(node.GetLocation().GetLineSpan().StartLinePosition.Line + 1, node.ToString()));
 
@@ -45,11 +45,24 @@ internal static class JsonSourceRules
             _ => null
         };
 
-    // The hashed bytes are JSON when the argument writes JSON, or names a local whose value does.
-    private static bool IsJson(ExpressionSyntax argument) => WritesJson(argument) ||
-        argument.FirstAncestorOrSelf<MemberDeclarationSyntax>() is { } member &&
-        argument.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => member.DescendantNodes()
-            .OfType<VariableDeclaratorSyntax>().Any(local => local.Identifier.Text == name.Identifier.Text && local.Initializer is { } value && WritesJson(value)));
+    // The hashed bytes are JSON when the argument writes JSON, or names a local whose value does, directly or through other locals.
+    private static bool IsJson(ExpressionSyntax argument)
+    {
+        var locals = argument.FirstAncestorOrSelf<MemberDeclarationSyntax>()?.DescendantNodes().OfType<VariableDeclaratorSyntax>()
+            .Where(local => local.Initializer is not null).ToLookup(local => local.Identifier.Text, SyntaxNode (local) => local.Initializer!);
+        var seen = new HashSet<SyntaxNode>();
+        var open = new Queue<SyntaxNode>([argument]);
+        while (open.TryDequeue(out var value))
+        {
+            if (!seen.Add(value)) continue;
+            if (WritesJson(value)) return true;
+            foreach (var name in value.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+                foreach (var initializer in locals?[name.Identifier.Text] ?? [])
+                    open.Enqueue(initializer);
+        }
+
+        return false;
+    }
 
     private static bool WritesJson(SyntaxNode node) => node.DescendantNodesAndSelf().OfType<MemberAccessExpressionSyntax>().Any(access =>
         JsonWriters.Contains(access.Name.Identifier.Text) ||

@@ -19,11 +19,13 @@ public sealed class JsonSourceRuleTests
         ["essentials/src/Cli/Worker/WorkerJson.cs"] = "The CLI worker protocol is shared with a process that loads no Elsa package.",
         ["essentials/src/Activities/Primitives/Elsa.Activities.Primitives/Activities/LogTemplate.cs"] = "Writes log text, not JSON data: characters stay as they are.",
         ["essentials/src/ActorFoundation/BuiltIn/Durable/DurableKeyJson.cs"] = "The actor foundation owns its storage format and references no serialization package.",
+        ["essentials/src/ActorFoundation/BuiltIn/Durable/FoundationRootCreator.cs"] = "The actor foundation references no serialization package; the keyed hash names a new actor.",
         ["essentials/src/ActorFoundation/BuiltIn/Durable/JobResultEncoding.cs"] = "The actor foundation owns its storage format and references no serialization package.",
         ["essentials/src/ActorFoundation/BuiltIn/PostgreSql/PostgresReplyFrames.cs"] = "The actor foundation owns its storage format and references no serialization package.",
         ["essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/RootAdmissionWire.cs"] = "The actor foundation owns its storage format and references no serialization package.",
         ["essentials/src/Workflows/Runtime/Graph/Internal/FlowchartStatePersister.cs"] = "The graph engine references no serialization package.",
         ["essentials/src/Workflows/Runtime/Native/Model/Conversions.cs"] = "The engine model references no serialization package; this writes a value as text.",
+        ["essentials/src/Workflows/Runtime/WorkflowActor/MigrationPlanControl.cs"] = "The workflow actor references no serialization package; it signs plan commands and derives operation ids.",
         ["essentials/src/Workflows/Runtime/WorkflowActor/MigrationPlanDispatch.cs"] = "The workflow actor references no serialization package; the hash is an operation id.",
         ["extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Services/Elsa3ExportFileReader.cs"] = "Reads Elsa 3's own export format.",
     };
@@ -58,6 +60,10 @@ public sealed class JsonSourceRuleTests
     [InlineData("object X(object v) => SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(v));")]
     [InlineData("object X(JsonElement v) => SHA256.HashData(Encoding.UTF8.GetBytes(v.GetRawText()));")]
     [InlineData("object X(object v) { var bytes = JsonSerializer.SerializeToUtf8Bytes(v); return SHA256.HashData(bytes); }")]
+    [InlineData("object X(object v) { var json = JsonSerializer.Serialize(v); var bytes = Encoding.UTF8.GetBytes(json); return SHA256.HashData(bytes); }")]
+    [InlineData("object X(byte[] key, object v) => HMACSHA256.HashData(key, JsonSerializer.SerializeToUtf8Bytes(v));")]
+    [InlineData("object X(object v) => SHA256.Create().ComputeHash(JsonSerializer.SerializeToUtf8Bytes(v));")]
+    [InlineData("void X(IncrementalHash hash, object v) => hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(v));")]
     public void Refuses(string member) => Assert.Single(Scan(member));
 
     [Theory]
