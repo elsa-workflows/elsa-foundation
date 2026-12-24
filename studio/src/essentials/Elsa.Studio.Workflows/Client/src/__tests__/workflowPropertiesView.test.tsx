@@ -250,7 +250,7 @@ describe("properties view", () => {
     ["outputs", "Not saved. The value is lost when the workflow waits."]
   ] as const)("says what memory-only storage does to %s", (section, note) => {
     const state = draft();
-    for (const member of state.state[section] as { storageDriverType: string | null }[]) member.storageDriverType = "elsa.memory";
+    state.state[section] = [{ referenceKey: "scratch", name: "Scratch", type: { alias: "String", collectionKind: "Single" }, storageDriverType: "elsa.memory" }] as never[];
     const container = render(<WorkflowDataView section={section} draft={state} context={rejectingContext} onStateChange={vi.fn()} />);
     const storage = container.querySelector(`[aria-label='${section === "outputs" ? "Output" : "Variable"} storage driver']`)!;
     expect(container.querySelector(`[id="${storage.getAttribute("aria-describedby")}"]`)?.textContent).toBe(note);
