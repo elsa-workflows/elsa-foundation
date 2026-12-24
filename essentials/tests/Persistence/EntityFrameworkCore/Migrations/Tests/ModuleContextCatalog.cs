@@ -137,14 +137,18 @@ internal static class ModuleContextCatalog
     }
 
     /// <summary>Applies every module's migrations to one database, then proves each is current and isolated.</summary>
-    public static async Task InstallAllAsync(string provider, string connectionString, string? schema = null)
+    /// <param name="hosts">How many hosts apply the migrations at the same time.</param>
+    public static async Task InstallAllAsync(string provider, string connectionString, string? schema = null, int hosts = 1)
     {
         var contexts = Contexts(provider);
-        foreach (var type in contexts)
+        await Task.WhenAll(Enumerable.Range(0, hosts).Select(_ => Task.Run(async () =>
         {
-            await using var context = Create(type, connectionString, schema: schema);
-            await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.AutoMigrate);
-        }
+            foreach (var type in contexts)
+            {
+                await using var context = Create(type, connectionString, schema: schema);
+                await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.AutoMigrate);
+            }
+        })));
 
         foreach (var type in contexts)
         {

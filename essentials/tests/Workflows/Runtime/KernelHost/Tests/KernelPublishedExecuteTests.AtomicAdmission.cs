@@ -236,6 +236,14 @@ public sealed partial class KernelPublishedExecuteTests
             await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", CancellationToken.None);
         }
 
+        /// <summary>Lets <paramref name="user"/> read and write the tables that exist now, but not change the schema.</summary>
+        public Task GrantDataAccessAsync(string user, CancellationToken token) => ExecuteAsync(ConnectionString, $"""
+            REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+            GRANT USAGE ON SCHEMA public TO {user};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {user};
+            GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {user};
+            """, token);
+
         internal static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
         {
             await using var connection = new Npgsql.NpgsqlConnection(connectionString);

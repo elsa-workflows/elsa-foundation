@@ -133,6 +133,9 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             IntentionallyPerShell + "records what its own container's options pipeline resolved the store's AutoMigrate to, for the host's migrator, which a shell never starts",
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictMigrationSwitch"),
         Entries(
+            IntentionallyPerShell + "each shell lists its own stores for MigrateElsaAsync; the copies of the host's say HostOwned, so a shell never migrates through them",
+            "Elsa.Persistence.EntityFramework.HostMigration.IElsaStoreMigration"),
+        Entries(
             UnreachableFromShells + "; these registrations support the host's reconciliation/loading route, which shells reach only through the shared adapter",
             "Nuplane.Abstractions.PackageStoreProtection.IPackageStoreAdmission",
             "Nuplane.Feeds.MultiFeedPackageResolver",
