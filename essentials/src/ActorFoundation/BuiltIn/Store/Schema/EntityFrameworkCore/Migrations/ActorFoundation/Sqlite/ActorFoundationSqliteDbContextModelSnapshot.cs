@@ -270,6 +270,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<int>("Cursor")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Jobs")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("Revision")
                         .HasColumnType("INTEGER");
 
@@ -277,9 +280,11 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.ToTable("FoundationRootChildCascades", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "json_valid(\"Children\") AND \"Cursor\" < json_array_length(\"Children\")");
+                            t.HasCheckConstraint("CK_FoundationRootChildCascades_Children", "json_valid(\"Children\") AND json_type(\"Children\") = 'array' AND\n\"Cursor\" < json_array_length(\"Children\") + coalesce(json_array_length(\"Jobs\", '$.Entries'), 0)");
 
                             t.HasCheckConstraint("CK_FoundationRootChildCascades_Cursor", "\"Cursor\" > 0");
+
+                            t.HasCheckConstraint("CK_FoundationRootChildCascades_Jobs", "\"Jobs\" IS NULL OR json_valid(\"Jobs\") AND coalesce(json_array_length(\"Jobs\", '$.Entries') > 0, false)");
 
                             t.HasCheckConstraint("CK_FoundationRootChildCascades_Revision", "\"Revision\" > 0");
                         });
@@ -1672,6 +1677,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<string>("ScheduleActor")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("WorkerTenant")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Singleton");
 
                     b.ToTable("FoundationScheduleOwnerMode", null, t =>
@@ -1801,7 +1809,7 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         {
                             Id = 1,
                             JournalCodec = 1,
-                            MessageProtocol = 42,
+                            MessageProtocol = 160,
                             StoreSchema = 3
                         });
                 });
@@ -1860,6 +1868,100 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                             t.HasCheckConstraint("CK_FoundationWorkflowTerminalOutputs_Output", "octet_length(\"Output\") <= 16752640");
 
                             t.HasCheckConstraint("CK_FoundationWorkflowTerminalOutputs_Revision", "\"Revision\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.WorkerAssignmentEntity", b =>
+                {
+                    b.Property<string>("Tenant")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Partition")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Actor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Creation")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Generation")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Attempt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AttemptNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
+                    b.Property<long>("Deadline")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("EnteredAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("JobKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("LeaseUntil")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("OriginActor")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("OriginCreation")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("OriginPartition")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PendingResult")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("ReceiptResult")
+                        .HasColumnType("BLOB");
+
+                    b.Property<long?>("ReceiptUntil")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Slot")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Worker")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Tenant", "Partition", "Actor", "Creation", "Generation");
+
+                    b.HasIndex(new[] { "Tenant", "OriginPartition", "OriginActor", "OriginCreation", "Slot" }, "IX_FoundationWorkerAssignments_OriginSlot")
+                        .IsUnique()
+                        .HasFilter("\"Slot\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Partition", "Tenant", "Actor", "Creation", "Generation" }, "IX_FoundationWorkerAssignments_PendingResult")
+                        .HasFilter("\"PendingResult\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "Partition", "Actor", "Creation", "Generation" }, "IX_FoundationWorkerAssignments_Queued")
+                        .HasFilter("\"Slot\" IS NULL AND \"ReceiptUntil\" IS NULL");
+
+                    b.HasIndex(new[] { "Tenant", "ReceiptUntil" }, "IX_FoundationWorkerAssignments_ReceiptDue")
+                        .HasFilter("\"ReceiptUntil\" IS NOT NULL");
+
+                    b.ToTable("FoundationWorkerAssignments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Worker_Assignment", "(\"ReceiptUntil\" IS NULL AND \"ReceiptResult\" IS NULL AND\n  ((\"Slot\" IS NULL AND \"Worker\" IS NULL AND \"Attempt\" IS NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NULL) OR\n   (\"Slot\" IS NOT NULL AND \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NOT NULL AND \"AttemptNumber\" > 0))) OR\n(\"ReceiptUntil\" IS NOT NULL AND length(\"ReceiptResult\") = 32 AND \"ReceiptResult\" IS NOT NULL AND \"Slot\" IS NULL AND\n  \"Worker\" IS NOT NULL AND \"Attempt\" IS NOT NULL AND \"LeaseUntil\" IS NULL AND \"EnteredAt\" IS NOT NULL AND \"AttemptNumber\" > 0)");
+
+                            t.HasCheckConstraint("CK_Worker_Creation", "\"Creation\" > 0 AND \"OriginCreation\" > 0");
+
+                            t.HasCheckConstraint("CK_Worker_Deadline", "\"Deadline\" > 0");
+
+                            t.HasCheckConstraint("CK_Worker_Generation", "\"Generation\" >= 0 AND \"AttemptNumber\" >= 0");
+
+                            t.HasCheckConstraint("CK_Worker_Pending", "\"PendingResult\" IS NULL OR (\"ReceiptUntil\" IS NULL AND \"Slot\" IS NOT NULL AND \"EnteredAt\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Worker_Slot", "\"Slot\" > 0");
                         });
                 });
 
