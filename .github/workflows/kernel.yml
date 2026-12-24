@@ -836,9 +836,66 @@ jobs:
           done
           exit "$failed"
 
+  engine-host-postgres:
+    name: Engine host tests on PostgreSQL
+    if: github.event_name == 'schedule' || inputs.suite == 'nightly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      # Throwaway value for the job-scoped database service.
+      PG_PASSWORD: kernel
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ${{ env.PG_PASSWORD }}
+        ports: ['5432']
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      # Without their connection strings these tests skip, and a run of skipped tests passes: hence the check on the count.
+      # One test collection at a time, because some tests have time limits that a busy runner exceeds.
+      - name: Test the engine host and the Workbench's user tasks
+        env:
+          PG: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }}
+          PG_ID: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG_ID" psql -U postgres -qc 'CREATE DATABASE platform' -c 'CREATE DATABASE actor'
+          export KERNEL_HOST_TEST_POSTGRES="$PG;Database=postgres"
+          export ELSA_WORKBENCH_USER_TASKS_PLATFORM_POSTGRES="$PG;Database=platform"
+          export ELSA_WORKBENCH_USER_TASKS_ACTOR_POSTGRES="$PG;Database=actor"
+          failed=0
+          run_tests() {
+            local trx="$RUNNER_TEMP/$1.trx"
+            dotnet test "$2" -c Release --filter "$3" --logger "trx;LogFileName=$trx" -- xUnit.ParallelizeTestCollections=false || failed=1
+            grep -qE '<Counters [^>]*passed="[1-9]' "$trx" || { echo "::error::No test passed in $2"; failed=1; }
+          }
+          run_tests host essentials/tests/Workflows/Runtime/KernelHost/Tests 'FullyQualifiedName~.Postgre'
+          run_tests workbench essentials/tests/Workbench/Tests 'FullyQualifiedName~postgresql_compose_profile'
+          exit $failed
+
   alert:
     name: Alert on a red main
-    needs: [kernel-prototype-nightly, kernel-prototype-nightly-4096, kernel-node-leases, kernel-postgres-history, kernel-mysql]
+    needs: [kernel-prototype-nightly, kernel-prototype-nightly-4096, kernel-node-leases, kernel-postgres-history, kernel-mysql, engine-host-postgres]
     if: ${{ failure() && !cancelled() && github.event_name == 'schedule' }}
     permissions:
       contents: read
