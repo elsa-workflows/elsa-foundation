@@ -8452,6 +8452,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.ActorFoundation.Hosting",
           "path": "essentials/src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj"
         },
@@ -14975,6 +14980,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Cluster.EntityFrameworkCore",
           "path": "essentials/src/Cluster/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj"
         },
@@ -15131,6 +15141,11 @@
           "type": "internal",
           "id": "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
           "path": "essentials/src/Activities/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
