@@ -11,7 +11,7 @@ public sealed record DispatchWorkflowActivityResult(
     [property: Output(Key = "ChildWorkflowExecutionId", Path = "childWorkflowExecutionId")]
     string ChildWorkflowExecutionId,
     [property: Output(Key = "Status", Path = "status",
-        Description = "The outcome the dispatch selected: Dispatched, Completed, Faulted, Cancelled or DispatchFailed.")]
+        Description = "The outcome the dispatch selected: Dispatched, Completed, Faulted or Cancelled.")]
     string Status,
     [property: Output(Key = "Output", Path = "output", IsRequired = false,
         Description = DispatchWorkflowActivityResult.OutputDescription)]
@@ -24,7 +24,7 @@ public sealed record DispatchWorkflowActivityResult(
     /// <summary>The <c>Output</c> contract description; it declares what is left out (ADR 0046 V6).</summary>
     public const string OutputDescription =
         "The completed child's named outputs, output name to value, unchanged. Absent when the dispatch does not wait, " +
-        "and {} when the child faulted, was cancelled or failed to start. Outputs that are sensitive, require " +
+        "and {} when the child faulted or was cancelled. Outputs that are sensitive, require " +
         "encryption, carry a redaction mode or a retention policy, or are not stored inline are left out; each run that " +
         "leaves one out reports the dispatch.child-output-withheld warning naming them.";
 
