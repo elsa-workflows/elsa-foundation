@@ -9,7 +9,7 @@ using Contract = Kernel.Foundation.Contracts;
 namespace Kernel.Foundation.Sqlite;
 
 /// <summary>Runs an Embedded SQLite node for the lifetime of its application host.</summary>
-public sealed class SqliteEmbeddedHostedService : IEngineOwner
+internal sealed class SqliteEmbeddedHostedService : IEngineOwner
 {
     private readonly NodeHostedService _service;
 

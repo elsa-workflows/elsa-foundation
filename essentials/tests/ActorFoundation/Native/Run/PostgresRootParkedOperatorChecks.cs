@@ -91,9 +91,9 @@ internal static class PostgresRootParkedOperatorChecks
 
         async Task OperatorsAsync()
         {
-        var main = new Set("parked", Open, inBatch, tenant, stop);
+        await using var main = new Set("parked", Open, inBatch, tenant, stop);
         await main.InstallAsync();
-        await using var mainOwner = await main.OwnAsync();
+        await main.OwnAsync();
         var probe = main.Probe;
         var early = await main.StartAsync("early");
         var late = await main.StartAsync("late");

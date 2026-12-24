@@ -62,7 +62,7 @@ public static partial class SqliteEmbeddedHosting
 
     /// <summary>Starts a node over a local database file. The process policy must terminate the process if the watchdog
     /// cannot clear a stuck owner call. A clean stop releases the file for another host.</summary>
-    public static Task<RuntimeNode> StartAsync(string databasePath, string node, IActorType actor,
+    internal static Task<RuntimeNode> StartAsync(string databasePath, string node, IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true,
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null)
     {

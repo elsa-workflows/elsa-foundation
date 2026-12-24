@@ -257,7 +257,7 @@ public static partial class PostgresPreviewHosting
     /// The held callers this node answers, required on a store with held replies (<c>ReplyProtocol</c>) and refused on any
     /// other: <see cref="PostgresPreviewFoundation.Requests"/> of a Foundation opened with this node as its reply node.
     /// </param>
-    public static Task<RuntimeNode> StartAsync(Func<KernelDb> create, string node, Contract.IActorType actor,
+    internal static Task<RuntimeNode> StartAsync(Func<KernelDb> create, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, CancellationToken cancellationToken = default,
         Action<Exception>? onFault = null, PostgresDirectRequests? requests = null)
     {

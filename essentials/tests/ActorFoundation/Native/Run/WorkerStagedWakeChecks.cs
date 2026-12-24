@@ -50,10 +50,11 @@ internal static partial class WorkerStagedWakeChecks
         var applications = store.Applications.ToArray();
         Console.WriteLine("Applications by staged scope-search count: " +
             string.Join(", ", applications.Select(application => $"{application.Job.Key} after {application.Scans}")));
-        Check(applications is [(var local, 2), (var missed, 2), (var remote, 4)] &&
-              (local, missed, remote) == (Local, Missed, Remote),
+        // The two local results are on different partitions, so either one may come first.
+        Check(applications is [(var first, 2), (var second, 2), (var remote, 4)] &&
+              ((first, second) == (Local, Missed) || (first, second) == (Missed, Local)) && remote == Remote,
             "local results apply before another scope scan, also after a lost save reply; a remote result applies on the periodic scan");
-        Check(store.Pages.ToArray() is [7, 8, TailScope] && actor.Entries == 2,
+        Check(store.Pages.ToArray() is [7, 8, TailScope] or [8, 7, TailScope] && actor.Entries == 2,
             "one exact page per result and no callback for remote or repeated delivery");
         Check(errors.ToArray() is [LostStageReply], "only the expected staging acknowledgement is lost");
         return 0;

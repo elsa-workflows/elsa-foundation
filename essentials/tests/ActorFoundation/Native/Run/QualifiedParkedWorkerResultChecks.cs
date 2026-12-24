@@ -93,12 +93,13 @@ internal static class QualifiedParkedWorkerResultChecks
 
             if (scenario == "renewal")
             {
-                Check(await ClockAsync() < a.LeaseUntil &&
-                    await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token) is { } renewed && renewed.LeaseUntil > a.LeaseUntil &&
+                Check(await ClockAsync() < a.LeaseUntil, "the first lease still holds");
+                var renewed = await store.TryRenewWorkerGrantAsync(a, TimeSpan.FromMinutes(1), token);
+                Check(renewed?.LeaseUntil > a.LeaseUntil &&
                     await store.StageWorkerCompletionAsync(b, value, token) == StageWorkerCompletion.Staged,
                     "jobs that have started keep their grants and save their results while their workflow is parked");
                 var unchanged = await SnapshotAsync(a, b);
-                Check(SamePark(parked, unchanged) && unchanged.A == (parked.A with { LeaseUntil = unchanged.A.LeaseUntil }) && unchanged.B == parked.B &&
+                Check(SamePark(parked, unchanged) && unchanged.A == (parked.A with { LeaseUntil = renewed!.LeaseUntil }) && unchanged.B == parked.B &&
                     unchanged.Rows.SequenceEqual(parked.Rows) && unchanged.Protected.SequenceEqual(parked.Protected),
                     "the renewal preserves both parked slots and protected pairs");
                 await first.Node.StopAsync(token);

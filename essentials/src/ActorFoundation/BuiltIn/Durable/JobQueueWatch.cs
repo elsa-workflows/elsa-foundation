@@ -43,7 +43,7 @@ internal sealed class JobQueueWatch(IReadOnlyList<string> tenants, int jobsPerHo
                 running += jobs.Running;
             }
         // Half the limit ends it, so that the queue does not change its answer with every job.
-        var limit = Math.Min(MostCounted, FullAt * Math.Max(running, jobsPerHost));
+        var limit = Math.Min(MostCounted, (long)FullAt * Math.Max(running, jobsPerHost));
         var full = waiting >= (_full ? limit / 2 : limit);
         if (full == _full) return;
         _full = full;
