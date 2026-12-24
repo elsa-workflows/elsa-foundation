@@ -8,12 +8,15 @@ using Elsa.Workflows.Runtime.Services.Values;
 
 namespace Elsa.Workflows.Runtime.Api.Models;
 
+/// <summary>
+/// A page of the Runs list. It can hold fewer runs than asked for, or none, while <paramref name="HasNext"/> says that more
+/// follow: a request reads a bounded number of runs, and some do not match or are hidden from the caller.
+/// </summary>
 public sealed record WorkflowInstanceListView(
     IReadOnlyCollection<WorkflowInstanceSummaryView> Items,
     string? NextCursor,
     bool HasNext,
-    int Count,
-    int TotalCount);
+    int Count);
 
 /// <summary>
 /// One run in the Runs list or at the head of its details. <paramref name="ActivityCount"/> and <paramref name="IncidentCount"/>

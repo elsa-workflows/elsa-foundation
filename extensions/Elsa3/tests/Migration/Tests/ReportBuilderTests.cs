@@ -152,7 +152,7 @@ public sealed class ReportBuilderTests
             Definition("a", findings:
             [
                 Finding(Elsa3ActivityDiagnosticCodes.UnmappedType, FindingSeverity.Error, componentName: "Acme.SendInvoice"),
-                Finding(Elsa3ImportDiagnosticCodes.CustomStorageDriverReplaced, FindingSeverity.Warning, componentName: "Acme.BlobStorage"),
+                Finding(Elsa3ImportDiagnosticCodes.CustomStorageDriverUnsupported, FindingSeverity.Error, componentName: "Acme.BlobStorage"),
             ]),
             Definition("c"));
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using Elsa.ActorFoundation.TestSupport;
@@ -121,7 +122,7 @@ internal static class PostgresRootRetentionChecks
         await CheckProjectedCandidates(due);
         await InterruptAfterAdmission();
         var first = await Sweep(blue);
-        Check(first is (5, 2, 1, 3), "the real retention pass replays an interrupted admission across bounded PostgreSQL read pages");
+        Check(first is (4, 2, 1, 4), "the real retention pass replays an interrupted admission across bounded PostgreSQL read pages");
         var pending = (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop))!;
         Check(pending.Operator is { RetentionDelete: true, QualifiedTerminal: not null } &&
               pending.Id.StartsWith("~retention-", StringComparison.Ordinal) &&
@@ -147,9 +148,9 @@ internal static class PostgresRootRetentionChecks
             JsonSerializer.Serialize(new Contract.OperatorCommand(chosen.Selection)), cancellationToken: stop)).Outcome ==
                 Contract.AdmissionOutcome.Refused, "a public Delete cannot claim the private retention operation id");
         var replay = await Sweep(blue);
-        Check(replay is (5, 0, 3, >= 3) && (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop)) == pending,
+        Check(replay is (4, 0, 3, 4) && (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop)) == pending,
             "scanning freshly sealed pages reuses the same operations and occurrences");
-        Check(await Sweep(red) is (1, 0, 0, 1), "the other tenant uses its own retention policy");
+        Check(await Sweep(red) is (1, 0, 0, 3), "the other tenant uses its own retention policy");
 
         // The policy can change between the admission of a deletion and the turn that carries it out.
         var extendedHistory = await cold.ReadJournalOfAsync(0, extendedBefore.Actor.Id, 0, stop);
@@ -202,7 +203,7 @@ internal static class PostgresRootRetentionChecks
                 await RequireOwnerReadFailure(() => cold.ReadJournalOfAsync(0, expiredBefore.Actor.Id, 0, stop).AsTask(),
                     PostgresErrorCodes.UndefinedTable, "the real owner journal lookup fails while the journal relation is unavailable");
 
-                var query = new Contract.ActorQuery(Status: Contract.ActorStatus.Finished, EndedBefore: endedBefore,
+                var query = new Contract.ActorQuery(Status: Contract.ActorStatus.Finished, To: endedBefore - 1,
                     Labels: new Dictionary<string, string> { ["definition"] = Expiring });
                 var list = await runtime.ListAsync(blue, query, cancellationToken: stop);
                 var point = await reads.GetAsync(blue, expired, stop);
@@ -219,8 +220,8 @@ internal static class PostgresRootRetentionChecks
                     await reads.GetAsync(blue, otherTenant, stop) is null,
                     "a different definition and a foreign exact reference are excluded by the public projection");
 
-                Check((await runtime.ListAsync(blue, query with { EndedBefore = expiredBefore.TerminalAt }, cancellationToken: stop)).Items.Count == 0,
-                    "the ended-before filter excludes the exact end timestamp");
+                Check((await runtime.ListAsync(blue, query with { To = expiredBefore.TerminalAt - 1 }, cancellationToken: stop)).Items.Count == 0,
+                    "the time filter excludes a later end");
 
                 var runningList = await runtime.ListAsync(blue, new(Status: Contract.ActorStatus.Running,
                     Labels: new Dictionary<string, string> { ["definition"] = Wait }), cancellationToken: stop);
@@ -234,17 +235,15 @@ internal static class PostgresRootRetentionChecks
                     workflow.GetProperty("Version").GetInt32() == native.StateVersion && !current.Labels.ContainsKey("version"),
                     "the projected running header carries the model, definition, state version and persistence mode used by migration selection");
 
-                var candidates = new HashSet<Contract.ActorRef>();
+                var candidates = new ConcurrentDictionary<Contract.ActorRef, string>();
                 var planning = new RetentionFixture(reads, Window, (scope, actor, selection, _) =>
                 {
-                    Check(scope == blue && selection.Length > 0 && candidates.Add(actor),
+                    Check(scope == blue && selection.Length > 0 && candidates.TryAdd(actor, selection),
                         "the retention plan proposes one opaque selection per candidate");
                     return new(new Contract.Admission(Contract.AdmissionOutcome.Accepted, Actor: actor));
                 });
-                Contract.PageToken? from = null;
-                do { from = (await planning.RunAsync(blue, from, stop)).Next; }
-                while (from is not null);
-                Check(candidates.SetEquals([expired, later, protectedActor]),
+                await SweepWith(planning, blue);
+                Check(candidates.Keys.ToHashSet().SetEquals([expired, later, protectedActor]),
                     "the retention pass derives its exact candidates from projected definitions and end times while the owner lookups are unavailable");
             }
             finally
@@ -314,9 +313,12 @@ internal static class PostgresRootRetentionChecks
         async Task InterruptAfterAdmission()
         {
             using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            // The pass offers a page at once. Only the first offer goes through, so the interruption leaves the others.
+            using var first = new SemaphoreSlim(1);
             var admissions = 0;
             var pass = new RetentionFixture(reads, Window, async (scope, actor, selection, token) =>
             {
+                await first.WaitAsync(token);
                 var result = await admission.AdmitRetentionDeleteAsync(scope, actor, selection, token);
                 if (result.Outcome == Contract.AdmissionOutcome.Accepted)
                 {
@@ -331,7 +333,7 @@ internal static class PostgresRootRetentionChecks
             {
                 do
                 {
-                    var page = await pass.RunAsync(blue, from, interrupted.Token);
+                    var page = await pass.RunAsync(blue, Contract.ActorStatus.Finished, from, interrupted.Token);
                     if (interrupted.IsCancellationRequested)
                         throw new InvalidOperationException("The cancelled page returned a continuation.");
                     from = page.Next;
@@ -345,16 +347,21 @@ internal static class PostgresRootRetentionChecks
             throw new InvalidOperationException("The interrupted retention pass returned a continuation.");
         }
 
-        async Task<(int Examined, int Accepted, int Duplicates, int Pages)> Sweep(Contract.BoundScope scope)
+        Task<(int Examined, int Accepted, int Duplicates, int Pages)> Sweep(Contract.BoundScope scope) => SweepWith(retention, scope);
+
+        async Task<(int Examined, int Accepted, int Duplicates, int Pages)> SweepWith(RetentionFixture pass, Contract.BoundScope scope)
         {
             var (examined, accepted, duplicates, pages) = (0, 0, 0, 0);
-            Contract.PageToken? from = null;
-            do
+            foreach (var status in new[] { Contract.ActorStatus.Finished, Contract.ActorStatus.Cancelled, Contract.ActorStatus.Faulted })
             {
-                var page = await retention.RunAsync(scope, from, stop);
-                (examined, accepted, duplicates, pages) = (examined + page.Examined, accepted + page.Accepted, duplicates + page.Duplicates, pages + 1);
-                from = page.Next;
-            } while (from is not null);
+                Contract.PageToken? from = null;
+                do
+                {
+                    var page = await pass.RunAsync(scope, status, from, stop);
+                    (examined, accepted, duplicates, pages) = (examined + page.Examined, accepted + page.Accepted, duplicates + page.Duplicates, pages + 1);
+                    from = page.Next;
+                } while (from is not null);
+            }
             return (examined, accepted, duplicates, pages);
         }
 

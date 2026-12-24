@@ -48,17 +48,11 @@ public sealed class StepCorrelationHostRecoveryTests
         var converted = await host.GetJsonAsync($"design/workflows/versions/{importedVersion}");
         var state = converted["state"]!.DeepClone();
         var nodes = state["rootActivity"]!["structure"]!["payload"]!["activities"]!.AsArray();
-        // Elsa 3's Event export has no mapped correlation member. Bind the module Event input explicitly
-        // after conversion; the tested body is still the actual imported/lowered S-13 program.
-        var expression = new ExpressionDefinition("JavaScript", "args.correlation", new TypeReference("String"),
-            new Dictionary<string, ExpressionParameterBinding> { ["correlation"] = new WorkflowInstanceExpressionParameterBinding(WorkflowInstanceExpressionParameterBinding.Members.CorrelationId) },
-            JsonSerializer.SerializeToElement(new { }), ExpressionCapabilityProfiles.BindingReadonlyV1);
-        foreach (var node in nodes.Where(node => (string?)node!["nodeId"] is "old-wait" or "new-wait"))
-            node!["inputs"]!.AsArray().Add(new JsonObject { ["referenceKey"] = "CorrelationId", ["value"] = new JsonObject
-            {
-                ["expressionType"] = (string?)node["nodeId"] == "old-wait" ? "Literal" : "JavaScript",
-                ["value"] = (string?)node["nodeId"] == "old-wait" ? JsonValue.Create("old") : JsonSerializer.SerializeToNode(expression, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            } });
+        // Conversion binds each wait to the run's correlation id. The old wait gets a fixed id instead, so that the two waits
+        // hold different ids in one run.
+        var oldWaitInputs = nodes.Single(node => (string?)node!["nodeId"] == "old-wait")!["inputs"]!.AsArray();
+        oldWaitInputs.Single(input => (string?)input!["referenceKey"] == "CorrelationId")!["value"] =
+            new JsonObject { ["expressionType"] = "Literal", ["value"] = "old" };
         var authored = await host.PostAsync("design/workflows/definitions/submit", new JsonObject { ["name"] = "State and explicit wait correlations", ["state"] = state });
         var workflow = await host.PublishWorkflowAsync(Elsa3ImportHost.Required(authored, "version", "id"));
         var gatePublisher = await PublishSenderAsync(host, "gate", ChangeEvent);

@@ -1,5 +1,7 @@
 using Kernel.Foundation.Hosting;
 using System.Runtime.CompilerServices;
+using Kernel.Durable;
+using Kernel.Foundation.Contracts;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +10,7 @@ namespace Kernel.EntityFramework;
 public sealed partial class EfStore
 {
     private sealed record SqliteActorProjection(string Reference, int Status, long? EndedAt, long? TerminalRevision,
-        string Header, long? ParkAt, string? ParkFault, long? ParkRevision, string? ParkResolution, string? ParentReference);
+        string Header, long? ParkAt, string? ParkFault, long? ParkRevision, string? ParkResolution, string? ParentReference, long SortAt);
 
     private sealed record SqliteInboxProjection(long Seq, string Occurrence, string Kind, string? Header, long Due, int Attempts,
         long Size, bool HasReply, bool SupportedShape, short? KeptBy);
@@ -18,42 +20,34 @@ public sealed partial class EfStore
     {
         FormattableString query = $"""
             SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
-                l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference"
+                l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference", 0 AS "SortAt"
             FROM "FoundationActorList" l WHERE l."Tenant" = {tenant} AND l."Reference" = {reference}
             """;
         var row = await db.Database.SqlQuery<SqliteActorProjection>(SqliteRootActorReadQuery(db, query)).SingleOrDefaultAsync(token);
         return row is null ? null : (ToSqliteRootListItem(row), at);
     }, token);
 
-    internal static Task<RootListPage> ReadSqliteRootActorListAsync(KernelDb db, string tenant, string after, string? type,
-        int? status, KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken token) =>
-        ReadSqliteRootSnapshotAsync(db, async at =>
+    internal static Task<RootListPage> ReadSqliteRootActorListAsync(KernelDb db, string tenant, ActorQuery query, ActorListBookmark after,
+        int limit, CancellationToken token) => ReadSqliteRootSnapshotAsync(db, async at =>
         {
-            var encodedType = type is null ? null : DurableKeyJson.Write(type);
-            var encodedLabels = DurableKeyJson.Write(labels);
+            List<object> arguments = [tenant, limit];
+            string Argument(object value)
+            {
+                arguments.Add(value);
+                return FormattableString.Invariant($"{{{arguments.Count - 1}}}");
+            }
             // Compare each encoded label object. Extracting its key or value as SQL text would lose escaped code units.
-            FormattableString query = $"""
+            var (conditions, order) = ActorListFilter.Of(db, query, after, Argument,
+                type => $"l.\"Type\" COLLATE BINARY = {Argument(DurableKeyJson.Write(type))}",
+                label => $"EXISTS (SELECT 1 FROM json_each(l.\"Labels\") label WHERE label.value COLLATE BINARY = {Argument(DurableKeyJson.Write(label))})");
+            var sql = $$"""
                 /* sqlite-root-actor-list */
                 SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
-                    l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference"
-                FROM "FoundationActorList" l WHERE l."Tenant" = {tenant} AND l."Reference" > {after}
-                    AND ({encodedType} IS NULL OR l."Type" COLLATE BINARY = {encodedType})
-                    AND ({status} IS NULL OR l."Status" = {status})
-                    AND ({endedBefore} IS NULL OR l."EndedAt" < {endedBefore})
-                    /* park filter */
-                    AND NOT EXISTS (SELECT 1 FROM json_each({encodedLabels}) criterion
-                        WHERE NOT EXISTS (SELECT 1 FROM json_each(l."Labels") label WHERE label.value COLLATE BINARY = criterion.value))
-                ORDER BY l."Reference" LIMIT {limit}
+                    l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference", {{(ActorListFilter.HasKeys(db) ? "l.\"SortAt\"" : "0")}} AS "SortAt"
+                FROM "FoundationActorList" l WHERE l."Tenant" = {0}{{conditions}} ORDER BY {{order}} LIMIT {1}
                 """;
-            var parkFilter = parked switch
-            {
-                true => """AND l."ParkAt" IS NOT NULL""",
-                false => """AND l."ParkAt" IS NULL""",
-                null => ""
-            };
-            var sql = query.Format.Replace("/* park filter */", parkFilter, StringComparison.Ordinal);
             var rows = await db.Database.SqlQuery<SqliteActorProjection>(
-                SqliteRootActorReadQuery(db, FormattableStringFactory.Create(sql, query.GetArguments()))).ToListAsync(token);
+                SqliteRootActorReadQuery(db, FormattableStringFactory.Create(sql, [.. arguments]))).ToListAsync(token);
             return new RootListPage(rows.Select(ToSqliteRootListItem).ToArray(), at);
         }, token);
 
@@ -66,7 +60,7 @@ public sealed partial class EfStore
         if (row.ParkAt is not null && row.ParkRevision is not > 0)
             throw new StoreFormatException("The SQLite actor projection has an incomplete Park mark.");
         return ToRootListItem(row.Reference, row.Status, row.EndedAt, row.TerminalRevision, row.Header,
-            qualified: true, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution) with { ParentReference = row.ParentReference };
+            qualified: true, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution) with { ParentReference = row.ParentReference, SortAt = row.SortAt };
     }
 
     internal static Task<RootInboxPage> ReadSqliteRootInboxAsync(KernelDb db, string tenant, string reference, long afterSeq,

@@ -57,7 +57,7 @@ internal static class Elsa3ConversionDiagnostics
         return new Elsa3MigrationDiagnostic(severity, code, message, path, guidance, metadata);
     }
 
-    private static Elsa3MigrationDiagnostic Create(
+    public static Elsa3MigrationDiagnostic Create(
         Elsa3MigrationDiagnosticSeverity severity,
         Elsa3ConversionPlan plan,
         Elsa3NodePlan node,

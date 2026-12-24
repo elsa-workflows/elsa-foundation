@@ -43,7 +43,6 @@ public sealed class Elsa3ConversionDiagnosticsTests
     /// <summary>The behaviour warnings plain workflows raise; the two reusable-outcome warnings are spec 236 US4's.</summary>
     public static TheoryData<string> WarningCases() =>
     [
-        Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle,
         Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated,
         Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection,
         Elsa3ActivityDiagnosticCodes.ForZeroStepFaults,
@@ -219,11 +218,6 @@ public sealed class Elsa3ConversionDiagnosticsTests
     {
         switch (code)
         {
-            case Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle:
-                // Spec 1250 FR-018: a non-flow request whose Done connection runs in a flowchart.
-                var chart = Elsa3FlowchartDiagnosticsTests.Flowchart("root", Activity("node", "Elsa.SendHttpRequest", ("url", Literal("https://example.org"))), Elsa3FlowchartDiagnosticsTests.Write("after"));
-                chart.Connections = [Elsa3FlowchartDiagnosticsTests.Connect("node", "Done", "after")];
-                return chart;
             case Elsa3ActivityDiagnosticCodes.AuthHeaderUnvalidated:
                 return Sequence("root", Activity("node", "Elsa.FlowSendHttpRequest", ("url", Literal("https://example.org")), ("authorization", Expression("JavaScript", "return 'Bearer x';"))));
             case Elsa3ActivityDiagnosticCodes.HttpAuthorizationUseConnection:

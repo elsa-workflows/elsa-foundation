@@ -32,12 +32,12 @@ internal static class ParentReferenceReadChecks
         var point = await probe.ReadRootActorAsync(tenant, child, token);
         // The tenant can list more actors than one page holds, so page on until the child is found.
         RootListItem? listed = null;
-        for (var after = ""; listed is null;)
+        for (var after = default(ActorListBookmark); listed is null;)
         {
-            var page = await probe.ReadRootActorListAsync(tenant, after, null, null, [], null, null, 1000, token);
+            var page = await probe.ReadRootActorListAsync(tenant, new(), after, 1000, token);
             listed = page.Items.FirstOrDefault(item => item.Reference == child);
             if (page.Items.Count == 0) break;
-            after = page.Items[^1].Reference;
+            after = new(0, page.Items[^1].Reference);
         }
         check(point?.Item.ParentReference == parent && listed?.ParentReference == parent,
             "the point and list reads project the child's exact parent reference");

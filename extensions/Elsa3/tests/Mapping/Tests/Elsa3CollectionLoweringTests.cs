@@ -44,7 +44,7 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
     [Fact]
     public async Task A_dangling_reference_refuses_the_apply_and_commits_nothing()
     {
-        var definition = Plain("dangling", Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Captured("nowhere")))));
+        var definition = Plain("dangling", Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Expression("Liquid", "{{ Output.Nowhere }}")))));
 
         var refusal = await Assert.ThrowsAsync<ReusableActivityImportValidationException>(() => ApplyAsync(definition));
 

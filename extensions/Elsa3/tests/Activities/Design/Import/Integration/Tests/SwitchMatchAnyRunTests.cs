@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
+using Elsa3.Mapping.Services;
 using Elsa3.Models;
 using Xunit;
 
@@ -155,7 +156,9 @@ public sealed class SwitchMatchAnyRunTests
         var (items, apply) = await Import(host, source);
         Assert.Single(items);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, apply.StatusCode);
-        Assert.Contains(Elsa3ActivityDiagnosticCodes.UnsupportedMode, apply.Body.ToJsonString(), StringComparison.Ordinal);
+        // The global object is refused in every script (#6433), before the Switch looks at the script's outcomes.
+        var code = form == "global-native-alias" ? Elsa3ImportDiagnosticCodes.DynamicAccessor : Elsa3ActivityDiagnosticCodes.UnsupportedMode;
+        Assert.Contains(code, apply.Body.ToJsonString(), StringComparison.Ordinal);
         Assert.Contains("cases[0]", apply.Body.ToJsonString(), StringComparison.Ordinal);
     }
 

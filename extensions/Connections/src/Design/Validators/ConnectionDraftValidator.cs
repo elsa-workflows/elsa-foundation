@@ -15,7 +15,7 @@ namespace Elsa.Connections.Design.Validators;
 /// The findings depend on the draft and the tenant's connections, never on the caller. The validations panel, the
 /// dashboard and the promotion gate all run this as whoever asks, and every viewer sees the same result. The right to
 /// bind a connection is <c>workflows/design:manage</c>, which the Workflow Design routes that write drafts or
-/// versions, or promote drafts, require. The gate runs at promotion only: <c>versions/ingest</c> and
+/// versions, or promote drafts, require. The gate runs at promotion and file reconciliation: <c>versions/ingest</c> and
 /// <c>definitions/submit</c> write versions without draft validators (#3141).
 /// </remarks>
 public sealed class ConnectionDraftValidator(

@@ -15,9 +15,8 @@ internal interface IRootReadStore
 
     Task<(RootListItem Item, long AsOf)?> ReadRootActorAsync(string tenant, string reference, CancellationToken token);
 
-    /// <summary>Actors in the order of their references, after <paramref name="after"/>.</summary>
-    Task<RootListPage> ReadRootActorListAsync(string tenant, string after, string? type, int? status,
-        KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken token);
+    /// <summary>The actors the query selects, in its order, after <paramref name="after"/>.</summary>
+    Task<RootListPage> ReadRootActorListAsync(string tenant, Contract.ActorQuery query, ActorListBookmark after, int limit, CancellationToken token);
 
     Task<Contract.ActorTerminalOutput?> ReadRootTerminalOutputAsync(string tenant, string reference, long endedAt, bool includeValues, CancellationToken token);
 
@@ -58,6 +57,7 @@ internal sealed record RootListItem(string Reference, string Type, InstanceStatu
     internal long? ParkRevision { get; init; }
     internal string? ParkResolution { get; init; }
     internal string? ParentReference { get; init; }
+    internal long SortAt { get; init; }
 }
 internal sealed record RootListPage(IReadOnlyList<RootListItem> Items, long AsOf);
 

@@ -91,12 +91,11 @@ public class WorkflowDesignValidationsFeature : IShellFeature
         services.AddScoped<IDraftValidator, ExpressionDraftValidator>();
 
         // The credential-literal rule: one validator, which every admitting writer of workflow state
-        // (the Design API callers, the version reconciler, the git exporter, the Elsa 3 collection import) reaches as
-        // ICredentialLiteralValidator, also contributed to DraftValidating so the validation panel reports it.
+        // (the Design API callers, the git exporter, the Elsa 3 collection import) reaches as
+        // ICredentialLiteralValidator. The draft validator reports whichever implementation the host composes.
         // Publication does not take it: its compiler applies the same predicate, CredentialInputBinding.IsAccepted.
-        services.AddScoped<CredentialLiteralValidator>();
-        services.AddScoped<ICredentialLiteralValidator>(sp => sp.GetRequiredService<CredentialLiteralValidator>());
-        services.AddScoped<IDraftValidator>(sp => sp.GetRequiredService<CredentialLiteralValidator>());
+        services.AddScoped<ICredentialLiteralValidator, CredentialLiteralValidator>();
+        services.AddScoped<IDraftValidator, CredentialLiteralDraftValidator>();
         CredentialLiteralValidatorCompositionCheck.Register(services);
     }
 

@@ -15,6 +15,15 @@ internal sealed class ActorListItemEntity
     public string? ParkFault { get; set; }
     public long? ParkRevision { get; set; }
     public string? ParkResolution { get; set; }
+
+    /// <summary>The time the list sorts by, in Unix milliseconds: when the actor ended or, while it runs, when it was first listed.</summary>
+    public long SortAt { get; set; }
+
+    /// <summary>The SHA-256 hash of the definition label, by which an index finds the actors of one definition.</summary>
+    public byte[]? DefinitionKey { get; set; }
+
+    /// <summary>The SHA-256 hash of the correlation id label, by which an index finds the actors with one correlation id.</summary>
+    public byte[]? CorrelationKey { get; set; }
 }
 
 /// <summary>When an actor's history last changed.</summary>

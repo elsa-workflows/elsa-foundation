@@ -124,8 +124,7 @@ internal static class PostgresShippedHistoryChecks
         await ShadowedHistoryRefused();
         return 0;
 
-        async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, "", null, null, [], null, parked,
-            10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
+        async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
 
         // A trigger that skips the history delete leaves the row in place, so the residue check refuses the deletion marker
         // and the whole retirement rolls back: the history row leaves only in the retirement's own commit.

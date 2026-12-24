@@ -14,8 +14,8 @@ public sealed partial class EfStore : IRootReadStore
         HasCommittedRootRetirementAsync(tenant, reference, token);
     Task<(RootListItem Item, long AsOf)?> IRootReadStore.ReadRootActorAsync(string tenant, string reference, CancellationToken token) =>
         ReadRootActorAsync(tenant, reference, token);
-    Task<RootListPage> IRootReadStore.ReadRootActorListAsync(string tenant, string after, string? type, int? status, KeyValuePair<string, string>[] labels, long? endedBefore, bool? parked, int limit, CancellationToken token) =>
-        ReadRootActorListAsync(tenant, after, type, status, labels, endedBefore, parked, limit, token);
+    Task<RootListPage> IRootReadStore.ReadRootActorListAsync(string tenant, ActorQuery query, ActorListBookmark after, int limit, CancellationToken token) =>
+        ReadRootActorListAsync(tenant, query, after, limit, token);
     Task<ActorTerminalOutput?> IRootReadStore.ReadRootTerminalOutputAsync(string tenant, string reference, long endedAt, bool includeValues, CancellationToken token) =>
         ReadRootTerminalOutputAsync(tenant, reference, endedAt, includeValues, token);
     Task<RootJournalPage> IRootReadStore.ReadRootJournalAsync(string tenant, string reference, long fromPosition, int limit, CancellationToken token) =>

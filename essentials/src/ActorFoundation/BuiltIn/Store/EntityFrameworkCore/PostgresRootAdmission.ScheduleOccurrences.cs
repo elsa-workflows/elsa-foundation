@@ -71,6 +71,7 @@ internal sealed partial class PostgresRootAdmission
         if (result.Claimed)
         {
             if (!result.Enqueued) throw new StoreFormatException("The scheduled workflow birth has an incomplete creator or lineage receipt.");
+            db.InboxWrites.Add(creator.Target.Partition);
             return await CompleteAsync(Contract.AdmissionOutcome.Accepted);
         }
         if (!await birth.ReadReceiptAsync(db, tenant, token, Bind))
@@ -82,7 +83,7 @@ internal sealed partial class PostgresRootAdmission
 
         async Task<Contract.Admission> CompleteAsync(Contract.AdmissionOutcome outcome)
         {
-            await transaction.CommitAsync(token);
+            await CommitAsync(db, transaction, token);
             if (outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
             return new(outcome, new Contract.ActorRef(birth.Reference));
         }

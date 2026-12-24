@@ -314,8 +314,7 @@ internal static class InlineRootPromotionChecks
                     Check(playback is { Availability: Contract.ActorPlaybackAvailability.Available } &&
                         playback.Items.Count > 0 && playback.Items.All(entry => entry.Revision == 3),
                         "Playback starts at the committed occurrence sequence without pseudo revisions");
-                    var listed = await store.ReadRootActorListAsync(scope.Tenant, "", actor.Type, (int)InstanceStatus.Running,
-                        [], null, null, 16, token);
+                    var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, Contract.ActorStatus.Running), default, 16, token);
                     var history = await store.ReadRootWorkflowHistoryAsync(scope.Tenant, actor.Type, workflow.Definition,
                         (int)InstanceStatus.Running, null, null, null, null, 16, token);
                     Check(listed.Items.Any(item => item.Reference == reference) && history.Items.Any(item => item.Reference == reference),
