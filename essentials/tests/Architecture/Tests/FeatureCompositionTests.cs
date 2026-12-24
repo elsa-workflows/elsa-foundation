@@ -1,3 +1,4 @@
+using Elsa.Hosting;
 using Elsa.Workflows.Runtime.KernelHosting;
 using Elsa.Workflows.Publishing.Releases.Runtime.Core;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -68,6 +69,12 @@ public sealed class FeatureCompositionTests
             ["AgentSourcesEntityFrameworkCore"], ["AgentEntityFrameworkCore"]),
     ];
 
+    /// <summary>
+    /// An app that embeds Elsa has no authoring databases: this feature answers from the app's own classes instead. So it composes
+    /// in a shell of its own, with the features AddElsa() adds, and in no other.
+    /// </summary>
+    private static readonly string EmbeddedWorkflows = ShellBuilder.ResolveFeatureName(typeof(EmbeddedWorkflowsFeature));
+
     [Fact]
     public void Every_packable_runtime_library_is_loaded_so_its_features_are_composed()
     {
@@ -89,11 +96,12 @@ public sealed class FeatureCompositionTests
         // A sweep that finds nothing passes vacuously; this floor sits well below today's count.
         Assert.True(features.Count >= 100, $"Only {features.Count} features were discovered; discovery has stopped finding them.");
 
-        var (compositions, withoutHttp, inProcess) = Compositions(features);
+        var (compositions, withoutHttp, inProcess, embedded) = Compositions(features);
         await using var host = await CompositionHost.StartAsync(compositions);
         // Each Actor host owns its default shell and requires a host restart to change that selection.
         await using var withoutHttpHost = await CompositionHost.StartAsync([withoutHttp]);
         await using var inProcessHost = await CompositionHost.StartAsync([inProcess]);
+        await using var embeddedHost = await CompositionHost.StartAsync([embedded]);
         var failures = new List<string>();
 
         // The manual expectations name features and settings; one that matches nothing has gone stale and configures
@@ -113,12 +121,14 @@ public sealed class FeatureCompositionTests
 
         failures.AddRange((await inProcessHost.ResolveAsync(inProcess.Shell, names))
             .Select(failure => $"[in-process host] {failure}"));
+        failures.AddRange((await embeddedHost.ResolveAsync(embedded.Shell, names))
+            .Select(failure => $"[embedded host] {failure}"));
 
         // A shell that refused to activate stopped composing at the failing feature, so the features after it were never
         // composed: the refusal is the cause, and listing them would bury it.
-        var composed = host.Recordings.Concat(withoutHttpHost.Recordings).Concat(inProcessHost.Recordings)
+        var composed = host.Recordings.Concat(withoutHttpHost.Recordings).Concat(inProcessHost.Recordings).Concat(embeddedHost.Recordings)
             .SelectMany(recording => recording.Spans).Select(span => span.Feature).ToHashSet();
-        if (!host.AnyRefused && !withoutHttpHost.AnyRefused && !inProcessHost.AnyRefused)
+        if (!host.AnyRefused && !withoutHttpHost.AnyRefused && !inProcessHost.AnyRefused && !embeddedHost.AnyRefused)
             failures.AddRange(features
                 .Where(feature => !composed.Contains(feature))
                 .Select(feature => $"{Describe(feature)}: composed by no shell" +
@@ -128,6 +138,7 @@ public sealed class FeatureCompositionTests
         failures.AddRange(withoutHttpHost.Log.Failures().Select(failure => $"[host without HTTP] {failure}"));
 
         failures.AddRange(inProcessHost.Log.Failures().Select(failure => $"[in-process host] {failure}"));
+        failures.AddRange(embeddedHost.Log.Failures().Select(failure => $"[embedded host] {failure}"));
 
         Assert.True(
             failures.Count == 0,
@@ -162,7 +173,7 @@ public sealed class FeatureCompositionTests
     private sealed record Composition(string Shell, IReadOnlyList<Type> Features);
 
     /// <summary>Compose the Actor hosts with alternate owners for conflicting feature pairs.</summary>
-    private static (IReadOnlyList<Composition> Main, Composition WithoutHttp, Composition InProcess) Compositions(IReadOnlyList<Type> features)
+    private static (IReadOnlyList<Composition> Main, Composition WithoutHttp, Composition InProcess, Composition Embedded) Compositions(IReadOnlyList<Type> features)
     {
         var catalog = FeatureDiscovery.DiscoverFeatures(features.Select(feature => feature.Assembly).Distinct())
             .ToDictionary(descriptor => descriptor.Id, StringComparer.OrdinalIgnoreCase);
@@ -182,12 +193,22 @@ public sealed class FeatureCompositionTests
         }
 
         var main = Alternatives.SelectMany(alternative => alternative.Second)
-            .Append(WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName);
+            .Concat([WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName, EmbeddedWorkflows]);
         var withoutHttp = Alternatives.SelectMany(alternative => alternative.First)
-            .Concat(["KernelActivitiesHttp", WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName]);
+            .Concat(["KernelActivitiesHttp", WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName, EmbeddedWorkflows]);
         var inProcess = Alternatives.SelectMany(alternative => alternative.First)
-            .Append(WorkflowsRuntimeKernelHostingFeature.FeatureName);
-        return ([new("default", Without(main))], new("default", Without(withoutHttp)), new("default", Without(inProcess)));
+            .Concat([WorkflowsRuntimeKernelHostingFeature.FeatureName, EmbeddedWorkflows]);
+        string[] addElsa =
+        [
+            EmbeddedWorkflows, WorkflowsRuntimeKernelInProcessHostingFeature.FeatureName,
+            "WorkflowsRuntimePublicationEntityFrameworkCorePersistence", "FileSystemDistributedLocking", "Serialization",
+            // AddElsa() leaves these out: test runs and the publishing of authored workflows need them, and an embedded app has neither.
+            "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence", "Mediator"
+        ];
+        var embeddedNames = addElsa.Concat(addElsa.SelectMany(name => resolver.ResolveDependencies(name, catalog)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var embedded = features.Where(feature => embeddedNames.Contains(ShellBuilder.ResolveFeatureName(feature))).ToArray();
+        return ([new("default", Without(main))], new("default", Without(withoutHttp)), new("default", Without(inProcess)), new("default", embedded));
     }
 
     /// <summary>A service type with its key, as one <see cref="ServiceDescriptor"/> registers it.</summary>
