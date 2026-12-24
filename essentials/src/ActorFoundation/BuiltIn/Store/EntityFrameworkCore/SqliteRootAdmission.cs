@@ -12,7 +12,6 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     private sealed record Issuer(byte[] Key, int Partitions);
     private sealed record StartAdmission(long Now, string? Reference, byte[]? Key, int? Partitions);
     private sealed record Target(string Actor, int Partition, bool HasCheckpoint, int? Status, bool Terminal, bool Pending, bool Parked, string? Header);
-    private sealed class PreparationExpired : Exception;
 
     internal Task<int> VerifyAsync(CancellationToken token) => VerifyAsync(bindOwner: false, auxiliaryActor: null, token);
 
@@ -42,132 +41,35 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
         CancellationToken token) => (await StartCoreAsync(tenant, operation, spec, due, keepFor, null, token))!;
 
     internal async Task<string?> StartRequestAsync(HeldRootRequest request, StartSpec spec, CancellationToken token,
-        RootAdmissionPressure.Attempt? reserved = null) =>
-        (await StartProtectedAsync(request.Tenant, request.Caller.Id, spec, request, token, reserved, prepared: null))?.Actor?.Id;
-
-    internal async Task<Contract.Admission?> StartProtectedAsync(string tenant, string operation, StartSpec spec, HeldRootRequest? reply,
-        CancellationToken token, RootAdmissionPressure.Attempt? reserved, PreparedRootStart? prepared, string? eventTarget = null)
+        RootAdmissionPressure.Attempt? reserved = null)
     {
-        if (reply is { IsOpen: false }) throw new ArgumentException("A held SQLite start requires an open caller bound to its tenant.", nameof(reply));
-        try
-        {
-            return await StartCoreAsync(tenant, operation, spec, null, reply?.KeepFor, reply, token, reserved, prepared, eventTarget);
-        }
-        catch (PreparationExpired) { return null; }
+        if (!request.IsOpen) throw new ArgumentException("A held SQLite start requires an open caller bound to its tenant.", nameof(request));
+        return (await StartCoreAsync(request.Tenant, request.Caller.Id, spec, null, request.KeepFor, request, token, reserved))?.Actor?.Id;
     }
 
     private async Task<Contract.Admission?> StartCoreAsync(string tenant, string operation, StartSpec spec, long? due, TimeSpan? keepFor,
-        HeldRootRequest? reply, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null, PreparedRootStart? prepared = null,
-        string? eventTarget = null)
+        HeldRootRequest? reply, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
     {
         FoundationRootCreator.RequireCreator(operation, spec);
         var window = ReceiptWindow(deduplicationWindow, keepFor);
-        var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            prepared is not null && reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
-        var digest = FoundationRootCreator.OperationDigest(storedOperation);
+        var digest = FoundationRootCreator.OperationDigest(operation);
         using var localAttempt = reserved is null ? pressure?.Begin(tenant, RootAdmissionKind.Start) : null;
         var attempt = reserved ?? localAttempt;
         return await WriteAsync<Contract.Admission?>(async (db, ct) =>
         {
-            if (eventTarget is not null)
-            {
-                if (prepared is null) throw new InvalidOperationException("An event start requires a protected preparation.");
-                if (await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, lockRow: true, ct) is { } settled)
-                {
-                    await PreparedStartStatements.For(db).ConsumeAsync(db, prepared, ct);
-                    return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(settled));
-                }
-            }
             var admission = await ReadStartAdmissionAsync(db, tenant, digest, ct);
-            var now = admission.Now;
-            var deadline = reply?.Caller.Deadline ?? prepared?.Deadline;
-            if (deadline <= now) return null;
-            if (admission.Reference is { } existing)
-            {
-                if (eventTarget is not null) throw new StoreFormatException("An event start receipt has no settled target.");
-                if (prepared is not null)
-                {
-                    await PreparedStartStatements.For(db).ConsumeAsync(db, prepared, ct);
-                    await RequireBeforePreparedDeadlineAsync(db, prepared, ct);
-                }
-                return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(existing));
-            }
+            if (reply?.Caller.Deadline <= admission.Now) return null;
+            if (admission.Reference is { } existing) return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(existing));
 
             attempt?.RequireCapacity();
             if (admission is not { Key: { } key, Partitions: { } partitions })
                 throw new StoreFormatException("The SQLite root issuer is missing or invalid.");
-            var actor = prepared is null ? PlaceStart(tenant, partitions, attempt) : new InstanceRef(prepared.Actor);
-            if (prepared is not null) _ = attempt?.Place(actor.Partition, partitions);
-            var reference = FoundationRootCreator.ReferenceFor(key, tenant, new(actor.Id, 1));
-            var creator = FoundationRootCreator.Create(actor, storedOperation, digest, spec, due, reply?.Address);
-            var (header, payload) = EncodeCreator(creator);
-            if (!FitsEnvelope(header, payload, creator.ReplyTo))
-                throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
-            attempt?.Require(actor.Partition);
-
-            var until = checked(now + (long)window.TotalMilliseconds);
-            var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
-            if (prepared is not null)
-            {
-                var expected = new PreparedRootStart(tenant, reference, actor.Id, actor.Partition, digest, fingerprint,
-                    reply?.Caller.Deadline ?? prepared.Deadline);
-                if (prepared != expected || !await PreparedStartStatements.For(db).ConsumeAsync(db, prepared, ct)) return null;
-            }
-            RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable")
-                VALUES ({tenant}, {reference}, {actor.Id}, {actor.Partition}, 1, {creator.InboxKey.Id}, {fingerprint}, {StartLabels.Executable(spec)})
-                """, ct));
-            RequireOne(await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootReceipts" ("Tenant", "Operation", "Reference", "Until")
-                VALUES ({tenant}, {digest}, {reference}, {until})
-                ON CONFLICT ("Tenant", "Operation") DO UPDATE SET "Reference" = excluded."Reference", "Until" = excluded."Until"
-                """, ct));
-            await EnqueueAsync(db, actor.Id, actor.Partition, creator.InboxKey.Id, 0, creator.Kind, header, payload, due,
-                keepUntil: null, replyTo: creator.ReplyTo, token: ct);
-            if (eventTarget is not null) await RootEventStarts.SettleAsync(db, tenant, eventTarget, spec, prepared!, ct);
-            if (prepared is not null) await RequireBeforePreparedDeadlineAsync(db, prepared, ct);
-            return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(reference));
-        }, token, attempt);
-    }
-
-    internal Task<(string? Existing, PreparedRootStart? Stage, PendingRootStart? Offer)> PrepareProtectedStartAsync(
-        string tenant, string operation, StartSpec spec, HeldRootRequest? reply, RootAdmissionPressure.Attempt? attempt, CancellationToken token,
-        string? eventTarget = null)
-    {
-        if (reply is { IsOpen: false }) throw new ArgumentException("A held SQLite start requires an open caller bound to its tenant.", nameof(reply));
-        FoundationRootCreator.RequireCreator(operation, spec);
-        var storedOperation = eventTarget is not null ? RootEventStarts.Operation(eventTarget) :
-            reply is null ? ProtectedStartRules.OneWayOperation(operation) : operation;
-        var digest = FoundationRootCreator.OperationDigest(storedOperation);
-        return WriteAsync<(string?, PreparedRootStart?, PendingRootStart?)>(async (db, ct) =>
-        {
-            if (eventTarget is not null &&
-                await RootEventStarts.CheckTargetAsync(db, tenant, eventTarget, spec, lockRow: false, ct) is { } settled)
-                return (settled, null, null);
-            var admission = await ReadStartAdmissionAsync(db, tenant, digest, ct);
-            var deadline = reply?.Caller.Deadline ?? RootPreparedStarts.OneWayDeadline(admission.Now);
-            if (deadline <= admission.Now) return default;
-            if (admission.Reference is { } existing)
-            {
-                if (eventTarget is not null) throw new StoreFormatException("An event start receipt has no settled target.");
-                return (existing, null, null);
-            }
-            attempt?.RequireCapacity();
-            if (admission is not { Key: { } key, Partitions: { } partitions })
-                throw new StoreFormatException("The SQLite root issuer is missing or invalid.");
-            var actor = PlaceStart(tenant, partitions, attempt);
-            attempt?.Require(actor.Partition);
-            attempt?.RolledBack(); // Charge the original operation only when its creator commits.
-            var creator = FoundationRootCreator.Create(actor, storedOperation, digest, spec, null, reply?.Address);
-            var (header, payload) = EncodeCreator(creator);
-            if (!FitsEnvelope(header, payload, creator.ReplyTo))
-                throw new MetadataLimitExceeded(nameof(spec), EfStore.RootContentBytes);
-
-            var stage = new PreparedRootStart(tenant, FoundationRootCreator.ReferenceFor(key, tenant, new(actor.Id, 1)),
-                actor.Id, actor.Partition, digest, CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!, deadline);
-            if (!await PreparedStartStatements.For(db).RecordAsync(db, stage, StartLabels.Executable(spec), ct))
-                throw new StoreFormatException("The SQLite root preparation was not recorded.");
-            return (null, stage, RootPreparedStarts.Offer(stage, spec, key));
+            var root = RootCreation.ForStart(tenant, PlaceStart(tenant, partitions, attempt), operation, spec, new(key, partitions),
+                reply?.Address, due);
+            _ = root.Encode(); // A start that is too large takes no place in the rate limit.
+            attempt?.Require(root.Creator.Target.Partition);
+            await WriteStartAsync(db, tenant, digest, root, checked(admission.Now + (long)window.TotalMilliseconds), ct);
+            return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(root.Reference));
         }, token, attempt);
     }
 
@@ -192,54 +94,13 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(string tenant, string slot, long revision, CancellationToken token) =>
         InAdmissionTransactionAsync((db, ct) => RootEventStarts.ConfirmDrainedAsync(db, tenant, slot, revision, ct), token, readOnly: true);
 
-    internal Task<(bool Expired, string? Existing)> DisarmHeldStartAsync(PreparedRootStart stage, CancellationToken token) =>
-        WriteAsync(async (db, ct) =>
-        {
-            var admission = await ReadStartAdmissionAsync(db, stage.Tenant, stage.Operation, ct);
-            await PreparedStartStatements.For(db).ConsumeAsync(db, stage, ct);
-            return (admission.Now >= stage.Deadline, admission.Reference);
-        }, token);
-
     internal Task<int> PruneSettledEventStartsAsync(string tenant, CancellationToken token) =>
         WriteAsync((db, _, ct) => RootEventStarts.PruneSettledAsync(db, tenant, ct), token);
-
-    internal Task<int> PruneHeldStartsAsync(Contract.BoundScope scope, CancellationToken token) =>
-        WriteAsync((db, now, ct) => PreparedStartStatements.For(db).PruneAsync(db, scope.Tenant, now, ct), token);
-
-    internal Task<PreparedRootResponse?> ReadRetainedRootResponseAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        string issuance, string key, CancellationToken token) =>
-        InAdmissionTransactionAsync(async (db, ct) =>
-        {
-            var birth = RootPreparedStarts.Verify(await ReadRootIssuerKeyAsync(db, ct), scope, actor, issuance);
-            return birth is null ? null : await EfStore.ReadRetainedRootResponseAsync(db, birth, key, ct);
-        }, token, readOnly: true);
 
     internal Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token) =>
         InAdmissionTransactionAsync((db, ct) => db.Database.SqlQuery<string>($"""
             SELECT "Fingerprint" AS "Value" FROM "FoundationRootBirths" WHERE "Tenant" = {tenant} AND "Reference" = {reference}
             """).SingleOrDefaultAsync(ct), token, readOnly: true);
-
-    internal Task<bool> HasAcceptedPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-        CancellationToken token) =>
-        InAdmissionTransactionAsync(async (db, ct) =>
-        {
-            var stage = RootPreparedStarts.Verify(await ReadRootIssuerKeyAsync(db, ct), scope, actor, issuance);
-            return stage is not null && await PreparedStartStatements.For(db).HasAcceptedBirthAsync(db, stage, ct);
-        }, token, readOnly: true);
-
-    internal Task<bool> HasLiveExecutableAsync(Contract.BoundScope scope, string executable, CancellationToken token) =>
-        InAdmissionTransactionAsync((db, ct) => PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, ct),
-            token, readOnly: true);
-
-    internal Task<RootStartProof> ConfirmHeldStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
-        CancellationToken token) =>
-        WriteAsync(async (db, now, ct) =>
-        {
-            if (RootPreparedStarts.Verify(await ReadRootIssuerKeyAsync(db, ct), scope, actor, issuance) is not { } stage)
-                return RootStartProof.Unresolved;
-            await RootPreparedStarts.ExpireAsync(db, stage, now, ct);
-            return await PreparedStartStatements.For(db).ReadProofAsync(db, stage, ct);
-        }, token);
 
     private static InstanceRef PlaceStart(string tenant, int partitions, RootAdmissionPressure.Attempt? attempt)
     {
@@ -349,12 +210,6 @@ internal sealed partial class SqliteRootAdmission(Func<KernelDb> create, TimeSpa
     internal static Task<long> ReadClockAsync(KernelDb db, CancellationToken token) =>
         db.Database.SqlQueryRaw<long>(
             "SELECT " + SqliteCommitDialect.MillisecondClock + """ AS "Value" """).SingleAsync(token);
-
-    private static async Task RequireBeforePreparedDeadlineAsync(KernelDb db, PreparedRootStart prepared, CancellationToken token)
-    {
-        // Unwind the transaction so expiry cannot commit the prepared-stage deletion, birth, receipt or enqueue.
-        if (await ReadClockAsync(db, token) >= prepared.Deadline) throw new PreparationExpired();
-    }
 
     private Task<T> WriteAsync<T>(Func<KernelDb, long, CancellationToken, Task<T>> write, CancellationToken token,
         RootAdmissionPressure.Attempt? attempt = null) =>

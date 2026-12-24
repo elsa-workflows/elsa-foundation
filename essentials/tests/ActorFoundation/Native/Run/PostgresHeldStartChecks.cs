@@ -87,14 +87,14 @@ internal static class PostgresHeldStartChecks
             Require(ordinary.Outcome == Contract.AdmissionOutcome.Accepted && ordinary.Actor != oneWayOffer.Actor &&
                     admitted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } oneWayActor } && oneWayActor == oneWayOffer.Actor &&
                     creator is { ReplyTo: null } && await PreparedCountAsync() == 0 &&
-                    await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, oneWayOffer.Actor, oneWayOffer.Issuance, stop),
+                    await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                 "one-way start returns the protected durable birth before an owner runs and after consuming its preparation");
             await using (var proof = Open())
             {
                 var wrongDigest = await PreparedBirthProofWitness.DifferentDigestAsync(proof, scope, oneWayOffer, stop);
-                Require(!await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, oneWayOffer.Actor, wrongDigest, stop) &&
-                        !await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, ContractScopes.Bind("other"), oneWayOffer.Actor, oneWayOffer.Issuance, stop) &&
-                        !await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, ordinary.Actor!.Value, oneWayOffer.Issuance, stop),
+                Require(!await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, wrongDigest, stop) &&
+                        !await PostgresPreviewHosting.Proofs(Open, ContractScopes.Bind("other")).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop) &&
+                        !await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(ordinary.Actor!.Value, oneWayOffer.Issuance, stop),
                     "positive birth proof requires the signed fingerprint, actor and tenant of the accepted birth");
             }
             Require(await starts.StartAsync(operation, spec, stop) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } replay } &&
@@ -107,7 +107,7 @@ internal static class PostgresHeldStartChecks
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch, Actor: null } &&
                     await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, offers.Last().Actor,
                         offers.Last().Issuance, stop) == RootStartProof.PreparationDisarmed &&
-                    !await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, offers.Last().Actor, offers.Last().Issuance, stop),
+                    !await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(offers.Last().Actor, offers.Last().Issuance, stop),
                 "one-way refusal disarms its exact preparation without admitting an actor");
             behavior = 0;
             await using (var blocker = Open())
@@ -120,6 +120,7 @@ internal static class PostgresHeldStartChecks
                         offers.Count == 2,
                     "the one-way budget cancels a contended PostgreSQL preparation lock before any protection call");
             }
+            await CheckOwnerWakesAsync(Open, actor.Type, edge, starts, scope, spec, stop);
             offers.Clear();
         }
         await service.StartAsync(stop);
@@ -203,11 +204,10 @@ internal static class PostgresHeldStartChecks
                 Require(timed.Error == "timeout" && await BirthsAsync(Open, stop) == committed,
                     "the caller's budget expires during uncooperative host protection with no root admission");
                 var expiredOffer = offers.Last();
-                while (await PostgresPreviewHosting.PrunePreparedStartsAsync(Open, scope, stop) == 0)
-                    await Task.Delay(20, stop);
+                await PruneBesideAnotherRemovalAsync(Open, scope, expiredOffer.Actor.Id, stop);
                 Require(await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, expiredOffer.Actor,
                         expiredOffer.Issuance, stop) == RootStartProof.PreparationDisarmed &&
-                        !await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, expiredOffer.Actor, expiredOffer.Issuance, stop),
+                        !await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(expiredOffer.Actor, expiredOffer.Issuance, stop),
                     "the pruned preparation cannot admit its exact held root");
                 var finishedOffer = offers.First();
                 Require(await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, finishedOffer.Actor,
@@ -233,7 +233,7 @@ internal static class PostgresHeldStartChecks
                 var oneWayTerminal = await foundation.GetAsync(scope, oneWayOffer!.Actor, stop);
                 await using (var proof = Open())
                     await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer, stop);
-                Require(await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, oneWayOffer.Actor, oneWayOffer.Issuance, stop),
+                Require(await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
                 Require(oneWayTerminal?.Selection is not null &&
                         (await foundation.AdmitRetentionDeleteAsync(scope, oneWayOffer.Actor, oneWayTerminal.Selection, stop)).Outcome ==
@@ -241,7 +241,7 @@ internal static class PostgresHeldStartChecks
                 while (await PostgresPreviewHosting.ConfirmPreparedStartAsync(Open, scope, oneWayOffer.Actor,
                            oneWayOffer.Issuance, stop) != RootStartProof.BirthRetired)
                     await Task.Delay(25, stop);
-                Require(await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, oneWayOffer.Actor, oneWayOffer.Issuance, stop),
+                Require(await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the retained birth survives terminal actor retirement and receipt removal");
             }
 
@@ -260,7 +260,7 @@ internal static class PostgresHeldStartChecks
             await service.StopAsync(CancellationToken.None);
         }
         if (oneWayOffer is not null)
-            Require(await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, oneWayOffer.Actor, oneWayOffer.Issuance, stop),
+            Require(await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                 "a fresh PostgreSQL connection can prove the same retired birth after the owner stops");
         return 0;
 
@@ -285,7 +285,7 @@ internal static class PostgresHeldStartChecks
                 """).SingleAsync(token), "protection runs before birth admission");
             await transaction.RollbackAsync(token);
             if (offers.Count == 1)
-                Require(!await PostgresPreviewHosting.HasAcceptedPreparedStartAsync(Open, scope, offer.Actor, offer.Issuance, token),
+                Require(!await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(offer.Actor, offer.Issuance, token),
                     "a committed preparation alone provides no positive birth proof");
             if (behavior != 2) return behavior == 0;
             blocked.TrySetResult();
@@ -435,11 +435,82 @@ internal static class PostgresHeldStartChecks
         return 0;
     }
 
+    // The owner would find each message at its next poll, so only this check notices a lost wake hint.
+    private static async Task CheckOwnerWakesAsync(Func<KernelDb> open, string actorType, PostgresDirectRequests edge,
+        IProtectedRootStarts starts, Contract.BoundScope scope, Contract.StartSpec spec, CancellationToken stop)
+    {
+        var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(open, actorType, (_, _, _) => true, edge, cancellationToken: stop);
+        var signal = new InProcessWakeSignal();
+        List<int> woken = [];
+        signal.Listen(target => woken.Add(target.Partition));
+        var wake = edge.Wake ?? throw new InvalidOperationException("The held requests carry no wake hint.");
+        wake.Attach(signal);
+        try
+        {
+            var plain = await CheckAsync("a plain start",
+                () => foundation.SendAsync(scope, new Contract.Target.Start(spec), "wake-plain", Contract.Kinds.Start, cancellationToken: stop));
+            await CheckAsync("a protected start", () => starts.StartAsync("wake-protected", spec, stop));
+            await CheckAsync("a message",
+                () => foundation.SendAsync(scope, new Contract.Target.Ref(plain), "wake-message", "poke", cancellationToken: stop));
+            await CheckAsync("an operator command",
+                () => foundation.SendAsync(scope, new Contract.Target.Ref(plain), "wake-suspend", Contract.Kinds.Suspend, cancellationToken: stop));
+        }
+        finally
+        {
+            wake.Detach(signal);
+        }
+
+        async Task<Contract.ActorRef> CheckAsync(string name, Func<ValueTask<Contract.Admission>> admit)
+        {
+            woken.Clear();
+            var accepted = await admit();
+            Require(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"{name} is accepted before an owner runs");
+            var actor = accepted.Actor!.Value;
+            await using var db = open();
+            var partition = await db.Database.SqlQuery<int>($"""
+                SELECT "Partition" AS "Value" FROM "FoundationRootBirths" WHERE "Reference" = {actor.Id}
+                """).SingleAsync(stop);
+            Require(woken.SequenceEqual([partition]), $"{name} tells its partition's owner once");
+            Require((await admit()).Outcome == Contract.AdmissionOutcome.Duplicate && woken.Count == 1, $"a repeat of {name} wakes no owner");
+            return actor;
+        }
+    }
+
     private static async Task RequireRefusedAsync(Func<Task> start, string description)
     {
         try { await start(); }
         catch (NotSupportedException) { Console.WriteLine($"ok {description}"); return; }
         throw new InvalidOperationException(description);
+    }
+
+    // Another start removes an expired preparation while cleanup waits for that row. Cleanup must still remove the other one.
+    private static async Task PruneBesideAnotherRemovalAsync(Func<KernelDb> open, Contract.BoundScope scope, string reference, CancellationToken stop)
+    {
+        var second = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        await using var other = open();
+        while (!await other.Database.SqlQuery<bool>($"""
+                   SELECT "Deadline" < (extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value"
+                   FROM "FoundationPreparedRootStarts" WHERE "Reference" = {reference}
+                   """).SingleAsync(stop))
+            await Task.Delay(20, stop);
+        Require(await other.Database.ExecuteSqlAsync($"""
+            INSERT INTO "FoundationPreparedRootStarts"
+            SELECT (jsonb_populate_record(p, jsonb_build_object('Reference', {second}))).*
+            FROM "FoundationPreparedRootStarts" p WHERE p."Reference" = {reference}
+            """, stop) == 1, "a second preparation expired at the same moment");
+
+        await using var removal = await other.Database.BeginTransactionAsync(stop);
+        await other.Database.ExecuteSqlAsync($"""DELETE FROM "FoundationPreparedRootStarts" WHERE "Reference" = {second}""", stop);
+        var pruned = PostgresPreviewHosting.PrunePreparedStartsAsync(open, scope, stop);
+        await using (var observer = open())
+            while (!pruned.IsCompleted && !await observer.Database.SqlQueryRaw<bool>("""
+                       SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                           WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FoundationPreparedRootStarts%') AS "Value"
+                       """).SingleAsync(stop))
+                await Task.Delay(20, stop);
+        Require(!pruned.IsCompleted, "cleanup waits for the start that removes the same preparation");
+        await removal.CommitAsync(stop);
+        Require(await pruned == 1, "cleanup removes the remaining expired preparation after another start removed one");
     }
 
     // Forwards each reply to the edge, and records, by the response's text, how many of its tenant's roots had committed
