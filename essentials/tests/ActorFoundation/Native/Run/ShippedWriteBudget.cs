@@ -103,13 +103,10 @@ internal static class ShippedWriteBudget
             }
             await using (var db = Observe())
             {
-                var markers = await db.StoreVersions.AsNoTracking()
-                    .Where(row => row.Id == StoreVersionEntity.MarkerId || row.Id == StoreDefinitionsRevision.MarkerId)
-                    .OrderBy(row => row.Id).ToListAsync(token);
-                Check(markers is [var family, _] && family.Format == StoreFormat.RootFailedDeliveryRecovery && db.UsesRootDueBacklog,
+                var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
+                Check(marker.Format == StoreFormat.RootFailedDeliveryRecovery && db.UsesRootDueBacklog,
                     "The fixture must run the shipped profile with its pressure capability.");
-                Console.WriteLine($"{(postgres ? "PostgreSQL" : "SQLite")} shipped {markers[0].Format}, definitions " +
-                    $"{markers[1].StoreSchema}/{markers[1].MessageProtocol}/{markers[1].JournalCodec}, owned SQL, " +
+                Console.WriteLine($"{(postgres ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, owned SQL, " +
                     $"{(inBatch ? "in-batch" : "checked")} fence, one warm partition.");
             }
 
