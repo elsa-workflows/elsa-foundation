@@ -103,7 +103,15 @@ Computed on the Elsa 3 graph before collapsing, over forward edges only (R-8).
   distinct outgoing edges `f1`, `f2` with the source of `e1` reachable from `f1` and the source of `e2` from `f2`
   (reachability over forward edges, not through the join). Different entry points (triggers) are never concurrent:
   one run starts at one of them.
-- **`WaitAny`** converts when no two inbound edges are concurrent; else `GRAPH-JOIN-UNSUPPORTED`.
+- **`WaitAny`** converts when no two inbound edges are concurrent. Concurrent edges convert when every branch starts at
+  one fan-out point and passes only nodes with one way in and one unconditional way out, and
+  - every branch holds a node that certainly waits (a delay or a mid-flow trigger): a Parallel with a threshold of one
+    takes the join's place and id and holds the branches. Elsa 3.6.3 cancels the waiting activities of the other
+    branches when the first arrives (`Flowchart.CancelRemainingInboundActivitiesAsync`), as the Parallel does; or
+  - every branch is one activity that never waits: an implicit join. Elsa 3.6.3 takes activities from a queue, so all of
+    them run before the join (the JTest `join-wait-any-tests.json` expects this too).
+
+  Otherwise `GRAPH-JOIN-UNSUPPORTED`: with a mix, Elsa 3 still runs a branch whose turn had not come, up to its wait.
 - **`WaitAll`** converts when all inbound edges are pairwise concurrent from one common fan-out point `F`, and every
   node on every forward path from `F` to the join is *unconditional*: exactly one outgoing edge, on `Done`, and its
   Elsa 4 outcomes are only `Done` (and `Break`, which ends the flowchart in both engines). Else
@@ -112,7 +120,7 @@ Computed on the Elsa 3 graph before collapsing, over forward edges only (R-8).
 - **Mode by expression**: `GRAPH-JOIN-UNSUPPORTED`. Mode literal is read case-insensitively as the enum name or its
   integer (`WaitAll = 0`, `WaitAllActive = 1`, `WaitAny = 2`, elsa-core `FlowJoinMode.cs`).
 - **Rationale**: conservative and decidable; the corpus' `WaitAll` (fork into three single-activity branches) and the
-  mutually exclusive `WaitAny` joins pass, the two fork-into-`WaitAny` joins are refused, as agreed.
+  mutually exclusive `WaitAny` joins pass, the two fork-into-`WaitAny` joins, whose branches never wait, become implicit joins.
 
 ## R-7 Start node
 

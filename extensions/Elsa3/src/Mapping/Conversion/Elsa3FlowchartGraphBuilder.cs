@@ -12,7 +12,8 @@ namespace Elsa3.Mapping.Conversion;
 /// Converts one Elsa 3 flowchart's connections into the Elsa 4 Flowchart's <c>connections</c> and <c>startNodeId</c>
 /// (spec 239, research R-4 to R-8). Runs after every node is normalized, so each child's Elsa 4 outcomes are known.
 /// FlowFork, FlowJoin and Start leave no node (G-2): a fork becomes fan-out connections, a join the implicit join of
-/// what follows it, Start the start node. A shape Elsa 4 cannot express exactly is reported with a stable code (G-1);
+/// what follows it, Start the start node. The exception is a join that goes on with the first of several waiting
+/// branches: it becomes a Parallel that holds them (<see cref="Elsa3FirstBranchWins"/>). A shape Elsa 4 cannot express exactly is reported with a stable code (G-1);
 /// a connection Elsa 3 never follows is removed with a warning (G-7). Nothing throws for input.
 /// </summary>
 internal static class Elsa3FlowchartGraphBuilder
@@ -37,7 +38,8 @@ internal static class Elsa3FlowchartGraphBuilder
         StringComparer.Ordinal.Equals(node?.Resolved?.ActivityTypeKey, FlowchartActivityTypeKey);
 
     /// <summary>Builds the graph of <paramref name="flowchart"/>; on any error nothing is written and the errors are reported.</summary>
-    public static void Build(Elsa3ConversionPlan plan, Elsa3NodePlan flowchart) => new Graph(plan, flowchart).Build();
+    public static ValueTask BuildAsync(Elsa3ConversionPlan plan, Elsa3NodePlan flowchart, Elsa3ActivityResolver resolver, CancellationToken cancellationToken) =>
+        new Graph(plan, flowchart).BuildAsync(resolver, cancellationToken);
 
     private sealed record Edge(int Index, Elsa3Activity Source, string Port, Elsa3Activity Target)
     {
@@ -55,7 +57,7 @@ internal static class Elsa3FlowchartGraphBuilder
             .ToList();
         private bool _failed;
 
-        public void Build()
+        public async ValueTask BuildAsync(Elsa3ActivityResolver resolver, CancellationToken cancellationToken)
         {
             var edges = CollectEdges();
             ChainFollowers(edges);
@@ -68,7 +70,12 @@ internal static class Elsa3FlowchartGraphBuilder
 
             var start = StartCandidate(inbound);
             var forward = RemoveLoops(edges, start);
-            CheckJoins(forward);
+            var races = CheckJoins(edges, forward);
+            if (_failed)
+                return;
+
+            foreach (var (join, branches) in races)
+                await ReplaceJoinAsync(join, branches, edges, resolver, cancellationToken);
             if (_failed)
                 return;
 
@@ -614,8 +621,10 @@ internal static class Elsa3FlowchartGraphBuilder
 
         // ── Stage 5: joins (G-4, G-5, R-6) ───────────────────────────────────────────────────────────────────────
 
-        private void CheckJoins(List<Edge> forward)
+        /// <summary>Refuses each join Elsa 4 cannot run alike, and returns the first-wins joins that become a Parallel.</summary>
+        private List<(Elsa3Activity Join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> Branches)> CheckJoins(List<Edge> edges, List<Edge> forward)
         {
+            var races = new List<(Elsa3Activity Join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> Branches)>();
             foreach (var join in _children.Where(child => Construct(child) == Elsa3GraphConstructKind.Join))
             {
                 var joinPlan = plan.Find(join)!;
@@ -631,9 +640,13 @@ internal static class Elsa3FlowchartGraphBuilder
                 switch (mode)
                 {
                     case JoinMode.WaitAny when ConcurrentPair(forward, join, inbound):
-                        JoinError(joinPlan,
-                            $"Join '{NodeId(join)}' waits for any branch, but its branches can run at the same time. Elsa 3 continues on the first and cancels the others; Elsa 4 has no join that cancels.",
-                            "Use WaitAll or WaitAllActive, or remove the parallel branches, before converting.");
+                        var branches = StraightBranches(edges, join);
+                        if (branches?.All(branch => branch.Any(node => Elsa3FirstBranchWins.Waits(plan, node))) == true)
+                            races.Add((join, branches));
+                        else if (branches?.All(branch => branch.Count == 1 && Elsa3FirstBranchWins.AllRun(plan, branch)) != true)
+                            JoinError(joinPlan,
+                                $"Join '{NodeId(join)}' goes on with the first branch that arrives and cancels the others. That converts only when the branches start at one point and lead straight to the join, and either each waits for something on the way or each is one activity that never waits.",
+                                "In Elsa 3, let every branch start at the same activity or fork, hold a waiting activity (an event or a delay, for example), and reach the join without a decision, a loop or a connection from elsewhere: put a decision after the join, or inside an If. Or set the join to WaitAll or WaitAllActive. Then run the migration again.");
                         break;
                     case JoinMode.WaitAll when !AllBranchesRun(forward, join, inbound):
                         JoinError(joinPlan,
@@ -642,6 +655,60 @@ internal static class Elsa3FlowchartGraphBuilder
                         break;
                 }
             }
+
+            return races;
+        }
+
+        /// <summary>
+        /// The activities of each branch into <paramref name="join"/>, in order, or null when the branches do not start
+        /// together at one point or do not all lead straight to the join.
+        /// </summary>
+        private IReadOnlyList<IReadOnlyList<Elsa3Activity>>? StraightBranches(List<Edge> edges, Elsa3Activity join)
+        {
+            var branches = new List<IReadOnlyList<Elsa3Activity>>();
+            var origins = new HashSet<(Elsa3Activity, string)>();
+            foreach (var arrival in edges.Where(edge => ReferenceEquals(edge.Target, join)))
+            {
+                var activities = new List<Elsa3Activity>();
+                var first = arrival;
+                while (LeadsStraightOn(edges, first.Source) && edges.Where(edge => ReferenceEquals(edge.Target, first.Source)).ToArray() is [var inbound])
+                {
+                    activities.Insert(0, first.Source);
+                    first = inbound;
+                }
+
+                branches.Add(activities);
+                origins.Add((first.Source, Construct(first.Source) == Elsa3GraphConstructKind.Fork ? string.Empty : first.Port));
+            }
+
+            return origins.Count == 1 && branches.All(branch => branch.Count > 0) ? branches : null;
+        }
+
+        private bool LeadsStraightOn(List<Edge> edges, Elsa3Activity node) =>
+            OnlyWayOn(edges, node) is not null && !StartsRuns(node) && !Elsa3FirstBranchWins.BreaksOut(node);
+
+        /// <summary>Moves <paramref name="branches"/> into a Parallel in the place of <paramref name="join"/> and connects that instead.</summary>
+        private async ValueTask ReplaceJoinAsync(Elsa3Activity join, IReadOnlyList<IReadOnlyList<Elsa3Activity>> branches, List<Edge> edges,
+            Elsa3ActivityResolver resolver, CancellationToken cancellationToken)
+        {
+            if (await Elsa3FirstBranchWins.ReplaceJoinAsync(plan, flowchart, plan.Find(join)!, branches, resolver, cancellationToken) is not { } parallel)
+            {
+                _failed = true;
+                return;
+            }
+
+            var moved = branches.SelectMany(branch => branch).ToHashSet();
+            edges.RemoveAll(edge => moved.Contains(edge.Source));
+            for (var index = 0; index < edges.Count; index++)
+            {
+                if (moved.Contains(edges[index].Target))
+                    edges[index] = edges[index] with { Target = parallel };
+                else if (ReferenceEquals(edges[index].Source, join))
+                    edges[index] = edges[index] with { Source = parallel };
+            }
+
+            _children[_children.IndexOf(join)] = parallel;
+            _children.RemoveAll(moved.Contains);
         }
 
         private void JoinError(Elsa3NodePlan joinPlan, string message, string guidance) =>
@@ -762,19 +829,25 @@ internal static class Elsa3FlowchartGraphBuilder
             var seen = new HashSet<Elsa3Activity>(ReferenceEqualityComparer.Instance);
             while (!ReferenceEquals(edge.Target, join))
             {
-                var node = edge.Target;
-                if (!seen.Add(node) || Construct(node) is not null || plan.Find(node) is not { Resolved: not null } nodePlan)
+                if (!seen.Add(edge.Target) || OnlyWayOn(forward, edge.Target) is not { } next)
                     return null;
-                var outgoing = forward.Where(candidate => ReferenceEquals(candidate.Source, node)).ToArray();
-                if (outgoing.Length != 1 || !StringComparer.Ordinal.Equals(outgoing[0].Port, Done))
-                    return null;
-                if (EmittedOutcomes(nodePlan) is not { } emitted ||
-                    !emitted.Where(outcome => !StringComparer.Ordinal.Equals(outcome, Break)).All(outcome => outgoing[0].Elsa4Ports.Contains(outcome, StringComparer.Ordinal)))
-                    return null;
-                edge = outgoing[0];
+                edge = next;
             }
 
             return edge;
+        }
+
+        /// <summary>The one connection that leaves <paramref name="node"/>, when every outcome of the node follows it; else null.</summary>
+        private Edge? OnlyWayOn(List<Edge> edges, Elsa3Activity node)
+        {
+            if (Construct(node) is not null || plan.Find(node) is not { Resolved: not null } nodePlan ||
+                edges.Where(edge => ReferenceEquals(edge.Source, node)).ToArray() is not [var only] ||
+                !StringComparer.Ordinal.Equals(only.Port, Done))
+                return null;
+            return EmittedOutcomes(nodePlan) is { } emitted &&
+                   emitted.Where(outcome => !StringComparer.Ordinal.Equals(outcome, Break)).All(outcome => only.Elsa4Ports.Contains(outcome, StringComparer.Ordinal))
+                ? only
+                : null;
         }
 
         // ── Stage 6: collapse constructs (R-5) ───────────────────────────────────────────────────────────────────
@@ -832,13 +905,9 @@ internal static class Elsa3FlowchartGraphBuilder
         /// </summary>
         private void CheckStartTriggers(List<Elsa4Edge> edges, Elsa3Activity? start)
         {
-            foreach (var child in _children.Where(child => child.CustomProperties?.CanStartWorkflow == true && !ReferenceEquals(child, start)))
+            foreach (var child in _children.Where(child => StartsRuns(child) && !ReferenceEquals(child, start)))
             {
-                // A non-trigger never fires, so its flag only took part in choosing the start node. An unresolved node
-                // already refuses the definition with its own finding (#6312).
-                if (Construct(child) is not null || plan.Find(child)?.Resolved is null ||
-                    Elsa3ActivityNormalizer.IsNonTrigger(plan.Find(child)) ||
-                    !edges.Any(edge => ReferenceEquals(edge.Target, child)))
+                if (!edges.Any(edge => ReferenceEquals(edge.Target, child)))
                     continue;
 
                 Error(GraphStartTriggerMisplaced, plan.Find(child)!.JsonPath, child,
@@ -846,6 +915,14 @@ internal static class Elsa3FlowchartGraphBuilder
                     "Move the trigger to an entry position with no incoming connection, or make it a mid-flow wait (clear 'Can start workflow'), before converting.");
             }
         }
+
+        /// <summary>
+        /// Whether <paramref name="node"/> is a trigger that can start the workflow. A non-trigger never fires, so its flag
+        /// only took part in choosing the start node; an unresolved node already refuses the definition (#6312).
+        /// </summary>
+        private bool StartsRuns(Elsa3Activity node) =>
+            node.CustomProperties?.CanStartWorkflow == true && Construct(node) is null &&
+            plan.Find(node) is { Resolved: not null } nodePlan && !Elsa3ActivityNormalizer.IsNonTrigger(nodePlan);
 
         // ── Stage 7: write the structure fields, remove the constructs ──────────────────────────────────────────
 

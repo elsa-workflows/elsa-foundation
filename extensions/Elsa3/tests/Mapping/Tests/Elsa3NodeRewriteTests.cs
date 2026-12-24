@@ -24,8 +24,8 @@ public sealed class Elsa3NodeRewriteTests
         var fork = Activity("fork", "Elsa.Fork", ("joinMode", JsonSerializer.SerializeToElement(joinMode)));
         fork.AdditionalProperties["branches"] = JsonSerializer.SerializeToElement(new[]
         {
-            Port(Activity("a", "Elsa.WriteLine", ("text", Literal("a")))),
-            Port(Activity("b", "Elsa.WriteLine", ("text", Literal("b"))))
+            Port(Activity("a", "Elsa.Event", ("eventName", Literal("a")))),
+            Port(Activity("b", "Elsa.Event", ("eventName", Literal("b"))))
         });
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", fork)));
@@ -34,6 +34,47 @@ public sealed class Elsa3NodeRewriteTests
         var payload = Node(result.Value!.State, "fork").Structure!.Payload;
         Assert.Equal(threshold, payload.GetProperty("threshold").ValueKind == JsonValueKind.Null ? null : payload.GetProperty("threshold").GetInt32());
         Assert.Equal(["a", "b"], payload.GetProperty("branches").EnumerateArray().Select(branch => branch.GetProperty("activity").GetProperty("nodeId").GetString()));
+    }
+
+    /// <summary>
+    /// Elsa 3.6.3 cancelled only a branch that was waiting when the first one finished: a branch whose turn had not come
+    /// still ran. Elsa 4 cancels both, which shows only when a branch finishes without waiting. When none waits, all ran.
+    /// </summary>
+    [Fact]
+    public async Task A_fork_whose_first_branch_wins_runs_every_branch_when_none_waits()
+    {
+        var fork = Activity("fork", "Elsa.Fork", ("joinMode", JsonSerializer.SerializeToElement("WaitAny")));
+        fork.AdditionalProperties["branches"] = JsonSerializer.SerializeToElement(new[]
+        {
+            Port(Activity("a", "Elsa.WriteLine", ("text", Literal("a")))),
+            Port(Activity("b", "Elsa.WriteLine", ("text", Literal("b"))))
+        });
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", fork)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(JsonValueKind.Null, Node(result.Value!.State, "fork").Structure!.Payload.GetProperty("threshold").ValueKind);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation);
+    }
+
+    [Theory]
+    [InlineData("WaitAny", false, true)]
+    [InlineData("WaitAny", true, false)]
+    [InlineData("WaitAll", false, false)]
+    public async Task A_fork_whose_first_branch_wins_warns_when_a_branch_may_not_wait(string joinMode, bool waits, bool warns)
+    {
+        var fork = Activity("fork", "Elsa.Fork", ("joinMode", JsonSerializer.SerializeToElement(joinMode)));
+        var write = Activity("write", "Elsa.WriteLine", ("text", Literal("a")));
+        fork.AdditionalProperties["branches"] = JsonSerializer.SerializeToElement(new[]
+        {
+            Port(waits ? Sequence("a", write, Activity("event", "Elsa.Event", ("eventName", Literal("approved")))) : write),
+            Port(Activity("delay", "Elsa.Delay", ("timeSpan", Literal("00:01:00"))))
+        });
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", fork)));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(warns, result.Diagnostics.Any(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.ForkWaitAnyCancellation));
     }
 
     [Theory]

@@ -397,10 +397,13 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - `startNodeId` is always set: a `Start` activity's target, else the first start-capable child, else the first child
     with no inbound connection (a connection removed as dead still counts, as in Elsa 3), else the first child.
   - `FlowFork`, `FlowJoin` and `Start` leave no node: a fork becomes several connections on one port (fan-out), a join
-    becomes the implicit join of what follows it, `Start` becomes the start node.
+    becomes the implicit join of what follows it, `Start` becomes the start node. A first-wins join over waiting
+    branches is the exception: a `Parallel` takes its place.
   - Joins: an implicit join and `WaitAllActive` convert. `WaitAny` converts when its branches cannot run at the same
-    time; `WaitAll` when every branch provably runs. Otherwise `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`: Elsa 4 has no
-    join that cancels the other branches, nor one that skips when a branch did not run.
+    time. When they can, they must start at one point and lead straight to the join. If each waits for something on the
+    way (an event, a delay), they become a `Parallel` with a threshold of one, which cancels the others. If each is one
+    activity that never waits, Elsa 3 ran them all before the join, so they become an implicit join. `WaitAll` converts
+    when every branch provably runs. Otherwise `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`.
   - A loop converts wherever it starts, also with several ways back and inside another loop. Refused with
     `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED`: a join in or behind the loop that a path reaches without passing the loop's
     first activity (Elsa 3 did not run that join after the first pass), two ways back to one activity that one

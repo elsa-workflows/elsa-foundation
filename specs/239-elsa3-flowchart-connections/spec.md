@@ -85,9 +85,9 @@ a review session with the maintainer on 2026-10-15 and 2026-10-16.
 | # | Decision |
 |---|---|
 | G-1 | **Faithful or refuse.** What converts behaves as in Elsa 3. What cannot be expressed exactly is refused with a stable code and guidance on how to change the Elsa 3 workflow. No complex or risky workaround in the converter. |
-| G-2 | **Idiomatic Elsa 4, no placeholders.** Elsa 3 concepts Elsa 4 does not need disappear: `FlowFork` becomes fan-out connections, `FlowJoin` becomes an implicit join, `Start` becomes `startNodeId`. No empty or stand-in nodes. |
+| G-2 | **Idiomatic Elsa 4, no placeholders.** Elsa 3 concepts Elsa 4 does not need disappear: `FlowFork` becomes fan-out connections, `FlowJoin` becomes an implicit join, `Start` becomes `startNodeId`. No empty or stand-in nodes. A first-wins `FlowJoin` is the exception (G-4): it becomes a `Parallel` that holds its branches. |
 | G-3 | **Several start triggers convert 1:1.** Elsa 4 runs a multi-trigger flowchart correctly once spec 238 is in. No per-trigger split. |
-| G-4 | **`WaitAny`** converts when its inbound branches are mutually exclusive. When they can run concurrently it is refused (`ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`): Elsa 4 has no join that cancels the losing branches. |
+| G-4 | **`WaitAny`** converts when its inbound branches are mutually exclusive. When they can run concurrently (decision of 24 December 2026): branches that start at one point, lead straight to the join and each wait become a Parallel with a threshold of one, in the join's place, and branches of one activity that never waits convert to an implicit join, because Elsa 3 ran them all before the join. Any other shape is refused (`ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`). |
 | G-5 | **`WaitAll`** converts when every inbound path provably runs. Otherwise it is refused (`ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`). |
 | G-6 | **Implicit joins and `WaitAllActive`** convert to Elsa 4 implicit joins. |
 | G-7 | **Outbound connections of terminal nodes** (`Complete`, `End`, `Break`) and of FlowFork ports outside its branches never fire in Elsa 3. They are removed with a warning, never silently. |
@@ -154,8 +154,8 @@ the join's successor.
 4. **Given** a `WaitAny` join whose inbound paths are mutually exclusive (different outcomes of one decision, or
    branches started by different triggers), **When** converted, **Then** it converts (G-4).
 5. **Given** a `WaitAny` join whose inbound paths can run at the same time (after a FlowFork or any other fan-out),
-   **When** converted, **Then** the result fails with `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED` naming the join, with
-   guidance to use `WaitAll`/`WaitAllActive` or remove the parallel branches.
+   **When** converted, **Then** it converts in the two shapes of G-4; any other shape fails with
+   `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED` naming the join, with guidance on the shape that converts.
 6. **Given** a `WaitAll` join whose every inbound path provably runs (each path from a common fan-out to the join
    passes only nodes with one outgoing connection on an outcome they always emit), **When** converted, **Then** it
    converts. **Given** a `WaitAll` join where some inbound path may not run, **Then** the result fails with
@@ -298,7 +298,8 @@ the node or connection and say what to change. Nothing throws; nothing is droppe
   Branches MUST be readable without evaluating JavaScript, else `UNSUPPORTED-MODE`.
 - **FR-006**: A `FlowJoin` MUST be removed after its mode check: each connection into the join is replaced by
   connections from the same source and port to every target of the join's outbound connections. Mode `WaitAllActive`
-  always converts; `WaitAny` (the default) converts only when no two inbound paths can run at the same time (G-4);
+  always converts; `WaitAny` (the default) converts only when no two inbound paths can run at the same time, or in one of the two
+  concurrent shapes of G-4;
   `WaitAll` converts only when every inbound path provably runs (G-5); a mode set by expression, or a failed check,
   → `GRAPH-JOIN-UNSUPPORTED`.
 - **FR-007**: A `Start` activity MUST be removed and its single `Done` target used as `startNodeId`.
@@ -360,7 +361,7 @@ the node or connection and say what to change. Nothing throws; nothing is droppe
 - **SC-005**: Converting the same input twice yields byte-identical output.
 - **SC-006**: Run against the 36 JTest definitions (outside the repo, recorded in the PR), no definition reports
   `GRAPH-CONVERSION-PENDING`; every refusal is one of the documented codes. Expected graph refusals:
-  `branching-fork-parallel` and `branching-wait-any` (concurrent `WaitAny`), and `branching-wait-all` (a `WaitAll`
+  `branching-wait-all` (a `WaitAll`
   join reached by mutually exclusive paths, which Elsa 3 always skips; found by the 2026-10-16 corpus run).
 
 ## Assumptions

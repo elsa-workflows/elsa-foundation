@@ -83,7 +83,8 @@ internal sealed partial class Elsa3ActivityNormalizer(
         // Graph conversion needs every child's Elsa 4 outcomes, so it runs once the tree is normalized, innermost
         // flowchart first (spec 239 R-1). Plans are added in visiting order, so reversing it puts children first.
         foreach (var flowchart in plan.Nodes.Values.Reverse().Where(Elsa3FlowchartGraphBuilder.IsFlowchart).ToArray())
-            Elsa3FlowchartGraphBuilder.Build(plan, flowchart);
+            await Elsa3FlowchartGraphBuilder.BuildAsync(plan, flowchart, resolver, cancellationToken);
+        Elsa3FirstBranchWins.SettleForks(plan);
         return plan;
     }
 

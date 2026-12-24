@@ -15,7 +15,6 @@ public sealed class Elsa3FlowchartDiagnosticsTests
     public static TheoryData<string, string, string, string> Causes() => new()
     {
         // case, code, JSON path, node id
-        { "fork-into-wait-any", Elsa3ActivityDiagnosticCodes.GraphJoinUnsupported, "$.root.activities[5]", "join" },
         { "conditional-wait-all", Elsa3ActivityDiagnosticCodes.GraphJoinUnsupported, "$.root.activities[5]", "join" },
         { "join-mode-expression", Elsa3ActivityDiagnosticCodes.GraphJoinUnsupported, "$.root.activities[3]", "join" },
         { "unknown-target", Elsa3ActivityDiagnosticCodes.GraphConnectionInvalid, "$.root.connections[0]", "a" },
@@ -325,8 +324,6 @@ public sealed class Elsa3FlowchartDiagnosticsTests
     {
         switch (@case)
         {
-            case "fork-into-wait-any":
-                return Load("fork-wait-any");
             case "conditional-wait-all":
                 return Load("conditional-wait-all");
         }
@@ -433,7 +430,7 @@ public sealed class Elsa3FlowchartDiagnosticsTests
         return endpoint;
     }
 
-    private static Elsa3Activity Decision(string nodeId) => Activity(nodeId, "Elsa.FlowDecision", ("condition", Expression("JavaScript", "true", "Boolean")));
+    internal static Elsa3Activity Decision(string nodeId) => Activity(nodeId, "Elsa.FlowDecision", ("condition", Expression("JavaScript", "true", "Boolean")));
 
     internal static Elsa3Activity Write(string nodeId) => Activity(nodeId, "Elsa.WriteLine", ("text", Literal(nodeId)));
 
