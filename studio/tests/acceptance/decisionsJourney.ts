@@ -204,6 +204,8 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   await button("Reload server draft").click(); await confirm("Reload"); await expect(cell(1, "input amount")).toHaveText("<= 1000");
   await view("Tests"); await view("Case results"); await surface.getByText(/^Test history/).click(); await button("Load test history").click(); const inspect = surface.getByRole("button", { name: /^Inspect run / }).first(); await expect(inspect).toBeVisible(); await inspect.click();
   await expect(surface.getByText("Detailed values were not retained or are unavailable with your permissions.", { exact: true })).toBeVisible();
+  const latest = (await surface.locator(".decision-test-latest").boundingBox())!, details = (await surface.locator(".decision-test-latest .decision-case-detail").boundingBox())!;
+  expect(details.y + details.height, "The test history starts below the inspected case").toBeLessThanOrEqual(latest.y + latest.height + 1);
   await part("decision-history", surface.getByRole("region", { name: "Decision test results" }));
 
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Decisions", exact: true }).click(); await surface.getByRole("searchbox", { name: "Search decisions", exact: true }).fill(`no-match-${suffix}`);
