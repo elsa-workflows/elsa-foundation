@@ -154,7 +154,7 @@ internal static class EfToolingContextOperation
         else
             ValidateList(request);
 
-        var (prepared, selected, selectedSet) = SelectModules(request, context, defaults, closure, cancellationToken);
+        var (prepared, selected, selectedSet, skipped) = SelectModules(request, context, defaults, closure, cancellationToken);
         var provider = isPlan ? CheckProviderAgreement(request.Provider!, prepared, selectedSet, context) : null;
         EfToolingResponse? planned = null;
         if (provider is not null)
@@ -175,6 +175,7 @@ internal static class EfToolingContextOperation
             Command = request.Command,
             List = isPlan ? null : EfToolingHost.ListModules(selected).List,
             Plan = planned?.Plan,
+            Skipped = skipped,
             ConfigurationContext = BuildFacts(context, request.Resource, prepared, selectedSet, false)
         };
     }
@@ -191,7 +192,7 @@ internal static class EfToolingContextOperation
             request.Engine is not null || request.Packages is not null)
             throw EfToolingRefusal.Usage("invalid-request", "A live context operation requires selection, provider, and connection, without script or package fields.");
 
-        var (prepared, selected, selectedSet) = SelectModules(request, context, defaults, closure, cancellationToken);
+        var (prepared, selected, selectedSet, skipped) = SelectModules(request, context, defaults, closure, cancellationToken);
         var provider = CheckProviderAgreement(request.Provider, prepared, selectedSet, context);
         var selectedParticipants = prepared.ResolvedParticipants
             .Where(participant => participant.Selection != PersistenceSelectionKind.Legacy &&
@@ -224,6 +225,7 @@ internal static class EfToolingContextOperation
             Apply = result.Apply,
             Validate = result.Validate,
             PostMigrate = result.PostMigrate,
+            Skipped = skipped,
             ConfigurationContext = BuildFacts(context, request.Resource, prepared, selectedSet,
                 selectedParticipants.Length > 0)
         };
@@ -241,7 +243,7 @@ internal static class EfToolingContextOperation
             request.Connection is not null)
             throw EfToolingRefusal.Usage("invalid-request", "A context script requires selection, provider, output, engine and package facts, without a database connection.");
 
-        var (prepared, selected, selectedSet) = SelectModules(request, context, defaults, closure, cancellationToken);
+        var (prepared, selected, selectedSet, skipped) = SelectModules(request, context, defaults, closure, cancellationToken);
         var provider = CheckProviderAgreement(request.Provider, prepared, selectedSet, context);
         if (request.Resource is null && prepared.ResolvedParticipants.Any(participant =>
                 participant.Selection != PersistenceSelectionKind.Legacy &&
@@ -277,12 +279,13 @@ internal static class EfToolingContextOperation
         {
             Command = request.Command,
             Script = scripted.Script,
+            Skipped = skipped,
             ConfigurationContext = facts
         };
     }
 
     private static (EfPersistencePreparationResult Prepared, IReadOnlyList<EfModuleDescriptor> Selected,
-        HashSet<string> SelectedSet) SelectModules(
+        HashSet<string> SelectedSet, IReadOnlyList<string>? Skipped) SelectModules(
         EfToolingContextRequest request,
         EfToolingConfigurationContext context,
         IEfToolingShellDefaults defaults,
@@ -294,7 +297,10 @@ internal static class EfToolingContextOperation
         var names = EfToolingTargetSelection.Select(prepared,
             discovered.Select(module => module.Name).ToArray(), request.Selection, request.Resource);
         var selected = EfModuleOrder.Sort(names.Select(name => EfModuleCatalog.Find(discovered, name)!).ToArray());
-        return (prepared, selected, selected.Select(module => module.Name).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        IReadOnlyList<string>? skipped = null;
+        if (!string.IsNullOrWhiteSpace(request.Provider))
+            (selected, skipped) = EfToolingHost.LeaveOutUnsupported(request.Selection, selected, EfToolingHost.Canonical(request.Provider));
+        return (prepared, selected, selected.Select(module => module.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), skipped);
     }
 
     private static EfToolingConfigurationContextFacts BuildFacts(

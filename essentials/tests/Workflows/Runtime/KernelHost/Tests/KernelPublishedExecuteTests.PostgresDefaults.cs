@@ -110,8 +110,53 @@ public sealed partial class KernelPublishedExecuteTests
         Assert.Equal(EfPostgresConnectionDefaults.Apply(foundation.ConnectionString), storage.AtomicAdmissionConnectionString);
     }
 
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PostgreSql_a_host_that_validates_runs_workflows_without_permission_to_create_tables(bool oneDatabase)
+    {
+        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var token = deadline.Token;
+        var user = $"kernel_app_{Guid.NewGuid():N}";
+        var password = Guid.NewGuid().ToString("N");
+        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase)!;
+        await SharedPostgresDatabase.ExecuteAsync(maintenance, $"CREATE ROLE {user} LOGIN PASSWORD '{password}'", token);
+        try
+        {
+            await using var engine = await SharedPostgresDatabase.CreateAsync("restricted_engine", token);
+            await using var runtime = await SharedPostgresDatabase.CreateAsync("restricted_runtime", token);
+            var engineOwner = oneDatabase ? runtime.ConnectionString : engine.ConnectionString;
+            // A pipeline applies the migrations as the owner of the database.
+            await Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.ActorFoundationMigrations.ApplyPostgreSqlAsync(engineOwner, new(), token);
+            await using (var owner = await BuildAtomicHostAsync(null, runtime.ConnectionString, null, token))
+            await using (var scope = await owner.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope))
+                await scope.ServiceProvider.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+            foreach (var database in new[] { engine, runtime })
+                await SharedPostgresDatabase.ExecuteAsync(database.ConnectionString, $"""
+                    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+                    GRANT USAGE ON SCHEMA public TO {user};
+                    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {user};
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {user};
+                    """, token);
+            string As(string connection) => new Npgsql.NpgsqlConnectionStringBuilder(connection) { Username = user, Password = password }.ToString();
+
+            await using var app = await BuildAtomicHostAsync(oneDatabase ? null : As(engine.ConnectionString), As(runtime.ConnectionString), null, token,
+                firstTurn: null, owners: null, atomicAdmission: null,
+                configureServices: services => services.Configure<EfMigrateOptions>(options => options.Policy = EfMigratePolicy.Validate));
+            var storage = await RunDefaultsAsync(app, token, migrateRuntime: false);
+
+            Assert.Equal(oneDatabase, storage.AtomicFirstTurn);
+            var denied = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+                SharedPostgresDatabase.ExecuteAsync(As(engineOwner), "CREATE TABLE not_allowed (id integer)", token));
+            Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+        }
+        finally { await SharedPostgresDatabase.ExecuteAsync(maintenance, $"DROP ROLE {user}", CancellationToken.None); }
+    }
+
     // Publishes one workflow, starts the shell, runs the workflow to its end through Execute and returns the storage.
-    private static async Task<KernelShellStorage> RunDefaultsAsync(Microsoft.AspNetCore.Builder.WebApplication app, CancellationToken token)
+    private static async Task<KernelShellStorage> RunDefaultsAsync(Microsoft.AspNetCore.Builder.WebApplication app, CancellationToken token,
+        bool migrateRuntime = true)
     {
         var executable = ExecutableOf("defaults-run", "defaults-run", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "defaults"))));
@@ -121,7 +166,7 @@ public sealed partial class KernelPublishedExecuteTests
         // The host's own order: the kernel store and Runtime migrate, then the shell starts.
         var shell = app.Services.GetRequiredService<KernelShellRuntime>();
         await shell.PrepareStoreAsync(token);
-        await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        if (migrateRuntime) await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
         await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
         var id = executable.Identity;
         var now = DateTimeOffset.UtcNow;

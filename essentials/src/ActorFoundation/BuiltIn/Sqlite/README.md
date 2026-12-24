@@ -1,6 +1,6 @@
 # Elsa.ActorFoundation.BuiltIn.Sqlite
 
-Use `SqliteEmbeddedFoundation.InstallShippedAsync` to create or verify a dedicated SQLite file and bind the composition to it. The same foundation instance supplies the shipped owner, ingress with held replies, and committed reads. For standalone installation, use `SqliteEmbeddedHosting.InstallShippedAsync`. The qualification-format `SqliteEmbeddedHostedService` constructor remains available.
+A host readies the store that Elsa ships with `SqliteEmbeddedHosting.PrepareStoreAsync`, which runs the EF migrations while it holds the file. The formats that only tests use have an installer: use `SqliteEmbeddedFoundation.InstallShippedAsync` to create or verify a dedicated SQLite file and bind the composition to it. The same foundation instance supplies the shipped owner, ingress with held replies, and committed reads. For standalone installation, use `SqliteEmbeddedHosting.InstallShippedAsync`. The qualification-format `SqliteEmbeddedHostedService` constructor remains available.
 
 Workbench uses PostgreSQL by default in the Core Preview. To run the shipped preview on SQLite, configure these Workbench settings and use an existing directory with a dedicated database filename.
 

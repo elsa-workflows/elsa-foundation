@@ -209,19 +209,10 @@ public static class EfToolingHost
         if (command == EfToolingCommands.List)
             return ListModules(ordered);
 
-        // A module may support fewer providers than the host. Selecting everything leaves it out and says so; naming it,
-        // or a host that enables it, still refuses.
-        IReadOnlyList<EfModuleDescriptor> skipped = request.Selection is null or { Kind: EfToolingSelection.AllKind }
-            ? [.. ordered.Where(descriptor => descriptor.ProviderContext(provider!) is null)]
-            : [];
-        if (skipped.Count > 0 && skipped.Count < ordered.Count && ordered.Except(skipped).All(kept => !kept.DependsOn.Any(name =>
-                skipped.Any(left => string.Equals(left.Name, name, StringComparison.OrdinalIgnoreCase)))))
-        {
-            var response = await Run([.. ordered.Except(skipped)]);
-            response.Skipped = [.. skipped.Select(descriptor => $"'{descriptor.Name}' does not support {provider}.")];
-            return response;
-        }
-        return await Run(ordered);
+        var (supported, skipped) = LeaveOutUnsupported(request.Selection, ordered, provider!);
+        var response = await Run(supported);
+        response.Skipped = skipped;
+        return response;
 
         async Task<EfToolingResponse> Run(IReadOnlyList<EfModuleDescriptor> modules)
         {
@@ -313,7 +304,7 @@ public static class EfToolingHost
     }
 
     /// <summary>The canonical spelling every response, message and manifest uses for a provider the operator may have aliased.</summary>
-    private static string Canonical(string provider)
+    internal static string Canonical(string provider)
     {
         try
         {
@@ -477,6 +468,22 @@ public static class EfToolingHost
             $"{provider} — an enabled feature of a selected module, or the engine its package closure selects. " +
             "No other provider was tried, and nothing was written.",
             offenders);
+
+    /// <summary>
+    /// A module may support fewer providers than the host. Selecting everything leaves it out and says so. Naming it, or a
+    /// host that enables it, still refuses, and so does a selection in which another module needs it or nothing is left.
+    /// </summary>
+    internal static (IReadOnlyList<EfModuleDescriptor> Supported, IReadOnlyList<string>? Skipped) LeaveOutUnsupported(
+        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider)
+    {
+        if (selection is not (null or { Kind: EfToolingSelection.AllKind })) return (modules, null);
+        var supported = modules.Where(descriptor => descriptor.ProviderContext(provider) is not null).ToArray();
+        var skipped = modules.Except(supported).ToArray();
+        if (skipped.Length == 0 || supported.Length == 0 || supported.Any(kept => kept.DependsOn.Any(name =>
+                skipped.Any(left => string.Equals(left.Name, name, StringComparison.OrdinalIgnoreCase)))))
+            return (modules, null);
+        return (supported, [.. skipped.Select(descriptor => $"'{descriptor.Name}' does not support {provider}.")]);
+    }
 
     private static void ValidateProviderSupport(IReadOnlyList<EfModuleDescriptor> modules, string provider)
     {

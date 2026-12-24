@@ -17,8 +17,9 @@ PostgreSQL, SQL Server and MySQL. `Elsa.ActorFoundation.BuiltIn.PostgreSql` comp
 node with Generic Host lifetime. Composition is explicit. The host needs an installed store and an actor type.
 
 `Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore` holds the EF model and migrations of the store's tables for
-PostgreSQL and SQLite. The engine does not use them yet: it still installs its own tables, and a test keeps the two equal. When you change
-a table in the installer, change the EF model too and regenerate its migration with `tools/ef/generate-module-migrations.sh`.
+PostgreSQL and SQLite. A host applies or validates them in its Prepare phase, as the EF module `ActorFoundation`. When you change a table,
+change the EF model and add a migration with `tools/ef/generate-module-migrations.sh`. The store formats that only tests use still create
+their tables in code.
 [ADR 0102](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) describes the move.
 
 See the [foundation contract](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/architecture/foundation-contract.md) for the complete behavior and

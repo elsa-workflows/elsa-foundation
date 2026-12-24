@@ -1084,6 +1084,27 @@ public sealed class EfToolingHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Selecting_all_modules_of_a_configured_host_also_leaves_out_and_names_those_without_the_provider()
+    {
+        var fixture = SyntheticEfModules.Build("Acme.Configured.Modules", new SyntheticModule("Acme.Mu", "AcmeMu", PostgreSql: typeof(object)));
+        var assembly = typeof(EfToolingHostTests).Assembly;
+        using var source = new MemoryStream("""{ "CShells": { "Shells": { "default": { "Name": "default", "Features": {} } } } }"""u8.ToArray());
+        using var context = new EfToolingConfigurationContext(EfToolingConfigurationContext.WorkbenchJson, Path.GetDirectoryName(assembly.Location)!,
+            assembly.GetName().Name!, "Production", "default", explicitSelection: true, new ConfigurationBuilder().AddJsonStream(source).Build());
+        using var request = new MemoryStream("""{"version":2,"command":"plan","selection":{"kind":"all"},"provider":"SqlServer"}"""u8.ToArray());
+        using var response = new MemoryStream();
+
+        var exitCode = await EfToolingContextOperation.RunAsync(request, response, context,
+            [assembly, typeof(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext).Assembly, fixture], CancellationToken.None);
+
+        using var document = JsonDocument.Parse(response.ToArray());
+        Assert.True(exitCode == EfToolingExitCode.Success, document.RootElement.ToString());
+        Assert.DoesNotContain("Acme.Mu", document.RootElement.GetProperty("plan").GetProperty("modules").EnumerateArray()
+            .Select(module => module.GetProperty("module").GetString()));
+        Assert.Equal("'Acme.Mu' does not support SqlServer.", Assert.Single(document.RootElement.GetProperty("skipped").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task Selecting_all_modules_refuses_when_none_supports_the_provider_or_another_module_needs_the_missing_one()
     {
         var alone = SyntheticEfModules.Build("Acme.Alone.Modules", new SyntheticModule("Acme.Theta", "AcmeTheta", PostgreSql: typeof(object)));

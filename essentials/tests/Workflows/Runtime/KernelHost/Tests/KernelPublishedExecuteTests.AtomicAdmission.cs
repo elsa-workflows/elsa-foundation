@@ -236,7 +236,7 @@ public sealed partial class KernelPublishedExecuteTests
             await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", CancellationToken.None);
         }
 
-        private static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
+        internal static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
         {
             await using var connection = new Npgsql.NpgsqlConnection(connectionString);
             await connection.OpenAsync(token);
