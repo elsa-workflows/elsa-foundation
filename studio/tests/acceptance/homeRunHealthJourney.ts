@@ -32,11 +32,20 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
   } });
   registerCleanup(() => backend.api(`/design/workflows/definitions/${submitted.definition.id}`, "DELETE"));
   const published = await backend.api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${submitted.version.id}/publish`, "POST", {});
+  // The host is shared, so earlier runs count too: the same window is read before and after this journey's own runs.
+  const now = Date.now(), hour = 3_600_000;
+  const window = new URLSearchParams({ from: new Date(now - hour).toISOString(), to: new Date(now + hour).toISOString(), timeZone: "UTC", bucket: "hour" });
+  const count = () => backend.api<Health>(`/_elsa/workflows/dashboard/runs?${window}`);
+  const before = await count();
   for (const [customer, status] of [[{ name: "Ada" }, "Completed"], [{}, "Faulted"]] as const) {
     const run = await executeWorkflow<{ workflowExecutionId: string }>((path, data) => backend.response(path, "POST", data),
       `/runtime/workflows/executables/${published.artifactId}/execute`, { inputs: { order: { customer } }, sourceReferenceId: published.sourceReferenceId });
     await expect.poll(() => runStatus(path => backend.response(path), run.workflowExecutionId), { timeout: 30_000 }).toBe(status);
   }
+  const after = await count();
+  expect(after.startedCount, "Both runs of this journey are counted").toBeGreaterThanOrEqual(before.startedCount + 2);
+  expect(after.succeededCount, "Its completed run is counted").toBeGreaterThanOrEqual(before.succeededCount + 1);
+  expect(after.failedCount, "Its failed run is counted").toBeGreaterThanOrEqual(before.failedCount + 1);
 
   const initial = page.waitForResponse(response => response.request().method() === "GET" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
   await page.goto("/dashboard");
@@ -60,10 +69,11 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
   const read = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/_elsa/workflows/dashboard/runs"));
   await page.reload();
   const health = await (await read).json() as Health;
-  await attachDashboardJson(info, "home-run-health.json", { source: process.env.UX_SOURCE_SHA ?? "unknown", definitionId: submitted.definition.id, health });
+  await attachDashboardJson(info, "home-run-health.json", { source: process.env.UX_SOURCE_SHA ?? "unknown", definitionId: submitted.definition.id, before, after, health });
   expect(health).toMatchObject({ status: "ready" });
-  expect(health.succeededCount).toBeGreaterThanOrEqual(1);
-  expect(health.failedCount).toBeGreaterThanOrEqual(1);
+  // The widget's window ends now and is longer than the hour read above.
+  expect(health.succeededCount).toBeGreaterThanOrEqual(after.succeededCount);
+  expect(health.failedCount).toBeGreaterThanOrEqual(after.failedCount);
   expect(health.startedCount).toBeGreaterThanOrEqual(health.succeededCount + health.failedCount);
   expect(health.incidentCount ?? null).toBeNull();
 
