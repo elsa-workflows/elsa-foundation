@@ -85,13 +85,13 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(false)]
     public async Task PostgreSql_an_app_keeps_every_Elsa_table_in_the_configured_schema(bool oneConnection)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
         var directory = Directory.CreateTempSubdirectory("elsa-app-schema-");
         try
         {
-            await using var database = await SharedPostgresDatabase.CreateAsync("app_schema", token);
+            await using var database = await PostgresTestDatabase.CreateAsync("app_schema", token);
             WebApplication BuildApp() => InProcessShellHost.Build(directory.FullName, "PostgreSql", database.ConnectionString,
                 shell => shell.WithFeature<WorkflowsRuntimeKernelInProcessHostingFeature>(feature =>
                 {
@@ -111,7 +111,7 @@ public sealed partial class KernelPublishedExecuteTests
                 await DrainAsync(app, shell, token);
             }
 
-            await SharedPostgresDatabase.ExecuteAsync(database.ConnectionString, """
+            await PostgresTestDatabase.ExecuteAsync(database.ConnectionString, """
                 SELECT 1 FROM "Elsa"."KernelStoreVersions";
                 DO $$ BEGIN
                     IF EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN RAISE EXCEPTION 'Elsa has a table in the default schema.'; END IF;
