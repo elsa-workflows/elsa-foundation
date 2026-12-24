@@ -138,6 +138,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
         _localInboxWakes = new string?[partitions];
     }
 
+    internal int InitialLocalOwners { init => _runtime.InitialLocalOwners = value; }
     public string Node => _runtime.Node;
     public PartitionRuntime Runtime => _runtime;
     public int ScopeOf(InstanceRef actor) => _runtime.ScopeOf(actor);

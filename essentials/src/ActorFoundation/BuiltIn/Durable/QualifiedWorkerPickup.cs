@@ -149,10 +149,30 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         private int[] _scopes = [];
         private int[]? _present;
 
-        internal void Reset() => _first = -1;
+        // Avoid speculating on small sweeps. With two batches a hit saves one read and overflow costs one.
+        private const int SparseThreshold = 2 * ScopeBatchSize;
+        private readonly bool[]? _owned = owns is null || partitions <= SparseThreshold ? null : new bool[partitions];
+        private int[]? _sparse;
+
+        internal void Reset()
+        {
+            _first = -1;
+            _sparse = null;
+        }
 
         internal async ValueTask<bool> MayHaveWorkAsync(int scope, CancellationToken stop)
         {
+            if (_first == -1 && _sparse is null && partitions > SparseThreshold)
+            {
+                // Capture ownership before the read. A newly acquired partition must use the authoritative page.
+                if (_owned is not null)
+                    for (var index = 0; index < partitions; index++) _owned[index] = owns!(index);
+                try { _sparse = await store.ReadSparseWorkerScopesAsync(tenant, scan, stop); }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+                catch (Exception error) { reportError(error); }
+            }
+            if (_sparse is not null)
+                return _owned is not null && !_owned[scope] || Array.IndexOf(_sparse, scope) >= 0;
             var first = scope / ScopeBatchSize * ScopeBatchSize;
             if (first != _first)
             {

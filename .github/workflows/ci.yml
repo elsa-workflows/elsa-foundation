@@ -2592,6 +2592,7 @@ jobs:
             for fence in checked in-batch; do
               case "$check" in
                 worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
+                worker-discovery-boundaries) scenarios=("" sparse) ;;
                 qualified-parked-worker-result) scenarios=(timely staged renewal-refusal) ;;
                 qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park) ;;
                 *) scenarios=("") ;;
