@@ -16,7 +16,8 @@
     "0dd04a30163facceddcfc010792ac56626210ff8": {"journey": "start trigger placement and recovery", "attempts": 6},
     "f331084688ca82bbe62c0c5a9d57483b7274511c": {"journey": "cancel waiting runs from the run header and the Runs list", "attempts": 6},
     "349d9d5033bec8e93586a8e5b94a8e630cfcee25": {"journey": "run error names the step as authored", "attempts": 6},
-    "29291cf592cab63534995bc4db28d8c612f0eb1a": {"journey": "Object variable default starts as structured data", "attempts": 6}
+    "29291cf592cab63534995bc4db28d8c612f0eb1a": {"journey": "Object variable default starts as structured data", "attempts": 6},
+    "df7b1e18ec1c1635fada510f1440d1002e6f8e0f": {"journey": "choose memory-only storage", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -27,6 +28,7 @@
     "cancel waiting runs from the run header and the Runs list": {"maxTraceSeconds": 12.874, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "choose data for activity outputs": {"maxTraceSeconds": 3.004, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "choose declared and scoped activity data": {"maxTraceSeconds": 58.934, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
+    "choose memory-only storage": {"maxTraceSeconds": 16.995, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "choose nested activity data": {"maxTraceSeconds": 54.44, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "collection variable defaults": {"maxTraceSeconds": 9.508, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "collections and connection creation": {"maxTraceSeconds": 10.274, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
