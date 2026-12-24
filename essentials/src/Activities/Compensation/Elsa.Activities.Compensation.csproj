@@ -6,6 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Contracts\Elsa.Activities.Contracts.csproj" Aliases="ActivityContracts" PrivateAssets="compile" />
     <ProjectReference Include="..\Design\Core\Elsa.Activities.Design.Core.csproj" />
     <ProjectReference Include="..\Runtime\Core\Elsa.Activities.Runtime.Core.csproj" />
     <ProjectReference Include="..\..\Workflows\Design\Core\Elsa.Workflows.Design.Core.csproj" />

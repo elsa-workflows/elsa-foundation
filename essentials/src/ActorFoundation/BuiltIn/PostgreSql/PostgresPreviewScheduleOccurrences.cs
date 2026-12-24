@@ -36,7 +36,7 @@ public static partial class PostgresPreviewHosting
                 await new EfStore(create, postgres: true) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(cancellationToken);
         }
         return new ScheduleOccurrenceAdmissions(new PostgresRootAdmission(create, TimeSpan.Zero,
-            pressure: pressure, scheduleActorType: scheduleActorType), tenant, workflowType);
+            pressure: pressure, scheduleActorType: scheduleActorType, wake: requests?.Wake), tenant, workflowType);
     }
 
     private sealed class ScheduleOccurrenceAdmissions(PostgresRootAdmission admission, Contract.BoundScope scope, string workflowType)

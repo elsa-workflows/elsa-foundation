@@ -29,7 +29,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Git;
     name: "WorkflowsDesignGitReconciliation",
     DisplayName = "Workflow Design Git Reconciliation",
     Description = "Reconciles workflow-definition versions from a git repository into the catalog, and (Writer role) exports the catalog's versions back to git.",
-    // The reconciler admits each item, and the exporter each version, through the credential-literal rule.
+    // The reconciler runs each item through the draft validation gate, and the exporter each version through its credential-literal rule.
     DependsOn = new object[] { "WorkflowDesignValidations" }
 )]
 public class WorkflowsDesignGitReconciliationFeature : WorkflowsDesignReconciliationFeature

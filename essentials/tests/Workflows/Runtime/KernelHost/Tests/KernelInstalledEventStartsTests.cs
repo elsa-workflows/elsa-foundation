@@ -5,6 +5,10 @@ using System.Text.Json.Nodes;
 using Elsa.ActorFoundation.Hosting;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Extensions;
+using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Decisions.Core;
+using Elsa.Decisions.Workflows.Actor;
+using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -90,24 +94,6 @@ public sealed class KernelInstalledEventStartsTests
     }
 
     [Fact]
-    public Task Sqlite_adopts_the_active_stock_Event_without_republishing() => RunAsync(false, shipped: true, adoptStock: true);
-
-    [SkippableFact]
-    public Task Postgres_adopts_the_active_stock_Event_without_republishing()
-    {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), PostgresRequired);
-        return RunAsync(true, shipped: true, adoptStock: true);
-    }
-
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public Task Sqlite_adoption_handles_a_drained_predecessor(bool startup, bool afterAdoption) =>
-        RunAsync(false, shipped: true, adoption: (startup, afterAdoption));
-
-    [Fact]
     public Task Sqlite_shell_starts_and_republishes_when_a_retained_event_activity_is_uninstalled() =>
         RunAsync(false, shipped: true, registryUpgrade: true);
 
@@ -153,13 +139,21 @@ public sealed class KernelInstalledEventStartsTests
         return RunAsync(true, shipped: true, publicPublish: true);
     }
 
-    private static async Task RunAsync(bool postgres, bool shipped = false, bool adoptStock = false,
-        (bool Startup, bool AfterAdoption)? adoption = null, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
-        bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false,
-        bool recurringEvents = false, bool publicPublish = false)
+    [Fact]
+    public Task Sqlite_cold_resume_refuses_a_protected_decision_before_its_callback() =>
+        RunAsync(false, waitOnly: true, decisionRefusal: "decisions.republish-required");
+
+    [Fact]
+    public Task Sqlite_cold_resume_checks_the_decision_subjects_current_permission() =>
+        RunAsync(false, waitOnly: true, decisionRefusal: "decisions.forbidden");
+
+    private static async Task RunAsync(bool postgres, bool shipped = false, bool publicEventHost = false, bool registryUpgrade = false, bool waitOnly = false,
+        bool moduleKey = false, bool registeredEvents = false, bool verifyFreshKey = false, bool heldWaitCohort = false, bool recurringEvents = false,
+        string? decisionRefusal = null, bool publicPublish = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
+        var permission = decisionRefusal == "decisions.forbidden" ? new DecisionPermissionState() : null;
         var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-installed-events-");
         try
         {
@@ -449,8 +443,7 @@ public sealed class KernelInstalledEventStartsTests
                         var stored = Assert.IsType<RuntimeKernelEventPublication>(await ReadGenerationAsync(services, selectedSlot));
                         var entry = Assert.Single(stored.Entries);
                         Assert.Equal("start", entry.Node);
-                        Assert.Equal(key, entry.Name);
-                        Assert.Equal(key, JsonSerializer.SerializeToElement(entry).GetProperty("Key").GetString());
+                        Assert.Equal(key, entry.Key);
                         var index = moduleKey ? Assert.IsType<ModuleKeyIndex>(app.Services.GetRequiredService<Elsa.Activities.ITriggerIndex>()) : null;
                         var activationSnapshot = index?.Latest;
                         if (moduleKey)
@@ -517,7 +510,12 @@ public sealed class KernelInstalledEventStartsTests
                 var waiter = ExecutableOf("wait-only", "wait-only", Sequence("sequence",
                     WriteLine("before", Literal("text", "before")),
                     Node("wait", Types.Event, [Literal("EventName", "Changed", "String")]),
-                    SetOutput("seen", "seen", Result("value", "wait", "Payload"))));
+                    decisionRefusal switch
+                    {
+                        "decisions.republish-required" => MappingDecisionBindingsTests.ProtectedDecision(),
+                        "decisions.forbidden" => MappingDecisionBindingsTests.AuthorizedDecision(Persistence.Value),
+                        _ => SetOutput("seen", "seen", Result("value", "wait", "Payload"))
+                    }));
                 var accepted = await PublishAsync(services, waiter, 0, null);
                 Assert.True(accepted.Succeeded, accepted.Failure?.Message);
                 Assert.NotNull(accepted.Slot.ActiveActivationId);
@@ -548,6 +546,11 @@ public sealed class KernelInstalledEventStartsTests
                     await shell.StopAsync(CancellationToken.None);
                 }
 
+                if (permission is not null)
+                {
+                    Assert.Empty(permission.Requests);
+                    permission.Revoke();
+                }
                 await using var reopened = OpenShell(priorCapabilities: true);
                 var owner = reopened.Services.GetRequiredService<KernelShellRuntime>();
                 await owner.StartAsync(token);
@@ -561,11 +564,24 @@ public sealed class KernelInstalledEventStartsTests
                     var reply = await events.RequestAsync("event:Changed", JsonSerializer.SerializeToElement("from-module"),
                         new("wait-only", DateTimeOffset.UtcNow.AddSeconds(5)), token);
                     Assert.Equal(Elsa.Activities.EventReplyStatus.Ended, reply.Status);
-                    Assert.Equal(Elsa.Activities.EventRunStatus.Finished, reply.RunStatus);
                     Assert.Equal(waiting!.Value.Id, reply.RunId);
-                    var view = (await runs.GetAsync(waiting.Value, token)).Run!.Value.View;
-                    var output = await runs.ReadTerminalOutputAsync(waiting.Value, view.Header.EndedAt!.Value, true, token);
-                    Assert.Equal("from-module", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
+                    var run = (await runs.GetAsync(waiting.Value, token)).Run!.Value;
+                    if (decisionRefusal is not null)
+                    {
+                        Assert.Equal(Elsa.Activities.EventRunStatus.Faulted, reply.RunStatus);
+                        Assert.Equal(decisionRefusal, run.Run.SubStatus);
+                        if (permission is not null)
+                        {
+                            var current = Assert.Single(permission.Requests);
+                            Assert.Equal((Persistence.Value, "accepted", "asset"), (current.TenantId, current.SubjectId, current.Resource));
+                        }
+                    }
+                    else
+                    {
+                        Assert.Equal(Elsa.Activities.EventRunStatus.Finished, reply.RunStatus);
+                        var output = await runs.ReadTerminalOutputAsync(waiting.Value, run.View.Header.EndedAt!.Value, true, token);
+                        Assert.Equal("from-module", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
+                    }
                     Assert.Equal(Elsa.Activities.EventReplyStatus.NoReceiver,
                         (await events.RequestAsync("event:Changed", null, new("no-receiver", DateTimeOffset.UtcNow.AddSeconds(5)), token)).Status);
                     await foreach (var (actor, _) in runs.ListAsync(Definition, token))
@@ -578,17 +594,6 @@ public sealed class KernelInstalledEventStartsTests
             if (registryUpgrade)
             {
                 await CheckInactiveRegistryPublicationAsync();
-                return;
-            }
-
-            if (adoption is { } cutover)
-            {
-                await RaceAdoptionAsync(cutover.Startup, cutover.AfterAdoption);
-                return;
-            }
-            if (adoptStock)
-            {
-                await AdoptStockAsync();
                 return;
             }
 
@@ -947,160 +952,6 @@ public sealed class KernelInstalledEventStartsTests
                 var relay = staging.Services.GetRequiredService<KernelEventPublicationRelay>();
                 var conflict = await Assert.ThrowsAsync<InvalidOperationException>(() => relay.RestoreAsync(token));
                 Assert.Contains(nameof(EventRegistrationResult.Conflict), conflict.Message, StringComparison.Ordinal);
-            }
-
-            async Task RaceAdoptionAsync(bool startup, bool afterAdoption)
-            {
-                PublicationActivationResult published;
-                await using (var stock = OpenShell(priorCapabilities: true))
-                {
-                    var services = stock.Services.GetRequiredService<IServiceScopeFactory>();
-                    await MigrateAsync(services);
-                    published = await SeedHistoricalPublicationAsync(services, first);
-                    Assert.True(published.Succeeded, published.Failure?.Message);
-                    Assert.Null(await ReadGenerationAsync(services, published.Slot));
-                }
-
-                PublicationActivationResult? successor = null;
-                var race = new AdoptionRace(published.Slot, afterAdoption, async observed =>
-                {
-                    // A republish advances both stores and drains the older generation while the exact read is pending.
-                    // If this is the first read, the competitor also completes adoption as part of republishing.
-                    await using var competitor = OpenShell();
-                    var storage = competitor.Services.GetRequiredService<KernelShellStorage>();
-                    await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
-                    var services = competitor.Services.GetRequiredService<IServiceScopeFactory>();
-                    successor = await PublishAsync(services, replacement, published.Slot.Revision, null);
-                    Assert.True(successor.Succeeded, successor.Failure?.Message);
-                    var adopted = observed ?? Assert.IsType<RuntimeKernelEventPublication>(await ReadGenerationAsync(services, published.Slot));
-                    Assert.Equal(published.Publication.PublicationId, adopted.Source!.ActivationId);
-                    Assert.True(await storage.BindEventStarts(Tenant).ConfirmDrainedAsync(adopted.SlotId, adopted.Revision, token));
-                    await using var drain = await services.CreateAsyncScopeAsync(Persistence);
-                    Assert.True(await drain.ServiceProvider.GetRequiredService<IRuntimeKernelEventPublicationStore>()
-                        .ReleaseDrainedAsync(adopted, token));
-                    if (!afterAdoption)
-                    {
-                        var references = drain.ServiceProvider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>();
-                        var retired = await references.FindAsync(adopted.Source.ReferenceId, token);
-                        Assert.NotNull(retired);
-                        Assert.NotNull(retired.DeletedAt);
-                        Assert.True(await references.TryDeleteDoomedAsync(retired, DateTimeOffset.UtcNow, token));
-                    }
-                });
-
-                await using var adopting = OpenShell(adoptionRace: race);
-                if (startup)
-                {
-                    var shell = adopting.Services.GetRequiredService<KernelShellRuntime>();
-                    await shell.StartAsync(token);
-                    try
-                    {
-                        Assert.NotNull(successor);
-                        var serving = adopting.Services.GetRequiredService<KernelServing>().Find(published.Slot.SlotId);
-                        Assert.Equal(successor.Slot.Revision, serving!.Revision);
-                        Assert.Equal(successor.Slot.ActiveActivationId, serving.ActivationId);
-                    }
-                    finally { await shell.StopAsync(token); }
-                }
-                else
-                {
-                    await adopting.Services.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
-                    await using var caller = await adopting.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
-                    var result = await caller.ServiceProvider.GetRequiredService<PublicationActivator>()
-                        .CompleteAsync(Definition, KernelServing.DefaultSlotName, token);
-                    Assert.NotNull(successor);
-                    Assert.False(result.Succeeded);
-                    Assert.Equal(PublicationFailureCodes.ProjectionActivationFailed, result.Failure!.Code);
-                    Assert.Contains("its Event serving could not be confirmed", result.Failure.Message, StringComparison.Ordinal);
-                    Assert.Equal(published.Slot, result.Slot);
-                }
-            }
-
-            async Task AdoptStockAsync()
-            {
-                PublicationActivationResult published;
-                PublicationActivationResult excluded;
-                await using (var stock = OpenShell(priorCapabilities: true))
-                {
-                    var services = stock.Services.GetRequiredService<IServiceScopeFactory>();
-                    await MigrateAsync(services);
-                    published = await SeedHistoricalPublicationAsync(services, first);
-                    excluded = await SeedHistoricalPublicationAsync(services, ephemeral);
-                    Assert.True(published.Succeeded, published.Failure?.Message);
-                    Assert.True(excluded.Succeeded, excluded.Failure?.Message);
-                    Assert.True((await PublishAsync(services, producer, 0, null)).Succeeded);
-                    Assert.Null(await ReadGenerationAsync(services, published.Slot));
-                    Assert.Null(await ReadGenerationAsync(services, excluded.Slot));
-                }
-
-                // The stock publications use the retained Runtime database. The shipped owner installs fresh
-                // Actor Foundation storage and loses acknowledgment after its first provider registration.
-                gate.InterruptRevision = published.Slot.Revision;
-                RuntimeKernelEventPublication staged;
-                await using (var interrupted = OpenShell())
-                {
-                    var shell = interrupted.Services.GetRequiredService<KernelShellRuntime>();
-                    await Assert.ThrowsAsync<InvalidOperationException>(() => shell.StartAsync(token));
-                    var services = interrupted.Services.GetRequiredService<IServiceScopeFactory>();
-                    staged = Assert.IsType<RuntimeKernelEventPublication>(await ReadGenerationAsync(services, published.Slot));
-                    Assert.Equal(published.Publication.PublicationId, staged.Source!.ActivationId);
-                    Assert.Equal(published.Slot.Revision, staged.Revision);
-                    Assert.Equal(PersistenceMode.Durable, staged.Source.Mode);
-                    var entry = Assert.Single(staged.Entries);
-                    Assert.Equal("Changed", entry.Name);
-                    Assert.False(JsonSerializer.SerializeToElement(entry).TryGetProperty("Key", out _));
-                    Assert.Null(await ReadGenerationAsync(services, excluded.Slot));
-                }
-
-                await using var owner = OpenShell();
-                var installed = owner.Services.GetRequiredService<KernelShellRuntime>();
-                await installed.StartAsync(token);
-                try
-                {
-                    await owner.StartAsync(token);
-                    var services = owner.Services.GetRequiredService<IServiceScopeFactory>();
-                    await using (var read = await services.CreateAsyncScopeAsync(Persistence))
-                    {
-                        var authority = read.ServiceProvider.GetRequiredService<IWorkflowActivationAuthority>();
-                        Assert.Equal(published.Slot, await authority.FindAsync(Definition, KernelServing.DefaultSlotName, token));
-                        Assert.Equal(excluded.Slot, await authority.FindAsync(ephemeral.Identity.DefinitionId, KernelServing.DefaultSlotName, token));
-                        var records = read.ServiceProvider.GetRequiredService<IPublicationRecordStore>();
-                        Assert.Equal(published.Publication, await records.FindAsync(published.Publication.PublicationId, token));
-                    }
-                    var recovered = Assert.IsType<RuntimeKernelEventPublication>(await ReadGenerationAsync(services, published.Slot));
-                    Assert.Equal(staged.Source, recovered.Source);
-                    Assert.Equal(staged.Entries, recovered.Entries);
-                    Assert.Null(await ReadGenerationAsync(services, excluded.Slot));
-
-                    await ExecuteAsync(owner, producer);
-                    var pending = Assert.IsAssignableFrom<IOrderedEventStartAdmissions>(
-                        owner.Services.GetRequiredService<KernelShellStorage>().BindEventStarts(Tenant));
-                    await UntilAsync(async () => await pending.ReadPendingTailAsync(token) > 0);
-                    var tail = await pending.ReadPendingTailAsync(token);
-                    var target = Assert.Single(await pending.ReadPendingPageAsync(0, tail, 16, token));
-                    Assert.Equal(published.Slot.SlotId, target.Target.Slot);
-                    Assert.Equal(published.Slot.Revision, target.Target.Revision);
-                    Assert.Equal(first.Identity.ArtifactId, target.Target.Registration.ArtifactId);
-                    Assert.Equal("event:Changed", target.Target.Registration.Key);
-                    gate.Hold = false;
-
-                    var runs = owner.Services.GetRequiredService<KernelRuns>();
-                    await UntilAsync(async () =>
-                    {
-                        await foreach (var (actor, run) in runs.ListAsync(Definition, token))
-                            if (run.Workflow == first.Identity.ArtifactId && actor.Header.Status == Contract.ActorStatus.Finished)
-                            {
-                                var output = await runs.ReadTerminalOutputAsync(actor.Header.Ref, actor.Header.EndedAt!.Value, true, token);
-                                Assert.Equal("old", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
-                                return true;
-                            }
-                        return false;
-                    });
-
-                    // Ephemeral remains normally executable. Its start Event never joined the adopted cohort.
-                    await ExecuteAsync(owner, ephemeral, expectTerminal: false);
-                }
-                finally { await installed.StopAsync(token); }
             }
 
             async Task CheckRecurringEventsAsync()
@@ -1525,7 +1376,7 @@ public sealed class KernelInstalledEventStartsTests
                     foundation.Ingress.SetStartAsync(Tenant, "event:Changed", "unprotected", generic, token).AsTask());
             }
 
-            WebApplication OpenShell(bool priorCapabilities = false, AdoptionRace? adoptionRace = null, string? removedActivity = null)
+            WebApplication OpenShell(bool priorCapabilities = false, string? removedActivity = null)
             {
                 var builder = WebApplication.CreateBuilder();
                 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -1567,12 +1418,9 @@ public sealed class KernelInstalledEventStartsTests
                         return new KernelEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(), Scope,
                             Tenant, sp.GetRequiredService<KernelServing>().Capabilities, () => new PausableAdmissions(storage.BindEventStarts(Tenant), gate),
                             TimeProvider.System, sp.GetRequiredService<ILogger<KernelEventPublicationRelay>>(), retainsReceipts: true,
-                            orderedScan: true, adoptExisting: true);
+                            orderedScan: true);
                     }));
                 }
-                if (adoptionRace is not null)
-                    services.Replace(ServiceDescriptor.Singleton<IKernelEventPublicationRegistration>(sp =>
-                        new InterruptAdoptionRead(sp.GetRequiredService<KernelEventPublicationRelay>(), adoptionRace)));
                 new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(services);
                 if (moduleKey)
                 {
@@ -1581,7 +1429,15 @@ public sealed class KernelInstalledEventStartsTests
                     services.AddSingleton<Elsa.Activities.ITriggerIndex, ModuleKeyIndex>();
                 }
                 RegisterFixtureActivities(services);
-                if (registeredEvents || waitOnly || heldWaitCohort || recurringEvents || publicPublish || verifyFreshKey && !moduleKey)
+                if (decisionRefusal is not null)
+                    new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
+                if (permission is not null)
+                {
+                    services.AddSingleton(permission);
+                    services.ReplaceCurrentSubjectPermissionAuthorizer<DecisionPermission>();
+                    services.AddScoped<IDecisionEvaluator, UnreachableDecisionEvaluator>();
+                }
+                if (!moduleKey)
                 {
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivitySource<LegacyActivitySource>(services);
                     new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
@@ -1590,24 +1446,29 @@ public sealed class KernelInstalledEventStartsTests
                         using var scope = sp.CreateScope();
                         var installed = scope.ServiceProvider.GetServices<Elsa.Activities.IActivitySource>()
                             .OfType<LegacyActivitySource>().SelectMany(source => source.Activities())
+                            .Concat(scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>())
                             .Where(registration => registration.Descriptor.Type is Types.Event or Types.PublishEvent or Types.Flowchart)
                             .ToArray();
                         Assert.Equal(3, installed.Length);
+                        var decisions = scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>()
+                            .Where(registration => registration.Descriptor.Type == EvaluateDecision.ActivityType);
                         return new KernelActivityRegistry(
                             FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities).All
                                 .Where(registration => registration.Descriptor.Type is not (Types.Event or Types.PublishEvent or Types.Flowchart))
-                                .Concat(installed), [], sp);
+                                .Concat(installed).Concat(decisions), [], sp);
                     }));
                 }
-                if (moduleKey)
+                else
                 {
+                    new Elsa.Activities.Flowchart.ActivitiesFlowchartFeature().ConfigureServices(services);
                     Elsa.Activities.ActivityServiceCollectionExtensions.AddActivity<ModuleKeyProducer>(
                         services, options => options.UsesKeys("qa-module"));
                     services.Replace(ServiceDescriptor.Singleton<Elsa.Activities.IActivityRegistry>(sp =>
                     {
                         using var scope = sp.CreateScope();
-                        return FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities,
+                        var registrations = FixtureActivityRegistry(sp.GetRequiredService<KernelServing>().Capabilities,
                             additional: scope.ServiceProvider.GetServices<Elsa.Activities.ActivityRegistration>());
+                        return new KernelActivityRegistry(registrations.All, [], sp);
                     }));
                 }
                 if (removedActivity is not null)
@@ -1623,10 +1484,7 @@ public sealed class KernelInstalledEventStartsTests
                 return app;
             }
 
-            Task<PublicationActivationResult> SeedHistoricalPublicationAsync(IServiceScopeFactory services, WorkflowExecutable executable) =>
-                PublishAsync(services, executable, 0, null, historical: true);
-
-            async Task<PublicationActivationResult> PublishAsync(IServiceScopeFactory scopes, WorkflowExecutable executable, long previous, string? tenant, bool historical = false)
+            async Task<PublicationActivationResult> PublishAsync(IServiceScopeFactory scopes, WorkflowExecutable executable, long previous, string? tenant)
             {
                 await using var scope = await scopes.CreateAsyncScopeAsync(Persistence);
                 var id = executable.Identity;
@@ -1641,21 +1499,7 @@ public sealed class KernelInstalledEventStartsTests
                     ActivationId: activationId, SlotId: slotId, TenantId: tenant);
                 var journal = new PublicationRecord(activationId, slotId, id.DefinitionId, id.DefinitionVersionId, id.ArtifactId,
                     referenceId, previous, PublicationStatus.Candidate, now, null, null, null, slotName);
-                if (!historical)
-                    return await scope.ServiceProvider.GetRequiredService<PublicationActivator>().ActivateAsync(new(journal, executable, source), token);
-
-                // Recreate a pre-capability publication in the provider stores. Current publication now rejects it.
-                var providerServices = scope.ServiceProvider;
-                await providerServices.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(source, token);
-                await providerServices.GetRequiredService<IWorkflowTriggerBindingStore>().PrepareActivationAsync(activationId, [], token);
-                if (providerServices.GetService<IRecurringTriggerScheduleStore>() is { } recurring)
-                    await recurring.PrepareActivationAsync(activationId, [], token);
-                var transition = await providerServices.GetRequiredService<IWorkflowActivationSwitch>().TryActivateAsync(
-                    new(id.DefinitionId, slotName, activationId, WorkflowActivationSource.Publishing, previous, now), token);
-                Assert.True(transition.Succeeded, transition.Diagnostic);
-                var active = journal with { Status = PublicationStatus.Active, ActivatedAt = now };
-                await providerServices.GetRequiredService<IPublicationRecordStore>().SaveAsync(active, token);
-                return new(true, active, transition.Slot);
+                return await scope.ServiceProvider.GetRequiredService<PublicationActivator>().ActivateAsync(new(journal, executable, source), token);
             }
 
             async Task ExecuteAsync(WebApplication app, WorkflowExecutable executable, bool expectTerminal = true)
@@ -1792,29 +1636,30 @@ public sealed class KernelInstalledEventStartsTests
         internal EventRegistrationResult? Observed;
     }
 
-    private sealed record AdoptionRace(WorkflowActivationSlot Slot, bool AfterAdoption, Func<RuntimeKernelEventPublication?, Task> Drain);
-
-    private sealed class InterruptAdoptionRead(IKernelEventPublicationRegistration inner, AdoptionRace race) : IKernelEventPublicationRegistration
+    private sealed class DecisionPermissionState
     {
-        private bool _drained;
+        internal bool Revoked { get; private set; }
+        internal List<CurrentSubjectPermissionRequest> Requests { get; } = [];
 
-        public bool SupportsDurableMode => inner.SupportsDurableMode;
-        public bool AdoptsExistingPublications => inner.AdoptsExistingPublications;
+        internal void Revoke() => Revoked = true;
+    }
 
-        public void Validate(KernelServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference,
-            long revision, IReadOnlyList<WorkflowTriggerBinding> claims) => inner.Validate(plan, identity, reference, revision, claims);
+    private sealed class DecisionPermission(DecisionPermissionState state) : ICurrentSubjectPermissionAuthorizer
+    {
 
-        public async ValueTask<RuntimeKernelEventPublication?> ReadAsync(string slotId, long revision, CancellationToken token)
+        public ValueTask<CurrentSubjectPermissionResult> AuthorizeAsync(CurrentSubjectPermissionRequest request,
+            CancellationToken cancellationToken = default)
         {
-            var publication = await inner.ReadAsync(slotId, revision, token);
-            if (_drained || slotId != race.Slot.SlotId || revision != race.Slot.Revision || (publication is not null) != race.AfterAdoption)
-                return publication;
-            _drained = true;
-            await race.Drain(publication);
-            return await inner.ReadAsync(slotId, revision, token);
+            cancellationToken.ThrowIfCancellationRequested();
+            state.Requests.Add(request);
+            return ValueTask.FromResult(state.Revoked ? CurrentSubjectPermissionResult.Denied("revoked") : CurrentSubjectPermissionResult.Granted);
         }
+    }
 
-        public ValueTask ApplyAsync(RuntimeKernelEventPublication publication, CancellationToken token) => inner.ApplyAsync(publication, token);
+    private sealed class UnreachableDecisionEvaluator : IDecisionEvaluator
+    {
+        public DecisionEvaluation Evaluate(DecisionArtifact artifact, IReadOnlyDictionary<string, DecisionValue> inputs, int operationBudget,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("The revoked decision must not run.");
     }
 
     private sealed class SlotSnapshot(WorkflowActivationSlot snapshot) : IWorkflowActivationAuthority

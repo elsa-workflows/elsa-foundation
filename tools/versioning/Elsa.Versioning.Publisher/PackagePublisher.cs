@@ -79,7 +79,12 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
         if (plan.Mode is not (PublishMode.Publish or PublishMode.Bootstrap))
             throw new PublishRefusedException($"A {plan.Mode.Name()} plan pushes nothing.");
 
-        var packages = Match(computation, PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch), packagesDirectory);
+        if (PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch) is not { } label)
+            throw new PublishRefusedException(
+                $"{VersionLineSettings.RelativePath} assigns no prerelease label, so these are stable versions. A stable release promotes a qualified " +
+                "candidate's packages and never publishes a new build (spec 150 GA-002, GA-003). Nothing was pushed.");
+
+        var packages = Match(computation, label, packagesDirectory);
         // The hosted deadline starts in the first step of the publish job and leaves a write-back reserve.
         // Use a separate token for feed work so an elapsed deadline still allows writing the verified prefix.
         using var feedBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -131,7 +136,9 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
 
         try
         {
-            var commit = state.Write(Updated(record, recorded, computation.Commit), plan.StateCommit, Message(plan, recorded));
+            var commit = state.Write(
+                Updated(record, recorded.Select(outcome => new PublishedPackage(outcome.PackageId, PackageVersionNumber.Parse(outcome.Version, outcome.PackageId), computation.Commit)), computation.Commit),
+                plan.StateCommit, Message(plan, recorded));
             log.WriteLine($"Recorded {recorded.Length} package(s) on {GitPublishState.DefaultBranch} as {commit}.");
             return new PublishReport(plan, outcomes, commit, failure);
         }
@@ -308,12 +315,11 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
     }
 
     /// <summary>The record with an entry for each recorded package, and this commit as its latest publish; no entry is removed (FR-014).</summary>
-    private static PublishedVersions Updated(PublishedVersions record, IReadOnlyList<PackageOutcome> recorded, string commit)
+    internal static PublishedVersions Updated(PublishedVersions record, IEnumerable<PublishedPackage> published, string commit)
     {
-        var ids = recorded.Select(outcome => outcome.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new PublishedVersions(commit, record.Packages
-            .Where(entry => !ids.Contains(entry.PackageId))
-            .Concat(recorded.Select(outcome => new PublishedPackage(outcome.PackageId, PackageVersionNumber.Parse(outcome.Version, outcome.PackageId), commit))));
+        var entries = published.ToArray();
+        var ids = entries.Select(entry => entry.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new PublishedVersions(commit, record.Packages.Where(entry => !ids.Contains(entry.PackageId)).Concat(entries));
     }
 
     private static string Message(PublishPlan plan, IReadOnlyList<PackageOutcome> recorded)

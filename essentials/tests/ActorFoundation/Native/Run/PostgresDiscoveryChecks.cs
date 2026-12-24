@@ -15,7 +15,8 @@ internal static class PostgresDiscoveryChecks
 
     internal static async Task<int> RunAsync(int partition, bool birth, bool? inBatch = null)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var limit = TimeSpan.FromSeconds(60);
+        using var timeout = new CancellationTokenSource(limit);
         var stop = timeout.Token;
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a dedicated preview database.");
         var meter = new Counting();
@@ -31,8 +32,9 @@ internal static class PostgresDiscoveryChecks
         var scope = EmbeddedTenant.Bind(Primary);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var turns = new List<(string Actor, string Input)>();
+        // The owner makes no pass while the second tenant's processes run, so nothing would renew a shorter lease.
         var prepared = await PostgresNativeRootOwner.PreparePartitionAsync(store, "discover-" + Environment.ProcessId, partition, registry, 1, stop,
-            (actor, inputs, _) => turns.Add((actor.Id, inputs.Single().Id)));
+            (actor, inputs, _) => turns.Add((actor.Id, inputs.Single().Id)), lease: limit);
         await using var owner = await prepared.TryActivateAsync(stop) ?? throw new InvalidOperationException("Partition already owned.");
         Check(!store.SupportsJobTrialClear, "discovery retains the qualified writer capabilities");
         Sample? future = null;

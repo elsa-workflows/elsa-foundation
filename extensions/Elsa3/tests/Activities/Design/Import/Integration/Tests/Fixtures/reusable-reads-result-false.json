@@ -2,11 +2,17 @@
   "id": "reader-false-v1",
   "definitionId": "reader-false",
   "name": "reader-false",
-  "description": "Test-owned reusable flowchart: completes with Rejected: the result of the activity before it is false.",
+  "description": "Test-owned reusable workflow: completes with Rejected: the result of the activity before it is false.",
   "createdAt": "1970-01-01T00:00:00Z",
   "version": 1,
   "toolVersion": "3.6.0",
-  "variables": [],
+  "variables": [
+    {
+      "id": "calc-result",
+      "name": "calcResult",
+      "typeName": "Object"
+    }
+  ],
   "inputs": [],
   "outputs": [],
   "outcomes": [
@@ -25,7 +31,7 @@
     "id": "reader-root",
     "nodeId": "reader-root",
     "name": "reader-root",
-    "type": "Elsa.Flowchart",
+    "type": "Elsa.Sequence",
     "version": 1,
     "customProperties": {
       "canStartWorkflow": false,
@@ -81,10 +87,10 @@
         }
       },
       {
-        "id": "decide",
-        "nodeId": "decide",
-        "name": "decide",
-        "type": "Elsa.FlowDecision",
+        "id": "choice",
+        "nodeId": "choice",
+        "name": "choice",
+        "type": "Elsa.Flowchart",
         "version": 1,
         "customProperties": {
           "canStartWorkflow": false,
@@ -102,107 +108,127 @@
             }
           }
         },
-        "condition": {
-          "typeName": "Boolean",
-          "memoryReference": {
-            "id": "calc-result"
-          }
-        }
-      },
-      {
-        "id": "approved",
-        "nodeId": "approved",
-        "name": "approved",
-        "type": "Elsa.Complete",
-        "version": 1,
-        "customProperties": {
-          "canStartWorkflow": false,
-          "runAsynchronously": false
-        },
-        "metadata": {
-          "designer": {
-            "position": {
-              "x": 0,
-              "y": 0
+        "activities": [
+          {
+            "id": "decide",
+            "nodeId": "decide",
+            "name": "decide",
+            "type": "Elsa.FlowDecision",
+            "version": 1,
+            "customProperties": {
+              "canStartWorkflow": false,
+              "runAsynchronously": false
             },
-            "size": {
-              "width": 100,
-              "height": 50
+            "metadata": {
+              "designer": {
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "size": {
+                  "width": 100,
+                  "height": 50
+                }
+              }
+            },
+            "condition": {
+              "typeName": "Boolean",
+              "expression": {
+                "type": "Variable",
+                "value": {
+                  "id": "calc-result",
+                  "name": "calcResult",
+                  "typeName": "Object"
+                }
+              }
+            }
+          },
+          {
+            "id": "approved",
+            "nodeId": "approved",
+            "name": "approved",
+            "type": "Elsa.Complete",
+            "version": 1,
+            "customProperties": {
+              "canStartWorkflow": false,
+              "runAsynchronously": false
+            },
+            "metadata": {
+              "designer": {
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "size": {
+                  "width": 100,
+                  "height": 50
+                }
+              }
+            },
+            "outcomes": {
+              "typeName": "String",
+              "expression": {
+                "type": "Literal",
+                "value": "Approved"
+              }
+            }
+          },
+          {
+            "id": "rejected",
+            "nodeId": "rejected",
+            "name": "rejected",
+            "type": "Elsa.Complete",
+            "version": 1,
+            "customProperties": {
+              "canStartWorkflow": false,
+              "runAsynchronously": false
+            },
+            "metadata": {
+              "designer": {
+                "position": {
+                  "x": 0,
+                  "y": 0
+                },
+                "size": {
+                  "width": 100,
+                  "height": 50
+                }
+              }
+            },
+            "outcomes": {
+              "typeName": "String",
+              "expression": {
+                "type": "Literal",
+                "value": "Rejected"
+              }
             }
           }
-        },
-        "outcomes": {
-          "typeName": "String",
-          "expression": {
-            "type": "Literal",
-            "value": "Approved"
-          }
-        }
-      },
-      {
-        "id": "rejected",
-        "nodeId": "rejected",
-        "name": "rejected",
-        "type": "Elsa.Complete",
-        "version": 1,
-        "customProperties": {
-          "canStartWorkflow": false,
-          "runAsynchronously": false
-        },
-        "metadata": {
-          "designer": {
-            "position": {
-              "x": 0,
-              "y": 0
+        ],
+        "connections": [
+          {
+            "source": {
+              "activity": "decide",
+              "port": "True"
             },
-            "size": {
-              "width": 100,
-              "height": 50
-            }
+            "target": {
+              "activity": "approved",
+              "port": "In"
+            },
+            "vertices": []
+          },
+          {
+            "source": {
+              "activity": "decide",
+              "port": "False"
+            },
+            "target": {
+              "activity": "rejected",
+              "port": "In"
+            },
+            "vertices": []
           }
-        },
-        "outcomes": {
-          "typeName": "String",
-          "expression": {
-            "type": "Literal",
-            "value": "Rejected"
-          }
-        }
-      }
-    ],
-    "connections": [
-      {
-        "source": {
-          "activity": "calc",
-          "port": "Done"
-        },
-        "target": {
-          "activity": "decide",
-          "port": "In"
-        },
-        "vertices": []
-      },
-      {
-        "source": {
-          "activity": "decide",
-          "port": "True"
-        },
-        "target": {
-          "activity": "approved",
-          "port": "In"
-        },
-        "vertices": []
-      },
-      {
-        "source": {
-          "activity": "decide",
-          "port": "False"
-        },
-        "target": {
-          "activity": "rejected",
-          "port": "In"
-        },
-        "vertices": []
+        ],
+        "variables": []
       }
     ],
     "variables": []

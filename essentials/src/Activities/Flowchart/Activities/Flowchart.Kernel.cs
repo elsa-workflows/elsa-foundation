@@ -68,9 +68,6 @@ public sealed partial class Flowchart
             direct, graph.SelectStartNode() is { } first ? [first.NodeId] : []);
     }
 
-    public override JsonElement MigrateState(int fromVersion, JsonElement state) =>
-        fromVersion == 0 ? state : base.MigrateState(fromVersion, state);
-
     public override void Execute(ActivityApi.CompositeContext context) =>
         Step(context, null, new(StringComparer.Ordinal),
             (engine, graph, run) => engine.Start(graph, run), context.StartAt);
@@ -96,6 +93,30 @@ public sealed partial class Flowchart
     {
         var (_, _, round, token) = Decode(child.Tag);
         return round is null && token is null ? null : (round?.Replace(':', '-') ?? "") + (token ?? "");
+    }
+
+    public override JsonElement? PrepareRetry(JsonElement? state, ActivityApi.ChildActivation child)
+    {
+        var (pathId, scopeId, iteration, _) = Decode(child.Tag);
+        if (state is not { ValueKind: JsonValueKind.Object } stored || string.IsNullOrEmpty(pathId) ||
+            string.IsNullOrEmpty(scopeId) || child.Variables.Count != 0)
+            return null;
+
+        var engine = stored.TryGetProperty("engine", out var wrapped) ? wrapped : stored;
+        if (engine.ValueKind != JsonValueKind.Object || engine.Deserialize<FlowchartExecutionState>(CheckpointJson) is not { } checkpoint)
+            return null;
+
+        var paths = checkpoint.ExecutionPaths.Where(path => path.ExecutionPathId == pathId).Take(2).ToArray();
+        if (paths is not [{ Status: ExecutionPathStatus.Active } path] || path.CurrentNodeId != child.Child ||
+            path.ExecutionScopeId != scopeId || path.IterationKey != iteration)
+            return null;
+
+        var scopes = checkpoint.Scopes.Where(scope => scope.ExecutionScopeId == scopeId).Take(2).ToArray();
+        var active = checkpoint.ActiveChildren.Where(activation => activation.ExecutionPathId == pathId).Take(2).ToArray();
+        // Native owns the exact failed frame and copies its tag. The graph keeps its existing path and arrivals.
+        return scopes is [{ Status: ExecutionScopeStatus.Active }] &&
+            active is [{ ChildActivityExecutionId: null } pending] && pending.NodeId == child.Child &&
+            pending.ExecutionScopeId == scopeId ? state : null;
     }
 
     private static bool TryReadCheckpoint(ActivityApi.CompositeContext context, out FlowchartExecutionState? state,

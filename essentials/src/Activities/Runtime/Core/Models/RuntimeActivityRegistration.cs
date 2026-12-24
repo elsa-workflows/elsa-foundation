@@ -4,14 +4,9 @@ namespace Elsa.Activities.Runtime.Core.Models;
 
 /// <summary>Contributes a module-owned declaration while the activity still uses the legacy runtime contract.</summary>
 public sealed record RuntimeActivityRegistration(Type ActivityType, Func<IServiceProvider, string?>? Unavailable = null,
-    Func<IRuntimeActivityCapabilities, string?>? Availability = null, bool UseNativeTwin = false)
+    Func<IRuntimeActivityCapabilities, string?>? Availability = null)
 {
     public string? KeyPrefix { get; init; }
-    public bool PublishStart { get; init; }
-    /// <summary>A root node of this activity type is an independent entry for graph loop analysis.</summary>
-    public bool IsIndependentGraphEntry { get; init; }
-    public string? PersistedFrameType { get; init; }
-    public bool ReadsVersionZeroWaitState { get; init; }
     /// <summary>Module-owned adaptations of literals written by older activity contracts.</summary>
     public IReadOnlyDictionary<string, RuntimeLiteralInputAdapter>? LegacyLiteralInputAdapters { get; init; }
     /// <summary>Reads the existing module-owned pin of an older compiled workflow-reference input.</summary>
@@ -36,5 +31,4 @@ public interface IRuntimeActivityCapabilities
     bool Timers { get; }
     bool Children { get; }
     bool RequestEndpoints { get; }
-    bool Decisions { get; }
 }

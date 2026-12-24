@@ -1,15 +1,16 @@
+extern alias ActivityContracts;
+
 using CShells.Features;
 using Elsa.Activities.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Contract = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Scripting.Tests;
 
 /// <summary>
 /// Feature-registration coverage for <see cref="ActivitiesScriptingFeature"/>. The
-/// <c>RunJavaScript</c> activity is transiently DI-activated and constructor-injected with the isolated script
-/// evaluator, so the feature contributes a single activity declaration; its manifest dependency on the
-/// JavaScript Jint engine supplies that evaluator when the shell is composed.
+/// Run JavaScript uses one direct declaration and the evaluator supplied by the JavaScript Jint engine.
 /// </summary>
 public sealed class ActivitiesScriptingFeatureTests
 {
@@ -20,8 +21,13 @@ public sealed class ActivitiesScriptingFeatureTests
 
         new ActivitiesScriptingFeature().ConfigureServices(services);
 
-        var registration = Assert.IsType<RuntimeActivityRegistration>(Assert.Single(services).ImplementationInstance);
-        Assert.Equal(typeof(Activities.RunJavaScript), registration.ActivityType);
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(RuntimeActivityRegistration));
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Contract.IActivityRegistry>().All);
+        Assert.Same(typeof(Activities.RunJavaScript), registration.ImplementationType);
+        Assert.True(registration.UsesInvocationVariables);
+        Assert.NotNull(registration.BindingImplementationType);
     }
 
     [Fact]

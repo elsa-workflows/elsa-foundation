@@ -1,11 +1,15 @@
 using System.Text.Json;
+using Elsa.Activities.Graph.Runtime;
+using Elsa.Activities.Graph.Runtime.Activities;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Contracts;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
 using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
@@ -19,6 +23,71 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 /// </summary>
 public sealed class BackgroundEligibilityPublicationTests
 {
+    [Theory]
+    [InlineData(typeof(Elsa.Activities.Do.Activities.Do))]
+    [InlineData(typeof(Elsa.Activities.Flowchart.Activities.Flowchart))]
+    [InlineData(typeof(Elsa.Activities.For.Activities.For))]
+    [InlineData(typeof(Elsa.Activities.ForEach.Activities.ForEach))]
+    [InlineData(typeof(Elsa.Activities.If.Activities.If))]
+    [InlineData(typeof(Elsa.Activities.Parallel.Activities.Parallel))]
+    [InlineData(typeof(Elsa.Activities.Sequence.Activities.Sequence))]
+    [InlineData(typeof(Elsa.Activities.Switch.Activities.Switch))]
+    [InlineData(typeof(Elsa.Activities.While.Activities.While))]
+    public async Task C1_refuses_a_declared_composite_without_authored_children_or_structure(Type activityType)
+    {
+        var refusal = await AssertRefusedAsync(Background(activityType), activityType);
+
+        Assert.Contains("VF-BG-001 (C1):", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("structural activities and nodes with children are not supported", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task C1_refuses_the_registered_Complete_activity_in_the_background()
+    {
+        var activityType = RegisteredCompleteType();
+        var refusal = await AssertRefusedAsync(Background(activityType), activityType);
+
+        Assert.Equal(
+            $"VF-BG-001 (C1): Background execution is not eligible for activity node '{SecretBindingCompilerFixture.NodeId}': " +
+            "structural activities and nodes with children are not supported.",
+            refusal.Message);
+    }
+
+    [Fact]
+    public async Task The_registered_Complete_activity_keeps_its_inline_artifact_identity()
+    {
+        var activityType = RegisteredCompleteType();
+        var executable = await SecretBindingCompilerFixture.CompileAsync(
+            SecretBindingCompilerFixture.Node(activityType), [activityType]);
+
+        Assert.Equal("Elsa.Complete", executable.RootActivity.ActivityType);
+        Assert.Equal(ActivityExecutionPlacement.Inline, executable.RootActivity.ExecutionPlacement);
+        Assert.Equal("sha256:2a0fb48013c1ce5775fb4bb5af6920a4a377507478d5189e146da7adaa50b50d",
+            executable.Identity.ArtifactHash);
+    }
+
+    [Fact]
+    public async Task Parallel_keeps_its_published_fault_and_rescheduling_metadata()
+    {
+        var activityType = typeof(Elsa.Activities.Parallel.Activities.Parallel);
+        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activityType), [activityType]);
+
+        Assert.Equal("Elsa.Parallel", executable.RootActivity.ActivityType);
+        Assert.Equal(RuntimeMetadataKeys.StructuralFaultHandlingChild, executable.RootActivity.Metadata[RuntimeMetadataKeys.StructuralFaultHandling]);
+        Assert.Equal("true", executable.RootActivity.Metadata[RuntimeMetadataKeys.AcceptsRescheduledFaultedChild]);
+    }
+
+    [Fact]
+    public async Task Flowchart_keeps_its_published_child_fault_handling()
+    {
+        var activityType = typeof(Elsa.Activities.Flowchart.Activities.Flowchart);
+        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activityType), [activityType]);
+
+        Assert.Equal("Elsa.Flowchart", executable.RootActivity.ActivityType);
+        Assert.Equal(RuntimeMetadataKeys.StructuralFaultHandlingChild, executable.RootActivity.Metadata[RuntimeMetadataKeys.StructuralFaultHandling]);
+        Assert.DoesNotContain(RuntimeMetadataKeys.AcceptsRescheduledFaultedChild, executable.RootActivity.Metadata.Keys);
+    }
+
     [Fact]
     public async Task C2_refuses_a_stateful_activity_in_the_background()
     {
@@ -117,6 +186,17 @@ public sealed class BackgroundEligibilityPublicationTests
 
     private static ActivityNode Background(Type activityType, params WorkflowArgumentState[] inputs) =>
         SecretBindingCompilerFixture.Node(activityType, inputs) with { ExecutionPlacement = ActivityExecutionPlacement.Background };
+
+    private static Type RegisteredCompleteType()
+    {
+        var services = new ServiceCollection();
+        new GraphActivitiesRuntimeHostingFeature().ConfigureServices(services);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<global::Elsa.Activities.IActivityRegistry>().All);
+        Assert.Same(typeof(Complete), registration.ImplementationType);
+        return registration.ImplementationType!;
+    }
 
     private static Task<Elsa.Workflows.Publishing.Core.Models.WorkflowExecutableCompilationException> AssertRefusedAsync(ActivityNode root, Type activityType) =>
         SecretBindingCompilerFixture.AssertRefusedAsync(root, [activityType]);

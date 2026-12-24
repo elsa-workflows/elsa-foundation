@@ -13,7 +13,6 @@ public sealed class UnboundHttpConnectionApplicator : IHttpConnectionApplicator
     public ValueTask ApplyAsync(
         HttpRequestMessage request,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

@@ -5,7 +5,7 @@ using Elsa.Versioning.Publisher;
 // #2083). See ../README.md, Publishing.
 //
 // Usage: dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- plan \
-//          --ref <GITHUB_REF> --output <dir> [--commit <revision>] [--bootstrap true|false] [--solution <file>] [--repo <dir>] \
+//          --ref <GITHUB_REF> --output <dir> [--commit <revision>] [--bootstrap true|false] [--candidate true|false] [--solution <file>] [--repo <dir>] \
 //          [--remote <name>] [--force-advance <ids> --force-reason <text>] [--github-output <file>] [--summary <file>]
 //        dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
 //          --ref <GITHUB_REF> --plan-dir <dir> --feed <service index URL> --api-key-env <variable> [--commit <revision>] [--repo <dir>] \
@@ -13,21 +13,25 @@ using Elsa.Versioning.Publisher;
 //        dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- repair \
 //          --ref <GITHUB_REF> --commit <GITHUB_SHA> --reason <text> --actor <github.actor> [--repo <dir>] [--remote <name>] [--summary <file>]
 //          (--package-id <id> --feed <service index URL> --api-key-env <variable> [--version <version>] | --main-commit <commit>)
+//        dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- record-release \
+//          --plan-dir <dir> [--check true|false] [--repo <dir>] [--remote <name>]
 //
 // Exit codes: 0 done; 1 refused or failed (a gate, the bootstrap's preconditions, a moved record, a failed or colliding
 // push, a failed write-back, a repair that would lower an entry, names a version the feed does not hold, or names a
 // commit not on main); 2 invalid input or usage.
 
 const string Usage =
-    "Usage: plan --ref <ref> --output <dir> [--commit <revision>] [--bootstrap true|false] [--solution <file>] [--repo <dir>] [--remote <name>] " +
+    "Usage: plan --ref <ref> --output <dir> [--commit <revision>] [--bootstrap true|false] [--candidate true|false] [--solution <file>] [--repo <dir>] [--remote <name>] " +
     "[--force-advance <ids> --force-reason <text>] [--github-output <file>] [--summary <file>] | " +
     "publish --ref <ref> --plan-dir <dir> --feed <url> --api-key-env <variable> [--commit <revision>] [--repo <dir>] [--remote <name>] [--verify-evidence true] [--evidence-deadline <unix-seconds>] [--summary <file>] | " +
     "repair --ref <ref> --commit <revision> --reason <text> --actor <name> [--repo <dir>] [--remote <name>] [--summary <file>] " +
-    "(--package-id <id> --feed <url> --api-key-env <variable> [--version <version>] | --main-commit <commit>)";
+    "(--package-id <id> --feed <url> --api-key-env <variable> [--version <version>] | --main-commit <commit>) | " +
+    "record-release --plan-dir <dir> [--check true|false] [--repo <dir>] [--remote <name>]";
 
-string[] planOptions = ["--ref", "--output", "--commit", "--bootstrap", "--solution", "--repo", "--remote", "--force-advance", "--force-reason", "--github-output", "--summary"];
+string[] planOptions = ["--ref", "--output", "--commit", "--bootstrap", "--candidate", "--solution", "--repo", "--remote", "--force-advance", "--force-reason", "--github-output", "--summary"];
 string[] publishOptions = ["--verify-evidence", "--evidence-deadline", "--ref", "--plan-dir", "--feed", "--api-key-env", "--commit", "--repo", "--remote", "--summary"];
 string[] repairOptions = ["--ref", "--reason", "--actor", "--package-id", "--version", "--main-commit", "--feed", "--api-key-env", "--commit", "--repo", "--remote", "--summary"];
+string[] recordReleaseOptions = ["--plan-dir", "--check", "--repo", "--remote"];
 
 try
 {
@@ -40,9 +44,16 @@ try
         "plan" => planOptions,
         "publish" => publishOptions,
         "repair" => repairOptions,
-        _ => throw new ArgumentException($"Name a command, plan, publish or repair. {Usage}")
+        "record-release" => recordReleaseOptions,
+        _ => throw new ArgumentException($"Name a command: plan, publish, repair or record-release. {Usage}")
     });
     string Required(string name) => options.GetValueOrDefault(name) is { Length: > 0 } value ? value : throw new ArgumentException($"{command} needs {name}. {Usage}");
+    bool Flag(string name) => (options.GetValueOrDefault(name) ?? "false") switch
+    {
+        "true" => true,
+        "false" or "" => false,
+        var other => throw new ArgumentException($"{name} is true or false, not '{other}'.")
+    };
     var repository = options.GetValueOrDefault("--repo") ?? Directory.GetCurrentDirectory();
     var state = new GitPublishState(repository, options.GetValueOrDefault("--remote") ?? GitPublishState.DefaultRemote);
 
@@ -53,18 +64,20 @@ try
                 repository,
                 Required("--ref"),
                 options.GetValueOrDefault("--commit") ?? "HEAD",
-                (options.GetValueOrDefault("--bootstrap") ?? "false") switch
-                {
-                    "true" => true,
-                    "false" or "" => false,
-                    var other => throw new ArgumentException($"--bootstrap is true or false, not '{other}'.")
-                },
+                Flag("--bootstrap"),
+                Flag("--candidate"),
                 Forced(options.GetValueOrDefault("--force-advance") ?? string.Empty, options.GetValueOrDefault("--force-reason") ?? string.Empty),
                 Required("--output"),
                 options.GetValueOrDefault("--solution") ?? "Elsa.Server.slnx",
                 options.GetValueOrDefault("--github-output"),
                 options.GetValueOrDefault("--summary")),
             state);
+        return 0;
+    }
+
+    if (command == "record-release")
+    {
+        RecordReleaseCommand.Run(repository, Required("--plan-dir"), Flag("--check"), state, Console.Out);
         return 0;
     }
 

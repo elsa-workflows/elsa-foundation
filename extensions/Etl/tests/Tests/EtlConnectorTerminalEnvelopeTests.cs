@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlConnectorTerminalEnvelopeTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Unknown_artifact_format_is_refused_without_persisting_a_terminal_result()
@@ -170,27 +170,5 @@ public sealed partial class EtlRuntimeJourneyTests
             Assert.Equal(run.TerminalResult, delivery.Result);
             Assert.Equal(payloadHash, delivery.PayloadHash);
         }
-    }
-
-    private static EtlInvocation ConnectorInvocation(EtlScope scope, string runId, EtlPipelineV2? pipeline = null)
-    {
-        var result = new EtlArtifactCompiler().Compile("orders", 1, pipeline ?? EtlV2TestPipelines.Create());
-        Assert.Empty(result.Diagnostics);
-        var artifact = Assert.IsType<EtlArtifact>(result.Artifact);
-        Assert.Equal(EtlArtifactV2Json.FormatVersion, artifact.FormatVersion);
-        return EtlRuntimeFixtures.Admission(runId, scope).Invocation with { Artifact = artifact };
-    }
-
-    private static async Task AssertNoFileWorkAsync(IServiceProvider services, IEtlRuntimeStore store, EtlInvocation invocation)
-    {
-        var scopeKey = EtlRuntimeIdentity.ScopeKey(invocation.Scope);
-        var runKey = EtlRuntimeRecordCodec.EncodeIdentity(invocation.RunId, "run id");
-        var db = services.GetRequiredService<EtlRuntimeDbContext>();
-        Assert.Empty(await db.PreparedRuns.AsNoTracking().Where(row => row.ScopeKey == scopeKey && row.RunKey == runKey).ToListAsync());
-        Assert.Empty(await db.Partitions.AsNoTracking().Where(row => row.ScopeKey == scopeKey && row.RunKey == runKey).ToListAsync());
-        Assert.Empty(await db.Reservations.AsNoTracking().Where(row => row.ScopeKey == scopeKey && row.RunKey == runKey).ToListAsync());
-        Assert.Empty(await db.Manifest.AsNoTracking().Where(row => row.ScopeKey == scopeKey && row.RunKey == runKey).ToListAsync());
-        Assert.Null(await store.ClaimPreparationAsync(invocation.Scope, "v2-no-file-work"));
-        Assert.Null(await store.ClaimPartitionAsync(invocation.Scope, invocation.RunId, "v2-no-file-work"));
     }
 }

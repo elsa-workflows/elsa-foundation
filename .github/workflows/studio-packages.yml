@@ -15,20 +15,19 @@ name: Studio Packages (consolidated gated)
 # On disk those packages stay `private: true` and export raw `src/` for the in-repo workspace
 # dev flow; the `build_npm` job builds each one's `dist/` via `build:lib`, runs
 # scripts/prepare-npm-package.mjs to rewrite each manifest into publishable shape (see that
-# script for the why), then packs and publishes them — preview builds to the elsa-4 feedz.io npm
-# feed on an explicitly requested preview, and the tagged version to npmjs.org on an
-# explicitly requested stable release, in dependency order.
+# script for the why), then packs them. An explicitly requested preview publishes them to the
+# elsa-4 feedz.io npm feed in dependency order. A build-only run from a release/* branch
+# packs the release candidate at the final version; a stable release promotes those packages and never rebuilds.
 
 on:
   workflow_dispatch:
     inputs:
       publish_target:
-        description: 'Build only by default. Publishing requires the repository opt-in and a reviewed manual dispatch from main or a release tag.'
+        description: 'Build only by default. Feedz preview publishing requires the repository opt-in. A stable release goes through the Release workflow.'
         type: choice
         options:
           - none
           - feedz-preview
-          - public-release
         default: none
         required: true
       preview_version:
@@ -40,9 +39,7 @@ on:
 env:
   base_version: '4.0.0'
   feedz_feed_source: 'https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json'
-  nuget_feed_source: 'https://api.nuget.org/v3/index.json'
   npm_feed_feedz: 'https://f.feedz.io/elsa-workflows/elsa-4/npm/'
-  npm_feed_npm: 'https://registry.npmjs.org/'
 
 permissions:
   contents: read
@@ -97,10 +94,6 @@ jobs:
               echo "::error::Expected a v4 semver tag; got $GITHUB_REF_NAME."
               exit 1
             fi
-            if [[ "$PUBLISH_TARGET" == "public-release" && "$VERSION" == *-* ]]; then
-              echo "::error::Public-release publishing requires a stable v4 tag without a prerelease suffix."
-              exit 1
-            fi
             if [[ "$PUBLISH_TARGET" == "feedz-preview" && "$VERSION" != *-* ]]; then
               echo "::error::Feedz preview publishing from a tag requires a prerelease version."
               exit 1
@@ -122,14 +115,12 @@ jobs:
             elif [[ "$PUBLISH_TARGET" != "none" ]]; then
               echo "::error::Studio publishing from a branch is allowed only on main."
               exit 1
+            elif [[ "$BRANCH_NAME" == release/* ]]; then
+              # The release candidate: the final version, built once for qualification and promoted without a rebuild.
+              VERSION="$base_version"
             else
               VERSION="${base_version}-${PACKAGE_PREFIX}.${GITHUB_RUN_NUMBER}"
             fi
-          fi
-
-          if [[ "$PUBLISH_TARGET" == "public-release" && "$GITHUB_REF_TYPE" != "tag" ]]; then
-            echo "::error::Public-release publishing requires a manual dispatch from a 4.x release tag (with optional leading v)."
-            exit 1
           fi
 
           {
@@ -291,33 +282,6 @@ jobs:
         env:
           FEEDZ_API_KEY: ${{ secrets.FEEDZ_API_KEY }}
         run: dotnet nuget push packages/nuget/*.nupkg -k "$FEEDZ_API_KEY" -s "$feedz_feed_source" --skip-duplicate
-
-  publish_nuget:
-    name: Publish release to nuget.org
-    needs: attest
-    environment: studio-publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    if: >-
-      ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
-      && inputs.publish_target == 'public-release'
-      && github.ref_type == 'tag' }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/studio-signed-packages
-        with:
-          artifact-id: ${{ needs.attest.outputs.artifact_id }}
-          kind: nuget
-          receipt-sha256: ${{ needs.attest.outputs.nuget_receipt }}
-          version: ${{ needs.attest.outputs.version }}
-
-      - name: Verify any existing NuGet versions before the first push
-        run: python3 ../tools/versioning/package-evidence/studio_nuget_feed.py packages/nuget "$RUNNER_TEMP/existing-nuget" "$nuget_feed_source" --preflight
-
-      - name: Publish to nuget.org
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-        run: dotnet nuget push packages/nuget/*.nupkg -k "$NUGET_API_KEY" -s "$nuget_feed_source" --skip-duplicate
 
   # Builds, packs and verifies the four npm workspace libraries. Runs in parallel with the NuGet
   # `build` job on the same triggers, sharing the identical versioning scheme.
@@ -494,8 +458,9 @@ jobs:
     name: Select and attest the Studio release snapshot
     needs: [version, build, build_npm]
     if: >-
-      ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.publisher_gate == 'true'
-      && needs.version.outputs.publish_target != 'none'
+      ${{ !cancelled() && needs.version.result == 'success'
+      && ((needs.version.outputs.publisher_gate == 'true' && needs.version.outputs.publish_target != 'none')
+      || startsWith(github.ref, 'refs/heads/release/'))
       && (needs.version.outputs.signed_snapshot || (needs.build.result == 'success' && needs.build_npm.result == 'success')) }}
     environment: studio-publish
     runs-on: ubuntu-latest
@@ -613,40 +578,10 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.FEEDZ_API_KEY_BASE64 }}
         run: python3 ../tools/versioning/package-evidence/studio_publish_npm.py packages/npm "$npm_feed_feedz" --tag preview
 
-  # Publishes a stable tagged version to npmjs.org only after an explicit gated request.
-  publish_npm_release:
-    name: Publish npm release to npmjs.org
-    needs: attest
-    environment: studio-publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    if: >-
-      ${{ !cancelled() && needs.attest.result == 'success' && vars.ELSA_STUDIO_CONSOLIDATED_PUBLISHING == 'true'
-      && inputs.publish_target == 'public-release'
-      && github.ref_type == 'tag' }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          registry-url: ${{ env.npm_feed_npm }}
-
-      - uses: ./.github/actions/studio-signed-packages
-        with:
-          artifact-id: ${{ needs.attest.outputs.artifact_id }}
-          kind: npm
-          receipt-sha256: ${{ needs.attest.outputs.npm_receipt }}
-          version: ${{ needs.attest.outputs.version }}
-
-      - name: Publish verified tarballs in dependency order and check registry integrity
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_API_KEY }}
-        run: python3 ../tools/versioning/package-evidence/studio_publish_npm.py packages/npm "$npm_feed_npm" --tag latest
-
   verify_nuget_feed:
     name: Verify registry-served NuGet packages and attest the receipt
-    needs: [attest, publish_preview_feedz, publish_nuget]
-    if: ${{ !cancelled() && (needs.publish_preview_feedz.result == 'success' || needs.publish_nuget.result == 'success') }}
+    needs: [attest, publish_preview_feedz]
+    if: ${{ !cancelled() && needs.publish_preview_feedz.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -665,9 +600,7 @@ jobs:
         with:
           dotnet-version: 10.x
       - name: Read back the package set and verify payload and registry signatures
-        env:
-          FEED: ${{ inputs.publish_target == 'public-release' && env.nuget_feed_source || env.feedz_feed_source }}
-        run: python3 ../tools/versioning/package-evidence/studio_nuget_feed.py packages/nuget packages/published "$FEED"
+        run: python3 ../tools/versioning/package-evidence/studio_nuget_feed.py packages/nuget packages/published "$feedz_feed_source"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: studio/packages/published/nuget-feed-receipt.json

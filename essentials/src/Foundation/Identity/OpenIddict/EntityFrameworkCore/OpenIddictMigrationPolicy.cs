@@ -1,5 +1,6 @@
 using Elsa.Foundation.Identity.OpenIddict;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.HostMigration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,7 +12,7 @@ namespace Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 /// Elsa's migration policy for the OpenIddict vendor store, kept out of the vendor sources so they stay the third-party
 /// store's alone (<c>OpenIddictPersistenceArchitectureTests</c>): the vendor initializer migrates only when the store's
 /// <c>AutoMigrate</c> is on, so this takes that over by turning it off for the vendor and migrating itself, through
-/// <see cref="EfSqliteMigrationLock"/>. A SQLite store whose EF migration lock a killed process left behind then fails the host's
+/// <see cref="EfMigrationLock"/>. A SQLite store whose EF migration lock a killed process left behind then fails the host's
 /// start with the way to clear it, or, with nothing pending, goes on past it, instead of hanging it (#2196). The vendor
 /// initializer is left to create the demo in-memory store and nothing else.
 /// </summary>
@@ -33,6 +34,7 @@ internal static class OpenIddictMigrationPolicy
             provider,
             EfMigrateOptions.FromConfiguration(configuration)));
         services.AddHostedService(provider => provider.GetRequiredService<OpenIddictStoreMigrator>());
+        services.AddSingleton<IElsaStoreMigration>(provider => provider.GetRequiredService<OpenIddictStoreMigrator>());
         return services;
     }
 }
@@ -57,8 +59,11 @@ internal sealed class TakeOverAutoMigrate(OpenIddictMigrationSwitch migration) :
     }
 }
 
-/// <summary>Migrates the durable OpenIddict store at the host's start, as the store's own <c>AutoMigrate</c> asked.</summary>
-internal sealed class OpenIddictStoreMigrator : IHostedService
+/// <summary>
+/// Migrates the durable OpenIddict store at the host's start, as the store's own <c>AutoMigrate</c> asked, or when the app applies its
+/// migrations itself, whatever that says.
+/// </summary>
+internal sealed class OpenIddictStoreMigrator : IHostedService, IElsaStoreMigration
 {
     private readonly OpenIddictMigrationSwitch _migration;
     private readonly IServiceProvider _services;
@@ -80,17 +85,18 @@ internal sealed class OpenIddictStoreMigrator : IHostedService
         _options = options;
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
-    {
-        if (!_migration.AutoMigrate)
-            return;
+    public bool HostOwned => true;
 
+    public Task StartAsync(CancellationToken cancellationToken) =>
+        _migration.AutoMigrate ? MigrateAsync(cancellationToken) : Task.CompletedTask;
+
+    public async Task MigrateAsync(CancellationToken cancellationToken)
+    {
         await using var scope = _services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>();
-        // Every provider that has migrations goes through the lock policy, which hands all but SQLite straight to MigrateAsync. The
-        // in-memory demo store has none, and the vendor initializer creates it.
+        // The in-memory demo store has no migrations, and the vendor initializer creates it.
         if (EfDatabaseMigrator.UsesMigrations(store))
-            await EfSqliteMigrationLock.MigrateAsync(store, _options, cancellationToken);
+            await EfMigrationLock.MigrateAsync(store, _options, cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

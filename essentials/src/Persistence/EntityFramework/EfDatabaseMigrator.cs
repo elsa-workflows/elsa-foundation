@@ -65,6 +65,7 @@ public static class EfDatabaseMigrator
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(options);
         EfProviderGuard.Ensure(context, expectedProviderName);
+        await RequireCompatibleStoreAsync(context, cancellationToken);
 
         switch (options.Policy)
         {
@@ -84,6 +85,14 @@ public static class EfDatabaseMigrator
                 // Named for the policy argument callers of either overload passed, not for the options that carry it.
                 throw new ArgumentOutOfRangeException("policy", options.Policy, "Unknown EF migrate policy.");
         }
+    }
+
+    // Before the policy is looked at: a host that only validates must not be told to apply migrations that cannot run.
+    private static async Task RequireCompatibleStoreAsync(DbContext context, CancellationToken cancellationToken)
+    {
+        if (context is not IEfMigrationPrecondition precondition || await precondition.GetRefusalAsync(cancellationToken) is not { } reason)
+            return;
+        throw new EfIncompatibleStoreException(DeclaringModule(context.GetType()) ?? context.GetType().Name, reason);
     }
 
     /// <summary>
@@ -112,14 +121,14 @@ public static class EfDatabaseMigrator
                 contextType.Name,
                 pending,
                 $"{contextType.Name} has pending migrations: {string.Join(", ", pending)}. " +
-                $"Apply them out of process (dotnet elsa persistence apply) or set {policy}.");
+                $"Apply them out of process (dotnet elsa persistence apply), with this app's own MigrateElsaAsync step if it has one, or set {policy}.");
 
         var command = EfPersistenceCommand.Apply(host: null, module, ProviderOf(expectedProviderName));
         return new EfPendingMigrationsException(
             module,
             pending,
             $"EF module '{module}' has pending migrations: {string.Join(", ", pending)}. " +
-            $"Apply them out of process with `{command}`, or set {policy}.",
+            $"Apply them out of process with `{command}`, with this app's own MigrateElsaAsync step if it has one, or set {policy}.",
             command);
     }
 

@@ -51,7 +51,7 @@ function Fixture() {
               createdAt: "2026-10-18T10:00:00Z", startedAt: "2026-10-18T10:00:00Z",
               completedAt: id === "quote-active" || statusByRunId.get(id) === "Running" ? null : "2026-10-18T10:00:02Z", elapsedMilliseconds: 2000,
               activityCount: 4, incidentCount: !statuses && index === 2 ? 1 : 0, activeIncidentCount: cleanList && index === 0 ? 2 : 0, blockingIncidentCount: cleanList && index === 0 ? 1 : 0
-            })), hasNext: false, nextCursor: null, count: runs.length, totalCount: runs.length
+            })), hasNext: false, nextCursor: null, count: runs.length
           };
           throw new Error(`Unexpected fixture read ${path}`);
         },

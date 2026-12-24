@@ -46,17 +46,6 @@ public sealed class Elsa3HttpResponseBodyTests
     }
 
     [Fact]
-    public async Task A_content_type_expression_with_a_blank_script_is_dropped()
-    {
-        // Elsa 3 evaluated it to null and inferred the type; Elsa 4 infers it too when the input is unset.
-        var state = await ConvertAsync(Respond(
-            ("content", Expression("JavaScript", ObjectBody, "Object")),
-            ("contentType", Expression("JavaScript", string.Empty))));
-
-        Assert.DoesNotContain(Node(state, "respond").Inputs, input => input.ReferenceKey == "ContentType");
-    }
-
-    [Fact]
     public async Task Literal_content_is_text_and_converts_with_any_content_type()
     {
         var state = await ConvertAsync(Respond(

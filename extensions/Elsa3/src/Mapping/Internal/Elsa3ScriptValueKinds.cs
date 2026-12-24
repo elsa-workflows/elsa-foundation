@@ -17,6 +17,11 @@ internal static class Elsa3ScriptValueKinds
         "TimeOnly", "CultureInfo", "TimeZoneInfo", "Version", "IPAddress", "Encoding",
     };
 
+    private static readonly HashSet<string> DynamicTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Object", "JsonElement", "JsonNode", "JsonObject", "JsonArray", "ExpandoObject"
+    };
+
     private static readonly string[] CollectionMarkers =
         ["List", "Dictionary", "Collection", "Enumerable", "HashSet", "Queue", "Stack", "[]"];
 
@@ -24,7 +29,7 @@ internal static class Elsa3ScriptValueKinds
     public static Elsa3ScriptValueKind Classify(string? typeName, bool isArray = false)
     {
         if (string.IsNullOrWhiteSpace(typeName))
-            return isArray ? Elsa3ScriptValueKind.Collection : Elsa3ScriptValueKind.Json;
+            return isArray ? Elsa3ScriptValueKind.Collection : Elsa3ScriptValueKind.Dynamic;
 
         var name = SimpleName(typeName);
         // An uploaded file is an Elsa 4 File value; a list of them is a JSON array (spec 1247).
@@ -38,9 +43,8 @@ internal static class Elsa3ScriptValueKinds
             return Elsa3ScriptValueKind.Date;
         if (name.Equals("Guid", StringComparison.OrdinalIgnoreCase))
             return Elsa3ScriptValueKind.Guid;
-        if (name.Contains("JsonObject", StringComparison.OrdinalIgnoreCase) || name.Contains("JsonArray", StringComparison.OrdinalIgnoreCase) ||
-            name.Contains("JsonNode", StringComparison.OrdinalIgnoreCase) || name.Contains("ExpandoObject", StringComparison.OrdinalIgnoreCase))
-            return Elsa3ScriptValueKind.Json;
+        if (DynamicTypes.Contains(name))
+            return Elsa3ScriptValueKind.Dynamic;
         return CollectionMarkers.Any(marker => name.Contains(marker, StringComparison.OrdinalIgnoreCase))
             ? Elsa3ScriptValueKind.Collection
             : Elsa3ScriptValueKind.Json;

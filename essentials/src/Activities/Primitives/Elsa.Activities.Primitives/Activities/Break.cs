@@ -1,6 +1,11 @@
+extern alias ActivityContracts;
+
+using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Attributes;
 using Elsa.Activities.Runtime.Core.Models;
+using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Constants;
+using Registered = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.Primitives.Activities;
 
@@ -40,11 +45,33 @@ namespace Elsa.Activities.Primitives.Activities;
 [BackgroundExecutionSafe]
 [ActivityOutcome(ActivityOutcomes.Break)]
 [SelectsOutcomeOnEveryCompletion]
-[Activity("Elsa.Break", Icon = "LogOut")]
+[Activity(TypeKey, Icon = Icon)]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
-public sealed class Break : Activity<ActivityUnit>
+public sealed class Break : Activity<ActivityUnit>, Registered.IActivity
 {
+    private const string TypeKey = "Elsa.Break";
+    private const string Icon = "LogOut";
+
+    internal static Registered.ActivityRegistration Register()
+    {
+        var implementation = typeof(Break);
+        var unit = TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias);
+        var descriptor = new Registered.ActivityDescriptor(
+            TypeKey, ActivityTypeMetadata.GetRegisteredVersion(implementation), Registered.ActivityKind.Leaf,
+            [], [], [ActivityOutcomes.Break], [], Structure: null, IsTrigger: false,
+            Registered.SideEffectProfile.ReplaySafe, EffectFree: false, WaitsOnTimerOnly: false, Background: null,
+            new Registered.ActivityPresentation(nameof(Break), Icon: Icon))
+        {
+            Result = new Registered.ActivityResultDescriptor(unit.Alias, unit.CollectionKind.ToString())
+        };
+        return new Registered.ActivityRegistration(implementation, descriptor, static _ => new Break());
+    }
+
     /// <summary>Completes with the break outcome so the enclosing loop can stop.</summary>
     protected override ValueTask<ActivityTransition<ActivityUnit>> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(ActivityTransition.Complete(ActivityUnit.Value, ActivityOutcomes.Break));
+
+    ValueTask<Registered.ActivityTransition> Registered.IActivity.ExecuteAsync(Registered.ActivityExecutionContext context) =>
+        ValueTask.FromResult(new Registered.ActivityTransition(Registered.ActivityTransitionKind.Complete,
+            JsonSerializer.SerializeToElement(ActivityUnit.Value), ActivityOutcomes.Break));
 }

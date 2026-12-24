@@ -313,7 +313,7 @@ jobs:
           target = manifest.get("publish_target")
           gate_enabled = manifest.get("publisher_gate_enabled") is True
           publish_requested = os.environ["PUBLISH_IMAGE"] == "true"
-          if publish_requested and (target not in {"feedz-preview", "public-release"} or not gate_enabled or os.environ["PUBLISHING_ENABLED"] != "true"):
+          if publish_requested and (target != "feedz-preview" or not gate_enabled or os.environ["PUBLISHING_ENABLED"] != "true"):
               raise SystemExit("Image publishing requires a successful package publication with the repository gate enabled.")
 
           image = os.environ["STUDIO_IMAGE"]

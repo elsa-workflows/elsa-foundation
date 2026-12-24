@@ -46,6 +46,34 @@ public sealed class KernelNamedVariableRunTests
         Assert.Equal(["inside-matched", "inside-matched", "after-matched"], run.ExecutedNodeIds.Where(id => id.EndsWith("-matched", StringComparison.Ordinal) || id.EndsWith("-fallback", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task Each_script_reads_the_nearest_containers_variable_and_a_write_leaves_the_outer_ones_alone()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var source = JsonNode.Parse(Elsa3ImportHost.Collection("flow-switch-match-any"))!.AsArray()[0]!.DeepClone().AsObject();
+        source["id"] = "scoped-variables-v1"; source["definitionId"] = "scoped-variables"; source["name"] = "scoped-variables";
+        source["variables"] = new JsonArray(Order("workflow"));
+        var set = Activity("set", "Elsa.SetVariable", ("variable", Order("inner")), ("value", Literal("inner-set")));
+        var inner = Activity("inner", "Elsa.Sequence", ("variables", new JsonArray(Order("inner"))), ("activities", new JsonArray(
+            Route("inner-start", "getOrder() === 'inner'"), set, Route("inner-end", "getOrder() === 'inner-set'"))));
+        var outer = Activity("outer", "Elsa.Sequence", ("variables", new JsonArray(Order("outer"))), ("activities", new JsonArray(
+            inner, Route("outer-end", "getVariable('Order') === 'outer'"))));
+        source["root"] = Activity("root", "Elsa.Sequence", ("activities", new JsonArray(outer, Route("workflow-end", "getOrder() === 'workflow'"))));
+
+        var handle = await host.UploadCollectionJsonAsync(new JsonArray(source).ToJsonString());
+        var (plan, items) = await host.AnalyzeAsync(handle);
+        var applied = await host.ApplyAsync(handle, plan, "import-scoped-variables", "scoped-variables-v1");
+        Assert.True(applied.StatusCode == HttpStatusCode.Created, applied.Body.ToJsonString());
+
+        var run = await host.RunAsync(await host.PublishWorkflowAsync(Elsa3ImportHost.Required(Assert.Single(items), "workflowVersionId")));
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        Assert.Equal(["inner-start-matched", "inner-end-matched", "outer-end-matched", "workflow-end-matched"],
+            run.ExecutedNodeIds.Where(id => id.EndsWith("-matched", StringComparison.Ordinal) || id.EndsWith("-fallback", StringComparison.Ordinal)));
+
+        static JsonObject Order(string scope) => new() { ["id"] = $"{scope}-order", ["name"] = "Order", ["typeName"] = "String", ["value"] = scope };
+    }
+
     private static JsonObject Route(string id, string condition)
     {
         var route = Activity(id, "Elsa.Switch", ("mode", Literal("MatchFirst")), ("cases", new JsonArray(new JsonObject
