@@ -87,7 +87,7 @@ public sealed class KernelShellManagedScheduleTests
         WorkflowActivationResult timerPublication, shadowPublication, cronPublication;
         await using (var publisher = OpenShell(rollback: rollback))
         {
-            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync(token);
+            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
             var publishingScopes = publisher.GetRequiredService<IServiceScopeFactory>();
             await using (var scope = await publishingScopes.CreateAsyncScopeAsync(Persistence))
             {
@@ -152,7 +152,7 @@ public sealed class KernelShellManagedScheduleTests
         WorkflowActivationResult republished;
         await using (var publisher = OpenShell())
         {
-            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync(token);
+            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
             var scopes = publisher.GetRequiredService<IServiceScopeFactory>();
             await using (var write = await scopes.CreateAsyncScopeAsync(Persistence))
                 await write.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(replacementMaterial, token);
@@ -254,7 +254,7 @@ public sealed class KernelShellManagedScheduleTests
 
         ServiceProvider OpenShell(SqliteScheduleStopLog? stopLog = null, RefuseScheduleCommit? rollback = null)
         {
-            var storage = KernelShellStorage.CreateManagedSchedulesQualification(provider, path, foundation);
+            var storage = KernelShellStorage.CreateBuiltIn(provider, path, foundation);
             var services = new ServiceCollection();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
             services.AddSingleton<TimeProvider>(new SkewedRuntimeClock());

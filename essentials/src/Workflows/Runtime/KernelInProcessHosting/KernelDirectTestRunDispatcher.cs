@@ -88,8 +88,8 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
                 .SingleOrDefault(driver => driver.DriverId == selectedTriggerNode.ActivityType)
             : null;
         var holdReply = requestDriver?.HoldsReply(request.TriggerMetadata) == true;
-        var inlineHeld = inline && holdReply && runtime.TakesHeldEphemeralReply;
-        if (inline && (!runtime.TakesEphemeralTestRuns || triggered && !inlineHeld))
+        var inlineHeld = inline && holdReply;
+        if (inline && triggered && !inlineHeld)
             return Refused("EphemeralTestRunUnavailable");
         if (inline && !inlineHeld && !await ReserveInlineAsync()) return UnknownInlineResult();
 
@@ -97,9 +97,9 @@ internal sealed class KernelDirectTestRunDispatcher(IServiceScopeFactory scopes,
         try
         {
             // Fire once runs on the selected test root and creates no recurring schedule.
-            var capabilities = serving.Capabilities with { Children = runtime.TakesAttachedTestRuns, Schedules = true };
+            var capabilities = serving.Capabilities with { Children = true, Schedules = true };
             workflow = NativeExecutableMapper.Map(executable, capabilities, source.DefinitionId,
-                requireTestRunChildren: runtime.TakesAttachedTestRuns,
+                requireTestRunChildren: true,
                 activityRegistry: LegacyActivitySource.ForCapabilities(services, capabilities));
         }
         catch (NativeMappingRefusedException error)

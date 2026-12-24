@@ -19,8 +19,7 @@ public sealed class KernelShellStoreConfigurationTests
         feature.ConfigureServices(services);
 
         var registration = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(KernelShellStorage));
-        var storage = Assert.IsAssignableFrom<KernelShellStorage>(registration.ImplementationInstance);
-        Assert.True(storage.TakesPreparedStarts);
+        Assert.IsAssignableFrom<KernelShellStorage>(registration.ImplementationInstance);
     }
 
     private static WorkflowsRuntimeKernelInProcessHostingFeature CreateFeature(string provider, bool useWebHost)

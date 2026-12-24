@@ -104,20 +104,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         return RunAsync(true, directTests: true, recordEphemeralTestCompletion: recordCompletion, heldEphemeralTests: true);
     }
 
-    [Fact]
-    public Task Sqlite_shipped_test_runs_keep_held_http_and_exact_children() => ShippedTestRunsAsync(postgres: false);
-
-    [SkippableFact]
-    public Task PostgreSql_shipped_test_runs_keep_held_http_and_exact_children()
-    {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)), "Requires two dedicated PostgreSQL databases.");
-        return ShippedTestRunsAsync(postgres: true);
-    }
-
-    private static Task ShippedTestRunsAsync(bool postgres) =>
-        RunAsync(postgres, directTests: true, recordEphemeralTestCompletion: false, heldEphemeralTests: true, shippedTestRuns: true);
-
     [SkippableFact]
     public Task PostgreSql_ephemeral_test_runs_attach_the_exact_compiled_child()
     {
@@ -167,7 +153,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
     }
 
     private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool? recordEphemeralTestCompletion = null,
-        bool attachedTests = false, bool heldEphemeralTests = false, bool shippedTestRuns = false, bool reducedHistoryOnly = false,
+        bool attachedTests = false, bool heldEphemeralTests = false, bool reducedHistoryOnly = false,
         ExecuteTiming? timing = null, StandardExecuteCoverage coverage = StandardExecuteCoverage.Combined)
     {
         var budget = TimeSpan.FromSeconds(60);
@@ -186,7 +172,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             if (postgres) Assert.NotEqual(new Npgsql.NpgsqlConnectionStringBuilder(foundation).Database,
                 new Npgsql.NpgsqlConnectionStringBuilder(runtime).Database);
             await RunAsync(postgres ? "PostgreSql" : "Sqlite", directory?.FullName, foundation, runtime, directTests, inline,
-                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, shippedTestRuns, reducedHistoryOnly, deadline.Token, timing, coverage);
+                recordEphemeralTestCompletion, attachedTests, heldEphemeralTests, reducedHistoryOnly, deadline.Token, timing, coverage);
         }
         catch
         {
@@ -198,7 +184,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
     }
 
     private static async Task RunAsync(string provider, string? directory, string? foundation, string runtime, bool directTests, bool inline,
-        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool shippedTestRuns, bool reducedHistoryOnly,
+        bool? recordEphemeralTestCompletion, bool attachedTests, bool heldEphemeralTests, bool reducedHistoryOnly,
         CancellationToken token, ExecuteTiming? timing, StandardExecuteCoverage coverage)
     {
         var canonical = ExecutableOf("execute-native", "canonical-publication", Sequence("sequence",
@@ -246,8 +232,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         var uncertain = Ephemeral(ExecutableOf("inline-uncertain", "inline-uncertain", Sequence("sequence",
             Node("blocked-script", Types.RunJavaScript, [Literal("Script", "return 1;", "String")]))));
         var refusedInlineTest = Ephemeral(ExecutableOf("inline-test-refused", "inline-test-refused", Sequence("sequence",
-            Node("child", Types.Dispatch, [Literal("WorkflowDefinitionId", canonical.Identity.DefinitionId, "String"),
-                Literal("WaitForCompletion", true, "Boolean")]))));
+            Node("missing", "Acme.NotInstalled"))));
 
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -286,23 +271,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
         new Elsa.Activities.Primitives.ActivitiesPrimitivesFeature().ConfigureServices(builder.Services);
         var verifiesRecovery = !recordEphemeralTestCompletion.HasValue && !attachedTests && !directTests && !inline;
         var usesHttp = heldEphemeralTests || verifiesRecovery;
-        if (recordEphemeralTestCompletion.HasValue && !heldEphemeralTests && !attachedTests && !shippedTestRuns)
-        {
-            // This Test Run profile cannot start attached children. Re-evaluate the installed Dispatch
-            // declaration against that profile rather than carrying the simulator's shell-wide availability.
-            new DispatchWorkflowDesignFeature().ConfigureServices(builder.Services);
-            builder.Services.AddScoped<Elsa.Activities.IActivityRegistry>(services =>
-            {
-                var installed = services.GetServices<Elsa.Activities.IActivitySource>()
-                    .OfType<LegacyActivitySource>().SelectMany(source => source.Activities())
-                    .Single(registration => registration.Descriptor.Type == Types.Dispatch);
-                var scripts = ScriptSource(services).Activities();
-                var fixtures = FixtureActivityRegistry(services.GetRequiredService<KernelServing>().Capabilities, additional: scripts).All
-                    .Where(registration => registration.Descriptor.Type != Types.Dispatch);
-                return new KernelActivityRegistry(fixtures.Append(installed), [], services);
-            });
-        }
-        else Compiled.RegisterFixtureActivities(builder.Services, projectPrototypeRequests: false);
+        Compiled.RegisterFixtureActivities(builder.Services, projectPrototypeRequests: false);
         var httpActivities = new Elsa.Activities.Http.KernelActivitiesHttpFeature();
         if (usesHttp)
         {
@@ -318,25 +287,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
             SqlitePath = directory is null ? null : Path.GetRelativePath(Directory.GetCurrentDirectory(), Path.Combine(directory, "foundation.db")),
             PostgresConnectionString = foundation
         };
-        if (shippedTestRuns)
-            kernelHosting.ConfigureServices(builder.Services);
-        else if (heldEphemeralTests)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateHeldEphemeralRequestQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else if (attachedTests)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateAttachedTestRunQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else if (recordEphemeralTestCompletion.HasValue)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateEphemeralTestRunQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else if (directTests)
-            kernelHosting.ConfigureServices(builder.Services,
-                KernelShellStorage.CreateDirectTestRunQualification(provider, kernelHosting.SqlitePath, foundation),
-                protectChildExecutables: true);
-        else kernelHosting.ConfigureServices(builder.Services);
+        kernelHosting.ConfigureServices(builder.Services);
         kernel.PostConfigureServices(builder.Services);
         retainedApi.PostConfigureServices(builder.Services);
         if (usesHttp) httpActivities.PostConfigureServices(builder.Services);
@@ -1589,7 +1540,7 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     var (test, source, receipt) = await SubmitEphemeralTestAsync(authoring.ServiceProvider, executable);
                     scopeId = test.ScopeId;
                     Assert.Equal(WorkflowExecutionCommandDispatchStatus.Rejected, receipt.CommandDispatch.Status);
-                    Assert.Contains("Dispatch Workflow is unavailable on this host.", receipt.CommandDispatch.Reason);
+                    Assert.Contains("Acme.NotInstalled", receipt.CommandDispatch.Reason);
                     Assert.Equal(source.SourceReferenceId, receipt.PinnedSource?.SourceReferenceId);
 
                     // Publishing closes the scope for a rejected dispatch. Do not carry its presentation into the new scope.
