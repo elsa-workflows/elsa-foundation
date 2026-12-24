@@ -35,10 +35,11 @@ internal static class RecordedJobRecoveryChecks
         var partition = new InstanceRef(actor).Partition;
         var kind = published ? Kinds.JobFinished : Kinds.Job;
         check(await ReadAsync(db, actor, partition, token) is { Live: not null, ConsumedId: null }, "Recover finds the pinned live job");
-        await RefusedAsync($"""
-            UPDATE "Messages" SET "Id" = 'different-pending-job'
-            WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
-            """, "with another storage identity");
+        await using (await db.Database.BeginTransactionAsync(token))
+            await ExpectHeldAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "Messages" SET "Id" = 'different-pending-job'
+                WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
+                """, token), check, "the protected reference keeps a live timed row's storage identity");
         await RefusedAsync($"""
             UPDATE "Messages" SET "Target" = 'different-target'
             WHERE "Target" = {actor} AND "Partition" = {partition} AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
@@ -52,7 +53,6 @@ internal static class RecordedJobRecoveryChecks
         async Task RefusedAsync(FormattableString change, string description)
         {
             await using var write = await db.Database.BeginTransactionAsync(token);
-            // SQLite checks this foreign key at commit; PostgreSQL defers it too.
             check(await db.Database.ExecuteSqlInterpolatedAsync(change, token) > 0 && await ReadAsync(db, actor, partition, token) is null,
                 "Recover refuses a live timed row " + description);
             await write.RollbackAsync(token);
@@ -68,29 +68,23 @@ internal static class RecordedJobRecoveryChecks
         return await EfStore.ReadRecoverableRootJobAsync(db, actor, partition, pins.Registry, pins.Result, pins.Live, token);
     }
 
-    internal static async Task AssertOrdinaryCheckpointRetainsJobAsync(KernelDb db, EfStore.RootImage root, bool published,
+    internal static async Task AssertProtectedJobIsHeldAsync(KernelDb db, EfStore.RootImage root, bool published,
         Action<bool, string> check, CancellationToken token)
     {
         var actor = root.Actor.Id;
         var partition = new InstanceRef(actor).Partition;
         var kind = published ? Kinds.JobFinished : Kinds.JobDeadline;
         await using var write = await db.Database.BeginTransactionAsync(token);
-        check(await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await ExpectHeldAsync(() => db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "Messages" WHERE "Target" = {actor} AND "Partition" = {partition}
                 AND "InboxScope" = {EfStore.RootTimedJobScope} AND "Kind" = {kind}
-            """, token) == 1, "the ordinary checkpoint fixture omits one protected timed row");
-        check(await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Instances" SET "Revision" = "Revision" + 1, "FoundationWriteRevision" = "Revision" + 1
-            WHERE "Id" = {actor} AND "Partition" = {partition} AND "Revision" = {root.Revision}
-            """, token) == 1, "the unrelated checkpoint leaves the job registration unchanged");
-        await ExpectMissingReferenceAsync(() => write.CommitAsync(token), check,
-            "an ordinary checkpoint cannot release the outstanding timed reference");
+            """, token), check, "a protected timed row cannot be deleted while its reference is outstanding");
     }
 
-    private static async Task ExpectMissingReferenceAsync(Func<Task> commit, Action<bool, string> check, string description)
+    private static async Task ExpectHeldAsync(Func<Task> change, Action<bool, string> check, string description)
     {
         var blocked = false;
-        try { await commit(); }
+        try { await change(); }
         catch (PostgresException error) when (error.SqlState == "23503") { blocked = true; }
         catch (SqliteException error) when (error.SqliteExtendedErrorCode == 787) { blocked = true; }
         check(blocked, description);

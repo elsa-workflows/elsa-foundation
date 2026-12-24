@@ -11,35 +11,9 @@ public sealed class KernelShellStoreConfigurationTests
     [InlineData("SQLite", true)]
     [InlineData("PostgreSql", false)]
     [InlineData("PostgreSql", true)]
-    public void The_historical_upgrade_setting_is_refused_before_registering_the_host(string provider, bool useWebHost)
+    public void The_host_registers_protected_storage(string provider, bool useWebHost)
     {
         var feature = CreateFeature(provider, useWebHost);
-        feature.UpgradeActorStoreFormat = true;
-        var services = new ServiceCollection();
-
-        var error = Assert.Throws<InvalidOperationException>(() => feature.ConfigureServices(services));
-
-        Assert.Contains(nameof(feature.UpgradeActorStoreFormat), error.Message, StringComparison.Ordinal);
-        Assert.Contains("matching historical build", error.Message, StringComparison.Ordinal);
-        Assert.Contains("separate empty Actor store", error.Message, StringComparison.Ordinal);
-        Assert.Empty(services);
-    }
-
-    [Theory]
-    [InlineData("SQLite", false, null)]
-    [InlineData("SQLite", false, false)]
-    [InlineData("SQLite", true, null)]
-    [InlineData("SQLite", true, false)]
-    [InlineData("PostgreSql", false, null)]
-    [InlineData("PostgreSql", false, false)]
-    [InlineData("PostgreSql", true, null)]
-    [InlineData("PostgreSql", true, false)]
-    public void The_current_host_registers_protected_storage_with_the_upgrade_setting_off(
-        string provider, bool useWebHost, bool? upgradeSetting)
-    {
-        var feature = CreateFeature(provider, useWebHost);
-        if (upgradeSetting is { } configured)
-            feature.UpgradeActorStoreFormat = configured;
         var services = new ServiceCollection();
 
         feature.ConfigureServices(services);

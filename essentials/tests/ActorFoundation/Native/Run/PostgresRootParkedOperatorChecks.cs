@@ -911,7 +911,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(recovered.Jobs == park.Jobs && recovered.NextJobGeneration == park.NextJobGeneration && recovered.ParkAt is null &&
                 (await ReadTimedRowsAsync()).SequenceEqual(before), "Recover keeps the exact pending timed rows and registration");
             await using (var guards = OpenJob())
-                await RecordedJobRecoveryChecks.AssertOrdinaryCheckpointRetainsJobAsync(guards, recovered, publishFirst, Check, stop);
+                await RecordedJobRecoveryChecks.AssertProtectedJobIsHeldAsync(guards, recovered, publishFirst, Check, stop);
             if (publishFirst)
                 Check(before is [{ Payload.Length: > ParkRecoveryCredit.LimitBytes }] && metadata.Columns.Count >= 2 &&
                     metadata.Columns.All(columns => columns.SequenceEqual(new[] { "Id", "Kind", "Seq", "Due", "Valid" }, StringComparer.Ordinal)),

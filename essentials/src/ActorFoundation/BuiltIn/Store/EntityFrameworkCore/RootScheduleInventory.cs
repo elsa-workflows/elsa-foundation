@@ -29,7 +29,7 @@ internal static class RootScheduleInventory
             "Tenant" {text} NOT NULL,
             "Key" {text} NOT NULL,
             "Definition" {text} NOT NULL,
-            "Reference" {text} NOT NULL UNIQUE REFERENCES "FoundationRootBirths" ("Reference") DEFERRABLE INITIALLY DEFERRED,
+            "Reference" {text} NOT NULL UNIQUE REFERENCES "FoundationRootBirths" ("Reference"),
             "ActorType" {text} NOT NULL,
             PRIMARY KEY ("Tenant", "Key")
             """;
@@ -73,7 +73,7 @@ internal static class RootScheduleInventory
                             (contype = 'p' AND conkey = ARRAY[1, 2]::smallint[] AND NOT condeferrable)
                             OR (contype = 'u' AND conkey = ARRAY[4]::smallint[] AND NOT condeferrable)
                             OR (contype = 'f' AND conkey = ARRAY[4]::smallint[] AND confrelid = relation."Births"
-                                AND confkey = ARRAY[1]::smallint[] AND condeferrable AND condeferred))) = 3
+                                AND confkey = ARRAY[1]::smallint[] AND NOT condeferrable))) = 3
                     AND EXISTS (
                         SELECT 1 FROM pg_catalog.pg_index i
                         JOIN pg_catalog.pg_class ix ON ix.oid = i.indexrelid

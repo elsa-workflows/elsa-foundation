@@ -57,13 +57,14 @@ internal abstract class CommonPreparedStartStatements : PreparedStartStatements
                 WHERE "FoundationRootReceipts"."Until" < {now}
             """, token, bindSource);
 
-    internal override Task<bool> InsertInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable,
+    internal override Task<bool> InsertInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable, long now,
         CancellationToken token, Func<FormattableString, FormattableString>? bindSource) =>
         ChangeAsync(db, WithFirstRevision(db, stage, $"""
             WITH source AS MATERIALIZED (/*prepared-start-source*/)
             INSERT INTO "FoundationRootBirths" ("Tenant", "Reference", "Actor", "Partition", "Creation", "Creator", "Fingerprint", "Executable"/*first-column*/)
             SELECT {stage.Tenant}, {stage.Reference}, {stage.Actor}, {stage.Partition}, 1, {"root:" + stage.Actor}, {stage.Fingerprint}, {executable}/*first-value*/
-            FROM source WHERE "SourceReady"
+            FROM source WHERE "SourceReady" AND NOT EXISTS (SELECT 1 FROM "FoundationRootReceipts"
+                WHERE "Tenant" = {stage.Tenant} AND "Operation" = {stage.Operation} AND "Until" >= {now})
             """), token, bindSource);
 
     private static FormattableString WithFirstRevision(KernelDb db, PreparedRootStart stage, FormattableString sql)
