@@ -9,8 +9,6 @@ namespace Elsa.Activities.Http.Kernel;
 /// <summary>The request payload shared by the module's edge and its registered endpoint.</summary>
 internal sealed record HttpWorkflowRequest(string Method, string Path, JsonNode? Body = null)
 {
-    internal static readonly JsonSerializerOptions WireOptions = new(JsonSerializerDefaults.Web);
-
     public IReadOnlyDictionary<string, string> Headers { get; init; } = HttpFields.None;
     public IReadOnlyDictionary<string, string> Query { get; init; } = HttpFields.None;
     public IReadOnlyDictionary<string, string> RouteValues { get; init; } = HttpFields.None;

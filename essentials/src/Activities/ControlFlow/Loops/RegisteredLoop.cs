@@ -2,6 +2,7 @@ extern alias ActivityContracts;
 
 using System.Globalization;
 using System.Text.Json;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Contracts = ActivityContracts::Elsa.Activities;
 
@@ -9,8 +10,6 @@ namespace Elsa.Activities.ControlFlow.Loops;
 
 internal static class RegisteredLoop
 {
-    internal static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
-
     internal static string? Body(Contracts.CompositeContext context, string slot) => context.Children(slot).SingleOrDefault();
 
     internal static void ValidateBody(Contracts.CompositePublication publication, string activity, string slot)
@@ -21,7 +20,7 @@ internal static class RegisteredLoop
     }
 
     internal static T Read<T>(Contracts.CompositeContext context, string key, T defaultValue) =>
-        context.Input(key) is { ValueKind: not JsonValueKind.Null } value ? value.Deserialize<T>(StateJson)! : defaultValue;
+        context.Input(key) is { ValueKind: not JsonValueKind.Null } value ? value.Deserialize<T>(JsonBaseline.Options)! : defaultValue;
 
     internal static bool Stop(Contracts.CompositeContext context, Contracts.ChildCompleted child)
     {
@@ -40,13 +39,13 @@ internal static class RegisteredLoop
 
     internal static JsonElement? PrepareConditionalRetry(JsonElement? state, Contracts.ChildActivation child)
     {
-        var pass = state?.Deserialize<LoopPass>(StateJson);
+        var pass = state?.Deserialize<LoopPass>(JsonBaseline.Options);
         return pass is { Body.Length: > 0 } && pass.Body == child.Child &&
             child.Tag == Iteration(pass.Iteration) && child.Variables.Count == 0 ? state : null;
     }
 
     internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child) =>
-        version == 1 && state.Deserialize<LoopPass>(StateJson) is { Iteration: > 0 } pass &&
+        version == 1 && state.Deserialize<LoopPass>(JsonBaseline.Options) is { Iteration: > 0 } pass &&
         pass.Body == child.Child && child.Tag == Iteration(pass.Iteration) && child.Variables.Count == 0
             ? pass.Iteration - 1L
             : null;

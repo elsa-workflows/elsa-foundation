@@ -61,7 +61,7 @@ public sealed class ActivityAuthoringCatalogTriggerTests
     [InlineData("acme.start", "elsa.clr-activity", "Trigger")]
     public async Task Uses_the_registered_descriptor_alias_and_trigger_annotation_only(string alias, string consumer, string expected)
     {
-        var (definition, version) = Fixture(JsonSerializer.Serialize(new { TYPEALIAS = alias }));
+        var (definition, version) = Fixture(JsonSerializer.Serialize(new { typeAlias = alias }));
         // A misleading definition key must not override the descriptor or consumer boundary.
         version.ConsumerKey = consumer;
         var view = await CatalogReaderFixture.ListAsync([definition], [version], typeRegistry: new Registry(typeof(AnnotatedActivity)));

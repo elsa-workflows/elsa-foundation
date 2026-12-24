@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
 using Elsa.Activities.DispatchWorkflow.Runtime.Services;
+using Elsa.Serialization.Core;
 using Contracts = ActivityContracts::Elsa.Activities;
 
 namespace Elsa.Activities.DispatchWorkflow.Runtime.Activities;
@@ -88,7 +89,7 @@ public sealed partial class BulkDispatchWorkflows
 
     public override JsonElement? PrepareRetry(JsonElement? state, Contracts.ChildActivation child)
     {
-        var run = state?.Deserialize<RegisteredRun>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var run = state?.Deserialize<RegisteredRun>(JsonBaseline.Options);
         if (run is null || !TryReadPass(run, child.Tag, out var index) || run.Passes.IsEnded(index)) return null;
         var target = run.Passes.IsRouted(index)
             ? child.Child == run.Layout.ChildCompleted || child.Child == run.Layout.ChildFaulted
@@ -107,7 +108,7 @@ public sealed partial class BulkDispatchWorkflows
 
     internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
     {
-        if (version != 1 || state.Deserialize<RegisteredRun>(StateJson) is not { Layout: { }, Passes: { } passes } run ||
+        if (version != 1 || state.Deserialize<RegisteredRun>(JsonBaseline.Options) is not { Layout: { }, Passes: { } passes } run ||
             passes.Ended is null || passes.Routed is null || passes.Next < 0 || passes.Next > passes.Count ||
             run.Items.ValueKind != JsonValueKind.Array || run.Items.GetArrayLength() != passes.Count ||
             !TryReadPass(run, child.Tag, out var position) || passes.IsEnded(position) ||
@@ -121,8 +122,6 @@ public sealed partial class BulkDispatchWorkflows
             : child.Child == run.Layout.Dispatch;
         return ownsChild ? position : null;
     }
-
-    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
 
     private static bool TryReadPass(RegisteredRun run, string? tag, out int index) =>
         int.TryParse(tag, NumberStyles.None, CultureInfo.InvariantCulture, out index) && index < run.Passes.Next;

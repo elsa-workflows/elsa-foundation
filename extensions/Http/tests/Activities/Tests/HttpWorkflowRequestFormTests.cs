@@ -6,6 +6,7 @@ using Elsa.Activities.Http.Kernel;
 using Elsa.Activities.Http.Models;
 using Elsa.Activities.Http.Services;
 using Elsa.Primitives.Models;
+using Elsa.Serialization.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Xunit;
@@ -43,7 +44,7 @@ public sealed class HttpWorkflowRequestFormTests
     {
         var read = await ReadAsync(Multipart, "multipart/form-data; boundary=b");
 
-        var result = JsonSerializer.SerializeToNode(Completed(read), HttpWorkflowRequest.WireOptions)!;
+        var result = JsonSerializer.SerializeToNode(Completed(read), JsonBaseline.Options)!;
 
         Assert.Equal("Ada", result["request"]!["form"]!["customer"]![0]!.GetValue<string>());
         Assert.Equal("vip", result["request"]!["form"]!["tag"]![1]!.GetValue<string>());
@@ -58,7 +59,7 @@ public sealed class HttpWorkflowRequestFormTests
 
         Assert.Null(result.Request.Form);
         Assert.Equal("Ada", result.ParsedContent!.Value.GetProperty("customer").GetString());
-        Assert.False(JsonSerializer.SerializeToElement(read, HttpWorkflowRequest.WireOptions).TryGetProperty("formBody", out _));
+        Assert.False(JsonSerializer.SerializeToElement(read, JsonBaseline.Options).TryGetProperty("formBody", out _));
     }
 
     [Fact]
@@ -68,7 +69,7 @@ public sealed class HttpWorkflowRequestFormTests
             "--b\r\nContent-Disposition: form-data; name=\"Customer\"\r\n\r\nA\r\n" +
             "--b\r\nContent-Disposition: form-data; name=\"customer\"\r\n\r\nb\r\n--b--\r\n", "multipart/form-data; boundary=b");
 
-        var completed = HttpEndpoint.CompleteRequest(JsonSerializer.SerializeToElement(read, HttpWorkflowRequest.WireOptions));
+        var completed = HttpEndpoint.CompleteRequest(JsonSerializer.SerializeToElement(read, JsonBaseline.Options));
 
         Assert.Equal("Complete", completed.Kind.ToString());
         var form = completed.Result!.Value.GetProperty("request").GetProperty("form");
@@ -161,11 +162,11 @@ public sealed class HttpWorkflowRequestFormTests
     // A submitted Test Run request as the driver hands it to the kernel.
     private static HttpWorkflowRequest Encoded(HttpRequestModel submitted) =>
         new HttpTestRunDriver().EncodeStimulus(Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(submitted))
-            .Deserialize<HttpWorkflowRequest>(HttpWorkflowRequest.WireOptions)!;
+            .Deserialize<HttpWorkflowRequest>(JsonBaseline.Options)!;
 
     // The request as the workflow receives it: stored, read back, and completed by the endpoint.
     private static HttpEndpointResult Completed(HttpWorkflowRequest request) =>
-        JsonSerializer.Deserialize<HttpWorkflowRequest>(JsonSerializer.Serialize(request, HttpWorkflowRequest.WireOptions), HttpWorkflowRequest.WireOptions)!.Result();
+        JsonSerializer.Deserialize<HttpWorkflowRequest>(JsonSerializer.Serialize(request, JsonBaseline.Options), JsonBaseline.Options)!.Result();
 
     private static async Task<HttpWorkflowRequest> ReadAsync(string body, string contentType)
     {
