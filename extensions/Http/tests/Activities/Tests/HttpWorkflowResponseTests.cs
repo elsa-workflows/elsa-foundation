@@ -48,6 +48,17 @@ public sealed class HttpWorkflowResponseTests
         Assert.Equal(["one", "two"], held!.Headers["x-tag"]);
     }
 
+    [Fact]
+    public void Counts_the_whole_held_reply_against_the_test_run_budget()
+    {
+        var reply = new HttpRequestReply(200, "text/plain", null,
+            new Dictionary<string, string[]> { ["x-tag"] = Enumerable.Repeat("", 16_000).ToArray() });
+
+        var held = HttpWorkflowResponse.CaptureTestRunReply(reply, ownerAccepted: true);
+
+        Assert.True(held.RetainedBytes >= 48_000, $"Counted {held.RetainedBytes} bytes.");
+    }
+
     [Theory]
     [InlineData(EventReplyStatus.HostLost, 503, "the workflow's owner was lost")]
     [InlineData(EventReplyStatus.NoReceiver, 404, "no workflow serves this route")]

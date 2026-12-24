@@ -2,6 +2,7 @@ extern alias ActivityContracts;
 
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using ActivityContracts::Elsa.Activities;
 using Elsa.Activities.Http.Models;
@@ -69,9 +70,8 @@ internal static class HttpWorkflowResponse
 
     internal static WorkflowTestRunHeldReply CaptureTestRunReply(HttpRequestReply reply, bool ownerAccepted)
     {
-        var retainedBytes = sizeof(char) *
-            ((long)(reply.Body?.Length ?? 0) + reply.ContentType.Length + reply.Headers.Sum(field => (long)field.Key.Length + field.Value.Sum(value => (long)value.Length)));
-        return new(TestRunReplyProtocol, JsonSerializer.SerializeToElement(reply), Math.Max(1, retainedBytes),
+        var payload = JsonSerializer.SerializeToElement(reply);
+        return new(TestRunReplyProtocol, payload, JsonMarshal.GetRawUtf8Value(payload).Length,
             timedOut: reply.StatusCode == 408, ownerAccepted: ownerAccepted);
     }
 
