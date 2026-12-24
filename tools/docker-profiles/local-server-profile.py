@@ -124,7 +124,7 @@ def prepare_profile(source, lab, profile, versions):
     return solution_filter, feed, context, package_paths
 
 
-def write_environment(lab, source, context, name, platform, encoded_versions):
+def write_environment(lab, source, context, name, platform, encoded_versions, image):
     variables = {
         "ELSA_PROFILE_LAB": lab,
         "ELSA_SOURCE_DIR": source,
@@ -133,7 +133,7 @@ def write_environment(lab, source, context, name, platform, encoded_versions):
         "ELSA_PLATFORM": platform,
         "ELSA_PACKAGE_VERSIONS": encoded_versions,
         "ELSA_BASE_IMAGE": f"{name}:server-foundation",
-        "ELSA_PROFILE_IMAGE": f"{name}:server-essentials",
+        "ELSA_PROFILE_IMAGE": image,
         "ELSA_STUDIO_FOUNDATION": f"{name}:studio-foundation",
         "ELSA_STUDIO_ESSENTIALS": f"{name}:studio-essentials",
         "ELSA_STUDIO_WORKBENCH": f"{name}:studio-workbench",
@@ -169,7 +169,7 @@ def build(repo, profile, platform, output_root, env):
     run("dotnet", "pack", solution, "-m:4", "-c", "Release", "--no-build", *settings,
         f"-p:PackageOutputPath={feed}", cwd=source, env=env)
     foundation, builder, image = (f"{name}:{tag}" for tag in
-                                  ("server-foundation", "server-builder", "server-essentials"))
+                                  ("server-foundation", "server-builder", f"server-{profile}"))
     docker = ("docker", "build", "--platform", platform)
     encoded_versions = base64.b64encode(gzip.compress(versions.read_bytes(), mtime=0)).decode("ascii")
     print("Building Foundation from the local source snapshot with the generated package versions.", flush=True)
@@ -185,14 +185,14 @@ def build(repo, profile, platform, output_root, env):
         shutil.copy2(locks / lock, context / lock)
     run(*docker, *context_args, "-t", image, context, cwd=source, env=env)
 
-    env = write_environment(lab, source, context, name, platform, encoded_versions)
+    env = write_environment(lab, source, context, name, platform, encoded_versions, image)
     print(f"\nBuilt {image} from local snapshot {revision[:12]}.")
     print(f"Load the demo settings with: source {shlex.quote(str(env))}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("essentials", "core"), default="essentials")
+    parser.add_argument("--profile", choices=("essentials", "core", "elsa3-import"), default="essentials")
     parser.add_argument("--platform", choices=("linux/arm64", "linux/amd64"), default="linux/arm64")
     parser.add_argument("--output-root", type=Path, help="existing directory in which to keep the build inputs")
     args = parser.parse_args()

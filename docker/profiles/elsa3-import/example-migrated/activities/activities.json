@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.0.0",
+    "version": "4.0.0-0",
     "activityTypeKey": "Elsa.Examples.Migrated.WriteLine",
     "displayName": "Migrated WriteLine example",
     "category": "Examples",
@@ -10,7 +10,7 @@
     "consumerKey": "elsa.clr-activity",
     "consumerSchemaVersion": "1",
     "descriptor": {
-      "typeAlias": "Elsa.Activities.Primitives.Activities.WriteLine"
+      "typeAlias": "Elsa.WriteLine"
     },
     "inputs": [
       {
