@@ -335,6 +335,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         {
             await RunTurnAsync();
             await DeliverCancellationNoticesAsync();
+            PruneVariableVersions();
+            await KeepStoredValuesAsync();
         }
         catch
         {
@@ -343,8 +345,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             catch (Exception) { /* the turn already failed */ }
             throw;
         }
-        PruneVariableVersions();
-        await KeepStoredValuesAsync();
         await CloseExpressionsAsync();
     }
 
@@ -1086,7 +1086,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         }
         switch (t.Kind)
         {
-            case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes); break;
+            case TransitionKind.Complete: Complete(frame, t.Outcome, t.Result, t.Outcomes, explicitNull: t.HasExplicitNullResult); break;
             case TransitionKind.Fault: Fail(frame, t.Fault!); break;
             case TransitionKind.Suspend:
                 frame.State = t.State;
@@ -1345,7 +1345,8 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
 
     internal const string CaptureConversionFaultCode = "capture.conversion.failed";
 
-    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
+    internal void Complete(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false,
+        bool explicitNull = false)
     {
         RecordStarting();
         if (faulted)
@@ -1407,18 +1408,20 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
         foreach (var (variable, value) in scripted ?? []) Assign(frame, variable, value);
         foreach (var (variable, value) in captured) Assign(frame, variable, value);
         turn.RecordFrameOutcome(NativeJournalKind.Completed, frame, outcomes ?? [outcome]);
-        NotifyParent(frame, outcome, result, outcomes);
+        NotifyParent(frame, outcome, result, outcomes, explicitNull: explicitNull);
     }
 
-    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false)
+    private void NotifyParent(Frame frame, string outcome, JsonNode? result, IReadOnlyList<string>? outcomes = null, bool faulted = false,
+        bool explicitNull = false)
     {
         if (frame.Parent is null)
         {
-            if (turn.TestScopeId is not null && _wf.ReturnGraphRootResult && frame.Node == _wf.Root.Id)
+            if (turn.TestScopeId is not null && _wf.ReturnRootResult && frame.Node == _wf.Root.Id)
             {
                 var tested = new JsonObject
                 {
-                    ["outputs"] = result?.DeepClone() ?? new JsonObject(),
+                    ["outputs"] = _wf.RootOutputPaths is { } paths ? RootOutputs(paths, result, explicitNull)
+                        : result?.DeepClone() ?? new JsonObject(),
                     // A root that faulted under ContinueWithIncidents ended with no outcome (ADR 0101 decision 3).
                     ["outcome"] = faulted ? null : JsonValue.Create(outcome)
                 };
@@ -1445,6 +1448,17 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
             var composite = (CompositeActivity)RestoreActivity(parent, node);
             composite.OnChildCompleted(new CompositeContext(this, parent, node), new ChildCompleted(frame.Id, frame.Node, outcome, result, frame.Tag, outcomes) { Faulted = faulted });
         });
+    }
+
+    // An output the activity did not produce is left out; one it produced as null stays null.
+    private static JsonObject RootOutputs(IReadOnlyDictionary<string, string> paths, JsonNode? result, bool explicitNull)
+    {
+        var outputs = new JsonObject();
+        if (result is null && !explicitNull) return outputs;
+        foreach (var (key, path) in paths.OrderBy(output => output.Key, StringComparer.Ordinal))
+            if (Values.TryPath(result, path, out var value))
+                outputs.Add(key, value?.DeepClone());
+        return outputs;
     }
 
     /// <summary>A threshold join fired: record it once, complete the composite, cancel what still runs under it.</summary>

@@ -17,7 +17,8 @@
     "f331084688ca82bbe62c0c5a9d57483b7274511c": {"journey": "cancel waiting runs from the run header and the Runs list", "attempts": 6},
     "349d9d5033bec8e93586a8e5b94a8e630cfcee25": {"journey": "run error names the step as authored", "attempts": 6},
     "29291cf592cab63534995bc4db28d8c612f0eb1a": {"journey": "Object variable default starts as structured data", "attempts": 6},
-    "df7b1e18ec1c1635fada510f1440d1002e6f8e0f": {"journey": "choose memory-only storage", "attempts": 6}
+    "df7b1e18ec1c1635fada510f1440d1002e6f8e0f": {"journey": "choose memory-only storage", "attempts": 6},
+    "8b47f91d088e19849568af74c1288ecdd7e617db": {"journey": "installed activity runs on its own from Studio", "attempts": 6}
   },
   "journeys": {
     "Double activity output binds to text": {"maxTraceSeconds": 2.944, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
@@ -44,6 +45,7 @@
     "hide installed activities the kernel host cannot run": {"maxTraceSeconds": 2.871, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "insert JavaScript activity data": {"maxTraceSeconds": 3.105, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "insert Liquid activity data": {"maxTraceSeconds": 49.705, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "installed activity runs on its own from Studio": {"maxTraceSeconds": 13.7, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "named blocks across graph authoring": {"maxTraceSeconds": 2.674, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "named blocks preserve declared expression results": {"maxTraceSeconds": 3.45, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "named blocks promote to reusable activities": {"maxTraceSeconds": 9.774, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},

@@ -1005,6 +1005,8 @@ a published version presents the selected version's eligibility independently of
 that version is editable. It explains an unsupported profile, missing installation, or
 version mismatch when known. Runtime admission remains authoritative if eligibility changes
 after Studio opens the dialog.
+The Runtime alone knows what is installed, so the dialog shows the reason of its refusal
+(`runtime.start.activity-test.refused`) when the author presses Run test. Nothing has executed by then.
 
 **Activation and replay.** Admission establishes the match and activation must enforce it
 against the implementation that will execute, including on recovery before activation. If

@@ -23,7 +23,8 @@ name: Packages
 #                ship, and what they reference, at final versions for the run's artifact. It never pushes, and
 #                image builds take only runs from main (spec 150 GA-002).
 #
-# A run that publishes first requires a green `Build & test` on its commit: 4.0.23-preview went out from a red one (#4002).
+# A run that publishes or builds a candidate first requires a green `Build & test` on its commit: 4.0.23-preview went out
+# from a red one (#4002).
 #
 # Nothing publishes on its own. The nightly run packs main to catch a packaging break; an image build takes the artifact
 # of the nightly or a manual run of its commit (docker.yml).
@@ -92,15 +93,15 @@ jobs:
       affected: ${{ steps.plan.outputs.affected }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - name: Require green CI before publishing
-        if: ${{ inputs.publish || inputs.bootstrap }}
+      - name: Require green CI before publishing or building a candidate
+        if: ${{ inputs.publish || inputs.bootstrap || inputs.candidate }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=Build%20%26%20test&filter=all&per_page=100" \
             --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length')
           if [[ "$passed" == 0 ]]; then
-            echo "::error::Build & test has not passed on $GITHUB_SHA. Publish a commit whose CI is green."
+            echo "::error::Build & test has not passed on $GITHUB_SHA. Choose a commit whose CI is green."
             exit 1
           fi
 

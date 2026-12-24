@@ -130,6 +130,19 @@ public sealed class HostStorageDriverTests
     }
 
     [Fact]
+    public async Task A_driver_that_fails_to_store_leaves_no_expression_session_open()
+    {
+        var expressions = new OpenSessions();
+        _driver.Fails = true;
+
+        await Assert.ThrowsAsync<IOException>(() => BurstRun.StartAsync(Modes.Balanced, Host with { Expressions = expressions },
+            Sequence("root", Set("assign", "card", Expression("value", "JavaScript", "'x'", "String"))),
+            StoredVariable(RememberingStorageDriver.Key, "card", "Card", Canary, "String")));
+
+        Assert.Equal((1, 0), (expressions.Opened, expressions.Open));
+    }
+
+    [Fact]
     public async Task A_driver_that_fails_fails_the_turn_so_that_the_engine_runs_it_again()
     {
         var run = await BurstRun.StartAsync(Modes.Balanced, Host, Sequence("root", Wait(), WriteLine("after", VariableRead("text", "card"))),
@@ -153,4 +166,26 @@ public sealed class HostStorageDriverTests
     }
 
     private static ExecutableNode Wait() => Node("wait", Types.Event, [Literal("EventName", "acme.paid", "String")]);
+
+    private sealed class OpenSessions : INativeExpressions, INativeExpressionSession
+    {
+        public int Opened { get; private set; }
+        public int Open { get; private set; }
+
+        INativeExpressionSession INativeExpressions.Open(CancellationToken cancellationToken)
+        {
+            Opened++;
+            Open++;
+            return this;
+        }
+
+        public JsonNode? Evaluate(HostExpression expression, IReadOnlyDictionary<string, JsonNode?> parameters, IReadOnlyDictionary<string, JsonNode?> variables) =>
+            expression.Text;
+
+        public ValueTask DisposeAsync()
+        {
+            Open--;
+            return ValueTask.CompletedTask;
+        }
+    }
 }

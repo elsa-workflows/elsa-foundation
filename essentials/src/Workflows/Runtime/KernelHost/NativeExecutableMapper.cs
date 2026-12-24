@@ -124,6 +124,9 @@ public static partial class NativeExecutableMapper
         try
         {
             RequireStorageDrivers(executable, capabilities);
+            if (activityRegistry is not null && InstalledActivityTestRefusal(executable, activityRegistry) is { } unavailable)
+                return RefusedInstalledActivityTest(executable, definition, unavailable);
+
             var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
             var mapping = new Mapping(executable, capabilities, requireTestRunChildren, registrations,
                 activityRegistry as KernelActivityRegistry, prototypeActivities, prototypeShapes);
@@ -144,8 +147,8 @@ public static partial class NativeExecutableMapper
                     CapturedVariable = mapping.CapturedVariable(),
                     DefaultOnNull = executable.ValuePolicies.DefaultOnNull,
                     IncidentStrategy = IncidentStrategyOf(executable, executable.RootActivity.ExecutableNodeId),
-                    ReturnGraphRootResult = root.Type == typeof(Native.GraphActivity) &&
-                        executable.CompatibilityMetadata.GetValueOrDefault("runtime.scope") == IPublishedActivityTestRunReader.ExecutableScope
+                    ReturnRootResult = IsActivityTest(executable),
+                    RootOutputPaths = IsActivityTest(executable) && root.Type != typeof(Native.GraphActivity) ? OutputPaths(executable.RootActivity) : null
                 };
             }
             catch (Native.NativeDefinitionException invalid)

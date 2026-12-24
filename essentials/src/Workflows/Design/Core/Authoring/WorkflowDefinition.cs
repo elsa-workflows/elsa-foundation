@@ -3,29 +3,20 @@ using Elsa.Workflows.Design.Core.Models;
 namespace Elsa.Workflows.Design.Core.Authoring;
 
 /// <summary>
-/// IDE-guided code-first compiler entry point. Instances produce authored state only; they are not
-/// workflow instances and are never retained by Runtime.
+/// A workflow written in C#, which takes a <typeparamref name="TRequest"/> and returns a <typeparamref name="TResult"/>.
+/// The class only describes the workflow: <see cref="Build"/> runs when the workflow is published, not when it runs.
 /// </summary>
-public abstract class WorkflowDefinition<TRequest, TResult>
+public abstract class WorkflowDefinition<TRequest, TResult> : ICodeFirstWorkflow
 {
-    private readonly object _sync = new();
-    private readonly Dictionary<string, WorkflowDefinitionState> _compiledVersions = new(StringComparer.Ordinal);
-
     protected abstract void Build(IWorkflowBuilder<TRequest, TResult> workflow);
 
-    public WorkflowDefinitionState Compile(string definitionVersionId = "default")
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(definitionVersionId);
-        lock (_sync)
-        {
-            if (_compiledVersions.TryGetValue(definitionVersionId, out var state))
-                return state;
+    Type ICodeFirstWorkflow.RequestType => typeof(TRequest);
 
-            var builder = new WorkflowBuilder<TRequest, TResult>();
-            Build(builder);
-            state = builder.BuildState();
-            _compiledVersions.Add(definitionVersionId, state);
-            return state;
-        }
+    /// <inheritdoc />
+    public WorkflowDefinitionState Compile()
+    {
+        var builder = new WorkflowBuilder<TRequest, TResult>();
+        Build(builder);
+        return builder.BuildState();
     }
 }

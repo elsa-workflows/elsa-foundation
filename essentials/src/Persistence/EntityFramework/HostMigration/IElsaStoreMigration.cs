@@ -1,3 +1,5 @@
+using Elsa.Hosting;
+
 namespace Elsa.Persistence.EntityFramework.HostMigration;
 
 /// <summary>
