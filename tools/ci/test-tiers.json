@@ -1,7 +1,6 @@
 {
   "$comment": "Spec 263 tier manifest. Every test project, its tier, the shard grouping, the slow-test allow-list and the quarantine list. Read by tools/ci/test_tiers.py, tools/ci/test_results.py and Elsa.Maps.Generator test-tiers-check. See docs/contributing/merging.md#ci-tiers.",
   "schema": 1,
-  "integrationLeavesPrTier": true,
   "shardTargetMinutes": 6,
   "slowTestSeconds": 10,
   "slowTestMode": "report",

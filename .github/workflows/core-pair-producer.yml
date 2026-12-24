@@ -106,11 +106,8 @@ jobs:
               exit 1
             fi
           done
-          push_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=push&head_sha=$REQUESTED_COMMIT&per_page=100" \
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&head_sha=$REQUESTED_COMMIT&per_page=100" \
             --jq '.workflow_runs')
-          manual_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/packages.yml/runs?branch=main&status=success&event=workflow_dispatch&head_sha=$REQUESTED_COMMIT&per_page=100" \
-            --jq '.workflow_runs')
-          runs=$(jq -cn --argjson push "$push_runs" --argjson manual "$manual_runs" '$push + $manual')
           if ! run_id=$(python3 tools/contributor-checkpoints/workflow_guards.py resolve-packages-run <<< "$runs"); then
             echo "::error::No successful Packages run on main for $REQUESTED_COMMIT."
             exit 1

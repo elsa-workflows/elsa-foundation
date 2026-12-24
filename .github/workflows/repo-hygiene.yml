@@ -1,6 +1,6 @@
 name: Repository maintenance
 
-# Trusted flake recording, daily CodeQL scanning, daily stale processing and the weekly branch sweep.
+# Daily flake recording, daily CodeQL scanning, daily stale processing and the weekly branch sweep.
 # CodeQL runs on a schedule and on demand, not on every push to main: four language jobs per merge cost far more
 # than a daily scan of main finds later.
 # The jobs retain separate event filters, permissions and concurrency groups.
@@ -10,19 +10,17 @@ name: Repository maintenance
 # chooses its own mode. Enforce tags each swept branch tip as archive/<branch> before deleting it.
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
   schedule:
     - cron: '17 6 * * 1'
     - cron: '23 5 * * *'
     - cron: '23 4 * * *'
+    - cron: '23 7 * * *'
   workflow_dispatch:
     inputs:
       task:
         description: Maintenance to run
         type: choice
-        options: [hygiene, stale, codeql]
+        options: [hygiene, stale, codeql, flakes]
         default: hygiene
       mode:
         description: 'report changes nothing; enforce archives and deletes swept branches'
@@ -103,17 +101,17 @@ jobs:
 
   # Artifact contents may originate in fork PRs: check out default-branch code only,
   # treat outcomes as data and retain the recorder's strict validation before commenting.
-  record:
+  flakes:
     concurrency:
       group: ci-flake-record
       cancel-in-progress: false
-    name: Record retried tests
-    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'cancelled' }}
+    name: Record yesterday's retried tests
+    if: github.event_name == 'schedule' && github.event.schedule == '23 7 * * *' || github.event_name == 'workflow_dispatch' && inputs.task == 'flakes'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
-      actions: read   # download the triggering run's artifacts
+      actions: read   # list CI's runs and download their artifacts
       issues: write   # comment on the flake-tracking issue
     steps:
       - name: Checkout main
@@ -122,26 +120,32 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
-      - name: Download the shard outcomes
-        # A documentation-only run uploads no outcomes; nothing to record is not a failure.
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
-          pattern: test-outcomes-*
-          path: ${{ runner.temp }}/outcomes
-
       - name: Comment on the flake tracker
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          issue=$(python3 -c 'import json; print(int(json.load(open("tools/ci/test-tiers.json"))["flakeTrackerIssue"]))')
-          python3 tools/ci/test_results.py record-flakes "$RUNNER_TEMP/outcomes" --run-url "$RUN_URL" --body "$RUNNER_TEMP/comment.md"
-          if [[ -s "$RUNNER_TEMP/comment.md" ]]; then
-            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+          day=$(date -u -d yesterday +%F)
+          comment="$RUNNER_TEMP/comment.md"
+          : > "$comment"
+          gh api --paginate "repos/$GH_REPO/actions/workflows/ci.yml/runs?created=$day&per_page=100" \
+            --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | [.id, .html_url] | @tsv' > "$RUNNER_TEMP/runs.tsv"
+          while IFS=$'\t' read -r id url; do
+            outcomes="$RUNNER_TEMP/outcomes/$id"
+            # A documentation-only run uploads no outcomes. A failed download fails the job before it comments, so a
+            # re-run on the same day records everything once.
+            found=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts?per_page=100" \
+              --jq '[.artifacts[] | select(.name | startswith("test-outcomes-"))] | length')
+            if [[ "$found" == 0 ]]; then continue; fi
+            gh run download "$id" --pattern 'test-outcomes-*' --dir "$outcomes"
+            rm -f "$RUNNER_TEMP/run.md"
+            python3 tools/ci/test_results.py record-flakes "$outcomes" --run-url "$url" --body "$RUNNER_TEMP/run.md"
+            if [[ -s "$RUNNER_TEMP/run.md" ]]; then cat "$RUNNER_TEMP/run.md" >> "$comment"; fi
+          done < "$RUNNER_TEMP/runs.tsv"
+          if [[ -s "$comment" ]]; then
+            issue=$(python3 -c 'import json; print(int(json.load(open("tools/ci/test-tiers.json"))["flakeTrackerIssue"]))')
+            gh issue comment "$issue" --body-file "$comment"
           fi
 
   analyze:
