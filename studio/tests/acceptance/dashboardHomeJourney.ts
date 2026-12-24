@@ -64,6 +64,13 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     await expect(runHealth.locator(".workflow-run-health")).toBeVisible(); await expect(portfolio.locator(".workflow-portfolio")).toBeVisible();
     for (const id of ["workflows.run-health", "workflows.portfolio"]) expect(addedLayout.value.widgets.find(widget => widget.id === id)?.visible).toBe(true);
     await runHealth.scrollIntoViewIfNeeded(); await capture(page, info, "home-module-run-health");
+    // The exact counts are wider than the widget. They scroll on their own and leave the chart above in place.
+    const exactCounts = runHealth.getByRole("button", { name: "View exact bucket counts", exact: true });
+    await exactCounts.click();
+    await expect(runHealth.getByRole("region", { name: "Exact bucket counts", exact: true })).toBeVisible();
+    expect(await runHealth.locator(".workflow-run-health").evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    await exactCounts.scrollIntoViewIfNeeded(); await capture(page, info, "home-module-run-health-counts");
+    await exactCounts.click();
     await portfolio.scrollIntoViewIfNeeded(); await capture(page, info, "home-module-portfolio");
     await page.getByRole("button", { name: "Edit home", exact: true }).click();
     await runHealth.getByRole("button", { name: "Settings for Workflow run health", exact: true }).click();

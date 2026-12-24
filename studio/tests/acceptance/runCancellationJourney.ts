@@ -97,6 +97,27 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   }
   await capture(page, info, "run-cancelled");
 
+  // On a touch screen the same header actions grow to 44px.
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await expect.poll(() => page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+  for (const name of ["Playback", "Refresh execution", "Open definition"]) {
+    const box = (await header.getByRole("button", { name, exact: true }).boundingBox())!;
+    expect(Math.min(box.width, box.height), `${name} is easy to tap`).toBeGreaterThanOrEqual(44);
+  }
+  await capture(page, info, "run-touch-actions");
+  await devtools.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await devtools.detach();
+  // In the event filter, Search is as tall as the field beside it.
+  const timelineTab = page.getByRole("tab", { name: "Timeline", exact: true });
+  if (await timelineTab.count()) await timelineTab.click();
+  await page.getByRole("group", { name: "Timeline view", exact: true }).getByRole("button", { name: "Events", exact: true }).click();
+  await page.getByRole("region", { name: "Run timeline", exact: true }).getByRole("button", { name: "Filter events", exact: true }).click();
+  const eventFilter = page.getByRole("dialog", { name: "Filter events", exact: true });
+  await expect(eventFilter.getByRole("button", { name: "Search", exact: true })).toBeInViewport({ ratio: 1 });
+  await capture(page, info, "run-event-filter");
+  await page.keyboard.press("Escape");
+
   // From Runs: the row's ⋯ menu, scoped to this journey's workflow.
   const definitionId = (await api<WorkflowInstanceDetails>(runPath(rowRun))).instance.definitionId;
   await page.goto(`/workflows/instances?definitionId=${encodeURIComponent(definitionId)}`);
