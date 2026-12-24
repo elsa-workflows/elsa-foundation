@@ -50,15 +50,6 @@ internal static class RootAdmissionWire
         public StoredScheduleControl? ScheduleControl { get; init; }
     }
 
-    internal static void RequireCreator(string operation, StartSpec spec)
-    {
-        if (!FoundationMetadataLimits.IsOutsideMessageId(operation) || spec is { Parent: not null } or { Creation: not null } ||
-            spec.ParentCreation != 0 || !FoundationMetadataLimits.FitsName(spec.Model))
-            throw new ArgumentException("Invalid root creator metadata.");
-        FoundationMetadataLimits.RequireContent(spec.Definition, nameof(spec), FoundationMetadataLimits.TypeDataBytes);
-        FoundationMetadataLimits.RequireContent(spec.Input, nameof(spec), FoundationMetadataLimits.StartContentBytes);
-    }
-
     // KeepFor shortens only the operator receipt. Other deliveries restored or cleared by
     // this command receive the ordinary outside-message window at settlement.
     internal static (long ReceiptMs, long ParkMs) OperatorWindows(TimeSpan deduplicationWindow, TimeSpan? keepFor) =>

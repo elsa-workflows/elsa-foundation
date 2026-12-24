@@ -31,7 +31,7 @@ internal sealed class BoundProtectedRootStarts(string actorType,
             !FoundationMetadataLimits.IsOutsideMessageId(operationId) || !TryEncodeLabels(spec, out var labels))
             return new(Contract.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budget.CancelAfter(RootPreparedStarts.OneWayBudget);
+        budget.CancelAfter(ProtectedStartRules.OneWayBudget);
         try
         {
             var start = new StartSpec(spec.Type, spec.TypeData, spec.Input, History: (History)spec.History, Labels: labels);
@@ -76,18 +76,13 @@ internal static class RootPreparedStarts
     internal const string Source = "/*prepared-start-source*/";
     private const string IssuancePrefix = PendingRootStart.IssuancePrefix;
     private const int MaximumIssuanceLength = 2_048;
-    internal static readonly TimeSpan OneWayBudget = TimeSpan.FromSeconds(10);
-
-    internal static long OneWayDeadline(long now) => checked(now + (long)OneWayBudget.TotalMilliseconds);
-
-    // Ordinary ingress cannot submit this reserved id or win a protected operation's receipt.
-    internal static string OneWayOperation(string operation) => "~prepared-start/1:" + FoundationRootCreator.OperationDigest(operation);
+    internal static long OneWayDeadline(long now) => checked(now + (long)ProtectedStartRules.OneWayBudget.TotalMilliseconds);
 
     /// <summary>The creation fingerprint a one-way protected start records with its birth.</summary>
     internal static string OneWayFingerprint(string operation, StartSpec spec)
     {
-        var digest = FoundationRootCreator.OperationDigest(OneWayOperation(operation));
-        var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), OneWayOperation(operation), digest, spec, null, null);
+        var digest = FoundationRootCreator.OperationDigest(ProtectedStartRules.OneWayOperation(operation));
+        var creator = FoundationRootCreator.Create(new InstanceRef("0/fingerprint"), ProtectedStartRules.OneWayOperation(operation), digest, spec, null, null);
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
     }
 
@@ -98,7 +93,7 @@ internal static class RootPreparedStarts
     /// </summary>
     internal static string? CommittedInlineFingerprint(string operation, Contract.StartSpec spec)
     {
-        if (EfStore.CreateInlineRootSpec(operation, spec with { Ephemeral = true }) is not { } inline) return null;
+        if (ProtectedStartRules.CreateInlineSpec(operation, spec with { Ephemeral = true }) is not { } inline) return null;
         var creator = InlineCreator(new InstanceRef("0/fingerprint"), operation, inline, null);
         return CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload)!;
     }
@@ -110,8 +105,6 @@ internal static class RootPreparedStarts
         return FoundationRootCreator.Create(actor, inline, FoundationRootCreator.OperationDigest(inline), start, null, replyTo);
     }
 
-    // The receipt key of a one-way start: the same value for durable admission and for a first turn committed inline.
-    internal static string OneWayOperationDigest(string operation) => FoundationRootCreator.OperationDigest(OneWayOperation(operation));
     internal static string InlineOperation(string operation) => FoundationInlineRetry.Operation(operation);
     internal static bool IsInlineOperation(string operation) => FoundationInlineRetry.IsOperation(operation);
 

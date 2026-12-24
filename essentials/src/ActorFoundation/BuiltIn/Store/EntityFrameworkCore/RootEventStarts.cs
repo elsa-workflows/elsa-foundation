@@ -240,7 +240,7 @@ internal static partial class RootEventStarts
     {
         if (!FoundationRootCreator.IsGeneratedReference(target)) return new(Contract.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(caller);
-        budget.CancelAfter(RootPreparedStarts.OneWayBudget);
+        budget.CancelAfter(ProtectedStartRules.OneWayBudget);
         try
         {
             var (pending, settled) = await read(budget.Token);
