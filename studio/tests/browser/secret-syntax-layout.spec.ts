@@ -49,7 +49,7 @@ for (const width of [320, 1440]) {
     const select = page.getByRole("combobox", { name: "API token", exact: true });
 
     await firstRequestStarted;
-    await expect(status).toHaveText("Loading secret metadata...");
+    await expect(status).toHaveText("Loading secret metadata…");
     await expectPickerLayout(syntax, status, metadata);
 
     releaseFirstResponse();

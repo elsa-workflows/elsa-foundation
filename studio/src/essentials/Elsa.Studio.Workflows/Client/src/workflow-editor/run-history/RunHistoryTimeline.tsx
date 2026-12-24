@@ -233,7 +233,7 @@ export function RunHistoryTimeline({ context, workflowExecutionId, filters, onFi
         </div>
         <form className="wf-history-popover-search" onSubmit={event => { event.preventDefault(); change({ search: search.trim() }); }}>
           <div className="wf-history-search-field"><StudioField label="Search recorded events"><StudioSearchInput aria-label="Search recorded events" maxLength={256} value={search} onChange={event => { onManualNavigation?.(); setSearch(event.target.value); }} placeholder="Event, bookmark, delivery…" /></StudioField></div>
-          <StudioButton type="submit" size="sm">Search</StudioButton>
+          <StudioButton type="submit">Search</StudioButton>
         </form>
       </div>
     </AnchoredPopover>
