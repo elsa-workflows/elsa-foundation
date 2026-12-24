@@ -308,8 +308,8 @@ def profile_activity(container, type_key, node_id, inputs=None, structure=None):
             "outputs": [], "structure": structure}
 
 
-def submit_lean_sequence(container, name, activities, *, sequence_type="Elsa.Sequence"):
-    root = profile_activity(container, sequence_type, "root",
+def submit_lean_sequence(container, name, activities):
+    root = profile_activity(container, "Elsa.Sequence", "root",
                             structure={"kind": "elsa.sequence.structure", "schemaVersion": "1.0.0",
                                        "payload": {"activities": activities}})
     draft = read_json(container, "/design/workflows/definitions/submit", {
@@ -534,7 +534,7 @@ def verify_run_after_restart(container, args, results, preset):
 
 def verify_core_resume(container, args):
     """Use Core's own Event primitive. Delay would add an optional Scheduling dependency."""
-    from essentials_store_evidence import is_waiting, poll_run, require_same_wait, resume_wait
+    from event_resume import is_waiting, poll_run, require_same_wait, resume_wait
 
     def publish(name, activities):
         definition, version = submit_lean_sequence(container, name, activities)
