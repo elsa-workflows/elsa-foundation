@@ -65,9 +65,13 @@ internal static class WorkerIndexStartupChecks
             await CheckAsync(index, damage, "a prepared store", PrepareAsync);
             await CheckAsync(index, damage, "a starting worker owner", StartOwnerAsync);
         }
-        if (postgres) await db.Database.ExecuteSqlRawAsync("""ALTER INDEX "IX_FoundationWorkerAssignments_Queued" SET (fillfactor = 70)""", token);
+        if (postgres)
+        {
+            await db.Database.ExecuteSqlRawAsync("""ALTER INDEX "IX_FoundationWorkerAssignments_Queued" SET (fillfactor = 70)""", token);
+            options.UseNpgsql(connection + ";Options=-c quote_all_identifiers=on");
+        }
         await PrepareAsync();
-        Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor, let the host open the store again with the same rows");
+        Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
 
         KernelDb Open() => postgres
             ? KernelDb.ForPostgresRootShipped(options.Options, host, Tenant)
