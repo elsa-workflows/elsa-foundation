@@ -54,7 +54,7 @@ internal abstract class RootActorStatements
 }
 
 /// <summary>
-/// The PostgreSQL root actor reads: one statement each, with the store marker, definitions stamp and source readiness; and the
+/// The PostgreSQL root actor reads: one statement each, with the store's format; and the
 /// generated-root value statements.
 /// </summary>
 internal sealed partial class PostgresRootActorStatements : RootActorStatements
@@ -74,65 +74,23 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
         error is PostgresException postgres && (postgres.SqlState == PostgresErrorCodes.FeatureNotSupported ||
             postgres.SqlState.StartsWith("42", StringComparison.Ordinal) && postgres.SqlState != PostgresErrorCodes.InsufficientPrivilege);
 
-    /// <summary>
-    /// Completes an actor list <paramref name="query"/>: the projector readiness check, the projected columns, the parent, the
-    /// filter encoding and the definitions stamp. The retention quote uses it too.
-    /// </summary>
-    internal static FormattableString ActorListQuery(KernelDb db, ActorListProjection projection, FormattableString query)
-    {
-        var args = query.GetArguments();
-        var triggers = projection.ListTriggers;
-        string Parameter(int offset) => FormattableString.Invariant($"{{{args.Length + offset}}}");
-        var readiness = $$"""
-            EXISTS (
-                SELECT 1 FROM pg_catalog.pg_class relation
-                WHERE relation.oid = to_regclass('"Instances"')
-                    AND {{Parameter(2)}} = (
-                        SELECT count(*) FROM pg_catalog.pg_trigger source
-                        JOIN pg_catalog.pg_proc installed ON installed.oid = source.tgfoid
-                            AND installed.pronamespace = relation.relnamespace AND installed.proname = source.tgname
-                        WHERE source.tgrelid = relation.oid
-                            AND source.tgname::text = ANY({{Parameter(0)}}) AND source.tgenabled IN ('O', 'A'))
-                    AND (NOT {{Parameter(1)}} OR 2 = (
-                        SELECT count(*) FROM pg_catalog.pg_class dependency
-                        WHERE dependency.relnamespace = relation.relnamespace AND dependency.oid IN (
-                            to_regclass('"FoundationActorList"'), to_regclass('"KernelStoreVersions"'))))
-            )
-            """;
-        var sql = query.Format
-            .Replace("/*actor-list-ready*/", readiness, StringComparison.Ordinal)
-            .Replace("/*terminal-mark*/", projection.TerminalMarkColumn, StringComparison.Ordinal)
-            .Replace("/*park-at*/", projection.ParkAtColumn, StringComparison.Ordinal)
-            .Replace("/*park-fault*/", projection.ParkFaultColumn, StringComparison.Ordinal)
-            .Replace("/*park-revision*/", projection.ParkRevisionColumn, StringComparison.Ordinal)
-            .Replace("/*park-resolution*/", projection.ParkResolutionColumn, StringComparison.Ordinal)
-            .Replace("/*parent*/", db.UsesRootChildren ? RootChildParentProjection(postgres: true) : "NULL::text", StringComparison.Ordinal)
-            .Replace("/*filter*/", projection.SchemaBound ? "" : "kernel_actor_list_filter", StringComparison.Ordinal)
-            .Replace("/*filter-cast*/", projection.SchemaBound ? "::jsonb" : "", StringComparison.Ordinal);
-        return FormattableStringFactory.Create(StoreDefinitionsRevision.AddPostgresStampSql(sql), [.. args, triggers, projection.SchemaBound, triggers.Length]);
-    }
-
     internal override async Task<(RootListItem Item, long AsOf)?> ReadActorAsync(KernelDb db, string tenant, string reference,
         CancellationToken cancellationToken)
     {
         var expected = db.RequiredFormat;
-        var projection = ActorListProjection.Of(db);
-        var row = await db.Database.SqlQuery<RootPointRow>(ActorListQuery(db, projection, $"""
-            SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
-                /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference",
-                kernel."StoreSchema", kernel."MessageProtocol", kernel."JournalCodec", /*definitions-stamp*/ AS "DefinitionStamp",
-                floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf",
-                /*actor-list-ready*/ AS "SourceReady"
+        var row = await db.Database.SqlQuery<RootPointRow>(WithRootParent($"""
+            SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
+                l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference",
+                kernel."StoreSchema", kernel."MessageProtocol", kernel."JournalCodec",
+                floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
             FROM (VALUES (1)) stamp(id)
             LEFT JOIN "KernelStoreVersions" kernel ON kernel."Id" = {StoreVersionEntity.MarkerId}
             LEFT JOIN "FoundationActorList" l ON l."Tenant" = {tenant} AND l."Reference" = {reference}
                 AND kernel."StoreSchema" = {expected.StoreSchema} AND kernel."MessageProtocol" = {expected.MessageProtocol}
                 AND kernel."JournalCodec" = {expected.JournalCodec}
-            """)).SingleAsync(cancellationToken);
-        RequireSnapshotFormat(db, row.StoreSchema, row.MessageProtocol, row.JournalCodec, row.DefinitionStamp);
-        RequireRootActorListSource(row.SourceReady);
-        return row.Reference is null ? null : (ToRootListItem(row.Reference, row.Status!.Value, row.EndedAt, row.TerminalRevision,
-            row.Header!, projection.TerminalMarks, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
+            """, postgres: true)).SingleAsync(cancellationToken);
+        RequireSnapshotFormat(db, row.StoreSchema, row.MessageProtocol, row.JournalCodec);
+        return row.Reference is null ? null : (ToRootListItem(row.Reference, row.Status!.Value, row.EndedAt, row.TerminalRevision, row.Header!, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
             with { ParentReference = row.ParentReference }, row.AsOf);
     }
 
@@ -140,44 +98,39 @@ internal sealed partial class PostgresRootActorStatements : RootActorStatements
         CancellationToken cancellationToken)
     {
         var expected = db.RequiredFormat;
-        var projection = ActorListProjection.Of(db);
         List<object> arguments = [StoreVersionEntity.MarkerId, tenant, expected.StoreSchema, expected.MessageProtocol, expected.JournalCodec, limit];
         string Argument(object value)
         {
             arguments.Add(value);
             return FormattableString.Invariant($"{{{arguments.Count - 1}}}");
         }
-        string Json(string json) => $"/*filter*/({Argument(projection.SchemaBound ? EncodeListFilter(json) : json)}::text)/*filter-cast*/";
-        var (conditions, order) = ActorListFilter.Of(db, query, after, Argument, type => $"l.\"Type\" = {Json(DurableKeyJson.Write(type))}",
+        string Json(string json) => $"{Argument(EncodeListFilter(json))}::jsonb";
+        var (conditions, order) = ActorListFilter.Of(query, after, Argument, type => $"l.\"Type\" = {Json(DurableKeyJson.Write(type))}",
             label => $"EXISTS (SELECT 1 FROM jsonb_array_elements(l.\"Labels\") label(entry) WHERE label.entry = {Json(DurableKeyJson.Write(label))})");
         var sql = $$"""
             WITH marker AS (
                 SELECT "StoreSchema", "MessageProtocol", "JournalCodec" FROM "KernelStoreVersions" WHERE "Id" = {0}
-            ), readiness AS (
-                SELECT /*actor-list-ready*/ AS "SourceReady"
             ), page AS (
-                SELECT l."Reference", l."Status", l."EndedAt", /*terminal-mark*/ AS "TerminalRevision", l."Header", /*park-at*/ AS "ParkAt", /*park-fault*/ AS "ParkFault",
-                    /*park-revision*/ AS "ParkRevision", /*park-resolution*/ AS "ParkResolution", /*parent*/ AS "ParentReference",
-                    {{(ActorListFilter.HasKeys(db) ? "l.\"SortAt\"" : "NULL::bigint")}} AS "SortAt"
+                SELECT l."Reference", l."Status", l."EndedAt", l."TerminalRevision", l."Header", l."ParkAt", l."ParkFault",
+                    l."ParkRevision", l."ParkResolution", /*parent*/ AS "ParentReference",
+                    l."SortAt" AS "SortAt"
                 FROM "FoundationActorList" l
                 WHERE l."Tenant" = {1}
-                    AND (SELECT "SourceReady" FROM readiness)
                     AND EXISTS (SELECT 1 FROM marker WHERE "StoreSchema" = {2} AND "MessageProtocol" = {3} AND "JournalCodec" = {4})
                     {{conditions}}
                 ORDER BY {{order}} LIMIT {5}
             )
-            SELECT page.*, marker.*, /*definitions-stamp*/ AS "DefinitionStamp", (SELECT "SourceReady" FROM readiness) AS "SourceReady",
+            SELECT page.*, marker.*,
                 floor(extract(epoch from statement_timestamp()) * 1000)::bigint AS "AsOf"
             FROM (VALUES (1)) stamp(id) LEFT JOIN page ON true LEFT JOIN marker ON true
             ORDER BY {{order}}
             """;
-        var rows = await db.Database.SqlQuery<RootListRow>(ActorListQuery(db, projection, FormattableStringFactory.Create(sql, [.. arguments])))
+        var rows = await db.Database.SqlQuery<RootListRow>(WithRootParent(FormattableStringFactory.Create(sql, [.. arguments]), postgres: true))
             .ToListAsync(cancellationToken);
         var first = rows[0];
-        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec, first.DefinitionStamp);
-        RequireRootActorListSource(first.SourceReady);
+        RequireSnapshotFormat(db, first.StoreSchema, first.MessageProtocol, first.JournalCodec);
         var items = rows.Where(row => row.Reference is not null).Select(row => ToRootListItem(row.Reference!, row.Status!.Value, row.EndedAt,
-            row.TerminalRevision, row.Header!, projection.TerminalMarks, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
+            row.TerminalRevision, row.Header!, row.ParkAt, row.ParkFault, row.ParkRevision, row.ParkResolution)
             with { ParentReference = row.ParentReference, SortAt = row.SortAt ?? 0 }).ToArray();
         return new(items, first.AsOf);
     }

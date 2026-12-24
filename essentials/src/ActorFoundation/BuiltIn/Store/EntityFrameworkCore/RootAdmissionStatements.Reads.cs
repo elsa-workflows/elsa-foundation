@@ -2,11 +2,8 @@ namespace Kernel.EntityFramework;
 
 internal abstract partial class RootAdmissionStatements
 {
-    /// <summary>
-    /// The root issuer key, read from the strict admission source, or with <paramref name="readSource"/> from the read source
-    /// that also serves a renamed checkpoint source. Refused as a format error when the source holds no issuer.
-    /// </summary>
-    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, bool readSource, CancellationToken token);
+    /// <summary>The root issuer key. Refused as a format error when the store holds no issuer.</summary>
+    internal abstract Task<byte[]> ReadIssuerKeyAsync(KernelDb db, CancellationToken token);
 
     /// <summary>The issuer's partition count when the installed virtual partitions match it exactly, or 0.</summary>
     internal abstract Task<int> ReadInstalledPartitionsAsync(KernelDb db, CancellationToken token);

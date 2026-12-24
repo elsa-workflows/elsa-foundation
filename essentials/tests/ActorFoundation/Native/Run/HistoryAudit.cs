@@ -21,7 +21,7 @@ internal static class HistoryAudit
             ? new DbContextOptionsBuilder<KernelDb>().UseNpgsql(store).Options
             : new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = store, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString).Options;
-        await using var db = postgres ? PostgresPreviewHosting.CreateShippedContext(options) : KernelDb.ForSqliteRootShipped(options);
+        await using var db = postgres ? PostgresPreviewHosting.CreateShippedContext(options) : KernelDb.ForRoots(options);
         var mismatches = await EfStore.AuditRootHistoryAsync(db, from, to, CancellationToken.None);
         foreach (var mismatch in mismatches)
             Console.WriteLine($"differs {mismatch.Part} partition {mismatch.Partition} position {mismatch.Position} actor {mismatch.Actor}");

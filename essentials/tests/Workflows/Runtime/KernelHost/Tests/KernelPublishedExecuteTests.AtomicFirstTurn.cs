@@ -40,7 +40,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -79,10 +78,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_published_leaf_resolves_credentials_after_recording_and_keeps_invalid_outcomes_value_free()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("credential_first_turn", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("credential_first_turn", token);
         var connection = database.ConnectionString;
         var burstAttempts = 0;
         await using var app = await BuildAtomicHostAsync(connection, connection, null, token, firstTurn: true,
@@ -187,10 +186,10 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(2)]
     public async Task PostgreSql_atomic_first_turn_commits_the_first_burst_with_its_pin(int owners)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners);
@@ -358,10 +357,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_first_turn_records_a_start_the_shared_commit_does_not_take()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_recorded", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_recorded", token);
         var shared = database.ConnectionString;
         // The test's gate lets every workflow take the local owner. The wrapper can offer one operation twice.
         var repeat = false;
@@ -533,10 +532,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_first_turn_keeps_eligible_starts_on_the_owner_in_mixed_bursts()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_burst", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_burst", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true);
@@ -725,10 +724,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_first_turn_takes_a_parallel_and_commits_a_wait_with_its_timer()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_gate", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_gate", token);
         var shared = database.ConnectionString;
         // The product gate decides. The test records what it admits and what the owner answers.
         var admittedByProductGate = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -887,10 +886,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_first_turn_wait_is_applied_once_after_its_owner_is_killed()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_crash", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_crash", token);
         var shared = database.ConnectionString;
         var waiting = ExecutableOf("crash-waiting", "crash-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:04", "TimeSpan")])));
@@ -1003,10 +1002,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_first_turn_keeps_waiting_starts_on_the_owner_while_their_timers_fire()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("atomic_first_turn_waits", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_waits", token);
         var shared = database.ConnectionString;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true);
         var waiting = ExecutableOf("stream-waiting", "stream-waiting", Sequence("sequence",
@@ -1098,10 +1097,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_atomic_first_turn_owners_release_ended_actors()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("release_ended", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("release_ended", token);
         var shared = database.ConnectionString;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, owners: 4);
         var sequential = ExecutableOf("soak-sequential", "soak-sequential", Sequence("sequence",
@@ -1224,28 +1223,25 @@ public sealed partial class KernelPublishedExecuteTests
     // plans against calls for the kernel's hot statements. It needs a server that counts plans and is skipped anywhere
     // else, which includes hosted CI: run it by hand against a PostgreSQL started with
     // shared_preload_libraries = 'pg_stat_statements' and pg_stat_statements.track_planning = on, after
-    // CREATE EXTENSION pg_stat_statements in the database that KERNEL_EXECUTE_SHARED_POSTGRES names.
-    //
+    // CREATE EXTENSION pg_stat_statements in the database that KERNEL_HOST_TEST_POSTGRES names.
     //
     // The host's connection string asks for prepared statements, as the KernelHosting README tells a host to do. Without
     // that nothing is prepared and every statement is planned on every call, whatever the kernel does.
     [SkippableFact]
     public async Task PostgreSql_hot_kernel_statements_are_planned_once_per_connection()
     {
-        var maintenance = Environment.GetEnvironmentVariable(SharedDatabase);
-        Skip.If(string.IsNullOrWhiteSpace(maintenance), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         var token = deadline.Token;
-        await using var statistics = new Npgsql.NpgsqlConnection(maintenance);
+        await using var statistics = new Npgsql.NpgsqlConnection(PostgresTestDatabase.Server);
         await statistics.OpenAsync(token);
         Skip.IfNot(await ScalarAsync<bool>("""
             SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
                 AND coalesce(current_setting('pg_stat_statements.track_planning', true), 'off') = 'on'
             """), "Requires a PostgreSQL started with shared_preload_libraries = 'pg_stat_statements' and " +
-            "pg_stat_statements.track_planning = on, and CREATE EXTENSION pg_stat_statements in the database that " +
-            SharedDatabase + " names.");
+            "pg_stat_statements.track_planning = on, and CREATE EXTENSION pg_stat_statements in the configured database.");
 
-        await using var database = await SharedPostgresDatabase.CreateAsync("plan_reuse", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("plan_reuse", token);
         var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString)
             { MaxAutoPrepare = 256, AutoPrepareMinUsages = 3 };
         await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true);
@@ -1280,7 +1276,6 @@ public sealed partial class KernelPublishedExecuteTests
             // also the case that showed the cost: a batch of one start carries arrays of one element.
             for (var warm = 0; warm < 60; warm++) await RunAsync();
             await ScalarAsync<object?>($"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = '{shared.Database}'), 0)");
-            var measuring = System.Diagnostics.Stopwatch.StartNew();
             for (var measured = 0; measured < 100; measured++) await RunAsync();
 
             // The three statements of the first turn's shared commit, the continuation's load, its lock and its
@@ -1312,25 +1307,6 @@ public sealed partial class KernelPublishedExecuteTests
                 reused &= calls >= 80 && plans * 2 <= calls;
             }
             Assert.True(reused, string.Join("; ", report));
-
-            // The catalog proof of the pinned source and its table locks are not sent by every pinned transaction: the
-            // process proves at each heartbeat and when its proof is older than a second, so the count follows the time
-            // the runs took, a few a second. Each run has several pinned transactions, so one proof per transaction
-            // would be several hundred calls here, whatever the time.
-            var proofs = await ScalarAsync<long>($"""
-                SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements
-                WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
-                    AND query LIKE 'SELECT marker.oid, marker.relnamespace, (%'
-                """);
-            // The host goes on proving while the statistics are read, so the time runs up to here.
-            Assert.InRange(proofs, 1, 10 + 4 * (long)Math.Ceiling(measuring.Elapsed.TotalSeconds));
-            // And whatever the time: fewer proofs than pinned transactions, each of which sends the pin statement.
-            var pins = await ScalarAsync<long>($"""
-                SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements
-                WHERE dbid = (SELECT oid FROM pg_database WHERE datname = '{shared.Database}')
-                    AND query LIKE 'SELECT pg_catalog.set_config(%pg_catalog.quote_ident(ns.nspname)%'
-                """);
-            Assert.True(pins >= 300 && proofs * 2 < pins, $"{proofs} proofs for {pins} pinned transactions");
 
             async Task RunAsync()
             {

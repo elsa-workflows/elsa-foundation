@@ -16,23 +16,24 @@ public sealed partial class EfStore
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Rearmed = false);
     internal FoundationSelfIssuer? RootSelfIssuer { get; private set; }
 
-    internal async Task EnableRootSelfSendsAsync(CancellationToken token)
+    /// <summary>Reads the store's issuer key, which every owner needs before it binds a partition.</summary>
+    internal async Task PrepareOwnerAsync(CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRootSelfProtocol || !(db.Database.IsNpgsql() || db.UsesSqliteRootRuntime))
-            throw new StoreFormatException("Generated-root self inputs require a qualified root runtime and continuation protocol.");
+        if (!db.Database.IsNpgsql() && !db.Database.IsSqlite())
+            throw new StoreFormatException("The store of an owner needs PostgreSQL or SQLite.");
         var key = await RootSelfStatements.For(db).ReadIssuerKeyAsync(db, token);
-        RootSelfIssuer = new(seed => FoundationSelfSend.Handle(key, seed), db.UsesRootTimers, db.UsesRootPrivateParkInputs,
-            db.UsesRootTimerRearm ? CheckRootTimerRearmsAsync : null);
-    }
-
-    internal static async Task InstallRootSelfAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.UsesRootPrivateParkInputs)
-            await db.Database.ExecuteSqlRawAsync($"""
-                CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_ParkTimers" ON "Messages" {ParkTimerIndex};
-                CREATE INDEX IF NOT EXISTS "IX_FoundationRootInbox_TerminalSelf" ON "Messages" {TerminalRootSelfIndex(db)};
-                """, token);
+        lock (_workerBinding)
+        {
+            if (_ordinaryRoots is not null)
+                throw new InvalidOperationException("The root owner is already bound.");
+            RootSelfIssuer = new(seed => FoundationSelfSend.Handle(key, seed), CheckRootTimerRearmsAsync);
+            RootJobHandle = seed => FoundationSelfSend.Handle(key, seed);
+            if (ProtectChildBirths is not null) _rootChildIssuanceKey = key;
+            _takesAttachedTestRuns = true;
+            _rootChildReference = (tenant, address) => FoundationRootCreator.ReferenceFor(key, tenant, address);
+            _rootChildMessageHandle = seed => FoundationSelfSend.Handle(key, "child-" + seed);
+        }
     }
 
     private static string? SelfActor(InboxKey key)
@@ -48,12 +49,12 @@ public sealed partial class EfStore
 
     internal Message EncodeRootSelf(string actor, long revision, int ordinal, Message m)
     {
-        if (RootSelfIssuer is null || !RootSelfIssuer.Allows(m.Due) || !FoundationSelfSend.IsSelfInput(m, actor, 1) ||
+        if (RootSelfIssuer is null || !FoundationSelfSend.IsSelfInput(m, actor, 1) ||
             m.Id != FoundationSelfSend.Issue(RootSelfIssuer.Handle, CreationProtocol.Origin(actor, 1), revision, ordinal, m.Due)) throw RootShape();
-        return EncodeRootSelfEnvelope(RootSelfIssuer, m, new(revision, ordinal, m.Kind, m.Due));
+        return EncodeRootSelfEnvelope(m, new(revision, ordinal, m.Kind, m.Due));
     }
 
-    private static Message EncodeRootSelfEnvelope(FoundationSelfIssuer issuer, Message message, RootSelfHeader envelope)
+    private static Message EncodeRootSelfEnvelope(Message message, RootSelfHeader envelope)
     {
         // Leave ordinary payloads verbatim, including embedded newlines. A missing separator encodes null.
         // A payload with characters that a text column cannot hold is stored as base64.
@@ -64,7 +65,7 @@ public sealed partial class EfStore
         var content = escaped ? Convert.ToBase64String(RootSelfContent.Encode(message.Payload!)) : message.Payload;
         var body = content is null ? header : string.Concat(header, "\n", content);
         // The existing writer returns the insert's sequence for same-owner handover.
-        return new Message(message.InboxKey.Id, message.Target, SelfWire(issuer, message.Due), body, message.Sender, Due: message.Due)
+        return new Message(message.InboxKey.Id, message.Target, SelfWire(message.Due), body, message.Sender, Due: message.Due)
             .WithInboxScope(RootSelfScope);
     }
 
@@ -94,8 +95,8 @@ public sealed partial class EfStore
     {
         var origin = CreationProtocol.Origin(actor, 1);
         var prefix = origin + "#";
-        if (!storageId.StartsWith(prefix, StringComparison.Ordinal) || !issue.Allows(body.Due) ||
-            due != (body.Due ?? 0) || kind != SelfWire(issue, body.Due) ||
+        if (!storageId.StartsWith(prefix, StringComparison.Ordinal) ||
+            due != (body.Due ?? 0) || kind != SelfWire(body.Due) ||
             body.Revision < 1 || body.Ordinal < 0 || body.Kind is null || !FoundationMetadataLimits.IsOrdinaryKind(body.Kind)) throw RootShape();
         var id = storageId[prefix.Length..];
         if (body.Rearmed
@@ -106,6 +107,6 @@ public sealed partial class EfStore
         return id;
     }
 
-    private static string SelfWire(FoundationSelfIssuer issue, long? due) =>
-        issue.DistinguishesTimers && due is not null ? RootSelfTimerWire : RootSelfWire;
+    private static string SelfWire(long? due) =>
+        due is not null ? RootSelfTimerWire : RootSelfWire;
 }

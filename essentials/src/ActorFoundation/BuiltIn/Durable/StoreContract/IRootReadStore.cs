@@ -51,7 +51,7 @@ internal interface IRootReadStore
 /// <summary>An actor's state as its last commit left it.</summary>
 internal sealed record CommittedRoot(string TypeData, string? State, InstanceStatus Status, bool Parked);
 
-internal sealed record RootListItem(string Reference, string Type, InstanceStatus Status, long? EndedAt, long? TerminalRevision, bool SupportsSelection,
+internal sealed record RootListItem(string Reference, string Type, InstanceStatus Status, long? EndedAt, long? TerminalRevision,
     string TypeData, IReadOnlyDictionary<string, string> Labels, long? ParkAt, string? ParkFault)
 {
     internal long? ParkRevision { get; init; }

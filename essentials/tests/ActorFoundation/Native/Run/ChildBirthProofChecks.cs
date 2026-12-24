@@ -71,7 +71,7 @@ internal static class ChildBirthProofChecks
             WHERE "Tenant" = {scope.Tenant} AND "Reference" = {actor.Id} AND "Creation" = 1
             """).SingleAsync(token);
 
-    private static Task<byte[]> ReadIssuerAsync(KernelDb db, CancellationToken token) => db.UsesSqliteRootRuntime
+    private static Task<byte[]> ReadIssuerAsync(KernelDb db, CancellationToken token) => db.Database.IsSqlite()
         ? SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token)
         : PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
 }

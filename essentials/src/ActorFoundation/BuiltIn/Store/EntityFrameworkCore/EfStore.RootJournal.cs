@@ -1,11 +1,13 @@
 using Kernel.Foundation.Hosting;
+using Microsoft.EntityFrameworkCore;
+
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
     internal sealed record JournalProjection(long AsOf, long? Position, long? Revision, string? Entries, long? HeadRevision, long? HeadPosition,
         long? CancellationRevision, long? CancellationAt,
-        int? StoreSchema, int? MessageProtocol, int? JournalCodec, string? DefinitionStamp);
+        int? StoreSchema, int? MessageProtocol, int? JournalCodec);
 
     // The public reader will keep physical positions inside its continuation token.
     // The lower bound is inclusive so a reader can resume within one commit's entries.
@@ -17,7 +19,7 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfNegative(fromPosition);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         await using var db = create();
-        if (!postgres && db.UsesSqliteRootRuntime)
+        if (!postgres && db.Database.IsSqlite())
             return await RootJournalStatements.For(db).ReadPageAsync(db, tenant, reference, fromPosition, limit, cancellationToken);
         if (!postgres) throw new NotSupportedException("Qualified root journal reads require PostgreSQL or a shipped SQLite root store.");
         var statements = RootJournalStatements.For(db);

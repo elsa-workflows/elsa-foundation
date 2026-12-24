@@ -10,7 +10,7 @@ internal sealed partial class PostgresRootWorkerStatements
     // was planned again (7.5 ms each against 0.2 ms of execution; #6485).
     private const string PostgresPollPartitions = "{0}::integer[], {1}::bigint[]";
 
-    // #6485: on PostgreSQL profiles with the due-backlog index, the rows the poll reads grow with its page, the due rows it
+    // #6485: the rows the poll reads grow with its page, the due rows it
     // skips (seen this epoch or filtered out) and its targets' earlier pending rows, not with the due backlog: sorting every due row by Seq filtered
     // and sorted the whole backlog on each poll, and behind 200,000 due timers each poll took seconds. The poll first picks
     // the targets to read. Rows sent without a delay (Due 0) pick theirs first in, first out by Seq across the owned set

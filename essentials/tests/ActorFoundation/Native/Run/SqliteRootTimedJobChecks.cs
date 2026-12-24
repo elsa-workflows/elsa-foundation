@@ -28,8 +28,7 @@ internal static partial class SqliteHostLifetimeChecks
             var scope = EmbeddedTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
-            var definitions = new SqliteAdmissionDefinitions();
-            var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
             await using var db = OpenFoundationDb(path);
 
             var legacy = await StartAsync("legacy");
@@ -134,8 +133,7 @@ internal static partial class SqliteHostLifetimeChecks
             .Add(Workflow("time-limit", Native.TestWf.AsBackground(new Native.Node("job", typeof(WaitsForItsLimit)),
                 defaultTimeoutMilliseconds: 2_000, timeoutOutcome: "TimedOut")));
         var actor = new NativeActor([new Native.NativeExecutionModel(registry)]);
-        var definitions = new SqliteAdmissionDefinitions();
-        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
         await using var service = SqliteEmbeddedHostedService.ForFoundation(path, "native-reported-timeout", actor,
             reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
@@ -217,7 +215,7 @@ internal static partial class SqliteHostLifetimeChecks
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "Messages" WHERE "Target" = {actor} AND "InboxScope" = 0;
             UPDATE "Instances" SET "FoundationReference" = {reference}, "FoundationTenant" = {tenant},
-                "FoundationHeader" = {header}, "FoundationStateWire" = {wire}, "State" = {db.RootStateFamily.Prefix} || "State"
+                "FoundationHeader" = {header}, "FoundationStateWire" = {wire}, "State" = {RootState.Prefix} || "State"
             WHERE "Id" = {actor};
             UPDATE "Partitions" SET "Position" = 1 WHERE "Id" = {home};
             """, token);

@@ -14,8 +14,7 @@ public sealed partial class EfStore
             return false;
         await using var db = create();
         await using var pinned = await BeginPinnedRootOperationAsync(db, token);
-        return db.UsesRootTimerRearm &&
-            await MatchPriorRootTimersAsync(db, actor, partition, issuer, messages, lockRows: false, token) is not null;
+        return await MatchPriorRootTimersAsync(db, actor, partition, issuer, messages, lockRows: false, token) is not null;
     }
 
     private static Dictionary<string, Message>? RootTimerMessages(string actor, FoundationSelfIssuer issuer,
@@ -69,7 +68,7 @@ public sealed partial class EfStore
         IReadOnlyList<ParkTimerRecipe> recipes, string? restorableTimers, CancellationToken token)
     {
         if (recipes.Count == 0) return true;
-        if (!db.UsesRootTimerRearm || issuer is not { RearmsTimers: true } || restorableTimers is null ||
+        if (issuer is not { RearmsTimers: true } || restorableTimers is null ||
             RootTimerMessages(root.Actor, issuer, recipes) is not { } messages)
             return false;
         var available = DurableKeyJson.Read<FoundationRootParkTimer[]>(restorableTimers)
@@ -88,7 +87,7 @@ public sealed partial class EfStore
             if (count != done.Length) return false;
         }
 
-        var wires = ids.Select(id => messages[id]).Select(message => EncodeRootSelfEnvelope(issuer, message,
+        var wires = ids.Select(id => messages[id]).Select(message => EncodeRootSelfEnvelope(message,
             new(revision, 0, message.Kind, message.Due, Rearmed: true))).ToArray();
         // Include the removed sequence in the floor, even when deletion removed the former high-water row.
         var priorSequence = done.Length == 0 ? 0 : done.Max(row => row.Seq!.Value);

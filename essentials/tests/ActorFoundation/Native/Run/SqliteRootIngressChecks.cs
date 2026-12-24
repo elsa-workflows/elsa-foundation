@@ -24,7 +24,7 @@ internal static class SqliteRootIngressChecks
         {
             DataSource = path, ForeignKeys = true, Pooling = false
         }.ToString()).Options;
-        KernelDb Open() => KernelDb.ForSqliteRootShipped(options, publicEventHost: new(ActorType, false));
+        KernelDb Open() => KernelDb.ForRoots(options, publicEventHost: new(ActorType, false));
         var scope = EmbeddedTenant.Bind(Tenant);
 
         try
@@ -33,7 +33,7 @@ internal static class SqliteRootIngressChecks
             await RefusedAsync<StoreFormatException>(() => SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token),
                 "SQLite ingress requires an installed store");
             await using var db = Open();
-            await ProductStore.InstallSqliteAsync(db, 2, token);
+            await ProductStore.PrepareAsync(db, token, 2);
             var foundation = await SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token);
             var start = new Contract.Target.Start(new(ActorType, "definition", Payload));
             var aliasPath = Path.Combine(folder.FullName, "KERNEL.DB");
@@ -67,7 +67,7 @@ internal static class SqliteRootIngressChecks
                 decoded.Payload == Payload && initial.KeepUntil > 0 && initial.Seq > creatorRow.Seq,
                 "the direct occurrence preserves the envelope, retention bound, and creator-before-input order");
 
-            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1), new());
+            var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
             Require(await admission.SendAsync("another-tenant", root, "send", "advance", null, null, null, token) is
                 { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch },
                 "a tenant mismatch discloses no receipt for an otherwise valid reference");

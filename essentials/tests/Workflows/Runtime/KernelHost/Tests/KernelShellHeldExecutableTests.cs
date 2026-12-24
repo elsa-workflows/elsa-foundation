@@ -32,8 +32,6 @@ namespace Elsa.Workflows.Runtime.KernelHost.Tests;
 public sealed class KernelShellHeldExecutableTests
 {
     private const string Route = "/workflows/http/held-pinned";
-    private const string HeldDatabase = "KERNEL_HELD_FOUNDATION_POSTGRES";
-    private const string RuntimeDatabase = "KERNEL_HELD_RUNTIME_POSTGRES";
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
 
     [Theory]
@@ -45,27 +43,15 @@ public sealed class KernelShellHeldExecutableTests
     [SkippableFact]
     public Task PostgreSql_held_HTTP_pins_its_executable_through_cold_resume_and_actor_retirement()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(HeldDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return RunAsync(postgres: true);
     }
 
     private static async Task RunAsync(bool postgres, PersistenceMode? mode = null)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-held-executable");
-        try
-        {
-            var provider = postgres ? "PostgreSql" : "Sqlite";
-            var foundationPath = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
-            var foundation = postgres ? Environment.GetEnvironmentVariable(HeldDatabase)! : null;
-            var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)!
-                : new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
-            if (postgres) Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundation).Database, new NpgsqlConnectionStringBuilder(runtime).Database);
-            await RunAsync(provider, foundationPath, foundation, runtime, mode, deadline.Token);
-        }
-        finally { directory?.Delete(recursive: true); }
+        await using var stores = await KernelTestStores.CreateAsync(postgres, deadline.Token);
+        await RunAsync(stores.Provider, stores.FoundationPath, stores.Foundation, stores.Runtime, mode, deadline.Token);
     }
 
     private static async Task RunAsync(string provider, string? foundationPath, string? foundation, string runtime, PersistenceMode? mode, CancellationToken token)

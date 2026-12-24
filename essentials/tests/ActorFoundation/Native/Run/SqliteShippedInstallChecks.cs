@@ -27,7 +27,7 @@ internal static class SqliteShippedInstallChecks
         DbContextOptions<KernelDb> Options(bool foreignKeys = true) =>
             new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, ForeignKeys = foreignKeys, Pooling = false }.ToString()).Options;
-        KernelDb New(bool foreignKeys = true) => KernelDb.ForSqliteRootShipped(Options(foreignKeys), publicEventHost: new("workflow", false));
+        KernelDb New(bool foreignKeys = true) => KernelDb.ForRoots(Options(foreignKeys), publicEventHost: new("workflow", false));
 
         try
         {
@@ -38,9 +38,9 @@ internal static class SqliteShippedInstallChecks
             Require(!File.Exists(path), "invalid root actor types leave the SQLite path untouched");
 
             await using var db = New();
-            await ProductStore.InstallSqliteAsync(db, 2, token);
+            await ProductStore.PrepareAsync(db, token, 2);
             var initialKey = await IssuerKeyAsync();
-            await ProductStore.InstallSqliteAsync(db, 2, token);
+            await ProductStore.PrepareAsync(db, token, 2);
             var reinstalledKey = await IssuerKeyAsync();
             Require(initialKey.SequenceEqual(reinstalledKey) && await db.Partitions.CountAsync(token) == 2,
                 "a clean SQLite shipped install and its reinstall keep one issuer and the requested partitions");
@@ -51,7 +51,6 @@ internal static class SqliteShippedInstallChecks
                 VALUES ('tenant-test', {invalidTenant}, 'tenant-test', 0, 1, 'creator', 'fingerprint')
                 """, token), "SQLite refuses an embedded NUL in a tenant name", CheckConstraint);
             await CheckStoredRulesAsync(db, token);
-            var staged = new EfStore(() => New(), postgres: false);
             var ordinary = new EfStore(() => new KernelDb(Options()), postgres: false);
             (string Name, Func<EfStore, Task> Run)[] operations =
             [
@@ -67,42 +66,34 @@ internal static class SqliteShippedInstallChecks
                 ("subscription", store => store.SubscribeAsync(new("topic", "root", "wait"), token).AsTask())
             ];
             foreach (var (name, run) in operations)
-            {
-                await RefusedAsync<NotSupportedException>(() => run(staged), $"the SQLite install profile refuses {name}");
-                await RefusedAsync<StoreFormatException>(() => run(ordinary), $"the ordinary SQLite profile refuses {name} on the shipped file");
-            }
-            await using (var wrongProvider = PostgresPreviewHosting.CreateShippedContext(Options()))
-                await RefusedAsync<NotSupportedException>(() => Task.FromResult(wrongProvider.Model),
-                    "the PostgreSQL shipped context refuses SQLite at model build");
-
+                await RefusedAsync<StoreFormatException>(() => run(ordinary), $"the plain SQLite store refuses {name} on the shipped file");
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
-            var verified = new SqliteAdmissionDefinitions();
-            Task VerifyOperationalFormatAsync() => EfStore.RequireSqliteRootAdmissionAsync(db, verified, token);
+            Task VerifyOperationalFormatAsync() => EfStore.RequireSqliteRootAdmissionAsync(db, token);
             await VerifyOperationalFormatAsync();
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.RootFailedDeliveryRecovery.MessageProtocol - 1), token);
-            await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
+            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol - 1), token);
+            await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still reads the live protocol marker");
             var tenant = ContractScopes.Bind("retention-compatibility");
-            var policy = new EfStore(() => KernelDb.ForSqliteRootRuntime(Options(), verified), postgres: false);
+            var policy = new EfStore(() => KernelDb.ForRoots(Options()), postgres: false);
             await RefusedAsync<StoreFormatException>(() => policy.ReadRootRetentionPolicyAsync(tenant, "workflow", token),
                 "the SQLite retention policy reader refuses the previous shipped protocol");
             await RefusedAsync<StoreFormatException>(() => policy.TryApplyRootRetentionPolicyAsync(tenant, "workflow", 0, new(), 0, confirmation: null, token),
                 "the SQLite retention policy activation refuses the previous shipped protocol");
-            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.RootFailedDeliveryRecovery.MessageProtocol), token);
+            await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Shipped.MessageProtocol), token);
             await using (var uncheckedForeignKeys = New(foreignKeys: false))
-                await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(uncheckedForeignKeys, 2, token),
+                await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(uncheckedForeignKeys, token, 2),
                     "SQLite refuses a connection with foreign keys disabled");
 
             await db.Database.OpenConnectionAsync(token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = OFF", token);
-            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses installation without a durable journal");
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL", token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous = NORMAL", token);
-            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses installation when WAL commits are not synced at commit");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check refuses synchronous NORMAL");
@@ -110,19 +101,19 @@ internal static class SqliteShippedInstallChecks
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = DELETE", token);
             await CheckHostingPinsFullSynchronousAsync(folder.FullName, token);
             await db.Database.ExecuteSqlRawAsync("PRAGMA ignore_check_constraints = ON", token);
-            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses installation with CHECK constraints disabled");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check refuses disabled CHECK constraints");
             await db.Database.ExecuteSqlRawAsync("PRAGMA ignore_check_constraints = OFF", token);
             await db.Database.ExecuteSqlRawAsync("""CREATE TEMP TABLE "Instances" ("Id" TEXT)""", token);
-            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses temporary objects that can shadow the main schema");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still refuses temporary objects");
             await db.Database.ExecuteSqlRawAsync("""DROP TABLE temp."Instances" """, token);
             await db.Database.ExecuteSqlRawAsync("""ATTACH DATABASE ':memory:' AS unexpected""", token);
-            await RefusedAsync<StoreFormatException>(() => ProductStore.InstallSqliteAsync(db, 2, token),
+            await RefusedAsync<StoreFormatException>(() => ProductStore.PrepareAsync(db, token, 2),
                 "SQLite refuses an attached database");
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still refuses an attachment");
@@ -176,7 +167,6 @@ internal static class SqliteShippedInstallChecks
             await ReadProjectionAsync("projected") is { Status: InstanceStatus.Faulted, EndedAt: 300, TerminalRevision: 3,
                 ParkAt: null, ParkRevision: null, ParkFault: null },
             "the actor list projects the terminal mark and clears the Park metadata");
-        if (!db.UsesRootSequencedJournal) return;
         await JournalAsync("projected", revision: 4, """{"Outcome":"terminated","Operation":"operator/test","Cleared":1}""");
         await RefusedAsync<SqliteException>(() => JournalAsync("projected", revision: 4, """{"Outcome":"refused","Reason":"parked"}"""),
             "the sequenced journal refuses a second entry at one revision", sqliteCode: UniqueConstraint, sqliteMessage: IncreasingJournalRevisions);
@@ -217,7 +207,6 @@ internal static class SqliteShippedInstallChecks
         // A raw journal row, and its sequenced range as the owned writer writes it (#6350): both or neither.
         async Task<int> JournalAsync(string id, long revision, string entries)
         {
-            if (!db.UsesRootSequencedJournal) return await InsertAsync();
             var outer = db.Database.CurrentTransaction;
             await using var own = outer is null ? await db.Database.BeginTransactionAsync(token) : null;
             if (outer is not null) await outer.CreateSavepointAsync("raw_journal", token);

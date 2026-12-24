@@ -30,10 +30,9 @@ internal static class InlineRootPromotionChecks
                 {
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), ForeignKeys = true, Pooling = false
                 }.ToString());
-            var sqliteDefinitions = new SqliteAdmissionDefinitions();
             RootPublicEventHost host = new(WorkflowActorType.ActorType, ProtectsStarts: true);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, host)
-                : KernelDb.ForSqliteRootRuntime(options.Options, sqliteDefinitions, publicEventHost: host);
+            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, host)
+                : KernelDb.ForRoots(options.Options, publicEventHost: host);
 
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
@@ -256,9 +255,7 @@ internal static class InlineRootPromotionChecks
                         firstCreator = accepted;
                     }
                 };
-                await physical.EnableRootSelfSendsAsync(token);
-                await physical.EnableRootJobsAsync(token);
-                await physical.EnableRootChildrenAsync(token);
+                await physical.PrepareOwnerAsync(token);
                 var firstRoots = postgres ? physical.BindWorkerNode(ActorAdapter.RootWithholding(actor, null))
                     : physical.BindSqliteWorkerNode(ActorAdapter.RootWithholding(actor, null));
                 var ownerAdapter = new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
@@ -429,9 +426,7 @@ internal static class InlineRootPromotionChecks
                         .Add(parent).Add(selectedChild).Add(parkWorkflow).Add(initialParkWorkflow).Add(orderedParkWorkflow),
                         new NativeExecutionOptions { UseStructuralJournal = true });
                     var coldActor = new WorkflowActorType([coldModel]);
-                    await cold.EnableRootSelfSendsAsync(token);
-                    await cold.EnableRootJobsAsync(token);
-                    await cold.EnableRootChildrenAsync(token);
+                    await cold.PrepareOwnerAsync(token);
                     var roots = postgres ? cold.BindWorkerNode(ActorAdapter.RootWithholding(coldActor, null))
                         : cold.BindSqliteWorkerNode(ActorAdapter.RootWithholding(coldActor, null));
                     var adapter = new ActorAdapter(cold.WorkerHeaders(roots), coldActor, cold.RootSelfIssuer, cold.RootJobHandle,
@@ -454,7 +449,7 @@ internal static class InlineRootPromotionChecks
                     var resumed = postgres
                         ? await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).AdmitDirectAsync(scope.Tenant, reference,
                             "resume-inline", NativeKinds.Resume, input, cancellationToken: token) == true
-                        : (await new SqliteRootAdmission(Open, TimeSpan.FromHours(1), sqliteDefinitions).SendAsync(scope.Tenant,
+                        : (await new SqliteRootAdmission(Open, TimeSpan.FromHours(1)).SendAsync(scope.Tenant,
                             new(reference), "resume-inline", NativeKinds.Resume, input, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
                     Check(resumed, "trusted ordinary ingress admits the cold continuation");
                     await coldOwner.WokenAsync(address, token);
@@ -750,7 +745,7 @@ internal static class InlineRootPromotionChecks
                     var admitted = postgres
                         ? await new PostgresRootAdmission(Open, window).AdmitDirectAsync(scope.Tenant, parked.Id,
                             arrival, NativeKinds.Resume, resume, cancellationToken: token) == true
-                        : (await new SqliteRootAdmission(Open, window, sqliteDefinitions).SendAsync(scope.Tenant, parked,
+                        : (await new SqliteRootAdmission(Open, window).SendAsync(scope.Tenant, parked,
                             arrival, NativeKinds.Resume, resume, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
                     Check(admitted, "an ordinary arrival is admitted while the initial retry is parked");
                     await successor.WokenAsync(new InstanceRef(initial.Actor.Id), token);
@@ -826,7 +821,7 @@ internal static class InlineRootPromotionChecks
                     var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
                     var admitted = pg is not null
                         ? await pg.AdmitRootOperatorAsync(scope.Tenant, parked.Id, operation, Kinds.Recover, null, null, token, selection) is not null
-                        : (await new SqliteRootAdmission(Open, window, sqliteDefinitions).OperateAsync(scope.Tenant, parked, operation,
+                        : (await new SqliteRootAdmission(Open, window).OperateAsync(scope.Tenant, parked, operation,
                             Kinds.Recover, selection, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
                     Check(admitted, "the cold store accepts Recover for the exact Park selection");
                     var physicalActor = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token);
@@ -924,7 +919,7 @@ internal static class InlineRootPromotionChecks
                                 .AdmitProtectedRootStartAsync(scope.Tenant, "same-tenant-durable", durableStart,
                                     (_, _) => ValueTask.FromResult(true), token, token);
                         else
-                            await new SqliteRootAdmission(Open, TimeSpan.FromHours(1), sqliteDefinitions, pressure)
+                            await new SqliteRootAdmission(Open, TimeSpan.FromHours(1), pressure)
                                 .StartAsync(scope.Tenant, "same-tenant-durable", durableStart, null, null, token);
                         throw new InvalidOperationException("The inline and durable starts did not share their tenant rate bucket.");
                     }
@@ -1057,7 +1052,8 @@ internal static class InlineRootPromotionChecks
                     StartIntent: CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload))
                 {
                     FoundationInlineBirth = (scope.Tenant, creator.InboxKey),
-                    FoundationDispatchHeader = new(scope.Tenant, reference, header)
+                    FoundationDispatchHeader = new(scope.Tenant, reference, header),
+                    NextJobGeneration = 0
                 };
                 var wait = new SubscriptionRow(scope.Tenant + "_event", address.Id, "resume", Creation: 1) { FoundationTenant = scope.Tenant };
                 return (creator, new(address.Id, row, null, [], [], [], [wait], [], """["start","waiting"]""")

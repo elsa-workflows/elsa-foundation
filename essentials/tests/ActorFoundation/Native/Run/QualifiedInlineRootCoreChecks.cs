@@ -16,7 +16,7 @@ internal static class QualifiedInlineRootCoreChecks
         var store = new InMemoryStore(2, () => now);
         var options = new WorkerOptions { Monotonic = () => now, Partitions = 2, MaxBatch = 2 };
         var key = new byte[32];
-        var self = new FoundationSelfIssuer(seed => FoundationSelfSend.Handle(key, seed), SupportsTimers: true);
+        var self = new FoundationSelfIssuer(seed => FoundationSelfSend.Handle(key, seed));
         var pure = Wf.Workflow("inline-finish", TestWf.WriteLine("write", "selected body"));
         pure = new Workflow(pure.Id, pure.Root) { ExecutableSelection = "exact-material" };
         var alternate = Wf.Workflow(pure.Id, TestWf.WriteLine("write", "wrong registry body"));

@@ -86,7 +86,7 @@ internal static class PostgresRootParkOpeningChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the Park fixture uses an empty PostgreSQL database");
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1), lockOrdinaryWrites: true);
+        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = ContractScopes.Bind("park-preview");
         var probe = new Probe(original, fault);
         var ingress = new PostgresRootIngress(admission, probe.Type, authorizeRecover: (_, _) => true);
@@ -153,7 +153,7 @@ internal static class PostgresRootParkOpeningChecks
 
         async Task ObserveArrivalsAsync()
         {
-            var reads = await Store().OpenPreviewRootReadsAsync(8, stop);
+            var reads = await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 8);
             var parked = await reads.GetAsync(tenant, actor, stop);
             Check(parked is { Park.At: > 0, Header.Fault: fault }, "the earlier Park has a fixed projected mark");
             Check(opened is { At: > 0, Revision: 2 } && await ReadParkMark(before.Actor.Id) == opened,
@@ -407,7 +407,7 @@ internal static class PostgresRootParkOpeningChecks
 
         async Task RecoverAsync()
         {
-            var reads = await Store().OpenPreviewRootReadsAsync(8, stop);
+            var reads = await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 8);
             Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fresh", "ordinary", payload,
                 cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked root admits a second arrival");
             await using (var keeper = await Own("recover-arrival"))
@@ -416,7 +416,7 @@ internal static class PostgresRootParkOpeningChecks
             var selection = parked?.Selection ?? throw new InvalidOperationException("The parked view has no Park selection.");
             Check(parked.Park?.At == opened!.At && (await reads.GetAsync(tenant, sibling, stop))?.Selection is { } running && running != selection,
                 "the public view of the parked root carries a Park selection of its own");
-            var parkReads = (Contract.IActorParkInboxReads)await Store().OpenPreviewRootReadsAsync(1, stop);
+            var parkReads = (Contract.IActorParkInboxReads)await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 1);
             var firstPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, cancellationToken: stop);
             Check(firstPage is { Items: [{ Kind: "ordinary", State: Contract.DeliveryState.Arrived }], Next: not null },
                 "the exact Park inbox starts with the oldest kept arrival");

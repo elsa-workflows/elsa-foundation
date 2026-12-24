@@ -6,12 +6,12 @@ public sealed partial class EfStore
 
     private static class RootEventWaits
     {
-        internal static TurnCommit Lower(WorkerRoot root, TurnCommit submitted, TurnCommit journal, bool keepsEvents)
+        internal static TurnCommit Lower(WorkerRoot root, TurnCommit submitted, TurnCommit journal)
         {
             var prefix = root.Tenant + "_";
             if (submitted.Subscribed.Concat(submitted.Unsubscribed).Any(wait =>
                 wait.Creation != 1 || wait.Instance != root.Actor || wait.FoundationTenant != root.Tenant ||
-                wait.Start is not null || wait.FoundationKeepsEvents && !keepsEvents || !wait.Key.StartsWith(prefix, StringComparison.Ordinal) ||
+                wait.Start is not null || !wait.Key.StartsWith(prefix, StringComparison.Ordinal) ||
                 !FoundationMetadataLimits.FitsLiveWaitName(wait.Key[prefix.Length..]) || !FoundationMetadataLimits.FitsLiveWaitName(wait.Wait)))
                 throw RootShape();
 
@@ -21,8 +21,8 @@ public sealed partial class EfStore
                 ? journal with { Unsubscribe = true }
                 : journal with
                 {
-                    Subscribed = LowerRows(submitted.Subscribed, keepsEvents),
-                    Unsubscribed = LowerRows(submitted.Unsubscribed, keepsEvents)
+                    Subscribed = LowerRows(submitted.Subscribed),
+                    Unsubscribed = LowerRows(submitted.Unsubscribed)
                 };
         }
 
@@ -55,9 +55,9 @@ public sealed partial class EfStore
             }
         }
 
-        private static SubscriptionRow[] LowerRows(IReadOnlyList<SubscriptionRow> rows, bool keepsEvents) =>
+        private static SubscriptionRow[] LowerRows(IReadOnlyList<SubscriptionRow> rows) =>
             rows.Select(wait => new SubscriptionRow(wait.Key, wait.Instance, wait.Wait)
-                { FoundationTenant = keepsEvents ? wait.FoundationTenant : null, FoundationKeepsEvents = keepsEvents && wait.FoundationKeepsEvents })
+                { FoundationTenant = wait.FoundationTenant, FoundationKeepsEvents = wait.FoundationKeepsEvents })
                 .ToArray();
     }
 }

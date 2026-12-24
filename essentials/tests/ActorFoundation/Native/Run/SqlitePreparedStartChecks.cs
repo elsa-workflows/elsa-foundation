@@ -290,7 +290,7 @@ internal static class SqlitePreparedStartChecks
     {
         var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = path, ForeignKeys = true, Pooling = false }.ToString()).Options;
-        return KernelDb.ForSqliteRootShipped(options);
+        return KernelDb.ForRoots(options);
     }
 
     private static async Task<string?> BirthExecutableAsync(string path, string reference, CancellationToken token)
@@ -319,8 +319,8 @@ internal static class SqlitePreparedStartChecks
         var options = new DbContextOptionsBuilder<KernelDb>()
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
-        KernelDb Open() => KernelDb.ForSqliteRootShipped(options);
-        var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1), new());
+        KernelDb Open() => KernelDb.ForRoots(options);
+        var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
         var spec = new StartSpec(ActorType, "deadline");

@@ -13,8 +13,7 @@ internal static partial class SqliteHostLifetimeChecks
     {
         await InstallFoundationAsync(path, TimedJobKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
-        var definitions = new SqliteAdmissionDefinitions();
-        var store = new EfStore(() => OpenFoundationDb(path, definitions), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenFoundationDb(path), postgres: false, fenceInBatch);
         await using var db = OpenFoundationDb(path);
         using var releaseJob = new ManualResetEventSlim();
         var actor = new GatedJobActor(releaseJob);

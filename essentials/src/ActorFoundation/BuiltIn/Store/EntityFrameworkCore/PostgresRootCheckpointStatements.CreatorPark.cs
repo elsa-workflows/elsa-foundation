@@ -13,13 +13,13 @@ internal sealed partial class PostgresRootCheckpointStatements
         var parent = start.Parent;
         var effects = park.ChildEffects;
         // A detached creator has the issuing actor in the physical Sender but no attached Parent.
-        if (creator.BindFoundationChild != (creator.Sender is not null) || creator.BindFoundationChild && !db.UsesRootChildren ||
-            (parent is null ? !db.UsesRootAuthoredEvents || effects is not null
+        if (creator.BindFoundationChild != (creator.Sender is not null) ||
+            (parent is null ? effects is not null
                 : creator.Sender != parent || effects is null)) return false;
         var fingerprint = CreationProtocol.Fingerprint(creator.Start, creator.Kind, creator.Payload);
         if (fingerprint is null) return false;
-        var family = RootStatePrefix(db);
-        var retained = await db.Messages.FromSqlInterpolated(AddRootWire(db, $"""
+        var family = RootState.Prefix;
+        var retained = await db.Messages.FromSqlInterpolated(AddRootWire($"""
             WITH kept AS (
                 UPDATE "Messages" m SET "Done" = true, "Trial" = 0, "FoundationKeptBy" = {(short)ParkKeepReason.Consumed}
                 FROM "FoundationRootBirths" b
