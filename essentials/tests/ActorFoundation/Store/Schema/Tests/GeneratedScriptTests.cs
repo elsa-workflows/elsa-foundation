@@ -63,6 +63,33 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
         Assert.Contains(NoHistory, error, StringComparison.Ordinal);
     }
 
+    /// <summary>A valid store of the previous version has another marker than the script leaves, and is upgraded.</summary>
+    [SkippableFact]
+    public async Task It_upgrades_a_store_when_a_later_migration_moves_the_version_marker()
+    {
+        var (database, _) = await CreateStoreAsync("SELECT 1 WHERE false");
+        var later = LaterMigration.Script();
+
+        Assert.Equal((0, ""), await server.RunAsync(database, later));
+        var upgraded = await server.DumpAsync(database);
+        Assert.Contains($"\t{LaterMigration.MessageProtocol}\t", upgraded, StringComparison.Ordinal);
+        Assert.Equal((0, ""), await server.RunAsync(database, later));
+
+        Assert.Equal(upgraded, await server.DumpAsync(database));
+    }
+
+    /// <summary>Each migration has its own transaction, so a check in the first one alone would let psql run the later migration.</summary>
+    [SkippableFact]
+    public async Task It_keeps_a_later_migration_from_running_when_psql_continues_after_the_refusal()
+    {
+        var (database, before) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = 41");
+
+        var (_, error) = await server.RunAsync(database, LaterMigration.Script(), stopOnError: false);
+
+        Assert.Equal(before, await server.DumpAsync(database));
+        Assert.Contains(OtherVersion, error, StringComparison.Ordinal);
+    }
+
     private async Task<(string Database, string Dump)> CreateStoreAsync(string damage)
     {
         var database = await server.CreateDatabaseAsync();
