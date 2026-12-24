@@ -279,7 +279,7 @@ public sealed class CodeFirstDynamicConformanceTests
     [InlineData(true)]
     public async Task Typed_authoring_and_publication_use_the_same_input_member_contract(bool sourceLiteral)
     {
-        var state = new MemberScopedWorkflow(sourceLiteral).Compile("version-1");
+        var state = new MemberScopedWorkflow(sourceLiteral).Compile();
         var child = Assert.Single(Assert.Single(CreateStructureService().ProjectChildren(state.RootActivity)).Activities);
         var authored = Assert.Single(child.Inputs).Value.Value!.Value;
         Assert.Equal("retained name", authored.GetProperty("member_name").GetString());
@@ -295,12 +295,7 @@ public sealed class CodeFirstDynamicConformanceTests
     [Fact]
     public async Task EquivalentGeneratedCodeFirstAndDynamicDefinitionsCompileToTheSameCanonicalBindingsAndHash()
     {
-        // Declare the same canonical request boundary on both fixture states. This preserves the
-        // generated-node/binding/hash comparison; it does not add a code-first builder input API.
-        var codeFirstState = new ConformanceWorkflow().Compile("version-1") with
-        {
-            Inputs = [InputDefinition("customer-id", "Object")]
-        };
+        var codeFirstState = new ConformanceWorkflow().Compile();
         var dynamicState = DynamicState();
 
         var codeFirst = await CompileAsync(codeFirstState);
@@ -343,7 +338,7 @@ public sealed class CodeFirstDynamicConformanceTests
     [Fact]
     public async Task CodeFirstAndDynamicDefinitionsReceiveTheSamePublicationValidation()
     {
-        var codeFirstState = new InvalidLiteralWorkflow().Compile("version-1");
+        var codeFirstState = new InvalidLiteralWorkflow().Compile();
         var dynamicState = InvalidLiteralDynamicState();
 
         var codeFirst = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(codeFirstState));
@@ -411,7 +406,10 @@ public sealed class CodeFirstDynamicConformanceTests
             Input("literal", "fixed", "Literal"),
             Input("fallback", null, "Default"));
 
-        return State([producer, consumer], [retry]) with { Inputs = [InputDefinition("customer-id", "Object")] };
+        return State([producer, consumer], [retry]) with
+        {
+            Inputs = [InputDefinition("customer-id", "String") with { DisplayName = "CustomerId", IsRequired = true }]
+        };
     }
 
     private static WorkflowDefinitionState InvalidLiteralDynamicState() =>

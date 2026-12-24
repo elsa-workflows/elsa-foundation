@@ -88,7 +88,8 @@ public static class PlanCommand
     /// <summary>The computation a plan stands for. The publish job recomputes it to check that nothing moved since the pack job.</summary>
     public static VersionComputation Compute(GitRepository git, PublishPlan plan, PublishedVersions record) =>
         plan.Mode == PublishMode.Candidate
-            ? VersionCalculator.ComputeCandidate(git, plan.Commit, record, ReleasePackages.Read(git, plan.Commit))
+            ? VersionCalculator.ComputeCandidate(git, plan.Commit, record,
+                ReleasePackages.ReadBuiltFromSource(git, plan.Commit), ReleasePackages.ReadDefaultFeed(git, plan.Commit))
             : VersionCalculator.Compute(git, plan.Commit, record, plan.Forced);
 
     private static bool Descends(GitRepository git, string commit, PublishedVersions record) =>

@@ -1042,7 +1042,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         baselineUnavailable={baselineQuery.isError}
         readOnly={providerReadOnly}
         capabilitiesUnavailable={capabilitiesQuery.isError || !capabilitiesQuery.data}
-        renderOutputValue={draft.provider.providerKey === "elsa.activity-graph" ? output => <ProviderEditorBoundary label="Output value editor" onFailure={() => setProviderEditorFailed(true)}><Suspense fallback={<p role="status">Loading value source…</p>}><ActivityGraphOutputValueEditor output={output} typeCapabilities={capabilitiesQuery.data?.types ?? []} onRevealStep={revealOutputStep} context={context} definitionId={draft.definitionId} draftId={draft.draftId} revision={draft.revision} providerKey={draft.provider.providerKey} providerSchemaVersion={draft.provider.schemaVersion} manifestFingerprint={draft.provider.manifestFingerprint} contract={draft.contract} expressionEditors={expressionEditors} value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }} readOnly={providerReadOnly} onChange={updateImplementation} /></Suspense></ProviderEditorBoundary> : undefined}
+        renderOutputValue={draft.provider.providerKey === "elsa.activity-graph" ? output => <ProviderEditorBoundary label="Output value editor" onFailure={() => setProviderEditorFailed(true)}><Suspense fallback={<p role="status">Loading value source…</p>}><ActivityGraphOutputValueEditor output={output} onRevealStep={revealOutputStep} context={context} definitionId={draft.definitionId} draftId={draft.draftId} revision={draft.revision} providerKey={draft.provider.providerKey} providerSchemaVersion={draft.provider.schemaVersion} manifestFingerprint={draft.provider.manifestFingerprint} contract={draft.contract} expressionEditors={expressionEditors} value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }} readOnly={providerReadOnly} onChange={updateImplementation} /></Suspense></ProviderEditorBoundary> : undefined}
         onChange={updateContract}
         onLocalValidityChange={updateLocalContractValidity}
       /></div>}
@@ -1227,7 +1227,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       publishedRunAvailability={publishedTestRunAvailability}
       definitionLabel={definitionLabel}
       inputEditors={inputEditors}
-      typeCapabilities={capabilitiesQuery.data?.types ?? []}
       expressionEditors={expressionEditors}
       prepareExactRevision={prepareExactTestRunRevision}
       onFocusDiagnostic={focusDiagnostic}

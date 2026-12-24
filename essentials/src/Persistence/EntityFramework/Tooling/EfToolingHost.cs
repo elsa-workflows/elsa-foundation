@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
@@ -210,7 +211,7 @@ public static class EfToolingHost
         if (command == EfToolingCommands.List)
             return ListModules(ordered);
 
-        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!, request.Schema);
+        var (kept, skipped) = LeaveOut(request.Selection, ordered, provider!);
         var response = await Run(kept);
         response.Skipped = skipped;
         return response;
@@ -477,20 +478,16 @@ public static class EfToolingHost
     /// such a module still refuses. A selection never becomes empty, and never loses a module that another one needs: it refuses.
     /// </summary>
     internal static (IReadOnlyList<EfModuleDescriptor> Kept, IReadOnlyList<string>? Skipped) LeaveOut(
-        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider, string? schema)
+        EfToolingSelection? selection, IReadOnlyList<EfModuleDescriptor> modules, string provider)
     {
         if (selection is { Kind: not (EfToolingSelection.AllKind or EfToolingSelection.FromHostKind) })
-        {
-            string[] schemaless = string.IsNullOrWhiteSpace(schema) ? [] : [.. modules.Where(module => module.ConnectsItself).Select(module => module.Name)];
-            return schemaless.Length == 0 ? (modules, null) : throw EfToolingRefusal.Resolution("module-uses-default-schema",
-                "A selected module always uses the default schema of its own connection. Run it without a schema.", schemaless);
-        }
+            return (modules, null);
 
         var all = selection is not { Kind: EfToolingSelection.FromHostKind };
         var skipped = modules
             .Select(module => (Module: module, Reason:
                 all && module.ProviderContext(provider) is null ? $"'{module.Name}' does not support {provider}."
-                : module.ConnectsItself ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name}, its connection and no schema."
+                : module.ConnectsItself ? $"'{module.Name}' has database settings of its own. Run this for it with --modules {module.Name}, its connection and the same --schema, if any."
                 : null))
             .Where(entry => entry.Reason is not null).ToArray();
         var kept = modules.Except(skipped.Select(entry => entry.Module)).ToArray();
@@ -693,11 +690,7 @@ public static class EfToolingHost
                 return new EfModuleArtifact(
                     entry,
                     EfMigrationPlan.ScriptFileName(order, descriptor.Name),
-                    // The MySQL rewrite (#1914) sits inside the normalizer's argument on purpose: everything
-                    // downstream — the per-file sha256, script-check's byte comparison, the artifact's determinism —
-                    // reads the artifact, so putting it anywhere later would leave all three describing text
-                    // no server could run. It is a no-op for every other provider.
-                    EfToolingLineEndings.Utf8Lf(EfMySqlIdempotentScript.Rewrite(provider, descriptor.Name, script!)),
+                    EfToolingLineEndings.Utf8Lf(script!),
                     packages[entry.Assembly]);
             })
             .ToArray();
@@ -843,20 +836,7 @@ public static class EfToolingHost
         {
             using var context = CreateContext(descriptor, contextType, provider, PlaceholderConnection(provider), schema);
             var ids = context.GetService<IMigrationsAssembly>().Migrations.Keys.ToArray();
-            var script = generate
-                // Script and Idempotent together, exactly as `dotnet ef migrations script --idempotent`
-                // composes them: Idempotent alone drops the batch separators each engine's own client needs.
-                ? context.GetService<IMigrator>().GenerateScript(null, null, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent)
-                : null;
-            if (script is not null && provider == "PostgreSql")
-            {
-                script = EfPostgreSqlScript.Rewrite(
-                    descriptor.Name,
-                    script,
-                    context.GetService<IHistoryRepository>().GetCreateIfNotExistsScript(),
-                    (context as IEfMigrationPrecondition)?.GetScriptSql());
-            }
-
+            var script = generate ? GenerateScript(context, descriptor, provider) : null;
             return (new EfModulePlanEntry(order, descriptor, contextType.Name, ids, actions[descriptor.Name]), script);
         }
         catch (Exception failure) when (failure is not EfToolingRefusal and not OperationCanceledException)
@@ -865,6 +845,37 @@ public static class EfToolingHost
                 "module-generation-failed",
                 $"'{descriptor.Name}' could not be read for {provider} from {contextType.Name}: {failure.Message}");
         }
+    }
+
+    /// <summary>EF's idempotent script, changed so that a DBA can run it and a failure does not go unnoticed.</summary>
+    private static string GenerateScript(DbContext context, EfModuleDescriptor descriptor, string provider)
+    {
+        // Script and Idempotent together, exactly as `dotnet ef migrations script --idempotent`
+        // composes them: Idempotent alone drops the batch separators each engine's own client needs.
+        var script = context.GetService<IMigrator>().GenerateScript(null, null, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent);
+        var history = context.GetService<IHistoryRepository>().GetCreateIfNotExistsScript();
+        return provider switch
+        {
+            "PostgreSql" => EfPostgreSqlScript.Rewrite(descriptor.Name, script, history, (context as IEfMigrationPrecondition)?.GetScriptSql()),
+            "SqlServer" => EfSqlServerScript.Rewrite(descriptor.Name, script, history),
+            "MySql" => EfMySqlIdempotentScript.Rewrite(descriptor.Name, script, descriptor.HistoryTableName, history, MySqlMigrations(context)),
+            _ => throw new InvalidOperationException($"Unreachable: '{provider}' passed validation without a script format.")
+        };
+    }
+
+    private static IReadOnlyList<EfMySqlMigration> MySqlMigrations(DbContext context)
+    {
+        var assembly = context.GetService<IMigrationsAssembly>();
+        var history = context.GetService<IHistoryRepository>();
+        return
+        [
+            .. assembly.Migrations.Select(migration => new EfMySqlMigration(
+                history.GetBeginIfNotExistsScript(migration.Key),
+                [
+                    .. assembly.CreateMigration(migration.Value, context.Database.ProviderName!).UpOperations
+                        .OfType<CreateTableOperation>().Select(table => table.Name)
+                ]))
+        ];
     }
 
     /// <summary>

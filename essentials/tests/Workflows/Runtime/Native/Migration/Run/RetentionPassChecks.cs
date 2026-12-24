@@ -244,7 +244,7 @@ internal static class RetentionPassChecks
         check(waits.SequenceEqual([8, 16, 20]), "the pass waits after every eight offers, so callers never queue behind a whole page");
     }
 
-    private static Task NoWait(Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken token) => Task.CompletedTask;
+    private static Task NoWait(Contract.BoundScope scope, IReadOnlyList<Contract.ActorRef> actors, CancellationToken token) => Task.CompletedTask;
 
     private static async Task PumpAsync(IScopeActivation active)
     {

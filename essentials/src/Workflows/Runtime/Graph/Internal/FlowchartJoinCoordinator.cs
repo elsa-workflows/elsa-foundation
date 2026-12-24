@@ -186,8 +186,8 @@ public sealed class FlowchartJoinCoordinator(IFlowchartPolicyRegistry policyRegi
         var connectionId = graph.GetConnectionId(connection);
 
         // Absorption at the loop boundary — the failure mode to test hardest. A backward edge is
-        // where the next iteration begins, and its target is a loop head, which by the ambiguous-loopback rule
-        // has exactly one inbound and therefore never joins. Emitting here would either mint an iteration scope
+        // where the next iteration begins, and its target is a loop head, which never waits for one.
+        // Emitting here would either mint an iteration scope
         // for an iteration that is not happening, or leave a dead arrival keyed to a future iteration where a
         // live branch could pair with it. Neither is a token that exists, so nothing crosses.
         if (graph.IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId))
@@ -268,7 +268,7 @@ public sealed class FlowchartJoinCoordinator(IFlowchartPolicyRegistry policyRegi
         if (StringComparer.Ordinal.Equals(policyKind, FlowchartPolicyKinds.Merge))
             return false;
 
-        var inboundConnections = graph.GetInboundConnections(targetNodeId);
+        var inboundConnections = graph.GetForwardInboundConnections(targetNodeId);
         if (inboundConnections.Count <= 1)
             return false;
 
@@ -330,7 +330,7 @@ public sealed class FlowchartJoinCoordinator(IFlowchartPolicyRegistry policyRegi
             .Select(arrival => arrival.GetAnswerKey())
             .ToHashSet();
 
-        return graph.GetInboundConnections(group.TargetNodeId)
+        return graph.GetForwardInboundConnections(group.TargetNodeId)
             .Where(inbound => !answered.Contains(inbound.GetAnswerKey()))
             .Select(inbound => inbound.Source.NodeId)
             .Distinct(StringComparer.Ordinal)

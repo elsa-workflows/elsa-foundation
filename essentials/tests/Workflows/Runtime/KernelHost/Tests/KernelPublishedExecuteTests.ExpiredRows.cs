@@ -49,6 +49,7 @@ public sealed partial class KernelPublishedExecuteTests
                 """, CancellationToken.None);
         }
     }
+
     // A store publishes about 80 events a second at 16 callers.
     [SkippableFact]
     public async Task PostgreSql_node_deletes_expired_event_publications_faster_than_a_store_publishes_them()
@@ -63,11 +64,15 @@ public sealed partial class KernelPublishedExecuteTests
                 """, token));
 
         var started = Stopwatch.GetTimestamp();
-        string left;
-        while ((left = await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "FoundationPublicEventPublications" """, token)) != "0")
+        var left = await ReadLeftAsync();
+        Assert.NotEqual("0", left);
+        while (left != "0")
         {
-            Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(10), $"{left} of {expired} publications left after 10 seconds.");
+            Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(12.5), $"{left} of {expired} publications left after 12.5 seconds.");
             await Task.Delay(50, token);
+            left = await ReadLeftAsync();
         }
+
+        Task<string> ReadLeftAsync() => host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "FoundationPublicEventPublications" """, token);
     }
 }

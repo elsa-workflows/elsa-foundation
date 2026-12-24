@@ -1,29 +1,43 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Stores;
+using Elsa.Secrets.Management.Descriptors;
+using Elsa.Secrets.Management.List;
+using Elsa.Secrets.Management.Rotate;
+using Elsa.Secrets.Management.Update;
+using Elsa.Serialization.Core;
 
 namespace Elsa.Secrets;
 
 /// <summary>
-/// The owner's source-generated serializer context handed to the module endpoint group. The
-/// operations currently perform their own serialization over the module's runtime-configured
-/// options (camel-cased string enums), so this context only mirrors that shape for the group.
+/// Every body the Secrets API reads or writes. The metadata is generated because the framework caches reflected
+/// metadata statically, and that cache would keep this module's types alive after the module is unloaded.
 /// </summary>
 [JsonSourceGenerationOptions(
     PropertyNameCaseInsensitive = false,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    UseStringEnumConverter = true,
     GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(SecretMetadata))]
+[JsonSerializable(typeof(ListSecretsResponse))]
+[JsonSerializable(typeof(SecretPickerRequest))]
+[JsonSerializable(typeof(SecretPickerResponse))]
+[JsonSerializable(typeof(SecretDescriptorsResponse))]
+[JsonSerializable(typeof(CreateSecretRequest))]
+[JsonSerializable(typeof(UpdateSecretApiRequest))]
+[JsonSerializable(typeof(RotateSecretApiRequest))]
+[JsonSerializable(typeof(SecretTestResult))]
+[JsonSerializable(typeof(InvalidSecretQuery))]
 internal partial class SecretsJsonContext : JsonSerializerContext
 {
     internal static SecretsJsonContext WireContext { get; } = new(CreateWireOptions());
 
-    private static System.Text.Json.JsonSerializerOptions CreateWireOptions()
+    private static JsonSerializerOptions CreateWireOptions()
     {
-        var options = Elsa.Serialization.Core.JsonBaseline.CreateCopy();
-        Elsa.Serialization.Core.StrictDateTimeConverters.Configure(options, apiMode: true);
-        options.Converters.Add(new JsonStringEnumConverter());
+        var options = JsonBaseline.CreateCopy();
+        StrictDateTimeConverters.Configure(options, apiMode: true);
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         return options;
     }
-
 }

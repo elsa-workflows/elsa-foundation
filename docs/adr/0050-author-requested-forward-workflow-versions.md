@@ -39,6 +39,6 @@ The decision makes forward author-requested labels admissible; it does not assig
 
 ## Linked work
 
-- [Workflow Version Override specification](../../specs/142-workflow-version-override/spec.md)
-- [Implementation plan](../../specs/142-workflow-version-override/plan.md)
+- [Workflow Version Override specification](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/142-workflow-version-override/spec.md)
+- [Implementation plan](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/142-workflow-version-override/plan.md)
 - [Workflow definitions reconcile from and export to Git](0034-workflow-definitions-reconcile-from-and-export-to-git.md)

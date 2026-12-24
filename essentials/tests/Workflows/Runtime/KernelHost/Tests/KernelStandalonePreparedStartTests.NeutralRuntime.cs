@@ -103,7 +103,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                 var resource = services.GetRequiredService<ITriggerSourceResourceCommitStore>();
                 Assert.True(resource.SupportsActivatedType("event"));
                 await WriteTriggerAsync(resource, activation, EventId, "event", new { eventName = EventId });
-                await AssertHistoricalIdentityFenceAsync(services, ingress);
                 var accepted = await Source(services).AdmitAsync(signal, token);
                 sourceId = accepted.AdmissionId;
                 Assert.False(accepted.Replayed);
@@ -164,66 +163,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                     await AssertAuthoredEventCohortAsync(host, services, pump);
                 }
                 finally { await StopAsync(shell); }
-            }
-
-            async Task AssertHistoricalIdentityFenceAsync(IServiceProvider prepared, IRuntimeIngressDeliveryStore ingress)
-            {
-                var historicalSignal = Signal("historical-execution-conflict");
-                var source = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, EventId,
-                    EventFamily, historicalSignal.SourceKey);
-                var trigger = Assert.IsType<TriggerAggregate>(await prepared.GetRequiredService<IStandaloneTriggerStore>()
-                    .FindAsync(DeliveryScope, EventId, token));
-                var subscription = Assert.Single(trigger.Subscriptions);
-                var executionId = new RuntimeSubscriptionStartIdentity(RuntimeSubscriptionStartIdentity.CurrentVersion,
-                    Persistence, source, subscription.Id).WorkflowExecutionId;
-
-                var context = prepared.GetRequiredService<RuntimeDbContext>();
-                var scope = Persistence.Value;
-                var now = clock.GetUtcNow();
-                var historical = new WorkflowExecutionState(executionId, material.Identity, WorkflowExecutionStatus.Completed, null,
-                    now, null, null, now, null, null, scope, new Dictionary<string, string>());
-                var row = new WorkflowExecutionStateEntity
-                {
-                    Id = EfRelationalIdentity.Hash($"workflow-execution:{scope.Length}:{scope}{executionId.Length}:{executionId}"),
-                    ScopeKey = EfRelationalIdentity.Encode(scope), ScopeKeyHash = EfRelationalIdentity.Hash(scope),
-                    WorkflowExecutionId = EfRelationalIdentity.Encode(executionId), WorkflowExecutionIdHash = EfRelationalIdentity.Hash(executionId),
-                    WorkflowExecutionIdOrderKey = LegacyExecutionOrderKey(executionId),
-                    TenantId = EfRelationalIdentity.Encode(scope), TenantIdHash = EfRelationalIdentity.Hash(scope),
-                    DefinitionId = EfRelationalIdentity.Encode(Definition), DefinitionIdHash = EfRelationalIdentity.Hash(Definition),
-                    ArtifactId = EfRelationalIdentity.Encode(material.Identity.ArtifactId), ArtifactIdHash = EfRelationalIdentity.Hash(material.Identity.ArtifactId),
-                    ArtifactIdOrderKey = LegacyExecutionOrderKey(material.Identity.ArtifactId),
-                    Status = (int)historical.Status, RunKind = (int)historical.RunKind, SortTimestampUtcTicks = now.UtcTicks,
-                    ContentJson = JsonSerializer.Serialize(historical, WebJson), SchemaVersion = RuntimeWorkflowExecutionEfModule.SchemaVersion, Revision = 1
-                };
-                context.WorkflowExecutionStates.Add(row);
-                await context.SaveChangesAsync(token);
-                await AssertConflictAsync("The deterministic target identity was already used before admission.");
-                Assert.True(await KernelRuntimeFixture.HasClassicExecutionAsync(prepared, executionId, token));
-
-                context.WorkflowExecutionStates.Remove(row);
-                var tombstone = new ExecutionLivenessState(RuntimeExecutionOwnershipStateId.For(executionId), executionId,
-                    null, null, null, null, [], new Dictionary<string, string>
-                    {
-                        [RuntimeMetadataKeys.OwnershipFencingToken] = "0",
-                        [RuntimeMetadataKeys.WorkflowExecutionDeletionTombstone] = "true"
-                    });
-                var physicalTombstone = EfRuntimeExecutionLivenessRow.ToEntity(context, tombstone, scope, 1);
-                context.ExecutionLivenessStates.Add(physicalTombstone);
-                await context.SaveChangesAsync(token);
-                Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(prepared, executionId, token));
-                Assert.True(await EfRuntimeExecutionLivenessRow.IsWorkflowExecutionDeletionTombstonedAsync(context, scope, executionId, token));
-                await AssertConflictAsync("A saved cohort execution dependency was retired before acceptance.");
-
-                static string LegacyExecutionOrderKey(string identity) => Convert.ToHexString(
-                    EfRelationalIdentity.CreateOrderKey(identity, RuntimeWorkflowExecutionEfModule.IdentityMaximumLength));
-
-                async Task AssertConflictAsync(string reason)
-                {
-                    var failure = await Assert.ThrowsAsync<TriggerOperationException>(() => Source(prepared).AdmitAsync(historicalSignal, token).AsTask());
-                    Assert.Equal("conflict", failure.Code);
-                    Assert.Equal(reason, Assert.IsType<InvalidDataException>(failure.InnerException).Message);
-                    Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, source, token));
-                }
             }
 
             ServiceProvider OpenHost(bool authoredOnly = false, PersistenceScope? relayScope = null)

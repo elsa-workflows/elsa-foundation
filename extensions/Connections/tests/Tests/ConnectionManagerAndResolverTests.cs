@@ -2,13 +2,12 @@ using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Exceptions;
 using Elsa.Connections.Core.Models;
 using Elsa.Connections.Services;
-using Elsa.Primitives.Persistence;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Management;
 using Elsa.Secrets.Types;
 using Elsa.Testing;
 using Microsoft.Extensions.Configuration;
@@ -263,7 +262,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             Name = "revoked-token",
             Value = "secret"
         });
-        await _secrets.RevokeAsync(Tenant, "revoked-token");
+        await RevokeSecretAsync("revoked-token");
         await _secrets.CreateAsync(Tenant, new CreateSecretRequest
         {
             Name = "expired-token",
@@ -1468,7 +1467,7 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
     {
         const string connectionName = "revoked-changed";
         await CreateConnectionAsync(connectionName, TokenValue("previous-value"));
-        await _secrets.RevokeAsync(Tenant, "connection:revoked-changed:token");
+        await RevokeSecretAsync("connection:revoked-changed:token");
 
         // No active version means no expected version, so Secrets reports a concurrent writer only as a plain
         // InvalidOperationException; the secret's changed metadata is what tells it from a fault.
@@ -1712,10 +1711,11 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
         {
             services.RemoveAll<IConnectionRepository>();
             services.AddSingleton<IConnectionRepository>(_ => new InterceptingConnectionRepository(new InMemoryConnectionRepository(), interceptor));
+            var secretManager = services.Last(service => service.ServiceType == typeof(ISecretManager)).ImplementationType!;
             services.RemoveAll<ISecretManager>();
             services.AddScoped<ISecretManager>(sp =>
             {
-                secretHooks.Inner = ActivatorUtilities.CreateInstance<DefaultSecretManager>(sp);
+                secretHooks.Inner = (ISecretManager)ActivatorUtilities.CreateInstance(sp, secretManager);
                 return secretHooks;
             });
             services.AddSingleton(logger);
@@ -1752,6 +1752,14 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
 
     private ValueTask<ConnectionMetadata> CreateConnectionAsync(string name, IDictionary<string, ConnectionSecretFieldInput>? secretFields = null) =>
         _manager.CreateAsync(Tenant, BearerConnection(name, secretFields ?? new Dictionary<string, ConnectionSecretFieldInput>()));
+
+    private async Task RevokeSecretAsync(string name)
+    {
+        var secrets = _provider.GetRequiredService<ISecretRepository>();
+        var secret = (await secrets.FindAsync(Tenant, name))!;
+        secret.Revoke();
+        await secrets.SaveAsync(secret);
+    }
 
     /// <summary>Checks that the store's failure was logged once at Error, naming the operation and whether a retry can help.</summary>
     private void AssertLoggedError(ConnectionStoreException failure, string operation, bool retryable = true)
@@ -1834,21 +1842,12 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
             return HideFind?.Invoke(name) == true ? null : await Inner.FindAsync(tenantId, name, cancellationToken);
         }
 
-        public ValueTask<Page<SecretMetadata>> ListAsync(string tenantId, SecretQuery query, CancellationToken cancellationToken = default) =>
-            Inner.ListAsync(tenantId, query, cancellationToken);
-
-        public ValueTask<SecretMetadata> UpdateAsync(string tenantId, string name, UpdateSecretMetadataRequest request, CancellationToken cancellationToken = default) =>
-            Inner.UpdateAsync(tenantId, name, request, cancellationToken);
-
         public ValueTask<SecretMetadata> RotateAsync(string tenantId, string name, RotateSecretRequest request, CancellationToken cancellationToken = default)
         {
             if (OnRotate?.Invoke(name) is { } fault)
                 throw fault;
             return Inner.RotateAsync(tenantId, name, request, cancellationToken);
         }
-
-        public ValueTask<SecretMetadata?> RevokeAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
-            Inner.RevokeAsync(tenantId, name, cancellationToken);
 
         public ValueTask<bool> DeleteAsync(string tenantId, string name, CancellationToken cancellationToken = default)
         {
@@ -1857,9 +1856,6 @@ public sealed class ConnectionManagerAndResolverTests : IAsyncDisposable
                 throw fault;
             return Inner.DeleteAsync(tenantId, name, cancellationToken);
         }
-
-        public ValueTask<SecretTestResult> TestAsync(string tenantId, string name, CancellationToken cancellationToken = default) =>
-            Inner.TestAsync(tenantId, name, cancellationToken);
     }
 
     private sealed class SaveInterceptor

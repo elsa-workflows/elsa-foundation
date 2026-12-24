@@ -37,14 +37,17 @@ internal static class InProcessShellHost
     /// <param name="runtimeConnection">The Runtime store's connection string.</param>
     /// <param name="addEngine">Adds the engine's hosting feature with its own store.</param>
     /// <param name="configureServices">Adds to the app's own services.</param>
+    /// <param name="schema">The host-wide database schema.</param>
     public static WebApplication Build(
         string directory,
         string runtimeProvider,
         string runtimeConnection,
         Action<ShellBuilder> addEngine,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        string? schema = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = directory });
+        builder.Configuration[EfSchema.ConfigurationKey] = schema;
         builder.Services.Configure<EfMigrateOptions>(options => options.Policy = EfMigratePolicy.Validate);
         configureServices?.Invoke(builder.Services);
         builder.Services.AddCShells(shells => shells

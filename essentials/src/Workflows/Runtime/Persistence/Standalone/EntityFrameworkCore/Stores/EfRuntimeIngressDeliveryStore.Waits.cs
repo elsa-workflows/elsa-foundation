@@ -29,11 +29,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore
         if (request.Candidate.SubscriptionDelivery!.WaitDelivery is not { } expected) return;
         if (PreparedStandaloneOnly)
         {
-            // Refuse any matching physical row. This is the same indexed range as the legacy bookmark reader,
-            // sampled in the source's serializable resource/recipient commit before any actor can start.
-            if (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(request.Candidate) ||
-                await EfBookmarkStimulusEvidence.HasMatchingRowAsync(context, request.Scope.Persistence.Value,
-                    expected.Candidate.StimulusType, expected.Candidate.StimulusHash, token))
+            if (!PreparedStandaloneWaitCohort.HasVerifiedEmptyWaits(request.Candidate))
                 throw new TriggerOperationException("unavailable", "The standalone request has an ordinary wait registration that this owner cannot resume.");
             return;
         }

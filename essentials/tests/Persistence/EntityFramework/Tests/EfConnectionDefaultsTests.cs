@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -74,6 +75,27 @@ public sealed class EfConnectionDefaultsTests
             configured, "OpenTelemetry", "Sqlite", null, null, "ElsaOpenTelemetry", "Data Source=elsa-opentelemetry.db"));
         Assert.Equal("Data Source=shared.db", EfConnectionDefaults.ResolveConnectionString(
             configured, "OpenTelemetry", "Sqlite", null, EfConnectionDefaults.ConnectionName, "ElsaOpenTelemetry", "Data Source=elsa-opentelemetry.db"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(";Options=;Search Path=public")]
+    [InlineData(";searchpath=app,public;Search Path=other")]
+    public void A_PostgreSql_connection_has_only_the_host_wide_schema_on_its_search_path(string settings)
+    {
+        var connection = "Host=db;Password='a;b'" + settings;
+        var services = new ConfigurationServices(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [EfSchema.ConfigurationKey] = "Elsa" }).Build());
+
+        var resolved = Resolve(services, "PostgreSql", connection, null);
+
+        // The later of two assignments wins, and what the string sets besides stays.
+        Assert.StartsWith(connection, resolved, StringComparison.Ordinal);
+        var builder = new DbConnectionStringBuilder { ConnectionString = resolved };
+        var paths = builder.Keys.Cast<string>().Where(key => key.StartsWith("search", StringComparison.OrdinalIgnoreCase)).ToArray();
+        Assert.NotEmpty(paths);
+        Assert.All(paths, key => Assert.Equal("\"Elsa\"", builder[key]));
+        Assert.Equal(connection, Resolve(services, "SqlServer", connection, null));
     }
 
     [Fact]

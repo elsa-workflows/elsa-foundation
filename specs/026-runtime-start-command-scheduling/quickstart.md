@@ -2,7 +2,7 @@
 
 > Supersession note (2026-06-11): this quickstart's start-node scheduling expectation is
 > superseded by
-> [070-workflow-root-activity-contract](../070-workflow-root-activity-contract/spec.md). Start now
+> [070-workflow-root-activity-contract](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/070-workflow-root-activity-contract/spec.md). Start now
 > schedules the executable root activity.
 
 Run the focused validation:

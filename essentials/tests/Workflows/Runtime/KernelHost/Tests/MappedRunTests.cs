@@ -815,13 +815,12 @@ public sealed class MappedRunTests
     }
 
     [Theory]
-    [InlineData(false, "null", "activity.graph.output-null")]
-    [InlineData(false, "42.5", null)]
-    [InlineData(true, "null", null)]
-    [InlineData(false, "\"not a number\"", "activity.graph.output-invalid")]
-    public async Task A_scoped_set_output_checks_the_evaluated_value(bool isNullable, string amountJson, string? faultCode)
+    [InlineData("42.5", null)]
+    [InlineData("null", null)]
+    [InlineData("\"not a number\"", "activity.graph.output-invalid")]
+    public async Task A_scoped_set_output_checks_the_evaluated_value(string amountJson, string? faultCode)
     {
-        var graph = MappingStructureTests.Graph("approve", out _, isNullable: isNullable, amount: Request("amount", "amount"), outputType: "Double");
+        var graph = MappingStructureTests.Graph("approve", out _, amount: Request("amount", "amount"), outputType: "Double");
         var root = Sequence("root", graph, SetOutput("approved", "approved", VariableRead("value", "v-out")),
             SetOutput("legacy", "legacy", Literal("value", null)));
         var workflow = MapPrototype(Executable(root, Variable("v-out", "out")));

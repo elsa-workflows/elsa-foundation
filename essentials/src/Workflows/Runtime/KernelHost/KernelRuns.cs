@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Kernel.Foundation.Contracts;
+using Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelHost;
 
@@ -57,6 +59,33 @@ public sealed class KernelRuns
         await _reads(cancellationToken) is IActorCommittedStateReads state
             ? await state.ReadCommittedStateAsync(Tenant, actor, cancellationToken)
             : null;
+
+    /// <summary>
+    /// Whether this run has done all it can for now: it goes on when an event or a timer reaches it, or when an operator
+    /// steps in. A run that waits for its own background work or for a child run is still working.
+    /// </summary>
+    public async ValueTask<bool> IsWaitingAsync(ActorRef actor, CancellationToken cancellationToken = default) =>
+        await ReadCommittedStateAsync(actor, cancellationToken) is { Status: ActorStatus.Running } run &&
+        (run.Parked || run.State is { } json && JsonSerializer.Deserialize<NativeState>(json) is
+            { Agenda.Count: 0, Waits: { Count: > 0 } waits } && waits.Values.All(wait => wait.Kind is "event" or "timer"));
+
+    /// <summary>The message of the fault that ended this run, when its journal recorded one.</summary>
+    public async ValueTask<string?> ReadFaultAsync(ActorRef actor, CancellationToken cancellationToken = default)
+    {
+        PageToken? from = null;
+        do
+        {
+            var page = await TailAsync(actor, from, cancellationToken);
+            foreach (var entry in page.Items)
+            {
+                using var json = JsonDocument.Parse(entry.Entry);
+                if (NativeStructuralJournal.Read(json.RootElement, out var record) && record is { Kind: NativeJournalKind.Incident, Open: false })
+                    return record.Message ?? record.Code;
+            }
+            from = page.Items.Count == 0 ? null : page.Next;
+        } while (from is not null);
+        return null;
+    }
 
     internal async ValueTask<bool> SupportsAssignmentCaptureAsync(CancellationToken token) =>
         await _reads(token) is IActorAssignmentCapture { SupportsAssignmentCapture: true };
