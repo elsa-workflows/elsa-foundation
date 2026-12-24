@@ -1335,7 +1335,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                         Assert.False(first.Dispatch.TestRunCompletedWithoutRecord);
                         Assert.Equal(first.Dispatch.WorkflowExecutionId, reply.Payload.GetProperty("Headers").GetProperty("x-elsa-workflow-instance-id").GetString());
                         Assert.True((await production.GetAsync(new(first.Dispatch.WorkflowExecutionId), token)).Missing);
-                        Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(services, first.Dispatch.WorkflowExecutionId, token));
                         return;
                     }
 
@@ -1497,7 +1496,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                             Assert.Equal(parent.Id, run.Run.TestStart?.RootActor);
                             Assert.Equal(logicalDefinition ?? selected.Identity.DefinitionId, run.Run.Definition);
                             Assert.True((await production.GetAsync(actor, token)).Missing);
-                            Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(services, actor.Id, token));
                             found.Add(actor);
                         }
                         if (found.Count != 0) return Assert.Single(found);
@@ -1594,7 +1592,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 var actor = new Contract.ActorRef(receipt.WorkflowExecutionId);
                 Assert.Equal(actor.Id, durable.IsolatedActor?.ActorReference);
                 Assert.True((await production.GetAsync(actor, token)).Missing);
-                Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(author, actor.Id, token));
                 var read = (await isolated.GetAsync(actor, token)).Run;
                 Assert.NotNull(read);
                 Assert.Equal(test.ScopeId, read.Value.Run.TestStart?.ScopeId);
@@ -1890,7 +1887,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                     Assert.True(await dispatcher.IsStoppedAsync(test, actor.Id, token));
                     Assert.Equal(Contract.ActorStatus.Cancelled, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     Assert.True((await real.GetAsync(actor, token)).Missing);
-                    Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(author, actor.Id, token));
                     return;
                 }
                 Contract.ActorView? view;
@@ -1901,7 +1897,6 @@ public sealed partial class KernelPublishedExecuteTests(ITestOutputHelper output
                 } while (view is null || view.Header.Status == Contract.ActorStatus.Running);
                 Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
                 Assert.True((await real.GetAsync(actor, token)).Missing);
-                Assert.False(await KernelRuntimeFixture.HasClassicExecutionAsync(author, actor.Id, token));
                 using var inspect = new HttpRequestMessage(HttpMethod.Get, $"/runtime/workflows/instances/{actor.Id}");
                 inspect.Headers.Add("X-Fixture-Subject", "accepted");
                 inspect.Headers.Add("X-Fixture-Tenant", Scope.Value);

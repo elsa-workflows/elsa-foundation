@@ -5,31 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
-/// <summary>Checks and touches each test scope a checkpoint admits work into, once, through its shared EF transaction.</summary>
-internal static class EfRuntimeCheckpointTestScopeParticipantStaging
+/// <summary>Checks in the caller's transaction that a test scope still admits work.</summary>
+internal static class EfWorkflowTestScopeGuard
 {
-    /// <param name="admitted">The scope records this checkpoint already read and touched, by scope ID.</param>
-    public static async ValueTask AssertOpenAndStageAsync(
-        RuntimeDbContext context,
-        WorkflowTestScope expected,
-        DateTimeOffset occurredAt,
-        string accessScope,
-        Dictionary<string, WorkflowTestScopeRecord> admitted,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(expected);
-        if (admitted.TryGetValue(expected.ScopeId, out var persisted))
-        {
-            WorkflowTestScopeAdmission.EnsureOpen(persisted, expected, occurredAt);
-            return;
-        }
-
-        var (row, current) = await RequireOpenAsync(context, expected, occurredAt, accessScope, cancellationToken);
-        // The revision-only write fences this admission against a concurrent close in the same transaction.
-        WorkflowTestScopeEfSupport.StageAdmission(row);
-        admitted.Add(expected.ScopeId, current);
-    }
-
     internal static async ValueTask<(Entities.WorkflowTestScopeEntity Row, WorkflowTestScopeRecord Record)> RequireOpenAsync(
         RuntimeDbContext context, WorkflowTestScope expected, DateTimeOffset occurredAt, string accessScope,
         CancellationToken cancellationToken)

@@ -30,9 +30,6 @@ internal static class RuntimeSchemaWriteVersion
         CanWrite(context, StandaloneTriggersEfModule.SchemaFamily, StandaloneTriggersEfModule.SchemaVersion) &&
         CanWrite(context, RuntimeTriggerBindingEfModule.SchemaFamily, RuntimeTriggerBindingEfModule.SchemaVersion) &&
         CanWrite(context, RuntimePostCommitOutboxEfModule.SchemaFamily, RuntimePostCommitOutboxEfModule.SchemaVersion) &&
-        CanWrite(context, RuntimeSchedulerWorkEfModule.SchemaFamily, RuntimeSchedulerWorkEfModule.IngressSchemaVersion) &&
-        CanWrite(context, RuntimeWorkflowExecutionEfModule.SchemaFamily, RuntimeWorkflowExecutionEfModule.IngressSchemaVersion) &&
-        CanWrite(context, RuntimeModelStateEfModule.SchemaFamily, RuntimeModelStateEfModule.IngressSchemaVersion) &&
         CanWrite(context, RuntimeArtifactEfModule.SchemaFamily, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion) &&
         CanWrite(context, RuntimeOperationalStateEfModule.SchemaFamily, RuntimeOperationalStateEfModule.StandaloneScheduleSchemaVersion);
 
@@ -54,12 +51,6 @@ internal static class RuntimeSchemaWriteVersion
         For(context, StandaloneTriggersEfModule.SchemaFamily, StandaloneTriggersEfModule.SchemaVersion, storedVersion);
     internal static string TriggerBinding(RuntimeDbContext context, string? storedVersion = null) =>
         For(context, RuntimeTriggerBindingEfModule.SchemaFamily, RuntimeTriggerBindingEfModule.SchemaVersion, storedVersion);
-    internal static bool SupportsTimerHistory(RuntimeDbContext context) =>
-        CanWrite(context, RuntimeOperationalStateEfModule.SchemaFamily, RuntimeOperationalStateEfModule.TimerHistorySchemaVersion);
-
-    internal static string TimerHistory(RuntimeDbContext context, string? storedVersion = null) =>
-        For(context, RuntimeOperationalStateEfModule.SchemaFamily, RuntimeOperationalStateEfModule.TimerHistorySchemaVersion, storedVersion);
-
     private static bool CanWrite(RuntimeDbContext context, string familyName, string minimum)
     {
         var gate = FindGate(context);

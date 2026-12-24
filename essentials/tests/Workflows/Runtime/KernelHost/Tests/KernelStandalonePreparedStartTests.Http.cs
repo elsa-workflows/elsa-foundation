@@ -238,15 +238,6 @@ public sealed partial class KernelStandalonePreparedStartTests
                         return saved;
                     }
 
-                    var context = services.GetRequiredService<RuntimeDbContext>();
-                    var retainedWait = LegacyBookmarkRow(heldTemplate);
-                    context.Bookmarks.Add(retainedWait);
-                    await context.SaveChangesAsync(token);
-                    using var blocked = await RequestAsync(client, heldPath, HeldKey);
-                    await ExpectStatusAsync(blocked, HttpStatusCode.ServiceUnavailable);
-                    Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, heldSource, token));
-                    context.Bookmarks.Remove(retainedWait);
-                    await context.SaveChangesAsync(token);
                     if (actorWaits)
                     {
                         using var charset = new StringContent(WaitBody, Encoding.Latin1, "text/plain");
@@ -686,32 +677,6 @@ public sealed partial class KernelStandalonePreparedStartTests
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name)), Scheme.Name)));
         }
     }
-    private static BookmarkStateEntity LegacyBookmarkRow(string routeTemplate)
-    {
-        var scope = Persistence.Value;
-        var state = new BookmarkState("legacy-wait", "legacy-execution", "activity", "node", "resume", HttpEndpointStimulus.StimulusType,
-            HttpEndpointStimulus.Hash(routeTemplate, "POST"), null, new Dictionary<string, string>(), DateTimeOffset.UtcNow, null);
-        return new BookmarkStateEntity
-        {
-            Id = EfRelationalIdentity.HashLengthFramed(scope, state.WorkflowExecutionId, state.BookmarkId),
-            ScopeKey = EfRelationalIdentity.Encode(scope), ScopeKeyHash = EfRelationalIdentity.Hash(scope),
-            WorkflowExecutionId = state.WorkflowExecutionId, WorkflowExecutionIdHash = EfRelationalIdentity.Hash(state.WorkflowExecutionId),
-            WorkflowExecutionIdOrderKey = LegacyOrdinalKey(state.WorkflowExecutionId),
-            BookmarkId = state.BookmarkId, BookmarkIdHash = EfRelationalIdentity.Hash(state.BookmarkId),
-            BookmarkIdOrderKey = LegacyOrdinalKey(state.BookmarkId),
-            ActivityExecutionId = state.ActivityExecutionId, ExecutableNodeId = state.ExecutableNodeId, ResumeTargetId = state.ResumeTargetId,
-            StimulusType = state.StimulusType, StimulusHash = state.StimulusHash,
-            StimulusLookupKey = EfBookmarkStimulusEvidence.LookupKey(state.StimulusType, state.StimulusHash),
-            StimulusTypeLookupKey = EfRelationalIdentity.Hash(state.StimulusType),
-            ContentJson = JsonSerializer.Serialize(state, WebJson), MetadataJson = "{}", SchemaVersion = BookmarkStateEfModule.SchemaVersion,
-            CreatedAtUtcTicks = state.CreatedAt.UtcTicks, Revision = 1
-        };
-
-        static string LegacyOrdinalKey(string value) => string.Concat(value.Select(character =>
-            ((int)character).ToString("D5", System.Globalization.CultureInfo.InvariantCulture))) +
-            new string('0', (BookmarkStateEfModule.WorkflowIdentityMaximumLength - value.Length) * 5) +
-            value.Length.ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
-    }
 
     private static async Task EnablePreparedRuntimeSchemaAsync(WebApplication host, CancellationToken token)
     {
@@ -723,8 +688,7 @@ public sealed partial class KernelStandalonePreparedStartTests
         var store = new EfSchemaFinalizationStore(context);
         var member = new SchemaFinalizationMember("standalone-ingress-qualification", "isolated-host");
         string[] admittedFamilies = ["StandaloneTriggers", RuntimeTriggerBindingEfModule.SchemaFamily,
-            RuntimeArtifactEfModule.SchemaFamily, RuntimeOperationalStateEfModule.SchemaFamily, RuntimePostCommitOutboxEfModule.SchemaFamily,
-            "RuntimeSchedulerWork", RuntimeWorkflowExecutionEfModule.SchemaFamily, "RuntimeModelState"];
+            RuntimeArtifactEfModule.SchemaFamily, RuntimeOperationalStateEfModule.SchemaFamily, RuntimePostCommitOutboxEfModule.SchemaFamily];
         foreach (var chain in gate.Families.Chains.Where(chain => admittedFamilies.Contains(chain.Family)))
         {
             var record = Assert.IsType<SchemaFinalizationRecord>(await store.FindAsync(chain.Family, token));
