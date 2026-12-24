@@ -65,6 +65,10 @@
         "sourceTimeZone": {
           "type": "string",
           "description": "The IANA time zone given with --source-time-zone; absent when the run used the converter's own date interpretation."
+        },
+        "sourceHttpTimeout": {
+          "type": "string",
+          "description": "The Elsa 3 server's HTTP time-out given with --source-http-timeout, as [d.]hh:mm:ss[.fffffff]; absent when not given."
         }
       }
     },

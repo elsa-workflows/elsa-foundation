@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlConnectorWorkerJourneyTests : EtlJourneyTestBase
 {
     [Theory]
     [InlineData(false, false, false)]
@@ -174,59 +174,5 @@ public sealed partial class EtlRuntimeJourneyTests
         Assert.Null(await operation.ServiceProvider.GetRequiredService<IEtlConnectorRuntimeStore>()
             .ClaimConnectorPartitionAsync(files.Scope, invocation.RunId, "after-terminal"));
         Assert.All(endpoint.Requests, request => Assert.Equal("GET", request.Method));
-    }
-
-    private static void ConfigureConnectorBindings(EtlRuntimeFeature runtime, EtlScope scope, EtlHttpLoopbackServer endpoint,
-        bool csvSource, bool httpMain, bool httpErrors)
-    {
-        if (!csvSource)
-        {
-            runtime.FileBindings.RemoveAll(binding => binding.Role == "Source");
-            runtime.HttpBindings.Add(HttpBinding(scope, endpoint, "source", "Source", "/a", ["/a", "/b"],
-                [new() { Id = "a", SeedUri = endpoint.CreateUri("/a").AbsoluteUri },
-                 new() { Id = "b", SeedUri = endpoint.CreateUri("/b").AbsoluteUri }]));
-        }
-        if (httpMain)
-        {
-            runtime.FileBindings.RemoveAll(binding => binding.Role == "MainOutput");
-            runtime.HttpBindings.Add(HttpBinding(scope, endpoint, "output", "MainOutput", "/output"));
-        }
-        if (httpErrors)
-        {
-            runtime.FileBindings.RemoveAll(binding => binding.Role == "ErrorOutput");
-            runtime.HttpBindings.Add(HttpBinding(scope, endpoint, "errors", "ErrorOutput", "/errors"));
-        }
-    }
-
-    private static EtlHostHttpBindingOptions HttpBinding(EtlScope scope, EtlHttpLoopbackServer endpoint,
-        string alias, string role, string path, IList<string>? allowedPaths = null, IList<EtlHostHttpShardOptions>? shards = null) => new()
-    {
-        TenantId = scope.TenantId, PersistencePartition = scope.PersistencePartition, Alias = alias, Role = role,
-        Revision = "v1", Endpoint = endpoint.CreateUri(path).AbsoluteUri, AllowHttp = true,
-        AllowedPaths = allowedPaths ?? [path], Shards = shards ?? []
-    };
-
-    private static async Task<IReadOnlyList<JsonElement>> ReadConnectorRouteAsync(EtlHttpLoopbackServer endpoint,
-        string directory, string path, bool http)
-    {
-        var result = new List<JsonElement>();
-        if (http)
-        {
-            foreach (var request in endpoint.Requests.Where(request => request.Method == "POST" && request.RawTarget == path))
-            {
-                using var document = JsonDocument.Parse(request.Body);
-                result.AddRange(document.RootElement.EnumerateArray().Select(value => value.Clone()));
-            }
-        }
-        else
-        {
-            foreach (var file in Directory.EnumerateFiles(directory, "*.jsonl"))
-                foreach (var line in await File.ReadAllLinesAsync(file))
-                {
-                    using var document = JsonDocument.Parse(line);
-                    result.Add(document.RootElement.Clone());
-                }
-        }
-        return result;
     }
 }

@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlProcessRecoveryJourneyTests : EtlJourneyTestBase
 {
     [Theory]
     [InlineData(true)]

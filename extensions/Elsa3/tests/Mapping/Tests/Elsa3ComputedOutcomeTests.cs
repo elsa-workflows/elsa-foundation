@@ -27,7 +27,11 @@ public sealed class Elsa3ComputedOutcomeTests
         var result = await ConversionServices.ConvertAsync(catalog, definition, isReusable: true);
 
         Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Severity != Elsa3MigrationDiagnosticSeverity.Info);
+        // #6290: Elsa 3 left the caller's path unconnected on a value that names no declared outcome.
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity != Elsa3MigrationDiagnosticSeverity.Info);
+        Assert.Equal(Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared, warning.Code);
+        Assert.EndsWith(".outcomes", warning.Path, StringComparison.Ordinal);
+        Assert.Contains("'succeed', 'fail', 'Done'", warning.Message, StringComparison.Ordinal);
         var complete = Node(result.Value!.State, "complete");
         Assert.Equal(catalog.VersionIdOf(CompleteKey), complete.ActivityVersionId);
         Assert.Null(complete.Intrinsic);

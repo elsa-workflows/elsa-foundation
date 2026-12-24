@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlInterruptionGatesJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Actual_worker_interrupted_before_reservation_rebuilds_the_same_descriptor_without_owed_quota()

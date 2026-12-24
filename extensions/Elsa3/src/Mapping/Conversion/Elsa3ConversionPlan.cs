@@ -34,12 +34,6 @@ internal sealed class Elsa3ConversionPlan(Elsa3ConversionRequest request, Elsa3W
     public List<(string Outcome, string NodeId, string JsonPath)> CompleteOutcomes { get; } = [];
 
     /// <summary>
-    /// Elsa 3 memory slots that a synthesized workflow variable stands in for (plan D-13): a consumer of the slot reads
-    /// the variable.
-    /// </summary>
-    public Dictionary<string, string> MemoryAliases { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>
     /// Variables an Elsa 3 ExecuteWorkflow captured its wrapped <c>Result</c> into (spec 1245 FR-010): memory id to the
     /// capturing node's id. Value-flow lowering rewrites their reads.
     /// </summary>
@@ -121,7 +115,7 @@ internal sealed class Elsa3NodePlan(Elsa3Activity node, string jsonPath, Elsa3Ac
     public List<Elsa3SlotChild> Slots { get; } = [];
 
     /// <summary>The container's own variables, for a structure that supports scoped variables.</summary>
-    public List<VariableDefinition> Variables { get; } = [];
+    public List<Elsa3ContainerVariable> Variables { get; } = [];
 
     /// <summary>Extra top-level structure payload fields (for example Parallel <c>threshold</c>).</summary>
     public Dictionary<string, object?> StructureFields { get; } = new(StringComparer.Ordinal);
@@ -219,3 +213,6 @@ internal sealed record Elsa3BulkDispatchPlan(
 /// capture itself, raised when value-flow lowering cannot see every read of the slot.
 /// </summary>
 internal sealed record Elsa3DroppedCapture(string MemoryId, string NodeId, Elsa3MigrationDiagnostic Refusal);
+
+/// <summary>A variable a container declares: as Elsa 3 declared it, and as Elsa 4 does.</summary>
+internal sealed record Elsa3ContainerVariable(Elsa3Variable Source, VariableDefinition Definition);

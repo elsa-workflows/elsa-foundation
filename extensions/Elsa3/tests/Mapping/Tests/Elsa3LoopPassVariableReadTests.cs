@@ -83,18 +83,15 @@ public sealed class Elsa3LoopPassVariableReadTests
     }
 
     [Fact]
-    public async Task A_variable_of_a_container_inside_the_body_comes_first_and_keeps_todays_handling()
+    public async Task A_variable_of_a_container_inside_the_body_comes_first()
     {
         var inner = Sequence("inner", Read("getVariable('CurrentValue')"));
         inner.AdditionalProperties["variables"] = JsonSerializer.SerializeToElement(new[] { new { id = "acme-inner-value", name = "CurrentValue", typeName = "String" } });
 
         var result = await ConvertAsync(Sequence("root", ForEach("loop", Sequence("body", inner))));
 
-        // Today's handling of a body variable applies, not the loop's: the by-name read of a container variable has no
-        // workflow declaration, so it is refused as before.
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, diagnostic =>
-            diagnostic.Code == Elsa3ImportDiagnosticCodes.DanglingReference && diagnostic.Message.Contains("'CurrentValue'", StringComparison.Ordinal));
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        AssertReads(result, "inner", "acme-inner-value");
     }
 
     [Theory]
@@ -507,6 +504,33 @@ public sealed class Elsa3LoopPassVariableReadTests
         Assert.False(result.Succeeded);
         Assert.Contains(result.Diagnostics, diagnostic =>
             diagnostic.Code == Elsa3ImportDiagnosticCodes.ForbiddenCapability && diagnostic.Message.Contains("a loop's current value", StringComparison.Ordinal));
+    }
+
+    /// <summary>Elsa 3 left the last pass's value in the variable; in Elsa 4 only the loop's body sees the value (#6932).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_loop_value_captured_into_a_variable_is_reported_as_lost_after_the_loop(bool declared)
+    {
+        var loop = For("loop", Read("getVariable('CurrentIterationValue')"));
+        loop.AdditionalProperties["currentValue"] = Captured("iteration");
+        if (!declared)
+            loop.AdditionalProperties["body"] = Port(Activity("node", "Elsa.WriteLine", ("text", Literal("acme"))));
+
+        var result = await ConvertAsync(Sequence("root", loop), declared ? [new Elsa3Variable { Id = "iteration", Name = "CurrentIterationValue", TypeName = "Int32" }] : []);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var warnings = result.Diagnostics.Where(diagnostic => diagnostic.Code == Elsa3ActivityDiagnosticCodes.LoopValueNotKept).ToArray();
+        if (!declared)
+        {
+            Assert.Empty(warnings);
+            return;
+        }
+        var warning = Assert.Single(warnings);
+        Assert.Equal(Elsa3MigrationDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("'CurrentIterationValue'", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("Set Variable", warning.Guidance, StringComparison.Ordinal);
+        AssertReadsLoop(result, "loop", "index");
     }
 
     private static Elsa3Connection Connect(string source, string port, string target) =>

@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class LinkRemovalRaceHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Theory]
     [InlineData("remaining-link")]

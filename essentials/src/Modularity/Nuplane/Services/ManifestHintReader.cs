@@ -69,11 +69,9 @@ public static class ManifestHintReader
     {
         var hint = property.GetCustomAttributesData().FirstOrDefault(x => x.AttributeType.FullName == SettingAttribute);
         var underlyingType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
-        var nullable = !property.PropertyType.IsValueType || Nullable.GetUnderlyingType(property.PropertyType) is not null;
 
         var displayName = ReadNamedString(hint, "DisplayName") ?? ToDisplayName(property.Name);
         var defaultValue = ResolveDefaultValue(property, jsonType, ReadNamedString(hint, "DefaultValue"), defaultsInstance);
-        var required = ReadNamedBool(hint, "Required") || (!nullable && defaultValue is null);
 
         var enumNames = underlyingType.IsEnum
             ? Enum.GetNames(underlyingType).Order(StringComparer.Ordinal).ToArray()
@@ -91,7 +89,7 @@ public static class ManifestHintReader
             ReadNamedString(hint, "Group"),
             property.PropertyType.FullName,
             jsonType,
-            required,
+            ReadNamedBool(hint, "Required"),
             defaultValue,
             ReadNamedBool(hint, "Secret"),
             ReadNamedBool(hint, "Sensitive"),

@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlAttemptReplacementJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Real_preparation_retains_capacity_until_its_heartbeat_has_unwound()
@@ -151,33 +151,6 @@ public sealed partial class EtlRuntimeJourneyTests
         }
     }
 
-    private static async Task AssertAttemptCapacityHeldAsync(EtlAttemptBudget budget, EtlAttemptCharge capacity, CancellationToken deadline)
-    {
-        // One attempt slot remains available. Check each allowance separately so a correct slot
-        // count or another held dimension cannot hide an early release of records or any byte budget.
-        foreach (var charge in new EtlAttemptCharge[]
-        {
-            new(capacity.Records, 0, 0, 0), new(0, capacity.InputBytes, 0, 0),
-            new(0, 0, capacity.LookupBytes, 0), new(0, 0, 0, capacity.OutputBytes)
-        })
-            await AssertAttemptChargeHeldAsync(budget, charge, deadline);
-    }
-
-    private static async Task AssertAttemptChargeHeldAsync(EtlAttemptBudget budget, EtlAttemptCharge charge, CancellationToken deadline)
-    {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline);
-        var pending = budget.AcquireAsync(charge, cancellation.Token).AsTask();
-        if (pending.IsCompletedSuccessfully)
-        {
-            await using var unexpected = await pending;
-            Assert.Fail("A live attempt released its capacity before the asserted unwind boundary.");
-        }
-        // AcquireAsync runs synchronously to its capacity wait: no sleep or scheduling-based negative.
-        Assert.False(pending.IsCompleted);
-        await cancellation.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
-    }
-
     private static EtlAttemptCharge AttemptCapacity(EtlLimits limits) => new(limits.MaxBatchRecords,
         limits.MaxBatchBytes, Math.Min(limits.MaxLookupBytes, limits.MaxSnapshotBytes), limits.MaxOutputBatchBytes);
 
@@ -186,13 +159,6 @@ public sealed partial class EtlRuntimeJourneyTests
         services.Replace(ServiceDescriptor.Singleton(new EtlAttemptBudget(2, capacity)));
         services.Replace(ServiceDescriptor.Scoped<IEtlRuntimeStore>(provider =>
             new PausedAttemptStore(ActivatorUtilities.CreateInstance<EfEtlRuntimeStore>(provider), barrier)));
-    }
-
-    private sealed class AttemptClock : TimeProvider
-    {
-        private long _ticks = DateTimeOffset.UtcNow.UtcTicks;
-        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-        public void Advance(TimeSpan elapsed) => Interlocked.Add(ref _ticks, elapsed.Ticks);
     }
 
     private sealed class AttemptReplacementBarrier
