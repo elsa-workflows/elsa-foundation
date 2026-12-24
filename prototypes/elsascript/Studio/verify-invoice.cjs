@@ -81,17 +81,17 @@ async function main() {
       exportRun("completed");
       await refresh();
       await line(19);
-      await expect(p.locator(".es-event")).toHaveCount(5);
+      await expect(p.locator(".es-history-step")).toHaveCount(5);
       await expect(p.locator(".es-pinned")).toContainText("Delivered");
       await expect(p.locator(".es-pinned")).not.toContainText("Revised result");
-      const failure = p.locator('.es-event[data-phase="failed"]');
+      const failure = p.locator('.es-history-step[data-phase="failed"]');
       await failure.focus();
       await p.keyboard.press("Enter");
       await expect(failure).toHaveAttribute("aria-pressed", "true");
       await line(15);
       await expect(p.locator(".es-pinned [data-call]")).toHaveText("sendInvoice");
       await capture(p, "failed-attempt");
-      await p.locator(".es-event").filter({hasText:"Attempt 2"}).click();
+      await p.locator(".es-history-step").filter({hasText:"Attempt 2"}).click();
       await line(15);
       await expect(failure).toHaveAttribute("aria-pressed", "false");
       await expect(p.locator(".es-history [contenteditable=true],.es-history textarea")).toHaveCount(0);
@@ -111,6 +111,7 @@ async function main() {
       fs.writeFileSync(path.join(temp, rejected.run + ".json"), "{");
       await refresh();
       await expect(p.locator(".es-history").getByRole("alert")).toContainText("last readable snapshot");
+      await capture(p, "snapshot-error");
       exportRun("rejected");
       await refresh();
       await expect(p.locator(".es-history").getByRole("alert")).toHaveCount(0);
@@ -118,9 +119,9 @@ async function main() {
       for (const [mode, width] of [["dark", 1280], ["light", 430]]) {
         const q = await visit(url, width, mode);
         await q.getByLabel("Workflow run",{exact:true}).selectOption(started.run);
-        await expect(q.locator(".es-event")).toHaveCount(5);
+        await expect(q.locator(".es-history-step")).toHaveCount(5);
         await capture(q, mode + "-" + width);
-        await q.locator(".es-event").filter({hasText:"Attempt 2"}).click();
+        await q.locator(".es-history-step").filter({hasText:"Attempt 2"}).click();
         await expect(q.locator(".es-pinned [aria-current]")).toBeInViewport();
         if (width < 500) await capture(q, "narrow-source");
         await q.close();

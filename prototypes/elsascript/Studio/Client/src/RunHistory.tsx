@@ -102,7 +102,7 @@ export function RunHistory({load}: {load: () => Promise<Snapshot[]>}) {
     {report && <>
       <div className="es-bar es-result">
         <div className="es-row">
-          <StatusChip tone={report.status === "Faulted" ? "danger" : report.status === "Finished" ? "success" : "warning"}>{status}</StatusChip>
+          <StatusChip tone={report.status === "Faulted" ? "danger" : report.status === "Finished" ? "neutral" : "warning"}>{status}</StatusChip>
           {report.task && <span>{report.task.title} · Assigned to {report.task.assigneeId}</span>}
           {report.waiting && <span>The local host resumes delivery when the timer is due.</span>}
           <small>Snapshot · {new Date(report.observedAt).toLocaleString()}</small>
@@ -120,7 +120,7 @@ export function RunHistory({load}: {load: () => Promise<Snapshot[]>}) {
             const pending = step.phase === "scheduled";
             const Icon = failed ? AlertCircle : pending ? Clock3 : CheckCircle2;
             const detail = pending ? "Waiting" : step.phase === "returned" ? status : step.detail === "Done" ? "Completed" : step.detail;
-            return <button key={key} type="button" className="es-event" aria-pressed={key === current?.key}
+            return <button key={key} type="button" className="es-history-step" aria-pressed={key === current?.key}
               data-phase={step.phase} onClick={() => locate(key)}>
               <Icon size={17} aria-hidden="true"/>
               <span><strong>{label}{(attempt > 1 || failed) && " · Attempt " + attempt}</strong>

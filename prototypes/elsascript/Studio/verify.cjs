@@ -214,7 +214,16 @@ async function main() {
       await expect(p.locator(".es-executing")).toHaveText("sendInvoice");
       await expect(button("Run")).toBeDisabled();
       await expect(p.locator(".es-event")).toContainText("Resume with true or false");
+      await expect(p.locator(".es-row.es-event")).toHaveCSS("display", "flex");
       await capture(p,"invoice-wait");
+      const originalSize = p.viewportSize();
+      await p.setViewportSize({width: 390, height: 900});
+      await button("Resume").scrollIntoViewIfNeeded();
+      await expect(p.getByLabel("Event JSON")).toBeInViewport();
+      await expect(button("Resume")).toBeInViewport();
+      await expect(p.locator(".es-row.es-event")).toHaveCSS("flex-wrap", "wrap");
+      await capture(p,"invoice-wait-narrow");
+      await p.setViewportSize(originalSize);
       await p.getByLabel("Event JSON").fill('"invalid"');
       await button("Resume").click();
       await expect(p.locator(".es-warning")).toBeVisible();
