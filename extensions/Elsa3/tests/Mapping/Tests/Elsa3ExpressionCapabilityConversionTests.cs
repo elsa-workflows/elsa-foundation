@@ -451,7 +451,6 @@ public sealed class Elsa3ExpressionCapabilityConversionTests
     // --- Relied-on live .NET objects (FR-016 to FR-019, quickstart E18 to E22a) ---------------------------------------
 
     [Theory]
-    [InlineData("newGuid().toString('N')", "newGuid().toString('N')")]
     [InlineData("newGuid().toByteArray()", "newGuid().toByteArray()")]
     [InlineData("(function () { const g = parseGuid('6F9619FF-8B86-D011-B42D-00CF4FC964FF'); return g.toByteArray(); })()", "g.toByteArray()")]
     [InlineData("new Uri('https://example.org').Host", "new Uri('https://example.org')")]

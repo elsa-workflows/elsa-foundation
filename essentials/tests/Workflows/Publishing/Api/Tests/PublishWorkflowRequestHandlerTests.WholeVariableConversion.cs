@@ -128,4 +128,30 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         Assert.Equal(ValueConversionRejectionReason.JsonShapeMismatch, refusal.ReasonCode);
         Assert.Equal(new ValueConversionBindingContext("consumer", "Text", ValueConversionBindingKind.Input), refusal.Binding);
     }
+
+    [Fact]
+    public async Task A_whole_variable_that_never_fits_the_workflow_output_it_sets_refuses_publication()
+    {
+        var setOutput = new ActivityNode("set-report", "elsa.intrinsic.set-output@1",
+        [
+            new ArgumentState(WorkflowIntrinsicInputKeys.Name, ArgumentValue.FromClr("Report", "Literal"), null, null, null, null),
+            new ArgumentState(WorkflowIntrinsicInputKeys.Value, ArgumentValue.FromClr(new VariableReference("lines", "workflow"), "Variable"), null, null, null, null)
+        ], [])
+        {
+            Intrinsic = new AuthoredWorkflowIntrinsic(AuthoredWorkflowIntrinsicKind.SetOutput, new TypeReference("Any"))
+        };
+        var version = WorkflowVersion(setOutput);
+        version.State = version.State! with
+        {
+            Variables = [new VariableDefinition("lines", "Lines", new TypeReference("JsonArray"), null, null)],
+            Outputs = [new OutputDefinition("report", "Report", new TypeReference("JsonObject"), null, "Report", null, false)]
+        };
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() =>
+            Handler(version).Handle(new PublishWorkflow(version.Id), CancellationToken.None));
+
+        var refusal = Assert.IsType<ValueConversionPublicationException>(exception.InnerException);
+        Assert.Equal(ValueConversionRejectionReason.JsonShapeMismatch, refusal.ReasonCode);
+        Assert.Equal(new ValueConversionBindingContext("set-report", WorkflowIntrinsicInputKeys.Value, ValueConversionBindingKind.Input), refusal.Binding);
+    }
 }

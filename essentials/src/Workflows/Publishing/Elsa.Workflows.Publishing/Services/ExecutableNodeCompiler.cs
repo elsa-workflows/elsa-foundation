@@ -683,6 +683,7 @@ public sealed class ExecutableNodeCompiler(
         bindings = new Dictionary<string, RuntimeInputBinding>(
             PinScriptReads(activity.NodeId, bindings, projection, scriptBodyInputKey: null, out _, out _),
             StringComparer.Ordinal);
+        RequireFittingReads(activity.NodeId, bindings, projection, workflowVariables, workflowInputs);
         if (intrinsic.Variable is not null)
         {
             var key = WorkflowIntrinsicInputKeys.Value;

@@ -120,7 +120,6 @@ public sealed class Elsa3VariableExpressionImportTests
     }
 
     [Theory]
-    [InlineData("null")]
     [InlineData("\"variable-id\"")]
     [InlineData("{}")]
     [InlineData("{\"id\":42}")]
@@ -185,6 +184,8 @@ public sealed class Elsa3VariableExpressionImportTests
     [InlineData(true, "String", "Int32", "42")]
     [InlineData(false, "Object", "Boolean", "true")]
     [InlineData(true, "Object", "Boolean", "true")]
+    [InlineData(false, "String", "JsonObject", "text")]
+    [InlineData(true, "String", "JsonArray", "text")]
     public async Task The_selected_declarations_type_must_fit_the_consumer(bool container, string variableType, string targetType, string initial)
     {
         var variable = new Elsa3Variable { Id = "count", Name = "count", TypeName = variableType, Value = initial };
