@@ -115,7 +115,7 @@ export function ValidationLabelsFixture() {
   return (
     <main className="wf-editor validation-labels-fixture" data-testid="validation-labels-fixture" data-copy={before ? "before" : "after"}>
       <section className="wf-runtime-panel" aria-label="Designer validation">
-        <ValidationPanel draft={draft} errors={errors} onRepair={() => {}} onSelectNode={() => {}} />
+        <ValidationPanel draft={draft} errors={errors} activityLabels={before ? undefined : activityLabels} onRepair={() => {}} onSelectNode={() => {}} />
       </section>
       <WorkflowRuntimePanel
         testRun={runState}
