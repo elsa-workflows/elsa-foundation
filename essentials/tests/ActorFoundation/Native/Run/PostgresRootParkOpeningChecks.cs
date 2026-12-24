@@ -200,6 +200,8 @@ internal static class PostgresRootParkOpeningChecks
             var history = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
             Check(history is [_, { Revision: 2, Entries: "[\"parked\"]" }], "arrivals do not replace or append to the opening journal");
             await using var db = Open();
+            Check(await db.Subscriptions.AsNoTracking().Where(row => row.Key == "signal").Select(row => row.Instance).ToArrayAsync(stop) is ["0/other"],
+                "the Park drops the subject's wait and preserves the unrelated wait");
             var revision = await db.Database.SqlQuery<long>($"""
                 SELECT "FoundationParkRevision" AS "Value" FROM "Instances" WHERE "Id" = {before.Actor.Id}
                 """).SingleAsync(stop);

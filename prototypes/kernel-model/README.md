@@ -497,10 +497,8 @@ must refuse the changed schema without a lock cycle. The probe restores the mark
 A host can use `EfStore.OpenPreviewRootReadsAsync` to open `IActorReads` for an already-installed ordinary
 PostgreSQL generated-root store. Compose the store with the public `new KernelDb(options)` PostgreSQL context.
 The trusted hosting layer supplies the caller's `BoundScope`. The provider supplies point, list and journal reads
-with bookmarks that cross process restarts. The Native job profile uses
-`PostgresPreviewHosting.CreateNativeJobContext(options)` and the timed preview uses
-`PostgresPreviewHosting.CreateTimedNativeJobContext(options)` for the same read API. The remaining
-qualification profiles use their corresponding internal contexts.
+with bookmarks that cross process restarts. A store with jobs, timers and
+Park opens through `PostgresPreviewHosting.CreateShippedContext` for the same read API.
 
 The preview's public `IActorReads.GetAsync` and `ListAsync` use a persisted, tenant-indexed projection of generated roots. PostgreSQL
 updates the list within the fenced metadata commit, including suspension changes that leave no public journal entry.
@@ -512,8 +510,8 @@ If the projection trigger was disabled while writing checkpoints, rebuild the pr
 installer backfills public metadata for earlier preview databases. This slice represents running and finished roots,
 and leaves the release-wide projector, Park, and operator selections to K9 follow-up.
 
-On a fresh disposable PostgreSQL database, `pg-root-list <owned|ef> <checked|in-batch> birth` prints a
-`projection-bookmark`. Run `pg-root-list <owned|ef> <checked|in-batch> restart <bookmark>` against that database
+On a fresh disposable PostgreSQL database, `pg-root-list owned <checked|in-batch> birth` prints a
+`projection-bookmark`. Run `pg-root-list owned <checked|in-batch> restart <bookmark>` against that database
 from a fresh process. The birth phase renames the owner lookup columns and journal table after it captures the bookmark.
 Both reads still work against committed metadata, with the trigger check bound to the canonical owner table. The fixture also checks that a foreign reference returns no actor.
 
@@ -536,12 +534,12 @@ from a later checkpoint or from the public journal. The generic actor list still
 on their first checkpoint observed after installation. Physical workflow retirement, legacy timestamps and
 product routing remain outside this preview.
 
-On a fresh disposable PostgreSQL database, run `pg-root-workflow-history <owned|ef> <checked|in-batch> birth`
-with the Native runner. Birth checks that a run finishing at revision 1 shares its terminal time and database
-transaction with the journal and both projections. Then it renames the checkpoint and journal tables so
-`restart <projection-bookmark>` and `tenant <projection-bookmark> <tenant-reference>` exercise both projections
-from separate processes. Use the bookmark and reference printed by birth. The nightly CI job
-`Kernel prototype nightly, PostgreSQL workflow history` runs this chain in all four writer and fence lanes.
+On a fresh disposable PostgreSQL database, run `pg-root-workflow-history <checked|in-batch> birth`
+with the Native runner. It uses the store that hosts use, where the engine writes the list and history rows itself.
+Birth checks that a run finishing at revision 1 shares its terminal time and database transaction with the journal,
+the actor list and workflow history. Then `restart <projection-bookmark>` and
+`tenant <projection-bookmark> <tenant-reference>` read the history from separate processes. Use the bookmark and
+reference printed by birth. The nightly CI job `Kernel prototype nightly, PostgreSQL workflow history` runs this chain under both fences.
 
 On a fresh PostgreSQL database, `pg-root-history <owned|ef> <checked|in-batch>` on the same runner
 exercises two ordinary turns with no journal entries. The Minimal workflow saves its first approval. The Full
@@ -601,8 +599,8 @@ dotnet "$dll" pg-multi-root owned in-batch restart "$first_ref" "$second_ref" "$
 
 The fixture checks the PostgreSQL transaction IDs for two journal rows at different actor revisions, replays a
 direct input after restart, and checks that a terminal refusal on one root rolls back both turns. The second
-tenant issues its public requests in a separate process bound to that tenant. The writer choices
-are `owned` and `ef`. The fence choices are `in-batch` and `checked`.
+tenant issues its public requests in a separate process bound to that tenant. The fence choices
+are `in-batch` and `checked`.
 
 To let an Embedded worker discover public roots from their partition, use a fresh dedicated database and run:
 
@@ -714,24 +712,7 @@ continuations commit together. A stale sibling's fence rolls back a mixed consum
 only the home that writes a journal entry. With `ef` the fixture checks that the store declines grouped
 ownership before changing any lease or inbox row.
 
-### Workbench PostgreSQL provider rehearsal
-
-Run `bash tools/ci/actor-foundation/check-workbench-postgres.sh` from the repository root. The script
-builds a disposable archive of the selected revision and adds a qualification command to that
-Workbench. The relational provider and Workbench import the same central package versions. The script
-matches the provider's compile graph to its own lock and the emitted shared dependencies to the original
-Workbench lock. It also requires the two locks to agree on the EF providers, drivers and explicit version
-floors. Workbench can select its own versions of other transitive packages. Each test uses a fresh loopback
-PostgreSQL database.
-
-The archived executable runs a dedicated Generic Host before normal Workbench composition. Two
-Workbench processes run the real Native approval with the hosted PostgreSQL launcher.
-The first stops after Ada's approval. The next takes a higher epoch, checks that replay preserves
-the checkpoint bytes and journal, then records Grace's approval once and completes the workflow. Both processes verify that stopping
-the host releases the partition before disposal.
-The meter reports each process's provider traffic, including connection setup, owner polling and
-shutdown. Schema setup and direct diagnostic reads are outside that meter. The separate warm
-public preview budget has its own command.
+### Orderly shutdown
 
 Orderly shutdown of an idle set host releases the owned fences together. The runtime conformance runner's
 `set-release` case covers a cancelled drain, overlapping stop calls and the fixed-host path. To check the full
@@ -848,13 +829,10 @@ replaces the join with a merge. The waiting assertion detects the premature fini
 On a fresh dedicated PostgreSQL database set `KERNEL_PREVIEW_POSTGRES` and run:
 
 ```sh
-../../essentials/tests/ActorFoundation/Native/Run/run-delay-preview.sh owned checked
+../../essentials/tests/ActorFoundation/Native/Run/run-delay-preview.sh checked
 ```
 
-The Delay profile seeds schema 3, message protocol 4 and journal codec 1. An existing schema-2 Delay store
-retains its deadlines through the [coordinated job-generation upgrade](#relational-job-generation-format).
-The immediate-continuation Flowchart stays on protocol 3 and the ordinary preview uses protocol 2.
-Pass `durable` as a third script argument to run the same Delay in Durable mode. The default is Balanced.
+Pass `durable` as a second script argument to run the same Delay in Durable mode. The default is Balanced.
 
 The first Embedded process starts a public Native sequence with an eight-second Delay. It checks that the saved wait
 and its issued timer share a PostgreSQL transaction and that the deadline equals the issuing turn time plus eight
@@ -864,10 +842,10 @@ application input of the same kind leaves the frame waiting. At the deadline the
 A process restarted after the deadline observes the timer ready immediately and completes the same frame.
 The receipt prints the deadline, the worker's application time, the database's terminal checkpoint time and
 whether the early-input check ran. The
-fixture checks the public journal after another worker pass. Use `ef` for the EF writer or `in-batch` for the batch
+fixture checks the public journal after another worker pass. Use `in-batch` for the batch
 fence. This preview exercises a single generated root, one partition and a clean process restart.
 
-Run `../../essentials/tests/ActorFoundation/Native/Run/run-delay-preview.sh owned checked recall` on another fresh database to let a public approval
+Run `../../essentials/tests/ActorFoundation/Native/Run/run-delay-preview.sh checked recall` on another fresh database to let a public approval
 win a Native Parallel join before the sibling Delay fires. Its checkpoint recalls the persisted timer. A cold process
 keeps the same actor, delivers an independently admitted notice at the original deadline and finishes on a second
 approval. The journal records the cancelled frame once. This Embedded preview supports recall of already persisted
@@ -904,7 +882,7 @@ The fixture counts durable outcomes. The completion case deliberately executes t
 
 ### PostgreSQL Suspend and Resume preview
 
-On a fresh dedicated PostgreSQL database, set `KERNEL_PREVIEW_POSTGRES` and run `../../essentials/tests/ActorFoundation/Native/Run/run-root-operator-preview.sh owned [checked|in-batch]`.
+On a fresh dedicated PostgreSQL database, set `KERNEL_PREVIEW_POSTGRES` and run `../../essentials/tests/ActorFoundation/Native/Run/run-root-operator-preview.sh [checked|in-batch]`.
 
 The first process starts Native workflows and admits one-way Suspend and Resume through an explicitly authorized
 host. Receipts are scoped to the tenant and operation, including concurrent retries with changed targets. A second

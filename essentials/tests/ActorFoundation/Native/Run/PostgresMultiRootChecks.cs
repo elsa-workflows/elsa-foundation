@@ -11,11 +11,11 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresMultiRootChecks
 {
-    internal static async Task<int> RunAsync(string[] references, bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(string[] references, bool inBatch)
     {
         var birth = references.Length == 0;
         var open = Database();
-        var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var ingress = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;

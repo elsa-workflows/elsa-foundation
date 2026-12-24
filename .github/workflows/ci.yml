@@ -2445,8 +2445,8 @@ jobs:
           run postgres "$PG" case=mutual mutation=share expect=deadlock
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
-  # The workflow history chain runs birth, then restart and tenant in separate processes after birth renames the
-  # checkpoint and journal tables. One empty database per writer and fence lane (prototypes/kernel-model/README.md).
+  # The workflow history chain runs birth, then restart and tenant in separate processes, on the store hosts use. One
+  # empty database per fence (prototypes/kernel-model/README.md).
   nightly-kernel-postgres-history:
     name: Kernel prototype nightly, PostgreSQL workflow history
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-nightly' }}
@@ -2500,32 +2500,30 @@ jobs:
         run: |
           NAT=(dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" pg-root-workflow-history)
           failed=()
-          for writer in owned ef; do
-            for fence in checked in-batch; do
-              label="$writer $fence"
-              db="history_${writer}_${fence//-/_}"
-              echo "::group::$label"
-              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-              export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-              ok=false
-              if out=$("${NAT[@]}" "$writer" "$fence" birth); then
-                printf '%s\n' "$out"
-                bookmark=$(awk '$1 == "projection-bookmark" { print $2 }' <<<"$out")
-                reference=$(awk '$1 == "tenant-reference" { print $2 }' <<<"$out")
-                if [ -n "$bookmark" ] && [ -n "$reference" ] &&
-                    "${NAT[@]}" "$writer" "$fence" restart "$bookmark" &&
-                    "${NAT[@]}" "$writer" "$fence" tenant "$bookmark" "$reference"; then
-                  ok=true
-                fi
-              else
-                printf '%s\n' "$out"
+          for fence in checked in-batch; do
+            label="$fence"
+            db="history_${fence//-/_}"
+            echo "::group::$label"
+            docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
+            export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
+            ok=false
+            if out=$("${NAT[@]}" "$fence" birth); then
+              printf '%s\n' "$out"
+              bookmark=$(awk '$1 == "projection-bookmark" { print $2 }' <<<"$out")
+              reference=$(awk '$1 == "tenant-reference" { print $2 }' <<<"$out")
+              if [ -n "$bookmark" ] && [ -n "$reference" ] &&
+                  "${NAT[@]}" "$fence" restart "$bookmark" &&
+                  "${NAT[@]}" "$fence" tenant "$bookmark" "$reference"; then
+                ok=true
               fi
-              if [ "$ok" != true ]; then
-                echo "::error::Workflow history chain failed: $label"
-                failed+=("$label")
-              fi
-              echo "::endgroup::"
-            done
+            else
+              printf '%s\n' "$out"
+            fi
+            if [ "$ok" != true ]; then
+              echo "::error::Workflow history chain failed: $label"
+              failed+=("$label")
+            fi
+            echo "::endgroup::"
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 

@@ -17,12 +17,10 @@ Opt-in PostgreSQL node composition and Generic Host lifetime for the Built-in Ac
   with a timeout and the root's status. The node answers through `PostgresPreviewFoundation.Requests`, in the order it
   sends, so a turn's response reaches its caller before the turn's end.
 
-- `PostgresPreviewHosting.CreateShippedContext` selects a format that only tests use: the format 17 operator chain, Native jobs
-  with timed settlement, direct held replies, Park opening, inspection, arrivals and one-page Recover.
-  `InstallPreviewRootSchemaAsync` also installs workflow history. The node takes `requests` for held replies.
+- `PostgresPreviewHosting.CreateShippedContext` opens the store that hosts use. It carries operator commands, Native jobs
+  with timed settlement, direct held replies, Park and workflow history. The node takes `requests` for held replies.
   `PostgresPreviewHosting.CreateRequests` makes them before the store is opened, and the host hands the same requests to
-  `OpenFoundationAsync` for its edge. A preview database on an earlier format is recreated before opening it with the
-  current shipped profile.
+  `OpenFoundationAsync` for its edge. A database of an earlier preview is refused; recreate it.
 - `PostgresPreviewHosting.OpenFoundationWithOperatorsAsync` lets a host authorize one-way operator commands for a
   bound scope and exact actor reference. Recover uses the selection from the Park read. A suspended Park refuses Recover
   and still accepts a selected Terminate.

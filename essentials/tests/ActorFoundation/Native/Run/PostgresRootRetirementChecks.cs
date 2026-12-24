@@ -94,6 +94,7 @@ internal static class PostgresRootRetirementChecks
         await RetirementRollback(before, pendingDelete, pending, RetirementRejection.MarkerSuppressed);
         await RetirementRollback(before, pendingDelete, pending, RetirementRejection.ProjectionSuppressed);
 
+        await FormatLockSharesTakeDeadline();
         var shadow = await OpenShadowAsync();
         try
         {
@@ -214,6 +215,23 @@ internal static class PostgresRootRetirementChecks
             };
             var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(shadowConnection.ConnectionString).Options;
             return new(() => ProductStore.OpenPostgres(shadowOptions), postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        }
+
+        async Task FormatLockSharesTakeDeadline()
+        {
+            await using var db = Open();
+            await using var transaction = await db.Database.BeginTransactionAsync(stop);
+            await StoreFormatLock.TakeExclusiveAsync(db, stop);
+            try
+            {
+                await cold.TakeAsync(0, "blocked-at-format", TimeSpan.FromMilliseconds(1500), stop);
+                throw new InvalidOperationException("A take renewed while another connection held the format lock.");
+            }
+            catch (StoreException error) when (error.Failure == Failure.Transient &&
+                error.Message.Contains("outlasted a third of the lease", StringComparison.Ordinal))
+            {
+                Console.WriteLine("ok the wait for the format lock shares the one-third take deadline");
+            }
         }
 
         async Task CheckUnreadableSchemaAsync()

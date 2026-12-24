@@ -779,10 +779,9 @@ The page reports the original public id, kind, due time, attempts and the
 stored byte count of the identifier, kind, framing and payload. The message
 body and reply address stay in the database. Consumed deduplication rows and
 retired roots are absent. The fixture includes a future input, tied positions,
-cursor scope, a held operator and retirement. Run `pg-root-inbox owned checked ordinary`
-or `pg-root-inbox owned checked operators` from the locked Release build of
-Native.Run against an empty PostgreSQL database, and `pg-held-operator owned checked`
-for the held operator. Use another database for each writer and fence combination.
+cursor scope, a held operator and retirement. Run `pg-root-inbox owned checked`
+from the locked Release build of Native.Run against an empty PostgreSQL database, and `pg-held-operator owned checked`
+for the held operator. Use another database for each fence (`checked` or `in-batch`).
 Park, recovery handles, job inboxes and self-send inboxes retain their own cases.
 
 These profiles qualify generated roots with no attached work. Descendant and

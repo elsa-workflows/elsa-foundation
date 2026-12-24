@@ -38,6 +38,7 @@ internal static class PostgresRootRetentionChecks
         var reads = await cold.OpenPreviewRootReadsAsync(pageSize: 2, cancellationToken: stop);
         var blue = ContractScopes.Bind("retention-blue");
         var red = ContractScopes.Bind("retention-red");
+        var extended = ContractScopes.Bind("retention-extended");
         var ingress = await cold.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
             (scope, _) => ReferenceEquals(scope, blue), stop, (scope, _) => ReferenceEquals(scope, blue));
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -53,11 +54,13 @@ internal static class PostgresRootRetentionChecks
         var protectedActor = await Start(blue, "protected", Wait);
         var running = await Start(blue, "running", Wait);
         var otherTenant = await Start(red, "expired", Expiring);
+        var policyExtended = await Start(extended, "expired", Expiring);
 
         var native = new NativeExecutionModel(registry);
         var actorType = new PublicActor([new PostgresRootThenDeleteChecks.SeededReceipt(native, reference => reference == protectedActor)]);
         const int expiryMilliseconds = 25;
-        TimeSpan? Window(Contract.ActorHeader header) => header.Tenant != blue.Tenant ? null
+        TimeSpan? Window(Contract.ActorHeader header) => header.Tenant == extended.Tenant ? TimeSpan.Zero
+            : header.Tenant != blue.Tenant ? null
             : header.Labels.GetValueOrDefault("definition") switch
             {
                 Expiring => TimeSpan.FromMilliseconds(expiryMilliseconds),
@@ -65,7 +68,7 @@ internal static class PostgresRootRetentionChecks
                 _ => null
             };
         // The scan picks its candidates by definition. The store's own policy decides whether a candidate may go.
-        foreach (var scope in new Contract.BoundScope[] { blue, red })
+        foreach (var scope in new Contract.BoundScope[] { blue, red, extended })
             Check((await cold.TryApplyRootRetentionPolicyAsync(scope, PublicActor.ActorType, 0,
                     new(Finished: TimeSpan.FromMilliseconds(expiryMilliseconds), Cancelled: TimeSpan.Zero), 0, confirmation: null, stop)).Outcome ==
                 Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy before any run ends");
@@ -73,6 +76,7 @@ internal static class PostgresRootRetentionChecks
         EfStore.RootImage expiredBefore;
         EfStore.RootImage laterBefore;
         EfStore.RootImage protectedBefore;
+        EfStore.RootImage extendedBefore;
         long originalEpoch;
         await using (var owner = await Own("before-retention"))
         {
@@ -81,6 +85,7 @@ internal static class PostgresRootRetentionChecks
             await Drive(owner, blue, indefinite, InstanceStatus.Finished);
             await Drive(owner, blue, running, InstanceStatus.Running);
             await Drive(owner, red, otherTenant, InstanceStatus.Finished);
+            extendedBefore = await Drive(owner, extended, policyExtended, InstanceStatus.Finished);
             await Drive(owner, blue, protectedActor, InstanceStatus.Running);
             var protectedSelection = (await reads.GetAsync(blue, protectedActor, stop))!;
             Check((await runtime.TerminateAsync(blue, "cancel-protected", protectedSelection, cancellationToken: stop)).Outcome ==
@@ -146,10 +151,19 @@ internal static class PostgresRootRetentionChecks
             "scanning freshly sealed pages reuses the same operations and occurrences");
         Check(await Sweep(red) is (1, 0, 0, 1), "the other tenant uses its own retention policy");
 
+        // The policy can change between the admission of a deletion and the turn that carries it out.
+        var extendedHistory = await cold.ReadJournalOfAsync(0, extendedBefore.Actor.Id, 0, stop);
+        Check(await Sweep(extended) is (1, 1, 0, _) &&
+              await admission.ReadDueRootOperatorAsync(extended.Tenant, policyExtended.Id, stop) is not null,
+            "the third tenant's deletion is admitted under its short policy");
+        Check((await cold.TryApplyRootRetentionPolicyAsync(extended, PublicActor.ActorType, 1,
+                new(Finished: TimeSpan.FromHours(2), Cancelled: TimeSpan.Zero), 0, confirmation: null, stop)).Outcome ==
+            Contract.ActorRetentionPolicyChangeOutcome.Applied, "the third tenant then keeps finished runs longer");
         await using (var owner = await Own("retention-successor"))
         {
-            Check(((Worker)owner).Epoch > originalEpoch, "a new fenced owner settles the pending deletions");
+            Check(((Worker)owner).Epoch > originalEpoch, "a new fenced owner evaluates the current policy");
             while (await admission.ReadDueRootOperatorAsync(blue.Tenant, expired.Id, stop) is not null ||
+                   await admission.ReadDueRootOperatorAsync(extended.Tenant, policyExtended.Id, stop) is not null ||
                    await admission.ReadDueRootOperatorAsync(blue.Tenant, later.Id, stop) is not null ||
                    await admission.ReadDueRootOperatorAsync(blue.Tenant, protectedActor.Id, stop) is not null)
                 await Next(owner);
@@ -161,6 +175,9 @@ internal static class PostgresRootRetentionChecks
         Check(await reads.GetAsync(blue, later, stop) is null &&
               (await cold.ReadJournalOfAsync(0, laterBefore.Actor.Id, 0, stop)) is [{ Revision: -1 }],
             "the second expired root is retired too");
+        Check(await cold.ReadFirstRootAsync(extended.Tenant, policyExtended.Id, stop) is { } policyKept && SameCheckpoint(extendedBefore, policyKept) &&
+              (await cold.ReadJournalOfAsync(0, extendedBefore.Actor.Id, 0, stop)).SequenceEqual(extendedHistory),
+            "a policy extended after admission keeps the run's state and history");
         var modelKept = (await cold.ReadFirstRootAsync(blue.Tenant, protectedActor.Id, stop))!;
         Check(SameCheckpoint(protectedBefore, modelKept) &&
               (await cold.ReadJournalOfAsync(0, protectedBefore.Actor.Id, 0, stop)).SequenceEqual(modelHistory),

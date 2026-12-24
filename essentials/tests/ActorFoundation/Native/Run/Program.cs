@@ -290,15 +290,14 @@ if (args is ["pg-discover-roots", var discoveryPhase and ("birth" or "restart"),
     int.TryParse(discoveryScope, out var selectedPartition))
 {
     if (modes is []) return await PostgresDiscoveryChecks.RunAsync(selectedPartition, discoveryPhase == "birth");
-    if (modes is [var sql and ("owned" or "ef"), var check and ("in-batch" or "checked")])
-        return await PostgresDiscoveryChecks.RunAsync(selectedPartition, discoveryPhase == "birth",
-            sql == "owned" ? CommitSql.Owned : CommitSql.EntityFramework, check == "in-batch");
+    if (modes is [var discoveryFence and ("in-batch" or "checked")])
+        return await PostgresDiscoveryChecks.RunAsync(selectedPartition, discoveryPhase == "birth", discoveryFence == "in-batch");
 }
 if (args is ["pg-multi-root-secondary", .. var clientArgs]) return await PostgresMultiRootClient.SecondaryAsync(clientArgs);
-if (args is ["pg-multi-root", var writer and ("owned" or "ef"), var fence and ("in-batch" or "checked"), .. var phaseArgs])
+if (args is ["pg-multi-root", "owned", var fence and ("in-batch" or "checked"), .. var phaseArgs])
 {
-    if (phaseArgs is ["birth"]) return await PostgresMultiRootChecks.RunAsync([], writer == "owned", fence == "in-batch");
-    if (phaseArgs is ["restart", var a, var b, var outside]) return await PostgresMultiRootChecks.RunAsync([a, b, outside], writer == "owned", fence == "in-batch");
+    if (phaseArgs is ["birth"]) return await PostgresMultiRootChecks.RunAsync([], fence == "in-batch");
+    if (phaseArgs is ["restart", var a, var b, var outside]) return await PostgresMultiRootChecks.RunAsync([a, b, outside], fence == "in-batch");
 }
 if (args is ["pg-write-budget", var budgetWriter and ("owned" or "ef"), var budgetFence and ("checked" or "in-batch"), .. var budgetOptions] &&
     budgetOptions is [] or ["--require-budget"])
@@ -345,13 +344,13 @@ if (args is ["pg-root-list", "owned", var listFence and ("checked" or "in-batch"
     if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", null);
     if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", new(token));
 }
-if (args is ["pg-root-workflow-history", var runWriter and ("owned" or "ef"), var runFence and ("checked" or "in-batch"), .. var runArgs])
+if (args is ["pg-root-workflow-history", var runFence and ("checked" or "in-batch"), .. var runArgs])
 {
-    if (runArgs is ["birth"]) return await PostgresWorkflowHistoryChecks.RunAsync(runWriter == "owned", runFence == "in-batch", "birth");
+    if (runArgs is ["birth"]) return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "birth");
     if (runArgs is ["restart", var runToken])
-        return await PostgresWorkflowHistoryChecks.RunAsync(runWriter == "owned", runFence == "in-batch", "restart", new(runToken));
+        return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "restart", new(runToken));
     if (runArgs is ["tenant", var tenantToken, var admittedReference])
-        return await PostgresWorkflowHistoryChecks.RunAsync(runWriter == "owned", runFence == "in-batch", "tenant", new(tenantToken), admittedReference);
+        return await PostgresWorkflowHistoryChecks.RunAsync(runFence == "in-batch", "tenant", new(tenantToken), admittedReference);
 }
 if (args is ["pg-root-history", var historyWriter and ("owned" or "ef"), var historyFence and ("checked" or "in-batch")])
     return await PostgresRootHistoryChecks.RunAsync(historyWriter == "owned", historyFence == "in-batch");
@@ -423,14 +422,14 @@ if (args is ["pg-durable-flowchart-preview", "restart", ..])
     Console.Error.WriteLine("Durable restart requires a route, actor, bookmark, positive previous epoch and positive waiting revision.");
     return 2;
 }
-if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-preview" or "pg-delay-recall-preview"), var timerWriter and ("owned" or "ef"), var timerFence and ("checked" or "in-batch"), .. var timerArgs])
+if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-preview" or "pg-delay-recall-preview"), "owned", var timerFence and ("checked" or "in-batch"), .. var timerArgs])
 {
     var persistence = timerPreview == "pg-durable-delay-preview" ? Modes.Durable : Modes.Balanced;
     var recall = timerPreview == "pg-delay-recall-preview";
-    if (timerArgs is ["birth"]) return await PostgresDelayPreview.RunAsync(timerWriter == "owned", timerFence == "in-batch", persistence, null, recall);
+    if (timerArgs is ["birth"]) return await PostgresDelayPreview.RunAsync(timerFence == "in-batch", persistence, null, recall);
     if (timerArgs is ["restart", var timerRef, var timerEpoch, var timerDue, var timerHandle, var timerCursor] &&
         long.TryParse(timerEpoch, out var oldTimerEpoch) && oldTimerEpoch > 0 && long.TryParse(timerDue, out var savedDue))
-        return await PostgresDelayPreview.RunAsync(timerWriter == "owned", timerFence == "in-batch", persistence, new(timerRef, oldTimerEpoch, savedDue, timerHandle, timerCursor), recall);
+        return await PostgresDelayPreview.RunAsync(timerFence == "in-batch", persistence, new(timerRef, oldTimerEpoch, savedDue, timerHandle, timerCursor), recall);
     Console.Error.WriteLine("Use birth or restart <actor> <positive previous epoch> <due> <handle> <cursor>.");
     return 2;
 }

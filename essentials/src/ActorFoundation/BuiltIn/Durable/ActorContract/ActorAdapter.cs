@@ -14,7 +14,6 @@ internal sealed partial class ActorAdapter : Durable.IActorType
     private readonly (Durable.Requests Requests, string Node)? local;
     private readonly Func<Contract.ActorHeader, TimeSpan?>? retentionWindow;
     private readonly IRootDispatchHeaders? roots;
-    private readonly RootValueReader? rootValueReader;
     private readonly Durable.FoundationSelfIssuer? issueSelf;
     private readonly Func<string, string>? rootJobHandle;
     private readonly bool rootHeldReplies;
@@ -48,9 +47,6 @@ internal sealed partial class ActorAdapter : Durable.IActorType
             this.retentionWindow, this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
             (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, retentionWindow,
                 rootTerminalOutputLimit, auxiliaryActor, local);
-
-    internal ActorAdapter(IRootDispatchHeaders roots, Contract.IActorType actor, RootValueReader rootValueReader)
-        : this(roots, actor) => this.rootValueReader = rootValueReader;
 
     internal static void RequireAuxiliaryActor(Contract.IActorType primary, Contract.IActorType auxiliary)
     {
@@ -425,7 +421,7 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         var delivery = input.Taken[input.From];
         var ambient = TurnAmbient(input, header, delivery);
         var turn = new ActorTurn(inMemory, roots, input, header, ambient, issueSelf, rootJobHandle,
-            rootTimedJobSettlement, rootValueReader, rootTerminalOutputLimit,
+            rootTimedJobSettlement, rootTerminalOutputLimit,
             auxiliaryActor is null ? null : actor.Type);
         input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
         var handler = roots is null ? actor : RootActor(header.Type)
