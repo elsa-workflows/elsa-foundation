@@ -362,6 +362,8 @@ public sealed class Elsa3ActivityMapCoverageTests
             // #6068: the workflow options pass raises these for a commit strategy and for auto-updated consumers.
             Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried,
             Elsa3ActivityDiagnosticCodes.ConsumersPinned,
+            // #6290: the terminal-placement rewrite raises this for a computed outcome of a reusable workflow.
+            Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared,
             // #6932: value-flow lowering raises this for a loop value captured into a workflow variable.
             Elsa3ActivityDiagnosticCodes.LoopValueNotKept,
             // Spec 1255: the dispatch target contract and the bulk dispatch rewrite raise these for a computed target.

@@ -2183,7 +2183,7 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// dynamic, and Elsa 4 converts the script's value into the member at run time, as Elsa 3 did. A list or array member
     /// does the same when the declared element type fits it (#6310): an Elsa 3 <c>String[]</c> binds Elsa 4's
     /// <c>List&lt;String&gt;</c>, both a JSON array of strings. A <c>Uri</c> member (<c>SendHttpRequest.Url</c>) declares
-    /// its own type when Elsa 3 declared <c>Uri</c> or <c>String</c> (#6419): the script returns the address as text, and
+    /// its own type when Elsa 3 declared <c>Uri</c>, <c>String</c> or no particular type (#6419, #6424): the script returns the address as text, and
     /// Elsa 4 turns that text into the URI at run time, as Elsa 3 did. Any other typed member
     /// keeps the declared Elsa 3 type, so publication still refuses a real mismatch.
     /// A Liquid template that a Set Variable writes into a String variable declares String: a template always gives
@@ -2200,7 +2200,8 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         if (IsUntyped(member, SimpleName(member.Alias)))
             return member;
         if (member.CollectionKind == CollectionKind.Single && SimpleName(member.Alias) == "Uri" &&
-            ReadType(property.Value) is { CollectionKind: CollectionKind.Single, Alias: "Uri" or "String" })
+            ReadType(property.Value) is { CollectionKind: CollectionKind.Single } declared &&
+            (IsUntyped(declared, declared.Alias) || declared.Alias.ToUpperInvariant() is "URI" or "STRING"))
             return member;
         return member.CollectionKind != CollectionKind.Single && TypesMatch(ReadNormalizedType(property.Value), member)
             ? member

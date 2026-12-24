@@ -175,6 +175,7 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 Synthetic("ResponseMode", "Sync")
             ],
             [
+                Outcome("Done", "Done"),
                 UnsupportedOutcome("Request too large", "Elsa 4 answers a request above the size limit with status 413 itself and has no outcome to connect activities to."),
                 UnsupportedOutcome("File too large", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
                 UnsupportedOutcome("Invalid file extension", "Elsa 4 refuses an upload outside the limits before the workflow starts; it has no outcome for it (#1115)."),
@@ -193,7 +194,11 @@ internal sealed partial class Elsa3BuiltInActivityMap
                 },
                 Narrow("Content", "Body", Elsa3ValueContract.HttpResponseBody) with { BehaviourWarning = HttpResponseJsonVariant, OnNull = NullAsNull },
                 Carry("ContentType", "ContentType") with { OnNull = NullAsNull },
-                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with { OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the response headers are null. An empty header map ('{}') means no extra headers and converts.") }
+                Narrow("ResponseHeaders", "Headers", Elsa3ValueContract.HttpHeaderMap) with
+                {
+                    OnNull = NullRefused("Elsa 3 stops this activity with an error (a fault) when the response headers are null. An empty header map ('{}') means no extra headers and converts."),
+                    OnLiteralNull = NullUnbound
+                }
             ]),
         NoCounterpart("DownloadHttpFile", "Elsa 4 has no file download activity."),
         NoCounterpart("WriteFileHttpResponse", "Elsa 4 has no file response activity."),

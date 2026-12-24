@@ -107,6 +107,8 @@ internal static class Elsa3MigrationCodeTable
         // picks a persistence mode, or republishes consumers to take a newer version.
         [Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried] = Patch,
         [Elsa3ActivityDiagnosticCodes.ConsumersPinned] = Patch,
+        // #6290: the author makes the script return a declared outcome.
+        [Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared] = Patch,
         // #6932: only an author who looks at the variable after the loop has something to change.
         [Elsa3ActivityDiagnosticCodes.LoopValueNotKept] = Patch,
         [Elsa3ActivityDiagnosticCodes.WorkflowOptionUnsupported] = Patch,

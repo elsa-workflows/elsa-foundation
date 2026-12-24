@@ -54,7 +54,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
 
         if (context.IsReusable)
         {
-            await ApplyReusableAsync(context, outcomes, script, cancellationToken);
+            await ApplyReusableAsync(context, outcomes, script, property, cancellationToken);
             return;
         }
 
@@ -93,7 +93,7 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
     /// holds the reference keys of several outcomes (spec 1208 FR-029). Each outcome is recorded so the converter declares
     /// it on the activity contract (D-5 to D-7).
     /// </summary>
-    private static async ValueTask ApplyReusableAsync(Elsa3RewriteContext context, IReadOnlyList<string> outcomes, JsonElement? script, CancellationToken cancellationToken)
+    private static async ValueTask ApplyReusableAsync(Elsa3RewriteContext context, IReadOnlyList<string> outcomes, JsonElement? script, string property, CancellationToken cancellationToken)
     {
         var resolution = await context.Resolver.ResolveCatalogTypeKeyAsync(CompleteActivityTypeKey, cancellationToken);
         if (resolution.Failure is { } failure)
@@ -113,7 +113,12 @@ internal sealed class Elsa3TerminalPlacementRewrite : IElsa3NodeRewrite
             // any declared outcome, so each one (and Done) is recorded: the activity declares exactly those, and none is
             // dropped as unreached. The boundary faults a value that names none of them.
             context.SetProperty(CompleteComputedOutcomeKey, computed);
-            foreach (var outcome in (context.Plan.Definition.Outcomes ?? []).Where(outcome => !string.IsNullOrEmpty(outcome)).Append(Done).Distinct(StringComparer.Ordinal))
+            var declared = (context.Plan.Definition.Outcomes ?? []).Where(outcome => !string.IsNullOrEmpty(outcome)).Append(Done).Distinct(StringComparer.Ordinal).ToArray();
+            context.Warning(ComputedOutcomeUndeclared,
+                $"A script computes the outcome of this Complete. When the value names none of the workflow's outcomes ('{string.Join("', '", declared)}'), Elsa 3 followed no connection in the workflow that uses this one; Elsa 4 stops that workflow with an error (a fault).",
+                "No action is needed when the script always gives one of those outcomes. When it can give another value, declare one more outcome in Elsa 3, such as 'Other', let the script return it for every other value, and run the migration again.",
+                property);
+            foreach (var outcome in declared)
                 context.Plan.CompleteOutcomes.Add((outcome, Elsa3ConversionDiagnostics.NodeId(context.Activity), context.Node.JsonPath));
             return;
         }

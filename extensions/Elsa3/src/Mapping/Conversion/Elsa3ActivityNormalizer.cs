@@ -1267,15 +1267,15 @@ internal sealed partial class Elsa3ActivityNormalizer(
     /// <summary>
     /// Elsa 3 writes <c>{}</c> on save and sends no extra headers; Elsa 4 sends none when <c>Headers</c> is unbound, and
     /// cannot read the text <c>{}</c> as its header dictionary. A literal map is bound as an object, which publication
-    /// reads into the dictionary, and so is a static Object expression map. Any other expression is carried as it is: Elsa 4
-    /// reads a single string or an array per header at run time, as Elsa 3 did (#5803).
+    /// reads into the dictionary, and so is a static Object expression map. Any other expression gives the map at run time,
+    /// where Elsa 4 reads a single string or an array per header, as Elsa 3 did (#5803).
     /// </summary>
     private static JsonElement? CheckHttpHeaderMap(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
         var request = StringComparer.OrdinalIgnoreCase.Equals(propertyName, "requestHeaders");
         // An Object expression is a static JSON map, read like a literal one.
         if (!Elsa3TypedValues.TryGetLiteral(value, out var literal) && !TryGetObjectExpression(value, out literal))
-            return request ? CheckRequestHeaderExpression(context, propertyName, value) : value;
+            return CheckHeaderExpression(context, propertyName, value);
         if (Elsa3TypedValues.IsEmptyLiteral(literal))
             return null;
         // Spec 1250: a request header with one value stays one string, which Elsa 4 reads as one value; several stay an array.
@@ -1290,11 +1290,11 @@ internal sealed partial class Elsa3ActivityNormalizer(
     }
 
     /// <summary>
-    /// Spec 1250 FR-003: Elsa 3 converted a request-header expression's value to <c>HttpHeaders</c>, and a string value
+    /// Spec 1250 FR-003, #6343: Elsa 3 converted a header-map expression's value to <c>HttpHeaders</c>, and a string value
     /// that held a JSON map was read as that map. Elsa 4 reads a map only, so a JavaScript map is carried as a script that
     /// parses a string result, and a Liquid template (always text) is refused. Any other expression is carried.
     /// </summary>
-    private static JsonElement? CheckRequestHeaderExpression(Elsa3RewriteContext context, string propertyName, JsonElement value)
+    private static JsonElement? CheckHeaderExpression(Elsa3RewriteContext context, string propertyName, JsonElement value)
     {
         if (!Elsa3TypedValues.TryGetExpression(value, out var syntax, out var expression))
             return value;

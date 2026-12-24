@@ -297,6 +297,12 @@ public static class Elsa3ActivityDiagnosticCodes
     public const string SwitchModeAtRunTime = "ELS3-BEHAVIOUR-SWITCH-MODE-AT-RUN-TIME";
 
     /// <summary>
+    /// A script computes the outcome of a reusable workflow. Elsa 3 followed no connection for a value that names no declared
+    /// outcome; Elsa 4 faults the workflow (#6290).
+    /// </summary>
+    public const string ComputedOutcomeUndeclared = "ELS3-BEHAVIOUR-COMPUTED-OUTCOME-UNDECLARED";
+
+    /// <summary>
     /// A loop stores its current value in a workflow variable. Elsa 3 left the last pass's value there; Elsa 4 keeps the value
     /// in the loop, so the variable is not written (#6932).
     /// </summary>
