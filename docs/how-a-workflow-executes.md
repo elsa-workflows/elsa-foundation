@@ -122,7 +122,7 @@ cover both providers.
 | Published start and exact source selection | [`KernelPublishedRunDispatcher`](../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelPublishedRunDispatcher.cs) |
 | Elsa workflow turn | [Workflow actor](../essentials/src/Workflows/Runtime/WorkflowActor/README.md) and [Native model](../essentials/src/Workflows/Runtime/Native/Model/README.md) |
 | Ownership and durable commits | [Built-in Actor Foundation packages](../essentials/src/ActorFoundation/README.md) |
-| Retained History | [`KernelRuntimeHistoryPageReader`](../essentials/src/Workflows/Runtime/KernelApi/KernelRuntimeHistoryPageReader.cs) |
+| Retained History | [`KernelRuntimeHistoryReader`](../essentials/src/Workflows/Runtime/KernelApi/KernelRuntimeHistoryReader.cs) |
 
 For workloads kept on the earlier runtime, see the
 [pinned Full compatibility deployment record](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7232199720)

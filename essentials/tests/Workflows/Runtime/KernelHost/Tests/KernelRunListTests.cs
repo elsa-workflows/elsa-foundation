@@ -577,7 +577,7 @@ public sealed class KernelRunListTests
         var authorization = new InspectionAccess(structure: true, values: false);
         using var shell = Shell(reads, HostTenant, authorization);
         using var scope = shell.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        var service = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         var endpoint = new Elsa.Workflows.Runtime.Api.Endpoints.History.Page.Endpoint(service);
         var request = new GetRuntimeHistory("run-1", Limit: 4, ActivityExecutionId: "f2");
         var first = await endpoint.HandleAsync(request, CancellationToken.None);
@@ -612,7 +612,7 @@ public sealed class KernelRunListTests
 
         using var foreign = Shell(reads, PersistenceAccessContext.Scoped(new PersistenceScope("foreign")));
         using var foreignScope = foreign.CreateScope();
-        Assert.Null(await foreignScope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>().ReadAsync(request));
+        Assert.Null(await foreignScope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>().ReadAsync(request));
         Assert.Equal(4, reads.SequenceReads);
 
         var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
@@ -655,7 +655,7 @@ public sealed class KernelRunListTests
         var run = (await browse.FindWorkflowAsync("run-1", CancellationToken.None))!;
         var page = (await run.BrowseAsync(new("run-1", 20), null, CancellationToken.None))!.Page;
         var history = Assert.IsType<RuntimeHistoryPageView>(
-            await services.GetRequiredService<IRuntimeHistoryPageReader>().ReadAsync(new("run-1", Limit: 100)));
+            await services.GetRequiredService<IRuntimeHistoryReader>().ReadAsync(new("run-1", Limit: 100)));
 
         var choices = history.Items.Where(row => row.ExecutableNodeId == "choice" && row.Name == "ActivityCompleted").ToArray();
         Assert.Equal(2, choices.Length);
@@ -740,7 +740,7 @@ public sealed class KernelRunListTests
         }
 
         var point = scope.ServiceProvider.GetRequiredService<IActivityExecutionInspectionService>();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         foreach (var frame in new[] { "old", "old-null" })
         {
             Assert.Empty(Assert.Single(activities, item => item.ActivityExecutionId == frame).OutcomeNames);
@@ -781,7 +781,7 @@ public sealed class KernelRunListTests
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
         var endpoint = new Elsa.Workflows.Runtime.Api.Endpoints.History.Page.Endpoint(
-            scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>());
+            scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>());
         AssertInvalidHistoryPage(await endpoint.HandleAsync(new("run-1"), CancellationToken.None));
 
         var browse = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
@@ -802,7 +802,7 @@ public sealed class KernelRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         var request = new GetRuntimeHistory("run-1", Limit: 1);
         var first = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(request));
         Assert.Single(first.Items);
@@ -823,7 +823,7 @@ public sealed class KernelRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         AssertInvalidHistoryPage(Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))));
     }
 
@@ -839,7 +839,7 @@ public sealed class KernelRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         AssertInvalidHistoryPage(Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))));
     }
 
@@ -849,7 +849,7 @@ public sealed class KernelRunListTests
         var reads = new Reads(Views) { Sequence = [] };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         var request = new GetRuntimeHistory("run-1");
 
         foreach (var transient in new Exception[] { new TimeoutException(), new JournalDbException(transient: true) })
@@ -881,13 +881,63 @@ public sealed class KernelRunListTests
         };
         using var shell = Shell(reads, HostTenant);
         using var scope = shell.CreateScope();
-        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryPageReader>();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
 
         var unavailable = await Assert.ThrowsAsync<RuntimeHistoryUnavailableException>(() => history.ReadAsync(new("run-1")));
         Assert.Same(failure, unavailable.InnerException);
         Assert.Equal("read-run", unavailable.Operation);
         Assert.Equal(failingLookup, lookupCount);
         Assert.Equal(failingLookup - 1, reads.SequenceReads);
+    }
+
+    [Fact]
+    public async Task Exact_history_event_is_read_by_its_id_from_any_position_in_a_commit()
+    {
+        const string completed = """{"NativeStructure":1,"Kind":3,"At":1100,"Frame":"f1","Node":"branch"}""";
+        var reads = new Reads(Views)
+        {
+            Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 1, 1, completed, 1_200), new(3, 2, 0, HistoryStart, 2_000)]
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
+        Assert.Equal(3, page.Items.Count);
+
+        foreach (var item in page.Items)
+        {
+            var details = Assert.IsType<RuntimeHistoryEventDetailsView>(await history.ReadEventAsync("run-1", item.HistoryEventId));
+            Assert.Equivalent(item, details.Event, strict: true);
+            Assert.Equivalent(page.Coverage, details.Coverage, strict: true);
+        }
+
+        var second = page.Items[1].HistoryEventId;
+        Assert.Null(await history.ReadEventAsync("run-2", second));
+        Assert.Null(await history.ReadEventAsync("run-1", "3" + second[1..]));
+        Assert.Null(await history.ReadEventAsync("run-1", "9" + second[1..]));
+        foreach (var unknown in new[] { "", ":", "event", "0:history:x", "-1:history:x" })
+            Assert.Null(await history.ReadEventAsync("run-1", unknown));
+
+        using var foreign = Shell(reads, PersistenceAccessContext.Scoped(new PersistenceScope("foreign")));
+        using var foreignScope = foreign.CreateScope();
+        Assert.Null(await foreignScope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>().ReadEventAsync("run-1", second));
+    }
+
+    [Fact]
+    public async Task Exact_history_event_that_can_no_longer_be_read_is_missing_or_invalid()
+    {
+        var reads = new Reads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 2, 0, HistoryStart, 1_300)] };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var id = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))).Items[0].HistoryEventId;
+
+        reads.SequencePage = page => page with { Items = [reads.Sequence[1]], RetainedFromSequence = 2 };
+        Assert.Null(await history.ReadEventAsync("run-1", id));
+        reads.SequencePage = page => page with { Items = [page.Items[0] with { Entry = null }] };
+        Assert.Null(await history.ReadEventAsync("run-1", id));
+        reads.SequencePage = page => page with { Items = [page.Items[0] with { Entry = """{"NativeStructure":2}""" }] };
+        await Assert.ThrowsAsync<RuntimeHistoryIntegrityException>(() => history.ReadEventAsync("run-1", id));
     }
 
     private const string HistoryStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f1","Node":"branch"}""";

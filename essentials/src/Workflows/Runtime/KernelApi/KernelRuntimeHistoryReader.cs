@@ -11,9 +11,11 @@ using Kernel.Foundation.Contracts;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
 
-internal sealed class KernelRuntimeHistoryPageReader(KernelRunReader runs, KernelRuns host, KernelHistoryCursor cursor,
-    IActivityInspectionContextAsync authorization, TimeProvider time) : IRuntimeHistoryPageReader
+internal sealed class KernelRuntimeHistoryReader(KernelRunReader runs, KernelRuns host, KernelHistoryCursor cursor,
+    IActivityInspectionContextAsync authorization, TimeProvider time) : IRuntimeHistoryReader
 {
+    private const string VocabularyLimitation = "History shows retained activity starts and outcomes with structural records.";
+
     public async Task<RuntimeHistoryPageView?> ReadAsync(GetRuntimeHistory request, CancellationToken cancellationToken = default) =>
         (await ReadPageAsync(request, currentPermission: null, cancellationToken)).Page;
 
@@ -39,33 +41,51 @@ internal sealed class KernelRuntimeHistoryPageReader(KernelRunReader runs, Kerne
             : Unsupported();
         if (page is null) return (null, null);
 
-        var verified = await AuthorizedRunAsync(request.WorkflowExecutionId, cancellationToken);
-        if (verified is null || verified.Header.Workflow != header.Workflow ||
-            verified.Header.Model != header.Model || verified.Header.History != header.History ||
-            verified.Header.TestStart != header.TestStart ||
-            verified.State.TenantId != run.State.TenantId ||
-            await AccessBindingAsync(cancellationToken) != access)
-            return (null, null);
+        var verified = await ReauthorizedRunAsync(request.WorkflowExecutionId, run, access, cancellationToken);
+        if (verified is null) return (null, null);
         if (currentPermission is not null && await currentPermission(verified.State) is { } revoked)
             return (null, revoked);
         return (page, null);
     }
 
+    public async Task<RuntimeHistoryEventDetailsView?> ReadEventAsync(string workflowExecutionId, string historyEventId,
+        CancellationToken cancellationToken = default)
+    {
+        if (KernelHistoryJournal.SequenceOf(historyEventId) is not { } sequence) return null;
+        var run = await AuthorizedRunAsync(workflowExecutionId, cancellationToken);
+        if (run is null || !KernelActivityTimeline.Supports(run.Header)) return null;
+        var access = await AccessBindingAsync(cancellationToken);
+        var source = run.IsolatedReads ?? host;
+        var snapshot = await ProviderAsync(workflowExecutionId, "read-sequenced-journal", async () =>
+            await source.SupportsSequencedJournalAsync(cancellationToken)
+                ? await source.ReadSequencedJournalAsync(new ActorRef(workflowExecutionId), sequence - 1, null, 1, cancellationToken)
+                : null, cancellationToken);
+        if (snapshot is null || await ReauthorizedRunAsync(workflowExecutionId, run, access, cancellationToken) is null) return null;
+        // A retained journal that starts after the sequence answers with a later entry.
+        if (snapshot.Items is not [{ Entry: { } content } entry] || entry.Sequence != sequence) return null;
+        try
+        {
+            var item = KernelHistoryJournal.Project(workflowExecutionId, entry.Sequence, entry.Revision, entry.CommitOrdinal,
+                content, entry.RecordedAt);
+            return item?.HistoryEventId == historyEventId
+                ? new(Coverage(snapshot), item, DateTimeOffset.FromUnixTimeMilliseconds(snapshot.AsOf))
+                : null;
+        }
+        catch (Exception error) when (error is JsonException or ArgumentOutOfRangeException)
+        {
+            throw new RuntimeHistoryIntegrityException(workflowExecutionId, "the recorded event could not be decoded", error);
+        }
+    }
+
     private async ValueTask<RuntimeHistoryPageView?> ReadKernelAsync(KernelRuns source, RuntimeHistoryQuery query, string tenant, string workflow,
         KernelHistoryCursor.Position position, CancellationToken cancellationToken)
     {
-        ActorSequencedJournalPage? snapshot;
-        try
-        {
-            if (!await source.SupportsSequencedJournalAsync(cancellationToken)) return Unsupported();
-            snapshot = await source.ReadSequencedJournalAsync(new ActorRef(query.WorkflowExecutionId),
-                position.AfterSequence, position.UpperSequence, query.Limit, cancellationToken);
-        }
-        catch (Exception error) when (IsTransientReadFailure(error))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new RuntimeHistoryUnavailableException(query.WorkflowExecutionId, "read-sequenced-journal", error);
-        }
+        if (!await ProviderAsync(query.WorkflowExecutionId, "read-sequenced-journal",
+                () => source.SupportsSequencedJournalAsync(cancellationToken), cancellationToken))
+            return Unsupported();
+        var snapshot = await ProviderAsync(query.WorkflowExecutionId, "read-sequenced-journal",
+            () => source.ReadSequencedJournalAsync(new ActorRef(query.WorkflowExecutionId),
+                position.AfterSequence, position.UpperSequence, query.Limit, cancellationToken), cancellationToken);
         return snapshot is null ? null : Project(query, tenant, workflow, position, snapshot);
     }
 
@@ -73,11 +93,11 @@ internal sealed class KernelRuntimeHistoryPageReader(KernelRunReader runs, Kerne
         KernelHistoryCursor.Position position, ActorSequencedJournalPage snapshot)
     {
         var readAt = time.GetUtcNow();
-        DateTimeOffset? lastRecordedAt;
+        RuntimeHistoryCoverageView coverage;
         try
         {
             readAt = DateTimeOffset.FromUnixTimeMilliseconds(snapshot.AsOf);
-            lastRecordedAt = snapshot.LastRecordedAt is { } recorded ? DateTimeOffset.FromUnixTimeMilliseconds(recorded) : null;
+            coverage = Coverage(snapshot);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -125,18 +145,12 @@ internal sealed class KernelRuntimeHistoryPageReader(KernelRunReader runs, Kerne
         }
         if (previous != snapshot.ScannedThroughSequence) return Invalid(readAt);
 
-        const string vocabularyLimitation = "History shows retained activity starts and outcomes with structural records.";
         var scopeLimitation = query.IncludeDescendants ? "Some descendant activity history is unavailable." :
             query.BookmarkId is not null ? "Kernel bookmark history is unavailable." :
             omitted ? "Some retained journal entries could not be projected." :
             query.Category is not (null or RuntimeHistoryEventCategory.ActivityLifecycle) ||
                 query.Name is { } name && !KernelHistoryJournal.SupportedKinds.Contains(name, StringComparer.Ordinal)
-                ? vocabularyLimitation : null;
-        // A complete raw sequence alone cannot establish that structural recording was enabled from the run's start.
-        var coverage = new RuntimeHistoryCoverageView("partial", vocabularyLimitation, KernelHistoryJournal.Policy, 1,
-            KernelHistoryJournal.SupportedKinds, CapturedFromStart: false, HasGaps: true, snapshot.RetainedFromSequence,
-            snapshot.UpperSequence, snapshot.UpperSequence, Math.Max(0, snapshot.RetainedFromSequence - 1), null,
-            lastRecordedAt);
+                ? VocabularyLimitation : null;
         var hasNext = snapshot.ScannedThroughSequence < snapshot.UpperSequence;
         var next = hasNext
             ? cursor.Seal(query, tenant, workflow, new(snapshot.ScannedThroughSequence, snapshot.UpperSequence, revision, ordinal))
@@ -148,22 +162,40 @@ internal sealed class KernelRuntimeHistoryPageReader(KernelRunReader runs, Kerne
             scopeLimitation is null, scopeLimitation, readAt);
     }
 
+    // A complete raw sequence alone cannot establish that structural recording was enabled from the run's start.
+    private static RuntimeHistoryCoverageView Coverage(ActorSequencedJournalPage snapshot) =>
+        new("partial", VocabularyLimitation, KernelHistoryJournal.Policy, 1, KernelHistoryJournal.SupportedKinds,
+            CapturedFromStart: false, HasGaps: true, snapshot.RetainedFromSequence, snapshot.UpperSequence, snapshot.UpperSequence,
+            Math.Max(0, snapshot.RetainedFromSequence - 1), null,
+            snapshot.LastRecordedAt is { } recorded ? DateTimeOffset.FromUnixTimeMilliseconds(recorded) : null);
+
     private async ValueTask<KernelRunReader.Run?> AuthorizedRunAsync(string runId, CancellationToken cancellationToken)
     {
-        KernelRunReader.Run? run;
-        try
-        {
-            run = await runs.GetAsync(runId, cancellationToken);
-        }
-        catch (Exception error) when (IsTransientReadFailure(error))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new RuntimeHistoryUnavailableException(runId, "read-run", error);
-        }
+        var run = await ProviderAsync(runId, "read-run", () => runs.GetAsync(runId, cancellationToken), cancellationToken);
         return run is not null && await authorization.CanInspectStructureAsync(run.State, cancellationToken) ? run : null;
     }
 
-    private static bool IsTransientReadFailure(Exception error) => error is TimeoutException or DbException { IsTransient: true };
+    /// <summary>Returns the run again only when it is still the same run and the caller's access did not change during the read.</summary>
+    private async ValueTask<KernelRunReader.Run?> ReauthorizedRunAsync(string runId, KernelRunReader.Run run, string access,
+        CancellationToken cancellationToken)
+    {
+        var current = await AuthorizedRunAsync(runId, cancellationToken);
+        return current is not null && current.Header.Workflow == run.Header.Workflow &&
+            current.Header.Model == run.Header.Model && current.Header.History == run.Header.History &&
+            current.Header.TestStart == run.Header.TestStart && current.State.TenantId == run.State.TenantId &&
+            await AccessBindingAsync(cancellationToken) == access ? current : null;
+    }
+
+    private static async ValueTask<T> ProviderAsync<T>(string runId, string operation, Func<ValueTask<T>> read,
+        CancellationToken cancellationToken)
+    {
+        try { return await read(); }
+        catch (Exception error) when (error is TimeoutException or DbException { IsTransient: true })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new RuntimeHistoryUnavailableException(runId, operation, error);
+        }
+    }
 
     private async ValueTask<string> AccessBindingAsync(CancellationToken cancellationToken) => RuntimeHistoryIdentity.CreateBinding(
         [authorization.TenantScope, authorization.AuditSubject, await authorization.GetAuthorizationProfileAsync(cancellationToken)]);

@@ -134,14 +134,23 @@ public sealed partial class KernelPublishedExecuteTests
             Assert.Null(await captures.ReadAssignmentAsync(foreign, actor, 1, 1, "fixture-foreign", "test-proof", token));
         }
 
-        foreach (var endpoint in new[] { "", "/history", "/history/live", "/history/occurrences", "/history/variable-assignments", "/park" })
+        using var ownHistory = await ReadAsync($"{instances}/{actor.Id}/history", owner.Tenant);
+        var recorded = Assert.IsType<RuntimeHistoryPageView>(await ownHistory.Content.ReadFromJsonAsync<RuntimeHistoryPageView>(token)).Items[0];
+        // The phase names only a fixed endpoint, never the constructed request URL.
+        foreach (var (phase, endpoint) in new[]
         {
-            // Use only fixed endpoint suffixes, never the constructed request URL.
-            var phase = endpoint.Length == 0 ? "instance" : endpoint[1..];
+            ("instance", ""), ("history", "/history"), ("history/event", $"/history/events/{Uri.EscapeDataString(recorded.HistoryEventId)}"),
+            ("history/live", "/history/live"), ("history/occurrences", "/history/occurrences"),
+            ("history/variable-assignments", "/history/variable-assignments"), ("park", "/park")
+        })
+        {
             timing?.Mark($"tenant-read/{phase}/owner");
             using var ownRead = await ReadAsync($"{instances}/{actor.Id}{endpoint}", owner.Tenant);
             Assert.True(ownRead.StatusCode == HttpStatusCode.OK, $"The owner could not read '{endpoint}' ({ownRead.StatusCode}).");
-            if (endpoint == "/history/live")
+            if (phase == "history/event")
+                Assert.Equal(recorded.HistoryEventId,
+                    (await ownRead.Content.ReadFromJsonAsync<RuntimeHistoryEventDetailsView>(token))?.Event.HistoryEventId);
+            if (phase == "history/live")
                 Assert.Equal("application/x-ndjson", ownRead.Content.Headers.ContentType?.MediaType);
 
             timing?.Mark($"tenant-read/{phase}/foreign");
