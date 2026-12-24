@@ -153,8 +153,10 @@ public sealed partial class EfStore
             var tickets = turn.Sent.Where(message => message is { Kind: Kinds.Job, InboxScope: RootTimedJobScope }).ToArray();
             if (tickets.Length == 0) continue;
             if (root is not RootCheckpoints roots) return false;
-            var checkpoint = roots.Commands.SingleOrDefault(command => command is FirstRootCheckpoint first && first.Row.Id == turn.Instance ||
-                command is RootTurnCheckpoint next && next.Current.Actor.Id == turn.Instance);
+            // Promotion carries the same authenticated birth as an ordinary first checkpoint.
+            var checkpoint = roots.Commands.Select(command => command is InlineRootCheckpoint promotion ? promotion.First : command)
+                .SingleOrDefault(command => command is FirstRootCheckpoint first && first.Row.Id == turn.Instance ||
+                    command is RootTurnCheckpoint next && next.Current.Actor.Id == turn.Instance);
             if (checkpoint is null) return false;
             var (tenant, actor, creator) = checkpoint switch
             {
@@ -203,7 +205,8 @@ public sealed partial class EfStore
     }
 
     private async Task<WorkerJobGrant?> GrantWorkerJobAsync(WorkerJobIdentity job, string worker, int limit,
-        TimeSpan lease, int? priorAttempt, CancellationToken token, string? expectedPayload = null)
+        TimeSpan lease, int? priorAttempt, CancellationToken token, string? expectedPayload = null,
+        WorkerCallbackBinding? childBinding = null, WorkerJobOrigin? detachedOrigin = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worker);
         if (!FoundationMetadataLimits.FitsLiveWaitName(worker)) throw new ArgumentException("Invalid worker identity.", nameof(worker));
@@ -212,14 +215,23 @@ public sealed partial class EfStore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(leaseMs, nameof(lease));
         await using var db = create();
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
+        // Parent-before-child follows the owner cascade and retains membership through the grant commit.
+        if (childBinding?.Generated?.Parent is { } parent &&
+            await ReadAttachedWorkerParentAsync(db, job, parent.Actor, locked: true, token) != parent)
+            return null;
         var queued = await LockWorkerJobAsync(db, job, token);
         if (queued is null || queued.Slot is not null || queued.ReceiptUntil is not null || queued.AttemptNumber == int.MaxValue ||
             priorAttempt is { } expected && queued.AttemptNumber != expected) return null;
+        if (expectedPayload is not null &&
+            new WorkerJobOrigin(job.Tenant, queued.OriginPartition, queued.OriginActor, queued.OriginCreation) !=
+            (detachedOrigin ?? new WorkerJobOrigin(job.Tenant, job.Partition, job.Actor, job.Creation))) return null;
 
         var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         if (now >= queued.Deadline) return null;
         if (await LockOpenWorkerJobInputsAsync(db, job, queued.Deadline, token) is not { } inputs ||
             expectedPayload is not null && inputs.Ticket.Payload != expectedPayload) return null;
+        if (childBinding?.Generated is { } proof &&
+            (await ReadWorkerExecutionBindingAsync(db, job, proof, token))?.Matches(childBinding) != true) return null;
 
         var occupied = await db.Database.SqlQuery<int>($"""
             SELECT "Slot" AS "Value" FROM "FoundationWorkerAssignments" WHERE "Slot" IS NOT NULL

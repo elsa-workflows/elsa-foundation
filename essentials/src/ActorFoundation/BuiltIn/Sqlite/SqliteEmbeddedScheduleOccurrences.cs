@@ -14,7 +14,14 @@ public sealed partial class SqliteEmbeddedFoundation
         RootScheduleInventory.RequireActorType(scheduleActorType);
         if (scheduleActorType == actorType)
             throw new ArgumentException("The workflow type must differ from the schedule actor type.", nameof(scheduleActorType));
+        RequireRegisteredPickupSchedule(scheduleActorType);
         return new ScheduleOccurrenceAdmissions(InstalledPath, tenant, actorType, scheduleActorType, requests.Value);
+    }
+
+    private void RequireRegisteredPickupSchedule(string scheduleActorType)
+    {
+        if (pickupScheduleType is not null && scheduleActorType != pickupScheduleType)
+            throw new ArgumentException("The schedule actor type must match the dedicated pickup registration.", nameof(scheduleActorType));
     }
 
     private sealed class ScheduleOccurrenceAdmissions(string databasePath, Contract.BoundScope scope, string workflowType,
@@ -49,6 +56,20 @@ public sealed partial class SqliteEmbeddedFoundation
 
 public static partial class SqliteEmbeddedHosting
 {
+    internal static async ValueTask<bool> MatchesSchedulePickupAsync(string databasePath, string workflowType,
+        SqliteDirectRequests requests, string tenant, string definition, string key, string reference,
+        string actor, int partition, string scheduleActorType, CancellationToken token)
+    {
+        // The snapshot keeps the file alive. It checks the current reply edge without keeping it past owner stop.
+        using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token,
+            out _, holdReplyEdge: false)!;
+        requests.RequireBinding(file.Path, workflowType);
+        await using var db = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
+            qualificationFormat: requests.QualificationFormat, publicEventHost: requests.PublicEventHost);
+        return await EfStore.ReadSqliteRootSnapshotAsync(db, _ =>
+            RootScheduleInventory.MatchesAsync(db, tenant, new(definition, key), scheduleActorType, reference, actor, partition, token), token);
+    }
+
     internal static async ValueTask<T> WithScheduleOccurrenceStoreAsync<T>(string databasePath, string workflowType,
         string scheduleActorType, SqliteDirectRequests requests, Func<SqliteRootAdmission, Task<T>> operation, CancellationToken cancellationToken)
     {

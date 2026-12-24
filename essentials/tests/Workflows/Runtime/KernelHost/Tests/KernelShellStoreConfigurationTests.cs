@@ -25,6 +25,44 @@ public sealed class KernelShellStoreConfigurationTests
     }
 
     [Fact]
+    public void The_local_worker_refuses_a_registered_custom_provider_before_creating_the_store()
+    {
+        var services = new ServiceCollection();
+        var provider = new CustomEngineStoreProvider("Custom", "unused.db");
+        services.AddSingleton<IEngineStoreProvider>(provider);
+        var feature = new WorkflowsRuntimeKernelInProcessHostingFeature
+        {
+            Provider = "custom",
+            LocalPickup = new KernelShellStorage.PickupSettings()
+        };
+
+        var refused = Assert.Throws<InvalidOperationException>(() => feature.ConfigureServices(services));
+
+        Assert.Contains("Only a built-in engine store can run the local worker", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(0, provider.Created);
+    }
+
+    [Fact]
+    public void Without_the_local_worker_a_registered_custom_provider_is_selected_during_post_configuration()
+    {
+        var services = new ServiceCollection();
+        var provider = new CustomEngineStoreProvider("Custom", "unused.db");
+        services.AddSingleton<IEngineStoreProvider>(provider);
+        var feature = new WorkflowsRuntimeKernelInProcessHostingFeature { Provider = "custom" };
+
+        feature.ConfigureServices(services);
+        var registration = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(KernelShellStorage));
+        var storage = Assert.IsType<KernelShellStorage>(registration.ImplementationInstance);
+        Assert.False(storage.IsSelected);
+        Assert.Equal(0, provider.Created);
+
+        feature.PostConfigureServices(services);
+
+        Assert.True(storage.IsSelected);
+        Assert.Equal(1, provider.Created);
+    }
+
+    [Fact]
     public void An_unknown_provider_is_refused_with_the_names_that_can_be_used()
     {
         var services = new ServiceCollection();

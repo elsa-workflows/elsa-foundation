@@ -11,7 +11,8 @@ public sealed partial class EfStore
         """;
 
     private sealed record QueuedWorkerRow(string Actor, long Creation, long Generation, string JobKey, int AttemptNumber, long Deadline, long OccupiedSlots);
-    private sealed record DispatchBirth(string Header, string Executable, string Reference, string? Fault);
+    private sealed record DispatchBirth(string Header, string? Executable, string Reference, string? Fault, long Deadline, byte[]? Wire,
+        string? Parent, string Fingerprint, string Creator, int OriginPartition, string OriginActor, long OriginCreation);
     private sealed record ActiveWorkerRow(string OriginActor, long OriginCreation, int Slot, int Partition, string Actor, long Creation,
         long Generation, string JobKey, string Worker, string Attempt, int AttemptNumber, long LeaseUntil, long Deadline, bool HasPendingCompletion);
 
@@ -106,7 +107,7 @@ public sealed partial class EfStore
             new(tenant, partition, row.Actor, row.Creation, DurableKeyJson.Read<string>(row.JobKey), row.Generation);
     }
 
-    async Task<QueuedWorkerDispatch?> IWorkerJobStore.ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token)
+    async Task<QueuedWorkerDispatch?> IWorkerJobStore.ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token, WorkerDispatchRead read)
     {
         await using var db = create();
         if (!db.UsesRootWorkerPickup) throw new StoreFormatException("Worker pickup requires the pickup qualification profile.");
@@ -118,9 +119,12 @@ public sealed partial class EfStore
         {
             var job = candidate.Job;
             if (job.Creation != 1) return null;
-            // This qualification routes published roots. A detached work carrier needs its own route.
+            var includeState = read.Content == WorkerDispatchContent.IncludeState;
+            var includeChild = read.Content == WorkerDispatchContent.IncludeChildBirth && new InstanceRef(job.Actor).ChildAddress && CreationProtocol.IsPhysicalAddress(job.Actor);
             var birth = await db.Database.SqlQuery<DispatchBirth>($"""
-                SELECT i."FoundationHeader" AS "Header", b."Executable", b."Reference", i."Fault"
+                SELECT i."FoundationHeader" AS "Header", b."Executable", b."Reference", i."Fault", a."Deadline",
+                    CASE WHEN i."Parent" IS NULL AND b."Executable" IS NULL AND {includeState} THEN i."FoundationStateWire" END AS "Wire",
+                    i."Parent", b."Fingerprint", b."Creator", a."OriginPartition", a."OriginActor", a."OriginCreation"
                 FROM "FoundationWorkerAssignments" a JOIN "FoundationRootBirths" b ON b."Tenant" = a."Tenant"
                     AND b."Partition" = a."Partition" AND b."Actor" = a."Actor" AND b."Creation" = a."Creation"
                 JOIN "Instances" i ON i."Id" = {job.Actor} AND i."Partition" = a."Partition"
@@ -129,29 +133,54 @@ public sealed partial class EfStore
                     AND a."Creation" = {job.Creation} AND a."Generation" = {job.Generation}
                     AND a."JobKey" = {DurableKeyJson.Write(job.Key)} AND a."AttemptNumber" = {candidate.PriorAttempt}
                     AND a."Slot" IS NULL AND a."ReceiptUntil" IS NULL AND a."Deadline" > {now}
-                    AND a."OriginPartition" = a."Partition" AND a."OriginActor" = a."Actor" AND a."OriginCreation" = a."Creation"
-                    AND b."Executable" IS NOT NULL AND i."FoundationHeader" IS NOT NULL
-                    AND i."Parent" IS NULL AND NOT i."Retired" AND NOT i."Suspended"
+                    AND ((i."Parent" IS NULL AND (b."Executable" IS NOT NULL OR {includeState || read.HostModel is not null}))
+                        OR ({includeChild} AND b."Executable" IS NULL))
+                    AND i."FoundationHeader" IS NOT NULL AND NOT i."Retired" AND NOT i."Suspended"
                     AND i."Status" = {(int)InstanceStatus.Running} AND i."FoundationParkAt" IS NULL
                 """).SingleOrDefaultAsync(token);
             if (birth is null) return null;
+            var header = DurableKeyJson.Read<RootHeader>(birth.Header);
+            if (!read.Matches(birth.Executable, header.Model)) return null;
+            WorkerGeneratedChild? generated = null;
+            WorkerJobOrigin? origin = null;
+            if (birth.OriginActor != job.Actor || birth.OriginCreation != job.Creation || birth.OriginPartition != job.Partition)
+            {
+                if (!includeChild || birth.Creator != "root:" + job.Actor ||
+                    birth.Parent is not null || birth.Executable is not null || birth.OriginActor == job.Actor ||
+                    birth.OriginPartition != new InstanceRef(birth.OriginActor).Partition || birth.OriginCreation <= 0)
+                    return null;
+                origin = new(job.Tenant, birth.OriginPartition, birth.OriginActor, birth.OriginCreation);
+            }
+            else if (birth.Parent is { } parent)
+            {
+                if (!includeChild || birth.Creator != "root:" + job.Actor ||
+                    await ReadAttachedWorkerParentAsync(db, job, parent, locked: false, token) is not { } exactParent)
+                    return null;
+                generated = new(birth.Fingerprint, exactParent);
+            }
+            else if (includeChild && birth.Executable is null &&
+                     birth.Creator == "root:" + job.Actor)
+                generated = new(birth.Fingerprint, null);
+            else if (birth.Executable is null && read.HostModel != header.Model && (!includeState || birth.Wire is null)) return null;
 
             var id = StoredJobId(InboxKey.Ticket(job.Actor, job.Key, job.Creation, job.Generation));
             var stored = await db.Messages.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id && row.InboxScope == RootTimedJobScope &&
                 row.Partition == job.Partition && row.Target == job.Actor && row.JobGeneration == job.Generation && !row.Done, token);
             if (stored is null) return null;
             var message = DecodeRootTimedRow(stored);
-            var header = DurableKeyJson.Read<RootHeader>(birth.Header);
-            return RootJobTicket.Read(message, job.Actor, header.Model, timed: true) is { } ticket
+            return RootJobTicket.Read(message, job.Actor, header.Model, timed: true) is { } ticket &&
+                ticket.Key == job.Key && ticket.Deadline == birth.Deadline
                 ? new(candidate, header.Model, birth.Executable, ticket.Arguments, message.Payload!,
-                    new(birth.Reference, header.Model, header.TypeData, header.Labels, null, birth.Fault))
+                    new(birth.Reference, header.Model, header.TypeData, header.Labels, birth.Parent, birth.Fault, generated), birth.Deadline,
+                    header.Model == read.Model && birth.Wire is { } wire ? RootSelfContent.Decode(wire) : null, origin)
                 : null;
         }
     }
 
     internal Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,
         int limit, TimeSpan lease, CancellationToken token) =>
-        GrantWorkerJobAsync(dispatch.Queued.Job, worker, limit, lease, dispatch.Queued.PriorAttempt, token, dispatch.TicketPayload);
+        GrantWorkerJobAsync(dispatch.Queued.Job, worker, limit, lease, dispatch.Queued.PriorAttempt, token, dispatch.TicketPayload,
+            dispatch.Binding.Generated is null ? null : dispatch.Binding, dispatch.DetachedOrigin);
 
     // Page over active origin slots. Receipts never occur in this index, and a live-only page still advances.
     async Task<ExpiredWorkerGrantPage> IWorkerJobStore.ReadExpiredWorkerGrantsAsync(string tenant, int originPartition,

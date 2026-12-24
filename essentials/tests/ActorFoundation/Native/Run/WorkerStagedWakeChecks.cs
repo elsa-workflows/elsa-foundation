@@ -108,8 +108,8 @@ internal static partial class WorkerStagedWakeChecks
             int limit, CancellationToken token) => Task.FromResult(new QueuedWorkerJobPage(
                 _queued.Keys.Where(job => job.Partition == partition).Select(job => new QueuedWorkerJob(job, 0)).ToArray(), null));
 
-        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token) =>
-            Task.FromResult<QueuedWorkerDispatch?>(new(candidate, Model, "published", null, candidate.Job.Key, Binding));
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token, WorkerDispatchRead read = default) =>
+            Task.FromResult<QueuedWorkerDispatch?>(new(candidate, Model, "published", null, candidate.Job.Key, Binding, Deadline, null));
 
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,
             int limit, TimeSpan lease, CancellationToken token) => Task.FromResult<WorkerJobGrant?>(

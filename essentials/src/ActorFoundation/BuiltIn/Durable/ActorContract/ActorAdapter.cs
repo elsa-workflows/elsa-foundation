@@ -535,14 +535,20 @@ internal sealed partial class ActorAdapter : Durable.IActorType
         : message.InboxKey;
 
     public ValueTask<object?> ExecuteJobAsync(string type, Durable.IJob job, CancellationToken cancellationToken)
+        => ExecuteJobAsync(type, job, cancellationToken, null);
+
+    internal ValueTask<object?> ExecuteJobAsync(string type, Durable.IJob job, CancellationToken cancellationToken,
+        Contract.IActorType? approvedHost)
     {
+        if (approvedHost is not null && (roots is null || approvedHost.Type != type || actor.Type != type))
+            throw new NotSupportedException("A bound workflow requires the registered primary root actor.");
         if (roots is not null)
         {
             if (rootJobHandle is null || RootActor(type) is not { } handler ||
                 job is not Durable.JobContext { FoundationRoot: { } bound, Creation: 1 } ||
                 (job.Deadline is not null) != rootTimedJobSettlement)
                 throw new NotSupportedException("This root job needs a bound, registered actor reference.");
-            return handler.ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
+            return (approvedHost ?? handler).ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
         }
         var reference = job is Durable.JobContext { FoundationInlineTenant: { } tenant }
             ? store.ReferenceFor(tenant, new(job.Instance.Id, job.Creation))
