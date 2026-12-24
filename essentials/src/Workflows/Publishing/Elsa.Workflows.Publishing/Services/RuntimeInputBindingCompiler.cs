@@ -43,6 +43,7 @@ public sealed class RuntimeInputBindingCompiler(
 {
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
     internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
+    internal IReadOnlySet<Contracts.ActivityRegistration>? DirectRegistrations { get; set; }
 
     private readonly IVariableTypeDescriptorCatalog? _typeDescriptors;
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
@@ -55,7 +56,8 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
             ConversionNodeId = ConversionNodeId,
-            InstalledRegistry = InstalledRegistry
+            InstalledRegistry = InstalledRegistry,
+            DirectRegistrations = DirectRegistrations
         };
 
     // A reusable template has no host workflow policy. Its retained null literal is admitted when placed into a host.
@@ -92,7 +94,8 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionRegistration = ConversionRegistration,
             ConversionWarnings = ConversionWarnings,
             ConversionNodeId = ConversionNodeId,
-            InstalledRegistry = InstalledRegistry
+            InstalledRegistry = InstalledRegistry,
+            DirectRegistrations = DirectRegistrations
         };
 
     /// <summary>Uses the activated type descriptors for authored member nullability.</summary>
@@ -161,8 +164,26 @@ public sealed class RuntimeInputBindingCompiler(
             ConversionRegistration = registration,
             ConversionWarnings = warnings,
             ConversionNodeId = nodeId,
-            InstalledRegistry = InstalledRegistry
+            InstalledRegistry = InstalledRegistry,
+            DirectRegistrations = DirectRegistrations
         };
+
+    internal RuntimeInputBindingCompiler ForPlacedOccurrence(ExecutableNode root, string nodeId)
+    {
+        // Only a directly installed class that will hydrate this exact pin owns occurrence member conversion.
+        // Bridge and adapted registrations keep their existing placement behavior.
+        if (root.Descriptor.ConsumerKey != WellKnownRuntimeActivityConsumers.ClrActivity ||
+            InstalledRegistry?.Find(root.ActivityType, root.ActivityTypeVersion) is not
+                { FactoryBindsDeclaredImplementation: true, BindingImplementationType: { } implementation } registration ||
+            registration.ImplementationType != implementation || registration.Descriptor.Version != root.ActivityTypeVersion ||
+            DirectRegistrations?.Contains(registration) != true)
+            return this;
+
+        var alias = ClrActivityTypeResolver.ReadAlias(root.Descriptor);
+        return ClrActivityTypeResolver.MatchesDeclarationAlias(wellKnownTypeRegistry, root.ActivityType, alias, implementation)
+            ? WithConversionBoundary(implementation, warnings: null, nodeId, registration)
+            : this;
+    }
 
     private JsonConversionContract ConversionFor(Type type, InputDefinition? input)
     {
