@@ -15,6 +15,8 @@ conformance programs consume these same assemblies.
 `Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore` exposes the relational implementation for SQLite,
 PostgreSQL, SQL Server and MySQL. `Elsa.ActorFoundation.BuiltIn.PostgreSql` composes an ordinary PostgreSQL
 node with Generic Host lifetime. Composition is explicit. The host needs an installed store and an actor type.
+A workflow host reaches its store through `IEngineStoreProvider` in `Elsa.ActorFoundation.BuiltIn.Hosting`, which names no
+database. The SQLite and PostgreSQL packages each implement it.
 
 `Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore` holds the EF model and migrations of the store's tables for
 PostgreSQL and SQLite. A host applies or validates them in its Prepare phase, as the EF module `ActorFoundation`. When you change a table,

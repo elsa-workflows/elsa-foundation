@@ -1,11 +1,12 @@
 name: CI
 
 # All source validation lives here; publishing and trusted maintenance have separate tokens.
-# Required check names stay stable. Marking a PR ready runs the gate, the maps and the stubs in one suite;
-# splitting the required contexts across draft/ready suites can block protected merges (#3708).
+# Required check names stay stable. Every push to a PR, draft or ready, runs the gate, the maps and the stubs in one suite.
+# Marking a PR ready starts no run: the draft's suite ran the same jobs on the same commit, and a second suite makes GitHub
+# wait for the required contexts again (#3708).
 # Focused manual runs select a suite below.
 # Path filters live in tools/ci/workflow-paths.json and are applied by plan-scope.
-# CI starts by itself only for main: pull requests to it and pushes on it. An initiative branch
+# CI starts by itself only for main: pull requests to it, its merge queue and pushes on it. An initiative branch
 # (docs/contributing/initiatives.md) and the pull requests into it run no CI of their own (spec 1251): those pull
 # requests carry the local affected-tests summary (tools/ci/local_tests.py), and the coordinator starts this workflow
 # by hand on the initiative branch (`gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=full`).
@@ -26,10 +27,16 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize]
     branches:
       - main
   push:
+    branches:
+      - main
+  # A merge-queue entry: the pull request merged onto main and the entries ahead of it, on a gh-readonly-queue ref.
+  # Build & test on that commit is what lets the queue land it, so without this trigger every entry times out (#3786).
+  merge_group:
+    types: [checks_requested]
     branches:
       - main
   workflow_dispatch:
@@ -126,6 +133,7 @@ jobs:
     permissions:
       contents: read
       issues: read  # check-quarantine reads each tracking issue's state
+      checks: read  # a push looks for the merge queue's result on the same commit
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
       pr_matrix: ${{ steps.select.outputs.pr_matrix }}
@@ -140,16 +148,26 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check evidence artifact sizes
+      - name: Check the BPMN evidence restorer
+        run: python3 tools/bpmn/test_restore_evidence.py
+
+      # Existing mess never fails a pull request; only what the diff adds does. The base is the one "Classify the change
+      # scope" explains.
+      - name: Check that the change adds no mess
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
         run: |
-          python3 tools/ci/check_evidence_sizes.py --self-test
-          python3 tools/ci/check_evidence_sizes.py
-          python3 tools/bpmn/test_restore_evidence.py
+          python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
+          if [[ -n "$BASE_SHA" ]]; then python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"; fi
 
       - name: Classify the change scope
         id: scope
         # Pull requests and merge-queue entries only; every other event is a full run. The classifier exits 0 whatever
         # it finds, and a diff it cannot read classifies as a full run.
+        #
+        # One exception: the merge queue lands the very commit it tested, so a push to main whose head already has a
+        # green Build & test takes the fast path instead of building and testing the same commit again. A direct merge
+        # has no such result and gets the full run, and so does a push whose result cannot be read.
         #
         # BASE_SHA is the first parent of the merge commit GitHub tests: the base branch today (main or initiative/*).
         # The diff from it is exactly what the pull request would change. pull_request.base.sha is the base from when the
@@ -159,12 +177,19 @@ jobs:
         # the merge result.
         # The same base serves the quarantine guard and the switch check below.
         env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) || github.event_name == 'merge_group' && github.event.merge_group.base_sha || '' }}
         run: |
           python3 tools/ci/change_scope.py --self-test
           if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
             python3 tools/ci/change_scope.py --base "$BASE_SHA" --head "$GITHUB_SHA" \
               --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]] && green=$(gh api \
+              "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=Build%20%26%20test&filter=all" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length') \
+              && [[ "$green" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Build & test already passed on $GITHUB_SHA, in the merge queue: not repeated." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
           else
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           fi
@@ -422,9 +447,10 @@ jobs:
             echo "::error::Studio frontend lint, typecheck & unit tests did not succeed ($STUDIO_FRONTEND)."; exit 1
           fi
       # Generated maps runs on every pull request, documentation-only ones included, so it is checked before the fast
-      # path. Only on a pull request: on a push or the nightly run, stale filters stay out of `alert` (see generated-maps).
+      # path. Only on a pull request or a merge-queue entry: on a push or the nightly run, stale filters stay out of
+      # `alert` (see generated-maps). Two pull requests can each pass and still leave the filters stale together.
       - name: Verify the generated maps
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
           MAPS: ${{ needs.generated-maps.result }}
         run: |
@@ -444,7 +470,7 @@ jobs:
             echo "::error::Plan tiers did not succeed ($PLAN)."; exit 1
           fi
           if [[ "$DOCS_ONLY" == true ]]; then
-            echo "Documentation-only change: the .NET build and tests were skipped (spec 257)."; exit 0
+            echo "Documentation-only change (spec 257), or a commit the merge queue already tested: the .NET build and tests were skipped."; exit 0
           fi
           # A pull request whose changes reach no PR-tier test selects no shard (#3787), and the shard job is skipped.
           # Only an explicit count of 0 allows that; Architecture guards and Core-only still have to pass.
@@ -926,8 +952,8 @@ jobs:
   #
   # Build & test needs this job on a pull request (lean CI); the required context "Generated maps fresh" is now the
   # pass-through stub below. Until #2622 it lived in maps.yml and the filter check in solution-filters.yml ("Solution
-  # filters fresh"); both were folded in here to cut the workflows a push queues. It runs on pull_request, push to
-  # main and this workflow's schedule, on every PR including documentation-only ones.
+  # filters fresh"); both were folded in here to cut the workflows a push queues. It runs on pull_request, merge_group,
+  # push to main and this workflow's schedule, on every PR including documentation-only ones.
   #
   # A failure of this job alone files no alert issue (alert needs it only to recognise that case), as the former maps
   # workflow also kept these failures separate: stale filters are a request to open a refresh PR, and the actionable output is the refresh
@@ -1921,7 +1947,7 @@ jobs:
   kernel-prototype-gate-checks:
     name: Kernel prototype gate, checks
     needs: plan-scope
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
+    if: ${{ github.event_name == 'pull_request' && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -2055,7 +2081,7 @@ jobs:
   kernel-prototype-gate-mutations:
     name: Kernel prototype gate, mutations
     needs: plan-scope
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
+    if: ${{ github.event_name == 'pull_request' && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -2110,7 +2136,7 @@ jobs:
     name: Kernel prototype gate
     needs: [plan-scope, kernel-prototype-gate-checks, kernel-prototype-gate-mutations]
     # !cancelled(), as the other aggregates here: a failed, timed-out or skipped leg fails this gate; out of scope it stays skipped.
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' && needs.plan-scope.outputs.kernel == 'true' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-gate') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -2588,12 +2614,14 @@ jobs:
         run: |
           failed=()
           for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake \
-              worker-grant-renewal worker-completion-staging worker-discovery-boundaries worker-receipt-cleanup qualified-parked-worker-result qualified-job-cascade; do
+              worker-grant-renewal worker-completion-staging worker-discovery-boundaries worker-receipt-cleanup \
+              qualified-parked-worker-result qualified-job-cascade migrated-worker-pair worker-owner-mode; do
             for fence in checked in-batch; do
               case "$check" in
                 worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
                 worker-discovery-boundaries) scenarios=("" sparse) ;;
                 qualified-parked-worker-result) scenarios=(timely staged renewal-refusal) ;;
+                worker-owner-mode) scenarios=(direct assigned) ;;
                 qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park) ;;
                 *) scenarios=("") ;;
               esac

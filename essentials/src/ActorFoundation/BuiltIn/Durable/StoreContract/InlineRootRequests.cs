@@ -1,4 +1,5 @@
-using Kernel.EntityFramework;
+using Kernel.Durable;
+using Kernel.Runtime;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Hosting;
@@ -18,14 +19,14 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     /// </summary>
     public bool GroupCommit { get; init; } = true;
     /// <summary>The default of <see cref="GroupCommitInFlight"/>.</summary>
-    public const int DefaultGroupCommitInFlight = Kernel.EntityFramework.CommitGroup.DefaultInFlight;
+    public const int DefaultGroupCommitInFlight = CommitGroup.DefaultInFlight;
     /// <summary>
     /// How many group commits may be in flight at once. A first turn that finds a free place commits at once; the others
     /// wait and go together. Without <see cref="GroupCommit"/> every first turn commits at once.
     /// </summary>
     public int GroupCommitInFlight { get; init; } = DefaultGroupCommitInFlight;
     /// <summary>The most first turns one group commit takes.</summary>
-    public int GroupCommitStarts { get; init; } = Kernel.EntityFramework.CommitGroup.DefaultMaxStarts;
+    public int GroupCommitStarts { get; init; } = CommitGroup.DefaultMaxStarts;
     /// <summary>
     /// How long a start's receipt answers a repeated operation. A host whose starts can also take durable admission sets
     /// the window of that admission here, because both routes keep one receipt per operation.
@@ -33,10 +34,10 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     public TimeSpan DeduplicationWindow { get; init; } = TimeSpan.FromHours(1);
 
     private readonly object _gate = new();
-    private Kernel.EntityFramework.CommitGroup? _commitGroup;
+    private CommitGroup? _commitGroup;
     private readonly Contract.BoundScope? _additionalScope;
     private readonly Func<Contract.ActorStatus, bool>? _allowAdditionalWriteFreeCompletion;
-    private sealed record Owner(EfStore Store, Worker Worker, Action<Kernel.Runtime.InstanceRef> Wake, HeldRootRequests? Replies);
+    private sealed record Owner(IInlineRootStore Store, Worker Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
     private readonly List<Owner> _owners = [];
     private int _nextCommitOwner;
     private bool _closed;
@@ -58,18 +59,18 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         _allowAdditionalWriteFreeCompletion = allowAdditionalWriteFreeCompletion;
     }
 
-    internal Task PrepareAsync(EfStore store, CancellationToken token)
+    internal Task PrepareAsync(IInlineRootStore store, CancellationToken token)
     {
         if (store.AdmissionPressure is null) throw new InvalidOperationException("Inline starts require the owner's node admission pressure.");
-        return store.EnableInlinePromotionAsync(scope,
+        return store.EnableInlineRootsAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
             protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion,
-            SharedTransactions.Opened(AtomicPrimaryProtection),
+            AtomicPrimaryProtection,
             AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
     }
 
-    private Kernel.EntityFramework.CommitGroup SharedCommitGroup()
+    private CommitGroup SharedCommitGroup()
     {
         // Without group commit every step finds a free place, so it commits at once and alone; the diagnostics still count.
         lock (_gate) return _commitGroup ??= new(GroupCommitStarts, GroupCommit ? GroupCommitInFlight : int.MaxValue);
@@ -111,7 +112,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         get { lock (_gate) return _owners.Sum(owner => owner.Worker.Resident); }
     }
 
-    internal void Attach(EfStore store, Worker worker, Action<Kernel.Runtime.InstanceRef> wake, HeldRootRequests? replies = null)
+    internal void Attach(IInlineRootStore store, Worker worker, Action<InstanceRef> wake, HeldRootRequests? replies = null)
     {
         lock (_gate)
         {
@@ -253,7 +254,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
             return outcome;
         }
 
-        try { return await receipt.WaitAsync(RootPreparedStarts.OneWayBudget, token); }
+        try { return await receipt.WaitAsync(ProtectedStartRules.OneWayBudget, token); }
         catch (TimeoutException)
         {
             token.ThrowIfCancellationRequested();
@@ -270,7 +271,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         CancellationToken token, HeldRootRequest? held = null, bool requiresCommit = false)
     {
         if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
-        if (start.Type != actorType || EfStore.CreateInlineRootSpec(operationId, start) is not { } trusted || !validate(start, material))
+        if (start.Type != actorType || ProtectedStartRules.CreateInlineSpec(operationId, start) is not { } trusted || !validate(start, material))
             return new(new(InlineStartDisposition.Refused));
         lock (_gate)
         {
@@ -299,7 +300,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
                 return new(new(InlineStartDisposition.Unavailable)
                     { RefusalReason = admission.Reason, RetryAfter = admission.RetryAfter });
             }
-            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = requiresCommit ? RootPreparedStarts.OneWayOperationDigest(operationId) : null }, material, owner.Wake, selectedScope, held) is not { } admitted)
+            if (owner.Store.QueueInlineRoot(owner.Worker, operationId, trusted with { InlineCommitOperation = requiresCommit ? ProtectedStartRules.OneWayOperationDigest(operationId) : null }, material, owner.Wake, selectedScope, held) is not { } admitted)
                 return new(new(InlineStartDisposition.Unavailable));
             // Queued authored work spends its start permit even if it finishes without a checkpoint.
             attempt.Committed();

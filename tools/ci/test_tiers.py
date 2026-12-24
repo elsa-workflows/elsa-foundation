@@ -415,7 +415,8 @@ BUILD_NEEDS = ("plan-tiers", "pr-shard", "architecture-guards", "core-only", "ge
 
 def check_workflows(ci: str, ci_full: str) -> list[str]:
     """A required context must never be skippable, and no labeled trigger may sit on a required workflow (research R8).
-    The merge_group trigger was removed with the lean CI (main has no merge queue rule), so it is no longer required.
+    The merge_group trigger is required: main lands through a merge queue, and an entry whose `Build & test` never
+    reports is dropped when the queue times out (#3786).
     Lean CI: `Build & test` is the one gate; `Full tier` and `Generated maps fresh` are stubs until main-2 drops them."""
     problems = []
     bases = _pr_bases(ci.split("\njobs:\n", 1)[0] + "\n")
@@ -423,6 +424,10 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
         problems.append(f"{CI}: `pull_request.branches` must be exactly {', '.join(PR_BASES)} (found "
                         f"{', '.join(bases) or 'none'}): CI starts by itself only for main; an initiative branch is run "
                         f"by hand")
+    trigger = ci.split("\njobs:\n", 1)[0] + "\n"
+    if not re.search(r"^  merge_group:[ \t]*\n    types: \[checks_requested\]", trigger, re.M):
+        problems.append(f"{CI}: needs a `merge_group` trigger with `types: [checks_requested]`; without it no "
+                        f"merge-queue entry ever reports `Build & test`")
     build = [block for block in _jobs(ci).values() if _job_name(block) == "Build & test" or "'Build & test'" in _job_name(block)]
     if len(build) != 1:
         problems.append(f"{CI}: expected exactly one job named `Build & test`, found {len(build)}")
@@ -443,6 +448,10 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
                             "MAPS": "needs.generated-maps.result"}.items():
             if f"{key}: ${{{{ {source} }}}}" not in block:
                 problems.append(f"{CI}: Build & test must consume {key} from {source}")
+        maps_step = re.search(r"^      - name: Verify the generated maps\n        if: (.*)$", block, re.M)
+        if maps_step and set(maps_step.group(1).split(" || ")) != {
+                "github.event_name == 'pull_request'", "github.event_name == 'merge_group'"}:
+            problems.append(f"{CI}: Build & test must verify the generated maps on pull requests and merge-queue entries")
         docs_only = block.find("DOCS_ONLY")
         for key in ("STUDIO_FRONTEND", "MAPS"):
             if docs_only >= 0 and block.find(f"{key}: ") > docs_only:
@@ -458,6 +467,9 @@ def check_workflows(ci: str, ci_full: str) -> list[str]:
         if STUB_IF not in stubs[0] or re.search(r"^    needs:", stubs[0], re.M):
             problems.append(f"{CI}: the `{context}` stub must run with `{STUB_IF}` and need nothing, so it always reports "
                             f"on a pull request")
+    # A second suite on the same commit makes GitHub wait for the required contexts again, and repeats the whole run.
+    if "ready_for_review" in "\n".join(line.split("#", 1)[0] for line in trigger.splitlines()):
+        problems.append(f"{CI}: marking a PR ready must not start another run of the same commit")
     # #3708: the latest ready suite must execute all required contexts, not rename/skip
     # the PR tier and maps while leaving their green results in an earlier draft suite.
     for job in ("plan-tiers", "build-and-test", "generated-maps", "generated-maps-fresh", "full-tier"):
@@ -715,7 +727,8 @@ def self_test() -> int:
     check("job entry: keeps only test projects, with forward slashes",
           entry == {"shard": "core-only", "whole": ["t/A/A.Tests.csproj"], "split": []})
 
-    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
+    good_ci = ("on:\n  pull_request:\n    branches:\n      - main\n"
+               "  merge_group:\n    types: [checks_requested]\njobs:\n  plan-tiers:\n    name: Plan tiers\n"
                "  generated-maps:\n    name: Generated maps\n"
                f"  generated-maps-fresh:\n    name: Generated maps fresh\n    {STUB_IF}\n    steps:\n      - run: echo stub\n"
                "  build-and-test:\n    name: Build & test\n"
@@ -724,13 +737,24 @@ def self_test() -> int:
                 "          SCOPE: ${{ needs.plan-scope.result }}\n"
                 "          STUDIO_SELECTED: ${{ needs.plan-scope.outputs.studio }}\n"
                 "          STUDIO_FRONTEND: ${{ needs.studio-lint-and-test.result }}\n"
-                "      - name: Maps\n        env:\n"
+                "      - name: Verify the generated maps\n"
+                "        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'\n        env:\n"
                 "          MAPS: ${{ needs.generated-maps.result }}\n"
                 "      - name: PR tier\n        env:\n"
                 "          DOCS_ONLY: ${{ needs.plan-tiers.outputs.docs_only }}\n")
     good_full = ("on:\n  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\njobs:\n  full-tier:\n"
                  f"    name: Full tier\n    {STUB_IF}\n    steps:\n      - run: echo stub\n")
     check("workflows: the real shape passes", not check_workflows(good_ci, good_full))
+    check("workflows: a missing merge_group trigger fails",
+          bool(check_workflows(good_ci.replace("  merge_group:\n    types: [checks_requested]\n", ""), good_full)))
+    check("workflows: generated maps left unchecked in the merge queue fails",
+          bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'", ""), good_full)))
+    check("workflows: a maps condition that can never hold fails",
+          bool(check_workflows(good_ci.replace(" || github.event_name == 'merge_group'",
+                                               " && github.event_name == 'merge_group'"), good_full)))
+    check("workflows: a second run on the ready transition fails",
+          bool(check_workflows(good_ci.replace("    branches:\n", "    types: [opened, ready_for_review]\n    branches:\n", 1),
+                               good_full)))
     check("workflows: pull requests to an initiative branch must not start CI",
           bool(check_workflows(good_ci.replace("      - main\n", "      - main\n      - 'initiative/**'\n", 1), good_full)))
     check("workflows: pull requests to main must run CI",

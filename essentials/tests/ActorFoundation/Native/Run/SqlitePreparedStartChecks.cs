@@ -97,7 +97,7 @@ internal static class SqlitePreparedStartChecks
                 {
                     Console.WriteLine("ok one-way caller cancellation remains cancellation under SQLite contention");
                 }
-                Require(await contended.WaitAsync(RootPreparedStarts.OneWayBudget + TimeSpan.FromSeconds(4), token) is
+                Require(await contended.WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), token) is
                         { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
                         Volatile.Read(ref calls) == 1,
                     "the one-way budget bounds contended SQLite BEGIN IMMEDIATE retries before preparation");

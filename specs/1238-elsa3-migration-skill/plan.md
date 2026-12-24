@@ -26,7 +26,7 @@ abstractions). No Elsa 3 package anywhere.
 
 **Storage**: Files only. The user's plan lives in their workspace.
 
-**Testing**: xunit for the sample; the Python check has a `--self-test` mode, like `tools/ci/check_evidence_sizes.py`.
+**Testing**: xunit for the sample; the Python check has a `--self-test` mode, like `tools/ci/test_tiers.py`.
 
 **Target Platform**: An engineer's clone of this repository with the .NET SDK (the tool and the migration host run
 from it); any AI assistant that reads markdown, or none.

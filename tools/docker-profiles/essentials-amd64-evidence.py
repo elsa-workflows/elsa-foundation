@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the fixed #5800 image pair on a disposable native Linux AMD64 runner."""
+"""Exercise the pinned Essentials image pair on a disposable native Linux AMD64 runner."""
 
 import argparse
 from contextlib import ExitStack
@@ -24,17 +24,17 @@ from smoke import (
 )
 
 
-IMAGE_SOURCE = "46a5109b854abee2ffae3a4701edc726bb38035b"
+IMAGE_SOURCE = "964c4c4e15a36ffce7c1f2c72e51cd0f6f906ed6"
 IMAGE_PINS = {
     "server": (
         "elsaworkflows/elsa-essentials-host",
-        "sha256:3faa8a314906cd25f30d23b49abcaaf3f031dfcfae04c7df3db2dd128c5b72e1",
-        "sha256:5a45b71416e554f3eb7b83e97e8da29c6d671cc896ea189d3ec945c2ac7b2a0b",
+        "sha256:ea5a2a430462ae34c1f1e867ecbc0d513844d1f01baaf7abb5ea53d4a56ae379",
+        "sha256:48943346f3dd2a78fa0570c232e5ce47becabd5fed4f88f9301e2d70d194aafb",
     ),
     "studio": (
         "elsaworkflows/elsa-studio",
-        "sha256:8ce873e3c0bd2b0116e5fce6dbd2d85dd3dd96d630e64e4fd580a7156b1678a0",
-        "sha256:035d8c48a3e6d77498ad9f7ce889550feca92b4f9e582e4e27fac8e326f14bbf",
+        "sha256:57e9ae88efc231e7aec30e908252417d9b1a0c8572b4efa991794f4b596dccb3",
+        "sha256:fc83b4eb705e37cba333ee0e1459d078f288df1945f67f2c5b23265cb6a7f127",
     ),
 }
 SERVER_ADDRESS = "172.30.58.2"
@@ -43,7 +43,7 @@ SERVER_URL = "http://127.0.0.1:13000"
 STUDIO_URL = "http://127.0.0.1:14000"
 STUDIO_PROFILE = "/studio-profile"
 TRIGGERS = "/runtime/standalone-triggers"
-PUBLISH_EVENT = "Elsa.Activities.Primitives.Activities.PublishEvent"
+PUBLISH_EVENT = "Elsa.PublishEvent"
 BROWSER_PROOF = Path(__file__).resolve().parents[1] / "contributor-pair-proof" / "essentials-evidence.mjs"
 
 
@@ -270,22 +270,6 @@ def main():
         "workflowSource": os.environ.get("GITHUB_WORKFLOW_SHA"),
         "runId": os.environ.get("GITHUB_RUN_ID"), "runAttempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
         "conclusion": "failure", "triggers": {},
-        "reusedEvidence": {
-            "server": {
-                "artifact": "https://github.com/elsa-workflows/elsa-foundation/actions/runs/47464029931/artifacts/15909165446",
-                "sha256": "b8e7f3c06462019cc5d3e9e8170f11dcd45285f457d4b68da074c43e6b774723",
-            },
-            "studio": {
-                "artifact": "https://github.com/elsa-workflows/elsa-foundation/actions/runs/47463886339/artifacts/15909365016",
-                "sha256": "48d6d6daa7703f5648d7fe54a059032ce00a38518b1a44ddd4ee851b28ff2231",
-            },
-            "tasksAndForms": {"scope": "Prior packaged ARM64 SQLite journey", "source": "b9af20f4164ea466a15778a97685c2c840ffd940",
-                              "receipt": "https://github.com/elsa-workflows/elsa-foundation/pull/6502#issuecomment-7426934855"},
-            "sqlitePostgresqlRestart": {"scope": "Prior ARM64 provider, restart and resume checks", "source": "564dc2c4e139817ea310e42d5cbc758b883dd598",
-                                        "receipt": "https://github.com/elsa-workflows/elsa-foundation/pull/6217#issuecomment-7428443143"},
-        },
-        "unexercised": ["Tasks and Forms authoring and task response journey on the pinned AMD64 pair",
-                        "One-time Actor store upgrade, continuity and rollback on a disposable pre-upgrade copy"],
     }
     try:
         qualify(output, receipt)
