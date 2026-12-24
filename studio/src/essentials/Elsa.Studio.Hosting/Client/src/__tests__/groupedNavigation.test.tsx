@@ -63,10 +63,10 @@ describe("grouped navigation", () => {
   it("keeps moved settings deep links and their own permissions without adding the host-control gate", () => {
     const navigation: StudioNavigationContribution[] = [
       { id: "authoring-policy", label: "Activity availability", path: "/workflows/activity-availability", placement: "authoring", requiresPermission: "authoring:manage" },
-      { id: "runtime-policy", label: "Runtime evidence settings", path: "/workflows/runtime-diagnostics", placement: "runtime" },
+      { id: "cluster-settings", label: "Cluster settings", path: "/cluster/settings", placement: "runtime" },
       { id: "modules", label: "Modules", path: "/modules", placement: "admin" }
     ];
-    expect(isSettingsSurfacePath("/workflows/runtime-diagnostics", navigation)).toBe(true);
+    expect(isSettingsSurfacePath("/cluster/settings", navigation)).toBe(true);
     expect(getSettingsSectionGroups(navigation, { authenticated: true, canReadAdmin: false, permissions: [] }).map(group => group.id)).toEqual(["runtime"]);
     expect(getSettingsSectionGroups(navigation, { authenticated: true, canReadAdmin: false, permissions: ["authoring:manage"] }).map(group => group.id)).toEqual(["authoring", "runtime"]);
   });

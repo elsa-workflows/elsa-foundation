@@ -729,8 +729,7 @@ test("grouped navigation and moved destinations", async ({ page }, info) => {
     .or(page.getByRole("heading", { name: "No designed activities yet", exact: true }));
   await expect(activityDefinitions).toBeVisible();
   await capture(page, info, "library");
-  // Activity availability moved into Settings under Workflow authoring. It stands in for Runtime diagnostics, which the
-  // stock host does not offer (#4704). Alt opens Settings as another screen.
+  // Activity availability moved into Settings under Workflow authoring. Alt opens Settings as another screen.
   const screens = page.getByRole("tablist", { name: "Open screens", exact: true });
   const previousScreenCount = await screens.getByRole("tab").count();
   await navLink("Settings").click({ modifiers: ["Alt"] });
