@@ -2,7 +2,7 @@ using Elsa.Activities.Http.Connections;
 using Elsa.Activities.Http.Constants;
 using Elsa.Activities.Http.Services;
 using Elsa.Integrations.Sdk.DependencyInjection;
-using Elsa.Secrets.Core.Contracts;
+using Elsa.Secrets.Core.Resolution;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Logging;

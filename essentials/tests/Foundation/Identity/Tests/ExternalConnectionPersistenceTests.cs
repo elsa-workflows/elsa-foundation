@@ -7,9 +7,9 @@ using Elsa.Foundation.Identity.ExternalAuthentication;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Secrets.Core.Models;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Secrets.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

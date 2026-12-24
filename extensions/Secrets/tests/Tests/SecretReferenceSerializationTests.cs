@@ -1,5 +1,6 @@
 using System.Text.Json;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Types;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;

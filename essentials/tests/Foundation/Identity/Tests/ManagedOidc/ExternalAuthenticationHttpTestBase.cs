@@ -33,8 +33,9 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjecti
 using Elsa.Foundation.Identity.Tests.OpenIddict.VendorStore;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Resolution;
+using Elsa.Secrets.Core.Types;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.AspNetCore.Builder;

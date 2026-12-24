@@ -5,8 +5,6 @@ using Elsa.Api.AspNetCore;
 using Elsa.Api.Compatibility.Testing.Collectibility;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
-using Elsa.Secrets.Api.Features;
-using Elsa.Secrets.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.OpenApi;
@@ -34,7 +32,7 @@ public static class SecretsCollectibleModule
     private static readonly CollectibleModule Module = new()
     {
         FeatureType = typeof(SecretsApiFeature),
-        AssemblyNamePrefix = "Elsa.Collectible.Secrets.Api",
+        AssemblyNamePrefix = "Elsa.Collectible.Secrets",
         ConfigureHost = ConfigureHost
     };
 
@@ -59,7 +57,6 @@ public static class SecretsCollectibleModule
         services.AddAuthorization();
         services.AddFoundationIdentityAbstractions(options =>
             options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal) { "test" });
-        services.AddSecrets(configuration);
     }
 
     private static SecretsObservation Observe(CollectibleModuleHost host, bool generateDocumentation)
