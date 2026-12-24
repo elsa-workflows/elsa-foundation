@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { executeWorkflow } from "./executeWorkflow.mjs";
+import { runStatus } from "./runStatus";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Definition = { definition: { id: string }; version: { id: string }; draftId: string };
@@ -77,15 +79,17 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   }
   async function run(versionId: string, expected: string, nodeId = "body") {
     const published = await api<{ artifactId: string; sourceReferenceId: string }>(`/publishing/workflows/${versionId}/publish`, "POST", {});
-    const result = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${published.artifactId}/execute`, "POST", { sourceReferenceId: published.sourceReferenceId });
+    const result = await executeWorkflow<{ workflowExecutionId: string }>(
+      (path, data) => page.request.fetch(`${base}${path}`, { method: "POST", data, timeout: 30_000 }),
+      `/runtime/workflows/executables/${published.artifactId}/execute`,
+      { sourceReferenceId: published.sourceReferenceId });
     const path = `/runtime/workflows/instances/${result.workflowExecutionId}`;
-    await expect.poll(async () => (await api<{ instance: { status: string } }>(path)).instance.status, { timeout: 30_000 }).toBe(expected);
+    await expect.poll(() => runStatus(statusPath => page.request.fetch(`${base}${statusPath}`, { timeout: 30_000 }), result.workflowExecutionId), { timeout: 30_000 }).toBe(expected);
     const activities = await api<{ items: { execution: Step }[] }>(`${path}/activity-executions`);
     const step = activities.items.find(item => item.execution.authoredActivityId === nodeId)!.execution;
     await page.goto(`/workflows/instances/${result.workflowExecutionId}?selected=${step.activityExecutionId}`);
     await inspector().getByRole("tab", { name: "Activity", exact: true }).click();
     await expect(inspector()).toContainText(expected);
-    await inspector().getByRole("tablist", { name: "Activity execution views", exact: true }).getByRole("tab", { name: "Data", exact: true }).press("Enter");
     await expect(inspector().locator(".wf-activity-outcomes")).toHaveAttribute("data-state", /^(recorded|empty)$/);
     return { path, step, details: await api<{ instance: { correlationId: string | null; instanceName: string | null }; outputs: Record<string, unknown> }>(path) };
   }
@@ -132,8 +136,10 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   await capture(page, info, "current-state");
   await inspector().getByRole("region", { name: "Workflow outputs", exact: true }).scrollIntoViewIfNeeded();
   await capture(page, info, "current-outputs");
-  await page.getByRole("navigation", { name: "Run workspace views", exact: true }).getByRole("button", { name: "Timeline", exact: true }).press("Enter");
-  const timeline = page.getByRole("region", { name: "Run timeline", exact: true });
+  // Smaller layouts switch between Timeline and Diagram; a wide one docks the timeline beside the canvas.
+  const timelineTab = page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Timeline", exact: true });
+  if (await timelineTab.count()) await timelineTab.press("Enter");
+  const timeline = page.getByRole("region", { name: "Accepted workflow changes", exact: true });
   await expect(timeline).toContainText("Completion accepted");
   await fullyVisibleText(timeline.getByText(/^Committed changes:/).first());
   await fullyVisibleText(timeline.getByText(/^Completion accepted/).first());
@@ -202,9 +208,9 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
   await expect(inspector().getByRole("region", { name: "Committed workflow changes", exact: true })).toHaveCount(0);
   await fullyVisibleText(inspector().getByRole("heading", { level: 4 }).first());
   await capture(page, info, "protected-state");
-  const protectedIncident = inspector().getByRole("region", { name: "Activity incidents", exact: true })
-    .getByText("VF-STATE-003: Protected sources cannot flow into public identity fields or output names.", { exact: true });
-  await fullyVisibleText(protectedIncident);
+  const protectedIncident = inspector().getByRole("region", { name: "Activity incidents", exact: true }).getByRole("listitem");
+  await expect(protectedIncident).toContainText("workflow.state.refused");
+  await fullyVisibleText(protectedIncident.getByText("This invocation cannot use workflow state with protected inputs.", { exact: true }));
   await capture(page, info, "protected");
   await info.attach("state-contract.json", { body: JSON.stringify({ native: completed, imported: importedRun, protected: protectedRun }, null, 2), contentType: "application/json" });
 }
