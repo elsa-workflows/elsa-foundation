@@ -96,6 +96,59 @@ internal static class PooledSessionChecks
         return failures;
     }
 
+    // Hold the only connection in the store's actual pool. A late checkout must never start a transaction.
+    internal static async Task RunBusyPool(string connection, Func<string, IInterceptor, EfStore> open)
+    {
+        var settings = new MySqlConnectionStringBuilder(connection) { Pooling = true, MaximumPoolSize = 1, ConnectionTimeout = 12 };
+        var observer = new Checkout();
+        var store = open(settings.ConnectionString, observer);
+        var warm = await store.TakeAsync(0, "warm", Steady);
+        Require(warm is not null && observer.Pool is not null, "an ordinary take opened the kernel pool");
+        await using var held = new MySqlConnection(observer.Pool!);
+        await held.OpenAsync();
+        Require(held.ServerThread == observer.Session, "the only kernel session is held");
+        foreach (var cancel in new[] { false, true })
+        {
+            observer.Opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var caller = new CancellationTokenSource();
+            var lease = cancel ? Steady : TimeSpan.FromSeconds(1);
+            var attempt = Task.Run(() => store.TakeAsync(new[] { 1 }, "blocked", lease, caller.Token).AsTask());
+            await observer.Opening.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            if (cancel) caller.Cancel();
+            try
+            {
+                await attempt.WaitAsync(TimeSpan.FromSeconds(3));
+                throw new InvalidOperationException("The blocked checkout returned a lease.");
+            }
+            catch (Kernel.Durable.StoreException error) when (!cancel && error.Failure == Kernel.Durable.Failure.Transient) { }
+            catch (OperationCanceledException error) when (cancel && error.CancellationToken == caller.Token) { }
+            Require(held.State == ConnectionState.Open, cancel ? "caller cancellation completed while the pool was full" : "lease expired while the pool was full");
+        }
+        await held.CloseAsync();
+        var successor = await store.TakeAsync(1, "successor", Steady);
+        Require(successor is { Epoch: 1, Position: 0 }, "late checkouts left ownership and position unchanged");
+    }
+
+    private sealed class Checkout : DbConnectionInterceptor
+    {
+        internal TaskCompletionSource Opening { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal string? Pool { get; private set; }
+        internal int Session { get; private set; }
+
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            Pool = connection.ConnectionString;
+            Opening.TrySetResult();
+            return new(result);
+        }
+
+        public override Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            Session = ((MySqlConnection)connection).ServerThread;
+            return Task.CompletedTask;
+        }
+    }
+
     /// <summary>The server ends the kernel's idle pooled session; the next owner gets another one from the same pool.</summary>
     internal static async Task RunExpiry(string connection, Func<string, IInterceptor, EfStore> open)
     {

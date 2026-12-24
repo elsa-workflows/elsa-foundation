@@ -714,7 +714,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             }
         }
         if (OwnedCommit) return await CommitOwnedAsync(batch, waits, sentAt, root, cancellationToken, abort: abort);      // EfStore.Owned.cs
-        await using var db = create();
+        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
+        var db = lifetime.Database;
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
         foreach(var turn in batch.Turns.Where(t=>t.Row is {} r && t.Instance!=r.Id))
         {
