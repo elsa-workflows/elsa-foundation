@@ -82,6 +82,11 @@ export async function memoryOnlyStorageJourney(page: Page, info: TestInfo, captu
   await attachActivityDataJson(info, "memory-only-storage.json", { sourceSha: process.env.UX_SOURCE_SHA, project: info.project.name, workflowExecutionId: id, run });
 
   await page.goto(studioBackendLink(page, `/workflows/instances/${encodeURIComponent(id)}`));
+  if (page.viewportSize()!.width < 600) {
+    // A phone shows the run's details under the diagram, once a step is selected there.
+    await page.getByRole("tablist", { name: "Run workspace views", exact: true }).getByRole("tab", { name: "Diagram", exact: true }).click();
+    await page.getByRole("region", { name: "Workflow run canvas", exact: true }).locator('.wf-sequence-step[data-id="set-receipt"]').first().press("Enter");
+  }
   await page.getByRole("tab", { name: "Details", exact: true }).click();
   const maximize = page.getByRole("button", { name: "Maximize run details panel", exact: true });
   if (await maximize.isVisible()) await maximize.click();
