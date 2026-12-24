@@ -204,6 +204,9 @@ internal sealed class RegisteredLeafInvocation
         }
     }
 
+    internal static Native.NativeWarning ToNative(ExecutionWarning warning) =>
+        new(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details);
+
     private static Native.Transition? InvocationRefusal(WorkflowStateActivation? state, VariableActivation? variables)
     {
         if (variables?.Refusal is { } variableRefusal) return Fault(Native.INativeStepState.RefusedCode, variableRefusal);
@@ -657,8 +660,7 @@ internal sealed class RegisteredLeafInvocation
             Action<JsonConversionDiagnostic>? report = call.Warn is not { } warn ? null : diagnostic =>
             {
                 var warning = ExecutionWarning.FromJsonConversion(diagnostic.Code, diagnostic.Path, diagnostic.TargetType, diagnostic.Converter, $"args.{key}");
-                warning = (isProtected ? warning.ProtectedForm ?? warning : warning).WithDetail("input", key);
-                warn(new Native.NativeWarning(warning.Code, warning.Message, warning.Severity == ExecutionWarningSeverity.Information, warning.Details));
+                warn(ToNative((isProtected ? warning.ProtectedForm ?? warning : warning).WithDetail("input", key)));
             };
             try
             {
