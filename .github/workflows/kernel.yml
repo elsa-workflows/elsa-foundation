@@ -108,7 +108,12 @@ jobs:
           $SIM --seeds 10000
           $SIM --native --seeds 10000
           $SIM --lease-check
-          dotnet ../../essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll --retention-pass-check
+          MIGRATION="dotnet ../../essentials/tests/Workflows/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll"
+          $MIGRATION --retention-pass-check
+          # The migration witnesses take a second or two each, and nothing else runs them.
+          for mode in --native-migration-validation --native-migration-apply --migration-plan-actor --migration-plan-runner --migration-plan-reads --migration-plan-dispatch; do
+            $MIGRATION "$mode"
+          done
           $SIM --landed-check
           # K5: tenancy case T12, host-admin release and drain, then a kill and a takeover after lease expiry.
           $SIM --host-t12-check
