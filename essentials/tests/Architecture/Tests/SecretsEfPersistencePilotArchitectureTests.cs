@@ -114,7 +114,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "essentials/src/Persistence/EntityFramework/ExpandOnlyMigrationFamilies.cs",
         "essentials/src/Persistence/EntityFramework/ExpandOnlyMigrationGuard.cs",
         "essentials/src/Persistence/EntityFramework/ExpandOnlyMigrationOptOutAttribute.cs",
-        "essentials/src/Persistence/EntityFramework/IEfMigrationScriptPrecondition.cs",
+        "essentials/src/Persistence/EntityFramework/IEfMigrationPrecondition.cs",
         "essentials/src/Persistence/EntityFramework/IEfPostMigrationAction.cs",
         "essentials/src/Persistence/EntityFramework/IEfSchemaUpcaster.cs",
         "essentials/src/Persistence/EntityFramework/IEfSchemaVersionedContext.cs",

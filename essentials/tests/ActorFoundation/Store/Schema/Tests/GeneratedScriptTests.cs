@@ -17,7 +17,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     private const string History = "\"__EFMigrationsHistory_ElsaActorFoundation\"";
     private const string NoHistory = "holds engine tables without a migration history";
     private const string UnknownMigration = "has migrations this script does not know";
-    private const string OtherVersion = "expected 3/42/1";
+    private const string OtherVersion = "store has version";
 
     [SkippableFact]
     public async Task It_creates_the_store_and_a_second_run_changes_nothing()
@@ -40,7 +40,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     [InlineData($"DELETE FROM {History}; DROP TABLE \"KernelStoreVersions\"", NoHistory)]
     [InlineData($"UPDATE {History} SET \"MigrationId\" = '20261201000000_Initial'", UnknownMigration)]
     [InlineData($"INSERT INTO {History} VALUES ('20990101000000_Newer', '10.0.10')", UnknownMigration)]
-    [InlineData("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = 41", OtherVersion)]
+    [InlineData("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1", OtherVersion)]
     [InlineData("DELETE FROM \"KernelStoreVersions\"", OtherVersion)]
     [InlineData("DROP TABLE \"KernelStoreVersions\"", OtherVersion)]
     public async Task It_refuses_an_incompatible_store_and_changes_nothing(string damage, string reason)
@@ -85,7 +85,7 @@ public sealed class GeneratedScriptTests(PsqlServer server) : IClassFixture<Psql
     [SkippableFact]
     public async Task It_keeps_a_later_migration_from_running_when_psql_continues_after_the_refusal()
     {
-        var (database, before) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = 41");
+        var (database, before) = await CreateStoreAsync("UPDATE \"KernelStoreVersions\" SET \"MessageProtocol\" = \"MessageProtocol\" - 1");
 
         var (_, error) = await server.RunAsync(database, await LaterScriptAsync(), stopOnError: false);
 

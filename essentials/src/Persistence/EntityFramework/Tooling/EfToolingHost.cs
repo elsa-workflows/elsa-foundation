@@ -853,7 +853,7 @@ public static class EfToolingHost
                     descriptor.Name,
                     script,
                     context.GetService<IHistoryRepository>().GetCreateIfNotExistsScript(),
-                    (context as IEfMigrationScriptPrecondition)?.GetMigrationScriptPrecondition());
+                    (context as IEfMigrationPrecondition)?.GetScriptSql());
             }
 
             return (new EfModulePlanEntry(order, descriptor, contextType.Name, ids, actions[descriptor.Name]), script);

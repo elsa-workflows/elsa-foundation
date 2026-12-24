@@ -21,7 +21,7 @@ namespace Elsa.ActorFoundation.Store.Schema.Tests;
 [Migration(Id)]
 internal sealed class LaterMigration : Migration
 {
-    public const int MessageProtocol = 43;
+    public const int MessageProtocol = ActorFoundationEfModule.MessageProtocol + 1;
     private const string Id = "20990101000000_Later";
 
     protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.UpdateData(
@@ -35,7 +35,7 @@ internal sealed class LaterMigration : Migration
         b.Property<int>(nameof(StoreVersionEntity.JournalCodec)).HasColumnType("integer");
         b.HasKey(nameof(StoreVersionEntity.Id));
         b.ToTable("KernelStoreVersions");
-        b.HasData(new { Id = 1, StoreSchema = 3, MessageProtocol, JournalCodec = 1 });
+        b.HasData(new { Id = 1, ActorFoundationEfModule.StoreSchema, MessageProtocol, ActorFoundationEfModule.JournalCodec });
     });
 }
 
@@ -43,11 +43,11 @@ internal sealed class LaterMigration : Migration
 /// The engine's module with <see cref="LaterMigration"/> added, so that the persistence tool generates its script as it does the
 /// engine's own.
 /// </summary>
-internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) : ActorFoundationDbContext(options), IEfMigrationScriptPrecondition
+internal sealed class LaterDbContext(DbContextOptions<LaterDbContext> options) : ActorFoundationDbContext(options), IEfMigrationPrecondition
 {
     public const string ModuleName = "ActorFoundationLater";
 
-    string IEfMigrationScriptPrecondition.GetMigrationScriptPrecondition() => ActorFoundationScriptPrecondition.PostgreSql(this);
+    string? IEfMigrationPrecondition.GetScriptSql() => ActorFoundationScriptPrecondition.PostgreSql(this);
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.ReplaceService<IMigrationsAssembly, WithLaterMigration>();
