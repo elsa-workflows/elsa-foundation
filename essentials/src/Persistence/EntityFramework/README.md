@@ -69,7 +69,9 @@ Oracle container leg is the first of the three conditions ADR 0075 requires to r
 | `EfMigrationIncludesAttribute` / `EfMigrationsHistory.EnsureAdded(builder)` | Recognize a declared cumulative migration as including its retained baseline during forward upgrade, without changing physical history. The common provider binding installs the internal history decorator before pooled options freeze; custom context integrations call `EnsureAdded` at that same boundary. Fresh databases still apply the retained chain. |
 | `EfProviderGuard.Ensure` | Refuse apply when `Database.ProviderName` does not match the derived context |
 | `EfMigratePolicy` | `AutoMigrate` vs `Validate` (fail if pending), chosen by the operator through `EfMigrateOptions` |
-| `EfDatabaseMigrator.ApplyAsync` | Guard, then `MigrateAsync` (EF 9+ takes the database lock; on SQLite through `EfSqliteMigrationLock`) or fail closed |
+| `EfDatabaseMigrator.ApplyAsync` | Guard, then `EfMigrationLock.MigrateAsync` or fail closed |
+| `EfMigrationLock.MigrateAsync` | `Database.MigrateAsync` for several hosts at once: one advisory lock for the whole batch on PostgreSQL, a stale-lock check on SQLite, EF's own lock elsewhere |
+| `MigrateElsaAsync` | Lets an app apply all of Elsa's migrations through its own executable, before it runs |
 | `EfRelationalProviderBinding` | Invoke host-supplied `UseSqlite` / `UseSqlServer` / `UseNpgsql` / `UseMySQL` without this package referencing those engines; `Select` matches a provider name to what a module registers for that dialect |
 | `EfOrdinalCollation` | The one binary collation per provider, applied **per column** to the string columns a module compares or orders, so SQL comparison and ordering agree with `StringComparer.Ordinal` |
 | `EfSchema` | Resolve and validate the optional database schema a module's tables and history table live in |
@@ -403,7 +405,7 @@ fails activation:
 ```
 EF module 'Runtime' has pending migrations: 20260911000000_Initial. Apply them out of process with
 `dotnet elsa persistence apply --host "<host directory>" --modules Runtime --provider Sqlite --connection-env ELSA_EF_CONNECTION`,
-or set Elsa:Persistence:EntityFramework:Migrate:Policy to AutoMigrate.
+with this app's own MigrateElsaAsync step if it has one, or set Elsa:Persistence:EntityFramework:Migrate:Policy to AutoMigrate.
 ```
 
 The exception is an `IEfModuleRefusal` (in `Elsa.Persistence.Schema`, which every host shares with the packages it loads),
@@ -528,16 +530,18 @@ obligation unaudited while every command still exited 0.
 
 ## Custom migrate loops
 
-`Database.MigrateAsync` already acquires `IHistoryRepository.AcquireDatabaseLockAsync`.
-Hosts that call `IMigrator.Migrate` or apply pending migrations themselves **must take the
-same lock** or concurrent hosts race. Do not roll a second lock around `MigrateAsync`.
+Call `EfMigrationLock.MigrateAsync`, not `Database.MigrateAsync`, or concurrent hosts race. EF takes a lock of its own, but on
+PostgreSQL that is a `LOCK TABLE` which ends with each migration's transaction, and EF does not read the history again after the
+next one. With two or more migrations pending, two hosts then apply the same one and the second fails. `EfMigrationLock` holds one
+advisory lock per database for the whole batch, in a transaction on a connection of its own, so it works through PgBouncer in
+transaction mode, needs one connection more than the migration does, and ends when the process does.
 
-On SQLite that lock is a row in `__EFMigrationsLock`, which a process killed mid-migration leaves behind and EF then waits for
-for ever. `EfSqliteMigrationLock.MigrateAsync` is `MigrateAsync` for that provider (#2196): it applies nothing when nothing is
-pending, waits for a lock younger than `Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter` (default 10
+On SQLite EF's lock is a row in `__EFMigrationsLock`, which a process killed mid-migration leaves behind and EF then waits for
+for ever. `EfMigrationLock` applies nothing there when nothing is pending (#2196), waits for a lock younger than
+`Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter` (default 10
 minutes), and fails an older one with `EfMigrationLockStaleException`, which names the `DELETE FROM "__EFMigrationsLock" WHERE
 "Id" = 1` that clears it. It never removes the row itself, because nothing in a SQLite file proves the holder dead. Every
-other provider releases its lock when the connection drops and passes straight through. Skipping when nothing is pending is
+other provider releases its lock when the connection drops. Skipping when nothing is pending is
 safe because a migration's history row is written after its operations; for a migration that suppresses its transaction
 (SQLite table rebuilds), it is a statement of its own and not committed atomically with them, so a process killed between the two
 leaves a migration pending whose operations have run, which the next start migrates again under the lock.

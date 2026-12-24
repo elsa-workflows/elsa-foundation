@@ -1,9 +1,9 @@
 ---
 status: accepted
 date: 2026-09-19
-amended: 2026-12-23
+amended: 2026-12-24
 decision_context: Design of issue #1861, owner decisions taken during the design session on 2026-09-19.
-amendment_context: 2026-09-29, decided by Sipke Schoorstra on #2093 and delivered by #2151 — Elsa.Foundation.Host may carry EF Core, the four provider engines and the EF cluster membership provider in its host closure, for cluster membership only; features still arrive from feeds. 2026-10-01, delivered by #2191 on the direction of its program, #2203, to keep the key store in the platform's shared EF persistence, and awaiting acceptance by Sipke Schoorstra on its pull request — Elsa.Foundation.Host may also carry the EF Data Protection key store in its host closure, composed on the host container like membership; features still arrive from feeds. 2026-10-10, ADR 0080 D4 deletes the obsolete SecretsEntityFrameworkCore MigratePolicy property that D8 kept for one release (#2566). 2026-12-23, decided by Sipke Schoorstra on #2570 and accepted on #7080 — for apps that embed Elsa, the worker may run the app's own setup and take the connection from the app's configuration.
+amendment_context: 2026-09-29, decided by Sipke Schoorstra on #2093 and delivered by #2151 — Elsa.Foundation.Host may carry EF Core, the four provider engines and the EF cluster membership provider in its host closure, for cluster membership only; features still arrive from feeds. 2026-10-01, delivered by #2191 on the direction of its program, #2203, to keep the key store in the platform's shared EF persistence, and awaiting acceptance by Sipke Schoorstra on its pull request — Elsa.Foundation.Host may also carry the EF Data Protection key store in its host closure, composed on the host container like membership; features still arrive from feeds. 2026-10-10, ADR 0080 D4 deletes the obsolete SecretsEntityFrameworkCore MigratePolicy property that D8 kept for one release (#2566). 2026-12-24, decided by Sipke Schoorstra on #2570 — an app that embeds Elsa applies its own migrations; this replaces the amendment of 2026-12-23, which let the worker run such an app's setup and was never built.
 ---
 
 > **Amended by [ADR 0080 D4](0080-elsa-4-simplification-decisions.md#d4--pre-ga-cleanup)** (2026-10-10). The obsolete `SecretsEntityFrameworkCore:MigratePolicy` property that D8 keeps for one release, refusing a configured value, is deleted by #2566 because nothing has shipped. A shell that still sets the key now has it ignored and falls back to the host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy`.
@@ -148,23 +148,19 @@ its behavior assembly arrive from the package feed. The host shares the vendor's
 assemblies and the IdentityModel token contracts they expose. A loaded feature resolves the same managers,
 options and signing-key types as the host's EF store.
 
-## Amended — 2026-12-23: the worker may run an embedded app's own setup
+## Amended — 2026-12-24: an embedded app applies its own migrations
 
-Sipke Schoorstra [approved the direction](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-7993939863) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570).
-He accepted this wording on [#7080](https://github.com/elsa-workflows/elsa-foundation/pull/7080). Nothing here is implemented yet. It applies only when the operator explicitly
-selects the [app setup context](../../specs/173-shared-persistence/contracts/tooling.md#app-setup-context) for an app that embeds Elsa.
+Sipke Schoorstra [decided this](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-8037286586) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570).
+An app that embeds Elsa runs its own executable once with a switch, which calls `MigrateElsaAsync`, and exits. The
+[embedded preset](../plans/add-elsa-embedded-preset.md#migrations-from-ci) describes the behavior.
 
-- **D1: the worker may run the app's entry point.** It stops as soon as the host is built and reads the Elsa selection
-  from it. No hosted service, web server or shell starts. The worker still runs out of process in the host's closure.
-- **D7: the connection may come from the app's own configuration.** An embedded app already names its database in code or
-  configuration, so asking for the same value again would only let the two disagree. In this mode the app's effective
-  connection is the one used, and there is no second value to compare it with. It never travels in a process argument or appears in output.
-- **D1 and D4: the command also covers the workflow engine's own tables.** `apply` creates them and `validate` checks them.
-- **Nothing else changes.** Workbench and every other host keep D7's environment variable or stdin input, the strict
-  comparison and the declaration check.
+- **The tool stays as decided here** for modular hosts, whose modules arrive as packages, and for SQL scripts. It does not read an
+  embedded app's setup, and D7's connection input has no exception.
+- **Both routes apply the same compiled migrations through `EfDatabaseMigrator`**, with the same refusals and the same lock.
+- **It replaces the amendment of 2026-12-23**, in which the worker ran the app's entry point up to the built host. That was never built.
 
-Reason: the tool cannot otherwise see provider and database choices made in code. A declaration that repeats them would have
-to reach the right executable exactly once, and could not know whether a setting switches Elsa on.
+Reason: only the app knows the providers, databases and modules it chose in code. Letting the app migrate needs no tool, no declaration
+and no second place to state the connection.
 
 ## Context
 
@@ -917,3 +913,4 @@ Costs and risks:
 | 2026-09-27 | Drift corrected | Reviewing [#2096](https://github.com/elsa-workflows/elsa-foundation/issues/2096) (acceptance of ADR 0077 and ADR 0078) found that D13's and Consequences' Elsa implementation of `IPackageActivationGate` was never built: `git grep` finds no such type in `src/`. Pending migrations are refused at enable time only, by `EfPendingMigrationActivationGuard` (D9), and the unrelated #1951 host-too-old refusal happens at Nuplane resolution ([PR #1979](https://github.com/elsa-workflows/elsa-foundation/pull/1979)), not through `IPackageActivationGate`. A new "Drift corrected — 2026-09-27" section records this; D13 and the Consequences bullet are left as written, as the historical record of the design. No decision changes. |
 | 2026-09-29 | Amended: `Elsa.Foundation.Host` may carry EF for cluster membership | Decided by Sipke Schoorstra on [#2093](https://github.com/elsa-workflows/elsa-foundation/issues/2093) and delivered by [#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151). The host composes `AddConfiguredClusterMembership` on its container, carries EF Core, the four engines and `Elsa.Cluster.EntityFrameworkCore` for it, and shares and declares what it carries so that feed-loaded EF modules bind the host's copies. A new "Amended — 2026-09-29" section records it; D1, D9 and every other decision are unchanged. |
 | 2026-12-23 | Amended: the worker may run an embedded app's own setup | Direction [approved by Sipke Schoorstra](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-7993939863) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570); wording accepted on [#7080](https://github.com/elsa-workflows/elsa-foundation/pull/7080). Explicitly selected and for embedded apps only: the worker stops the app once its host is built, uses the app's effective connection, and covers the workflow engine's tables. Not implemented. |
+| 2026-12-24 | Amended: an embedded app applies its own migrations, replacing the 2026-12-23 amendment | [Decided by Sipke Schoorstra](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-8037286586) on [#2570](https://github.com/elsa-workflows/elsa-foundation/issues/2570) |

@@ -20,4 +20,11 @@ public sealed class NativeModuleMigrationTests
     [SkippableFact]
     public Task Every_module_installs_on_mysql() =>
         ProviderDatabase.RunAsync("MySql", connection => ModuleContextCatalog.InstallAllAsync("MySql", connection));
+
+    [SkippableTheory]
+    [InlineData("PostgreSql")]
+    [InlineData("SqlServer")]
+    [InlineData("MySql")]
+    public Task Every_module_installs_when_several_hosts_migrate_at_once(string provider) =>
+        ProviderDatabase.RunAsync(provider, connection => ModuleContextCatalog.InstallAllAsync(provider, connection, hosts: 4));
 }
