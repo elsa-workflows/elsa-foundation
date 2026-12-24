@@ -532,13 +532,6 @@
   gap: 6px;
 }
 
-.wf-run-primary-controls small {
-  flex-basis: 100%;
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-  font-weight: 400;
-}
-
 .wf-run-primary-controls button[aria-pressed="true"] {
   border-color: var(--wf-accent);
   background: color-mix(in srgb, var(--wf-accent) 12%, var(--wf-panel-tone));

@@ -393,9 +393,8 @@ test("loading, empty, unsupported and failed states stay distinct and failure ca
   await expect(page.getByText("No workflow runs match these filters")).toBeVisible();
 
   await page.goto("/golden-runs.html?health=unsupported");
-  const healthButton = page.getByRole("button", { name: "Needs attention" });
-  await expect(healthButton).toBeDisabled();
-  await expect(page.locator(`#${await healthButton.getAttribute("aria-describedby")}`)).toContainText("not available from this host");
+  await expect(page.getByRole("button", { name: "Faulted", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Needs attention" })).toHaveCount(0);
 
   await page.addScriptTag({ content: axe.source });
   const violations = await page.evaluate(async () => {
