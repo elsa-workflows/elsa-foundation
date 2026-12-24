@@ -6,6 +6,10 @@ decision_context: First-party API structure restructure, decided by Sipke Schoor
 
 # REST API contracts ship in one assembly per domain
 
+> **Amended by [ADR 0103](0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)** (2026-12-24): a
+> module's endpoints and wire contracts ship in the module's own assembly. A separate `*.Api` project remains only where
+> the rest of the domain must run without ASP.NET Core.
+
 ## Context
 
 [ADR 0069](0069-openapi-contract-types-use-stable-api-core.md) split each dynamically replaceable

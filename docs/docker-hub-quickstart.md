@@ -15,11 +15,10 @@ the unpinned `:latest` commands here are not that recorded run.
 | Elsa Studio    | `elsaworkflows/elsa-studio`    | http://localhost:14000 | `admin` / `Password123!` |
 
 > **Image tags.** Both images use `latest`, `4.0.0-preview.<n>` and `sha-<short-commit>`. Workbench
-> is published by `.github/workflows/docker.yml` after a successful Packages run on `main`, not on
-> every push, so Hub tags can lag `main`. Studio is published automatically after successful
-> `Studio CI` runs for pushes to `main` (`.github/workflows/studio-docker.yml`). Both chains start
-> after merges to `main`; neither publishes from a PR. Studio assigns the next available preview
-> image number from Docker Hub and also publishes a full-SHA tag. The counters are independent:
+> is published by hand with `.github/workflows/docker.yml`, after a successful Packages run for the
+> same `main` commit, and Studio with `.github/workflows/studio-docker.yml`, so Hub tags can lag
+> `main`. Neither publishes from a push or a PR. A Studio publish names its
+> preview number, above the highest on Docker Hub, and also publishes a full-SHA tag. The counters are independent:
 > the same preview number does not identify a matching backend/Studio pair. `latest` is promoted
 > only while the source is still the main tip; rapid merges can supersede queued builds.
 > Studio NuGet/npm releases remain manual. There are no `4` / `4.0` / `4.0.0` release tags

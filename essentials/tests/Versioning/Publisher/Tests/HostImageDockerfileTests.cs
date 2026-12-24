@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Elsa.Versioning.Publisher.Tests.Support;
 
 namespace Elsa.Versioning.Publisher.Tests;
 
@@ -48,14 +49,5 @@ public sealed partial class HostImageDockerfileTests
     private static partial Regex AptInstallsTini();
 
     private static string[] ReadLines(string repositoryPath) =>
-        File.ReadAllText(Path.Join(RepositoryRoot(), repositoryPath)).ReplaceLineEndings("\n").Split('\n');
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "Elsa.Server.slnx")))
-            directory = directory.Parent;
-
-        return directory?.FullName ?? throw new InvalidOperationException("Could not locate the repository root.");
-    }
+        File.ReadAllText(Path.Join(RepositoryRoot.Path, repositoryPath)).ReplaceLineEndings("\n").Split('\n');
 }

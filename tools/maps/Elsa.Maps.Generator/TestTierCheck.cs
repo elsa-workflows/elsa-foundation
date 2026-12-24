@@ -132,9 +132,7 @@ public static partial class TestTierCheck
 
         // Shards: every unit of a tier exactly once.
         var shardUnits = UnitsOf(manifest, entries, containers);
-        CheckShards(problems, "pr", manifest.Shards.Pr, manifest.IntegrationLeavesPrTier
-            ? shardUnits.Pr
-            : shardUnits.Pr.Concat(shardUnits.Integration).ToArray());
+        CheckShards(problems, "pr", manifest.Shards.Pr, shardUnits.Pr);
         CheckShards(problems, "integration", manifest.Shards.Integration, shardUnits.Integration);
 
         var suites = manifest.ContainerSuites.Select(suite => suite.Suite)
