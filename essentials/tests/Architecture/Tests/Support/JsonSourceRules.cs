@@ -31,10 +31,18 @@ internal static class JsonSourceRules
         {
             EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } } => IsOptions(declaration.Type),
             EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax property } => IsOptions(property.Type),
-            ArrowExpressionClauseSyntax { Parent: PropertyDeclarationSyntax property } => IsOptions(property.Type),
-            ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax method } => IsOptions(method.ReturnType),
-            ReturnStatementSyntax => creation.FirstAncestorOrSelf<MethodDeclarationSyntax>() is { } method && IsOptions(method.ReturnType),
+            ArrowExpressionClauseSyntax or ReturnStatementSyntax => ReturnType(creation) is { } type && IsOptions(type),
             _ => false
+        };
+
+    // The declared type of what the nearest enclosing member or function returns; a lambda declares none.
+    private static TypeSyntax? ReturnType(SyntaxNode node) => node.Ancestors()
+        .FirstOrDefault(ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax) switch
+        {
+            LocalFunctionStatementSyntax function => function.ReturnType,
+            MethodDeclarationSyntax method => method.ReturnType,
+            BasePropertyDeclarationSyntax property => property.Type,
+            _ => null
         };
 
     // The hashed bytes are JSON when the argument writes JSON, or names a local whose value does.
