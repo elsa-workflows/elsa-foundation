@@ -131,7 +131,7 @@ internal static partial class SqliteHostLifetimeChecks
         var registry = new Native.WorkflowRegistry()
             .Add(Workflow("reported-error", Native.TestWf.AsBackground(new Native.Node("job", typeof(ReportsTimeoutText)),
                 defaultTimeoutMilliseconds: 20_000, timeoutOutcome: "TimedOut")))
-            .Add(Workflow("real-deadline", Native.TestWf.AsBackground(new Native.Node("job", typeof(WaitsForDeadline)),
+            .Add(Workflow("time-limit", Native.TestWf.AsBackground(new Native.Node("job", typeof(WaitsForItsLimit)),
                 defaultTimeoutMilliseconds: 2_000, timeoutOutcome: "TimedOut")));
         var actor = new NativeActor([new Native.NativeExecutionModel(registry)]);
         var definitions = new SqliteAdmissionDefinitions();
@@ -143,12 +143,12 @@ internal static partial class SqliteHostLifetimeChecks
         var reported = await RunAsync("reported-error");
         Require(reported is { Status: InstanceStatus.Faulted, TerminalRevision: 2, Jobs: null } &&
             SubStatus(reported) == "job", $"a direct Native job reporting timeout faults instead of taking TimedOut (actual {reported.Status}/{SubStatus(reported)} at {reported.TerminalRevision})");
-        var deadline = await RunAsync("real-deadline");
-        var journal = await store.ReadJournalOfAsync(0, deadline.Actor.Id, 0, token);
+        var limited = await RunAsync("time-limit");
+        var journal = await store.ReadJournalOfAsync(0, limited.Actor.Id, 0, token);
         var reachedTimeout = journal.Sum(row => JsonSerializer.Deserialize<JsonElement[]>(row.Entries)!
             .Count(entry => entry.ValueKind == JsonValueKind.String && entry.GetString() == "finish:elapsed:TimedOut"));
-        Require(deadline is { Status: InstanceStatus.Finished, TerminalRevision: 3, Jobs: null } &&
-            reachedTimeout == 1, "an actual deadline takes the declared TimedOut branch exactly once");
+        Require(limited is { Status: InstanceStatus.Finished, TerminalRevision: 2, Jobs: null } &&
+            reachedTimeout == 1, $"a passed time limit takes the declared TimedOut branch exactly once (actual {limited.Status} at {limited.TerminalRevision})");
         await service.StopAsync(token);
         Require(service.LastError is null, "the classification controls leave a clean owner");
 
@@ -184,7 +184,7 @@ internal static partial class SqliteHostLifetimeChecks
             throw new InvalidOperationException("timeout");
     }
 
-    public sealed class WaitsForDeadline : Native.Activity<string>
+    public sealed class WaitsForItsLimit : Native.Activity<string>
     {
         protected override async ValueTask<Native.Transition> ExecuteAsync(Native.ActivityContext context)
         {
