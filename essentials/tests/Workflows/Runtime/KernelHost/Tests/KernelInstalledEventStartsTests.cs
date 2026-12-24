@@ -614,8 +614,7 @@ public sealed class KernelInstalledEventStartsTests
             PublicationActivationResult interrupted;
             await using (var staging = OpenShell())
             {
-                var storage = staging.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
+                var storage = await staging.Services.InstallKernelStoreAsync(Persistence, token);
                 gate.InterruptRevision = original.Slot.Revision + 1;
                 interrupted = await PublishAsync(staging.Services.GetRequiredService<IServiceScopeFactory>(),
                     replacement, original.Slot.Revision, Tenant.Tenant);
@@ -713,8 +712,7 @@ public sealed class KernelInstalledEventStartsTests
 
             await using (var staging = OpenShell())
             {
-                var storage = staging.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
+                var storage = await staging.Services.InstallKernelStoreAsync(Persistence, token);
                 gate.InterruptRevision = interrupted.Slot.Revision + 1;
                 gate.FailBeforeCommit = true;
                 await using var scope = await staging.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
@@ -746,8 +744,7 @@ public sealed class KernelInstalledEventStartsTests
 
             await using (var withdrawal = OpenShell())
             {
-                var storage = withdrawal.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
+                var storage = await withdrawal.Services.InstallKernelStoreAsync(Persistence, token);
                 var services = withdrawal.Services.GetRequiredService<IServiceScopeFactory>();
                 var subscriber = ExecutableOf("subscriber-withdrawal", Definition,
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
@@ -789,8 +786,7 @@ public sealed class KernelInstalledEventStartsTests
                 var successor = ExecutableOf(definition + "-new", definition,
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
                 await using var competitor = OpenShell();
-                var storage = competitor.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
+                await competitor.Services.InstallKernelStoreAsync(Persistence, token);
                 var competitorScopes = competitor.Services.GetRequiredService<IServiceScopeFactory>();
                 var published = await PublishAsync(competitorScopes, previous, 0, Tenant.Tenant);
                 Assert.True(published.Succeeded, published.Failure?.Message);
@@ -861,7 +857,7 @@ public sealed class KernelInstalledEventStartsTests
                 var executable = ExecutableOf(definition, definition,
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
                 await using var competitor = OpenShell();
-                await competitor.Services.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
+                await competitor.Services.InstallKernelStoreAsync(Persistence, token);
                 var competitorScopes = competitor.Services.GetRequiredService<IServiceScopeFactory>();
                 gate.InterruptRevision = 1;
                 gate.FailBeforeCommit = true;
@@ -894,7 +890,7 @@ public sealed class KernelInstalledEventStartsTests
                 await using var old = OpenShell();
                 var oldScopes = old.Services.GetRequiredService<IServiceScopeFactory>();
                 await MigrateAsync(oldScopes);
-                await old.Services.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
+                await old.Services.InstallKernelStoreAsync(Persistence, token);
                 gate.InterruptRevision = 1;
                 gate.FailBeforeCommit = true;
                 var retained = await PublishAsync(oldScopes, first, 0, Tenant.Tenant);
@@ -922,8 +918,7 @@ public sealed class KernelInstalledEventStartsTests
                 var executable = ExecutableOf(definition, definition,
                     Node("start", Types.Event, [Literal("EventName", "Changed", "String")]));
                 await using var staging = OpenShell();
-                var storage = staging.Services.GetRequiredService<KernelShellStorage>();
-                await storage.InstallAsync((_, _) => ValueTask.FromResult(false), token);
+                var storage = await staging.Services.InstallKernelStoreAsync(Persistence, token);
                 var scopes = staging.Services.GetRequiredService<IServiceScopeFactory>();
                 gate.InterruptRevision = 1;
                 gate.FailBeforeCommit = true;

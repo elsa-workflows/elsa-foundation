@@ -68,7 +68,7 @@ public sealed class KernelShellManagedScheduleTests
         WorkflowActivationResult timerPublication, shadowPublication, cronPublication;
         await using (var publisher = OpenShell(rollback: rollback))
         {
-            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
+            await publisher.InstallKernelStoreAsync(Persistence, token);
             var publishingScopes = publisher.GetRequiredService<IServiceScopeFactory>();
             await using (var scope = await publishingScopes.CreateAsyncScopeAsync(Persistence))
             {
@@ -133,7 +133,7 @@ public sealed class KernelShellManagedScheduleTests
         WorkflowActivationResult republished;
         await using (var publisher = OpenShell())
         {
-            await publisher.GetRequiredService<KernelShellStorage>().InstallAsync((_, _) => ValueTask.FromResult(false), token);
+            await publisher.InstallKernelStoreAsync(Persistence, token);
             var scopes = publisher.GetRequiredService<IServiceScopeFactory>();
             await using (var write = await scopes.CreateAsyncScopeAsync(Persistence))
                 await write.ServiceProvider.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(replacementMaterial, token);
