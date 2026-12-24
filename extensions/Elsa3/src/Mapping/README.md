@@ -279,6 +279,9 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
 - **`canStartWorkflow` on a non-trigger** (a WriteLine, SetVariable, …) only picks a flowchart's start node, as in Elsa 3
   when no trigger fired. It is dropped after that, without a diagnostic. HttpEndpoint and Event carry the flag; Cron and
   Timer require it.
+- **`runAsynchronously`** is dropped on a built-in activity. Elsa 3 read it only for an activity of kind Task: the HTTP
+  requests and the workflow dispatches, which Elsa 4 never runs in line. On an activity from another module it reports
+  `ELS3-BEHAVIOUR-RUN-ASYNCHRONOUSLY-NOT-CARRIED`: its Elsa 4 class declares `[Background]` or not.
 - **Declared types.** Value-flow lowering compares a value with the Elsa 4 member in the shape normalization gave it:
   `HttpStatusCode` is an integer, `HttpHeaders` a dictionary of string arrays, `ObjectDictionary` a dictionary, and
   `List<T>` a list of `T`. A declared type that still does not fit is `VF-IMP-008`. A lowered expression declares the
@@ -396,12 +399,19 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - `startNodeId` is always set: a `Start` activity's target, else the first start-capable child, else the first child
     with no inbound connection (a connection removed as dead still counts, as in Elsa 3), else the first child.
   - `FlowFork`, `FlowJoin` and `Start` leave no node: a fork becomes several connections on one port (fan-out), a join
-    becomes the implicit join of what follows it, `Start` becomes the start node.
+    becomes the implicit join of what follows it, `Start` becomes the start node. A first-wins join over waiting
+    branches is the exception: a `Parallel` takes its place.
   - Joins: an implicit join and `WaitAllActive` convert. `WaitAny` converts when its branches cannot run at the same
-    time; `WaitAll` when every branch provably runs. Otherwise `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`: Elsa 4 has no
-    join that cancels the other branches, nor one that skips when a branch did not run.
-  - A loop converts only back to the start node when nothing else leads into it; otherwise
-    `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED` (use a While, For or ForEach).
+    time. When they can, they must start at one point and lead straight to the join. If each waits for something on the
+    way (an event, a delay) and the workflow starts before them, they become a `Parallel` with a threshold of one, which
+    cancels the others. If each is one
+    activity that never waits, Elsa 3 ran them all before the join, so they become an implicit join. `WaitAll` converts
+    when every branch provably runs. Otherwise `ELS3-ACTIVITY-GRAPH-JOIN-UNSUPPORTED`.
+  - A loop converts wherever it starts, also with several ways back and inside another loop. Refused with
+    `ELS3-ACTIVITY-GRAPH-LOOP-UNSUPPORTED`: a join in or behind the loop that a path reaches without passing the loop's
+    first activity (Elsa 3 did not run that join after the first pass), two ways back to one activity that one
+    completion follows together (Elsa 3 ran it twice), and a way back into a fork or join that does not lead to exactly
+    one activity.
   - Other refusals: `ELS3-ACTIVITY-GRAPH-DUPLICATE-NODE-ID` (two activities of a flowchart share an id),
     `ELS3-ACTIVITY-GRAPH-CONNECTION-INVALID` (unknown node, or connections on a non-flowchart),
     `ELS3-ACTIVITY-GRAPH-OUTCOME-UNMAPPED` (a port the Elsa 4 activity does not emit, or a case-variant port into a

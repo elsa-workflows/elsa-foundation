@@ -106,7 +106,8 @@ internal sealed class Elsa3NodePlan(Elsa3Activity node, string jsonPath, Elsa3Ac
 
     public string JsonPath { get; } = jsonPath;
 
-    public Elsa3Activity? Parent { get; } = parent;
+    /// <summary>The container that holds the node. A first-wins join moves its branches into a Parallel.</summary>
+    public Elsa3Activity? Parent { get; set; } = parent;
 
     /// <summary>The Elsa 4 activity it becomes, or null when it could not be resolved (an error was reported).</summary>
     public Elsa3ResolvedActivity? Resolved { get; set; }

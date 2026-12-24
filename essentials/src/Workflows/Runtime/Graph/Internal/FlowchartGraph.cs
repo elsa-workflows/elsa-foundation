@@ -226,6 +226,15 @@ public sealed class FlowchartGraph
     }
 
     /// <summary>
+    /// The connections a join at <paramref name="targetNodeId"/> waits for: every inbound one but the loop-closing ones,
+    /// which begin a pass of their own.
+    /// </summary>
+    public IReadOnlyCollection<FlowchartConnection> GetForwardInboundConnections(string targetNodeId) =>
+        GetInboundConnections(targetNodeId)
+            .Where(connection => !IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId))
+            .ToArray();
+
+    /// <summary>
     /// Differential-guardrail reference: the pre-index linear scan for inbound connections, retained
     /// callable so <see cref="GetInboundConnections"/>'s index path can be proven equivalent.
     /// </summary>
@@ -325,6 +334,30 @@ public sealed class FlowchartGraph
                 if (visited.Add(next))
                     queue.Enqueue(next);
             }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether some way forward from an entry of the graph to <paramref name="nodeId"/> does not pass
+    /// <paramref name="avoidedNodeId"/>.
+    /// </summary>
+    public bool CanBeReachedAround(string nodeId, string avoidedNodeId)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal) { avoidedNodeId };
+        var pending = new Stack<string>([nodeId]);
+        while (pending.TryPop(out var current))
+        {
+            if (!visited.Add(current))
+                continue;
+
+            var inbound = GetForwardInboundConnections(current);
+            if (inbound.Count == 0)
+                return true;
+
+            foreach (var connection in inbound)
+                pending.Push(connection.Source.NodeId);
         }
 
         return false;
