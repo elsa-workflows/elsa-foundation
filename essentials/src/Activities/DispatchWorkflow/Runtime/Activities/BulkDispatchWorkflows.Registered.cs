@@ -2,6 +2,7 @@ extern alias ActivityContracts;
 
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.DispatchWorkflow.Runtime.Models;
 using Elsa.Activities.DispatchWorkflow.Runtime.Services;
@@ -15,24 +16,29 @@ public sealed partial class BulkDispatchWorkflows
 
     public override void Execute(Contracts.CompositeContext context)
     {
-        var items = BulkDispatchItems.Resolve(context.Input(nameof(Items)));
-        if (items.Count > BulkDispatchWorkflowsConstants.ItemCap)
+        var input = context.Input(nameof(Items));
+        var count = input switch
         {
-            context.Fault(new(BulkDispatchWorkflowsConstants.CapExceededFaultCode, TooManyItems(items.Count)));
+            null or { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => 0,
+            { ValueKind: JsonValueKind.Array } array => array.GetArrayLength(),
+            { } value => throw new InvalidOperationException($"BulkDispatchWorkflows Items input JSON value kind '{value.ValueKind}' is not an array.")
+        };
+        if (count > BulkDispatchWorkflowsConstants.ItemCap)
+        {
+            context.Fault(new(BulkDispatchWorkflowsConstants.CapExceededFaultCode, TooManyItems(count)));
             return;
         }
 
-        if (items.Count == 0)
+        if (count == 0)
         {
             context.Complete();
             return;
         }
 
         var layout = context.Structure<BulkDispatchWorkflowsExecutableStructure>()!;
-        var input = context.Input(nameof(Items))!.Value;
-        var opened = Math.Min(items.Count, BulkDispatchWorkflowsConstants.Window);
+        var opened = Math.Min(count, BulkDispatchWorkflowsConstants.Window);
         var retry = context.Input(nameof(RetryFailedItems)) is { ValueKind: JsonValueKind.True };
-        var state = new RegisteredRun(layout, input, new(items.Count, opened, [], []), retry);
+        var state = new RegisteredRun(layout, input!.Value, new(count, opened, [], []), retry);
         context.SetState(state);
         for (var index = 0; index < opened; index++)
             Schedule(context, state, layout.Dispatch!, index);
@@ -95,6 +101,28 @@ public sealed partial class BulkDispatchWorkflows
             ? state
             : null;
     }
+
+    internal static void ConfigureRecoveryPosition(IServiceCollection services) =>
+        services.AddKeyedSingleton<Func<int, JsonElement, Contracts.ChildActivation, long?>>(typeof(BulkDispatchWorkflows), RecoveryPosition);
+
+    internal static long? RecoveryPosition(int version, JsonElement state, Contracts.ChildActivation child)
+    {
+        if (version != 1 || state.Deserialize<RegisteredRun>(StateJson) is not { Layout: { }, Passes: { } passes } run ||
+            passes.Ended is null || passes.Routed is null || passes.Next < 0 || passes.Next > passes.Count ||
+            run.Items.ValueKind != JsonValueKind.Array || run.Items.GetArrayLength() != passes.Count ||
+            !TryReadPass(run, child.Tag, out var position) || passes.IsEnded(position) ||
+            child.Tag != position.ToString(CultureInfo.InvariantCulture) ||
+            !child.Variables.TryGetValue(BulkDispatchWorkflowsConstants.CurrentIndexVariableName, out var index) ||
+            index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var savedIndex) || savedIndex != position)
+            return null;
+
+        var ownsChild = passes.IsRouted(position)
+            ? child.Child == run.Layout.ChildCompleted || child.Child == run.Layout.ChildFaulted
+            : child.Child == run.Layout.Dispatch;
+        return ownsChild ? position : null;
+    }
+
+    private static readonly JsonSerializerOptions StateJson = new(JsonSerializerDefaults.Web);
 
     private static bool TryReadPass(RegisteredRun run, string? tag, out int index) =>
         int.TryParse(tag, NumberStyles.None, CultureInfo.InvariantCulture, out index) && index < run.Passes.Next;

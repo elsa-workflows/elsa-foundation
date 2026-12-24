@@ -168,8 +168,7 @@ function Fixture() {
               nextCursor: hasNext ? "golden-runs-page-2" : null,
               hasPrevious: secondPage,
               hasNext,
-              count: items.length,
-              totalCount: matching.length
+              count: items.length
             };
           }
 

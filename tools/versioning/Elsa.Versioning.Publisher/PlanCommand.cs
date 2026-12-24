@@ -17,13 +17,14 @@ public static class PlanFiles
 /// <param name="Ref">The ref being built, as <c>GITHUB_REF</c> gives it.</param>
 /// <param name="Commit">The commit being built.</param>
 /// <param name="Bootstrap">True for the manually dispatched bootstrap.</param>
+/// <param name="Candidate">True for a manually dispatched release candidate.</param>
 /// <param name="Forced">A force-advance to compute with (spec 150 FR-003), or null.</param>
 /// <param name="OutputDirectory">Where the <see cref="PlanFiles"/> go.</param>
 /// <param name="Solution">The solution the pack filter selects projects from.</param>
 /// <param name="GitHubOutput">The step's <c>GITHUB_OUTPUT</c> file, to which <c>mode</c> and <c>affected</c> are appended, or null.</param>
 /// <param name="Summary">The step's <c>GITHUB_STEP_SUMMARY</c> file, or null.</param>
 public sealed record PlanOptions(
-    string Repository, string Ref, string Commit, bool Bootstrap, ForcedAdvance? Forced, string OutputDirectory, string Solution, string? GitHubOutput, string? Summary);
+    string Repository, string Ref, string Commit, bool Bootstrap, bool Candidate, ForcedAdvance? Forced, string OutputDirectory, string Solution, string? GitHubOutput, string? Summary);
 
 /// <summary>
 /// The pack job's first step: decides the run's mode, computes every package's version against the record the mode
@@ -38,6 +39,7 @@ public sealed record PlanOptions(
 /// <item>A branch build computes against the newest revision of the record whose latest publish its commit descends from,
 /// so a branch cut before a publish still builds (FR-021 holds for it as for main), and against an empty record when
 /// none is; it never pushes.</item>
+/// <item>A release candidate computes against <c>publish-state</c>'s tip, so its versions follow every published one.</item>
 /// </list>
 /// </remarks>
 public static class PlanCommand
@@ -49,17 +51,21 @@ public static class PlanCommand
         var git = new GitRepository(options.Repository);
         var commit = git.ResolveCommit(options.Commit);
         var tip = state.FetchTip();
-        var mode = PublishPlan.Decide(options.Ref, options.Bootstrap, tip is not null);
+        var mode = PublishPlan.Decide(options.Ref, options.Bootstrap, options.Candidate, tip is not null);
+        if (mode == PublishMode.Candidate && options.Forced is not null)
+            throw new ArgumentException("A release candidate advances every package it holds, so it takes no force-advance.");
+
         var stateCommit = mode switch
         {
-            PublishMode.Publish => tip,
+            PublishMode.Publish or PublishMode.Candidate => tip,
             PublishMode.Branch when tip is not null => state.Revisions(tip).FirstOrDefault(revision => Descends(git, commit, state.Read(revision))),
             _ => null
         };
 
         var plan = new PublishPlan(mode, options.Ref, commit, stateCommit, options.Forced);
         var computation = Compute(git, plan, RecordFor(plan, state));
-        var packProperties = PackProperties.Render(computation, plan.Branch);
+        var label = plan.LabelFor(computation);
+        var packProperties = PackProperties.Render(computation, plan.Branch, label);
 
         Directory.CreateDirectory(options.OutputDirectory);
         File.WriteAllText(Path.Join(options.OutputDirectory, PlanFiles.Plan), plan.Serialize());
@@ -70,7 +76,7 @@ public static class PlanCommand
         if (options.GitHubOutput is { } output)
             File.AppendAllText(output, $"mode={mode.Name()}\naffected={computation.Affected.Count}\n");
         if (options.Summary is { } summary)
-            File.AppendAllText(summary, JobSummary.Plan(plan, computation, PackProperties.LabelFor(computation, plan.Branch)));
+            File.AppendAllText(summary, JobSummary.Plan(plan, computation, label));
 
         return (plan, computation);
     }
@@ -81,7 +87,9 @@ public static class PlanCommand
 
     /// <summary>The computation a plan stands for. The publish job recomputes it to check that nothing moved since the pack job.</summary>
     public static VersionComputation Compute(GitRepository git, PublishPlan plan, PublishedVersions record) =>
-        VersionCalculator.Compute(git, plan.Commit, record, plan.Forced);
+        plan.Mode == PublishMode.Candidate
+            ? VersionCalculator.ComputeCandidate(git, plan.Commit, record, ReleasePackages.Read(git, plan.Commit))
+            : VersionCalculator.Compute(git, plan.Commit, record, plan.Forced);
 
     private static bool Descends(GitRepository git, string commit, PublishedVersions record) =>
         record.LastPublishCommit is not { } latest || (git.HasCommit(latest) && git.IsAncestorOrSelf(latest, commit));

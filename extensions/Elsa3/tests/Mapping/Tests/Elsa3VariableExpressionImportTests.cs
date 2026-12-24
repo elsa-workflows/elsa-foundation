@@ -120,7 +120,6 @@ public sealed class Elsa3VariableExpressionImportTests
     }
 
     [Theory]
-    [InlineData("null")]
     [InlineData("\"variable-id\"")]
     [InlineData("{}")]
     [InlineData("{\"id\":42}")]

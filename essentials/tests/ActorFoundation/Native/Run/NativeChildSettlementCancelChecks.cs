@@ -41,7 +41,7 @@ internal static class NativeChildSettlementCancelChecks
         .Add(Wf.Workflow(Timed, TestWf.Parallel("branches", null,
             TestWf.Sequence("cancelling", TestWf.Dispatch("dispatch-b", ChildB, wait: true),
                 Wf.Node<NativeLeafCancelChecks.CancelStep>("cancel"), Wf.Node<Marker>(Markers[3])),
-            new Node("job", typeof(NativeLeafCancelChecks.HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) },
+            TestWf.AsBackground(new Node("job", typeof(NativeLeafCancelChecks.HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) }),
             TestWf.Delay("timer", 600_000))));
 
     /// <summary>What the first owner committed, for the fresh owner to find unchanged.</summary>

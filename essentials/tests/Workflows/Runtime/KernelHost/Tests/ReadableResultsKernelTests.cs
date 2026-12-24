@@ -1,3 +1,4 @@
+using Elsa.Expressions.JavaScript.Core.Contracts;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -139,6 +140,31 @@ public sealed class ReadableResultsKernelTests
         }
     }
 
+    [Theory]
+    [InlineData(null, 60_000)]
+    [InlineData("PT2S", 2_000)]
+    public async Task Send_http_request_starts_the_registered_worker_with_the_declared_deadline(string? timeout, int milliseconds)
+    {
+        using var handler = new Answers(true);
+        using var services = HttpServices(handler);
+        var registration = Assert.Single(HttpSource(services).Activities());
+        Assert.Equal(new Elsa.Activities.BackgroundPlacement("Timeout", 60_000, "Timeout"), registration.Descriptor.Background);
+        Assert.IsAssignableFrom<Elsa.Activities.IActivity>(registration.Create(services));
+
+        var inputs = new List<RuntimeInputBinding> { Literal("Url", "https://partner.example/items/7", "Uri") };
+        if (timeout is not null)
+            inputs.Add(Literal("Timeout", timeout, "TimeSpan"));
+        var workflow = MapRegisteredHttp(Executable(SendHttp("send", [.. inputs])));
+        var model = HttpModel(workflow, services);
+
+        var waiting = await NativeTurn.StartAsync(model, workflow);
+        Assert.Single(waiting.Jobs);
+        Assert.Equal(NativeTurn.DefaultNow + milliseconds, Assert.Single(waiting.Native.Waits).Value.Job!.Deadline);
+
+        var completed = await waiting.FinishJobsAsync(model);
+        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+    }
+
     [Fact]
     public async Task Send_http_request_that_times_out_reads_the_designers_no_response()
     {
@@ -188,12 +214,12 @@ public sealed class ReadableResultsKernelTests
         var call = new Native.NativeHostedCall(Types.SendHttpRequest, new JsonObject { ["Url"] = url, [input] = 42 },
             "run", "f1", "send", 0, "effect")
         {
-            CreateActivity = workflow.Nodes["send"].Hosted!.CreateActivity
+            ActivationRegistration = workflow.Nodes["send"].Hosted!.ActivationRegistration
         };
         using var handler = new Answers(true);
         using var services = HttpServices(handler);
 
-        var transition = await new RegisteredLeafInvocation(null).RunAsync(services, call, CancellationToken.None);
+        var transition = await new RegisteredLeafInvocation().RunAsync(services, call, CancellationToken.None);
 
         Assert.Equal(Native.TransitionKind.Fault, transition.Kind);
         Assert.Equal("http.request.invalid", transition.Fault?.Code);
@@ -253,39 +279,25 @@ public sealed class ReadableResultsKernelTests
     }
 
     [Fact]
-    public async Task A_pending_native_send_job_resumes_with_the_registered_module()
+    public async Task Send_http_sends_the_request_its_inputs_bind()
     {
-        const string url = "https://partner.example/items/7";
-        var root = Sequence("root", SendHttp("send", [Literal("Url", url, "Uri")]), SetOutput("read", "http", Result("value", "send", "$result")));
-        var registered = MapRegisteredHttp(Executable(root));
-        var oldSend = Native.TestWf.Http("send", url, "old body", method: "PUT",
-            headers: Native.Binding.Literal(new JsonObject { ["X-Pending"] = "before-upgrade" }));
-        oldSend.Inputs["DesignerResult"] = true;
-        var old = new Native.Workflow(registered.Id, Native.TestWf.Sequence("root", oldSend,
-            Native.Wf.SetOutput("read", "http", Native.Binding.Result("send"))), definition: registered.Definition)
-        {
-            ExecutableSelection = registered.ExecutableSelection
-        };
-
-        var pending = await NativeTurn.StartAsync(old);
-        Assert.Equal("Kernel.Native.SendHttpRequest", Assert.Single(pending.Native.Frames.Values, frame => frame.Node == "send").ActivityType);
-        var job = Assert.Single(pending.Jobs);
-        var arguments = JsonNode.Parse(job.Arguments!)!;
-        Assert.Equal("old body", (string?)arguments["Inputs"]?["Body"]);
-        using var handler = new PendingResponse();
+        var workflow = MapRegisteredHttp(Executable(SendHttp("send",
+        [
+            Literal("Url", "https://partner.example/items/7", "Uri"), Literal("Method", "PUT", "String"), Literal("Content", "body", "String"),
+            Literal("RequestHeaders", new JsonObject { ["X-One"] = "one", ["X-Many"] = new JsonArray("first", "second") })
+        ])));
+        using var handler = new RecordedRequest();
         using var services = HttpServices(handler);
 
-        var finished = await pending.FinishJobsAsync(HttpModel(registered, services));
+        var pending = await NativeTurn.StartAsync(workflow);
+        var arguments = JsonNode.Parse(Assert.Single(pending.Jobs).Arguments!)!;
+        var finished = await pending.FinishJobsAsync(HttpModel(workflow, services));
 
         Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
-        Assert.Equal(200, (int?)finished.Output?["http"]?["statusCode"]);
-        Assert.Equal("resumed", (string?)finished.Output?["http"]?["responseBody"]);
-        Assert.Equal("PUT", handler.Method);
-        Assert.Equal("old body", handler.Body);
-        Assert.Equal("text/plain", handler.MediaType);
-        Assert.Equal("before-upgrade", handler.PendingHeader);
-        Assert.Equal((string?)arguments["EffectKey"], handler.EffectKey);
-        Assert.NotEmpty(handler.EffectKey);
+        Assert.Equal(("PUT", "body", "text/plain"), (handler.Method, handler.Body, handler.MediaType));
+        Assert.Equal(["one"], handler.Headers["X-One"]);
+        Assert.Equal(["first", "second"], handler.Headers["X-Many"]);
+        Assert.Equal([(string)arguments["EffectKey"]!], handler.Headers["Idempotency-Key"]);
     }
 
     [Fact]
@@ -309,10 +321,9 @@ public sealed class ReadableResultsKernelTests
         var root = Sequence("root", [Node("script", Types.RunJavaScript, Inputs(Types.RunJavaScript)), .. Reads("script", "$result", "result")]);
         var result = value is null ? null : JsonNode.Parse(value);
 
-        using var services = ScriptFixtureServices();
+        using var services = ScriptFixtureServices(new Returns(result, returned: value is not null));
         var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services), new FixtureNativeOptions
         {
-            Scripts = new Returns(result, returned: value is not null),
             RunRegisteredLeaf = ScriptFixtureRunner(services)
         });
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
@@ -436,10 +447,10 @@ public sealed class ReadableResultsKernelTests
     private static void AssertJson(JsonNode? expected, JsonNode? actual) =>
         Assert.True(JsonNode.DeepEquals(expected, actual), $"expected {expected?.ToJsonString() ?? "null"}, read {actual?.ToJsonString() ?? "null"}");
 
-    private sealed class Returns(JsonNode? value, bool returned) : Native.INativeScripts
+    private sealed class Returns(JsonNode? value, bool returned) : IJavaScriptScriptEvaluator
     {
-        public ValueTask<Native.NativeScriptResult> EvaluateAsync(string script, JsonObject arguments, bool undefinedAsNull, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new Native.NativeScriptResult(value?.DeepClone()) { Returned = returned });
+        public ValueTask<JavaScriptScriptEvaluationResult> EvaluateAsync(JavaScriptScriptEvaluationRequest request) =>
+            ValueTask.FromResult(new JavaScriptScriptEvaluationResult(returned ? JsonSerializer.SerializeToElement(value) : null));
     }
 
     private static JsonNode? Find(JsonNode? node, Func<JsonNode, bool> match) => node switch
@@ -495,22 +506,20 @@ public sealed class ReadableResultsKernelTests
         }
     }
 
-    private sealed class PendingResponse : HttpMessageHandler
+    private sealed class RecordedRequest : HttpMessageHandler
     {
         public string? Method { get; private set; }
         public string? Body { get; private set; }
-        public string? PendingHeader { get; private set; }
         public string? MediaType { get; private set; }
-        public string? EffectKey { get; private set; }
+        public Dictionary<string, string[]> Headers { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Method = request.Method.Method;
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
             MediaType = request.Content.Headers.ContentType?.MediaType;
-            PendingHeader = request.Headers.GetValues("X-Pending").Single();
-            EffectKey = request.Headers.GetValues("Idempotency-Key").Single();
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("resumed") };
+            foreach (var (name, values) in request.Headers) Headers[name] = values.ToArray();
+            return new HttpResponseMessage(HttpStatusCode.OK);
         }
     }
 

@@ -118,7 +118,4 @@ internal sealed partial class PostgresRootAdmissionStatements
         bool writesJournal, CancellationToken token) => PinSharedInlineCommitSourceAsync(db, writesJournal, token);
 
     internal override Task<uint> PinPlaybackSourcesAsync(KernelDb db, CancellationToken token) => PinPlaybackReadSourcesAsync(db, token);
-
-    internal override Task UseGenericPlansAsync(KernelDb db, CancellationToken token) =>
-        db.Database.ExecuteSqlRawAsync("SELECT " + GenericPlans, token);
 }

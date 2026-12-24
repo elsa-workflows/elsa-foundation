@@ -26,6 +26,7 @@ public sealed class LoopPassVariableReadPublishTests(ITestOutputHelper output)
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var frame = run.Workflow!.RootVariableFrame ?? throw new Xunit.Sdk.XunitException(run.Describe());
         Assert.True(frame.Values.TryGetValue("seen", out var seen), string.Join(", ", frame.Values.Keys));
-        Assert.Equal("\"acme-a;acme-b;\"", seen.InlineValue?.GetRawText());
+        // The blank starting value is no value, as in Elsa 3, so the first pass adds to a null.
+        Assert.Equal("\"nullacme-a;acme-b;\"", seen.InlineValue?.GetRawText());
     }
 }

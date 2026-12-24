@@ -228,7 +228,8 @@ internal static class ShippedWriteBudget
                 }
             }
             var count = measured.Max();
-            var budget = postgres ? 16 : 32;
+            // PostgreSQL: 3 to admit the start, 9 to poll and load it, 5 to commit its turn. The run list is one of the 5: no trigger writes it.
+            var budget = postgres ? 17 : 32;
             Console.WriteLine($"{Samples} warm samples: maximum {count} {(postgres ? "wire round trips" : "SQLite provider calls")}, " +
                 $"budget {budget} ({(count <= budget ? "met" : "missed")}).");
             return requireBudget && count > budget ? 1 : 0;

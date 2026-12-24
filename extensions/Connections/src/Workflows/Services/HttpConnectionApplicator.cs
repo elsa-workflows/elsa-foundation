@@ -7,6 +7,7 @@ using Elsa.Connections.Core.Models;
 using Elsa.Connections.Http;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Connections.Workflows.Services;
 
@@ -20,14 +21,15 @@ internal sealed class HttpConnectionApplicator(
     IAuthenticationSchemeRegistry schemes,
     IWorkflowExecutionPartitionAccessor partitionAccessor,
     IRuntimeSecretMask secretMask,
-    WorkflowConnectionAdmission? admission = null) : IHttpConnectionApplicator
+    WorkflowConnectionAdmission? admission = null,
+    [FromKeyedServices(typeof(WorkflowConnectionAdmission))]
+    Func<WorkflowConnectionAdmission, string?>? readInvocation = null) : IHttpConnectionApplicator
 {
     private readonly BoundHttpConnection _connection = new(resolver, authenticators, schemes);
 
     public async ValueTask ApplyAsync(
         HttpRequestMessage request,
         ConnectionReference? connection,
-        ActivityExecutionContext context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -51,8 +53,15 @@ internal sealed class HttpConnectionApplicator(
                 WorkflowConnectionAdmission.NotAdmittedMessage($"The connection '{connection.Name}'"));
         }
 
+        var invocationId = admission is null ? null : readInvocation?.Invoke(admission);
+        if (string.IsNullOrEmpty(invocationId))
+        {
+            throw new ConnectionUnavailableException(connection.Name, ConnectionFaultCodes.NotAdmitted,
+                "A bound HTTP connection requires an active workflow invocation in the current scope.");
+        }
+
         await _connection.ApplyAsync(request, connection.Name, connection.Type ?? ConnectionTypeNames.Http,
-            partitionAccessor.Current.Value, secretMask, context.InvocationId, actorJob: false, cancellationToken);
+            partitionAccessor.Current.Value, secretMask, invocationId, actorJob: false, cancellationToken);
     }
 }
 

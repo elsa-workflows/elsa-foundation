@@ -116,8 +116,4 @@ internal sealed partial class PostgresRootAdmissionStatements
             WHERE b."Tenant" = {tenant} AND b."Reference" = {reference} AND b."Creation" = 1
                 AND i."FoundationTenant" = b."Tenant" AND i."FoundationReference" = b."Reference"
             """).SingleOrDefaultAsync(token);
-
-    internal override Task<int> SweepOperatorReceiptsAsync(KernelDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
-        DELETE FROM "FoundationOperatorReceipts" WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-        """, token);
 }

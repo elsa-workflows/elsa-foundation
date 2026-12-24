@@ -14,7 +14,7 @@ _CHECKPOINT_TAG = re.compile(
     r"contributor-preview-(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})\.[1-9][0-9]*"
 )
 _RELEASE_ACTIONS = {"prereleased", "published"}
-_PACKAGES_EVENTS = {"push", "workflow_dispatch"}
+_PACKAGES_EVENTS = {"schedule", "workflow_dispatch"}
 
 
 def is_metadata_only_checkpoint(action: str, prerelease: str, tag_name: str) -> bool:

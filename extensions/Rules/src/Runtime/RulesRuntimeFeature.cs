@@ -51,7 +51,7 @@ public class RulesRuntimeFeature : IShellFeature
     public int PollIntervalMilliseconds { get; set; } = 250;
 
     /// <summary>Disable new admissions during rollback while preserving replay, cancellation and recovery.</summary>
-    [ManifestSetting(DisplayName = "Accept new invocations", Description = "Disable new admission while retaining existing invocation replay and recovery.", Category = "Runtime")]
+    [ManifestSetting(DisplayName = "Accept new invocations", Description = "Disable new admission while retaining existing invocation replay and recovery.", Category = "Runtime", DefaultValue = "true")]
     public bool AcceptNewInvocations { get; set; } = true;
 
     public virtual void ConfigureServices(IServiceCollection services)

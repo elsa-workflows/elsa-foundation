@@ -1,16 +1,16 @@
+using Elsa.Versioning.Publisher.Tests.Support;
 using YamlDotNet.Serialization;
 
 namespace Elsa.Versioning.Publisher.Tests;
 
 /// <summary>
 /// <c>.github/workflows/packages.yml</c> stays a thin shell over the publisher, and keeps its workflow-level
-/// requirements for version computation, exact-commit CI before automatic packing, and serialized manual publication
-/// from main. The publisher settles duplicate versions and supplies package versions through the plan.
+/// requirements for version computation and serialized manual publication from main. The publisher settles duplicate versions and supplies package versions through the plan.
 /// </summary>
 public sealed class PackagesWorkflowTests
 {
     private static readonly Dictionary<object, object> Workflow = new DeserializerBuilder().Build()
-        .Deserialize<Dictionary<object, object>>(File.ReadAllText(Path.Join(RepositoryRoot(), ".github", "workflows", "packages.yml")));
+        .Deserialize<Dictionary<object, object>>(File.ReadAllText(Path.Join(RepositoryRoot.Path, ".github", "workflows", "packages.yml")));
 
     private static IReadOnlyDictionary<string, Dictionary<object, object>> Jobs =>
         Map(Workflow, "jobs").ToDictionary(job => (string)job.Key, job => (Dictionary<object, object>)job.Value);
@@ -54,10 +54,10 @@ public sealed class PackagesWorkflowTests
 
     /// <summary>
     /// Only the publish job holds the feed's key or may write to the repository. An explicit manual input
-    /// must match the plan from main before either attestation or publication can run.
+    /// must match the plan from main before publication can run.
     /// </summary>
     [Fact]
-    public void Only_an_explicit_manual_main_publish_can_attest_or_write()
+    public void Only_an_explicit_manual_main_publish_can_write()
     {
         var serializer = new SerializerBuilder().Build();
         Assert.Equal(["publish"], Jobs.Where(job => serializer.Serialize(job.Value).Contains("secrets.", StringComparison.Ordinal)).Select(job => job.Key));
@@ -71,7 +71,16 @@ public sealed class PackagesWorkflowTests
                      "&& ((inputs.publish == true && needs.pack.outputs.mode == 'publish') " +
                      "|| (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap')) " +
                      "&& needs.pack.outputs.affected != '0' }}", condition);
-        Assert.Equal(condition, Jobs["attest"]["if"]);
+    }
+
+    /// <summary>A red commit was published once (#4002), so a publishing run checks CI before it does anything else.</summary>
+    [Fact]
+    public void A_publishing_run_requires_green_ci_first()
+    {
+        var first = (Dictionary<object, object>)((List<object>)Jobs["pack"]["steps"])[0];
+
+        Assert.Equal("${{ inputs.publish || inputs.bootstrap }}", first["if"]);
+        Assert.Contains("check_name=Build%20%26%20test", (string)first["run"], StringComparison.Ordinal);
     }
 
     /// <summary>The pack job builds exactly what the plan names, through the plan's own files.</summary>
@@ -87,35 +96,24 @@ public sealed class PackagesWorkflowTests
     }
 
     /// <summary>
-    /// The automatic pack job waits for the exact commit's CI push run before planning (#4002).
-    /// Manual runs do not wait.
+    /// Main is packed nightly and by hand, not on every push. The image builds download the artifact by this name.
     /// </summary>
     [Fact]
-    public void A_push_from_main_waits_for_the_commits_CI_run_before_planning()
+    public void Main_is_packed_nightly_and_not_on_every_push()
     {
-        var push = Map(Map(Workflow, "on"), "push");
-        Assert.Equal(["main"], (List<object>)push["branches"]);
+        Assert.Equal(["release", "schedule", "workflow_dispatch"], Map(Workflow, "on").Keys.Cast<string>().Order(StringComparer.Ordinal));
 
-        var steps = ((List<object>)Jobs["pack"]["steps"]).Cast<Dictionary<object, object>>().ToList();
-        var gate = steps.Single(step => step.TryGetValue("run", out var run) && ((string)run).Contains("tools/ci/await_ci_result.py", StringComparison.Ordinal));
-        var plan = steps.Single(step => step.TryGetValue("id", out var id) && (string)id == "plan");
-        var artifact = steps.Single(step => step.TryGetValue("uses", out var uses) &&
-            ((string)uses).StartsWith("actions/upload-artifact", StringComparison.Ordinal));
-
-        Assert.Equal("${{ github.event_name == 'push' }}", (string)gate["if"]);
-        Assert.Contains("--sha \"$GITHUB_SHA\"", (string)gate["run"], StringComparison.Ordinal);
-        Assert.True(steps.IndexOf(gate) < steps.IndexOf(plan), "The CI gate must run before the publisher plans.");
-        Assert.True(int.Parse((string)Jobs["pack"]["timeout-minutes"]) >= 90, "The pack job must allow for a full CI run before packing.");
-        Assert.Equal("read", Map(Workflow, "permissions")["actions"]);
+        var artifact = ((List<object>)Jobs["pack"]["steps"]).Cast<Dictionary<object, object>>()
+            .Single(step => step.TryGetValue("uses", out var uses) && ((string)uses).StartsWith("actions/upload-artifact", StringComparison.Ordinal));
         Assert.Equal("elsa-foundation-nuget-packages", Map(artifact, "with")["name"]);
     }
 
-    /// <summary>The publication and bootstrap inputs are off unless explicitly set.</summary>
+    /// <summary>The publication, bootstrap and candidate inputs are off unless explicitly set.</summary>
     [Fact]
-    public void Publish_and_bootstrap_are_manual_boolean_inputs_that_default_to_off()
+    public void Publish_bootstrap_and_candidate_are_manual_boolean_inputs_that_default_to_off()
     {
         var inputs = Map(Map(Map(Workflow, "on"), "workflow_dispatch"), "inputs");
-        foreach (var name in new[] { "publish", "bootstrap" })
+        foreach (var name in new[] { "publish", "bootstrap", "candidate" })
         {
             var input = Map(inputs, name);
             Assert.Equal(("boolean", "false"), (input["type"], input["default"]));
@@ -130,7 +128,6 @@ public sealed class PackagesWorkflowTests
         Assert.Equal("${{ github.event_name != 'release' }}", Jobs["pack"]["if"]);
         Assert.Equal("pack", Jobs["attest"]["needs"]);
         Assert.Equal(["pack", "attest"], ((List<object>)Jobs["publish"]["needs"]).Cast<string>());
-        Assert.Equal(Jobs["publish"]["if"], Jobs["attest"]["if"]);
         Assert.Contains("&& github.event_name == 'workflow_dispatch' &&",
             (string)Jobs["publish"]["if"], StringComparison.Ordinal);
 
@@ -145,13 +142,4 @@ public sealed class PackagesWorkflowTests
     }
 
     private static Dictionary<object, object> Map(Dictionary<object, object> parent, string key) => (Dictionary<object, object>)parent[key];
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "Elsa.Server.slnx")))
-            directory = directory.Parent;
-
-        return directory?.FullName ?? throw new InvalidOperationException("Could not locate the repository root.");
-    }
 }

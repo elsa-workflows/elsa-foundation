@@ -465,23 +465,16 @@ public sealed class Elsa3SendHttpRequestParityTests
         Assert.StartsWith("In Elsa 3, change the type of variable 'AcmeCount' from Int32 to Object and run the migration again", error.Guidance);
     }
 
-    [Fact]
-    public async Task The_single_outcome_warning_is_not_raised_for_a_flow_request_or_a_request_in_a_sequence()
-    {
-        var flow = await ConvertAsync();
-        var sequence = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(
-            Sequence("root", Activity("call", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri"))))));
-
-        Assert.DoesNotContain(flow.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
-        Assert.DoesNotContain(sequence.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
-    }
-
+    /// <summary>
+    /// #6341: Elsa 3's Send HTTP Request completed with Done whatever happened to the request (2xx, another status, a
+    /// connection failure or a time-out), so its Done connection converts to one from each of those Elsa 4 outcomes.
+    /// </summary>
     [Theory]
     [InlineData("Done")]
     // A connection without a source port leaves from Done.
     [InlineData(null)]
     [InlineData("")]
-    public async Task The_single_outcome_warning_is_raised_for_a_request_connected_from_Done_in_a_flowchart(string? port)
+    public async Task A_non_flow_request_goes_on_from_Done_after_every_result(string? port)
     {
         var chart = Flowchart("root", Activity("call", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri"))), Write("after"));
         var connection = Connect("call", "Done", "after");
@@ -490,7 +483,78 @@ public sealed class Elsa3SendHttpRequestParityTests
 
         var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
 
-        Assert.Contains(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpOutcomeSingle);
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["call:Done->after", "call:Failed->after", "call:Timeout->after"], Elsa3FlowchartFixtures.Connections(result.Value!.State.RootActivity!));
+    }
+
+    /// <summary>#6341: Elsa 4's own time-out is 60 seconds, so a request keeps the time-out the Elsa 3 host used.</summary>
+    [Theory]
+    [InlineData("Elsa.SendHttpRequest")]
+    [InlineData("Elsa.FlowSendHttpRequest")]
+    public async Task A_request_keeps_the_time_out_of_the_Elsa_3_host(string type)
+    {
+        // Elsa 3 exports the non-flow activity's unused Timeout port as null.
+        (string, JsonElement)[] port = type == "Elsa.SendHttpRequest" ? [("timeout", JsonSerializer.SerializeToElement<object?>(null))] : [];
+
+        var result = await ConvertRequestAsync(type, new Elsa3MappingFeature { SourceHttpTimeout = TimeSpan.FromSeconds(100) }, port);
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal("00:01:40", Text(Input(Call(result), "Timeout")));
+    }
+
+    [Theory]
+    [InlineData("Elsa.SendHttpRequest")]
+    [InlineData("Elsa.FlowSendHttpRequest")]
+    public async Task A_request_is_refused_while_the_time_out_of_the_Elsa_3_host_is_unknown(string type)
+    {
+        var result = await ConvertRequestAsync(type, new Elsa3MappingFeature());
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Diagnostics, d => d.Code == Elsa3ActivityDiagnosticCodes.HttpTimeoutUnknown);
+        Assert.True(error.IsError);
+        Assert.Equal("$.root.activities[0]", error.Path);
+        Assert.Contains("SourceHttpTimeout", error.Guidance, StringComparison.Ordinal);
+        Assert.Contains("--source-http-timeout", error.Guidance, StringComparison.Ordinal);
+    }
+
+    private static Task<Elsa3MigrationResult<Elsa3ConvertedDefinition>> ConvertRequestAsync(
+        string type, Elsa3MappingFeature feature, params (string Name, JsonElement Value)[] properties) =>
+        ConversionServices.ConvertAsync(RealActivityCatalog.Create(),
+            ConversionServices.Definition(Flowchart("root", Activity("call", type, [("url", Literal(Url, "Uri")), .. properties]))), feature: feature);
+
+    [Fact]
+    public async Task A_non_flow_request_keeps_each_Done_connection_and_a_join_after_it()
+    {
+        var chart = Flowchart("root",
+            Activity("call", "Elsa.SendHttpRequest", ("url", Literal(Url, "Uri"))), Write("left"), Write("right"),
+            Activity("join", "Elsa.FlowJoin", ("mode", Literal("WaitAll"))), Write("after"));
+        chart.Connections =
+        [
+            Connect("call", "Done", "left"), Connect("call", "Done", "right"),
+            Connect("left", "Done", "join"), Connect("right", "Done", "join"), Connect("join", "Done", "after")
+        ];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        var connections = Elsa3FlowchartFixtures.Connections(result.Value!.State.RootActivity!);
+        foreach (var outcome in new[] { "Done", "Failed", "Timeout" })
+        {
+            Assert.Contains($"call:{outcome}->left", connections);
+            Assert.Contains($"call:{outcome}->right", connections);
+        }
+    }
+
+    [Fact]
+    public async Task A_flow_request_keeps_its_own_routes()
+    {
+        var chart = Flowchart("root", Activity("call", "Elsa.FlowSendHttpRequest", ("url", Literal(Url, "Uri"))), Write("after"), Write("late"));
+        chart.Connections = [Connect("call", "Done", "after"), Connect("call", "Timeout", "late")];
+
+        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(chart));
+
+        Assert.True(result.Succeeded, Describe(result.Diagnostics));
+        Assert.Equal(["call:200->after", "call:Unmatched status code->after", "call:Timeout->late"], Elsa3FlowchartFixtures.Connections(result.Value!.State.RootActivity!));
     }
 
     private static ActivityNode Call(Elsa3MigrationResult<Elsa3ConvertedDefinition> result) => Node(result.Value!.State, "call");

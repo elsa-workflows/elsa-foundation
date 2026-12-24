@@ -1,4 +1,4 @@
-"""Verify a downloaded Foundation preview package; optionally write its signed CycloneDX SBOM."""
+"""Verify a downloaded Foundation package; optionally write its signed CycloneDX SBOM."""
 import argparse
 import hashlib
 import json
@@ -43,14 +43,14 @@ class NoAttestations(ValueError):
     """The lookup completed with no attestations of the requested type."""
 
 
-def signed_inventory(path, *, digest=None):
+def signed_inventory(path, *, digest=None, source_ref="refs/heads/main"):
     release = subprocess.check_output(["gh", "--version"], text=True, timeout=15)
     parsed = re.match(r"gh version (\d+)\.(\d+)\.(\d+)\b", release)
     if not parsed or tuple(map(int, parsed.groups())) < (2, 102, 0):
         raise ValueError("GitHub CLI 2.102.0 or later is required for exact workflow and ref matching.")
     package_id, version, commit = identity(path)
     common = ["gh", "attestation", "verify", str(path), "--repo", REPO, "--signer-workflow", WORKFLOW,
-              "--source-ref", "refs/heads/main", "--source-digest", commit]
+              "--source-ref", source_ref, "--source-digest", commit]
     def statements(predicate):
         try:
             raw = subprocess.check_output([*common, "--predicate-type", predicate, "--limit", "100", "--format", "json"],
@@ -161,6 +161,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, help="write the verified inventory")
     parser.add_argument("--destination", choices=["pushed", "recovered"], help="publisher read-back mode")
     parser.add_argument("--feed", default=FEED)
+    parser.add_argument("--source-ref", default="refs/heads/main", help="the ref it was built from; a release candidate's is its release branch")
     parser.add_argument("--manifest-digest", help="publisher preflight for the downloaded plan directory")
     args = parser.parse_args()
     try:
@@ -172,7 +173,7 @@ if __name__ == "__main__":
             if args.output and args.output.exists() and args.output.samefile(args.package):
                 raise ValueError("Inventory output refers to the input package")
             digest = sha256(args.package)
-            inventory = signed_inventory(args.package, digest=digest)
+            inventory = signed_inventory(args.package, digest=digest, source_ref=args.source_ref)
             if args.output:
                 args.output.write_text(json.dumps(inventory, indent=2) + "\n")
             print(f"Verified {args.package.name} sha256:{digest}")

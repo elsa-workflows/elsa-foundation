@@ -142,13 +142,15 @@ internal sealed partial class PostgresRootCheckpointStatements
         batch.BatchCommands.Add(bind);
         if (EfStore.WritesRootList(db))
         {
-            // The bound roots' list and history rows, with Type and Labels from the headers read here.
-            var filters = cohort.Select(item => EfStore.RootListFilter(item.First.Header)).ToArray();
+            // The bound roots' list and history rows, with what the list keeps of the headers read here.
+            var headers = cohort.Select(item => EfStore.ReadRootListHeader(item.First.Header)).ToArray();
             var list = new NpgsqlBatchCommand(PostgresRootListStatements.RootListRows(db, """
-                (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]) AS w("vId", "vType", "vLabels")) w
+                (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::bytea[], $5::bytea[])
+                    AS w("vId", "vType", "vLabels", "vDefinitionKey", "vCorrelationKey")) w
                 """));
             list.Parameters.AddRange((NpgsqlParameter[])[Column(NpgsqlDbType.Text, item => item.Stage.Actor),
-                Array(NpgsqlDbType.Text, filters.Select(filter => filter.Type)), Array(NpgsqlDbType.Text, filters.Select(filter => filter.Labels))]);
+                Array(NpgsqlDbType.Text, headers.Select(header => header.Type)), Array(NpgsqlDbType.Text, headers.Select(header => header.Labels)),
+                Array(NpgsqlDbType.Bytea, headers.Select(header => header.DefinitionKey)), Array(NpgsqlDbType.Bytea, headers.Select(header => header.CorrelationKey))]);
             batch.BatchCommands.Add(list);
         }
         if (db.UsesRootSequencedJournal)

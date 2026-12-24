@@ -14,6 +14,7 @@ internal sealed record DecisionWorkflowPin(string Selection, string TenantId, st
     private static readonly JsonSerializerOptions Options = new(Elsa.Serialization.Core.JsonBaseline.Options)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
         MaxDepth = 16
     };
 
@@ -42,7 +43,10 @@ internal sealed record DecisionWorkflowPin(string Selection, string TenantId, st
             if (serialized.Length > 2 * 1024 * 1024) throw new JsonException();
             var pin = JsonSerializer.Deserialize<DecisionWorkflowPin>(serialized, Options);
             if (pin is null || string.IsNullOrWhiteSpace(pin.Selection) || string.IsNullOrWhiteSpace(pin.TenantId) ||
-                string.IsNullOrWhiteSpace(pin.AssetId) || string.IsNullOrWhiteSpace(pin.VersionId) || pin.Artifact is null)
+                string.IsNullOrWhiteSpace(pin.AssetId) || string.IsNullOrWhiteSpace(pin.VersionId) ||
+                pin.Artifact is not { ExecutableBytes.Length: > 0 } artifact || string.IsNullOrWhiteSpace(artifact.DecisionId) ||
+                string.IsNullOrWhiteSpace(artifact.SourceHash) || string.IsNullOrWhiteSpace(artifact.ContentHash) ||
+                string.IsNullOrWhiteSpace(artifact.ProfileId) || string.IsNullOrWhiteSpace(artifact.SemanticsId))
                 throw new JsonException();
             var separator = pin.Selection.LastIndexOf('@');
             if (separator <= 0 || separator == pin.Selection.Length - 1 || pin.Selection[..separator] != pin.AssetId)

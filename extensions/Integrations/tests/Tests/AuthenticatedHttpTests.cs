@@ -48,8 +48,7 @@ public sealed class AuthenticatedHttpTests
         Assert.Null(harness.Http.LastRequest?.Headers.Authorization);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.com/private");
-        var context = NewContext();
-        await harness.ConnectionApplicator.ApplyAsync(request, connection: null, context);
+        await harness.ConnectionApplicator.ApplyAsync(request, connection: null);
         Assert.Null(request.Headers.Authorization);
 
         await harness.HttpClient.SendAsync(request);
@@ -65,8 +64,7 @@ public sealed class AuthenticatedHttpTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             applicator.ApplyAsync(
                 request,
-                new ConnectionReference("acme", "http"),
-                NewContext()).AsTask());
+                new ConnectionReference("acme", "http")).AsTask());
     }
 
     [Fact]
@@ -97,8 +95,7 @@ public sealed class AuthenticatedHttpTests
 
         await harness.ConnectionApplicator.ApplyAsync(
             request,
-            new ConnectionReference { Name = " acme ", Type = "http" },
-            NewContext());
+            new ConnectionReference { Name = " acme ", Type = "http" });
 
         Assert.Equal(new AuthenticationHeaderValue("Bearer", "tok-secret"), request.Headers.Authorization);
     }

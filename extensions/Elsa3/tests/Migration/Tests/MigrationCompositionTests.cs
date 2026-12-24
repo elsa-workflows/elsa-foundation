@@ -44,12 +44,12 @@ public sealed class MigrationCompositionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_source_time_zone_sets_the_converters_date_interpretation_for_this_run_only(bool assess)
+    public async Task The_source_servers_settings_reach_the_converter_for_this_run_only(bool assess)
     {
         using var host = new TestHostFolder();
         var command = assess ? MigrationCommand.Assess : MigrationCommand.Inventory;
 
-        var (composition, refusal) = await MigrationComposition.ComposeAsync(command, host.Wiring, CancellationToken.None, sourceTimeZone: "Europe/Amsterdam");
+        var (composition, refusal) = await MigrationComposition.ComposeAsync(command, host.Wiring, CancellationToken.None, sourceTimeZone: "Europe/Amsterdam", sourceHttpTimeout: TimeSpan.FromSeconds(100));
 
         Assert.Null(refusal);
         await using (composition!)
@@ -58,14 +58,14 @@ public sealed class MigrationCompositionTests
             var options = scope.ServiceProvider.GetRequiredService<IOptions<Elsa3.Mapping.Conversion.Elsa3ConversionOptions>>().Value;
             Assert.Equal(Elsa3.Mapping.Conversion.Elsa3DateInterpretation.SourceTimeZone, options.DateInterpretation);
             Assert.Equal("Europe/Amsterdam", options.SourceTimeZone);
-            // The setting is the run's own: it is not a configuration source the migration host reads.
-            Assert.DoesNotContain(composition.Facts.SettingKeys, key => key.Contains("SourceTimeZone", StringComparison.Ordinal));
+            Assert.Equal(TimeSpan.FromSeconds(100), options.SourceHttpTimeout);
+            // The settings are the run's own: they are not a configuration source the migration host reads.
+            Assert.DoesNotContain(composition.Facts.SettingKeys, key => key.Contains("Elsa3Mapping:Source", StringComparison.Ordinal));
         }
-
     }
 
     [Fact]
-    public async Task Without_a_source_time_zone_the_converter_keeps_its_default_date_interpretation()
+    public async Task Without_the_source_servers_settings_the_converter_keeps_its_defaults()
     {
         using var host = new TestHostFolder();
 
@@ -78,6 +78,7 @@ public sealed class MigrationCompositionTests
             var options = scope.ServiceProvider.GetRequiredService<IOptions<Elsa3.Mapping.Conversion.Elsa3ConversionOptions>>().Value;
             Assert.Equal(Elsa3.Mapping.Conversion.Elsa3DateInterpretation.Refuse, options.DateInterpretation);
             Assert.Null(options.SourceTimeZone);
+            Assert.Null(options.SourceHttpTimeout);
         }
     }
 

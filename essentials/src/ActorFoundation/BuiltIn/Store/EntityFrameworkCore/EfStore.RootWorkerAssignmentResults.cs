@@ -65,7 +65,7 @@ public sealed partial class EfStore
         {
             Checked = true;
             if (!db.UsesRootWorkerAssignments) throw new StoreFormatException("Worker results require the qualification profile.");
-            if (db.Database.IsNpgsql()) await RequirePostgresAssignmentSlotIndexAsync(db, token);
+            if (db.Database.IsNpgsql()) await RequirePostgresWorkerIndexAsync(db, OriginSlotIndex, token);
             var job = Grant.Job;
             var key = DurableKeyJson.Write(job.Key);
             var now = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
@@ -158,32 +158,6 @@ public sealed partial class EfStore
         return true;
     }
 
-    private const string ReceiptDueIndex = "IX_FoundationWorkerAssignments_ReceiptDue";
-    private const string ReceiptDueColumns = """("Tenant", "ReceiptUntil") WHERE "ReceiptUntil" IS NOT NULL""";
-
-    private static async Task RequireReceiptDueIndexAsync(KernelDb db, CancellationToken token)
-    {
-        if (!await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (
-                SELECT 1 FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
-                JOIN pg_catalog.pg_am am ON am.oid = c.relam
-                WHERE i.indrelid = '"FoundationWorkerAssignments"'::regclass AND c.relname = {ReceiptDueIndex}
-                    AND am.amname = 'btree' AND i.indisvalid AND NOT i.indisunique AND i.indnkeyatts = 2 AND i.indnatts = 2
-                    AND i.indisready AND i.indislive AND i.indoption::text = '0 0'
-                    AND i.indcollation[0] = pg_catalog.to_regcollation('pg_catalog."C"') AND i.indcollation[1] = 0
-                    AND NOT EXISTS (
-                        SELECT 1 FROM pg_catalog.generate_series(0,1) k(n)
-                        LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[k.n] AND NOT a.attisdropped
-                        LEFT JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[k.n]
-                        WHERE a.attname IS DISTINCT FROM (CASE WHEN k.n=0 THEN 'Tenant' ELSE 'ReceiptUntil' END)::name
-                            OR a.attcollation IS DISTINCT FROM i.indcollation[k.n] OR o.opcdefault IS DISTINCT FROM true
-                            OR o.opcnamespace IS DISTINCT FROM 'pg_catalog'::regnamespace
-                            OR o.opcmethod IS DISTINCT FROM am.oid OR o.opcintype IS DISTINCT FROM a.atttypid)
-                    AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"ReceiptUntil" IS NOT NULL'
-            ) AS "Value"
-            """).SingleAsync(token)) throw WorkerIndexRefusal(ReceiptDueIndex);
-    }
-
     async Task<int> IWorkerJobStore.SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token)
     {
         if (limit is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(limit));
@@ -195,7 +169,7 @@ public sealed partial class EfStore
                 WHERE "Tenant"={tenant} AND "ReceiptUntil"<={now}) AS "Value"
                 """).SingleAsync(token),token)) return 0;
         await using var tx = await OpenWorkerAssignmentTransactionAsync(db, token);
-        if (db.Database.IsNpgsql()) await RequireReceiptDueIndexAsync(db, token);
+        if (db.Database.IsNpgsql()) await RequirePostgresWorkerIndexAsync(db, ReceiptDueIndex, token);
         var cutoff = await RootSelfStatements.For(db).ReadTimedJobClockAsync(db, token);
         // SQLite uses the expiry index to select the page and rowid seeks to delete its rows.
         var count = db.Database.IsSqlite()

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Activities.Scripting;
@@ -110,23 +111,41 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(0, (int?)result.Result?["value"]);
     }
 
+    [Fact]
+    public void The_installed_script_has_a_single_direct_registration_with_the_exact_adapter()
+    {
+        using var scope = _provider.CreateScope();
+        var services = scope.ServiceProvider;
+        var registration = Assert.Single(services.GetRequiredService<Elsa.Activities.IActivityRegistry>().All);
+        var type = typeof(Elsa.Activities.Scripting.Activities.RunJavaScript);
+        var legacy = Assert.Single(new LegacyActivitySource([new RuntimeActivityRegistration(type)], services).Activities());
+        Assert.Same(type, registration.ImplementationType);
+        Assert.True(registration.FactoryBindsDeclaredImplementation);
+        Assert.True(registration.UsesInvocationVariables);
+        Assert.Null(registration.Unavailable);
+        Assert.Null(LegacyActivitySource.BridgeFor(registration));
+        Assert.Null(RegisteredLeafInvocation.AdapterBindingRefusal(type, registration.BindingImplementationType!));
+        Assert.Equal(JsonSerializer.Serialize(legacy.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
+        Assert.Contains("registered more than once", Assert.Throws<ArgumentException>(() =>
+            new Elsa.Activities.ActivityRegistry([legacy, registration])).Message, StringComparison.Ordinal);
+    }
+
     private async Task<Native.Transition> RunRegisteredScriptAsync(JsonObject inputs)
     {
-        var activitySource = new LegacyActivitySource(_provider.GetServices<RuntimeActivityRegistration>(), _provider);
-        var registration = Assert.Single(activitySource.Activities());
-        Assert.Null(LegacyActivitySource.BridgeFor(registration)!.NativeTwin);
+        using var scope = _provider.CreateScope();
+        var registration = ScriptRegistration(scope.ServiceProvider);
+        Assert.Null(NativeExecutableMapper.FindPrototype(registration));
         var leaf = new Native.HostedActivityRef(registration.Descriptor.Type)
         {
-            CreateActivity = registration.Create,
+            ActivationRegistration = registration,
             UsesScripts = true,
             PinnedVersion = registration.Descriptor.Version,
             Outcomes = ["Done", "Audit", "Approved", "7"]
         };
-        var invocation = new RegisteredLeafInvocation(null);
+        var invocation = new RegisteredLeafInvocation();
         var context = new Native.ActivityContext(new Contract.ActorRef("inline-script"), "frame", "run", 0,
             CancellationToken.None, "", "effect")
         {
-            Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, token) => invocation.RunInScopeAsync(_provider.CreateAsyncScope(), call, token, appliesConnections: false)
         };
 
@@ -407,33 +426,49 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         Assert.Equal(5, turn.Native.Variables["Count"]!.GetValue<int>());
     }
 
-    [Fact]
-    public async Task A_script_in_a_reusable_activitys_body_writes_its_own_variable()
+    [Theory]
+    [InlineData("setVariable('total', 8);")]
+    [InlineData("const key = 'to' + 'tal'; setVariable(key, 8);")]
+    [InlineData("variables.total = variables.total + 1;")]
+    public async Task A_placed_script_writes_its_own_variable_without_touching_a_shadowed_caller_variable(string write)
     {
-        // Spec 1241: the body sets total from its input (7); its script adds one; the body's output reads 8. The workflow's
-        // own variable is not visible in the body, so the script reads undefined for it.
-        var inner = Script("bump", "variables.total = variables.total + (variables.Outer === undefined ? 1 : 100);");
+        var inner = PlacedScript("bump", "if (variables.total !== 7 || variables.Outer !== undefined) throw Error('scope'); " +
+            write + " if (variables.total !== 8) throw Error('staged write');");
         var root = Sequence("root",
             MappingStructureTests.Graph("approve", out _, inner: inner),
             SetOutput("approved", "approved", VariableRead("value", "v-out")));
 
-        var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-outer", "Outer", 5, "Int32"));
+        var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-shadow", "total", 90, "Int32"),
+            Variable("v-outer", "Outer", 5, "Int32"));
 
         Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Equal(8, turn.Output!["approved"]!.GetValue<int>());
+        Assert.Equal(90, turn.Native.Variables["total"]!.GetValue<int>());
         Assert.Equal(5, turn.Native.Variables["Outer"]!.GetValue<int>());
     }
 
     [Fact]
-    public async Task A_script_in_a_reusable_activitys_body_cannot_write_its_callers_variable()
+    public async Task A_placed_script_cannot_write_its_callers_variable()
     {
-        var root = Sequence("root", MappingStructureTests.Graph("approve", out _, inner: Script("reach", "variables.Outer = 1;")));
+        var root = Sequence("root", MappingStructureTests.Graph("approve", out _, inner: PlacedScript("reach", "variables.Outer = 1;")));
 
         var turn = await RunAsync(root, Variable("v-out", "out"), Variable("v-outer", "Outer", 5, "Int32"));
 
         Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
         Assert.Equal(Native.INativeStepState.RefusedCode, (string?)turn.Output!["Code"]);
         Assert.Equal(5, turn.Native.Variables["Outer"]!.GetValue<int>());
+    }
+
+    private static ExecutableNode PlacedScript(string id, string source)
+    {
+        // Placement describes occurrence-specific access using the closed body's fallback marker and no root write pin.
+        var plan = new ScriptBodyReadPlan("Script", "JavaScript", new Dictionary<string, VariableExpressionParameterBinding>(),
+            new VariableReadFallback([]));
+        return Node(id, Types.RunJavaScript, [Literal("Script", source, "String")], metadata: new Dictionary<string, string>
+        {
+            [RuntimeMetadataKeys.ScriptResultInputKey] = "Script",
+            [RuntimeMetadataKeys.ScriptBodyReadPlan] = plan.Serialize(),
+        });
     }
 
     [Fact]
@@ -499,8 +534,6 @@ public sealed class ScriptWorkflowStateKernelTests : IAsyncLifetime
         options = new FixtureNativeOptions
         {
             ValidateGraphOutput = options.ValidateGraphOutput,
-            // The engine the kernel shell composes, so the step state is seen to reach the evaluator through it.
-            Scripts = new KernelShellRuntime.ScopedScripts(_provider.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = ScriptFixtureRunner(_provider),
         };
         return await NativeTurn.StartAsync(workflow, options, supportsLabelPair: supportsLabelPair);

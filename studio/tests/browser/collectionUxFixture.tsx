@@ -32,7 +32,7 @@ const context = {
         { id: "elsa.api.runtime", contractVersion: "1", links: [{ rel: "workflow-instances-page", href: "runtime/workflows/instances/page" }, { rel: "runtime-diagnostics", href: "runtime/workflows/diagnostics/settings" }, { rel: "workflow-executables", href: "runtime/workflows/executables" }] },
         { id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" }] }
       ] };
-      if (path.includes("instances/page")) return { items: [], hasNext: false, nextCursor: null, count: 0, totalCount: 0 };
+      if (path.includes("instances/page")) return { items: [], hasNext: false, nextCursor: null, count: 0 };
       if (path.includes("diagnostics/settings")) return settings;
       if (path.includes("authoring-capabilities")) return { contractSchemaVersions: ["1"], providers: [{ providerKey: "elsa.agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [] }] };
       if (path.includes("design/activities/definitions")) return { items: [], totalCount: 0, hasMore: false };

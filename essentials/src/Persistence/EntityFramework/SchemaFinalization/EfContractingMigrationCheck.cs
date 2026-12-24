@@ -117,7 +117,7 @@ public static class EfContractingMigrationCheck
                 throw refusal;
         }
 
-        await EfSqliteMigrationLock.MigrateAsync(context, options, cancellationToken);
+        await EfMigrationLock.MigrateAsync(context, options, cancellationToken);
     }
 
     /// <summary>
@@ -196,10 +196,7 @@ public static class EfContractingMigrationCheck
         var first = seeding[0].Migration.Id;
         var applied = pending.TakeWhile(id => !StringComparer.Ordinal.Equals(id, first)).ToArray();
         if (applied.Length > 0)
-        {
-            await EfSqliteMigrationLock.AwaitReleasedAsync(context, options, cancellationToken);
-            await MigrateBeforeAsync(context, first, cancellationToken);
-        }
+            await EfMigrationLock.RunAsync(context, options, token => MigrateBeforeAsync(context, first, token), cancellationToken);
         if (!await EfSchemaFinalizationCheck.RecordTableExistsAsync(context, cancellationToken))
             throw new InvalidOperationException(
                 $"EF module '{module}' was not migrated past '{first}': its migrations before that contracting migration do not " +

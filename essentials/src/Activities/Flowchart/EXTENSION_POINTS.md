@@ -62,11 +62,12 @@ This module also exposes these activity-owned contracts:
 
 ## Consumed runtime contracts
 
-`Flowchart` implements the engine-only structural execution protocol (`Elsa.Workflows.Runtime.Core.Contracts`):
+The registered `CompositeActivity` callbacks start the Flowchart and handle its child completions and faults. The
+prepared graph supplies the outbound connections and join policies. Each callback reads or writes the persisted
+checkpoint through the composite context.
 
-- `IRuntimeStructuralActivity` — starts the flowchart, schedules its initial children, and returns a `RuntimeStructuralContinuation` describing whether the runtime must complete, defer, fault, or cancel the composite.
-- `IRuntimeActivityChildCompletionHandler` — invoked when a child completes; routes through `FlowchartExecutionEngine.OnChildCompletedAsync` to follow outbound connections, evaluate implicit/parallel joins, and return the next continuation decision.
-- `IRuntimeActivityChildFaultHandler` — invoked when a child branch faults (#308); routes through `FlowchartExecutionEngine.OnChildFaultedAsync`. Because a flowchart join requires every inbound branch, a faulted inbound branch can never let the join fire, so the returned decision faults the flowchart deterministically (surfacing a composite incident) instead of hanging — mirroring the `Parallel` fork/join composite. The faulted leaf keeps its own blocking incident.
+The legacy `IRuntimeActivityChildFaultHandler` still supplies the published child-fault capability and retains its
+`FlowchartExecutionEngine.OnChildFaultedAsync` continuation.
 
 ## Cross-domain contributions
 

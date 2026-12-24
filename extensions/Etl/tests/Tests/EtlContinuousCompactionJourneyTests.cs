@@ -8,8 +8,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Etl.Tests;
 
-/// <summary>Spec 1196: a continuous run outlives its page limit with bounded rows, bytes and files.</summary>
-public sealed partial class EtlRuntimeJourneyTests
+/// <summary>
+/// Spec 1196: a continuous run outlives its page limit with bounded rows, bytes and files. It runs alone because it counts
+/// the requests of a whole run, and on a busy machine a worker can lose its lease and rightly send one again.
+/// </summary>
+[Collection(nameof(EtlContinuousCompactionJourneyTests))]
+[CollectionDefinition(nameof(EtlContinuousCompactionJourneyTests), DisableParallelization = true)]
+public sealed class EtlContinuousCompactionJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task A_continuous_run_accepts_far_more_pages_than_its_page_limit_with_a_bounded_window_per_shard()

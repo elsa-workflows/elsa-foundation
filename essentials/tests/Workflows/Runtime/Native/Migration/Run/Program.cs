@@ -43,7 +43,9 @@ if (args.Contains("--migration-plan-reads"))
 if (args.Contains("--retention-pass-check"))
 {
     var failed = false;
-    await RetentionPassChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    Action<bool, string> check = (ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; };
+    await RetentionPassChecks.Run(check);
+    await RetentionPassChecks.OffersInGroupsAsync(check);
     return failed ? 1 : 0;
 }
 

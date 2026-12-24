@@ -87,7 +87,7 @@ public sealed class StructuredLogCaptureProviderTests
     }
 
     [Fact]
-    public void CapturesScopesUpToDepthBound()
+    public void CapturesKeyedScopesUpToDepthBound()
     {
         var sink = new CollectingSink();
         var provider = CreateProvider(sink, o => o.MaxCapturedScopeDepth = 1);
@@ -98,8 +98,22 @@ public sealed class StructuredLogCaptureProviderTests
         using (logger.BeginScope(new Dictionary<string, object?> { ["Inner"] = "2" }))
             logger.LogInformation("msg");
 
-        var entry = Assert.Single(sink.Entries);
-        Assert.Single(entry.Scopes);
+        var scope = Assert.Single(Assert.Single(sink.Entries).Scopes);
+        Assert.Equal(new LogProperty("Outer", "1"), Assert.Single(scope.Items));
+    }
+
+    [Fact]
+    public void BoundsTheItemsOfAKeyedScope()
+    {
+        var sink = new CollectingSink();
+        var provider = CreateProvider(sink, o => o.MaxCapturedProperties = 2);
+        provider.SetScopeProvider(new LoggerExternalScopeProvider());
+        var logger = provider.CreateLogger("C");
+
+        using (logger.BeginScope(new Dictionary<string, object?> { ["A"] = "1", ["B"] = "2", ["C"] = "3" }))
+            logger.LogInformation("msg");
+
+        Assert.Equal(["A", "B"], Assert.Single(Assert.Single(sink.Entries).Scopes).Items.Select(item => item.Name));
     }
 
     [Fact]

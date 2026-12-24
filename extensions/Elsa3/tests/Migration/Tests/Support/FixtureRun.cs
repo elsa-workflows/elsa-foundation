@@ -19,7 +19,7 @@ internal static class FixtureRun
         HostWiring? wiring = null)
     {
         output ??= Path.Combine(host.Root, "out");
-        var request = new MigrationRequest(command, export ?? ExportFolder, output, allVersions, "0.0.0-test");
+        var request = new MigrationRequest(command, export ?? ExportFolder, output, allVersions, "0.0.0-test", SourceHttpTimeout: TimeSpan.FromSeconds(100));
         var result = await Elsa3MigrationRun.RunAsync(request, wiring ?? host.Wiring, CancellationToken.None);
         return (result, output);
     }

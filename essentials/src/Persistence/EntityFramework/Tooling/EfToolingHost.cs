@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using Elsa.Persistence.Schema;
 using Elsa.Persistence.Schema.SchemaFinalization;
 
 namespace Elsa.Persistence.EntityFramework.Tooling;
@@ -847,6 +848,15 @@ public static class EfToolingHost
                 // composes them: Idempotent alone drops the batch separators each engine's own client needs.
                 ? context.GetService<IMigrator>().GenerateScript(null, null, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent)
                 : null;
+            if (script is not null && provider == "PostgreSql")
+            {
+                script = EfPostgreSqlScript.Rewrite(
+                    descriptor.Name,
+                    script,
+                    context.GetService<IHistoryRepository>().GetCreateIfNotExistsScript(),
+                    (context as IEfMigrationPrecondition)?.GetScriptSql());
+            }
+
             return (new EfModulePlanEntry(order, descriptor, contextType.Name, ids, actions[descriptor.Name]), script);
         }
         catch (Exception failure) when (failure is not EfToolingRefusal and not OperationCanceledException)
@@ -949,10 +959,9 @@ public static class EfToolingHost
     /// <summary>
     /// <c>validate</c> checks every selected module against <paramref name="connection"/> through
     /// <see cref="EfDatabaseMigrator.ApplyAsync"/> under <see cref="EfMigratePolicy.Validate"/>, which only
-    /// reads <c>IHistoryRepository</c> and never migrates. Every module is checked — not just the
-    /// first offender — so the refusal names every module with a pending migration, the same way every
-    /// other whole-selection refusal here does; nothing is applied whether one module is pending or all of
-    /// them are.
+    /// reads and never migrates. Every module is checked — not just the first offender — so the refusal names
+    /// every module that has a pending migration or cannot use the database, the same way every other
+    /// whole-selection refusal here does.
     /// </summary>
     private static async Task<EfToolingResponse> Validate(
         IReadOnlyList<EfModuleDescriptor> modules,
@@ -964,6 +973,7 @@ public static class EfToolingHost
     {
         var entries = new List<EfToolingValidateEntry>(modules.Count);
         var offenders = new List<string>();
+        var incompatible = new List<string>();
         var outstanding = new List<string>();
         for (var index = 0; index < modules.Count; index++)
         {
@@ -977,6 +987,12 @@ public static class EfToolingHost
                 try
                 {
                     await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.Validate, cancellationToken);
+                }
+                catch (EfIncompatibleStoreException failure)
+                {
+                    // Not a pending migration: applying would be refused too.
+                    incompatible.Add(EfToolingRedaction.Redact(failure.Message, connection));
+                    continue;
                 }
                 catch (EfPendingMigrationsException failure)
                 {
@@ -1001,6 +1017,14 @@ public static class EfToolingHost
                     "module-validate-failed",
                     EfToolingRedaction.Redact($"'{descriptor.Name}' could not be validated for {provider} from {contextType.Name}: {failure.Message}", connection));
             }
+        }
+
+        if (incompatible.Count > 0)
+        {
+            throw EfToolingRefusal.NegativeResult(
+                IEfModuleRefusal.IncompatibleStoreCode,
+                "A selected module cannot use this database. Nothing was applied.",
+                [.. incompatible.Concat(offenders).Order(StringComparer.Ordinal)]);
         }
 
         if (offenders.Count > 0)
