@@ -115,8 +115,8 @@ internal static class KeyedRootChecks
                 // Stage an outstanding ledger against the exact retired life, without scheduling its continuation.
                 var children = JsonSerializer.Serialize(new[] { new CreationAddress("0/child-a", 1), new CreationAddress("0/child-b", 1) });
                 FormattableString mark = postgres
-                    ? (FormattableString)$"""INSERT INTO "FoundationRootChildCascades" VALUES ({reference.Id}, 1, 1, CAST({children} AS jsonb))"""
-                    : $"""INSERT INTO "FoundationRootChildCascades" VALUES ({reference.Id}, 1, 1, {children})""";
+                    ? (FormattableString)$"""INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, CAST({children} AS jsonb))"""
+                    : $"""INSERT INTO "FoundationRootChildCascades" ("Reference", "Revision", "Cursor", "Children") VALUES ({reference.Id}, 1, 1, {children})""";
                 await db.Database.ExecuteSqlInterpolatedAsync(mark, token);
                 var outstanding = await SendAsync(scope, key, "after-delete", Contract.Kinds.Start);
                 var waiting = await RequestAsync(scope, key, "after-delete", Contract.Kinds.Start);

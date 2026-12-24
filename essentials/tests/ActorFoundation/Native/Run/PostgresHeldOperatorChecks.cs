@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Text.Json;
@@ -27,7 +28,7 @@ internal static class PostgresHeldOperatorChecks
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        var reads = new PostgresRootReads(cold, await admission.OpenJournalCursorAsync(stop), 8);
+        var reads = new RootReads(cold, await admission.OpenJournalCursorAsync(stop), 8);
         var tenant = EmbeddedTenant.Bind("held-operator");
         var requests = new Requests();
         var (databaseTime, observedAt) = await PostgresHttpPreview.SampleClockAsync(admission, delayedSample: true, stop);

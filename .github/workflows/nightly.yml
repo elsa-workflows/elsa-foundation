@@ -451,6 +451,19 @@ jobs:
             dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-assignment-capture postgres \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
+          # Background jobs of the first turn, with one database for the Runtime store and the kernel and with two.
+          KERNEL_HOST_TEST_POSTGRES="$connection;Database=postgres" \
+            dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj \
+              --configuration Debug --no-restore --filter 'FullyQualifiedName~FirstTurnJobsTests.Jobs_run_on_PostgreSql' \
+              --results-directory "$RUNNER_TEMP/worker-pickup" --logger 'trx;LogFileName=jobs.trx'
+          python3 - "$RUNNER_TEMP/worker-pickup/jobs.trx" <<'PYTHON'
+          import sys
+          import xml.etree.ElementTree as ET
+          rows = ET.parse(sys.argv[1]).findall(".//{*}UnitTestResult")
+          if len(rows) != 6 or any(row.get("outcome") != "Passed" for row in rows):
+              sys.exit("Expected all six PostgreSQL worker pickup cases to pass.")
+          PYTHON
+
       - name: Run the focused WriteLine bound-input test
         shell: bash
         run: dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --configuration Debug --no-restore --filter 'FullyQualifiedName~WriteLineBoundInputExecutionTests'

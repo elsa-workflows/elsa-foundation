@@ -251,8 +251,7 @@ internal sealed class TriggerDeliveryOperations(IStandaloneTriggerStore resource
                 ? outcome.ToString() : "Outcome unavailable"
         };
         return new(model.ExecutionId, recipient.ModelKey, status, time.GetUtcNow(),
-            recipient.ModelKey == "bpmn" ? "/workflows/bpmn/runs/" + Uri.EscapeDataString(model.ExecutionId) : null,
-            model.Lifecycle == RuntimeModelLifecycle.TerminalPendingSettlement ? "Pending" : model.Lifecycle == RuntimeModelLifecycle.TerminalSettled ? "Complete" : null);
+            CleanupStatus: model.Lifecycle == RuntimeModelLifecycle.TerminalPendingSettlement ? "Pending" : model.Lifecycle == RuntimeModelLifecycle.TerminalSettled ? "Complete" : null);
     }
 
     private async ValueTask<TriggerRecipientView> WaitViewAsync(RuntimeIngressWaitRecipient wait, RuntimeIngressWaitProgress progress, CancellationToken ct)

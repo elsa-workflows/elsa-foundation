@@ -167,14 +167,14 @@ internal static class InlineRootPromotionChecks
                     { ExecutableSelection = "private-125-ordered-park" };
                 var shortJob = TestWf.AsBackground(new Node("short-job", typeof(PostgresRootTimedJobSettlement.ControlledJob)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
                 var catchTimeout = Wf.Node<PostgresRootTimedJobSettlement.CatchTimeout>("catch-timeout").With(shortJob);
-                var volatileJobWorkflow = new Workflow("inline-volatile-job", TestWf.Sequence("run", catchTimeout,
-                    Wf.SetOutput("job-result", "result", Binding.Result("catch-timeout")))) { ExecutableSelection = "private-125-volatile-job" };
+                var shortJobWorkflow = new Workflow("inline-short-job", TestWf.Sequence("run", catchTimeout,
+                    Wf.SetOutput("job-result", "result", Binding.Result("catch-timeout")))) { ExecutableSelection = "private-125-short-job" };
                 var mixedJob = TestWf.AsBackground(new Node("mixed-job", typeof(CallService)) { JobTimeout = TimeSpan.FromMilliseconds(900) });
                 mixedJob.Inputs.Add("Milliseconds", 100);
                 var mixedMailbox = new Workflow("inline-mixed-mailbox", TestWf.Parallel("parallel", null, TestWf.Delay("independent-timer", 350), mixedJob))
                     { ExecutableSelection = "private-125-mixed-mailbox" };
                 Workflow[] inlineWorkflows = [workflow, shortWait, pure, longTimer, earlyTimers, timedJob, terminal, cancelled, cancelledWait, cancelledRecall, parent,
-                    parkWorkflow, initialParkWorkflow, orderedParkWorkflow, volatileJobWorkflow, mixedMailbox];
+                    parkWorkflow, initialParkWorkflow, orderedParkWorkflow, shortJobWorkflow, mixedMailbox];
                 var permittedStarts = inlineWorkflows.ToDictionary(
                     selected => WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral)).TypeData,
                     StringComparer.Ordinal);
@@ -185,8 +185,6 @@ internal static class InlineRootPromotionChecks
                 var actor = new WorkflowActorType([model]);
                 var spec = WorkflowActorType.Start(NativeExecutionModel.Start(workflow, Modes.Ephemeral));
                 long unwrittenRevision = 0;
-                string? unwrittenActor = null;
-                var jobPublications = 0;
                 TurnCommit? checkpoint = null;
                 var checkpoints = new Dictionary<string, TurnCommit>(StringComparer.Ordinal);
                 Message? firstCreator = null;
@@ -241,8 +239,7 @@ internal static class InlineRootPromotionChecks
                 var ownerOptions = new WorkerOptions
                 {
                     ShortWait = TimeSpan.FromMilliseconds(1_400),
-                    OnKeptInMemory = (instance, revision) => (unwrittenActor, unwrittenRevision) = (instance, revision),
-                    AfterJobPublication = () => Interlocked.Increment(ref jobPublications),
+                    OnKeptInMemory = (_, revision) => unwrittenRevision = revision,
                     OnTurn = (instance, messages, _) =>
                     {
                         if (messages.All(message => message.Due is not null)) volatileCohorts[instance.Id] = messages.Select(message => message.InboxKey.Id).ToArray();
@@ -264,9 +261,9 @@ internal static class InlineRootPromotionChecks
                 await physical.EnableRootChildrenAsync(token);
                 var firstRoots = postgres ? physical.BindWorkerNode(ActorAdapter.RootWithholding(actor, null))
                     : physical.BindSqliteWorkerNode(ActorAdapter.RootWithholding(actor, null));
-                await using var owner = Worker.ForNode("inline-promoting-owner", physical,
-                    new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
-                        rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024), ownerOptions);
+                var ownerAdapter = new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
+                    rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
+                await using var owner = Worker.ForNode("inline-promoting-owner", physical, ownerAdapter, ownerOptions);
                 requests.Attach(physical, owner, _ => { });
                 // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
                 // Without it a slow run reached the later scenarios after the lease expired (#6922). The short-lease case below
@@ -377,12 +374,13 @@ internal static class InlineRootPromotionChecks
                                 { Kind: Kinds.Job, InboxScope: EfStore.RootTimedJobScope, JobGeneration: 0, Due: 0 }],
                             "the first durable timed-job checkpoint commits its exact generation, deadline and ticket without a creator row");
                     }
-                    await WaitForFinishAsync(owner, physical, runningJob.Reference.Id);
+                    await using (CheckJobWorkers.Run(physical, owner, ownerAdapter, scope.Tenant, actor))
+                        await WaitForFinishAsync(owner, physical, runningJob.Reference.Id);
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, runningJob.Reference.Id, token) is
-                        { Revision: 4, NextJobGeneration: 1, Jobs: null, Status: InstanceStatus.Finished } jobEnd &&
+                        { Revision: 3, NextJobGeneration: 1, Jobs: null, Status: InstanceStatus.Finished } jobEnd &&
                         await physical.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
                         System.Text.Encoding.UTF8.GetString(jobOutput.Values).Contains("answer of inline-service", StringComparison.Ordinal),
-                        "the normal owner records and delivers the job result and stores the terminal output exactly once");
+                        "the normal owner accepts the job result and stores the terminal output exactly once");
                     var refusedChild = QueueExpected("refused-child", parent, 2);
                     refusedParent = refusedChild.Reference.Id;
                     await WaitForAsync(refusedChild.Outcome);
@@ -393,15 +391,14 @@ internal static class InlineRootPromotionChecks
 
                     var parkedRun = await QualifyParkAsync();
                     var orderedPark = await QualifyOrderedParkAsync();
-                    var jobWinner = await QualifyVolatileJobAsync(callbackWins: true);
-                    var jobDeadline = await QualifyVolatileJobAsync(callbackWins: false);
+                    await QualifyShortJobAsync();
                     var mixed = QueueExpected("mixed-mailbox-promotes", mixedMailbox, 1);
                     unwrittenRevision = 0;
                     await WaitForAsync(mixed.Outcome);
                     var mixedRoot = await physical.ReadFirstRootAsync(scope.Tenant, mixed.Reference.Id, token);
                     Check(await mixed.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
                         mixedRoot is { Revision: 1, Jobs: not null } && unwrittenRevision == 0,
-                        "an independent short timer and job commit their mixed mailbox before either can create an unsafe volatile Park");
+                        "an independent short timer and job commit together before the job can start");
                     await WaitForFinishAsync(owner, physical, mixed.Reference.Id);
                     var initialPark = Queue("park-before-first-checkpoint", initialParkWorkflow, values: new() { ["marker"] = "original initial input" });
                     firstRevisions.Add(initialPark.Reference.Id, 1);
@@ -429,7 +426,7 @@ internal static class InlineRootPromotionChecks
 
                     var cold = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
                     var coldModel = new NativeExecutionModel(new WorkflowRegistry().Add(workflow).Add(longTimer).Add(earlyTimers)
-                        .Add(parent).Add(selectedChild).Add(parkWorkflow).Add(initialParkWorkflow).Add(orderedParkWorkflow).Add(volatileJobWorkflow),
+                        .Add(parent).Add(selectedChild).Add(parkWorkflow).Add(initialParkWorkflow).Add(orderedParkWorkflow),
                         new NativeExecutionOptions { UseStructuralJournal = true });
                     var coldActor = new WorkflowActorType([coldModel]);
                     await cold.EnableRootSelfSendsAsync(token);
@@ -489,10 +486,6 @@ internal static class InlineRootPromotionChecks
                         "a fresh owner resolves the exact selected child and resumes the parent without replaying its creator");
                     await RecoverParkAsync(coldOwner, cold, parkedRun);
                     await RecoverInitialParkAsync(coldOwner, cold, initialPark.Reference);
-                    await CheckColdJobAsync(jobWinner, "captured before deadline");
-                    await CheckColdJobAsync(jobDeadline, "timeout");
-                    Check(PostgresRootTimedJobSettlement.ControlledJob.Attempts.IsEmpty,
-                        "the successor never starts a new job for either already selected volatile winner");
                     FailOrderedTurn.Allow = true;
                     await AdmitRecoveryAsync(coldOwner, cold, orderedPark.Reference, "recover-ordered-mailbox");
                     EfStore.RootImage? orderedResult;
@@ -524,16 +517,6 @@ internal static class InlineRootPromotionChecks
                     Check(await blocked.Outcome is { Disposition: InlineRootDisposition.Refused or InlineRootDisposition.OwnershipLost } &&
                         await physical.ReadFirstRootAsync(scope.Tenant, protectionDeadline, token) is null,
                         "the owner lease bounds an unresponsive protector and no continuation is reported committed");
-
-                    async Task CheckColdJobAsync(Contract.ActorRef actor, string value)
-                    {
-                        await WaitForFinishAsync(coldOwner, cold, actor.Id);
-                        var finished = await cold.ReadFirstRootAsync(scope.Tenant, actor.Id, token);
-                        Check(finished is { Status: InstanceStatus.Finished, Revision: 2, TerminalAt: { } ended } &&
-                            await cold.ReadRootTerminalOutputAsync(scope.Tenant, actor.Id, ended, true, token) is { Values: not null } output &&
-                            System.Text.Encoding.UTF8.GetString(output.Values).Contains(value, StringComparison.OrdinalIgnoreCase),
-                            "a fresh owner runs the authored callback once with the committed volatile winner");
-                    }
                 }
                 finally { WriteLine.Out = originalTrace; }
 
@@ -704,35 +687,20 @@ internal static class InlineRootPromotionChecks
                     return (queued.Reference, actor, rows.Select(row => row.Id).ToArray());
                 }
 
-                async Task<Contract.ActorRef> QualifyVolatileJobAsync(bool callbackWins)
+                async Task QualifyShortJobAsync()
                 {
-                    unwrittenRevision = 0;
-                    var quotedPublications = Volatile.Read(ref jobPublications);
-                    var queued = QueueExpected(callbackWins ? "volatile-job-winner" : "volatile-deadline-winner", volatileJobWorkflow, 1);
-                    await WaitUnwrittenAsync(1);
-                    var actor = unwrittenActor!;
-                    while (!PostgresRootTimedJobSettlement.ControlledJob.Attempts.TryPeek(out _)) await Task.Delay(5, token);
-                    Check(PostgresRootTimedJobSettlement.ControlledJob.Attempts.TryDequeue(out var attempt) &&
-                        await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is null,
-                        "the timed activity enters as a volatile attempt before its first durable checkpoint");
-                    if (callbackWins)
-                    {
-                        attempt.Exit!.SetResult("captured before deadline");
-                        while (Volatile.Read(ref jobPublications) == quotedPublications) await Task.Delay(5, token);
-                    }
-                    else await Task.Delay(950, token);
-
-                    owner.RunTurn(actor);
-                    await owner.FlushAsync(token);
-                    Check(await queued.Outcome.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running),
-                        "the selected timed winner promotes the last sealed checkpoint before running the authored callback");
-                    await using var db = Open();
-                    var stored = await db.Messages.AsNoTracking().Where(message => message.Target == actor && !message.Done).ToArrayAsync(token);
-                    Check(stored is [{ Kind: Kinds.JobFinished, JobGeneration: 0, Payload: not null } result] &&
-                        (callbackWins ? Durable.Json.Read<JobFinished>(result.Payload).Result?.Contains("captured before deadline", StringComparison.Ordinal) == true
-                            : Durable.Json.Read<JobFinished>(result.Payload) is { Result: null, Error: "timeout" }),
-                        "the first durable write contains exactly the selected recorded result and no execution ticket or deadline");
-                    return queued.Reference;
+                    var queued = QueueExpected("short-job", shortJobWorkflow, 1);
+                    await WaitForAsync(queued.Outcome);
+                    Check(await queued.Outcome == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Running) &&
+                        await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Revision: 1, Jobs: not null },
+                        "a job with a short timeout commits with its run, because any host may run it");
+                    await using (CheckJobWorkers.Run(physical, owner, ownerAdapter, scope.Tenant, actor))
+                        await WaitForFinishAsync(owner, physical, queued.Reference.Id);
+                    PostgresRootTimedJobSettlement.ControlledJob.Attempts.Clear();
+                    Check(await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Status: InstanceStatus.Finished, TerminalAt: { } ended } &&
+                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
+                        System.Text.Encoding.UTF8.GetString(output.Values).Contains("timeout", StringComparison.OrdinalIgnoreCase),
+                        "its workflow handles the timeout");
                 }
 
                 async Task RecoverParkAsync(Worker successor, EfStore backend, Contract.ActorRef parked)
@@ -855,7 +823,7 @@ internal static class InlineRootPromotionChecks
                     var pg = postgres ? new PostgresRootAdmission(Open, window) : null;
                     await using var db = Open();
                     var cursor = pg is not null ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
-                    var selection = PostgresRootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
+                    var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
                     var admitted = pg is not null
                         ? await pg.AdmitRootOperatorAsync(scope.Tenant, parked.Id, operation, Kinds.Recover, null, null, token, selection) is not null
                         : (await new SqliteRootAdmission(Open, window, sqliteDefinitions).OperateAsync(scope.Tenant, parked, operation,

@@ -102,7 +102,7 @@ test.describe("customizable Home", () => {
     await expect(page.getByRole("link", { name: "Create a workflow" })).toBeVisible();
     await expect(page.getByRole("link", { name: "New workflow" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Continue editing/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Needs attention" })).toHaveAttribute("href", /\/workflows\/instances\?.*incidentHealth=active/);
+    await expect(page.getByRole("link", { name: "Needs attention" })).toHaveAttribute("href", /\/workflows\/instances\?.*status=Faulted/);
     await expect(page.getByRole("link", { name: "Open the designer" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Try Elsa locally" })).toBeVisible();
     await expect(page.getByText("Completed")).toBeVisible();
@@ -174,12 +174,12 @@ test.describe("customizable Home", () => {
 
     await page.goto("/?mode=home&runtimeAccess=allowed&keep=one#home-anchor");
     const attention = page.getByRole("region", { name: "Workflow tasks" }).getByRole("link", { name: "Needs attention" });
-    await expect(attention).toHaveAttribute("href", "/workflows/instances?mode=home&runtimeAccess=allowed&keep=one&incidentHealth=active#home-anchor");
+    await expect(attention).toHaveAttribute("href", "/workflows/instances?mode=home&runtimeAccess=allowed&keep=one&status=Faulted#home-anchor");
     await attention.focus();
     await page.keyboard.press("Enter");
     const location = new URL(page.url());
     expect(location.pathname).toBe("/workflows/instances");
-    expect(location.searchParams.get("incidentHealth")).toBe("active");
+    expect(location.searchParams.get("status")).toBe("Faulted");
     expect(location.searchParams.get("keep")).toBe("one");
     expect(location.hash).toBe("#home-anchor");
   });
@@ -297,7 +297,8 @@ test.describe("customizable Home", () => {
     expect(metrics.listScrollWidth, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.listClientWidth);
     for (const row of metrics.rows) {
       expect(row.rowScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.rowClientWidth);
-      expect(row.nameScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.nameClientWidth);
+      // The browser rounds the two widths separately, so they can differ by one pixel when every line fits.
+      expect(row.nameScrollWidth, JSON.stringify(row)).toBeLessThanOrEqual(row.nameClientWidth + 1);
       expect(row.nameInsideList).toBe(true);
     }
     expect(metrics.rows[0].nameText).toBe(longWorkflowName);

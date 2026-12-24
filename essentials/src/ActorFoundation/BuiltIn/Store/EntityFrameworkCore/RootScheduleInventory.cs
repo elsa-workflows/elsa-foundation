@@ -107,6 +107,16 @@ internal static class RootScheduleInventory
         return RequireReference(entry, tenant, key.Definition, actorType);
     }
 
+    internal static async Task<bool> MatchesAsync(KernelDb db, string tenant, ScheduleRootKey key, string actorType,
+        string reference, string actor, int partition, CancellationToken token,
+        Func<FormattableString, FormattableString>? bindSource = null)
+    {
+        var entry = await RootScheduleStatements.For(db).FindRootAsync(db, tenant, key.Key, bindSource, token);
+        return entry.SourceReady && entry.Key == key.Key && entry.Definition == key.Definition &&
+            entry.ActorType == actorType && entry.BirthActor == actor && entry.BirthPartition == partition &&
+            RequireReference(entry, tenant, key.Definition, actorType) == reference;
+    }
+
     internal static async Task<Page> ListAsync(KernelDb db, string tenant, string definition, string actorType, string? after, int limit,
         CancellationToken token, Func<FormattableString, FormattableString>? bindSource = null)
     {

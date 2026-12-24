@@ -337,7 +337,7 @@ public sealed class ClassRegistrationPublicationTests
         {
             var scanner = provider.GetRequiredService<IClrAssemblyScanner>();
             var options = provider.GetRequiredService<IOptions<ClrReconciliationOptions>>();
-            var source = new ClrActivityReconciliationSource(scanner, options, registrations);
+            var source = new ClrActivityReconciliationSource(scanner, new ActivityTypeCategoryResolver(), options, registrations);
             return (await source.Read(default)).ToArray();
         }
 

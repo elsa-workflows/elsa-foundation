@@ -259,7 +259,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         {
             context.Response.StatusCode = held.StatusCode;
             context.Response.ContentType = held.ContentType;
-            foreach (var (key, value) in held.Headers) context.Response.Headers[key] = value;
+            foreach (var (key, values) in held.Headers) context.Response.Headers[key] = values;
             if (held.Body is { } body)
                 await context.Response.WriteAsync(body, cancellationToken);
             return;

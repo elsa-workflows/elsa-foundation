@@ -5,7 +5,7 @@ import { stubApi } from "./testSupport";
 
 const definitionsPath = "/design/workflows/definitions?take=8";
 const recentRunsPath = "/runtime/workflows/instances/page?take=8";
-const attentionRunsPath = "/runtime/workflows/instances/page?incidentHealth=active&take=8";
+const attentionRunsPath = "/runtime/workflows/instances/page?status=Faulted&take=8";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -162,18 +162,18 @@ describe("home dashboard data", () => {
     const api = stubApi();
     const signal = new AbortController().signal;
     const getJson = mockGetJson(api, url => url === attentionRunsPath
-      ? { items: [{ workflowExecutionId: "run-1", definitionId: "definition-1", status: "Running", activeIncidentCount: 1 }] }
+      ? { items: [{ workflowExecutionId: "run-1", definitionId: "definition-1", status: "Faulted" }] }
       : { items: [{ id: "definition-1", name: "Orders" }] });
 
     await expect(loadNeedsAttention(api, signal)).resolves.toMatchObject([
-      { id: "run-1", name: "Orders", status: "Running", activeIncidentCount: 1 }
+      { id: "run-1", name: "Orders", status: "Faulted" }
     ]);
     expect(getJson).toHaveBeenCalledTimes(2);
     expect(getJson).toHaveBeenCalledWith(attentionRunsPath, { signal });
     expect(getJson).toHaveBeenCalledWith(definitionsPath, { signal });
   });
 
-  it("uses the advertised active-health page and lets runtime failures reach the widget", async () => {
+  it("lets runtime failures reach the widget", async () => {
     const api = stubApi();
     const signal = new AbortController().signal;
     const denied = new Error("Forbidden");

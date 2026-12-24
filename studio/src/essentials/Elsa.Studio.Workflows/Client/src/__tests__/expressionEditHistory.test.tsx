@@ -2,7 +2,7 @@ import React, { StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useWorkflowDocument, type WorkflowDocumentApi, type OrdinaryWorkflowEditHistory } from "../workflow-editor/workflowDocument";
+import { editorCommandHistory, useWorkflowDocument, type WorkflowDocumentApi, type OrdinaryWorkflowEditHistory } from "../workflow-editor/workflowDocument";
 import { useDraftHistory } from "../workflow-editor/useDraftHistory";
 import type { WorkflowDraft } from "../workflowTypes";
 import { historyCaptureDelayMs } from "../workflow-editor/constants";
@@ -73,6 +73,22 @@ it("ordinary insertion inherits Weaver lineage, clears batch origin and adds no 
   expect(history.batchHistory.undoState("reviewed").status).toBe("unavailable");
   flushSync(() => history.undo()); expect(value()).toEqual({ ...empty, source: "batch" });
   expect(history.batchHistory.undoState("reviewed").status).toBe("available");
+});
+
+it("records a command at once, so an edit right after it is a separate Undo step", () => {
+  const command = { ...empty, source: "command" }, later = { ...empty, source: "later" };
+  flushSync(() => edit(command, editorCommandHistory));
+  flushSync(() => edit(later));
+  flushSync(() => history.undo()); expect(value()).toEqual(command);
+  flushSync(() => history.undo()); expect(value()).toEqual(empty); expect(history.canUndoNow).toBe(false);
+  flushSync(() => history.redo()); expect(value()).toEqual(command);
+  flushSync(() => history.redo()); expect(value()).toEqual(later);
+});
+it("keeps the parts of one command in one Undo step", () => {
+  // Deleting a connected activity first removes its connections, then the activity, in the same moment.
+  flushSync(() => { edit({ ...empty, source: "without connections" }); edit({ ...empty, source: "without activity" }, editorCommandHistory); });
+  flushSync(() => history.undo()); expect(value()).toEqual(empty); expect(history.canUndoNow).toBe(false);
+  flushSync(() => history.redo()); expect(value()).toEqual({ ...empty, source: "without activity" });
 });
 
 it("does not carry a batched insertion receipt into a different loaded draft", () => {

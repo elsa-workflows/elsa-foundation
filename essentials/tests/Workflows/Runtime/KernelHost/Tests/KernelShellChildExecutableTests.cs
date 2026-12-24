@@ -50,19 +50,23 @@ public sealed class KernelShellChildExecutableTests
 
     private static async Task RunAsync(string provider, string? foundation, string runtime, string? path, CancellationToken token)
     {
-        var material = ExecutableOf("protected-child-v1", "original-source", Sequence("root",
+        var source = ExecutableOf("protected-child-v1", "original-source", Sequence("root",
             Node("wait", Types.Event, [Literal("EventName", "release-protected-child"), Literal("CanStartWorkflow", false, "Boolean")]),
             WriteLine("finished", Literal("text", "child continued from the stored executable"))));
+        var material = WithIdentity(source.Identity);
         // A later publication can reuse the canonical behavior under a different logical source.
-        var child = new WorkflowExecutable(material.Identity with
+        var child = WithIdentity(source.Identity with
         {
             DefinitionId = "protected-child", DefinitionVersionId = "protected-child-v2", ArtifactVersion = "2"
-        }, material.RootActivity, material.ResumeTargets, material.CreatedAt, material.CompatibilityMetadata, material.IncidentStrategy);
+        });
         var parent = ExecutableOf("dispatch-parent-v1", "dispatch-parent", Sequence("root",
             Node("http", Types.HttpEndpoint, [Literal("Path", "dispatch-parent"), Literal("SupportedMethods", new[] { "POST" }),
                 Literal("CanStartWorkflow", true, "Boolean")]),
             Node("dispatch", Types.Dispatch, [Literal("WorkflowDefinitionId", child.Identity.DefinitionId),
                 Literal("WaitForCompletion", true, "Boolean")])));
+        WorkflowExecutable WithIdentity(WorkflowExecutableIdentity identity) => new(identity, source.RootActivity, source.ResumeTargets,
+            source.CreatedAt, source.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), source.Dependencies,
+            source.RuntimeRequirements, source.StorageDriverRequirements, source.IncidentStrategy);
         var scope = EmbeddedTenant.Bind(Scope.Value);
         var definitions = new[] { child, parent };
 

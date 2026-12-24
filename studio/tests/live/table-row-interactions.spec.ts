@@ -18,7 +18,6 @@ const surfaces = [
   { id: "dashboards", path: "/dashboards" },
   { id: "questions", path: "/questions" },
   { id: "tags", path: "/workflows/tags" },
-  { id: "bpmn-runs", path: "/workflows/bpmn/runs" },
   { id: "logs", path: "/diagnostics/structured-logs" },
   { id: "traces", path: "/diagnostics/open-telemetry" }
 ];

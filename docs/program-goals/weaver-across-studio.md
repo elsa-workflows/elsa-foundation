@@ -128,8 +128,8 @@ Backend operations use authorized owning-domain services. Unsaved browser-state 
 module-owned adapters with correlated completion, exact target/revision checks and explicit behavior
 when the originating context disappears. Distinguish proposed, approved, applied locally and persisted
 outcomes. A missing executor fails explicitly; status alone never proves an effect. Preserve the
-[workflow working-state apply](../adr/0002-direct-weaver-workflow-edits-target-designer-working-state.md)
-and [Elsa-owned risk](../adr/0003-weaver-direct-apply-risk-classification-is-elsa-owned.md) decisions:
+[workflow working-state apply](../adr/0081-mediate-agent-harness-capabilities.md)
+and [Elsa-owned risk](../adr/0081-mediate-agent-harness-capabilities.md) decisions:
 atomic visible edits, normal validation, dirty state, whole-batch undo and explicit save/publish.
 
 Context is bounded, authorized and attributed to its resource/revision. Preserve caller attachments,

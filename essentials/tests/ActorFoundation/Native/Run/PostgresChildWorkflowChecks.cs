@@ -156,8 +156,7 @@ internal static class PostgresChildWorkflowChecks
                 "the child's output reached the authored Flowchart continuation");
             Check(await store.ReadFirstRootAsync(scope.Tenant, childRef, token) is { Status: InstanceStatus.Finished, Revision: 5 } &&
                 parent.Children is null, "the child finished once and the parent removed it from the live registry");
-            var refusedRun = await NativeLeafCancelChecks.RefusedInstanceAsync(Open, scope, leafCancel, token);
-            Check(!await db.Messages.AnyAsync(message => !message.Done && message.Target != refusedRun, token), "the creator and notice are consumed");
+            Check(!await db.Messages.AnyAsync(message => !message.Done, token), "the creator and notice are consumed");
             Check(await ChildBirthProofChecks.ReadEpochAsync(Open, displaced, token) == displaced.Body.Fence().Epoch &&
                 await displaced.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.IssuanceFencedAbsent &&
                 await birth.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
@@ -268,13 +267,14 @@ internal static class PostgresChildWorkflowChecks
             var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(15) };
             if (protection is not null && fenceInBatch is null)
                 return PostgresPreviewHostedService.CreateWithChildBirthProtection(Open, name, actor, protection.ProtectAsync,
-                    Escalate, options: loop, requests: requests);
-            return new(Open, name, actor, Escalate, loop, requests: requests)
+                    Escalate, options: loop, requests: requests).WithJobs(scope.Tenant, actor);
+            return new PostgresPreviewHostedService(Open, name, actor, Escalate, loop, requests: requests)
             {
                 StartNode = fenceInBatch is null ? null : (onFault, stop) =>
                     PostgresPreviewHosting.StartAsync(Open, name, actor, Escalate, loop, stop, onFault,
-                        (IReplyTransport?)requests, fenceInBatch, protectChildBirths: protection is null ? null : protection.ProtectAsync)
-            };
+                        (IReplyTransport?)requests, fenceInBatch, protectChildBirths: protection is null ? null : protection.ProtectAsync,
+                        jobWorkers: CheckJobWorkers.For(scope.Tenant, actor))
+            }.WithJobs(scope.Tenant, actor);
 
             static void Escalate(string message) => throw new InvalidOperationException(message);
         }

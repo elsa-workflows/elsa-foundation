@@ -11,6 +11,7 @@ using Elsa.Activities.Scheduling;
 using Elsa.Activities.Sequence;
 using Elsa.Events;
 using Elsa.Expressions;
+using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Locking.Database;
 using Elsa.Locking.FileSystem;
@@ -49,6 +50,7 @@ internal static class EmbeddedShell
         typeof(ExpressionsFeature).Assembly,
         typeof(FileSystemLockingFeature).Assembly,
         typeof(JintFeature).Assembly,
+        typeof(JavaScriptFeature).Assembly,
         typeof(KernelActivitiesSchedulingFeature).Assembly,
         typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
         typeof(SerializationFeature).Assembly,
@@ -64,6 +66,8 @@ internal static class EmbeddedShell
         .WithFeature<RuntimePublicationEntityFrameworkCoreFeature>()
         .WithFeature<SerializationFeature>()
         .WithFeature<ExpressionsFeature>()
+        .WithFeature<JintFeature>()
+        .WithFeature<JavaScriptFeature>()
         .WithFeature<ActivitiesPrimitivesFeature>()
         .WithFeature<ActivitiesSequenceFeature>()
         .WithFeature<ActivitiesControlFlowFeature>()

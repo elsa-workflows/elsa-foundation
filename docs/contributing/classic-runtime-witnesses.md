@@ -198,8 +198,8 @@ git -c core.fsmonitor=false worktree add --detach "$archive/source" 385008d64595
 ```
 
 Current shells select `WorkflowsDashboardPortfolioEntityFrameworkCore` for
-portfolio queries. The retained Dashboard reports Actor run-health statistics
-as unavailable. The EF package keeps the historical run-health reader, its
+portfolio queries. The retained Dashboard counts the runs the selected
+runtime retains, without incident counts. The EF package keeps the historical run-health reader, its
 original projection, and physical provider tests.
 
 The classic Workbench multi-selector case needs the older

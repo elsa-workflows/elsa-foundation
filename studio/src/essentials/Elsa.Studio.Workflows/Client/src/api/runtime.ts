@@ -6,10 +6,6 @@ import type {
   ActivityStateView,
   ActivityExecutionHierarchyPage,
   ActivityExecutionLayout,
-  RuntimeDiagnosticsEvidenceLevel,
-  RuntimeDiagnosticsSettingsView,
-  RuntimeDiagnosticsSubjectOverrides,
-  SaveRuntimeDiagnosticsSettingsRequest,
   WorkflowExecutableDetails,
   WorkflowExecutableInputSources,
   WorkflowExecutableListScope,
@@ -29,8 +25,7 @@ export const runtimeKeys = {
   instances: ["workflow-runtime", "instances"] as const,
   instance: (workflowExecutionId: string) => ["workflow-runtime", "instances", workflowExecutionId] as const,
   activityExecution: (workflowExecutionId: string, activityExecutionId: string) =>
-    ["workflow-runtime", "instances", workflowExecutionId, "activity-executions", activityExecutionId] as const,
-  diagnosticsSettings: ["workflow-runtime", "diagnostics", "settings"] as const
+    ["workflow-runtime", "instances", workflowExecutionId, "activity-executions", activityExecutionId] as const
 };
 
 export function useWorkflowExecutables(context: StudioEndpointContext) {
@@ -46,21 +41,6 @@ export function useRunWorkflowExecutable(context: StudioEndpointContext) {
   return useMutation({
     mutationFn: (artifactId: string) => runExecutable(context, artifactId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: runtimeKeys.all })
-  });
-}
-
-export function useRuntimeDiagnosticsSettings(context: StudioEndpointContext) {
-  return useQuery({
-    queryKey: runtimeKeys.diagnosticsSettings,
-    queryFn: () => getRuntimeDiagnosticsSettings(context)
-  });
-}
-
-export function useSaveRuntimeDiagnosticsSettings(context: StudioEndpointContext) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (request: SaveRuntimeDiagnosticsSettingsRequest) => saveRuntimeDiagnosticsSettings(context, request),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: runtimeKeys.diagnosticsSettings })
   });
 }
 
@@ -462,62 +442,4 @@ export async function listWorkflowIncidents(context: StudioEndpointContext, work
     { workflowExecutionId });
   const response = await context.http.getJson<{ items?: unknown[] }>(path);
   return response.items ?? [];
-}
-
-export async function getRuntimeDiagnosticsSettings(context: StudioEndpointContext) {
-  const path = await resolveCapabilityLink(context, capabilityIds.runtime, "runtime-diagnostics");
-  const response = await context.http.getJson<RuntimeDiagnosticsSettingsView>(path);
-  return normalizeRuntimeDiagnosticsSettingsView(response);
-}
-
-export async function saveRuntimeDiagnosticsSettings(
-  context: StudioEndpointContext,
-  request: SaveRuntimeDiagnosticsSettingsRequest
-) {
-  const path = await resolveCapabilityLink(context, capabilityIds.runtime, "runtime-diagnostics");
-  const response = await context.http.putJson<RuntimeDiagnosticsSettingsView>(path, request);
-  return normalizeRuntimeDiagnosticsSettingsView(response);
-}
-
-const runtimeDiagnosticsLevels: Record<string, RuntimeDiagnosticsEvidenceLevel> = {
-  off: "Off",
-  metadata: "Metadata",
-  diagnosticsnapshot: "DiagnosticSnapshot",
-  payload: "Payload"
-};
-
-function normalizeRuntimeDiagnosticsSettingsView(settings: RuntimeDiagnosticsSettingsView): RuntimeDiagnosticsSettingsView {
-  return {
-    ...settings,
-    requested: {
-      ...settings.requested,
-      defaultLevel: normalizeRuntimeDiagnosticsLevel(settings.requested.defaultLevel),
-      subjectOverrides: normalizeRuntimeDiagnosticsOverrides(settings.requested.subjectOverrides)
-    },
-    effective: {
-      ...settings.effective,
-      defaultLevel: normalizeRuntimeDiagnosticsLevel(settings.effective.defaultLevel),
-      subjectOverrides: normalizeRuntimeDiagnosticsOverrides(settings.effective.subjectOverrides)
-    },
-    hostPolicy: {
-      ...settings.hostPolicy,
-      maximumLevel: normalizeRuntimeDiagnosticsLevel(settings.hostPolicy.maximumLevel),
-      subjectMaximums: normalizeRuntimeDiagnosticsOverrides(settings.hostPolicy.subjectMaximums)
-    }
-  };
-}
-
-function normalizeRuntimeDiagnosticsOverrides(
-  overrides: RuntimeDiagnosticsSubjectOverrides | null | undefined
-): RuntimeDiagnosticsSubjectOverrides | null | undefined {
-  if (!overrides) return overrides;
-
-  return Object.fromEntries(
-    Object.entries(overrides).map(([subject, level]) => [subject, normalizeRuntimeDiagnosticsLevel(level)])
-  ) as RuntimeDiagnosticsSubjectOverrides;
-}
-
-function normalizeRuntimeDiagnosticsLevel(level: RuntimeDiagnosticsEvidenceLevel | string | undefined): RuntimeDiagnosticsEvidenceLevel {
-  const key = String(level ?? "").replace(/[\s_-]/g, "").toLowerCase();
-  return runtimeDiagnosticsLevels[key] ?? "Off";
 }

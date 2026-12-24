@@ -3,7 +3,7 @@ using CShells.Lifecycle;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Design.Core.Authoring;
+using Elsa.Workflows;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -19,8 +19,13 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
     private static readonly TimeSpan FirstCheck = TimeSpan.FromMilliseconds(5);
     private static readonly TimeSpan LongestPause = TimeSpan.FromMilliseconds(250);
 
-    public async Task<WorkflowRunResult<TResult>> RunAsync<TWorkflow, TRequest, TResult>(TRequest request, CancellationToken cancellationToken = default)
-        where TWorkflow : WorkflowDefinition<TRequest, TResult>
+    public Task<WorkflowRunResult<TResult>> RunAsync<TWorkflow, TRequest, TResult>(TRequest request, CancellationToken cancellationToken = default)
+        where TWorkflow : WorkflowDefinition<TRequest, TResult> => RunAsync<TRequest, TResult>(typeof(TWorkflow), request, cancellationToken);
+
+    public async Task<WorkflowRunResult> RunAsync<TWorkflow, TRequest>(TRequest request, CancellationToken cancellationToken = default)
+        where TWorkflow : WorkflowDefinition<TRequest> => await RunAsync<TRequest, object>(typeof(TWorkflow), request, cancellationToken);
+
+    private async Task<WorkflowRunResult<TResult>> RunAsync<TRequest, TResult>(Type workflow, TRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var shell = await shells.GetOrActivateAsync(EmbeddedShell.Name, cancellationToken);
@@ -28,7 +33,7 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
             .CreateAsyncScopeAsync(new PersistenceScope(PersistenceScope.DefaultValue));
         var services = scope.ServiceProvider;
 
-        var run = new ActorRef(await StartAsync(services, typeof(TWorkflow), WorkflowRequestInputs.Read(request), cancellationToken));
+        var run = new ActorRef(await StartAsync(services, workflow, WorkflowRequestInputs.Read(request), cancellationToken));
         return await WaitAsync<TResult>(services.GetRequiredService<KernelRuns>(), run, cancellationToken);
     }
 

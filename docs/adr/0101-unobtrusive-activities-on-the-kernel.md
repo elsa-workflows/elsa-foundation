@@ -157,9 +157,10 @@ declared traits, with the meaning they have today:
 
 **Background timeouts.** The host and modules use `BoundedTimeout` from `Elsa.Primitives` for their shared JSON
 interpretation and one-day bound. The host gives the model a reader, so the model references only its contracts. The
-model fixes the durable deadline when it schedules the job, including queue time. A worker's module controls each
-attempt's transport cancellation using the worker token and the same parsed input. An invalid timeout keeps the
-model's declared fallback deadline. Send HTTP Request refuses the invalid value before sending.
+model saves the limit with the job. It counts from the moment a host starts the activity, because an author sets it for
+the work and not for a busy cluster. A new attempt after a host failure gets the full limit again. A worker's module
+controls each attempt's transport cancellation using the worker token and the same parsed input. An invalid timeout keeps
+the declared fallback. Send HTTP Request refuses the invalid value before sending.
 
 **Invocation variables and execution settings.** A leaf requests `IActivityVariables` with
 `UsesInvocationVariables`. The engine supplies it only to an inline invocation with the existing published access plan.

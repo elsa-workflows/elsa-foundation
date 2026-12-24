@@ -22,6 +22,7 @@ Gates with an automated check (tests in `essentials/tests/Architecture/Tests/`).
 | §2.1 | A `.Core` references no implementation or helper project | `ArchitectureGuardTests.Core_projects_do_not_reference_implementation_projects` |
 | §2.1 | A `.Core` takes no heavy package | `ArchitectureGuardTests.Core_projects_do_not_reference_heavy_packages` |
 | §2.1 | A `.Core` holds no implementation-shaped type | `ArchitectureGuardTests.Core_projects_contain_no_implementation_shaped_types` |
+| §2.1, §2.2 | In a moved module: no folder named after a kind of type, namespace equals folder, no operation uses another's code. Everywhere: a module uses another through its `.Core`, and an interface has two implementations, is implemented by another project or is a documented extension point | `tools/ci/module_layout.py`, for what a pull request adds |
 | §2.2 | No `/core/` or `/modules/` solution folder; project paths follow the domain tree (other naming rules: review) | `ArchitectureGuardTests.Solution_has_no_global_layer_marker_folders`, `.Project_paths_match_domain_tree_convention` |
 | §2.3 | `<App>.Primitives` has no external package | `ArchitectureGuardTests.Elsa_primitives_has_no_external_package_references` |
 | §2.5, §2.23.1 | Every feature composes and its services resolve (virtual `ConfigureServices` and inheritance shape: review) | `FeatureCompositionTests.Every_feature_composes_and_each_service_it_registers_resolves` |

@@ -1,3 +1,4 @@
+using Kernel.Durable;
 using Kernel.Foundation.Hosting;
 using Kernel.EntityFramework;
 using Kernel.Runtime.Hosting;
@@ -115,7 +116,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Creates the SQLite owner with inline start promotion.</summary>
-    public SqliteEmbeddedHostedService CreateInlineQualification(Contract.IActorType actor, Contract.IActorType? auxiliaryActor,
+    internal SqliteEmbeddedHostedService CreateInlineQualification(Contract.IActorType actor, Contract.IActorType? auxiliaryActor,
         ProtectChildBirthsAsync protectChildren, InlineRootRequests inlineStarts, Action<string> endProcess,
         Func<Contract.ActorHeader, TimeSpan?> retentionWindow, ILogger<SqliteEmbeddedHostedService> logger)
     {

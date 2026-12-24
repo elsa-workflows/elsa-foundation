@@ -6,6 +6,7 @@ using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
+using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
@@ -82,24 +83,160 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
     }
 
     /// <summary>US3 scenario 1: a misspelt id faults the step with the documented code and reason, and nothing starts.</summary>
-    [Fact(Skip = "#6761: the kernel host faults the step and starts nothing, and the run's fault reads 'dispatch.unpublished' where 'dispatch.target-not-eligible' with reason 'not-published' and the id is expected.")]
+    [Fact]
     public async Task A_computed_target_that_names_no_published_workflow_faults_the_step_with_the_documented_code()
     {
         await using var host = await Elsa3ImportHost.StartAsync();
         var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, "'acme-handle-' + 'retrun'", wait: true));
 
         var run = await host.RunAsync(parent);
-        var fault = await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId);
+        var fault = await ReadStepFaultAsync(host, run);
         output.WriteLine($"{run.Describe()}; fault: {fault}");
 
-        Assert.True(run.Workflow.Status == WorkflowExecutionStatus.Faulted, run.Describe());
+        Assert.True(run.Workflow!.Status == WorkflowExecutionStatus.Faulted, run.Describe());
         Assert.Equal(ActivityExecutionStatus.Faulted, Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "start-target").Status);
         var runs = await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync(definition: null).ToListAsync();
         Assert.Equal(run.Workflow.WorkflowExecutionId, Assert.Single(runs).View.Header.Ref.Id);
         Assert.NotNull(fault);
-        Assert.Contains("dispatch.target-not-eligible", fault, StringComparison.Ordinal);
+        Assert.Contains(WorkflowTargetFault.Code, fault, StringComparison.Ordinal);
         Assert.Contains("not-published", fault, StringComparison.Ordinal);
         Assert.Contains("acme-handle-retrun", fault, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// FR-004 and FR-005: two versions of the target serve at once, one of them from the default channel. Which one
+    /// the author means is not known, so the step faults and starts neither.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_computed_target_with_two_live_versions_starts_neither_even_when_one_is_in_the_default_channel(bool wait)
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (first, second) = await ImportTwoTargetVersionsAsync(host);
+        var stable = await host.PublishWorkflowAsync(first);
+        var preview = await PublishToAsync(host, second, "preview");
+        Assert.NotEqual(stable.ArtifactId, preview.ArtifactId);
+        var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, TargetExpression, wait));
+
+        var run = await host.RunAsync(parent);
+
+        await AssertTargetRefusedAsync(host, run, "ambiguous", TargetDefinitionId);
+    }
+
+    /// <summary>One version in two channels is one live executable, so the target is not ambiguous.</summary>
+    [Fact]
+    public async Task A_computed_target_with_one_version_in_two_channels_starts_that_version()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (first, _) = await ImportTwoTargetVersionsAsync(host);
+        var a = await PublishToAsync(host, first, "channel-a");
+        var b = await PublishToAsync(host, first, "channel-b");
+        Assert.Equal(a.ArtifactId, b.ArtifactId);
+        var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, TargetExpression, wait: true));
+
+        var run = await host.RunAsync(parent);
+        output.WriteLine($"{run.Describe()}; fault: {await host.ReadFaultAsync(run.Workflow!.WorkflowExecutionId)}");
+
+        Assert.True(run.Workflow.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        await AssertOneFinishedChildAsync(host, a);
+    }
+
+    /// <summary>A republished target has one live version, the new one.</summary>
+    [Fact]
+    public async Task A_computed_target_that_was_republished_starts_the_new_version()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (first, second) = await ImportTwoTargetVersionsAsync(host);
+        await host.PublishWorkflowAsync(first);
+        var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, TargetExpression, wait: true));
+        var current = await host.PublishWorkflowAsync(second);
+
+        var run = await host.RunAsync(parent);
+
+        Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
+        await AssertOneFinishedChildAsync(host, current);
+    }
+
+    /// <summary>
+    /// The target is a definition id. The id of an artifact that no longer serves names no published workflow, and
+    /// must not start that superseded version.
+    /// </summary>
+    [Fact]
+    public async Task A_computed_target_that_names_a_superseded_artifact_starts_nothing()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var (first, second) = await ImportTwoTargetVersionsAsync(host);
+        var superseded = await host.PublishWorkflowAsync(first);
+        await host.PublishWorkflowAsync(second);
+        var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, $"'' + '{superseded.ArtifactId}'", wait: true));
+
+        var run = await host.RunAsync(parent);
+
+        await AssertTargetRefusedAsync(host, run, "not-published", superseded.ArtifactId);
+    }
+
+    /// <summary>FR-008: a target that computes to no text is refused with its own reason.</summary>
+    [Fact]
+    public async Task A_computed_target_without_text_faults_the_step_with_the_documented_code()
+    {
+        await using var host = await Elsa3ImportHost.StartAsync();
+        var parent = await host.PublishWorkflowAsync(await SubmitDispatchAsync(host, "' ' + ' '", wait: true));
+
+        var run = await host.RunAsync(parent);
+
+        await AssertTargetRefusedAsync(host, run, "no-id", id: null);
+    }
+
+    /// <summary>The committed journal entry of the step's fault, which holds its code and message; the run's header holds the code only.</summary>
+    private static async Task<string?> ReadStepFaultAsync(Elsa3ImportHost host, RunState run) =>
+        (await host.ReadJournalAsync(run.Workflow!.WorkflowExecutionId)).SingleOrDefault(entry => entry.Contains("\"Code\":", StringComparison.Ordinal));
+
+    /// <summary>The run faulted at its Dispatch step with the documented code and <paramref name="reason"/>, and it is the only run.</summary>
+    private async Task AssertTargetRefusedAsync(Elsa3ImportHost host, RunState run, string reason, string? id)
+    {
+        var fault = await ReadStepFaultAsync(host, run);
+        var runs = await host.Shell.ServiceProvider.GetRequiredService<KernelRuns>().ListAsync(definition: null).ToListAsync();
+        var described = $"{run.Describe()}; fault: {fault}; runs: {string.Join(", ", runs.Select(item => $"{item.Run.Definition}@{item.Run.Workflow}={item.View.Header.Status}"))}";
+        output.WriteLine(described);
+
+        Assert.True(runs.Count == 1, $"The step started a workflow: {described}");
+        Assert.Equal(run.Workflow.WorkflowExecutionId, runs[0].View.Header.Ref.Id);
+        Assert.True(run.Workflow.Status == WorkflowExecutionStatus.Faulted, described);
+        Assert.Equal(ActivityExecutionStatus.Faulted, Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "start-target").Status);
+        Assert.NotNull(fault);
+        Assert.Contains(WorkflowTargetFault.Code, fault, StringComparison.Ordinal);
+        Assert.Contains(reason, fault, StringComparison.Ordinal);
+        if (id is not null) Assert.Contains(id, fault, StringComparison.Ordinal);
+    }
+
+    /// <summary>Imports the <c>dispatch-target</c> fixture as versions 1 and 2, which write different text; returns their workflow version ids.</summary>
+    private static async Task<(string First, string Second)> ImportTwoTargetVersionsAsync(Elsa3ImportHost host)
+    {
+        var collection = JsonNode.Parse(Elsa3ImportHost.Collection(TargetDefinitionId))!.AsArray();
+        var second = collection[0]!.DeepClone();
+        second["id"] = "dispatch-target-v2";
+        second["version"] = 2;
+        second["root"]!["activities"]![0]!["text"]!["expression"]!["value"] = "target v2 ran";
+        collection[0]!["isLatest"] = false;
+        collection[0]!["isPublished"] = false;
+        collection.Add(second);
+        var handle = await host.UploadCollectionJsonAsync(collection.ToJsonString());
+        var (planId, items) = await host.AnalyzeAsync(handle);
+        var all = items.Select(item => Elsa3ImportHost.Required(item, "sourceVersionId")).ToArray();
+        await host.SelectAsync(handle, planId, all);
+        var apply = await host.ApplyAsync(handle, planId, "import-two-target-versions", all);
+        Assert.True(apply.StatusCode == HttpStatusCode.Created, apply.Body.ToJsonString());
+        string VersionOf(string sourceVersionId) => Elsa3ImportHost.Required(
+            items.Single(item => Elsa3ImportHost.Required(item, "sourceVersionId") == sourceVersionId), "workflowVersionId");
+        return (VersionOf("dispatch-target-v1"), VersionOf("dispatch-target-v2"));
+    }
+
+    private static async Task<PublishedWorkflow> PublishToAsync(Elsa3ImportHost host, string workflowVersionId, string slot)
+    {
+        var published = await host.PostAsync($"publishing/workflows/{Uri.EscapeDataString(workflowVersionId)}/publish",
+            new JsonObject { ["slotName"] = slot });
+        return new(workflowVersionId, Elsa3ImportHost.Required(published, "artifactId"), Elsa3ImportHost.Required(published, "sourceReferenceId"));
     }
 
     /// <summary>

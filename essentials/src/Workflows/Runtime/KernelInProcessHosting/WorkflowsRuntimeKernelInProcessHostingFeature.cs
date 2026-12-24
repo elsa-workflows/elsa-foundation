@@ -19,7 +19,6 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Runtime.KernelHost;
-using Kernel.Durable;
 using Kernel.Foundation.Contracts;
 using Kernel.Native;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,6 +93,16 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
     // How many group commits may be in flight; for measurements only, so not a manifest setting.
     internal int? AtomicGroupCommitInFlight { get; set; }
 
+    [ManifestSetting(DisplayName = "Jobs per host",
+        Description = "How many background jobs this host runs at once.",
+        Category = "Performance", DefaultValue = "64")]
+    public int JobsPerHost { get; set; } = 64;
+
+    [ManifestSetting(DisplayName = "Jobs per workflow",
+        Description = "How many background jobs of one workflow run at once, over all hosts.",
+        Category = "Performance", DefaultValue = "2")]
+    public int JobsPerWorkflow { get; set; } = 2;
+
     [ManifestSetting(DisplayName = "Tenant", Description = "The tenant bound to this shell's kernel ingress and reads.", Category = "Runtime", DefaultValue = "default")]
     public string Tenant { get; set; } = "default";
 
@@ -158,11 +167,11 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         // The settings that contradict each other or the store are refused here; the rest is decided at start, once the kernel
         // knows whether it shares the Runtime store's connection (KernelShellStorage.ResolveAtomicModeAsync).
         if (AtomicAdmission == true && !storage.SupportsAtomicAdmission)
-            throw new InvalidOperationException("Atomic admission requires a kernel store that supports it (PostgreSQL).");
+            throw new InvalidOperationException("Atomic admission requires a kernel store that supports it, such as PostgreSQL.");
         if (AtomicFirstTurn == true && (AtomicAdmission == false || !storage.SupportsAtomicAdmission))
             throw new InvalidOperationException(storage.SupportsAtomicAdmission
                 ? "The atomic first turn requires atomic admission."
-                : "The atomic first turn requires atomic admission, which requires a kernel store that supports it (PostgreSQL).");
+                : "The atomic first turn requires atomic admission, which requires a kernel store that supports it, such as PostgreSQL.");
         if (AtomicFirstTurnOwners is < 1 or > 4 ||
             AtomicFirstTurnOwners > 1 && (AtomicFirstTurn == false || AtomicAdmission == false || !storage.SupportsAtomicAdmission))
             throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic first turn.");
@@ -214,6 +223,9 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             RetentionWindow(FaultedRetentionSeconds, nameof(FaultedRetentionSeconds)));
         var retention = new KernelRetentionActivation(tenant, proposedRetention, RetentionConfirmation);
         var assignmentCapture = GetAssignmentCapturePolicy();
+        if (JobsPerHost < 1 || JobsPerWorkflow < 1)
+            throw new InvalidOperationException("Set JobsPerHost and JobsPerWorkflow to 1 or more.");
+        var jobs = new KernelJobLimits(JobsPerHost, JobsPerWorkflow);
         services.AddSingleton(storage);
         services.AddSingleton(persistenceScope);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
@@ -290,7 +302,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
             return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
-            persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant,
+            persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant, jobs,
             sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture);
         });
         if (storage.ServesStandaloneSources)

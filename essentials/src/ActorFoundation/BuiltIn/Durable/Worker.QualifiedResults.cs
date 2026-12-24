@@ -20,12 +20,12 @@ public sealed partial class Worker
     private WorkerResultRequest? _acceptingWorkerResult;
     private bool _workerResultsClosed;
 
-    private bool HasWorkerResults
+    private int WaitingWorkerResults
     {
         get
         {
-            if (_type is not ActorAdapter { UsesWorkerAssignments: true }) return false;
-            lock (_workerResultsSync) return _workerResults.Count != 0;
+            if (_type is not ActorAdapter { UsesWorkerAssignments: true }) return 0;
+            lock (_workerResultsSync) return _workerResults.Count;
         }
     }
 
@@ -93,29 +93,30 @@ public sealed partial class Worker
         }
     }
 
-    private async Task AcceptQualifiedWorkerResultAsync(CancellationToken cancellationToken)
+    /// <returns>Whether the owner may take the next result in the same pass.</returns>
+    private async Task<bool> TryAcceptWorkerResultAsync(CancellationToken cancellationToken)
     {
-        if (_polling || _queue.Count != 0 || _flushing) return;
+        if (_polling || _queue.Count != 0 || _flushing) return false;
         WorkerResultRequest request;
         PartitionFence fence;
         long generation;
         lock (_turnSync)
         {
-            if (!LeaseUsable()) return;
+            if (!LeaseUsable()) return false;
             lock (_workerResultsSync)
             {
-                if (_acceptingWorkerResult is not null || !_workerResults.TryDequeue(out var pending)) return;
+                if (_acceptingWorkerResult is not null || !_workerResults.TryDequeue(out var pending)) return false;
                 request = pending;
                 if (request.Caller.IsCancellationRequested)
                 {
                     request.Reply.TrySetCanceled(request.Caller);
-                    return;
+                    return true;
                 }
                 if (_releasing || _handingOver.Contains(request.Partition) || !_held.TryGetValue(request.Partition, out var held) ||
                     held.Epoch != request.Owner.Epoch || _generation != request.Owner.Generation)
                 {
                     request.Reply.TrySetResult(WorkerResultDisposition.Refused);
-                    return;
+                    return true;
                 }
                 generation = _generation;
                 fence = new(request.Partition, held.Epoch, held.Position);
@@ -129,21 +130,21 @@ public sealed partial class Worker
             if (cancellationToken.IsCancellationRequested || !CanStartGeneration(generation, ownsAtAdmission: true))
             {
                 lock (_workerResultsSync) request.Reply.TrySetResult(WorkerResultDisposition.Refused);
-                return;
+                return false;
             }
             var receipt = await request.Commit(fence, cancellationToken);
             if (receipt.FenceRefused)
             {
                 lock (_workerResultsSync) request.Reply.TrySetResult(WorkerResultDisposition.Refused);
                 await FailAsync([], generation, cancellationToken);
-                return;
+                return false;
             }
             lock (_turnSync)
             {
                 if (generation != _generation || !_held.TryGetValue(fence.Partition, out var held) || held.Epoch != fence.Epoch || !LeaseUsable())
                 {
                     lock (_workerResultsSync) request.Reply.TrySetException(UncertainWorkerResult());
-                    return;
+                    return false;
                 }
                 if (receipt.Commit is { Landed: true } landed && receipt.Recorded is { } recorded)
                 {
@@ -153,12 +154,14 @@ public sealed partial class Worker
                     _woken = true;
                 }
                 lock (_workerResultsSync) request.Reply.TrySetResult(receipt.Disposition);
+                return true;
             }
         }
         catch (Exception error)
         {
             lock (_workerResultsSync) request.Reply.TrySetException(error);
             await FailAsync([], generation, cancellationToken);
+            return false;
         }
         finally
         {

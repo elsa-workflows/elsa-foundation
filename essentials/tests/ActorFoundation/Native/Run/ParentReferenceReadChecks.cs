@@ -1,3 +1,4 @@
+using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using Kernel.EntityFramework;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,7 @@ internal static class ParentReferenceReadChecks
         plans.Clear();
         var point = await probe.ReadRootActorAsync(tenant, child, token);
         // The tenant can list more actors than one page holds, so page on until the child is found.
-        EfStore.RootListItem? listed = null;
+        RootListItem? listed = null;
         for (var after = default(ActorListBookmark); listed is null;)
         {
             var page = await probe.ReadRootActorListAsync(tenant, new(), after, 1000, token);
