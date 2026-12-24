@@ -130,11 +130,11 @@ public sealed class Elsa3HttpRequestProjectionTests
     [Fact]
     public async Task A_finding_on_an_activity_after_a_projecting_endpoint_keeps_its_Elsa_3_path()
     {
-        var set = Activity("set", "Elsa.SetVariable", ("value", Expression("JavaScript", "return acmeOrder.total;", "Object")));
-        set.AdditionalProperties["variable"] = JsonSerializer.SerializeToElement(new { id = "t", name = "AcmeTotal", typeName = "String" });
+        var set = Activity("set", "Elsa.SetVariable", ("value", Expression("JavaScript", "return '2026-01-31';", "Object")));
+        set.AdditionalProperties["variable"] = JsonSerializer.SerializeToElement(new { id = "t", name = "AcmeTotal", typeName = "DateTime" });
         var root = Sequence("root", Endpoint(("queryStringData", Captured("q"))), set);
 
-        var result = await ConvertAsync(root, new Elsa3Variable { Id = "q", Name = "q", TypeName = "Object" }, new Elsa3Variable { Id = "t", Name = "AcmeTotal", TypeName = "String" });
+        var result = await ConvertAsync(root, new Elsa3Variable { Id = "q", Name = "q", TypeName = "Object" }, new Elsa3Variable { Id = "t", Name = "AcmeTotal", TypeName = "DateTime" });
 
         var diagnostic = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == "ELS3-SET-VARIABLE-TYPED-FROM-EXPRESSION");
         Assert.Equal("$.root.activities[1].value", diagnostic.Path);
@@ -252,6 +252,6 @@ public sealed class Elsa3HttpRequestProjectionTests
         (argument.Value.Value is JsonElement element ? element : JsonSerializer.SerializeToElement(argument.Value.Value))
         .Deserialize<ExpressionDefinition>(Elsa.Serialization.Core.JsonBaseline.Options)!;
 
-    private static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>
+    internal static Task<Elsa3MigrationResult<Conversion.Elsa3ConvertedDefinition>> ConvertAsync(Elsa3Activity root, params Elsa3Variable[] variables) =>
         ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(root, variables: variables));
 }

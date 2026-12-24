@@ -642,13 +642,6 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             return;
         }
 
-        if (TypedSetTarget(property, accessors) is { } setTarget && !IsLiquidIntoString(property, setTarget))
-        {
-            var (message, guidance) = TypedSetFromExpression(property, setTarget, accessors.SetVariableNames.GetValueOrDefault(property.Activity) ?? "?");
-            diagnostics.Add(CreateDiagnostic(input, property, Elsa3ImportDiagnosticCodes.SetVariableTypedFromExpression, message, guidance, property.JsonPath));
-            return;
-        }
-
         var resultType = ExpressionResultType(property, accessors);
         var rewrite = expressionRewriter.Rewrite(
             expression.Type,
@@ -672,10 +665,24 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
             return;
         }
 
+        var converted = rewrite.Definition!;
+        if (TypedSetTarget(property, accessors) is { } setTarget && !IsLiquidIntoString(property, setTarget))
+        {
+            var variableName = accessors.SetVariableNames.GetValueOrDefault(property.Activity) ?? "?";
+            if (!expression.Type.Equals("JavaScript", StringComparison.OrdinalIgnoreCase) ||
+                Elsa3StoredValueConversion.Apply(expression.Value, converted.Source, setTarget, variableName) is not { } source)
+            {
+                var (message, guidance) = TypedSetFromExpression(property, setTarget, variableName);
+                diagnostics.Add(CreateDiagnostic(input, property, Elsa3ImportDiagnosticCodes.SetVariableTypedFromExpression, message, guidance, property.JsonPath));
+                return;
+            }
+            converted = new(converted.Language, source, converted.ResultType, converted.Parameters, converted.Options, converted.CapabilityProfile);
+        }
+
         property.Activity.AdditionalProperties[property.PropertyName] = CreateArgument(
             property.Value,
-            rewrite.Definition!.Language,
-            JsonSerializer.SerializeToElement(rewrite.Definition, JsonBaseline.Options));
+            converted.Language,
+            JsonSerializer.SerializeToElement(converted, JsonBaseline.Options));
         AddConversionNotes(input, property, rewrite, diagnostics);
 
         // Spec 1222 FR-031: a computed read is served by the Elsa 4 run-time lookup, nearest scope first. Where a name
@@ -2031,13 +2038,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
     /// its own type when Elsa 3 declared <c>Uri</c>, <c>String</c> or no particular type (#6419, #6424): the script returns the address as text, and
     /// Elsa 4 turns that text into the URI at run time, as Elsa 3 did. Any other typed member
     /// keeps the declared Elsa 3 type, so publication still refuses a real mismatch.
-    /// A Liquid template that a Set Variable writes into a String variable declares String: a template always gives
-    /// text, so there is nothing to convert (any other expression into a typed variable is refused before this,
-    /// <see cref="TypedSetFromExpression"/>).
+    /// What a Set Variable writes into a typed variable declares the variable's type: a Liquid template into a String
+    /// variable always gives text, and a script converts its value (<see cref="Elsa3StoredValueConversion"/>).
     /// </summary>
     private static TypeReference ExpressionResultType(ActivityProperty property, AccessorScope accessors)
     {
-        if (TypedSetTarget(property, accessors) is { } variableType && IsLiquidIntoString(property, variableType))
+        if (TypedSetTarget(property, accessors) is { } variableType)
             return variableType;
         if (property.InputContract?.Type is not { } member)
             return ReadType(property.Value);
@@ -2066,11 +2072,9 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         variableType is { CollectionKind: CollectionKind.Single } && SimpleName(variableType.Alias) == "String";
 
     /// <summary>
-    /// A Set Variable that writes a typed variable from an expression. Elsa 3 declares the value <c>Object</c> whatever
-    /// the variable's type and converted what the expression gave to the variable's type when it stored it
-    /// (<c>Variable.Set</c> parses the value). Elsa 4 does not convert on a write: the Set is pinned to the variable's
-    /// type and its expression has to declare that type, which an Elsa 3 expression does not. Converting would mean
-    /// choosing how the value is converted, so it is refused here, at the activity, with the change to make in Elsa 3.
+    /// The refusal of a Set Variable whose value Elsa 3 converted to the variable's type in a way the converter cannot
+    /// repeat: a script into a type <see cref="Elsa3StoredValueConversion"/> has no rule for (a date, a list), or a
+    /// Liquid template into anything but a String.
     /// </summary>
     private static (string Message, string Guidance) TypedSetFromExpression(ActivityProperty property, TypeReference variableType, string name)
     {
@@ -2078,12 +2082,12 @@ public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewr
         var language = property.Expression!.Type;
         return (
             $"Set Variable writes variable '{name}' of type {type} from a {language} expression. Elsa 3 converted whatever the expression gave to {type} when it stored it. " +
-            $"Elsa 4 does not convert on a write: a {type} variable is set only from an expression that declares {type}, and an Elsa 3 expression declares no type.",
+            "Elsa 4 does not convert on a write, and the converter cannot repeat this conversion.",
             $"In Elsa 3, change the type of variable '{name}' from {type} to Object and run the migration again; the Set Variable activity and its expression stay as they are. " +
             "When you change the exported JSON by hand and not in the designer: the type is the 'typeName' of the variable in the workflow's 'variables' list, and every Set Variable activity that writes the variable holds a copy of it in its own 'variable' object; change both. " +
-                        "Before: variable 'AcmeTotal' of type String, set from 'return acmeOrder.total;' (Elsa 3 stored the number 12.5 as the text '12.5'). " +
-            "After: variable 'AcmeTotal' of type Object, set from the same script (the variable holds the number 12.5). " +
-            $"Check {CheckCount(type)} things, because the variable now holds exactly what the expression gives, in Elsa 3 as well. First, what the expression gives: when that already is a {type} value, nothing changes. " +
+            "Before: variable 'AcmeDue' of type DateTime, set from 'return acmeOrder.due;' (Elsa 3 stored the text '2026-01-31' as a date). " +
+            "After: variable 'AcmeDue' of type Object, set from the same script (the variable holds the text '2026-01-31'). " +
+            $"Check three things, because the variable now holds exactly what the expression gives, in Elsa 3 as well. First, what the expression gives: when that already is a {type} value, nothing changes. " +
             $"When it is something else and a reader needs the {type} form, make the expression produce it, for example 'return String(acmeOrder.total);', 'return Number(acmeText);' or 'return JSON.stringify(acmeOrder);'. " +
             $"Second, every reader of '{name}' (scripts, activity inputs, workflow outputs): each must work with the value as the expression gives it. An activity input of type String, number or Boolean that is bound straight to the variable has to read it through a JavaScript expression that makes that type, for example 'String(getAcmeTotal())'; the migration reports such an input when it finds one." +
             TypedDefaultCheck(name, type));
