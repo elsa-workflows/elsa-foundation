@@ -152,14 +152,8 @@ public sealed class SendHttpRequestParityRunTests
         var definition = Definition(Sequence(call));
         definition["variables"] = new JsonArray(new JsonObject { ["id"] = "note-id", ["name"] = "AcmeNote", ["typeName"] = "String", ["value"] = "Acme" });
 
-        var published = await ImportPublish(host, definition);
-        // This host registers no Liquid handler, so the Liquid case proves publication: the template is declared String,
-        // the member's type. The variable case runs.
-        if (liquid)
-            return;
-
-        Completed(await host.RunAsync(published));
-        Assert.Equal("Acme", Assert.Single(receiver.Requests).Body);
+        Completed(await host.RunAsync(await ImportPublish(host, definition)));
+        Assert.Equal(liquid ? "Hello Acme" : "Acme", Assert.Single(receiver.Requests).Body);
     }
 
     [Fact(Skip = "#6664: the run faults with code expression.failed, but the kernel host retains no fault message, so 'not text' cannot be checked.")]
@@ -316,6 +310,7 @@ public sealed class SendHttpRequestParityRunTests
     [Theory]
     [InlineData("Uri")]
     [InlineData("String")]
+    [InlineData("Object")]
     public async Task A_script_url_returning_a_string_is_sent_to_that_address(string typeName)
     {
         await using var receiver = await Receiver.Start();

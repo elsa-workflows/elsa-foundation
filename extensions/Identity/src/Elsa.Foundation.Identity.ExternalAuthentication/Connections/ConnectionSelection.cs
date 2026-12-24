@@ -81,7 +81,7 @@ internal static partial class ConnectionSelection
     public static ConnectionRecord Snapshot(ConnectionRecord record) => record with
     {
         Settings = new SortedDictionary<string, string>(record.Settings.ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal),
-        Secrets = new SortedDictionary<string, Elsa.Secrets.Core.Models.SecretReference>(record.Secrets.ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal),
+        Secrets = new SortedDictionary<string, Elsa.Secrets.Core.SecretReference>(record.Secrets.ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal),
         Admission = record.Admission with { DefaultRoleIds = record.Admission.DefaultRoleIds.Order(StringComparer.Ordinal).ToArray() }
     };
 

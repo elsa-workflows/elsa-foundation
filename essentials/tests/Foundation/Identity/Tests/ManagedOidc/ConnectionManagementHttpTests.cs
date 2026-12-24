@@ -10,22 +10,20 @@ using Elsa.Foundation.Identity.ExternalAuthentication.Api;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Secrets.Core;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Foundation.Identity.ExternalAuthentication;
-using Elsa.Secrets.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class ConnectionManagementHttpTests : ExternalAuthenticationHttpTestBase
 {
-    private const string Management = "_elsa/identity/external-connections";
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -428,21 +426,6 @@ public sealed partial class ExternalAuthenticationHttpTests
         Assert.Null((await Catalog(host)).Revision);
     }
 
-    private static async Task<HttpResponseMessage> ManagementPost(HttpHost host, HttpClient client, string suffix, object value)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, Management + suffix) { Content = JsonContent.Create(value, value.GetType()) };
-        request.Headers.Add("RequestVerificationToken", await host.Csrf(client));
-        return await client.SendAsync(request);
-    }
-    private static async Task<ConnectionWriteResult> ManagementChange(HttpHost host, HttpClient client, ConnectionWrite command)
-    {
-        using var response = await ManagementPost(host, client, "/commands", command);
-        var text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {text}");
-        var result = JsonSerializer.Deserialize<ConnectionWriteResult>(text, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        Assert.True(result.Saved);
-        return result;
-    }
     private static async Task<ConnectionCatalog> Catalog(HttpHost host)
     {
         await using var scope = host.Scope();

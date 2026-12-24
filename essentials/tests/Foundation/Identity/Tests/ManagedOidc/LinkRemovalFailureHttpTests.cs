@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
-public sealed partial class ExternalAuthenticationHttpTests
+public sealed class LinkRemovalFailureHttpTests : ExternalAuthenticationHttpTestBase
 {
     [Theory]
     [InlineData(false)]

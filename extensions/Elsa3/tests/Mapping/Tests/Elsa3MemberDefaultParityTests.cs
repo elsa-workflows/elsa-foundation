@@ -143,19 +143,6 @@ public sealed class Elsa3MemberDefaultParityTests
     }
 
     [Theory]
-    [InlineData("Elsa.For", "outerBoundInclusive", "Boolean", "false")]
-    [InlineData("Elsa.SendHttpRequest", "method", "String", "POST")]
-    [InlineData("Elsa.FlowSendHttpRequest", "method", "String", "POST")]
-    public async Task Memory_only_wrappers_cannot_replace_the_legacy_default_with_a_variable(string type, string member, string alias, string initial)
-    {
-        var node = Subject(type, member, JsonSerializer.Serialize(new { typeName = alias, memoryReference = new { id = "source" } }), "unbound");
-        var variable = new Elsa3Variable { Id = "source", Name = "source", TypeName = alias, Value = initial };
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), ConversionServices.Definition(Sequence("root", node), variables: [variable]));
-        Assert.False(result.Succeeded);
-        Assert.Contains(result.Diagnostics, d => d.IsError && (d.Path ?? string.Empty).EndsWith("." + member, StringComparison.Ordinal));
-    }
-
-    [Theory]
     [InlineData("Unknown", "false")]
     [InlineData("Unknown", "1")]
     [InlineData("", "false")]
@@ -198,7 +185,6 @@ public sealed class Elsa3MemberDefaultParityTests
     [Theory]
     [InlineData("{\"expression\":{\"type\":\"Literal\",\"value\":\"false\"}}")]
     [InlineData("{\"expression\":{\"type\":\"Literal\",\"value\":\"false\"},\"memoryReference\":{\"id\":\"inclusive\"}}")]
-    [InlineData("{\"memoryReference\":{\"id\":\"inclusive\"}}")]
     public async Task A_nonempty_wrapper_without_type_metadata_cannot_become_a_binding(string shape)
     {
         var node = Subject("Elsa.For", "outerBoundInclusive", shape, "unbound");

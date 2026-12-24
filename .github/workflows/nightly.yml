@@ -1,0 +1,740 @@
+name: Nightly suites
+
+# The heavy suites that no pull request, merge-queue entry or push runs. CI's own nightly run covers the test tiers, and
+# kernel.yml the engine's checks. `alert` files an issue per failing suite.
+# Details: docs/contributing/merging.md#ci-tiers
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite to run
+        type: choice
+        # studio includes studio-ux. weaver runs only by hand.
+        options: [studio, studio-ux, backend-source, published-images, studio-order, weaver]
+        required: true
+  schedule:
+    # 02:41 UTC daily. Odd minute to avoid the top-of-hour scheduler surge.
+    - cron: '41 2 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  studio-browser-tests:
+    if: github.event_name == 'schedule' || inputs.suite == 'studio'
+    name: Studio browser tests (Chromium ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    # Keep the complete inventory within the budget as it grows; no cases are omitted.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Studio dependencies
+        uses: ./.github/actions/setup-studio
+
+      - name: Install Chromium
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+
+      - name: Run browser tests
+        id: browser-tests
+        run: pnpm test:browser --shard=${{ matrix.shard }}/4
+        working-directory: studio
+
+      # Playwright retains a trace and error context only for failed cases; specs also write their own screenshots there.
+      # Without this step the job discards the folder. Scoped to the test step so setup failures upload nothing, and
+      # including the cancelled outcome so a shard that hits the 45-minute job timeout still surfaces what failed first.
+      # always() only lifts the implicit success() gate that would otherwise skip this step on a red job; the outcome
+      # checks keep it off on green runs and on setup failures.
+      - name: Upload failed browser traces
+        if: ${{ always() && (steps.browser-tests.outcome == 'failure' || steps.browser-tests.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-${{ matrix.shard }}
+          path: studio/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  studio-ux-plan:
+    name: Plan composed Studio UX
+    if: github.event_name == 'schedule' || inputs.suite == 'studio' || inputs.suite == 'studio-ux'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-studio
+      - name: Verify acceptance tooling and gate failure controls
+        run: |
+          python3 -m unittest discover -s tools/ux-acceptance -p 'test_*.py'
+          node --test tools/ux-acceptance/*.test.mjs
+      - name: Plan the full normal and supplemental journey inventory
+        id: plan
+        run: |
+          matrix=$(python3 tools/ux-acceptance/shards.py plan)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  studio-ux-shards:
+    name: UX acceptance (composed Studio, shard ${{ matrix.shard }})
+    needs: studio-ux-plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.studio-ux-plan.outputs.matrix) }}
+    # Each producer keeps its 80-minute owned deadline, then retains failure evidence.
+    timeout-minutes: 100
+    env:
+      UX_SHARD: ${{ matrix.shard }}
+      UX_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/setup-studio
+      - name: Install Chromium
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+      - name: Exercise the shard with fresh composed hosts and disposable stores
+        id: composed-ux
+        run: |
+          tool=tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs
+          node "$tool" pin --output "$RUNNER_TEMP/external-auth-ui-toolchain.json"
+          node "$tool" studio --root "$RUNNER_TEMP/external-auth-ui-build" --standard-output "$RUNNER_TEMP/ux-acceptance" \
+            --toolchain "$RUNNER_TEMP/external-auth-ui-toolchain.json" --studio-mode "$UX_SHARD"
+      - name: Record actual test cases, verdicts and artifact presence
+        if: ${{ always() }}
+        env:
+          PRODUCER_OUTCOME: ${{ steps.composed-ux.outcome }}
+        run: |
+          python3 tools/ux-acceptance/shards.py collect "$RUNNER_TEMP/ux-acceptance" "$UX_SHARD" "$PRODUCER_OUTCOME" \
+            > "$RUNNER_TEMP/result.json"
+      - name: Retain shard inventory receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-result-${{ github.sha }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/result.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain reviewable shard success and failure evidence
+        if: ${{ always() && contains(fromJSON('["success","failure","cancelled"]'), steps.composed-ux.outcome) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-${{ github.sha }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ux-acceptance
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain shard producer command timing log
+        if: ${{ always() && contains(fromJSON('["success","failure","cancelled"]'), steps.composed-ux.outcome) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ux-command-${{ github.sha }}-${{ github.run_attempt }}-shard-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/external-auth-ui-build/studio-build-0.log
+            ${{ runner.temp }}/external-auth-ui-build/studio-build.json
+          if-no-files-found: error
+          retention-days: 14
+
+  studio-ux-external-auth:
+    name: UX acceptance (managed external sign-in)
+    needs: studio-ux-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      UX_PR_HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/setup-studio
+      - name: Install Chromium
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+      - name: Build source-bound Studio and managed sign-in probe
+        run: |
+          export TMPDIR="$RUNNER_TEMP"
+          export ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT="$RUNNER_TEMP/external-auth-ui-build"
+          tool=tools/identity/ExternalAuthentication.Probe/ui-build-provenance.mjs
+          node "$tool" pin --output "$RUNNER_TEMP/external-auth-ui-toolchain.json"
+          node "$tool" studio --root "$ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT" \
+            --toolchain "$RUNNER_TEMP/external-auth-ui-toolchain.json" --studio-mode external-auth
+          node "$tool" controls --root "$ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT"
+          node "$tool" probe --root "$ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT"
+      - name: Exercise managed external sign-in on the full Studio host
+        id: external-auth
+        run: |
+          export TMPDIR="$RUNNER_TEMP"
+          export ELSA_EXTERNAL_AUTH_UI_BUILD_ROOT="$RUNNER_TEMP/external-auth-ui-build"
+          failed=0
+          node tools/identity/ExternalAuthentication.Probe/qualify-studio.mjs || failed=1
+          for profile in empty configuration provider-reader denied external-owned hybrid missing-api missing-sessions; do
+            node tools/identity/ExternalAuthentication.Probe/qualify-studio.mjs "$profile" || failed=1
+          done
+          exit "$failed"
+      - name: Verify every expected managed sign-in profile
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.external-auth.outcome) }}
+        run: python3 tools/ux-acceptance/shards.py verify-external "$RUNNER_TEMP"
+      - name: Retain external sign-in screenshots and source-bound receipts
+        if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.external-auth.outcome) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: external-auth-ux-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/elsa-3579-full-studio-*/*.png
+            ${{ runner.temp }}/elsa-3579-full-studio-*/studio-receipt.json
+            ${{ runner.temp }}/elsa-3579-full-studio-*/browser-receipt.json
+            ${{ runner.temp }}/elsa-3579-full-studio-*/ui-evidence/*.json
+            ${{ runner.temp }}/elsa-3579-full-studio-*/build-provenance.json
+            ${{ runner.temp }}/elsa-3579-full-studio-*/failure-*.json
+            ${{ runner.temp }}/elsa-3579-full-studio-*/mode-failure.json
+
+  studio-ux-acceptance:
+    name: UX acceptance (composed Studio)
+    needs: [studio-ux-plan, studio-ux-shards, studio-ux-external-auth]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.suite == 'studio' || inputs.suite == 'studio-ux') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: studio-ux-result-${{ github.sha }}-${{ github.run_attempt }}-shard-*
+          path: ${{ runner.temp }}/ux-receipts
+      - name: Reconcile complete case inventory and retained evidence
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX_RESULT: ${{ needs.studio-ux-shards.result }}
+          EXTERNAL_RESULT: ${{ needs.studio-ux-external-auth.result }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false and .size_in_bytes > 0) | .name' > "$RUNNER_TEMP/ux-artifacts.txt"
+          python3 tools/ux-acceptance/shards.py aggregate "$RUNNER_TEMP/ux-receipts" "$RUNNER_TEMP/ux-artifacts.txt" \
+            "$MATRIX_RESULT" "$EXTERNAL_RESULT"
+
+  studio-dotnet-build-and-test:
+    if: github.event_name == 'schedule' || inputs.suite == 'studio'
+    name: Studio .NET build & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Local CI artifacts share one prerelease version, including their Modularity project dependencies.
+      STUDIO_PACKAGE_VERSION: 4.0.0-studio-ci.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Studio dependencies
+        uses: ./.github/actions/setup-studio
+
+      - name: Build Studio host and RCL frontend assets
+        run: pnpm build
+        working-directory: studio
+
+      - name: Verify generated Studio host and RCL assets
+        run: python3 ../tools/ci/verify-studio-assets.py --root ..
+        working-directory: studio
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-studio-nuget-${{ hashFiles('studio/Directory.Packages.props', 'extensions/**/studio/**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-studio-nuget-
+
+      - name: Restore
+        run: dotnet restore Elsa.Studio.slnx --locked-mode
+        working-directory: studio
+
+      # Keep the Release configuration on support project references outside the Studio solution.
+      # The build-capable Reference Web publish already builds them in Release.
+      - name: Build
+        run: >-
+          dotnet build Elsa.Studio.slnx -c Release --no-restore
+          "-p:Version=$STUDIO_PACKAGE_VERSION"
+          "-p:SourceRevisionId=$GITHUB_SHA"
+          "-p:ShouldUnsetParentConfigurationAndPlatform=false"
+        working-directory: studio
+
+      - name: Test
+        run: dotnet test Elsa.Studio.slnx -c Release --no-build "-p:Version=$STUDIO_PACKAGE_VERSION"
+        working-directory: studio
+
+      - name: Pack Studio NuGet projects without publishing
+        run: >-
+          dotnet pack Elsa.Studio.slnx -c Release --no-build
+          "-p:Version=$STUDIO_PACKAGE_VERSION"
+          "-p:SourceRevisionId=$GITHUB_SHA"
+          "-p:PackageOutputPath=$RUNNER_TEMP/studio-nuget"
+        working-directory: studio
+
+      - name: Verify complete Studio NuGet artifact
+        run: |
+          python3 tools/ci/verify_studio_nuget_packages.py --self-test
+          python3 tools/ci/verify_studio_nuget_packages.py --packages "$RUNNER_TEMP/studio-nuget" --version "$STUDIO_PACKAGE_VERSION" --report "$RUNNER_TEMP/studio-archive-verification.json"
+
+      - name: Pack matching mandatory support candidates without publishing
+        run: >-
+          python3 tools/ci/pack_studio_support.py --output "$RUNNER_TEMP/studio-modularity-nuget"
+          --version "$STUDIO_PACKAGE_VERSION" --source "$GITHUB_SHA"
+
+      - name: Publish the matching actual reference Studio
+        run: >-
+          dotnet publish studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj -c Release --no-restore
+          "-p:Version=$STUDIO_PACKAGE_VERSION" "-p:SourceRevisionId=$GITHUB_SHA"
+          -o "$RUNNER_TEMP/studio-reference-web"
+
+      - name: Install Chromium for package consumer qualification
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+
+      - name: Qualify actual Studio packages and causal controls
+        run: |
+          python3 -m unittest discover -s tools/ci -p 'test_studio_native_scratch.py'
+          python3 tools/ci/qualify_studio_consumers.py --self-test
+          python3 tools/ci/qualify_studio_consumers.py \
+            --packages "$RUNNER_TEMP/studio-nuget" \
+            --modularity-packages "$RUNNER_TEMP/studio-modularity-nuget" \
+            --reference-web "$RUNNER_TEMP/studio-reference-web" \
+            --expected-producer-commit "$GITHUB_SHA" \
+            --output "$RUNNER_TEMP/studio-consumer-qualification"
+
+      - name: Retain package candidates and qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-package-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/studio-nuget/*.nupkg
+            ${{ runner.temp }}/studio-modularity-nuget/*.nupkg
+            ${{ runner.temp }}/studio-archive-verification.json
+            ${{ runner.temp }}/studio-consumer-qualification/report.json
+            ${{ runner.temp }}/studio-consumer-qualification/**/*.log
+            ${{ runner.temp }}/studio-consumer-qualification/archive-controls/*.json
+            ${{ runner.temp }}/studio-consumer-qualification/evidence/**
+
+      - name: Build the Studio host images without publishing
+        # Each host Dockerfile copies its project closure. The Essentials profile is qualified as a derived image
+        # by the Studio Docker workflow.
+        run: |
+          set -euo pipefail
+          for app in Workbench Foundation; do
+            flavor=$(tr '[:upper:]' '[:lower:]' <<< "$app")
+            docker build --file "studio/src/apps/Elsa.Studio.$app.Host/Dockerfile" --build-arg "STUDIO_VERSION=$STUDIO_PACKAGE_VERSION" \
+              --tag "elsa-studio-$flavor:ci-${{ github.sha }}" .
+          done
+
+  backend-source:
+    if: github.event_name == 'schedule' || inputs.suite == 'backend-source'
+    name: Backend source (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: false
+      DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Select the existing .NET 10.x CI line
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+
+      - name: Record the runner and verify empty job paths
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Invoke-PlatformSourceJourney.ps1 -PreflightOnly
+          else
+            pwsh -NoProfile -File e2e-tests/Invoke-PlatformSourceJourney.ps1 -PreflightOnly
+          fi
+
+      - name: Restore Workbench and the focused test project from committed public feeds
+        shell: bash
+        run: |
+          dotnet restore server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --locked-mode
+          dotnet restore essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --locked-mode
+
+      - name: Build Workbench with the documented command
+        shell: bash
+        run: dotnet build server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj -p:RestoreLockedMode=true
+
+      - name: Verify the documented build left tracked lock files unchanged
+        shell: bash
+        run: git diff --exit-code -- ':(glob)**/packages.lock.json'
+
+      - name: Run stock Workbench execution and HTTP waits on SQLite
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          runner=essentials/tests/ActorFoundation/Native/Run
+          dotnet restore "$runner" --locked-mode
+          dotnet build "$runner" -c Debug --no-restore
+          dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-http-waits sqlite \
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
+          dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-assignment-capture sqlite \
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
+
+      - name: Run stock Workbench execution and HTTP waits on PostgreSQL
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          postgres=$(docker run --rm --detach --env POSTGRES_PASSWORD=kernel --env POSTGRES_DB=kernel_http_waits \
+            --publish 127.0.0.1::5432 postgres:17)
+          trap 'docker stop --time 3 "$postgres" >/dev/null' EXIT
+          for ((attempt = 0; attempt < 60; attempt++)); do
+            if docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -d kernel_http_waits >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$postgres" pg_isready -h 127.0.0.1 -U postgres -d kernel_http_waits >/dev/null
+          docker exec "$postgres" createdb -U postgres kernel_http_waits_runtime
+          binding=$(docker port "$postgres" 5432/tcp)
+          connection="Host=127.0.0.1;Port=${binding##*:};Username=postgres;Password=kernel;SSL Mode=Disable;GSS Encryption Mode=Disable"
+          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_http_waits" \
+          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_http_waits_runtime" \
+            dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-http-waits postgres \
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
+          docker exec "$postgres" createdb -U postgres kernel_assignment_capture
+          docker exec "$postgres" createdb -U postgres kernel_assignment_capture_runtime
+          KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_assignment_capture" \
+          KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_assignment_capture_runtime" \
+            dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-assignment-capture postgres \
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
+
+      - name: Run the focused WriteLine bound-input test
+        shell: bash
+        run: dotnet test essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --configuration Debug --no-restore --filter 'FullyQualifiedName~WriteLineBoundInputExecutionTests'
+
+      - name: Test strict result verdict and run the owned backend journey
+        id: platform-journey
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Test-WorkflowFlowVerdict.ps1
+            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Test-SequenceWorkflowVerdict.ps1
+            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Test-SourceEditTrxVerdict.ps1
+            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Invoke-PlatformSourceJourney.ps1
+          else
+            pwsh -NoProfile -File e2e-tests/Test-WorkflowFlowVerdict.ps1
+            pwsh -NoProfile -File e2e-tests/Test-SequenceWorkflowVerdict.ps1
+            pwsh -NoProfile -File e2e-tests/Test-SourceEditTrxVerdict.ps1
+            pwsh -NoProfile -File e2e-tests/Invoke-PlatformSourceJourney.ps1
+          fi
+
+      - name: Verify dotnet run failure propagation
+        id: run-profile-negative-control
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            if control_output=$(powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Invoke-RunProfileSourceJourney.ps1 -InvalidCommandControl 2>&1); then
+              control_exit=0
+            else
+              control_exit=$?
+            fi
+          else
+            if control_output=$(pwsh -NoProfile -File e2e-tests/Invoke-RunProfileSourceJourney.ps1 -InvalidCommandControl 2>&1); then
+              control_exit=0
+            else
+              control_exit=$?
+            fi
+          fi
+          printf '%s\n' "$control_output"
+          if [ "$control_exit" -eq 0 ]; then
+            echo 'The deliberately invalid launch invocation unexpectedly returned success.' >&2
+            exit 1
+          fi
+          case "$control_output" in
+            *"RUN_PROFILE_FAILURE_PROPAGATED:$control_exit"*) ;;
+            *)
+              echo 'The wrapper did not mark the expected native command failure as propagated.' >&2
+              exit 1
+              ;;
+          esac
+          echo "Expected negative control: wrapper propagated native exit code $control_exit; the fixed port remained free."
+
+      - name: Replay the documented dotnet run profile and workflow smoke
+        id: run-profile-journey
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Invoke-RunProfileSourceJourney.ps1
+          else
+            pwsh -NoProfile -File e2e-tests/Invoke-RunProfileSourceJourney.ps1
+          fi
+
+      - name: Replay and restore the documented backend source edit
+        id: source-edit-journey
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            powershell -NoProfile -ExecutionPolicy Bypass -File e2e-tests/Invoke-SourceEditExercise.ps1
+          else
+            pwsh -NoProfile -File e2e-tests/Invoke-SourceEditExercise.ps1
+          fi
+
+      - name: Upload owned-server diagnostics on failure
+        if: ${{ failure() && steps.platform-journey.outcome == 'failure' && steps.platform-journey.outputs.diagnostics_path != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-source-diagnostics-${{ matrix.runner }}
+          path: ${{ steps.platform-journey.outputs.diagnostics_path }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload run-profile diagnostics on failure
+        if: ${{ failure() && steps.run-profile-journey.outcome == 'failure' && steps.run-profile-journey.outputs.diagnostics_path != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-source-run-profile-diagnostics-${{ matrix.runner }}
+          path: ${{ steps.run-profile-journey.outputs.diagnostics_path }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload source-edit test and command evidence
+        if: ${{ always() && steps.source-edit-journey.outcome != 'skipped' && steps.source-edit-journey.outputs.diagnostics_path != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-source-edit-evidence-${{ matrix.runner }}
+          path: ${{ steps.source-edit-journey.outputs.diagnostics_path }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload owned Sequence server diagnostics on failure
+        if: ${{ always() && steps.source-edit-journey.outcome == 'failure' && steps.source-edit-journey.outputs.sequence_diagnostics_path != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-source-edit-server-diagnostics-${{ matrix.runner }}
+          path: ${{ steps.source-edit-journey.outputs.sequence_diagnostics_path }}
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload failure-control diagnostics on failure
+        if: ${{ failure() && steps.run-profile-negative-control.outcome == 'failure' && steps.run-profile-negative-control.outputs.diagnostics_path != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-source-run-profile-control-diagnostics-${{ matrix.runner }}
+          path: ${{ steps.run-profile-negative-control.outputs.diagnostics_path }}
+          if-no-files-found: error
+          retention-days: 7
+
+  package-witness:
+    if: inputs.suite == 'weaver'
+    name: Replay the classic Weaver package witness
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      WEAVER_VERSION: 4.0.0-weaver-ci.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - name: Checkout the classic Weaver witness and its engine
+        uses: actions/checkout@v4
+        with:
+          ref: 18a16dee878106ac525aa9a861d851a200e43c55
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Studio dependencies
+        uses: ./.github/actions/setup-studio
+
+      - name: Install driver browser tooling
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: studio
+
+      - name: Verify driver refusal controls
+        run: python3 -m unittest discover -s tools/studio/Weaver.Conformance.Probe -p 'test_*.py'
+
+      - name: Qualify real distributions and all native journeys
+        run: >-
+          python3 tools/studio/Weaver.Conformance.Probe/qualify.py
+          --output "$RUNNER_TEMP/weaver-conformance"
+          --version "$WEAVER_VERSION"
+
+      - name: Select safe primary failure diagnostics independently of full evidence
+        if: failure()
+        run: |
+          if test -f "$RUNNER_TEMP/weaver-conformance/report.json"; then
+            python3 tools/studio/Weaver.Conformance.Probe/export_failure_diagnostic.py \
+              --source "$RUNNER_TEMP/weaver-conformance" \
+              --destination "$RUNNER_TEMP/weaver-failure-diagnostic"
+          fi
+
+      - name: Select evidence without private authentication or runtime state
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/weaver-conformance/report.json"; then
+            python3 tools/studio/Weaver.Conformance.Probe/export_evidence.py \
+              --source "$RUNNER_TEMP/weaver-conformance" \
+              --destination "$RUNNER_TEMP/weaver-evidence"
+          fi
+
+      - name: Retain qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weaver-package-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/weaver-evidence/
+          # The exporter already selects safe references, including hidden package metadata.
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Retain safe failed diagnostics without claiming qualification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: weaver-failure-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/weaver-failure-diagnostic/
+          if-no-files-found: warn
+          retention-days: 14
+
+  published-image-pair:
+    if: github.event_name == 'schedule' || inputs.suite == 'published-images'
+    name: Exercise pinned published images in a real browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the reviewed workflow and harness
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/contributor-pair-proof/package-lock.json
+
+      - name: Install the locked browser harness
+        working-directory: tools/contributor-pair-proof
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Test bounded failure diagnostics without a browser
+        run: node --test tools/contributor-pair-proof/diagnostics.test.mjs
+
+      - name: Install Chromium
+        uses: ./.github/actions/install-chromium
+        with:
+          working-directory: tools/contributor-pair-proof
+
+      - name: Run the published image pair journey
+        id: published-pair-journey
+        run: node tools/contributor-pair-proof/run.mjs
+
+      - name: Retain bounded published pair failure diagnostics
+        if: ${{ failure() && steps.published-pair-journey.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-pair-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/published-pair-diagnostics/diagnostic.json
+            ${{ runner.temp }}/published-pair-diagnostics/viewport.png
+          retention-days: 7
+          if-no-files-found: warn
+
+  shuffled-unit-tests:
+    if: github.event_name == 'schedule' || inputs.suite == 'studio-order'
+    name: Workflows unit tests (three shuffled orders)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Studio dependencies
+        uses: ./.github/actions/setup-studio
+
+      - name: Unit tests (Workflows, shuffled)
+        working-directory: studio/src/essentials/Elsa.Studio.Workflows/Client
+        env:
+          SHUFFLE_SEEDS: '1 11 29'
+        run: |
+          for seed in $SHUFFLE_SEEDS; do
+            echo "::group::Shuffle seed $seed"
+            if ! pnpm exec vitest run --sequence.shuffle --sequence.seed="$seed"; then
+              echo "::endgroup::"
+              echo "::error::Order-dependent test failure on shuffle seed $seed. Reproduce locally with: pnpm --filter @elsa-workflows/studio-workflows exec vitest run --sequence.shuffle --sequence.seed=$seed"
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+
+  alert:
+    name: Alert on a red main
+    needs: [studio-browser-tests, studio-ux-acceptance, studio-dotnet-build-and-test, backend-source, published-image-pair, shuffled-unit-tests]
+    if: ${{ failure() && !cancelled() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: File or update one tracking issue per failed suite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 tools/ci/alert_red_main.py

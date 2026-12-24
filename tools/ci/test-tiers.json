@@ -318,7 +318,7 @@
     {
       "project": "essentials/tests/Foundation/Identity/Tests/Elsa.Foundation.Identity.Tests.csproj",
       "tier": "pr",
-      "medianMinutes": 0.52
+      "medianMinutes": 1.7
     },
     {
       "project": "extensions/Http/tests/Tests/Elsa.Http.Tests.csproj",

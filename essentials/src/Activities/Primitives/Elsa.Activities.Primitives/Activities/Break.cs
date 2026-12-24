@@ -34,8 +34,7 @@ namespace Elsa.Activities.Primitives.Activities;
 // "Done" default, and the designer shows a port that can never be taken while hiding the one that always is
 // (found by the behavioural drive, #1119).
 // ReplaySafe: the body takes no inputs, performs no I/O, and returns a constant transition, so
-// re-running it on segment replay is indistinguishable from running it once. It was the first shipped leaf marked
-// (docs/reports/execution-model-comparison-2026-08.md); #2581 marked the other replay-safe primitives.
+// re-running it on segment replay is indistinguishable from running it once.
 [ActivityOutcome(ActivityOutcomes.Break)]
 [Activity("Elsa.Break", Icon = "LogOut")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]

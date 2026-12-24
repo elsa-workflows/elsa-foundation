@@ -6,7 +6,7 @@ The current `foundation-selection-catalog-v1.json` has an immutable digest and c
 
 ## Decision 2: select four server diagnostic IDs
 
-The [profile-catalog exploration](../../docs/reports/runtime-composition/profile-catalog-contract.md) proposed the four-ID `diagnostics-ef` group. The feature declarations make the two EF-to-base `DependsOn` edges required. They do not show a reverse dependency or authorize a new provider/connection rule. The [#1969 two-target proof](https://github.com/elsa-workflows/elsa-foundation/issues/1969) used two explicit diagnostic bindings; a group-wide database choice is an editor gesture that writes those bindings, not a third runtime inheritance layer.
+The [profile-catalog exploration](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/profile-catalog-contract.md) proposed the four-ID `diagnostics-ef` group. The feature declarations make the two EF-to-base `DependsOn` edges required. They do not show a reverse dependency or authorize a new provider/connection rule. The [#1969 two-target proof](https://github.com/elsa-workflows/elsa-foundation/issues/1969) used two explicit diagnostic bindings; a group-wide database choice is an editor gesture that writes those bindings, not a third runtime inheritance layer.
 
 ## Decision 3: keep readiness evidence outside the group
 

@@ -4,7 +4,7 @@
 **Issue**: #3542
 **Program route**: none/free-flow
 
-Implement the performance work approved after the [31 October assessment](../../docs/reports/native-runtime-performance-2026-10-31.md). Preserve the current native execution contract and durability guarantees.
+Implement the performance work approved after the [31 October assessment](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/native-runtime-performance-2026-10-31.md). Preserve the current native execution contract and durability guarantees.
 
 ## Acceptance
 
@@ -18,4 +18,4 @@ No new distributed cache, persistence mode, schema, public execution model or co
 
 ## Evidence
 
-Implementation, measurements, qualification and limits are recorded in the [implementation report](../../docs/reports/native-runtime-performance-implementation-2026-10-31.md). Implemented status takes effect with PR #3545; it does not claim that pending CI or Code Review has completed.
+Implementation, measurements, qualification and limits are recorded in the [implementation report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/native-runtime-performance-implementation-2026-10-31.md). Implemented status takes effect with PR #3545; it does not claim that pending CI or Code Review has completed.

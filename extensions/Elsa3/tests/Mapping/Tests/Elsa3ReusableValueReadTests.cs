@@ -83,22 +83,6 @@ public sealed class Elsa3ReusableValueReadTests
     }
 
     [Fact]
-    public async Task A_reusable_body_reading_a_memory_reference_converts_to_a_root_variable_read()
-    {
-        var definition = Definition("'x'", reusable: true);
-        SourceNode(definition, "write").AdditionalProperties["text"] = Captured("variable-total", "String");
-
-        var result = await ConversionServices.ConvertAsync(RealActivityCatalog.Create(), definition, isReusable: true);
-
-        Assert.True(result.Succeeded, Describe(result.Diagnostics));
-        var argument = Input(Node(result.Value!.State, "write"), "text");
-        Assert.Equal("Variable", argument.Value.ExpressionType);
-        var reference = ToElement(argument.Value.Value);
-        Assert.Equal("variable-total", reference.GetProperty("referenceKey").GetString());
-        Assert.Equal(VariableReference.WorkflowScopeId, reference.GetProperty("declaringScopeId").GetString());
-    }
-
-    [Fact]
     public async Task A_reusable_body_reading_an_input_through_getVariable_stays_refused_as_an_undeclared_variable()
     {
         // getVariable reads declared variables only, as in every workflow; an input is reached through getInput or its

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-03
 
-**Status**: Implemented — [PR #3705](https://github.com/elsa-workflows/elsa-foundation/pull/3705); [evidence](evidence/README.md)
+**Status**: Implemented — [PR #3705](https://github.com/elsa-workflows/elsa-foundation/pull/3705); [evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1198-etl-sql-source/evidence/README.md)
 
 **Input**: The snapshot half of the read side of the fourth criterion of [#2908](https://github.com/elsa-workflows/elsa-foundation/issues/2908): "Both PostgreSQL and SQL Server support snapshot/watermark reads and transactional keyed writes, with real provider-specific recovery evidence. Log CDC is deferred." Keyed writes are [spec 1197](../1197-etl-sql-destination/spec.md). Watermark (incremental) reads are a later slice. Part of [Program #2892](https://github.com/elsa-workflows/elsa-foundation/issues/2892).
 

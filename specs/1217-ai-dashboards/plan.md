@@ -1,6 +1,6 @@
 # Implementation Plan: AI-authored personal and shared dashboards
 
-**13 November delivery:** Source slices and production follow-ups have landed; [delivery slices](delivery-slices.md) and the [evidence ledger](evidence/2026-11-13/README.md) identify exact commits and scoped passes. Final keyboard/editor/Home and resulting-main obligations pass; finishing PR #4444 publishes the independently reviewed evidence and lifecycle closeout.
+**13 November delivery:** Source slices and production follow-ups have landed; [delivery slices](delivery-slices.md) and the [evidence ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1217-ai-dashboards/evidence/2026-11-13/README.md) identify exact commits and scoped passes. Final keyboard/editor/Home and resulting-main obligations pass; finishing PR #4444 publishes the independently reviewed evidence and lifecycle closeout.
 
 **Branch**: `agent/codex/3604-ai-dashboards` | **Date**: 2026-11-06 | **Spec**: [spec.md](spec.md)
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-03
 
-**Status**: Implemented — [PR #3717](https://github.com/elsa-workflows/elsa-foundation/pull/3717); [evidence](evidence/README.md)
+**Status**: Implemented — [PR #3717](https://github.com/elsa-workflows/elsa-foundation/pull/3717); [evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1199-etl-sql-watermark/evidence/README.md)
 
 **Input**: The watermark half of the read side of the fourth criterion of [#2908](https://github.com/elsa-workflows/elsa-foundation/issues/2908): "Both PostgreSQL and SQL Server support snapshot/watermark reads and transactional keyed writes, with real provider-specific recovery evidence." Snapshot reads are [spec 1198](../1198-etl-sql-source/spec.md); keyed writes are [spec 1197](../1197-etl-sql-destination/spec.md). Part of [Program #2892](https://github.com/elsa-workflows/elsa-foundation/issues/2892).
 

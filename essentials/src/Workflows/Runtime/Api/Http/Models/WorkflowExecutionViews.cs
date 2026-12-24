@@ -721,21 +721,13 @@ public sealed record IncidentStateView(
     bool IsBlocking,
     IReadOnlyDictionary<string, string> Metadata)
 {
-    public static IncidentStateView From(IncidentState state, bool canInspectSensitiveValues = false) =>
-        new(
-            state.IncidentId,
-            state.WorkflowExecutionId,
-            state.ActivityExecutionId,
-            state.ExecutableNodeId,
-            state.Severity.ToString(),
-            state.Status.ToString(),
-            IncidentResolutionOutcomeView.From(state.ResolutionOutcome),
-            state.FailureType,
-            canInspectSensitiveValues ? state.Message : "Incident details are redacted.",
-            state.CreatedAt,
-            state.ResolvedAt,
-            state.IsBlocking,
-            ActivityExecutionInspectionDisclosure.Metadata(state.Metadata, canInspectSensitiveValues));
+    public static IncidentStateView From(string workflowExecutionId, string activityExecutionId, string executableNodeId,
+        ActivityExecutionIncidentSummary summary, bool canInspectSensitiveValues = false)
+    {
+        var view = ActivityExecutionIncidentSummaryView.From(summary, canInspectSensitiveValues);
+        return new(view.IncidentId, workflowExecutionId, activityExecutionId, executableNodeId, view.Severity, view.Status, view.ResolutionOutcome,
+            view.FailureType, view.Message, view.CreatedAt, view.ResolvedAt, view.IsBlocking, view.Metadata);
+    }
 }
 
 public sealed record IncidentStrategyReferenceView(string Alias, string Version);

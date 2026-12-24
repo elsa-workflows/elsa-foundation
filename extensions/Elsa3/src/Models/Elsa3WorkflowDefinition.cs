@@ -121,6 +121,9 @@ public sealed class Elsa3ActivityCustomProperties
     public bool CanStartWorkflow { get; set; }
 
     public bool RunAsynchronously { get; set; }
+
+    /// <summary>The activity's own commit strategy; Elsa 4 has none (#6690).</summary>
+    public string? CommitStrategyName { get; set; }
 }
 
 public sealed class Elsa3ActivityMetadata

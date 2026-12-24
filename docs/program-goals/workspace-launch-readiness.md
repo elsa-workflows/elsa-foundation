@@ -10,7 +10,7 @@ Area: human contributor onboarding and review across `elsa-foundation` and `elsa
 
 Steward: Sipke (product owner and accepted ongoing maintenance owner for both repositories; [owner decision](https://github.com/elsa-workflows/elsa-foundation/issues/2428#issuecomment-6033046110)). Final integration, review, verification and closeout are tracked in [#2428](https://github.com/elsa-workflows/elsa-foundation/issues/2428#issuecomment-6042085990). Repository reviewer coverage must be confirmed on scoped issues before it is promised.
 
-Program: [Foundation #2416](https://github.com/elsa-workflows/elsa-foundation/issues/2416). Scheduling: [Project 56](https://github.com/orgs/elsa-workflows/projects/56). Requirements and decisions: [program PRD](../plans/contributor-experience-program.md).
+Program: [Foundation #2416](https://github.com/elsa-workflows/elsa-foundation/issues/2416). Scheduling: [Project 56](https://github.com/orgs/elsa-workflows/projects/56). Requirements and decisions: [program PRD](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/contributor-experience-program.md).
 
 ## Purpose
 
@@ -48,9 +48,9 @@ Sipke accepted ongoing maintenance ownership; the accepted roles, triggers and f
 ## Linked surfaces and history
 
 - [Architecture tour](../architecture-tour.md), [skill catalog](../skills/catalog.md), and [issue-tracker workflow](../agents/issue-tracker.md).
-- [Earlier workspace launch readiness review](../reports/workspace-launch-readiness-review.md) and [agent maturity audit](../reports/agent-maturity-audit.md) remain historical evidence, not current contributor proof.
+- [Earlier workspace launch readiness review](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/workspace-launch-readiness-review.md) and [agent maturity audit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/agent-maturity-audit.md) remain historical evidence, not current contributor proof.
 - [First-user prompt options](../reference/first-user-prompts.md) remain optional assistance; they are not prerequisites for human contributors.
-- [Unfinished-work inventory](../reports/unfinished-work.md) and [program-goals registry](README.md).
+- [Unfinished-work inventory](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md) and [program-goals registry](README.md).
 - [Constitution Readiness](constitution-readiness.md) owns draft-section ratification; [Code Reality And Test Maturity](code-reality-and-test-maturity.md) owns broader code verification.
 - Historical [First-Request / Cold-Start Readiness](first-request-cold-start-readiness.md) is superseded. Its performance measurement remains retired; applicable persistence/activation history is in [EF Core Persistence](ef-core-persistence.md).
 

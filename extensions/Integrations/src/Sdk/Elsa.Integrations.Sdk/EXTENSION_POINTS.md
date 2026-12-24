@@ -35,6 +35,6 @@ The `http` connection type (api-key, basic, bearer), `[ActivityConnection]`, `Co
 ## Cross-references
 
 - Repo-wide index: [`../../../../../EXTENSION_POINTS.md`](../../../../../EXTENSION_POINTS.md).
-- Connections plan: [`../../../../../docs/plans/connections-and-secrets-model.md`](../../../../../docs/plans/connections-and-secrets-model.md).
+- Connections plan: [`../../../../../docs/plans/connections-and-secrets-model.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/connections-and-secrets-model.md).
 - Named credentials (host infrastructure, #2810): not this package.
 - Constitutional basis: §E2.2, §E2.8, §2.22.1.

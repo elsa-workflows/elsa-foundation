@@ -29,6 +29,7 @@ using Elsa.Events;
 using Elsa.Expressions;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
+using Elsa.Expressions.Liquid;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Locking.Core;
 using Elsa.Mediator;
@@ -291,6 +292,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(ExpressionsFeature).Assembly,
                     typeof(JavaScriptFeature).Assembly,
                     typeof(JintFeature).Assembly,
+                    typeof(LiquidExpressionsFeature).Assembly,
                     typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly,
                     typeof(ApiCapabilitiesFeature).Assembly,
                     typeof(TasksFeature).Assembly,
@@ -391,7 +393,8 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             [$"{features}{artifacts}:ConnectionString"] = Sqlite(Path.Join(root, "runtime.db")),
             [$"{features}{artifacts}:RecoveryContinuationSigningKey"] = GeneratedKey(),
             [$"{features}{hosting}:SqlitePath"] = Path.Join(root, "kernel.db"),
-            [$"{features}{hosting}:Tenant"] = TenantId
+            [$"{features}{hosting}:Tenant"] = TenantId,
+            [$"{features}Elsa3Mapping:SourceHttpTimeout"] = "00:01:40"
         };
         foreach (var feature in Features
                      .Concat(withPublishing ? ["Elsa3ImportActivitiesPublishing"] : [])
@@ -412,6 +415,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         "Expressions",
         "JavaScriptExpressions",
         "JavaScriptJintEngine",
+        "Liquid",
         "ActivitiesScripting",
         "ApiCapabilities",
         "Tasks",

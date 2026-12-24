@@ -1,7 +1,7 @@
 using System.Text.Json;
+using Elsa.Secrets.Encryption;
 using Elsa.Weaver.Core.Models;
 using Elsa.Weaver.Tests;
-using Elsa.Secrets.Services;
 
 namespace Elsa.Weaver.Persistence.Tests;
 

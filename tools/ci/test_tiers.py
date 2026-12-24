@@ -91,6 +91,8 @@ def _all(project: str) -> bool:
 
 
 def test_matrix(manifest: dict, shards: list[dict], prefix: str, keep: Keep = _all) -> dict:
+    # The slowest projects start first, so a shard does not end waiting for one of them alone.
+    minutes = {entry["project"]: entry.get("medianMinutes") or 0 for entry in manifest["projects"]}
     include = []
     for shard in shards:
         runs = [run for run in (unit_run(manifest, unit) for unit in shard["units"]) if keep(run["project"])]
@@ -98,7 +100,8 @@ def test_matrix(manifest: dict, shards: list[dict], prefix: str, keep: Keep = _a
             continue
         include.append({
             "shard": f"{prefix}{shard['name']}",
-            "whole": sorted(run["project"] for run in runs if not run["filter"]),
+            "whole": sorted((run["project"] for run in runs if not run["filter"]),
+                            key=lambda project: (-minutes.get(project, 0), project)),
             "split": [run for run in runs if run["filter"]],
         })
     return {"include": include}
@@ -199,8 +202,6 @@ def summary_table(matrices: dict[str, dict]) -> str:
             else:
                 groups = ", ".join(run["group"] for run in entry["split"])
                 lines.append(f"| {name} | {entry['shard']} | {len(entry['whole'])} | {groups} |")
-    if any(entry.get("wholeTestFilters") for entry in matrices["pr"]["include"]):
-        lines.extend(["", "The ETL test project runs except for the worker methods listed in #6604."])
     return "\n".join(lines) + "\n"
 
 
@@ -257,34 +258,6 @@ def affected_summary(decision: affected_tests.Decision | None, matrices: dict[st
     return "\n".join(lines) + "\n\n"
 
 
-# #6604: only these worker-process methods in this audited ETL tree are deferred.
-ETL_PROJECT = "extensions/Etl/tests/Tests/Elsa.Etl.Tests.csproj"
-ETL_TREE = "fb0da42913e61e72e0199b16d2fab5ca0fd4c7f7"
-ETL_WORKER_METHODS = (
-    "Two_http_worker_processes_recover_each_durable_boundary",
-    "Two_http_worker_processes_retry_error_route_after_main_ack_without_early_dispatch_or_double_accounting",
-    "Two_http_worker_processes_honor_source_retry_after_before_capturing_the_page",
-    "Two_http_worker_processes_replay_a_lost_response_with_stable_body_and_effect",
-    "Continuous_worker_processes_resume_from_the_durable_cursor_after_a_kill",
-    "Continuous_worker_processes_killed_repeatedly_keep_a_bounded_window_and_every_record_once",
-)
-
-
-def defer_etl_worker_tests(entries: list[dict], base: str | None, head: str | None) -> None:
-    scheduled = [entry for entry in entries if ETL_PROJECT in entry["whole"]]
-    if not scheduled or not base or not head:
-        return
-    # Include both sides so changing *back* to the qualified tree also receives the full test run.
-    trees = subprocess.run(["git", "rev-parse", f"{base}:extensions/Etl", f"{head}:extensions/Etl"],
-                           capture_output=True, text=True)
-    if trees.returncode or trees.stdout.splitlines() != [ETL_TREE, ETL_TREE]:
-        return
-    test_filter = "&".join(f"FullyQualifiedName!=Elsa.Etl.Tests.EtlRuntimeJourneyTests.{name}"
-                           for name in ETL_WORKER_METHODS)
-    for entry in scheduled:
-        entry["wholeTestFilters"] = {ETL_PROJECT: test_filter}
-
-
 def run_select(args: argparse.Namespace,
                decide: Callable[..., affected_tests.Decision] = affected_tests.compute) -> int:
     with open(args.manifest, encoding="utf-8") as handle:
@@ -300,7 +273,6 @@ def run_select(args: argparse.Namespace,
         matrices = select(manifest, args.tier, keep, build_proof=True)
     if decision is not None and args.tier == "pr":
         mark_focused_builds(manifest, matrices["pr"]["include"])
-        defer_etl_worker_tests(matrices["pr"]["include"], args.base, args.head)
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as output:
             for name, matrix in matrices.items():
@@ -353,7 +325,7 @@ def _pr_bases(trigger: str) -> list[str]:
 
 
 BUILD_NEEDS = ("plan", "pr-shard", "architecture-guards", "generated-maps", "studio-lint-and-test")
-BUILD_IF = "if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'ci' && inputs.tier != 'full') }}"
+BUILD_IF = "if: ${{ !cancelled() && inputs.tier != 'full' }}"
 
 
 def check_workflows(ci: str) -> list[str]:

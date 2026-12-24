@@ -448,7 +448,7 @@ yet options on the module** — do not expect them to work from configuration al
 ## Related docs
 
 - [`identity-configuration.md`](identity-configuration.md) — operator settings, keys, cookie/CSRF hardening, dev defaults, and the production go-live checklist.
-- [`../plans/studio-bearer-token-issuance.md`](../plans/studio-bearer-token-issuance.md) — the design rationale for the bearer-issuance stack (now implemented).
+- [`../plans/studio-bearer-token-issuance.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/studio-bearer-token-issuance.md) — the design rationale for the bearer-issuance stack (now implemented).
 - [`../glossary/elsa.md`](../glossary/elsa.md) — canonical short definitions.
 
 ## Optional managed external admission

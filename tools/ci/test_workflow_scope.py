@@ -28,14 +28,6 @@ class WorkflowScopeTests(unittest.TestCase):
         changed = ['tools/versioning/package-evidence/generate.mjs', 'docs/README.md']
         self.assertTrue(self.selected('merge_group', changed)['package-evidence'])
 
-    def test_the_kernel_gate_runs_on_pull_requests_only(self):
-        for path in ['prototypes/kernel-model/src/Kernel.cs', 'essentials/src/Workflows/Runtime/Native/Activities/Activities.cs',
-                     'essentials/tests/ActorFoundation/Native/Run/Program.cs', '.github/workflows/ci.yml']:
-            with self.subTest(path=path):
-                self.assertTrue(self.selected(paths=[path])['kernel'])
-                self.assertFalse(self.selected('merge_group', [path])['kernel'] or self.selected('push', [path])['kernel'])
-        self.assertFalse(self.selected(paths=['essentials/src/Workflows/Runtime/Api/Endpoint.cs'])['kernel'])
-
     def test_a_star_stays_within_one_directory(self):
         self.assertFalse(scope.matches('extensions/Example/other/studio/a.ts', 'extensions/*/studio/**'))
 

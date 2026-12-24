@@ -1,4 +1,4 @@
-using Elsa.Secrets.Core.Contracts;
+using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 

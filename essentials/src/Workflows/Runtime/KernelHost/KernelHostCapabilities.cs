@@ -28,6 +28,9 @@ public sealed record KernelHostCapabilities(bool Schedules = true, bool Timers =
     /// <summary>The part of these capabilities that decides which activities the host can run.</summary>
     internal Elsa.Activities.ActivityRuntimeCapabilities ForActivities => new(Schedules, Timers, Children, RequestEndpoints);
 
+    /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
+    internal Func<string, bool>? SupportsExpressionLanguage { get; init; }
+
     /// <summary>Why a recurrence is refused on a host without schedule actors.</summary>
     public const string SchedulesUnavailable =
         "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start.";

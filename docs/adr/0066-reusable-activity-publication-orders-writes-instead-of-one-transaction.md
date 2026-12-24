@@ -7,7 +7,7 @@ mechanism, and the retention limit is not, because the redrive delivers the rece
 stranded source reference. Neither is closed in a default host until something schedules the sweep.
 
 Tracking: [issue #1156](https://github.com/elsa-workflows/elsa-foundation/issues/1156).
-Constrained by [ADR 0065](0065-groundwork-persistence-targets-are-named-and-lanes-bind-to-them.md)
+Constrained by [ADR 0065](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0065-groundwork-persistence-targets-are-named-and-lanes-bind-to-them.md)
 (superseded before acceptance; its named-target model is carried forward by the EF target binding).
 
 ## Reconciled to EF Core — 2026-09-16
@@ -21,7 +21,7 @@ structural reason restated in EF terms: an EF transaction is bounded to one phys
 target, so lanes placed in different databases still cannot share a commit.
 
 The cross-module transaction spike ([#1674](https://github.com/elsa-workflows/elsa-foundation/issues/1674),
-findings in [transaction-topology-spike.md](../reports/ef-core-persistence/transaction-topology-spike.md))
+findings in [transaction-topology-spike.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/transaction-topology-spike.md))
 tested this directly and concluded:
 
 - An operation-scoped transaction **owner** may bind one physical target and tenant and enlist the

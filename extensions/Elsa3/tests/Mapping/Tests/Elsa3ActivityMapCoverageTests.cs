@@ -302,10 +302,10 @@ public sealed class Elsa3ActivityMapCoverageTests
 
     /// <summary>
     /// Spec 256: WriteHttpResponse.Content carries any value Elsa 4 sends the same (the body is a JSON value), and its
-    /// content type drops a blank expression. These contracts read the WriteHttpResponse siblings, so no other member uses them.
+    /// content type carries over. The body's contract reads the WriteHttpResponse siblings, so no other member uses it.
     /// </summary>
     [Fact]
-    public void WriteHttpResponse_content_and_content_type_use_the_response_contracts_only()
+    public void Only_the_WriteHttpResponse_content_uses_the_response_body_contract()
     {
         var members = Map.Find("Elsa.WriteHttpResponse")!.Members;
         var content = Assert.Single(members, rule => rule.Elsa3Name == "Content");
@@ -313,11 +313,11 @@ public sealed class Elsa3ActivityMapCoverageTests
         Assert.Equal(Elsa3ValueContract.HttpResponseBody, content.Contract);
         var contentType = Assert.Single(members, rule => rule.Elsa3Name == "ContentType");
         Assert.Equal("ContentType", contentType.Elsa4Key);
-        Assert.Equal(Elsa3ValueContract.HttpResponseContentType, contentType.Contract);
+        Assert.Equal(Elsa3MemberRuleKind.Carry, contentType.Rule);
 
         var users = Map.Entries
             .Where(entry => entry.Members.Any(rule =>
-                rule.Contract is Elsa3ValueContract.HttpResponseBody or Elsa3ValueContract.HttpResponseContentType))
+                rule.Contract is Elsa3ValueContract.HttpResponseBody))
             .Select(entry => entry.Elsa3TypeName);
         Assert.Equal(["Elsa.WriteHttpResponse"], users);
     }
@@ -362,6 +362,10 @@ public sealed class Elsa3ActivityMapCoverageTests
             // #6068: the workflow options pass raises these for a commit strategy and for auto-updated consumers.
             Elsa3ActivityDiagnosticCodes.CommitStrategyNotCarried,
             Elsa3ActivityDiagnosticCodes.ConsumersPinned,
+            // #6290: the terminal-placement rewrite raises this for a computed outcome of a reusable workflow.
+            Elsa3ActivityDiagnosticCodes.ComputedOutcomeUndeclared,
+            // #6932: value-flow lowering raises this for a loop value captured into a workflow variable.
+            Elsa3ActivityDiagnosticCodes.LoopValueNotKept,
             // Spec 1255: the dispatch target contract and the bulk dispatch rewrite raise these for a computed target.
             Elsa3ActivityDiagnosticCodes.DispatchTargetComputed,
             Elsa3ActivityDiagnosticCodes.BulkDispatchTargetComputed,

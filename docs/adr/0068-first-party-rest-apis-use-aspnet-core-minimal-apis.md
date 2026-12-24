@@ -302,7 +302,7 @@ table and generated maps should change only as production migrations alter the s
 
 ## Linked decisions and evidence
 
-- [Endpoint framework and authorization spike](../reports/endpoint-framework-authorization-spike-2026-08.md)
+- [Endpoint framework and authorization spike](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/endpoint-framework-authorization-spike-2026-08.md)
 - [First-party REST API Consolidation program](../program-goals/first-party-rest-api-consolidation.md)
 - [Program issue #1342](https://github.com/elsa-workflows/elsa-foundation/issues/1342)
 - [Architecture decision slice #1343](https://github.com/elsa-workflows/elsa-foundation/issues/1343)
@@ -311,7 +311,7 @@ table and generated maps should change only as production migrations alter the s
 - [Atomic CShells endpoint publication #1345](https://github.com/elsa-workflows/elsa-foundation/issues/1345)
 - [Studio Preferences canary #1347](https://github.com/elsa-workflows/elsa-foundation/issues/1347)
 - [Activities Design migration #1373](https://github.com/elsa-workflows/elsa-foundation/issues/1373)
-- [Activities Design migration evidence](../reports/activities-design-api-migration-2026-08.md)
+- [Activities Design migration evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/activities-design-api-migration-2026-08.md)
 - [Publishing migration #1374](https://github.com/elsa-workflows/elsa-foundation/issues/1374)
-- [Publishing migration evidence](../reports/publishing-api-migration-2026-08.md)
+- [Publishing migration evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/publishing-api-migration-2026-08.md)
 - [Studio management bridge decision](0037-studio-management-bridge-keeps-host-management-key-server-side.md)
