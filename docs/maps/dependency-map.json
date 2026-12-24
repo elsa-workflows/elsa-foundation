@@ -5963,6 +5963,11 @@
           "path": "essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Inspection.Core",
+          "path": "essentials/src/Workflows/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj"
+        },
+        {
           "type": "external",
           "id": "CShells.Abstractions",
           "version": "0.0.36"
