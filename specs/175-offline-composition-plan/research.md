@@ -1,6 +1,6 @@
 # Research: Offline composition plan
 
-The [merged command decision](../../docs/reports/runtime-composition/developer-plan-command-contract.md) is the source of truth for the user task, evidence limits, and secret boundary. This file records implementation decisions for #2001.
+The [merged command decision](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/developer-plan-command-contract.md) is the source of truth for the user task, evidence limits, and secret boundary. This file records implementation decisions for #2001.
 
 | Decision | Evidence and reason | Alternative deferred |
 |---|---|---|

@@ -263,7 +263,7 @@ This is not a license to over-elaborate every cross-domain contribution. The thr
 
 Supports Elsa §E2.2. Moved verbatim from Elsa constitution v5.0.0.
 
-**The seam between Design and Runtime is deferred.** The mechanism by which a workflow flows from Design into Runtime for execution — the carrier type, the activity-contract surfacing, the role of publication, the implications for an `ActivityRegistry` — is **not pinned by this constitution**. It is scheduled for the workflow execution seam follow-up and resurfaces when the Runtime refactor begins; current repo-local findings live in [unfinished work](../reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
+**The seam between Design and Runtime is deferred.** The mechanism by which a workflow flows from Design into Runtime for execution — the carrier type, the activity-contract surfacing, the role of publication, the implications for an `ActivityRegistry` — is **not pinned by this constitution**. It is scheduled for the workflow execution seam follow-up and resurfaces when the Runtime refactor begins; current repo-local findings live in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
 
 ### §E2.2.1 Design sub-domain — the designed contract
 
@@ -281,7 +281,7 @@ Packages:
 
 Runtime owns the *runtime representation* of workflow execution and its own dedicated persistence layer, separate from Design.
 
-Packages (the specific runtime contracts and entities remain governed by the workflow execution seam follow-up recorded in [unfinished work](../reports/unfinished-work.md)):
+Packages (the specific runtime contracts and entities remain governed by the workflow execution seam follow-up recorded in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)):
 
 - `Elsa.Workflows.Runtime.Core` — runtime contracts and the execution engine.
 - `Elsa.Workflows.Runtime.Api`, `Elsa.Workflows.Runtime.Http`, `Elsa.Workflows.Runtime.JavaScript` — runtime surface modules.
@@ -452,7 +452,7 @@ The in-State / out-of-State boundary is enforced by:
 1. **The XML documentation header** on the `WorkflowDefinitionState` record (Unit C FR-003), quoting the scope and pointing at this section.
 2. **PR review discipline** against this constitutional rule — reviewers reject creep.
 
-Automated compile-/build-time enforcement (scope-policy static analyser) is **deferred to a future *Code Analysers* epic** that approaches the platform's static analysis as a unified bundle, rather than shipping ad-hoc per-rule micro-validators. The list of categories in §E2.9.2 will inform the eventual analyser when that epic opens; current repo-local findings live in [unfinished work](../reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
+Automated compile-/build-time enforcement (scope-policy static analyser) is **deferred to a future *Code Analysers* epic** that approaches the platform's static analysis as a unified bundle, rather than shipping ad-hoc per-rule micro-validators. The list of categories in §E2.9.2 will inform the eventual analyser when that epic opens; current repo-local findings live in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
 
 ### §E2.9.5 Reconciliation policy applies here too
 
@@ -477,7 +477,7 @@ The canonical command surface for **mutating** a `WorkflowDefinitionDraft` is a 
 
 This supersedes Unit C's Phase-7 granular-command surface for Draft mutation. The framework-level CQS separation remains unaffected — this rule narrows only the **Draft-mutation** surface within the Design domain.
 
-**Status:** Provisional pending architecture-review ratification. Current repo-local findings live in [unfinished work](../reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
+**Status:** Provisional pending architecture-review ratification. Current repo-local findings live in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md), and planned durable work routes through the shared program-goals planner.
 
 **Cross-references:** §E2.9.1/§E2.9.2 (what State carries — the diff operates over exactly those in-scope fields, layout stays beside State); §E2.6.6 (Sequential vs Background delivery strategies the command uses for the gate vs the per-diff stream).
 
@@ -489,4 +489,4 @@ Supports Elsa §E5. Moved verbatim from Elsa constitution v5.0.0. The two-versio
 
 **Reversibility.** If, e.g., `Elsa.Serialization.Newtonsoft` and `Elsa.Serialization.SystemText` become demanded by applications outside Elsa, they could graduate into separately published features that Elsa's other features pull in via NuGet. The packaging is reversible per framework §2.16 (refactor-cost test) — preserving NuGet identity insulates consumers from the restructuring.
 
-**Minimum project size (framework §2.16.1 — Elsa interpretive note).** Elsa's tree intentionally contains many sub-100-LoC projects; the 2026-07-04 audit ([MD-5 amendment report](../reports/elsa-4-w21-md5-minimum-project-size-amendment.md)) found all 13 of them exempt under the §2.16.1 exemption test, so the guidance ratifies the current shape rather than triggering a merge campaign. An exemption permits a small project; it does not require one: the 2026-09 maintainability pass merged eight of them into their parents where no dependency-direction or packaging reason held them apart. Worked examples per exception class: contracts-only `.Core` seams (`Elsa.Locking.Core`, `Elsa.Caching.Core`), primitives projects (`Elsa.Primitives.Hosting`), provider leaves (`Elsa.Locking.FileSystem`), the §E2.7 migration boundary, Layer-2 helpers (`Elsa.Serialization.Newtonsoft`), and independently-composable `[ShellFeature]` units / cross-domain contribution seams (`Elsa.Http.JavaScript`). The migration-boundary class currently has no live example: the audit's example, `Elsa3.Activities.Design.Import`, measured 56 lines then and has since grown past two thousand, so it no longer needs the exemption, and no Elsa 3 project is under the threshold today. The class stays valid for future boundary projects. New sub-100-LoC projects that fit none of the six classes need the one-sentence justification of §2.16.1.
+**Minimum project size (framework §2.16.1 — Elsa interpretive note).** Elsa's tree intentionally contains many sub-100-LoC projects; the 2026-07-04 audit ([MD-5 amendment report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md5-minimum-project-size-amendment.md)) found all 13 of them exempt under the §2.16.1 exemption test, so the guidance ratifies the current shape rather than triggering a merge campaign. An exemption permits a small project; it does not require one: the 2026-09 maintainability pass merged eight of them into their parents where no dependency-direction or packaging reason held them apart. Worked examples per exception class: contracts-only `.Core` seams (`Elsa.Locking.Core`, `Elsa.Caching.Core`), primitives projects (`Elsa.Primitives.Hosting`), provider leaves (`Elsa.Locking.FileSystem`), the §E2.7 migration boundary, Layer-2 helpers (`Elsa.Serialization.Newtonsoft`), and independently-composable `[ShellFeature]` units / cross-domain contribution seams (`Elsa.Http.JavaScript`). The migration-boundary class currently has no live example: the audit's example, `Elsa3.Activities.Design.Import`, measured 56 lines then and has since grown past two thousand, so it no longer needs the exemption, and no Elsa 3 project is under the threshold today. The class stays valid for future boundary projects. New sub-100-LoC projects that fit none of the six classes need the one-sentence justification of §2.16.1.

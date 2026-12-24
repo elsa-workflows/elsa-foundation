@@ -5,11 +5,11 @@
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page answers design-now question 6.
 
-[Design-now question 6](../reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
+[Design-now question 6](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#to-answer-in-the-design-proposal-before-the-fable-review-owner-decision-12-november)
 asks for observability as a contract: trace context on every message, stable metric names, and operator actions on
 parked messages, inboxes and partitions. Release 1 ships trace context and metrics "in a basic form", and its parked-work
 tooling must support inspect, retry and discard
-([release 1 scope](../reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november)).
+([release 1 scope](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november)).
 This page proposes the contract, where each part lives in the three layers, and what release 1 builds. Retry of parked
 work extends the owner's 13 November Park decision; the owner adopted the extension on 17 November (decision 2).
 

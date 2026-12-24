@@ -5,8 +5,8 @@
 > and the [gate 2 conditions](../program-goals/clean-slate-kernel.md#gate-2-conditions) stay open until it lands.
 > This page describes the standalone prototype's existing storage and identifies proposed additions explicitly.
 
-The [design proposal](../reports/clean-slate-kernel/design-sketch-draft-5.md) owns the design decisions.
-The [walkthrough](../reports/clean-slate-kernel/walkthrough.html) shows how the pieces work together.
+The [design proposal](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) owns the design decisions.
+The [walkthrough](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/walkthrough.html) shows how the pieces work together.
 Use the [Elsa glossary](../glossary/elsa.md) and [framework glossary](../glossary/root.md) for canonical terms;
 this page is a reference for persisted records, their writers and their query paths.
 
@@ -21,7 +21,7 @@ not another physical schema.
 
 **Built in the standalone prototype:** EF Core (SQLite, PostgreSQL, SQL Server and MySQL) and MongoDB with replica-set transactions. Their physical records and current combined `IKernelStore` contract are described below; this is not product-provider acceptance.
 
-**Log profile: planned, not designed.** The later profile would append fenced batches to a Raft-replicated partition log, keep local state and export committed records into read models. Both `IKernelStore` and ownership in `IActorRuntime` are involved. No Log provider, adapter or contract split is implemented. The [round 5 H contract paper](../reports/clean-slate-kernel/log-profile-contract-sketch.md) proposes committed append, ownership, delivery and read-model contracts; a relational provider can implement all four.
+**Log profile: planned, not designed.** The later profile would append fenced batches to a Raft-replicated partition log, keep local state and export committed records into read models. Both `IKernelStore` and ownership in `IActorRuntime` are involved. No Log provider, adapter or contract split is implemented. The [round 5 H contract paper](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/log-profile-contract-sketch.md) proposes committed append, ownership, delivery and read-model contracts; a relational provider can implement all four.
 
 The owner accepted recording a send atomically with sender state, with deduplicated later delivery when cross-partition transactions are unavailable. That future outbox path permits delivery lag; it does not promise exactly-once external effects. The current EF/Mongo shared-store transaction still inserts destination inbox rows atomically, as documented below. Non-owner queries, including lists and counts, belong on read models in the proposed design. The paper does not change today's tables, query paths or APIs.
 

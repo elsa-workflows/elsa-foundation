@@ -32,7 +32,7 @@ The pre-extraction EF behavioral suite inventories are 354 workflow-design tests
 467 activity-design tests. Their focused restore and discovery succeeded at this base;
 full-solution Release discovery found 6,588 tests without executing them. The shared
 fixture scaffold currently has 8 deterministic-fixture tests. See [baseline
-evidence](evidence/baseline.md) for the commands and precise evidence scope.
+evidence](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/093-groundwork-design-persistence/evidence/baseline.md) for the commands and precise evidence scope.
 
 ### T021–T024 shared contract-suite scaffold
 

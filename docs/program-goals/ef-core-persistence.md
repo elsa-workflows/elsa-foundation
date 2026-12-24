@@ -17,17 +17,17 @@ repository and supported compositions.
 execution queue.
 
 [ADR 0073](../adr/0073-ef-core-is-the-only-first-party-persistence-family.md) is the governing
-decision. The [completion ledger](../reports/ef-core-persistence-completion-ledger.md) is the audit
-boundary. Its entry-level registers cover [storage units and implementations](../reports/ef-core-persistence/storage-unit-register.md),
-[tests and backend e2e](../reports/ef-core-persistence/test-and-e2e-register.md),
-[repository surfaces](../reports/ef-core-persistence/repository-surface-register.md), and
-[legacy requirements](../reports/ef-core-persistence/legacy-requirement-register.md). The
+decision. The [completion ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence-completion-ledger.md) is the audit
+boundary. Its entry-level registers cover [storage units and implementations](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/storage-unit-register.md),
+[tests and backend e2e](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/test-and-e2e-register.md),
+[repository surfaces](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/repository-surface-register.md), and
+[legacy requirements](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/legacy-requirement-register.md). The
 [Zero-EF goal](zero-ef-persistence.md) remains superseded historical provenance.
 
 ## Current checkpoint
 
 Complete as of 2026-09-16. Every one of the 95 storage units named in the
-[storage-unit register](../reports/ef-core-persistence/storage-unit-register.md) has a merged EF Core
+[storage-unit register](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/storage-unit-register.md) has a merged EF Core
 implementation across SQLite, SQL Server, PostgreSQL and MySQL; #1763 (`569903c80`) made EF the default
 composition for the Workbench, the Production overlay and the Docker reference host; and #1764
 (`a83c41c1c`) removed every first-party Groundwork and MongoDB surface. #1765 and #1766 closed the
@@ -67,7 +67,7 @@ removes the performance-measurement infrastructure: the five `benchmarks/` proje
 validator), the `HTTP workflow performance` and coverage-ledger workflows, the IAM native-plan CI
 upload, and the `BenchmarkDotNet` package pin and source mapping. Timing-independent correctness found
 in those surfaces was moved into ordinary test projects or mapped to suites that already express it;
-the [test register](../reports/ef-core-persistence/test-and-e2e-register.md) records each disposition.
+the [test register](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence/test-and-e2e-register.md) records each disposition.
 Historical evidence under `docs/reports/evidence/` and in archived reports is retained unchanged, with
 the run ADR 0045 cites archived there as well. No benchmark or performance workflow was run for this
 change, and no claim is made that performance passed.

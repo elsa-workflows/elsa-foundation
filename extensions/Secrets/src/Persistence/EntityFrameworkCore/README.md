@@ -13,7 +13,7 @@ shards for nightly and manual runs. MySQL has had its own migration chain since 
 
 Accepted [ADR 0073](../../../../../docs/adr/0073-ef-core-is-the-only-first-party-persistence-family.md)
 makes EF Core the only first-party durable persistence family. The
-[completion ledger](../../../../../docs/reports/ef-core-persistence-completion-ledger.md)
+[completion ledger](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ef-core-persistence-completion-ledger.md)
 records the switch to EF Core by default (#1763) and removal of the Groundwork backend (#1764).
 
 ## Enable
