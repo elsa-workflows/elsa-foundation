@@ -88,8 +88,7 @@ internal static class PostgresRootPollPlanChecks
         Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the poll plan fixture uses an empty PostgreSQL database");
 
         var store = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
-        await store.CreateAsync(Partitions);
-        await ShippedComposition.InstallHistoryAsync(store, new PostgresRootAdmission(Open, TimeSpan.FromHours(1)), shipped: true, stop);
+        await ProductStore.PrepareAsync(Open, stop, Partitions);
         await store.EnableRootSelfSendsAsync(stop);
         await store.EnableRootJobsAsync(stop);
         await store.EnableRootChildrenAsync(stop);
@@ -152,10 +151,10 @@ internal static class PostgresRootPollPlanChecks
             // A page of rows to pick the targets, and each target's due rows from its earliest: one row each here.
             Check(large.MessageRows <= 3 * limit,
                 $"the {mode} poll visits about one page of due timers however long the backlog ({small.MessageRows} at 10,000 due, {large.MessageRows} at 100,000)");
-            // About seven buffers per row of the page: the due-order index entry and the birth that qualifies it, then the
-            // target's index descent, its row and the birth again. With a smaller backlog the planner may read the partition
-            // with a bitmap instead, which it chooses only while that is cheaper.
-            Check(large.Buffers <= 8 * limit,
+            // About eight buffers per row of the page: the due-order index entry and the birth that qualifies it, then the
+            // target's index descent, its row and the birth again, each birth an exact index lookup. With a smaller backlog the
+            // planner may read the partition with a bitmap instead, which it chooses only while that is cheaper.
+            Check(large.Buffers <= 9 * limit,
                 $"the {mode} poll touches a page's worth of buffers however long the backlog ({small.Buffers} at 10,000 due, {large.Buffers} at 100,000)");
         }
         // Over due rows the planner prices each row's correlated filters high whether or not they run, so its estimate is

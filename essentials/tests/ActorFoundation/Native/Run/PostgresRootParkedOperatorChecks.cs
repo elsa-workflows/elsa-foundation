@@ -1597,14 +1597,12 @@ internal static class PostgresRootParkedOperatorChecks
 
         void ShippedFormatsUnchanged()
         {
-            using var shipped40 = KernelDb.ForPostgresRootShipped(options);
-            using var shipped41 = KernelDb.ForPostgresRootShipped(options);
+            using var product = KernelDb.ForPostgresRootShipped(options);
             Check(RootProfiles.Formats.Where(entry =>
-                    entry.Key != StoreFormat.RootFailedDeliveryRecovery && entry.Key != StoreFormat.RootFailedDeliveryRecovery)
+                    entry.Key != StoreFormat.RootFailedDeliveryRecovery)
                     .All(entry => (entry.Value & RootCapabilities.ParkOpening) == 0 || (entry.Value & RootCapabilities.Termination) == 0) &&
-                shipped40.UsesRootParkedOperators && shipped41.UsesRootParkedOperators &&
-                !shipped40.UsesFailedDeliveryRecovery && shipped41.UsesFailedDeliveryRecovery,
-                "shipped protocols 40 and 41 carry Park with termination, and the qualification formats retain their operator paths");
+                product.UsesRootParkedOperators && product.UsesFailedDeliveryRecovery,
+                "the product store carries Park with termination, and the qualification formats retain their operator paths");
             foreach (var shipped in new Func<DbContextOptions<KernelDb>, KernelDb>[] { KernelDb.ForPostgresRootParkOpening,
                 KernelDb.ForPostgresRootParkInspection, KernelDb.ForPostgresRootParkArrivals, KernelDb.ForPostgresRootParkRecovery,
                 KernelDb.ForPostgresRootOperators, KernelDb.ForPostgresRootTerminations, KernelDb.ForPostgresRootOperatorReplies })
@@ -2855,16 +2853,16 @@ internal static class PostgresRootParkedOperatorChecks
 
         internal async Task InstallAsync(bool createTables)
         {
-            if (createTables)
-                await using (var created = open()) await created.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
-            Cold = Store();
-            await Cold.CreateAsync(PartitionCount);
-            Admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
             await using var profile = open();
-            if (profile.RequiredFormat == StoreFormat.RootFailedDeliveryRecovery)
-                await Cold.InstallPreviewRootSchemaAsync(stop);
+            Cold = Store();
+            Admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
+            if (profile.UsesMigrations) await ProductStore.PrepareAsync(profile, stop, PartitionCount);
             else
+            {
+                if (createTables) await profile.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(stop);
+                await Cold.CreateAsync(PartitionCount);
                 await Admission.InstallAsync(stop);
+            }
             _cursor = await Admission.OpenJournalCursorAsync(stop);
             _reads = new PostgresRootReads(Cold, _cursor, 12);
             // Format 22 has no selected-root ingress; its Recover is admitted directly.

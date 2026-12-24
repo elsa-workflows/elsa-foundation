@@ -22,7 +22,15 @@ internal static class ProductStore
     internal static async Task PrepareAsync(Func<KernelDb> open, CancellationToken token, int partitions = 1)
     {
         await using var db = open();
-        await PrepareAsync(db, token, partitions);
+        if (db.UsesMigrations)
+        {
+            await PrepareAsync(db, token, partitions);
+            return;
+        }
+        // A PostgreSQL qualification profile still brings its own installer.
+        var store = new EfStore(open, postgres: true);
+        await store.CreateAsync(partitions);
+        await store.InstallPreviewRootSchemaAsync(token);
     }
 
     /// <summary>Prepares the file this composition owns and binds the composition to it.</summary>

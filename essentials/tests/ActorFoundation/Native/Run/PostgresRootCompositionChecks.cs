@@ -38,10 +38,9 @@ internal static class PostgresRootCompositionChecks
         }
         catch (ArgumentOutOfRangeException) { Check(true, "a shipped format cannot carry an unshipped capability set"); }
 
-        await store.CreateAsync(1);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await ShippedComposition.InstallHistoryAsync(store, admission, shippedSet, ct);
-        await ShippedComposition.InstallHistoryAsync(store, admission, shippedSet, ct);
+        await ShippedComposition.InstallHistoryAsync(store, Open, admission, shippedSet, ct);
+        await ShippedComposition.InstallHistoryAsync(store, Open, admission, shippedSet, ct);
         await using (var shipped = KernelDb.ForPostgresRootTerminalSelection(options))
         {
             try
@@ -127,7 +126,7 @@ internal static class PostgresRootCompositionChecks
         }
 
         // A second install over the seeded rows resyncs the projector and the Park backfill without losing either mark.
-        await ShippedComposition.InstallHistoryAsync(store, admission, shippedSet, ct);
+        await ShippedComposition.InstallHistoryAsync(store, Open, admission, shippedSet, ct);
         Check(await List(store, parked: null, ct) is [{ Reference: Ended, TerminalRevision: 2, ParkAt: null },
                 { Reference: Parked, TerminalRevision: null, ParkAt: > 0, ParkFault: "parked on purpose" }] &&
             (await History(store, ct)).Items.Count == 2,

@@ -35,9 +35,12 @@ internal static class PostgresHttpOwnerLoss
         Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use a fresh database for the owner-loss fixture.");
         var store = CreateStore(open, fence);
         var admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
-        await store.CreateAsync(1);
-        if (heldEvent) await store.InstallPreviewRootSchemaAsync(stop);
-        else await admission.InstallAsync(stop);
+        if (heldEvent) await ProductStore.PrepareAsync(open, stop);
+        else
+        {
+            await store.CreateAsync(1);
+            await admission.InstallAsync(stop);
+        }
         var scope = EmbeddedTenant.Bind(Tenant);
         var receiver = new PostgresDirectRequests(admission, store, Receiver);
         var arrivals = new ConcurrentQueue<Reply>();

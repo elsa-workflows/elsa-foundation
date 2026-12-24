@@ -46,10 +46,9 @@ internal static class PostgresRootComposedInstallChecks
             Check(!shipped.SupportsRootWorkflowHistory, "the shipped retirement profile still refuses workflow history");
 
         var cold = Store();
-        await cold.CreateAsync(1);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await ShippedComposition.InstallHistoryAsync(cold, admission, shippedSet, stop);
-        await ShippedComposition.InstallHistoryAsync(cold, admission, shippedSet, stop);
+        await ShippedComposition.InstallHistoryAsync(cold, Open, admission, shippedSet, stop);
+        await ShippedComposition.InstallHistoryAsync(cold, Open, admission, shippedSet, stop);
         Check(true, "a second install over the composed install keeps every definition");
 
         // A root of the real store path: started, finished, then retired by a selected Delete.
@@ -109,7 +108,7 @@ internal static class PostgresRootComposedInstallChecks
             """, stop);
         // On a profile whose writer keeps the list and history (#6350), the seed's raw update is projected the way a writer does.
         await EfStore.WriteRootListAsync(db, "0/parked", header, stop);
-        await ShippedComposition.InstallHistoryAsync(cold, admission, shippedSet, stop);
+        await ShippedComposition.InstallHistoryAsync(cold, Open, admission, shippedSet, stop);
         Check(true, "reinstalling over roots, history and a retired marker keeps every definition");
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "Instances" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write("parked on purpose")},
@@ -201,6 +200,8 @@ internal static class PostgresRootComposedInstallChecks
             foreach (var (relation, label) in new[] { ("FoundationActorList", "actor list"), ("KernelStoreVersions", "kernel marker"),
                 ("FoundationWorkflowHistory", "history table"), ("FoundationWorkflowHistoryFormat", "history format") })
             {
+                // The product store keeps its history format in the store marker.
+                if (shippedSet && relation == "FoundationWorkflowHistoryFormat") continue;
                 await db.Database.ExecuteSqlRawAsync($"""CREATE TABLE {ShadowSchema}."{relation}" AS TABLE "{relation}" """, stop);
                 await Refused(() => History(shadow), "the history reader refuses a shadowed " + label);
                 await db.Database.ExecuteSqlRawAsync($"""DROP TABLE {ShadowSchema}."{relation}" """, stop);

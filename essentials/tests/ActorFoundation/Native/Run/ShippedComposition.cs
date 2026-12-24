@@ -7,13 +7,14 @@ namespace Kernel.Native.Run;
 // format numbers stay, so a shipped profile still refuses their markers; the checks use the current shipped capabilities.
 internal static class ShippedComposition
 {
-    internal static async Task InstallHistoryAsync(EfStore store, PostgresRootAdmission admission, bool shipped, CancellationToken token)
+    internal static async Task InstallHistoryAsync(EfStore store, Func<KernelDb> open, PostgresRootAdmission admission, bool shipped, CancellationToken token)
     {
         if (shipped)
         {
-            await store.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(open, token);
             return;
         }
+        await store.CreateAsync(1);
         await admission.InstallAsync(token);
         await store.InstallRootWorkflowHistoryAsync(token);
     }

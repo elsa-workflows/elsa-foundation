@@ -724,6 +724,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     {
         var count = partitions ?? (postgres ? Defaults.ServerPartitions : Defaults.SqlitePartitions);
         await using var db = create();
+        if (db.UsesMigrations) throw new NotSupportedException("The EF migrations create this store.");
         RefuseSqliteShippedRuntime(db);
         await db.Database.EnsureCreatedAsync();
         await RequireStoreVersionsAsync(db, CancellationToken.None);

@@ -209,8 +209,7 @@ internal static partial class KernelAuthoredEventChecks
                 retainReceipts ? SqliteEmbeddedFoundation.ForEventStartReceiptsQualification(path, node, model.Type, (_, _) => ValueTask.FromResult(true)) :
                 eventStarts ? SqliteEmbeddedFoundation.ForEventStartsQualification(path, node, model.Type) :
                 SqliteEmbeddedFoundation.ForAuthoredEventsQualification(path, node, model.Type);
-            if (failedDeliveryRecovery) await sqlite.InstallAsync(token);
-            else await sqlite.InstallAsync(token);
+            await sqlite.InstallAsync(token);
             var options = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
             KernelDb Open() => KernelDb.ForSqliteRootShipped(options, failedDeliveryRecovery ? StoreFormat.RootFailedDeliveryRecovery :
@@ -259,12 +258,7 @@ internal static partial class KernelAuthoredEventChecks
         {
             await using var database = OpenPostgres();
             Check(await PostgresFixtureDatabase.IsEmptyAsync(database, token), "the PostgreSQL fixture uses a dedicated empty database");
-            if (failedDeliveryRecovery) await ProductStore.PrepareAsync(database, token);
-            else
-            {
-                var cold = new EfStore(OpenPostgres, postgres: true);
-                await ProductStore.PrepareAsync(OpenPostgres, token);
-            }
+            await ProductStore.PrepareAsync(OpenPostgres, token);
         }
         var requests = publicEventHost?.ProtectsStarts == true || failedDeliveryRecovery
             ? PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenPostgres, node, model.Type, Protect,

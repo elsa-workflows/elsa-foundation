@@ -33,9 +33,12 @@ internal static class PostgresHeldStartChecks
         await using (var db = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
-        await store.CreateAsync(1);
-        if (protectedStarts) await store.InstallPreviewRootSchemaAsync(stop);
-        else await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
+        if (protectedStarts || shipped) await ProductStore.PrepareAsync(Open, stop);
+        else
+        {
+            await store.CreateAsync(1);
+            await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).InstallAsync(stop);
+        }
 
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("orders", TestWf.Sequence("main",
