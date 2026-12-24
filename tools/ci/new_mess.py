@@ -26,8 +26,10 @@ NOT_PRODUCTION = re.compile(r"/(tests?|Migrations|Templates|Testing)/|\.Testing/
 MENTIONS = re.compile(r"\.(csproj|props|targets|json|razor)$|/EXTENSION_POINTS\.md$")
 NOT_MENTIONS = re.compile(r"/tests?/|/packages\.lock\.json$|^(docs|specs|prototypes)/")
 
-COMMENT_OR_LITERAL = re.compile(
-    r'"""[\s\S]*?"""|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*[\s\S]*?\*/')
+COMMENT = r'//[^\n]*|/\*[\s\S]*?\*/'
+LITERAL = r'"""[\s\S]*?"""|@"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\''
+COMMENT_OR_LITERAL = re.compile(f"(?P<literal>{LITERAL})|{COMMENT}")
+SPACE_OR_LITERAL = re.compile(f"(?P<literal>{LITERAL})|\\s+")
 WORD = re.compile(r"[A-Za-z_]\w*")
 TYPE = re.compile(
     r"^[ \t]*(?:(?:public|internal|private|protected|file|sealed|static|abstract|partial|readonly|unsafe|ref)\s+)*"
@@ -49,44 +51,50 @@ def is_mention(path: str) -> bool:
     return bool(MENTIONS.search(path)) and not NOT_MENTIONS.search(path)
 
 
+def blank(match: re.Match[str]) -> str:
+    return re.sub(r"[^\n]", " ", match[0])
+
+
 def without_comments(source: str) -> str:
-    return COMMENT_OR_LITERAL.sub(
-        lambda match: "\n" * match[0].count("\n") if match[0].startswith(("//", "/*")) else match[0], source)
+    return COMMENT_OR_LITERAL.sub(lambda match: match["literal"] or blank(match), source)
 
 
 class SourceFile:
     def __init__(self, path: str, text: str):
         self.path = path
-        self.lines = text.count("\n")
+        self.lines = text.count("\n") + (not text.endswith("\n"))
         self.types: list[str] = []
         self.methods: list[tuple[str, str]] = []
         if not is_production(path):
             self.words = Counter(set(WORD.findall(text)))
             return
         code = without_comments(text)
+        # Same length as code, so a position in one is a position in the other.
+        structure = COMMENT_OR_LITERAL.sub(blank, text)
         self.words = Counter(WORD.findall(code))
-        has_extension_methods = bool(EXTENSION_METHOD.search(code))
-        for match in TYPE.finditer(code):
-            preceded_by_attribute = code[:match.start()].rstrip().endswith("]")
+        has_extension_methods = bool(EXTENSION_METHOD.search(structure))
+        for match in TYPE.finditer(structure):
+            preceded_by_attribute = structure[:match.start()].rstrip().endswith("]")
             if not (preceded_by_attribute or has_extension_methods or DISCOVERED.search(match[1] + match[2])):
                 self.types.append(match[1])
-        for match in METHOD.finditer(code):
-            body = block(code, match.end() - 1)
-            normalized = re.sub(r"\s+", "", body)
+        for match in METHOD.finditer(structure):
+            start = match.end() - 1
+            body = code[start:block_end(structure, start)]
+            normalized = SPACE_OR_LITERAL.sub(lambda part: part["literal"] or "", body)
             if body.count("\n") >= MIN_COPIED_LINES and len(normalized) >= MIN_COPIED_CHARACTERS:
                 self.methods.append((match[1], normalized))
 
 
-def block(code: str, start: int) -> str:
+def block_end(structure: str, start: int) -> int:
     depth = 0
-    for index in range(start, len(code)):
-        if code[index] == "{":
+    for index in range(start, len(structure)):
+        if structure[index] == "{":
             depth += 1
-        elif code[index] == "}":
+        elif structure[index] == "}":
             depth -= 1
             if depth == 0:
-                return code[start:index]
-    return code[start:]
+                return index
+    return len(structure)
 
 
 class Tree:

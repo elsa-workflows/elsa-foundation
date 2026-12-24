@@ -45,6 +45,11 @@ class UnusedTypeTests(unittest.TestCase):
         self.assertEqual([], problems(tree(), head))
 
 
+    def test_a_type_declared_inside_a_string_passes(self):
+        head = tree(Template='[Used]\nclass Template { string s = """\nclass Example\n{\n}\n"""; }\n')
+        self.assertEqual([], problems(tree(), head))
+
+
 class CopiedMethodTests(unittest.TestCase):
     def test_only_a_new_copy_fails(self):
         def holder(name):
@@ -55,9 +60,18 @@ class CopiedMethodTests(unittest.TestCase):
         self.assertEqual([], problems(two, two))
 
 
+    def test_methods_that_differ_only_in_a_string_are_not_copies(self):
+        def holder(name, text):
+            return f"[Used]\nclass {name}\n{{\n{COPIED.replace('return values[0]', f'return Find({text})')}}}\n"
+
+        for first, second in (('"a b"', '"ab"'), ('"}" + 1', '"}" + 2')):
+            with self.subTest(first=first):
+                self.assertEqual([], problems(tree(), tree(A=holder("A", first), B=holder("B", second))))
+
+
 class SizeTests(unittest.TestCase):
     def test_only_a_file_that_crosses_the_line_limit_fails(self):
-        small, large = tree(A="\n" * MAX_SOURCE_LINES), tree(A="\n" * (MAX_SOURCE_LINES + 1))
+        small, large = tree(A="\n" * MAX_SOURCE_LINES), tree(A="\n" * MAX_SOURCE_LINES + "// end")
         self.assertEqual(1, len(problems(small, large)))
         self.assertEqual([], problems(large, large))
 
