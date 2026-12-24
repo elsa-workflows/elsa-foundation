@@ -364,6 +364,16 @@ The `ActorFoundation` file first checks the database, and stops without changes 
 
 It does not compare the tables themselves, so a missing index or column goes unnoticed.
 
+## SQL Server
+
+Run each file with `sqlcmd -I -b -i <file>`. Both flags matter:
+
+- Without `-b`, `sqlcmd` continues after an error and still exits 0, so a pipeline would report success for a partial change.
+- Without `-I`, `sqlcmd` turns `QUOTED_IDENTIFIER` off. Some `CREATE INDEX` statements then fail, also on a new database.
+
+A failure leaves the migration history table behind, and the migrations before it stay applied
+([#7149](https://github.com/elsa-workflows/elsa-foundation/issues/7149)).
+
 ## MySQL
 
 A MySQL `.sql` file carries one `elsa_migrate_<module-slug>` stored procedure, which it creates, calls and
@@ -381,4 +391,5 @@ consequences for whoever applies it:
   is a client directive that is never sent to the server; a raw ADO client has to consume it itself.
 
 The file carries no `START TRANSACTION`/`COMMIT`: MySQL commits implicitly on every DDL statement, so the
-pair EF emits would promise an atomicity the server cannot deliver.
+pair EF emits would promise an atomicity the server cannot deliver. After a failure, the statements before it stay applied. Do
+not run the client with `--force`: it then continues after an error and exits 0.
