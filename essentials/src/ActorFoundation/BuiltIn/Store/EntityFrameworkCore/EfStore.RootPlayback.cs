@@ -145,6 +145,7 @@ public sealed partial class EfStore
 
     internal static async Task RequirePostgresPlaybackAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var check = FormattableStringFactory.Create($$"""
             SELECT {{PostgresPlaybackReady("marker.tableoid", db.UsesRootPlaybackDescendants)}} AS "Value"
             FROM "KernelStoreVersions" marker WHERE marker."Id" = {0}

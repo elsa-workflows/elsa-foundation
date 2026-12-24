@@ -645,6 +645,7 @@ internal static class StoreDefinitionsRevision
 
     internal static StoreVersionEntity? Seed(KernelDb db)
     {
+        if (db.UsesMigrations) return null;
         if (db.RequiredFormat == StoreFormat.SqlServerMySqlDefinitionsQualification)
             return new StoreVersionEntity
             {

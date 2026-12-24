@@ -9,9 +9,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 /// one history table covers them all.
 /// </summary>
 /// <remarks>
-/// Slice 1 of ADR 0102: the engine still creates and uses its tables through its own installer. A test compares the
-/// tables both create. The assembly declares no <c>[EfModule]</c> until startup uses the migrations: the operator commands
-/// apply every declared module, and would create these tables beside or before the installer's.
+/// The migrations create the tables of the store that Elsa ships (ADR 0102). The engine reads and writes them through its own context,
+/// <c>KernelDb</c>. The store profiles that only tests use still create their tables themselves.
 /// </remarks>
 public abstract class ActorFoundationDbContext(DbContextOptions options) : DbContext(options)
 {

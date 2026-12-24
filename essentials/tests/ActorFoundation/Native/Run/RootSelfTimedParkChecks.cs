@@ -45,11 +45,11 @@ internal static class RootSelfTimedParkChecks
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
             var ingress = new PostgresRootIngress(pg, Probe.ActorType, authorizeRecover: (_, _) => true);
-            if (postgres)
+            if (retryFailed) await ProductStore.PrepareAsync(db, token);
+            else if (postgres)
             {
                 await store.CreateAsync(1);
-                if (retryFailed) await store.InstallPreviewRootSchemaAsync(token);
-                else await pg.InstallAsync(token);
+                await pg.InstallAsync(token);
             }
             else await EfStore.InstallSqliteShippedAsync(db, 1, token);
 
@@ -206,21 +206,6 @@ internal static class RootSelfTimedParkChecks
                 var completed = await DriveAsync(reopened, row => row.Status == InstanceStatus.Finished);
                 Check(completed.Revision > running.Revision && probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Results == 1,
                     "another owner finishes the same root without replaying the recovered timer or unrelated arrivals");
-                if (postgres)
-                {
-                    await reopened.DisposeAsync();
-                    await db.Database.ExecuteSqlRawAsync("""DROP TABLE "FoundationParkSkippedEvents" """, token);
-                    try
-                    {
-                        await Kernel.Foundation.Postgres.PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(options.Options,
-                            Probe.ActorType, protectsStarts: false, publisherScope: null, sharedDatabase: false, token);
-                        throw new InvalidOperationException("The installed protocol opened with an incomplete suppression schema.");
-                    }
-                    catch (StoreFormatException error) when (error.Message.Contains("failed-delivery recovery table", StringComparison.Ordinal))
-                    {
-                        Console.WriteLine("ok the established PostgreSQL installer refuses a missing suppression table");
-                    }
-                }
                 return 0;
             }
             probe.ChangeRecipe = true;

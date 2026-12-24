@@ -73,6 +73,7 @@ public sealed partial class EfStore
 
     private static async Task RequirePostgresAssignmentSchemaAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         if (!await db.Database.SqlQueryRaw<bool>("""
             SELECT (
                 SELECT count(*) = 3 FROM pg_catalog.pg_class relation

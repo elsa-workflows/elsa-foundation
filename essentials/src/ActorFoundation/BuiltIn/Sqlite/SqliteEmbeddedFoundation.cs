@@ -38,7 +38,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         return new(databasePath, node, actorType, qualificationFormat: null, protectRootStart, publisherScope);
     }
 
-    /// <summary>Binds a fresh SQLite store with exact failed-delivery recovery.</summary>
+    /// <summary>Binds the SQLite store that the EF migrations of the Actor Foundation create.</summary>
     public static SqliteEmbeddedFoundation WithFailedDeliveryRecovery(string databasePath, string node, string actorType,
         ProtectRootStartAsync protectRootStart, Contract.BoundScope? publisherScope)
     {
@@ -237,12 +237,24 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
         UsesShippedProfile && RootProfiles.Shipped.HasFlag(RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage);
 
     /// <summary>Installs or verifies the file and binds future operations to its resolved path.</summary>
-    public async Task InstallShippedAsync(CancellationToken cancellationToken = default)
+    public Task InstallShippedAsync(CancellationToken cancellationToken = default) => InstallAsync(migrate: null, cancellationToken);
+
+    /// <summary>
+    /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, writes the starting rows of a
+    /// new store or checks that an existing one belongs to this host, and binds future operations to the resolved path.
+    /// </summary>
+    public Task PrepareStoreAsync(Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(migrate);
+        return InstallAsync(migrate, cancellationToken);
+    }
+
+    private async Task InstallAsync(Func<string, CancellationToken, Task>? migrate, CancellationToken cancellationToken)
     {
         await installation.WaitAsync(cancellationToken);
         try
         {
-            var verified = await SqliteEmbeddedHosting.InstallShippedFileAsync(installedPath ?? path, cancellationToken, qualificationFormat, publicEventHost);
+            var verified = await SqliteEmbeddedHosting.InstallShippedFileAsync(installedPath ?? path, cancellationToken, qualificationFormat, publicEventHost, migrate);
             Volatile.Write(ref installedPath, verified);
         }
         finally { installation.Release(); }

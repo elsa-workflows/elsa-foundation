@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Persistence.Core.Models;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.Core.Extensions;
@@ -39,9 +40,10 @@ internal abstract class KernelShellStorage
     /// <summary>Whether the kernel uses the Runtime store's connection string, after <see cref="ResolveAtomicModeAsync"/>.</summary>
     internal bool SharesRuntimeConnection { get; private set; }
     private bool _resolved;
-    /// <summary>Installs the kernel store into a database the Runtime store shares, before the EF modules migrate into it:
-    /// the Actor Foundation installs only into an empty database or its own store.</summary>
-    internal virtual Task InstallBeforeMigrationsAsync(CancellationToken token) => Task.CompletedTask;
+    /// <summary>Whether a start applies pending migrations or refuses them, as for every other EF module.</summary>
+    internal EfMigrateOptions MigrateOptions { get; set; } = new();
+    /// <summary>Applies or validates the kernel's migrations and writes a new store's starting rows. It can run again.</summary>
+    internal virtual Task PrepareStoreAsync(CancellationToken token) => Task.CompletedTask;
     /// <summary>Binds a kernel configured without a connection string to the Runtime store's; false when it has its own.</summary>
     internal virtual bool BindRuntimeConnection(string connectionString) => false;
     /// <summary>The kernel's connection string when it can share a transaction with the Runtime store, otherwise null.</summary>
@@ -333,8 +335,16 @@ internal abstract class KernelShellStorage
                     _ => SqliteEmbeddedFoundation.WithRootStartProtection(path, node, WorkflowActor.ActorType, protectRootStart, publisherScope)
                 };
             }
-            await Foundation.InstallShippedAsync(token);
+            if (profile == Profile.Shipped) await Foundation.PrepareStoreAsync(MigrateAsync, token);
+            else await Foundation.InstallShippedAsync(token);
         }
+
+        internal override Task PrepareStoreAsync(CancellationToken token) => profile == Profile.Shipped
+            ? SqliteEmbeddedHosting.PrepareStoreAsync(path, WorkflowActor.ActorType, protectsStarts: true, publisherScope, MigrateAsync, token)
+            : Task.CompletedTask;
+
+        private Task MigrateAsync(string connectionString, CancellationToken token) =>
+            ActorFoundationMigrations.ApplySqliteAsync(connectionString, MigrateOptions, token);
 
         public override Task<RootStartProof> ConfirmPreparedStartAsync(BoundScope scope, ActorRef actor, string issuance,
             CancellationToken token) => Foundation.ConfirmPreparedStartAsync(scope, actor, issuance, token);
@@ -427,10 +437,12 @@ internal abstract class KernelShellStorage
         internal override string? AtomicAdmissionConnectionString => _connectionString;
         internal override bool SupportsAtomicAdmission => true;
 
-        internal override Task InstallBeforeMigrationsAsync(CancellationToken token) => _profile == Profile.Shipped
-            ? PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
-                sharedDatabase: true, token)
-            : Task.CompletedTask;
+        internal override async Task PrepareStoreAsync(CancellationToken token)
+        {
+            if (_profile != Profile.Shipped) return;
+            await ActorFoundationMigrations.ApplyPostgreSqlAsync(_connectionString!, MigrateOptions, token);
+            await PostgresPreviewHosting.PrepareStoreAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope, token);
+        }
 
         internal override bool BindRuntimeConnection(string connectionString)
         {
@@ -500,10 +512,7 @@ internal abstract class KernelShellStorage
                     await PostgresPreviewHosting.InstallManagedSchedulesQualificationAsync(_options, token);
                     break;
                 default:
-                    // A store that shares the Runtime database installs beside the tables other modules (or host-owned
-                    // migrations such as OpenIddict's) created before the shell started (#6350).
-                    await PostgresPreviewHosting.InstallFailedDeliveryRecoveryAsync(_options, WorkflowActor.ActorType, protectsStarts: true, _publisherScope,
-                        sharedDatabase: SharesRuntimeConnection, token);
+                    await PrepareStoreAsync(token);
                     break;
             }
             if (TakesPreparedStarts)

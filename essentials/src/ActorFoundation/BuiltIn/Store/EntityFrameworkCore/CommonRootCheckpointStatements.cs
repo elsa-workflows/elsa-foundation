@@ -122,6 +122,7 @@ internal sealed partial class PostgresRootCheckpointStatements : CommonRootCheck
 
     internal override async Task RequireValuesAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         if (!await db.Database.SqlQueryRaw<bool>("""
             SELECT to_regclass('"FoundationRootValues"') IS NOT NULL AS "Value"
             """).SingleAsync(token))

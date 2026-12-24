@@ -9,7 +9,7 @@ Every first-party EF module ships one migration set per provider (Sqlite, SqlSer
 compiled into the module assembly under `Migrations/<Context>/<Provider>/`, with its own history table.
 `tools/ef/Elsa.EntityFrameworkCore.Tooling` is the shared design-time startup project: it holds the provider
 engines and one `ModuleDesignTimeFactory` line per provider-derived context. Add a line there when a module
-gains a context. One exception: the engine's schema (`ActorFoundation`) has PostgreSQL and SQLite only, and is not a module yet
+gains a context. The engine (`ActorFoundation`) has PostgreSQL and SQLite only
 (ADR 0102). `module-migrate.sh` also builds this same project as the `--host` it points the
 `dotnet elsa persistence` CLI at (#1878) — every first-party module and every provider engine, in one place.
 
@@ -18,7 +18,7 @@ bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initi
 bash tools/ef/generate-module-migrations.sh --runtime-incremental MigrationName # retain Runtime history
 bash tools/ef/generate-module-migrations.sh --design-incremental MigrationName # retain Design history
 bash tools/ef/module-migrate.sh pending                        # CI-safe: fails on an unmigrated model change
-bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module
+bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module except the engine
 bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CONNECTION
 bash tools/ef/module-migrate.sh script PostgreSql db/migrations  # reviewable SQL, no database needed
 bash tools/ef/module-migrate.sh script-check db/migrations       # CI-safe: fails on edited/stale SQL
@@ -29,7 +29,8 @@ CLI (`essentials/src/Cli`, [spec 171](../../specs/171-persistence-script-cli/spe
 implementation of the same behavior; they no longer drive `dotnet ef` themselves. `pending` alone still does,
 because it needs no host closure, only this tooling project's own compiled model. `[modules]` selects by the
 CLI's own canonical module names (`dotnet elsa persistence list`), comma-separated — not the context-name
-regex this script used to take — and defaults to every module.
+regex this script used to take — and defaults to every module except the engine (`ActorFoundation`). A host finds the
+engine's database through settings of its own, so run it by name, with its own connection and without a schema.
 
 Elsa is pre-release with no production data, so a module keeps a single `Initial` migration per provider
 that is regenerated whenever its model changes; Secrets keeps its historical chain. The generator rewrites

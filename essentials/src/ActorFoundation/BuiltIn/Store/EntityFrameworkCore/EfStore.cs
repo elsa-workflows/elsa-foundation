@@ -147,6 +147,12 @@ public class KernelDb : DbContext
                 : new(options, format, capabilities);
 
     internal bool SqliteShippedInstall { get; }
+    /// <summary>
+    /// Whether the EF migrations create this store. It then has one version marker, and nothing compares its tables with a copy.
+    /// The other formats are qualification profiles, which install themselves until they are removed.
+    /// </summary>
+    internal bool UsesMigrations => RequiredFormat == StoreFormat.RootFailedDeliveryRecovery;
+
     internal bool UsesSqliteShippedInstall => SqliteShippedInstall && Database.IsSqlite();
     internal SqliteAdmissionDefinitions? SqliteRuntimeDefinitions { get; }
     internal bool UsesSqliteRootRuntime => SqliteRuntimeDefinitions is not null && UsesSqliteShippedInstall;
@@ -719,21 +725,12 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// partitions (K1 slice 7), each with its own fence row, on a server database and on SQLite. Opening a database that
     /// has its rows already checks the count, and refuses another (definite).
     /// </summary>
-    public Task CreateAsync(int? partitions = null) => CreateAsync(partitions, sharedDatabase: false);
-
-    /// <summary>
-    /// <paramref name="sharedDatabase"/>: the database already holds other modules' tables and none of this store's (#6350).
-    /// EnsureCreated creates no table in a database that has any, so the store's tables are created explicitly.
-    /// </summary>
-    internal async Task CreateAsync(int? partitions, bool sharedDatabase)
+    public async Task CreateAsync(int? partitions = null)
     {
         var count = partitions ?? (postgres ? Defaults.ServerPartitions : Defaults.SqlitePartitions);
         await using var db = create();
         RefuseSqliteShippedRuntime(db);
-        if (sharedDatabase)
-            await db.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalDatabaseCreator>().CreateTablesAsync();
-        else
-            await db.Database.EnsureCreatedAsync();
+        await db.Database.EnsureCreatedAsync();
         await RequireStoreVersionsAsync(db, CancellationToken.None);
         if (enableCommitWindow)
         {

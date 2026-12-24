@@ -9,7 +9,8 @@ internal static class EfToolingTargetSelection
         EfPersistencePreparationResult preparation,
         IReadOnlyList<string> discovered,
         EfToolingSelection? selection,
-        string? resource)
+        string? resource,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>>? leaveOut = null)
     {
         if (preparation.RefusalCodes.Count > 0)
             throw EfToolingRefusal.Resolution(preparation.RefusalCodes[0],
@@ -48,6 +49,9 @@ internal static class EfToolingTargetSelection
         var catalog = discovered.ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (selected.Any(name => !catalog.Contains(name)))
             throw EfToolingRefusal.Resolution("unknown-module", "A selected module is not declared in this host closure.");
+
+        // Before the scope check: a module that is left out need not belong to the selected resource.
+        selected = leaveOut?.Invoke(selected) ?? selected;
 
         var resolvedByFeature = participants.ToDictionary(participant => participant.Participant.FeatureId,
             StringComparer.OrdinalIgnoreCase);

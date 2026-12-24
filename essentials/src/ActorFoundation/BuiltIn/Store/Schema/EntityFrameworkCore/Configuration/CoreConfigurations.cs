@@ -11,7 +11,16 @@ internal sealed class StoreVersionConfiguration : IEntityTypeConfiguration<Store
         b.ToTable("KernelStoreVersions");
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
+        b.HasData(Version(1));
     }
+
+    internal static StoreVersionEntity Version(int id) => new()
+    {
+        Id = id,
+        StoreSchema = ActorFoundationEfModule.StoreSchema,
+        MessageProtocol = ActorFoundationEfModule.MessageProtocol,
+        JournalCodec = ActorFoundationEfModule.JournalCodec
+    };
 }
 
 internal sealed class PartitionConfiguration : IEntityTypeConfiguration<PartitionEntity>

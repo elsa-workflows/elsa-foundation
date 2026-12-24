@@ -112,6 +112,7 @@ internal static class RootScheduleControls
 
     internal static async Task RequirePostgresDefinitionsAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var valid = await db.Database.SqlQueryRaw<bool>("""
             WITH relation AS (
                 SELECT r.oid, inventory.oid AS "Inventory"

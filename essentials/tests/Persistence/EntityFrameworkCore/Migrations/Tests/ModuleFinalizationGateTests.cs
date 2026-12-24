@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CShells.Lifecycle;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.SchemaFinalization;
 using Elsa.Persistence.EntityFramework.Tests;
@@ -148,6 +149,14 @@ public sealed class ModuleFinalizationGateTests : IAsyncLifetime
             using var context = ModuleContextCatalog.Create(type, ModuleContextCatalog.PlaceholderConnection(provider));
             var families = EfSchemaModuleFamilies.ForContext(type) ?? throw new InvalidOperationException($"{type.Name} belongs to no EF module.");
             var stamped = context.Model.GetEntityTypes().Where(EfSchemaModuleFamilies.IsStamped).ToArray();
+
+            // The engine versions its whole store in one marker row, so it declares no family and no table of its own has a stamp (ADR 0102).
+            if (families.Module == ActorFoundationEfModule.ModuleName)
+            {
+                Assert.Empty(families.Chains);
+                Assert.Empty(stamped);
+                continue;
+            }
 
             Assert.NotEmpty(families.Chains);
             foreach (var entity in stamped)

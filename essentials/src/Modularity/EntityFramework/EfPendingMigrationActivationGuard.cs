@@ -82,6 +82,10 @@ public sealed class EfPendingMigrationActivationGuard(IServiceProvider services,
             if (EfModuleCatalog.Find(modules, module) is not { } descriptor)
                 continue;
 
+            // This guard cannot tell which database such a module uses. The feature's own start applies the policy.
+            if (descriptor.ConnectsItself)
+                continue;
+
             foreach (var source in Sources(feature, usage, module, enabled, usages))
             {
                 cancellationToken.ThrowIfCancellationRequested();

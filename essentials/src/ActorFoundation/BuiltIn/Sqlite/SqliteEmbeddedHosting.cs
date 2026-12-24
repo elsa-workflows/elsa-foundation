@@ -60,8 +60,23 @@ public static partial class SqliteEmbeddedHosting
         CancellationToken cancellationToken = default) =>
         InstallShippedFileAsync(databasePath, cancellationToken, publicEventHost: new(actorType, protectsStarts));
 
+    /// <summary>
+    /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, then writes the starting rows of a
+    /// new store or checks that an existing one belongs to this host. The EF migrations of the Actor Foundation create its tables.
+    /// </summary>
+    public static Task PrepareStoreAsync(string databasePath, string actorType, bool protectsStarts, Contract.BoundScope? publisherScope,
+        Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(migrate);
+        if (publisherScope is { IsHostIsolated: true })
+            throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
+        return InstallShippedFileAsync(databasePath, cancellationToken, StoreFormat.RootFailedDeliveryRecovery,
+            new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant }, migrate);
+    }
+
     internal static async Task<string> InstallShippedFileAsync(string databasePath, CancellationToken cancellationToken,
-        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null)
+        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null,
+        Func<string, CancellationToken, Task>? migrate = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -71,7 +86,13 @@ public static partial class SqliteEmbeddedHosting
         using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)) { }
         using var file = await AcquireRuntimeFileAsync(path, requests: null, cancellationToken);
         await using var db = KernelDb.ForSqliteRootShipped(file.Options, qualificationFormat, publicEventHost);
-        await EfStore.InstallSqliteShippedAsync(db, partitions: 1, cancellationToken);
+        if (db.UsesMigrations)
+        {
+            if (migrate is null) throw new InvalidOperationException("The EF migrations create this store. Supply what applies them.");
+            await migrate(db.Database.GetConnectionString()!, cancellationToken);
+            await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, cancellationToken);
+        }
+        else await EfStore.InstallSqliteShippedAsync(db, partitions: 1, cancellationToken);
         await UseWalAsync(db, cancellationToken);
         return file.Path;
     }

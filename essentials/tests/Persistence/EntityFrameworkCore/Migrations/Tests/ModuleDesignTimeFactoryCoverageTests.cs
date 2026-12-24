@@ -14,11 +14,6 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.Tests;
 /// factory line, so the two lists cannot silently diverge. Review of #1871 found no slice's filed scope
 /// owned this requirement.
 /// </summary>
-/// <remarks>
-/// One named exception: the engine's schema has factory lines, so its migrations can be generated and checked, and gets its
-/// <c>[EfModule]</c> when the engine starts from those migrations (ADR 0102). Declared earlier, the operator commands
-/// would apply tables that the engine still installs itself.
-/// </remarks>
 public sealed class ModuleDesignTimeFactoryCoverageTests
 {
     private static readonly Type[] FactoryDefinitions =
@@ -43,9 +38,6 @@ public sealed class ModuleDesignTimeFactoryCoverageTests
 
         return null;
     }
-
-    private static bool IsUndeclaredEngineContext(Type context) =>
-        context.Assembly.GetName().Name == "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore";
 
     private static IReadOnlyList<Type> DeclaredProviderContexts() => EfModuleCatalog.Discover(ModuleContextCatalog.Modules)
         .SelectMany(descriptor => ModuleContextCatalog.Providers.Select(descriptor.ProviderContext))
@@ -79,8 +71,7 @@ public sealed class ModuleDesignTimeFactoryCoverageTests
     public void Every_factory_line_corresponds_to_a_declared_provider_context()
     {
         var declared = DeclaredProviderContexts().ToHashSet();
-        Assert.DoesNotContain(declared, context => IsUndeclaredEngineContext(context));
-        var orphaned = FactoryContexts().Where(context => !declared.Contains(context) && !IsUndeclaredEngineContext(context)).ToArray();
+        var orphaned = FactoryContexts().Where(context => !declared.Contains(context)).ToArray();
 
         Assert.True(orphaned.Length == 0,
             $"Design-time factory lines with no [EfModule] provider context: {string.Join(", ", orphaned.Select(context => context.Name))}.");

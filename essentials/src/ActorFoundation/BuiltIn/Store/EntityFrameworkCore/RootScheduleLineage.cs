@@ -41,6 +41,7 @@ internal static class RootScheduleLineage
 
     internal static async Task RequirePostgresDefinitionsAsync(KernelDb db, CancellationToken token)
     {
+        if (db.UsesMigrations) return;
         var ready = await db.Database.SqlQueryRaw<bool>($"""
             SELECT {PostgresReady("marker.oid")} AS "Value"
             FROM pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')

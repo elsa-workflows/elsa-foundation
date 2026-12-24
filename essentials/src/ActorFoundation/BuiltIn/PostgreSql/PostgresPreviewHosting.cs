@@ -36,7 +36,7 @@ public static partial class PostgresPreviewHosting
         return KernelDb.ForPostgresRootShipped(options, CreateEventHost(actorType, protectsStarts, publisherScope));
     }
 
-    /// <summary>Selects a fresh PostgreSQL store with exact failed-delivery recovery.</summary>
+    /// <summary>Selects the PostgreSQL store that the EF migrations of the Actor Foundation create.</summary>
     public static KernelDb CreateFailedDeliveryRecoveryContext(DbContextOptions<KernelDb> options, string actorType,
         bool protectsStarts, Contract.BoundScope? publisherScope) =>
         KernelDb.ForPostgresFailedDeliveryRecovery(options, CreateEventHost(actorType, protectsStarts, publisherScope));
@@ -165,41 +165,36 @@ public static partial class PostgresPreviewHosting
 
     /// <summary>Installs or verifies the shipped PostgreSQL format with the configured standalone Event publisher mode.</summary>
     public static Task InstallShippedAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
-        Contract.BoundScope? publisherScope, CancellationToken cancellationToken) =>
-        InstallShippedAsync(options, actorType, protectsStarts, publisherScope, sharedDatabase: false, cancellationToken);
+        Contract.BoundScope? publisherScope, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return InstallPreviewFormatAsync(() => CreateShippedContext(options, actorType, protectsStarts, publisherScope), cancellationToken);
+    }
 
     /// <summary>
-    /// Installs or verifies the shipped PostgreSQL format. With <paramref name="sharedDatabase"/> the store installs beside
-    /// other modules' tables in the database it shares with them (#6350): it refuses only a database that already holds one
-    /// of its own tables without its store marker.
+    /// Writes the starting rows of a store whose tables the EF migrations of the Actor Foundation created, or checks that an
+    /// existing store belongs to this host. Apply the migrations first. The tables may share a database with other modules.
     /// </summary>
-    public static Task InstallShippedAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
-        Contract.BoundScope? publisherScope, bool sharedDatabase, CancellationToken cancellationToken)
+    /// <param name="partitions">How many partitions a new store gets. An existing store keeps its own number.</param>
+    public static async Task PrepareStoreAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
+        Contract.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreateShippedContext(options, actorType, protectsStarts, publisherScope), cancellationToken,
-            sharedDatabase);
+        await using var db = CreateFailedDeliveryRecoveryContext(options, actorType, protectsStarts, publisherScope);
+        if (!db.Database.IsNpgsql()) throw new NotSupportedException("This Actor Foundation store format requires PostgreSQL.");
+        await EfStore.PrepareMigratedStoreAsync(db, partitions, cancellationToken);
     }
 
-    /// <summary>Installs or verifies the PostgreSQL format for exact failed-delivery recovery.</summary>
-    public static Task InstallFailedDeliveryRecoveryAsync(DbContextOptions<KernelDb> options, string actorType, bool protectsStarts,
-        Contract.BoundScope? publisherScope, bool sharedDatabase, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return InstallPreviewFormatAsync(() => CreateFailedDeliveryRecoveryContext(options, actorType, protectsStarts, publisherScope),
-            cancellationToken, sharedDatabase);
-    }
-
-    private static async Task InstallPreviewFormatAsync(Func<KernelDb> open, CancellationToken cancellationToken, bool sharedDatabase = false)
+    private static async Task InstallPreviewFormatAsync(Func<KernelDb> open, CancellationToken cancellationToken)
     {
         await using var guard = open();
+        if (guard.UsesMigrations) throw new NotSupportedException("The EF migrations create this store.");
         if (!guard.Database.IsNpgsql())
             throw new NotSupportedException("This Actor Foundation store format requires PostgreSQL.");
         // One install at a time: a session lock held on its own connection around the whole check and install. Its key is
         // apart from the transaction lock the install steps take themselves.
         await guard.Database.OpenConnectionAsync(cancellationToken);
         await guard.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock(48602345, 2)", cancellationToken);
-        var sharedFresh = false;
         try
         {
             await using (var db = open())
@@ -210,17 +205,7 @@ public static partial class PostgresPreviewHosting
                 var found = await ObjectsAsync(db, cancellationToken);
                 var installed = found.Count > 0 &&
                     await db.Database.SqlQueryRaw<bool>("""SELECT to_regclass('"KernelStoreVersions"') IS NOT NULL AS "Value" """).SingleAsync(cancellationToken);
-                if (found.Count > 0 && !installed && sharedDatabase)
-                {
-                    // Other modules' tables only: the store installs beside them, unless one of its own tables is already there.
-                    var own = await OwnTablesAsync(db, cancellationToken);
-                    if (own.Count > 0)
-                        throw new InvalidOperationException(
-                            $"The shared PostgreSQL database holds {string.Join(", ", own.Take(5))} without an Actor Foundation store marker. " +
-                            "Remove those tables or give the kernel a database of its own.");
-                    sharedFresh = true;
-                }
-                else if (found.Count > 0)
+                if (found.Count > 0)
                 {
                     if (!installed)
                         throw new InvalidOperationException(
@@ -238,14 +223,14 @@ public static partial class PostgresPreviewHosting
                     // Shipped history installs last and publishes its format marker with its triggers. A normal
                     // replica startup must only validate an established store. Reapplying idempotent DDL still
                     // locks live tables and can deadlock with a status read.
-                    if ((db.RequiredFormat == StoreFormat.RootShipped || db.UsesFailedDeliveryRecovery) &&
+                    if (db.RequiredFormat == StoreFormat.RootShipped &&
                         await EfStore.VerifyInstalledShippedRootAsync(db, cancellationToken))
                         return;
                 }
             }
             // Complete a fresh install or one interrupted before the shipped history marker committed.
             var store = new EfStore(open, postgres: true);
-            await store.CreateAsync(partitions: null, sharedDatabase: sharedFresh);
+            await store.CreateAsync();
             await store.InstallPreviewRootSchemaAsync(cancellationToken);
         }
         finally
@@ -257,19 +242,6 @@ public static partial class PostgresPreviewHosting
 
     // The objects in the database's own schemas, described, apart from PostgreSQL extensions and what they own: none means
     // the database is empty, so nothing is refused.
-    // The store's own tables that already exist in its schema: those of its model, and every "Foundation…" relation its
-    // install creates by DDL of its own (FoundationRootBirths, FoundationActorList, …). No other module uses that prefix.
-    private static async Task<List<string>> OwnTablesAsync(KernelDb database, CancellationToken cancellationToken)
-    {
-        var model = database.Model.GetEntityTypes().Select(entity => entity.GetTableName()).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-        return await database.Database.SqlQuery<string>($"""
-            SELECT c.relname AS "Value" FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = pg_catalog.current_schema() AND c.relkind IN ('r', 'p', 'v', 'm')
-                AND (c.relname = ANY({model}) OR c.relname LIKE 'Foundation%')
-            ORDER BY 1
-            """).ToListAsync(cancellationToken);
-    }
-
     private static Task<List<string>> ObjectsAsync(KernelDb database, CancellationToken cancellationToken) =>
         database.Database.SqlQueryRaw<string>("""
             WITH user_schema AS (
