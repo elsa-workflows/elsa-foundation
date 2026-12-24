@@ -100,9 +100,9 @@ internal sealed partial class PostgresRootAdmissionStatements
             WHERE v."Id" = $1
             """);
         pin.Parameters.Add(new NpgsqlParameter<int> { TypedValue = StoreVersionEntity.MarkerId });
-        var journalReady = pinSequencedJournal ? ", " + EfStore.PostgresSequencedJournalReady("marker.oid") +
+        var journalReady = db.UsesMigrations ? pinSequencedJournal ? ", true" : "" : pinSequencedJournal ? ", " + EfStore.PostgresSequencedJournalReady("marker.oid") +
             (db.UsesRootPlayback ? " AND " + EfStore.PostgresPlaybackReady("marker.oid", db.UsesRootPlaybackDescendants) : "") : "";
-        var lineageReady = db.UsesRootScheduleLineage ? " AND " + RootScheduleLineage.PostgresReady("marker.oid") : "";
+        var lineageReady = db.UsesRootScheduleLineage && !db.UsesMigrations ? " AND " + RootScheduleLineage.PostgresReady("marker.oid") : "";
         var validate = new NpgsqlBatchCommand($$"""
             SELECT marker.oid, marker.relnamespace, (
                 SELECT count(*) = $1

@@ -111,6 +111,14 @@ public sealed class EfCoreDependencyGuardTests
         {
             ["essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj"] =
                 BuiltInActorFoundationEfPackages,
+            // ADR 0102: the EF model and migrations of the same tables. The provider is bound at run time.
+            ["essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj"] =
+            [
+                "Microsoft.EntityFrameworkCore",
+                "Microsoft.EntityFrameworkCore.Abstractions",
+                "Microsoft.EntityFrameworkCore.Analyzers",
+                "Microsoft.EntityFrameworkCore.Relational"
+            ],
             ["essentials/src/ActorFoundation/BuiltIn/PostgreSql/Elsa.ActorFoundation.BuiltIn.PostgreSql.csproj"] =
                 BuiltInActorFoundationEfPackages,
             ["essentials/src/ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj"] =

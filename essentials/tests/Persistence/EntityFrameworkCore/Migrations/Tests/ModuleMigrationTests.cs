@@ -1,5 +1,6 @@
 using CShells.Features;
 using CShells.Lifecycle;
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Persistence.EntityFramework;
@@ -109,7 +110,9 @@ public sealed class ModuleMigrationTests : IDisposable
             using var context = ModuleContextCatalog.Create(
                 type,
                 ModuleContextCatalog.PlaceholderConnection(provider),
-                options => options.ConfigureWarnings(warnings => warnings.Throw(CoreEventId.CollectionWithoutComparer)));
+                // Only this test needs these settings, so they stay out of EF's cache of at most twenty providers per process.
+                options => options.EnableServiceProviderCaching(false)
+                    .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.CollectionWithoutComparer)));
             var failure = Record.Exception(() => context.Model);
             Assert.True(failure is null, $"{type.Name}: {failure?.Message}");
         }
@@ -119,7 +122,9 @@ public sealed class ModuleMigrationTests : IDisposable
     public void Every_module_derives_one_context_per_provider()
     {
         var bases = ModuleContextCatalog.AllContexts().GroupBy(type => type.BaseType!);
-        Assert.All(bases, group => Assert.Equal(ModuleContextCatalog.Providers.Order(), group.Select(ModuleContextCatalog.ProviderOf).Order()));
+        Assert.All(bases, group => Assert.Equal(
+            group.Key == typeof(ActorFoundationDbContext) ? ["PostgreSql", "Sqlite"] : ModuleContextCatalog.Providers.Order(),
+            group.Select(ModuleContextCatalog.ProviderOf).Order()));
     }
 
     [Fact]

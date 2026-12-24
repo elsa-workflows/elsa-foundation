@@ -89,15 +89,6 @@ internal abstract class RootWorkerStatements
     /// </summary>
     internal abstract string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns);
 
-    /// <summary>
-    /// The poll's flag that a self-issued event row keeps its payload apart, for a store without ordinary roots. An engine
-    /// that cannot split payloads returns its false literal.
-    /// </summary>
-    internal abstract string SplitEventPayload { get; }
-
-    /// <summary>The poll's split event payload flag for a store with ordinary roots: the engine's false literal.</summary>
-    internal abstract string NoSplitEventPayload { get; }
-
     /// <summary>A predicate that <c>p."Id"</c> is one of the partition ids in the parameter <paramref name="ids"/>.</summary>
     internal abstract string PartitionIn(string ids);
 
@@ -194,7 +185,7 @@ internal sealed partial class PostgresRootWorkerStatements : RootWorkerStatement
             """)).ToListAsync(token);
 
     internal override IQueryable<MessageEntity> TurnInputs(KernelDb db) =>
-        db.Messages.FromSqlRaw("""SELECT * FROM "FoundationRootMessages" """);
+        db.Messages;
 
     internal override async Task<Message?> ReadPendingCreatorAsync(KernelDb db, string tenant, string reference,
         CancellationToken token)
@@ -299,11 +290,6 @@ internal sealed class SqliteRootWorkerStatements : RootWorkerStatements
 
     internal override string SetPoll(string clock, string messages, string inputs, string columns, string pageColumns) =>
         throw new NotSupportedException("The set poll requires PostgreSQL.");
-
-    // SQLite has no private body column, so no split event payload.
-    internal override string SplitEventPayload => "0";
-
-    internal override string NoSplitEventPayload => "0";
 
     internal override string PartitionIn(string ids) => $"""p."Id" IN (SELECT value FROM json_each({ids}))""";
 

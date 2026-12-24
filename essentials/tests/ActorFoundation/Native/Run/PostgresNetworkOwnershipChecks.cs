@@ -55,7 +55,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         return 0;
     }
 
-    private KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(_options);
+    private KernelDb Open() => KernelDb.ForPostgresRootShipped(_options);
 
     private async Task RunSurvivorAsync()
     {
@@ -65,11 +65,11 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             "Declared topology and bounds require the current product defaults.");
         await using (var empty = Open())
             Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, stop), "Choose a fresh empty database dedicated to this run.");
-        await PostgresPreviewHosting.InstallShippedAsync(_options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false, stop);
+        await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(_options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false), stop, Defaults.ServerPartitions);
         await using (var install = Open()) await install.Database.ExecuteSqlRawAsync(SetupSql, stop);
         var store = new EfStore(Open, postgres: true);
         await using var anchor = await OpenAnchorAsync(Survivor);
-        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.RootShipped.MessageProtocol,
+        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.RootFailedDeliveryRecovery.MessageProtocol,
             model = NativeExecutionModel.ModelKey, postgres = anchor.PostgreSqlVersion.ToString(), fenceInBatch = store.FenceInBatch,
             leaseMs = LeaseMs, roundMs = RoundMs, crashMs = CrashBoundMs, wedgeMs = WedgeBoundMs,
             observationMs = ObservationAllowanceMs, watchdogMs = WatchdogBoundMs });
@@ -216,7 +216,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             "The owner role does not match the declared topology and binaries.");
         var wedge = !revived && scenario == "wedge" ? new CommitWedge(this) : null;
         var ownerOptions = wedge is null ? _options : new DbContextOptionsBuilder<KernelDb>(_options).AddInterceptors(wedge).Options;
-        KernelDb OpenOwner() => PostgresPreviewHosting.CreateShippedContext(ownerOptions);
+        KernelDb OpenOwner() => KernelDb.ForPostgresRootShipped(ownerOptions);
         var requests = PostgresPreviewHosting.CreateRequests(OpenOwner, Victim, WorkflowActor.WorkflowActor.ActorType);
         await using var owner = await StartOwnerAsync(OpenOwner, Victim, requests,
             wedge is null ? UnexpectedWatchdog : wedge.Escalate, stop);

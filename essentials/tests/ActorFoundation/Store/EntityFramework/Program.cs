@@ -33,12 +33,12 @@ switch (args)
         Console.WriteLine(await store.UpgradeJobGenerationFormatAsync() ? "advanced" : "already current");
         return 0;
     }
-    case [var engine and ("sqlserver" or "mysql"), var check and ("provider-baseline" or "provider-definitions")]:
+    case [var engine and ("sqlserver" or "mysql"), var check and ("provider-baseline" or "provider-definitions"), .. var options]:
     {
         var connection = Environment.GetEnvironmentVariable("ELSA_KERNEL_BASELINE_CONNECTION")
             ?? throw new ArgumentException("Supply the local disposable server through ELSA_KERNEL_BASELINE_CONNECTION.");
         var definitions = check == "provider-definitions";
-        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, ["--owned-commit"], definitions), definitions);
+        await ProviderBaselineChecks.RunAsync(new EfProvider(engine, connection, options.Length == 0 ? ["--owned-commit"] : options, definitions), definitions);
         return 0;
     }
     case ["sqlite", "timed-job-worker", .. var options]:
@@ -262,14 +262,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags, 
     {
         await using var fixture = (Provided)await CreateAsync(1, new());
         Console.WriteLine(Name);
-        if (flags.Contains("--stable-body"))
-            await RootStableBodyChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient());
-        else if (flags.Contains("--terminal-header"))
-            await RootTerminalHeaderChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient());
-        else if (flags.Contains("--job-registry"))
-            await RootCheckpointLimitChecks.RunJobs(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient());
-        else
-            await RootCheckpointLimitChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient(), flags.Contains("--mixed-text"), flags.Contains("--unrepresentable-text"));
+        await RootCheckpointLimitChecks.Run(fixture.CreateContext, (EfStore)fixture.Store, (EfStore)fixture.NewClient(), flags.Contains("--mixed-text"), flags.Contains("--unrepresentable-text"));
     }
 
     internal async Task CheckFirstRootAsync()
@@ -296,13 +289,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags, 
         };
         var options = builder.AddInterceptors(interceptors).Options;
         if (providerDefinitions)
-            return () => KernelDb.ForUnshippedComposition(options, StoreFormat.SqlServerMySqlDefinitionsQualification, RootCapabilities.None);
-        if (engine == "postgres" && flags.Contains("--stable-body"))
-            return () => KernelDb.ForPostgresRootStableBody(options);
-        if (engine == "postgres" && flags.Contains("--terminal-header"))
-            return () => KernelDb.ForPostgresRootTerminations(options);
-        if (engine == "postgres" && flags.Contains("--job-registry"))
-            return () => KernelDb.ForPostgresRootJobs(options);
+            return () => KernelDb.ForSqlServerMySqlDefinitionsQualification(options);
         return () => new KernelDb(options);
     }
 

@@ -12,22 +12,20 @@ namespace Kernel.Native.Run;
 
 internal static class PostgresRootRetirementChecks
 {
-    internal static async Task<int> RunAsync(bool owned, bool inBatch)
+    internal static async Task<int> RunAsync(bool inBatch)
     {
         var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-        KernelDb Open() => KernelDb.ForPostgresRootRetirement(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+        KernelDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using (var db = Open())
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the retirement fixture uses an empty store");
         var cold = Store();
-        await cold.CreateAsync(1);
+        await ProductStore.PrepareAsync(Open, stop);
         var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
-        await admission.InstallAsync(stop);
         var tenant = EmbeddedTenant.Bind("retirement");
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new PostgresRootReads(cold, cursor, 12);
@@ -61,12 +59,6 @@ internal static class PostgresRootRetirementChecks
             untouched = await Drive(owner, neighbor, InstanceStatus.Finished);
             var active = await Drive(owner, protectedActor, InstanceStatus.Running);
             var chosen = (await reads.GetAsync(tenant, protectedActor, stop))!;
-            allowDelete = true;
-            Check((await runtime.TerminateThenDeleteAsync(tenant, "old-format-then-delete", chosen, stop)).Outcome ==
-                Contract.AdmissionOutcome.Refused &&
-                await admission.ReadDueRootOperatorAsync(tenant.Tenant, protectedActor.Id, stop) is null,
-                "format 14 refuses ThenDelete even when the host authorizes both operations");
-            allowDelete = false;
             Check((await runtime.TerminateAsync(tenant, "stop-protected", chosen, cancellationToken: stop)).Outcome ==
                 Contract.AdmissionOutcome.Accepted, "a protected model can reach an ordinary ended checkpoint");
             protectedBefore = await Drive(owner, protectedActor, InstanceStatus.Cancelled);
@@ -75,9 +67,6 @@ internal static class PostgresRootRetirementChecks
                 "the protected Native state and terminal clock are persisted");
             staleEpoch = ((Worker)owner).Epoch;
         }
-
-        await using (var guard = Open())
-            await CheckRetirementFootprintAsync(guard, before.Actor.Id, stop);
 
         var chosenTarget = (await reads.GetAsync(tenant, target, stop))!;
         var chosenProtected = (await reads.GetAsync(tenant, protectedActor, stop))!;
@@ -100,18 +89,21 @@ internal static class PostgresRootRetirementChecks
         var pendingDelete = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, target.Id, stop))!;
         var pendingProtected = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, protectedActor.Id, stop))!;
         var neighborHistory = await cold.ReadJournalOfAsync(0, untouched.Actor.Id, 0, stop);
+        await RetirementRefusesLeftovers(before, pendingDelete);
         await RetirementRollback(before, pendingDelete, pending, RetirementRejection.MarkerError);
         await RetirementRollback(before, pendingDelete, pending, RetirementRejection.MarkerSuppressed);
         await RetirementRollback(before, pendingDelete, pending, RetirementRejection.ProjectionSuppressed);
 
-        await MarkerLockSharesRenewalDeadline();
-        var lease = (await cold.TakeAsync(0, "canonical-control", Defaults.Lease, stop))!;
+        await FormatLockSharesTakeDeadline();
         var shadow = await OpenShadowAsync();
-        Check(await shadow.TakeAsync(0, "shadow-candidate", Defaults.Lease, stop) is null,
-            "ownership cannot be taken from a shadow partition while the canonical lease is held");
-        await cold.ReleaseAsync(0, lease.Epoch, stop);
+        try
+        {
+            await Own("shadow", shadow);
+            throw new InvalidOperationException("An owner bound a store whose tables come from two schemas.");
+        }
+        catch (StoreFormatException) { Console.WriteLine("ok an owner refuses a store whose tables come from two schemas"); }
         long positionAfterRetirement;
-        await using (var owner = await Own("successor", shadow))
+        await using (var owner = await Own("successor"))
         {
             Check(((Worker)owner).Epoch > staleEpoch, "a successor owns the deletion partition");
             do
@@ -122,18 +114,6 @@ internal static class PostgresRootRetirementChecks
             while (!(await Inbox(pendingProtected)).Done || !(await Inbox(pendingDelete)).Done);
             await using (var db = Open())
                 positionAfterRetirement = await db.Partitions.Select(partition => partition.Position).SingleAsync(stop);
-
-            var shadowIngress = await shadow.OpenSelectedRootIngressAsync(PublicActor.ActorType, TimeSpan.FromHours(1),
-                (scope, _) => ReferenceEquals(scope, tenant), stop);
-            var shadowRuntime = new WorkflowRuntime(shadowIngress, reads);
-            var started = await shadowRuntime.StartAsync(tenant, "source-start", NativeExecutionModel.Start("protect"), cancellationToken: stop);
-            var source = started.Actor!.Value;
-            await Drive(owner, source, InstanceStatus.Running);
-            var selection = (await reads.GetAsync(tenant, source, stop))!;
-            Check((await shadowRuntime.TerminateAsync(tenant, "source-terminate", selection, cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "start and subsequent command are admitted with shadow birth and message tables present");
-            await Drive(owner, source, InstanceStatus.Cancelled);
-            Console.WriteLine("ok the worker applies both turns against the canonical birth and inputs");
         }
 
         var kept = await cold.ReadFirstRootAsync(tenant.Tenant, protectedActor.Id, stop);
@@ -234,24 +214,23 @@ internal static class PostgresRootRetirementChecks
                 SearchPath = "retirement_shadow," + identifiers.QuoteIdentifier(schema)
             };
             var shadowOptions = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(shadowConnection.ConnectionString).Options;
-            return new(() => KernelDb.ForPostgresRootRetirement(shadowOptions), postgres: true, fenceInBatch: inBatch)
-                { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };
+            return new(() => ProductStore.OpenPostgres(shadowOptions), postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         }
 
-        async Task MarkerLockSharesRenewalDeadline()
+        async Task FormatLockSharesTakeDeadline()
         {
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await db.Database.ExecuteSqlRawAsync("""SELECT "Id" FROM "KernelStoreVersions" FOR UPDATE""", stop);
+            await StoreFormatLock.TakeExclusiveAsync(db, stop);
             try
             {
-                await cold.TakeAsync(0, "blocked-at-marker", TimeSpan.FromMilliseconds(1500), stop);
-                throw new InvalidOperationException("A take renewed with the format marker held.");
+                await cold.TakeAsync(0, "blocked-at-format", TimeSpan.FromMilliseconds(1500), stop);
+                throw new InvalidOperationException("A take renewed while another connection held the format lock.");
             }
             catch (StoreException error) when (error.Failure == Failure.Transient &&
                 error.Message.Contains("outlasted a third of the lease", StringComparison.Ordinal))
             {
-                Console.WriteLine("ok the schema pin shares the one-third take deadline");
+                Console.WriteLine("ok the wait for the format lock shares the one-third take deadline");
             }
         }
 
@@ -284,9 +263,45 @@ internal static class PostgresRootRetirementChecks
             }
         }
 
+        // The retirement reads the run itself, so it refuses what appeared after its owner read it.
+        async Task RetirementRefusesLeftovers(EfStore.RootImage current, Message command)
+        {
+            var store = Store();
+            await ProductStore.EnableOwnerAsync(store, stop);
+            await store.BindWorkerPartitionAsync(0, stop);
+            var lease = (await store.TakeAsync(0, "leftovers", Defaults.Lease, stop))!;
+            var instance = new InstanceRow(current.Actor.Id, current.Model, current.Definition, current.Status,
+                current.State!, current.Revision, null, Creation: current.Actor.Creation);
+            var retirement = new TurnCommit(instance.Id, CreationProtocol.Retire(instance), current.Revision,
+                [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true)
+                { FoundationRootOperator = command };
+            await using var db = Open();
+            foreach (var (label, plant, remove) in new (string, FormattableString, FormattableString)[]
+            {
+                ("jobs", $"""UPDATE "Instances" SET "Jobs" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "Instances" SET "Jobs" = NULL WHERE "Id" = {instance.Id}"""),
+                ("children", $"""UPDATE "Instances" SET "Children" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "Instances" SET "Children" = NULL WHERE "Id" = {instance.Id}"""),
+                ("handles", $"""UPDATE "Instances" SET "CustomHandles" = '[]' WHERE "Id" = {instance.Id}""", $"""UPDATE "Instances" SET "CustomHandles" = NULL WHERE "Id" = {instance.Id}"""),
+                ("a pending message", $"""
+                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
+                    VALUES (0, 'leftover', 0, {instance.Id}, 'advance', 0, 0, 0, 0, false)
+                    """, $"""DELETE FROM "Messages" WHERE "Id" = 'leftover'""")
+            })
+            {
+                Check(await db.Database.ExecuteSqlInterpolatedAsync(plant, stop) == 1, $"the fixture leaves {label} on the ended run");
+                bool landed;
+                try { landed = (await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [retirement], [], []), stop)).Landed; }
+                catch (StoreShapeRefusal) { landed = false; }
+                Check(!landed && await cold.ReadFirstRootAsync(tenant.Tenant, target.Id, stop) is { } kept && kept.Revision == current.Revision && kept.State == current.State,
+                    $"the retirement refuses a run with {label} and leaves it as it was");
+                Check(await db.Database.ExecuteSqlInterpolatedAsync(remove, stop) == 1, $"the fixture removes {label}");
+            }
+            await store.ReleaseAsync(0, lease.Epoch, stop);
+        }
+
         async Task RetirementRollback(EfStore.RootImage current, Message command, Message future, RetirementRejection rejection)
         {
             var store = Store();
+            await ProductStore.EnableOwnerAsync(store, stop);
             await store.BindWorkerPartitionAsync(0, stop);
             var lease = (await store.TakeAsync(0, "late-refusal", Defaults.Lease, stop))!;
             var priorHistory = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);
@@ -359,8 +374,7 @@ internal static class PostgresRootRetirementChecks
         async Task<IScopeActivation> Own(string node, EfStore? selectedStore = null)
         {
             var store = selectedStore ?? Store();
-            var scope = (await store.BindWorkerPartitionAsync(0, stop)).Scope;
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(scope), actorType);
+            var adapter = await ProductStore.BindOwnerAsync(store, actorType, stop);
             var host = new DurableHost([new Worker(node, 0, store, adapter, new WorkerOptions { Partitions = 1 })]);
             await host.HeartbeatAsync(Defaults.Lease, stop);
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
@@ -383,83 +397,6 @@ internal static class PostgresRootRetirementChecks
             return await db.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == message.InboxKey.Scope &&
                 row.Id == message.InboxKey.Id, stop);
         }
-    }
-
-    internal static async Task CheckRetirementFootprintAsync(KernelDb db, string exemplar, CancellationToken token)
-    {
-        const string probe = "0/retirement-guard-probe";
-        const string reference = "retirement-guard-probe";
-        string?[] cases = [null, "jobs", "children", "parent", "handles", "subscriptions", "pending messages"];
-        if (db.UsesRootChildren) cases = [.. cases, "parent without a terminal mark"];
-        var unexpectedlyWritten = new List<string>();
-        foreach (var residue in cases)
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(token);
-            string? jobs = residue == "jobs" ? "[]" : null;
-            string? children = residue == "children" ? "[]" : null;
-            string? parent = residue is "parent" or "parent without a terminal mark" ? "0/parent" : null;
-            var missingTerminalMark = residue == "parent without a terminal mark";
-            var allowed = residue is null || db.UsesRootChildren && residue == "parent";
-            string? handles = residue == "handles" ? "[]" : null;
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "FoundationRootBirths" ("Reference", "Tenant", "Actor", "Partition", "Creation", "Creator", "Fingerprint")
-                    SELECT {reference}, "Tenant", {probe}, "Partition", "Creation", "Creator", "Fingerprint"
-                    FROM "FoundationRootBirths" WHERE "Actor" = {exemplar};
-                INSERT INTO "Instances" ("Id", "Partition", "Model", "Definition", "Status", "State", "Revision",
-                    "History", "Suspended", "StateVersion", "Jobs", "Children", "Parent", "CustomHandles",
-                    "FoundationReference", "FoundationTenant", "FoundationHeader",
-                    "FoundationTerminalRevision", "FoundationTerminalAt", "Retired")
-                    SELECT {probe}, "Partition", "Model", "Definition", "Status", "State", "Revision",
-                        "History", "Suspended", "StateVersion", {jobs}, {children}, {parent}, {handles},
-                        {reference}, "FoundationTenant", "FoundationHeader",
-                        CASE WHEN {missingTerminalMark} THEN NULL ELSE "FoundationTerminalRevision" END,
-                        CASE WHEN {missingTerminalMark} THEN NULL ELSE "FoundationTerminalAt" END, false
-                    FROM "Instances" WHERE "Id" = {exemplar};
-                INSERT INTO "FoundationActorList" ("Tenant", "Reference", "Status", "EndedAt", "Header", "Type", "Labels", "TerminalRevision")
-                    SELECT l."Tenant", {reference}, l."Status", l."EndedAt", l."Header", l."Type", l."Labels", l."TerminalRevision"
-                    FROM "FoundationActorList" l JOIN "Instances" i
-                        ON i."FoundationReference" = l."Reference" AND i."FoundationTenant" = l."Tenant"
-                    WHERE i."Id" = {exemplar}
-                """, token);
-            if (residue == "subscriptions")
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "Subscriptions" ("Key", "Instance", "Wait", "Partition")
-                        SELECT 'retirement-probe', "Id", 'wait', "Partition" FROM "Instances" WHERE "Id" = {probe}
-                    """, token);
-            if (residue == "pending messages")
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "Messages" ("InboxScope", "Id", "Partition", "Target", "Kind", "Due", "Seen", "Attempts", "Trial", "Done")
-                        SELECT 0, 'retirement-probe', "Partition", "Id", 'advance', 0, 0, 0, 0, false
-                        FROM "Instances" WHERE "Id" = {probe}
-                    """, token);
-
-            try
-            {
-                var written = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE "Instances" SET "Retired" = true, "Revision" = "Revision" + 1,
-                        "FoundationWriteRevision" = "Revision" + 1, "State" = 'null', "FoundationHeader" = NULL,
-                        "Jobs" = NULL, "Children" = NULL, "Parent" = NULL, "CustomHandles" = NULL
-                    WHERE "Id" = {probe}
-                    """, token);
-                if (allowed)
-                    Check(written == 1, parent is null ? "the checkpoint guard accepts a clean terminal retirement" :
-                        "the checkpoint guard accepts retirement of an attached child with a current terminal mark");
-                else
-                {
-                    Check(written == 1, "the fixture wrote the terminal retirement under test");
-                    unexpectedlyWritten.Add(residue!);
-                }
-            }
-            catch (PostgresException error) when (!allowed && error.SqlState == PostgresErrorCodes.CheckViolation &&
-                error.ConstraintName == "kernel_require_root_checkpoint_writer")
-            {
-                Check(true, $"the retirement checkpoint guard refuses {residue}");
-            }
-            finally { await transaction.RollbackAsync(token); }
-        }
-        if (unexpectedlyWritten.Count != 0)
-            throw new InvalidOperationException("The terminal retirement guard allowed " + string.Join(", ", unexpectedlyWritten) + ".");
-        Check(true, "the retirement checkpoint guard refused every unsupported residual resource");
     }
 
     private enum RetirementRejection { MarkerError, MarkerSuppressed, ProjectionSuppressed }

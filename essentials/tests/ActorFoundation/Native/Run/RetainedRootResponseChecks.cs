@@ -31,12 +31,10 @@ internal static class RetainedRootResponseChecks
             var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreateRetainedResponseQualificationContext(options, ActorType);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, protectsStarts: true);
             await using (var db = Open())
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
-            var store = new EfStore(Open, postgres: true);
-            await store.CreateAsync(1);
-            await store.InstallPreviewRootSchemaAsync(token);
+            await ProductStore.PrepareAsync(Open, token);
 
             var requests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, ActorType, Allow);
             var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, requests, cancellationToken: token);
@@ -55,12 +53,12 @@ internal static class RetainedRootResponseChecks
                         var peer = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, "retained-response-peer", ActorType, Allow);
                         return PostgresPreviewHosting.BindPreparedRootStartQualification(Open, peer, Scope);
                     }, token);
-            KernelDb OpenShipped() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, protectsStarts: true);
-            var shippedRequests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(OpenShipped, Node, ActorType, Allow);
-            await RequireStockRefusalAsync(async () =>
-                _ = await PostgresPreviewHosting.OpenFoundationAsync(OpenShipped, ActorType, shippedRequests, cancellationToken: token));
             await CheckExactPostgresBirthAsync(Open, handoff, accepted, token);
-            await CheckInstalledPostgresAuthorityAsync(Open, store, token);
+            await ProductStore.PrepareAsync(Open, token);
+            await using var reinstalled = Open();
+            Require(await reinstalled.Database.SqlQueryRaw<long>("""
+                SELECT count(*) AS "Value" FROM "FoundationRootResponses"
+                """).SingleAsync(token) > 0, "normal reinstallation preserves the first-response ledger");
         }
         else
         {
@@ -68,8 +66,8 @@ internal static class RetainedRootResponseChecks
             try
             {
                 var path = Path.Combine(folder.FullName, "response.db");
-                var foundation = SqliteEmbeddedFoundation.ForRetainedResponseQualification(path, Node, ActorType, Allow);
-                await foundation.InstallShippedAsync(token);
+                var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow);
+                await foundation.InstallAsync(token);
                 var hosted = foundation.CreateHostedServiceWithAuxiliaryActor(actor, new Kernel.WorkflowActor.ScheduleActor(), Refused,
                     _ => TimeSpan.Zero, loop, fenceInBatch);
                 await using (hosted)
@@ -77,7 +75,6 @@ internal static class RetainedRootResponseChecks
                         foundation.BindPreparedRootStartQualification(Scope),
                         foundation.BindPreparedRootStartQualification(ContractScopes.Bind("other")),
                         () => foundation.BindPreparedRootStartQualification(Scope), token);
-                await RequireStockRefusalAsync(() => new SqliteEmbeddedFoundation(path, Node, ActorType).InstallShippedAsync(token));
             }
             finally { folder.Delete(recursive: true); }
         }
@@ -109,47 +106,6 @@ internal static class RetainedRootResponseChecks
         Require(await handoff.ReadResponseAsync(accepted.Actor, accepted.Issuance, ResponseKey, token)
             is { Present: true, Payload: { } body } && Encoding.UTF8.GetString(body) == First,
             "the restored exact birth reads the same first response");
-    }
-
-    private static async Task CheckInstalledPostgresAuthorityAsync(Func<KernelDb> open, EfStore store, CancellationToken token)
-    {
-        await store.InstallPreviewRootSchemaAsync(token);
-        await using var db = open();
-        var original = await db.Database.SqlQueryRaw<long>("""
-            SELECT count(*) AS "Value" FROM "FoundationRootResponses"
-            """).SingleAsync(token);
-        Require(original > 0, "normal reinstallation preserves the first-response ledger");
-
-        await db.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "FoundationRootResponses" ALTER COLUMN "ResponseKey" DROP NOT NULL
-            """, token);
-        await RequirePostgresAuthorityRefusalAsync(store, "the initialized profile rejects a drifted response column", token);
-        await db.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "FoundationRootResponses" ALTER COLUMN "ResponseKey" SET NOT NULL
-            """, token);
-        await store.InstallPreviewRootSchemaAsync(token);
-        await db.Database.ExecuteSqlRawAsync("""
-            ALTER TABLE "FoundationRootResponses" RENAME TO "PreviousRootResponseAuthority"
-            """, token);
-        await RequirePostgresAuthorityRefusalAsync(store, "the initialized profile rejects a missing response authority", token);
-        Require(await db.Database.SqlQueryRaw<bool>("""
-                SELECT pg_catalog.to_regclass('"FoundationRootResponses"') IS NULL AS "Value"
-                """).SingleAsync(token) &&
-            await db.Database.SqlQueryRaw<long>("""
-                SELECT count(*) AS "Value" FROM "PreviousRootResponseAuthority"
-                """).SingleAsync(token) == original,
-            "refused installation neither creates an empty ledger nor loses prior responses");
-    }
-
-    private static async Task RequirePostgresAuthorityRefusalAsync(EfStore store, string description, CancellationToken token)
-    {
-        try { await store.InstallPreviewRootSchemaAsync(token); }
-        catch (StoreFormatException)
-        {
-            Console.WriteLine("ok " + description);
-            return;
-        }
-        throw new InvalidOperationException(description);
     }
 
     private static async Task<PendingRootStart> CheckAsync(IHostedService owner, Contract.IIngress ingress, Contract.IActorReads reads,
@@ -237,17 +193,6 @@ internal static class RetainedRootResponseChecks
 
     private static ValueTask<bool> Allow(PendingRootStart _, CancellationToken token) => ValueTask.FromResult(true);
     private static void Refused(string reason) => throw new InvalidOperationException(reason);
-    private static async Task RequireStockRefusalAsync(Func<Task> open)
-    {
-        try { await open(); }
-        catch (StoreFormatException)
-        {
-            Console.WriteLine("ok the shipped provider refuses the private response store");
-            return;
-        }
-        throw new InvalidOperationException("The shipped profile opened the private response store.");
-    }
-
     private static void Require(bool condition, string description)
     {
         if (!condition) throw new InvalidOperationException(description);

@@ -16,8 +16,8 @@ internal abstract record RootSource(RootIssuer? Issuer)
 }
 
 /// <summary>The rows one root start writes: its receipt, its birth and its creator message.</summary>
-internal sealed record RootStartRow(string Tenant, string Digest, string Reference, long WindowMs, bool ClaimFirst, Message Creator,
-    string Fingerprint, bool Fits, string Header, string? Payload, string? ReplyAddress);
+internal sealed record RootStartRow(string Tenant, string Digest, string Reference, long WindowMs, Message Creator,
+    string Fingerprint, string Header, string? Payload, string? ReplyAddress);
 
 /// <summary>What writing a start did: whether this attempt holds the receipt, and whether its creator was enqueued with it.</summary>
 internal readonly record struct RootStartWrite(bool Claimed, bool Enqueued);
@@ -61,15 +61,8 @@ internal abstract partial class RootAdmissionStatements
     internal abstract Task<bool> IsBeforeDeadlineAsync(KernelDb db, long deadline, CancellationToken token);
 
     /// <summary>
-    /// Claims the receipt of a start ahead of its write, when encoding the creator costs more than a lost claim should. False
-    /// when a live receipt of the operation names another root.
-    /// </summary>
-    internal abstract Task<bool> ClaimStartReceiptAsync(KernelDb db, RootSource? source, string tenant, string digest, string reference,
-        long windowMs, CancellationToken token);
-
-    /// <summary>
-    /// Writes a start in one statement: the receipt (unless claimed first), and when the receipt is this attempt's and the
-    /// creator fits, the birth and the creator message.
+    /// Writes a start in one statement: the receipt, and when the receipt is this attempt's, the birth and the creator message.
+    /// The receipt refers to the birth, so neither can be written ahead of the other in a statement of its own.
     /// </summary>
     internal abstract Task<RootStartWrite> WriteStartAsync(KernelDb db, RootSource? source, RootStartRow row, CancellationToken token);
 

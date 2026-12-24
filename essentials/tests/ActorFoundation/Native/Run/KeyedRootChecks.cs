@@ -88,7 +88,6 @@ internal static class KeyedRootChecks
                 await VerifyHeldAsync();
                 await VerifyParkArrivalAsync();
             }
-            await VerifyMissingAuthorityAsync();
             return 0;
 
             Task<Contract.Admission> SendAsync(Contract.BoundScope tenant, Contract.Target target, string id, string kind, string? payload = null) =>
@@ -229,24 +228,6 @@ internal static class KeyedRootChecks
                     "Recover releases the keyed arrival to the same life once");
             }
 
-            async Task VerifyMissingAuthorityAsync()
-            {
-                var before = await ReadInstalledFormatAsync();
-                await db.Database.ExecuteSqlRawAsync("""DROP TABLE "FoundationKeyReceipts" """, token);
-                await ExpectAsync<StoreFormatException>(() => fixture.ReinstallAsync(token),
-                    postgres ? "missing an authoritative binding or receipt table" : "installed SQLite store definitions differ");
-                var stillMissing = postgres
-                    ? await db.Database.SqlQueryRaw<bool>("""SELECT pg_catalog.to_regclass('"FoundationKeyReceipts"') IS NULL AS "Value" """).SingleAsync(token)
-                    : await db.Database.SqlQueryRaw<bool>("""
-                        SELECT NOT EXISTS (SELECT 1 FROM main.sqlite_schema WHERE name = 'FoundationKeyReceipts') AS "Value"
-                        """).SingleAsync(token);
-                Require(stillMissing && before == db.RequiredFormat && await ReadInstalledFormatAsync() == before,
-                    "reinstallation refuses a missing receipt table on an initialized keyed store");
-
-                async Task<StoreFormat> ReadInstalledFormatAsync() =>
-                    (await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token)).Format;
-            }
-
             async Task<Contract.Reply> RequestAsync(Contract.BoundScope tenant, Contract.Target target, string id, string kind,
                 string? payload = null, int timeoutMs = 4_000) =>
                 await fixture.Ingress.RequestAsync(tenant, target, id, kind, payload, keep,
@@ -266,7 +247,7 @@ internal static class KeyedRootChecks
     }
 
     private sealed record Fixture(Func<KernelDb> Open, Contract.IIngress Ingress, Contract.IActorReads Reads,
-        Func<CancellationToken, ValueTask<long>> ReadClockAsync, Func<CancellationToken, Task> ReinstallAsync,
+        Func<CancellationToken, ValueTask<long>> ReadClockAsync,
         Func<CancellationToken, Task<IAsyncDisposable>> StartAsync);
 
     private sealed record KeyedImage(long Creation, long Generation, string KeyActor, string Actor, int Partition, string Creator,
@@ -282,82 +263,35 @@ internal static class KeyedRootChecks
             var connection = Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("An empty dedicated PostgreSQL fixture database is required.");
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
-            KernelDb Open() => PostgresPreviewHosting.CreateKeyedStartsQualificationContext(options);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, protectsStarts: false);
             await using (var empty = Open())
                 Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the keyed fixture requires a fresh PostgreSQL store");
-            if (inBatch)
-            {
-                await new EfStore(Open, postgres: true).CreateAsync();
-                await using var interrupted = Open();
-                await EfStore.RequireStoreVersionsAsync(interrupted, token);
-                Require(await interrupted.Database.SqlQueryRaw<bool>("""
-                    SELECT pg_catalog.to_regclass('"FoundationRootIssuer"') IS NULL
-                        AND pg_catalog.to_regclass('"FoundationKeyReceipts"') IS NULL AS "Value"
-                    """).SingleAsync(token), "an interrupted base install only seeded the exact format");
-            }
-            await PostgresPreviewHosting.InstallKeyedStartsQualificationAsync(options, token);
+            await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType);
-            KernelDb OpenSeparately() => PostgresPreviewHosting.CreateKeyedStartsQualificationContext(options);
-            KernelDb OpenShipped() => PostgresPreviewHosting.CreateShippedContext(options);
+            KernelDb OpenSeparately() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, protectsStarts: false);
             await ExpectAsync<ArgumentException>(() => PostgresPreviewHosting.OpenFoundationAsync(OpenSeparately, ActorType, requests,
-                cancellationToken: token), "same PostgreSQL store factory");
-            await ExpectAsync<ArgumentException>(() => PostgresPreviewHosting.OpenFoundationAsync(OpenShipped, ActorType, requests,
                 cancellationToken: token), "share the PostgreSQL store factory");
-            var protectedRequests = PostgresPreviewHosting.CreateRequestsWithRootStartProtection(Open, Node, ActorType, ProtectAsync);
-            var protectedFoundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, ActorType, protectedRequests, cancellationToken: token);
-            await VerifyProtectedStartRefusalAsync(protectedFoundation, protectedRequests.ReadClockAsync, token);
-            await using (var drift = Open())
-            {
-                await drift.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationKeyBindings" ALTER COLUMN "ReuseAfter" DROP NOT NULL""", token);
-                await ExpectAsync<StoreFormatException>(() => PostgresPreviewHosting.InstallKeyedStartsQualificationAsync(options, token),
-                    "caller-key tables or indexes");
-                await drift.Database.ExecuteSqlRawAsync("""ALTER TABLE "FoundationKeyBindings" ALTER COLUMN "ReuseAfter" SET NOT NULL""", token);
-                await drift.Database.ExecuteSqlRawAsync("""CREATE INDEX "keyed_fixture_extra" ON "FoundationKeyReceipts" ("Fingerprint")""", token);
-                await ExpectAsync<StoreFormatException>(() => PostgresPreviewHosting.InstallKeyedStartsQualificationAsync(options, token),
-                    "caller-key tables or indexes");
-                await drift.Database.ExecuteSqlRawAsync("""DROP INDEX "keyed_fixture_extra" """, token);
-                Require(true, "the PostgreSQL installer refuses binding column and receipt index drift");
-            }
-            Require(true, "the PostgreSQL facade rejects a crossed keyed request edge or profile");
+            Require(true, "the PostgreSQL facade rejects a crossed keyed request edge");
             var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, ActorType, Authorize, requests,
                 cancellationToken: token);
             return new(Open, foundation, foundation, requests.ReadClockAsync,
-                ct => PostgresPreviewHosting.InstallKeyedStartsQualificationAsync(options, ct),
                 async ct => await PostgresPreviewHosting.StartAsync(Open, Node, new Probe(),
                 EndProcess, options: null, cancellationToken: ct, onFault: null, replies: requests, fenceInBatch: inBatch));
         }
 
-        var sqlite = SqliteEmbeddedFoundation.ForKeyedStartsQualification(file, Node, ActorType);
-        await sqlite.InstallShippedAsync(token);
-        var protectedSqlite = SqliteEmbeddedFoundation.ForKeyedStartsQualification(file, Node, ActorType, ProtectAsync);
-        await protectedSqlite.InstallShippedAsync(token);
-        await VerifyProtectedStartRefusalAsync(await protectedSqlite.OpenIngressWithOperatorsAsync(Authorize, token),
-            protectedSqlite.ReadClockAsync, token);
+        var sqlite = new SqliteEmbeddedFoundation(file, Node, ActorType);
+        await sqlite.InstallAsync(token);
         var ingress = await sqlite.OpenIngressWithOperatorsAsync(Authorize, token);
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = file, ForeignKeys = true, Pooling = false }.ToString()).Options;
-        return new(() => KernelDb.ForSqliteRootShipped(sqliteOptions, StoreFormat.RootKeyedStartsQualification), ingress, sqlite.CreateReads(),
-            sqlite.ReadClockAsync, sqlite.InstallShippedAsync,
+        return new(() => KernelDb.ForSqliteRootShipped(sqliteOptions), ingress, sqlite.CreateReads(),
+            sqlite.ReadClockAsync,
             async ct =>
             {
                 var owner = sqlite.CreateHostedService(new Probe(), EndProcess, fenceInBatch: inBatch);
                 await owner.StartAsync(ct);
                 return owner;
             });
-    }
-
-    private static ValueTask<bool> ProtectAsync(PendingRootStart start, CancellationToken token) =>
-        throw new InvalidOperationException("This fixture requires callers to stop before any uncomposed protection.");
-
-    private static async Task VerifyProtectedStartRefusalAsync(Contract.IIngress ingress, Func<CancellationToken, ValueTask<long>> clock,
-        CancellationToken token)
-    {
-        var scope = ContractScopes.Bind("keyed");
-        var start = new Contract.Target.Key("Protected", new(ActorType, "held"));
-        var deadline = await clock(token) + 4_000;
-        await ExpectAsync<NotSupportedException>(() => ingress.RequestAsync(scope, start, "protected-start", Contract.Kinds.Start,
-            null, null, new(null, deadline), token).AsTask(), "configured root-start protection");
-        Require(true, "a protected reply edge refuses an uncomposed held keyed creator");
     }
 
     private static async Task ExpectAsync<TException>(Func<Task> run, string message) where TException : Exception

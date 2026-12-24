@@ -18,50 +18,24 @@ namespace Kernel.Foundation.Sqlite;
 /// <summary>Starts one Embedded node against an installed SQLite kernel qualification store.</summary>
 public static partial class SqliteEmbeddedHosting
 {
-    /// <summary>Whether the shipped SQLite format takes an actor's self-sends.</summary>
-    public static bool TakesSelfSends => RootProfiles.Shipped.HasFlag(RootCapabilities.SelfProtocol);
 
-    /// <summary>Whether the shipped SQLite format takes durable actor-owned timers.</summary>
-    public static bool TakesTimers => RootProfiles.Shipped.HasFlag(RootCapabilities.Timers);
-
-    /// <summary>Whether the shipped format takes attached and detached workflow starts from an owned turn.</summary>
-    public static bool TakesChildren => RootProfiles.Shipped.HasFlag(RootCapabilities.Children);
-
-    /// <summary>Whether the shipped format records a sequenced workflow journal.</summary>
-    public static bool TakesSequencedJournal => RootProfiles.Shipped.HasFlag(RootCapabilities.SequencedJournal);
-
-    /// <summary>Whether the shipped profile can register and deliver live HTTP waits.</summary>
-    public static bool TakesRequestWaits => RootProfiles.Shipped.HasFlag(RootCapabilities.LiveEventWaits);
-
-    /// <summary>Whether the shipped Embedded profile supports protected held root preparation.</summary>
-    public static bool TakesPreparedStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.PreparedStarts);
-
-    /// <summary>Whether the shipped Embedded profile supports inline promotion.</summary>
-    public static bool TakesInlineStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.InlinePromotion);
-
-    /// <summary>Whether the shipped format takes held Ephemeral HTTP for an isolated Test Run.</summary>
-    public static bool TakesHeldEphemeralRequestTestRuns => RootProfiles.Shipped.HasFlag(RootCapabilities.HeldEphemeralRequestTestRuns);
-
-    /// <summary>Whether the shipped Embedded profile supports Event-triggered starts.</summary>
-    public static bool TakesEventStarts => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStarts);
-
-    /// <summary>Whether the shipped Embedded profile supports Event start receipt retention.</summary>
-    public static bool RetainsEventStartReceipts => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStartReceipts);
-
-    /// <summary>Whether the shipped Embedded profile supports ordered Event replay.</summary>
-    public static bool TakesOrderedEventScan => RootProfiles.Shipped.HasFlag(RootCapabilities.EventStartScan);
-
-    /// <summary>Verifies a dedicated shipped SQLite file with an installed Event host.</summary>
-    public static Task InstallShippedAsync(string databasePath, CancellationToken cancellationToken = default) =>
-        InstallShippedFileAsync(databasePath, cancellationToken);
-
-    /// <summary>Installs or verifies the shipped SQLite file for the configured actor and root start protection.</summary>
-    public static Task InstallShippedAsync(string databasePath, string actorType, bool protectsStarts,
-        CancellationToken cancellationToken = default) =>
-        InstallShippedFileAsync(databasePath, cancellationToken, publicEventHost: new(actorType, protectsStarts));
+    /// <summary>
+    /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, then writes the starting rows of a
+    /// new store or checks that an existing one belongs to this host. The EF migrations of the Actor Foundation create its tables.
+    /// </summary>
+    public static Task PrepareStoreAsync(string databasePath, string actorType, bool protectsStarts, Contract.BoundScope? publisherScope,
+        Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(migrate);
+        if (publisherScope is { IsHostIsolated: true })
+            throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
+        return InstallShippedFileAsync(databasePath, cancellationToken, qualificationFormat: null,
+            new(actorType, protectsStarts) { AuthoredStandaloneTenant = publisherScope?.Tenant }, migrate);
+    }
 
     internal static async Task<string> InstallShippedFileAsync(string databasePath, CancellationToken cancellationToken,
-        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null)
+        StoreFormat? qualificationFormat = null, RootPublicEventHost? publicEventHost = null,
+        Func<string, CancellationToken, Task>? migrate = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         cancellationToken.ThrowIfCancellationRequested();
@@ -71,31 +45,15 @@ public static partial class SqliteEmbeddedHosting
         using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)) { }
         using var file = await AcquireRuntimeFileAsync(path, requests: null, cancellationToken);
         await using var db = KernelDb.ForSqliteRootShipped(file.Options, qualificationFormat, publicEventHost);
-        await EfStore.InstallSqliteShippedAsync(db, partitions: 1, cancellationToken);
+        if (db.UsesMigrations)
+        {
+            if (migrate is null) throw new InvalidOperationException("The EF migrations create this store. Supply what applies them.");
+            await migrate(db.Database.GetConnectionString()!, cancellationToken);
+            await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, cancellationToken);
+        }
+        else await EfStore.InstallSqliteShippedAsync(db, partitions: 1, cancellationToken);
         await UseWalAsync(db, cancellationToken);
         return file.Path;
-    }
-
-    internal static async Task<bool> UpgradeShippedFormatAsync(string path, RootPublicEventHost? publicEventHost,
-        CancellationToken token)
-    {
-        if (!File.Exists(path)) throw new InvalidOperationException("The previous shipped SQLite file does not exist.");
-        using var file = await AcquireRuntimeFileAsync(path, requests: null, token);
-        var upgradeConnection = new SqliteConnectionStringBuilder(file.ConnectionString) { Pooling = false }.ToString();
-        await using var upgrade = KernelDb.ForSqliteRootRuntime(HostingOptions(upgradeConnection), file.AdmissionDefinitions,
-            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost);
-        var changed = await EfStore.TryUpgradeReleasedSqliteShippedAsync(upgrade, token);
-        KernelDb Previous() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            StoreFormat.RootShippedBeforeUserTasks, publicEventHost);
-        var store = new EfStore(Previous, postgres: false);
-        if (!changed) changed = await store.UpgradeShippedRootFormatAsync(token);
-        var previous = new EfStore(() => KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            StoreFormat.RootShippedBeforeAssignmentCapture, publicEventHost), postgres: false);
-        changed |= await previous.UpgradeShippedAssignmentCaptureAsync(token);
-        await using var current = KernelDb.ForSqliteRootRuntime(file.Options, file.AdmissionDefinitions,
-            publicEventHost: publicEventHost);
-        await EfStore.InstallSqliteShippedAsync(current, partitions: 1, token);
-        return changed;
     }
 
     // A fault or kill may leave work running. Its runtime lease remains held through process exit.

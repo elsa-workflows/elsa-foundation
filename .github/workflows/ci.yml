@@ -111,7 +111,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             if ! changed=$(git diff --name-only "$GITHUB_SHA^1" "$GITHUB_SHA"); then
               kernel=true
-            elif grep -Eq '^(prototypes/kernel-model/|server/apps/Elsa\.Workbench\.Host/CorePreview/|tools/ci/actor-foundation/(WorkbenchPostgresPreview\.cs|check-sqlite-shipped\.sh)$|essentials/(src|tests)/ActorFoundation/|essentials/(src|tests)/Workflows/Runtime/(Graph|Native|Statecharts|WorkflowActor)/|essentials/build/Analyzers/|essentials/tests/Directory\.Build\.props$|Directory\.Build\.(props|targets)$|Directory\.Packages\.props$|PackageVersioning\.props$|PackageRanges\.targets$|VersionLines\.props$|\.editorconfig$|tools/ci/kernel_prototype_gate\.py$|tools/architecture/check-kernel-model-references\.targets$|\.github/workflows/ci\.yml$)' <<<"$changed"; then
+            elif grep -Eq '^(prototypes/kernel-model/|tools/ci/actor-foundation/check-sqlite-shipped\.sh$|essentials/(src|tests)/ActorFoundation/|essentials/(src|tests)/Workflows/Runtime/(Graph|Native|Statecharts|WorkflowActor)/|essentials/build/Analyzers/|essentials/tests/Directory\.Build\.props$|Directory\.Build\.(props|targets)$|Directory\.Packages\.props$|PackageVersioning\.props$|PackageRanges\.targets$|VersionLines\.props$|\.editorconfig$|tools/ci/kernel_prototype_gate\.py$|tools/architecture/check-kernel-model-references\.targets$|\.github/workflows/ci\.yml$)' <<<"$changed"; then
               kernel=true
             fi
           fi
@@ -1603,7 +1603,7 @@ jobs:
           dotnet restore "$runner" --locked-mode
           dotnet build "$runner" -c Debug --no-restore
           dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-http-waits sqlite \
-            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host" stock
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
           dotnet "$runner/bin/Debug/net10.0/Kernel.Native.Run.dll" workbench-assignment-capture sqlite \
             "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
 
@@ -1626,7 +1626,7 @@ jobs:
           KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_http_waits" \
           KERNEL_WORKBENCH_RUNTIME_POSTGRES="$connection;Database=kernel_http_waits_runtime" \
             dotnet essentials/tests/ActorFoundation/Native/Run/bin/Debug/net10.0/Kernel.Native.Run.dll workbench-http-waits postgres \
-            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host" stock
+            "$PWD/server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host"
           docker exec "$postgres" createdb -U postgres kernel_assignment_capture
           docker exec "$postgres" createdb -U postgres kernel_assignment_capture_runtime
           KERNEL_WORKBENCH_ACTOR_POSTGRES="$connection;Database=kernel_assignment_capture" \
@@ -2445,8 +2445,8 @@ jobs:
           run postgres "$PG" case=mutual mutation=share expect=deadlock
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
-  # The workflow history chain runs birth, then restart and tenant in separate processes after birth renames the
-  # checkpoint and journal tables. One empty database per writer and fence lane (prototypes/kernel-model/README.md).
+  # The workflow history chain runs birth, then restart and tenant in separate processes, on the store hosts use. One
+  # empty database per fence (prototypes/kernel-model/README.md).
   nightly-kernel-postgres-history:
     name: Kernel prototype nightly, PostgreSQL workflow history
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.suite == 'kernel-nightly' }}
@@ -2500,91 +2500,60 @@ jobs:
         run: |
           NAT=(dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" pg-root-workflow-history)
           failed=()
-          for writer in owned ef; do
-            for fence in checked in-batch; do
-              label="$writer $fence"
-              db="history_${writer}_${fence//-/_}"
-              echo "::group::$label"
-              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-              export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-              ok=false
-              if out=$("${NAT[@]}" "$writer" "$fence" birth); then
-                printf '%s\n' "$out"
-                bookmark=$(awk '$1 == "projection-bookmark" { print $2 }' <<<"$out")
-                reference=$(awk '$1 == "tenant-reference" { print $2 }' <<<"$out")
-                if [ -n "$bookmark" ] && [ -n "$reference" ] &&
-                    "${NAT[@]}" "$writer" "$fence" restart "$bookmark" &&
-                    "${NAT[@]}" "$writer" "$fence" tenant "$bookmark" "$reference"; then
-                  ok=true
-                fi
-              else
-                printf '%s\n' "$out"
+          for fence in checked in-batch; do
+            label="$fence"
+            db="history_${fence//-/_}"
+            echo "::group::$label"
+            docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
+            export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
+            ok=false
+            if out=$("${NAT[@]}" "$fence" birth); then
+              printf '%s\n' "$out"
+              bookmark=$(awk '$1 == "projection-bookmark" { print $2 }' <<<"$out")
+              reference=$(awk '$1 == "tenant-reference" { print $2 }' <<<"$out")
+              if [ -n "$bookmark" ] && [ -n "$reference" ] &&
+                  "${NAT[@]}" "$fence" restart "$bookmark" &&
+                  "${NAT[@]}" "$fence" tenant "$bookmark" "$reference"; then
+                ok=true
               fi
-              if [ "$ok" != true ]; then
-                echo "::error::Workflow history chain failed: $label"
-                failed+=("$label")
+            else
+              printf '%s\n' "$out"
+            fi
+            if [ "$ok" != true ]; then
+              echo "::error::Workflow history chain failed: $label"
+              failed+=("$label")
+            fi
+            echo "::endgroup::"
+          done
+          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
+
+      # Each run on its own new database, under both fences; a failed run fails the step at the end.
+      - name: Root state, history, Park and tenant rules
+        if: ${{ !cancelled() }}
+        env:
+          PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          PG_ID: ${{ job.services.postgres.id }}
+        run: |
+          failed=()
+          for check in "pg-root-state-family owned FENCE" "pg-shipped-history FENCE" "pg-root-park owned FENCE arrivals" "pg-root-park owned FENCE recovery" \
+              "pg-root-parked-operators owned FENCE" "tenant-run-rules postgres FENCE" "pg-root-retention owned FENCE" \
+              "pg-root-retirement owned FENCE" "pg-root-timer owned FENCE" "pg-discover-roots birth 0 FENCE"; do
+            for fence in checked in-batch; do
+              read -ra arguments <<<"${check/FENCE/$fence}"
+              db="root_$(tr -c 'a-z0-9\n' '_' <<<"${arguments[*]}")"
+              echo "::group::${arguments[*]}"
+              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
+              export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
+              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+                echo "::error::Run failed: ${arguments[*]}"
+                failed+=("${arguments[*]}")
               fi
               echo "::endgroup::"
             done
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
-      # The S2 and S3 composition guards (#4229): each lane on its own new database; a failed lane fails the step at the end.
-      # S7: each lane also runs against the shipped format's capability set ("shipped").
-      - name: Root state family, all lanes
-        if: ${{ !cancelled() }}
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          failed=()
-          for set in composed shipped; do
-            for writer in owned ef; do
-              for fence in checked in-batch; do
-                db="state_family_${set}_${writer}_${fence//-/_}"
-                echo "::group::$set $writer $fence"
-                docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-                export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-                extra=(); [ "$set" = shipped ] && extra=(shipped)
-                if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" pg-root-state-family "$writer" "$fence" "${extra[@]}"; then
-                  echo "::error::Root state family failed: $set $writer $fence"
-                  failed+=("$set $writer $fence")
-                fi
-                echo "::endgroup::"
-              done
-            done
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
-      # S4 adds the composed install guard beside the S2 composition guard.
-      - name: Root composition and composed install, all lanes
-        if: ${{ !cancelled() }}
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          failed=()
-          for set in composed shipped; do
-            for check in composition composed-install; do
-              for writer in owned ef; do
-                for fence in checked in-batch; do
-                  db="${check//-/_}_${set}_${writer}_${fence//-/_}"
-                  echo "::group::$check $set $writer $fence"
-                  docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-                  export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-                  extra=(); [ "$set" = shipped ] && extra=(shipped)
-                  if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "pg-root-$check" "$writer" "$fence" "${extra[@]}"; then
-                    echo "::error::Root $check failed: $set $writer $fence"
-                    failed+=("$check $set $writer $fence")
-                  fi
-                  echo "::endgroup::"
-                done
-              done
-            done
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
-      # S7: the shipped format hosted as a host runs it, and the S5a parked-operator guard on its capability set.
+      # S7: the shipped format hosted as a host runs it.
       # S9: the shipped HTTP wait runs under both fences, with one owner-transfer case for the held response.
       - name: Shipped format
         if: ${{ !cancelled() }}
@@ -2594,8 +2563,8 @@ jobs:
         run: |
           failed=()
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
-              "pg-root-parked-operators owned checked shipped" "pg-root-parked-operators owned in-batch shipped" "pg-root-parked-operators ef checked shipped" \
-              "kernel-http-waits postgres checked shipped" "kernel-http-waits postgres in-batch shipped" "pg-http-event-owner-loss in-batch" \
+              "kernel-http-waits postgres checked" "kernel-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
+              "playback-observations postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
               "pg-root-worker atomic-admission"; do
             db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"
             echo "::group::$run"

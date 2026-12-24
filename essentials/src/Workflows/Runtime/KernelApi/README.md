@@ -69,5 +69,5 @@ optional diagnostic history capture is off. The run details authorize inspection
 callers see redacted output names. Retirement removes the result with its history. Actor headers and journal reads carry
 no output values.
 
-The shipped store uses [`StoreFormat.RootShipped`](../../../ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs)
-with the selected provider's shipped definitions.
+The shipped store uses [`StoreFormat.RootFailedDeliveryRecovery`](../../../ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs).
+EF migrations create its tables on PostgreSQL and SQLite.

@@ -97,7 +97,7 @@ internal sealed class PostgresRootJournalStatements : RootJournalStatements
         sql = sql
             .Replace("/* journal-clock */", "floor(extract(epoch from statement_timestamp()) * 1000)::bigint", StringComparison.Ordinal)
             .Replace("/* marker-identity */", """, tableoid AS "PhysicalMarker" """, StringComparison.Ordinal)
-            .Replace("/* journal-ready */", PostgresSequencedJournalReady("""marker."PhysicalMarker" """), StringComparison.Ordinal);
+            .Replace("/* journal-ready */", db.UsesMigrations ? "true" : PostgresSequencedJournalReady("""marker."PhysicalMarker" """), StringComparison.Ordinal);
         var rows = await db.Database.SqlQuery<SequencedJournalRow>(StoreDefinitionsRevision.AddPostgresStamp(
             FormattableStringFactory.Create(sql, arguments))).ToListAsync(token);
         var format = rows[0];

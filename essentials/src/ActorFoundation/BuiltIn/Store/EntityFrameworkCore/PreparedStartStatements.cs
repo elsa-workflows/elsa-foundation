@@ -42,7 +42,7 @@ internal abstract class PreparedStartStatements
         CancellationToken token, Func<FormattableString, FormattableString>? bindSource);
 
     /// <summary>Inserts the birth of the prepared root with its <c>executable</c> label.</summary>
-    internal abstract Task<bool> InsertInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable,
+    internal abstract Task<bool> InsertInlineBirthAsync(KernelDb db, PreparedRootStart stage, string? executable, long now,
         CancellationToken token, Func<FormattableString, FormattableString>? bindSource);
 
     /// <summary>Deletes up to 32 of the tenant's preparations whose deadline has passed at <paramref name="now"/>.</summary>

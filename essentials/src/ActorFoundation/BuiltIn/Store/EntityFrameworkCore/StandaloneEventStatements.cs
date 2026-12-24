@@ -23,10 +23,9 @@ internal abstract class StandaloneEventStatements
     internal abstract Task<int> InsertHostAsync(KernelDb db, string? tenant, CancellationToken token);
 
     /// <summary>
-    /// The installed publisher scope, with whether the source is ready. With <paramref name="allowsDisabled"/>, a store that may
-    /// disable the relay holds the scope against change until the transaction ends.
+    /// The installed publisher scope, with whether the source is ready. It holds the scope against change until the transaction ends.
     /// </summary>
-    internal abstract Task<HostSelection> ReadHostAsync(KernelDb db, bool allowsDisabled, Func<FormattableString, FormattableString>? bind,
+    internal abstract Task<HostSelection> ReadHostAsync(KernelDb db, Func<FormattableString, FormattableString>? bind,
         CancellationToken token);
 
     /// <summary>

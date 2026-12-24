@@ -19,7 +19,7 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var (open, ingress, _, owner, _, _) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch: false, token, pagedPublicEvents: true);
+                Path.Combine(directory.FullName, "store.db"), inBatch: false, token);
             await owner.DisposeAsync();
 
             var references = new List<string>();

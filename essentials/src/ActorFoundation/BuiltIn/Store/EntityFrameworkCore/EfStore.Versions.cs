@@ -29,74 +29,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat Current { get; } = new(StoreVersionEntity.StoreSchemaVersion,
         StoreVersionEntity.MessageProtocolVersion, StoreVersionEntity.JournalCodecVersion);
 
-    // The dedicated PostgreSQL continuation profile retains its own message protocol.
-    internal static StoreFormat RootSelf => Current with { MessageProtocol = 3 };
-
-    internal static StoreFormat RootTimers => Current with { MessageProtocol = 4 };
-    internal static StoreFormat RootOperators => Current with { MessageProtocol = 5 };
-    internal static StoreFormat RootJobs => Current with { MessageProtocol = 6 };
-    // These qualification formats are separate profiles.
-    internal static StoreFormat RootTimedJobIssuance => Current with { MessageProtocol = 7 };
-    internal static StoreFormat RootValues => Current with { MessageProtocol = 8 };
-    internal static StoreFormat RootTimedJobSettlement => Current with { MessageProtocol = 9 };
-
-    internal static StoreFormat RootReplies => Current with { MessageProtocol = 10 };
-    internal static StoreFormat RootTerminations => Current with { MessageProtocol = 11 };
-    internal static StoreFormat RootStableBody => Current with { MessageProtocol = 12 };
-    internal static StoreFormat RootTerminalSelection => Current with { MessageProtocol = 13 };
-    internal static StoreFormat RootRetirement => Current with { MessageProtocol = 14 };
-    internal static StoreFormat RootTerminateThenDelete => Current with { MessageProtocol = 15 };
-    internal static StoreFormat RootRetention => Current with { MessageProtocol = 16 };
-    internal static StoreFormat RootOperatorReplies => Current with { MessageProtocol = 17 };
-
-    internal static StoreFormat RootTimedJobPreview => Current with { MessageProtocol = 18 };
-    internal static StoreFormat RootParkOpening => Current with { MessageProtocol = 19 };
-    internal static StoreFormat RootParkInspection => Current with { MessageProtocol = 20 };
-    internal static StoreFormat RootParkArrivals => Current with { MessageProtocol = 21 };
-    internal static StoreFormat RootParkRecovery => Current with { MessageProtocol = 22 };
-    internal static StoreFormat SqliteParkArrivalsQualification => Current with { MessageProtocol = 85 };
-    internal static StoreFormat PostgresRootChildrenQualification => Current with { MessageProtocol = 111 };
-    internal static StoreFormat RootDueBacklogQualification => Current with { MessageProtocol = 110 };
-    internal static StoreFormat RootTerminalOutputQualification => new(3, 112, 1);
-    internal static StoreFormat RootS6TerminalOutputQualification => new(3, 113, 1);
-    internal static StoreFormat SqliteRootChildrenQualification => new(3, 114, 1);
-    internal static StoreFormat RootSequencedJournalQualification => new(3, 115, 1);
-    internal static StoreFormat RootPlaybackQualification => new(3, 116, 1);
-    internal static StoreFormat RootLiveEventQualification => new(3, 117, 1);
-    internal static StoreFormat RootPlaybackDescendantsQualification => new(3, 118, 1);
-    internal static StoreFormat RootScheduleInventoryQualification => new(3, 119, 1);
-    internal static StoreFormat RootScheduleSettlementQualification => new(3, 120, 1);
-    internal static StoreFormat RootScheduleControlsQualification => new(3, 121, 1);
-    internal static StoreFormat RootScheduleLineageQualification => new(3, 122, 1);
-    internal static StoreFormat RootManagedSchedulesQualification => new(3, 123, 1);
-    internal static StoreFormat RootPreparedStartsQualification => new(3, 124, 1);
-    internal static StoreFormat RootInlinePromotionQualification => new(3, 125, 1);
-    internal static StoreFormat RootAuthoredEventsQualification => new(3, 126, 1);
-    internal static StoreFormat RootEventStartsQualification => new(3, 127, 1);
-    internal static StoreFormat RootEventStartReceiptsQualification => new(3, 128, 1);
-    internal static StoreFormat RootEventStartScanQualification => new(3, 129, 1);
-    internal static StoreFormat RootSharedActivationQualification => new(3, 130, 1);
-    internal static StoreFormat RootDirectTestRunQualification => new(3, 131, 1);
-    internal static StoreFormat RootPublicEventStartsQualification => new(3, 132, 1);
-    internal static StoreFormat RootKeyedStartsQualification => new(3, 133, 1);
-    internal static StoreFormat RootPagedPublicEventsQualification => new(3, 137, 1);
-    internal static StoreFormat RootEphemeralTestRunQualification => new(3, 134, 1);
-    internal static StoreFormat RootPublicEventHostQualification => new(3, 135, 1);
-    internal static StoreFormat RootAttachedTestRunQualification => new(3, 136, 1);
-    internal static StoreFormat RootHeldEphemeralRequestQualification => new(3, 138, 1);
-    internal static StoreFormat RootRetainedResponseQualification => new(3, 139, 1);
-    internal static StoreFormat RootAuthoredStandaloneEventQualification => new(3, 140, 1);
-    internal static StoreFormat RootPreparedWaitQualification => new(3, 141, 1);
-    internal static StoreFormat RootOptionalAuthoredStandaloneEventsQualification => new(3, 144, 1);
     internal static StoreFormat SqlServerMySqlDefinitionsQualification => Current with { MessageProtocol = 145 };
-    internal bool SupportsAuthoredStandaloneEventQualification =>
-        this == RootAuthoredStandaloneEventQualification || this == RootOptionalAuthoredStandaloneEventsQualification;
-    internal bool SupportsIsolatedInlineQualification =>
-        this == RootEphemeralTestRunQualification || SupportsAttachedTestRunQualification;
-    internal bool SupportsAttachedTestRunQualification =>
-        this == RootAttachedTestRunQualification || this == RootHeldEphemeralRequestQualification;
-    internal static StoreFormat SqliteParkRecoveryQualification => Current with { MessageProtocol = 84 };
-    internal static StoreFormat RootSelfTimedQualification => Current with { MessageProtocol = 83 };
     internal static StoreFormat RootMultiTimedJobQualification => Current with { MessageProtocol = 146 };
     internal static StoreFormat RootParkedTimedJobsQualification => Current with { MessageProtocol = 147 };
     // 154 and 155 preserve a staged completion across lease expiry until its original deadline.
@@ -104,22 +37,10 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootWorkerAssignmentsQualification => Current with { MessageProtocol = 154 };
     // 159 retains that behavior and requires the partial worker receipt expiry index.
     internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 159 };
-    internal static StoreFormat RootSelfTimedParkQualification => Current with { MessageProtocol = 90 };
-    internal static StoreFormat RootTimerRearmQualification => Current with { MessageProtocol = 91 };
 
-    // S7: the shipped format, composed of every capability qualified together (RootProfiles.Shipped). The formats above are
-    // qualification profiles, kept for their checks until K14. A widening takes the next shared protocol number.
-    // A change to an engine's definitions advances its own StoreDefinitionsRevision.
-    public static StoreFormat RootShipped => Current with { MessageProtocol = 40 };
-
-    // Protocol 42 admits protected outside Event targets in the accepting transaction. A protocol 41 owner
-    // would settle that ticket without delivering the staged authorities.
+    // The store hosts use, which the EF migrations create. Protocol 42 admits protected outside Event targets in the
+    // accepting transaction. The formats above belong to private checks and worker stores, which still install themselves.
     internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
-
-    internal static StoreFormat RootShippedBeforeAssignmentCapture => Current with { MessageProtocol = 39 };
-
-    // The previous composed format is used only by the coordinated upgrade and compatibility checks.
-    internal static StoreFormat RootShippedBeforeUserTasks => Current with { MessageProtocol = 38 };
 
     public override string ToString() =>
         $"schema={StoreSchema}, message protocol={MessageProtocol}, journal codec={JournalCodec}";
@@ -142,11 +63,8 @@ internal enum RootCapabilities : long
     Retention = 1 << 8,
     OperatorReplies = 1 << 9,
     JobProtocol = 1 << 10,
-    JobPreview = 1 << 11,
-    TimedJobIssuance = 1 << 12,
     TimedJobSettlement = 1 << 13,
     TimedJobPreview = 1 << 14,
-    ValueProtocol = 1 << 15,
     ReplyProtocol = 1 << 16,
     ParkOpening = 1 << 17,
     ParkInspection = 1 << 18,
@@ -188,169 +106,26 @@ internal enum RootCapabilities : long
 
 internal static class RootProfiles
 {
-    private const RootCapabilities Operators = RootCapabilities.OperatorProtocol;
-    private const RootCapabilities Terminations = Operators | RootCapabilities.Termination;
-    private const RootCapabilities StableBody = Terminations | RootCapabilities.StableBody;
-    private const RootCapabilities TerminalSelection = StableBody | RootCapabilities.TerminalSelection;
-    private const RootCapabilities Retirement = TerminalSelection | RootCapabilities.Retirement;
-    private const RootCapabilities TerminateThenDelete = Retirement | RootCapabilities.TerminateThenDelete;
-    private const RootCapabilities Retention = TerminateThenDelete | RootCapabilities.Retention;
-    private const RootCapabilities TimedJobSettlement = RootCapabilities.JobProtocol | RootCapabilities.TimedJobSettlement;
-    private const RootCapabilities ParkInspection = RootCapabilities.ParkOpening | RootCapabilities.ParkInspection;
-
-    /// <summary>
-    /// The operator, timed job and held-reply capabilities that the composed Park profiles build on.
-    /// </summary>
-    internal const RootCapabilities ParkCompositionBase = Retention | RootCapabilities.OperatorReplies | TimedJobSettlement |
-        RootCapabilities.TimedJobPreview | RootCapabilities.ReplyProtocol | ParkInspection;
-
-    // Park is qualified separately before the self and timed envelope union can ship.
-    internal const RootCapabilities SelfTimedQualification = StableBody | TimedJobSettlement | RootCapabilities.TimedJobPreview |
+    /// <summary>What a store needs to hold several timed jobs per root, without Park.</summary>
+    internal const RootCapabilities SelfTimedQualification = RootCapabilities.OperatorProtocol | RootCapabilities.Termination |
+        RootCapabilities.StableBody | RootCapabilities.JobProtocol | RootCapabilities.TimedJobSettlement | RootCapabilities.TimedJobPreview |
         RootCapabilities.SelfProtocol | RootCapabilities.Timers;
 
-    /// <summary>
-    /// The shared shipped format includes owned children, durable self-sends and timers, one-page Park Resume,
-    /// fenced due pressure, sequenced workflow history, live event waits, tenant retention policy and ranked workflow Playback.
-    /// The growth rule: each widening of this set takes a new protocol number, and a database installed with an older set
-    /// is refused by an ordinary open. A supported upgrade advances the exact prior marker with an ownership fence.
-    /// </summary>
-    private const RootCapabilities Shipped29 = TimerRearmQualification | RootCapabilities.DueBacklog | RootCapabilities.TerminalOutput;
-    private const RootCapabilities Shipped31 = Shipped29 | RootCapabilities.Children | RootCapabilities.SequencedJournal;
-    private const RootCapabilities Shipped33 = Shipped31 | RootCapabilities.LiveEventWaits | RootCapabilities.RetentionPolicy;
-    private const RootCapabilities Shipped34 = Shipped33 | RootCapabilities.Playback | RootCapabilities.PlaybackDescendants;
-    private const RootCapabilities Shipped37 = KeyedStartsQualification | PublicEventHostQualification | PagedPublicEventsQualification |
-        RootCapabilities.DirectTestRuns | RootCapabilities.HeldEphemeralRequestTestRuns;
-    internal const RootCapabilities Shipped = ShippedBeforeAssignmentCapture | RootCapabilities.AssignmentCapture;
-    internal const RootCapabilities ShippedBeforeAssignmentCapture = ShippedBeforeUserTasks | RootCapabilities.UserTaskWaits;
-    internal const RootCapabilities RetainedResponseQualification = Shipped37 | RootCapabilities.RetainedRootResponse;
-    internal const RootCapabilities AuthoredStandaloneEventQualification = Shipped37 | RootCapabilities.AuthoredStandaloneEvents;
-    internal const RootCapabilities ShippedBeforeUserTasks =
-        AuthoredStandaloneEventQualification | RootCapabilities.RetainedRootResponse | RootCapabilities.PreparedWaitDelivery;
-    internal const RootCapabilities OptionalAuthoredStandaloneEventsQualification = ShippedBeforeUserTasks;
-    internal const RootCapabilities PreparedWaitQualification = RetainedResponseQualification | RootCapabilities.PreparedWaitDelivery;
-    // Freeze this private profile to the base it qualified. Playback has its own qualification profile.
-    internal const RootCapabilities ScheduleInventoryQualification = Shipped31 | RootCapabilities.LiveEventWaits |
-        RootCapabilities.RetentionPolicy | RootCapabilities.ScheduleInventory;
-    internal const RootCapabilities ScheduleSettlementQualification = ScheduleInventoryQualification | RootCapabilities.ScheduleSettlement;
-    internal const RootCapabilities ScheduleControlsQualification = ScheduleSettlementQualification | RootCapabilities.ScheduleControls;
-    internal const RootCapabilities ScheduleLineageQualification = ScheduleSettlementQualification | RootCapabilities.ScheduleLineage;
-    internal const RootCapabilities ManagedSchedulesQualification = Shipped34 | ScheduleControlsQualification | ScheduleLineageQualification;
-    internal const RootCapabilities PreparedStartsQualification = ManagedSchedulesQualification | RootCapabilities.PreparedStarts;
-    internal const RootCapabilities InlinePromotionQualification = PreparedStartsQualification | RootCapabilities.InlinePromotion;
-    internal const RootCapabilities AuthoredEventsQualification = PreparedStartsQualification | RootCapabilities.AuthoredEvents;
-    internal const RootCapabilities EventStartsQualification = AuthoredEventsQualification | RootCapabilities.EventStarts;
-    internal const RootCapabilities EventStartReceiptsQualification = EventStartsQualification | RootCapabilities.EventStartReceipts;
-    internal const RootCapabilities EventStartScanQualification = EventStartReceiptsQualification | RootCapabilities.EventStartScan;
-    internal const RootCapabilities SharedActivationQualification = EventStartScanQualification | InlinePromotionQualification;
-    internal const RootCapabilities PublicEventStartsQualification = SharedActivationQualification | RootCapabilities.PublicEventStarts;
-    internal const RootCapabilities PagedPublicEventsQualification = PublicEventStartsQualification | RootCapabilities.PagedPublicEvents;
-    internal const RootCapabilities DirectTestRunQualification = PreparedStartsQualification | RootCapabilities.DirectTestRuns;
-    internal const RootCapabilities KeyedStartsQualification = SharedActivationQualification | RootCapabilities.KeyedStarts;
-    internal const RootCapabilities EphemeralTestRunQualification = SharedActivationQualification | RootCapabilities.DirectTestRuns;
-    internal const RootCapabilities PublicEventHostQualification = PublicEventStartsQualification | RootCapabilities.PublicEventHost;
-    internal const RootCapabilities SequencedJournalQualification = Shipped29 | RootCapabilities.SequencedJournal;
-    internal const RootCapabilities PlaybackQualification = Shipped31 | RootCapabilities.Playback;
-    internal const RootCapabilities PlaybackDescendantsQualification = Shipped34;
-    internal const RootCapabilities LiveEventQualification = Shipped31 | RootCapabilities.LiveEventWaits;
-
-    internal const RootCapabilities ParkRecoveryComposition = ParkCompositionBase | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery;
-    internal const RootCapabilities SelfTimedParkQualification = ParkRecoveryComposition | RootCapabilities.SelfProtocol | RootCapabilities.Timers;
-    internal const RootCapabilities TimerRearmQualification = SelfTimedParkQualification | RootCapabilities.TimerRearm;
-    internal const RootCapabilities ChildQualification = TimerRearmQualification | RootCapabilities.Children;
-    // Protocol 112 was qualified before the S6 timers and rearming capability.
-    internal const RootCapabilities TerminalOutputQualification = ParkRecoveryComposition | RootCapabilities.TerminalOutput;
-    internal const RootCapabilities S6TerminalOutputQualification = TimerRearmQualification | RootCapabilities.TerminalOutput;
-
-    // Each format and the closed capability set its profile carries.
-    internal static IReadOnlyDictionary<StoreFormat, RootCapabilities> Formats { get; } = new Dictionary<StoreFormat, RootCapabilities>
-    {
-        [StoreFormat.Current] = RootCapabilities.None,
-        [StoreFormat.RootSelf] = RootCapabilities.SelfProtocol,
-        [StoreFormat.RootTimers] = RootCapabilities.SelfProtocol | RootCapabilities.Timers,
-        [StoreFormat.RootOperators] = Operators,
-        [StoreFormat.RootJobs] = RootCapabilities.JobProtocol | RootCapabilities.JobPreview,
-        [StoreFormat.RootTimedJobIssuance] = RootCapabilities.JobProtocol | RootCapabilities.TimedJobIssuance,
-        [StoreFormat.RootValues] = RootCapabilities.ValueProtocol,
-        [StoreFormat.RootTimedJobSettlement] = TimedJobSettlement,
-        [StoreFormat.RootReplies] = RootCapabilities.ReplyProtocol,
-        [StoreFormat.RootTerminations] = Terminations,
-        [StoreFormat.RootStableBody] = StableBody,
-        [StoreFormat.RootTerminalSelection] = TerminalSelection,
-        [StoreFormat.RootRetirement] = Retirement,
-        [StoreFormat.RootTerminateThenDelete] = TerminateThenDelete,
-        [StoreFormat.RootRetention] = Retention,
-        [StoreFormat.RootOperatorReplies] = Retention | RootCapabilities.OperatorReplies,
-        [StoreFormat.RootTimedJobPreview] = TimedJobSettlement | RootCapabilities.TimedJobPreview,
-        [StoreFormat.RootParkOpening] = RootCapabilities.ParkOpening,
-        [StoreFormat.RootParkInspection] = ParkInspection,
-        [StoreFormat.RootParkArrivals] = ParkInspection | RootCapabilities.ParkArrivals,
-        // Recover composes with the Park capabilities and admits only its own operator occurrence.
-        [StoreFormat.RootParkRecovery] = ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery | RootCapabilities.OperatorProtocol,
-        [StoreFormat.RootShipped] = Shipped,
-        [StoreFormat.RootFailedDeliveryRecovery] = Shipped | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts
-    };
-
-    internal static RootCapabilities CapabilitiesOf(StoreFormat format) =>
-        Formats.TryGetValue(format, out var capabilities) ? capabilities : throw new ArgumentOutOfRangeException(nameof(format), format, "No kernel store profile has this format.");
-
-    // What each capability needs, as the shipped chains carry it. Every shipped set is closed under this map
-    // (profile-capabilities checks it), and an unshipped composition must be closed too.
-    internal static IReadOnlyDictionary<RootCapabilities, RootCapabilities> Prerequisites { get; } = new Dictionary<RootCapabilities, RootCapabilities>
-    {
-        [RootCapabilities.FailedDeliveryRecovery] = RootCapabilities.ParkRecovery | RootCapabilities.PublicEventStarts,
-        [RootCapabilities.ProtectedPublicEventStarts] = RootCapabilities.EventStarts | RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
-        [RootCapabilities.Timers] = RootCapabilities.SelfProtocol,
-        [RootCapabilities.Termination] = RootCapabilities.OperatorProtocol,
-        [RootCapabilities.StableBody] = RootCapabilities.Termination,
-        [RootCapabilities.TerminalSelection] = RootCapabilities.StableBody,
-        [RootCapabilities.Retirement] = RootCapabilities.TerminalSelection,
-        [RootCapabilities.TerminateThenDelete] = RootCapabilities.Retirement,
-        [RootCapabilities.Retention] = RootCapabilities.TerminateThenDelete,
-        // A held reply needs a selected command. Admission also refuses a held Delete without retirement and a held
-        // retention delete, so the shipped Retention chain beneath format 17 is not a prerequisite.
-        [RootCapabilities.OperatorReplies] = RootCapabilities.TerminalSelection,
-        [RootCapabilities.JobPreview] = RootCapabilities.JobProtocol,
-        [RootCapabilities.TimedJobIssuance] = RootCapabilities.JobProtocol,
-        [RootCapabilities.TimedJobSettlement] = RootCapabilities.JobProtocol,
-        [RootCapabilities.TimedJobPreview] = RootCapabilities.TimedJobSettlement,
-        [RootCapabilities.ParkInspection] = RootCapabilities.ParkOpening,
-        [RootCapabilities.ParkArrivals] = RootCapabilities.ParkInspection,
-        [RootCapabilities.ParkRecovery] = RootCapabilities.ParkArrivals | RootCapabilities.OperatorProtocol,
-        [RootCapabilities.TimerRearm] = ParkCompositionBase | RootCapabilities.Timers | RootCapabilities.ParkRecovery,
-        [RootCapabilities.TerminalOutput] = RootCapabilities.TerminalSelection | RootCapabilities.Retention,
-        [RootCapabilities.SequencedJournal] = RootCapabilities.Retention,
-        [RootCapabilities.LiveEventWaits] = RootCapabilities.ReplyProtocol | RootCapabilities.ParkRecovery,
-        [RootCapabilities.AuthoredEvents] = RootCapabilities.LiveEventWaits | RootCapabilities.SelfProtocol,
-        [RootCapabilities.EventStarts] = RootCapabilities.AuthoredEvents | RootCapabilities.PreparedStarts,
-        [RootCapabilities.EventStartReceipts] = RootCapabilities.EventStarts,
-        [RootCapabilities.EventStartScan] = RootCapabilities.EventStartReceipts,
-        [RootCapabilities.PublicEventStarts] = RootCapabilities.EventStartScan,
-        [RootCapabilities.PublicEventHost] = RootCapabilities.PublicEventStarts,
-        [RootCapabilities.PagedPublicEvents] = RootCapabilities.PublicEventStarts,
-        [RootCapabilities.PreparedWaitDelivery] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
-        [RootCapabilities.UserTaskWaits] = RootCapabilities.TimedJobPreview | RootCapabilities.StableBody |
-            RootCapabilities.Timers | RootCapabilities.ParkRecovery,
-        [RootCapabilities.RetainedRootResponse] = RootCapabilities.PreparedStarts | RootCapabilities.StableBody,
-        [RootCapabilities.AuthoredStandaloneEvents] = RootCapabilities.PagedPublicEvents | RootCapabilities.PublicEventHost,
-        [RootCapabilities.DirectTestRuns] = RootCapabilities.PreparedStarts | RootCapabilities.LiveEventWaits,
-        [RootCapabilities.HeldEphemeralRequestTestRuns] = RootCapabilities.DirectTestRuns | RootCapabilities.InlinePromotion |
-            RootCapabilities.ReplyProtocol | RootCapabilities.Children,
-        [RootCapabilities.KeyedStarts] = RootCapabilities.PreparedStarts | RootCapabilities.Retirement | RootCapabilities.Children,
-        [RootCapabilities.Playback] = RootCapabilities.SequencedJournal,
-        [RootCapabilities.PlaybackDescendants] = RootCapabilities.Playback,
-        [RootCapabilities.RetentionPolicy] = RootCapabilities.Retention | RootCapabilities.TerminalSelection | RootCapabilities.ParkInspection,
-        [RootCapabilities.ScheduleInventory] = RootCapabilities.Timers | RootCapabilities.ParkOpening,
-        [RootCapabilities.ScheduleSettlement] = RootCapabilities.ScheduleInventory | RootCapabilities.JobProtocol,
-        [RootCapabilities.ScheduleControls] = RootCapabilities.ScheduleInventory | RootCapabilities.TimedJobSettlement,
-        [RootCapabilities.ScheduleLineage] = RootCapabilities.ScheduleSettlement | RootCapabilities.Children | RootCapabilities.Retirement,
-        [RootCapabilities.AssignmentCapture] = RootCapabilities.SequencedJournal | RootCapabilities.Retention,
-        [RootCapabilities.InlinePromotion] = RootCapabilities.PreparedStarts | RootCapabilities.SequencedJournal
-    };
-
-    // The prerequisites of the set's members that the set lacks. None means the set is closed.
-    internal static RootCapabilities MissingPrerequisites(RootCapabilities capabilities) => Prerequisites
-        .Where(entry => (capabilities & entry.Key) != 0)
-        .Aggregate(RootCapabilities.None, (missing, entry) => missing | (entry.Value & ~capabilities));
+    /// <summary>Everything the store of a host does. The private worker stores do the same.</summary>
+    internal const RootCapabilities Shipped = SelfTimedQualification |
+        RootCapabilities.TerminalSelection | RootCapabilities.Retirement | RootCapabilities.TerminateThenDelete |
+        RootCapabilities.Retention | RootCapabilities.OperatorReplies | RootCapabilities.ReplyProtocol |
+        RootCapabilities.ParkOpening | RootCapabilities.ParkInspection | RootCapabilities.ParkArrivals | RootCapabilities.ParkRecovery |
+        RootCapabilities.DueBacklog | RootCapabilities.TimerRearm | RootCapabilities.Children | RootCapabilities.TerminalOutput |
+        RootCapabilities.SequencedJournal | RootCapabilities.LiveEventWaits | RootCapabilities.Playback | RootCapabilities.RetentionPolicy |
+        RootCapabilities.PlaybackDescendants | RootCapabilities.ScheduleInventory | RootCapabilities.ScheduleSettlement |
+        RootCapabilities.ScheduleControls | RootCapabilities.ScheduleLineage | RootCapabilities.PreparedStarts |
+        RootCapabilities.InlinePromotion | RootCapabilities.AuthoredEvents | RootCapabilities.EventStarts |
+        RootCapabilities.EventStartReceipts | RootCapabilities.EventStartScan | RootCapabilities.PublicEventStarts |
+        RootCapabilities.DirectTestRuns | RootCapabilities.KeyedStarts | RootCapabilities.PublicEventHost |
+        RootCapabilities.PagedPublicEvents | RootCapabilities.HeldEphemeralRequestTestRuns | RootCapabilities.RetainedRootResponse |
+        RootCapabilities.AuthoredStandaloneEvents | RootCapabilities.PreparedWaitDelivery | RootCapabilities.UserTaskWaits |
+        RootCapabilities.AssignmentCapture | RootCapabilities.FailedDeliveryRecovery | RootCapabilities.ProtectedPublicEventStarts;
 }
 
 // The state family of a capability set: the prefix its qualified root writers put before each checkpoint state, which
@@ -361,7 +136,6 @@ internal static class RootProfiles
 internal sealed record RootStateFamily(string Prefix, bool EndsCancelled, bool EndsFaulted)
 {
     internal const string Public = StoredState.Family + "4:public-root:";
-    internal const string Values = StoredState.Family + "5:public-root-values:";
     internal const string TimedJobs = StoredState.Family + "6:public-root-timed-jobs:";
     internal const string Replies = StoredState.Family + "7:public-root-replies:";
     internal const string Termination = StoredState.Family + "11:public-root-termination:";
@@ -375,7 +149,6 @@ internal sealed record RootStateFamily(string Prefix, bool EndsCancelled, bool E
         // The order is the shipped selection order: the first present family won when a set could carry only one.
         (RootCapabilities Capability, string Prefix, string Name)[] families =
         [
-            (RootCapabilities.ValueProtocol, Values, "values"),
             (RootCapabilities.TimedJobSettlement, TimedJobs, "timed-jobs"),
             (RootCapabilities.Termination, stableBody ? StableBody : Termination, stableBody ? "stable-body" : "termination"),
             (RootCapabilities.ReplyProtocol, Replies, "replies")
@@ -542,7 +315,6 @@ public sealed partial class EfStore
 // installer's own advisory locks (48602345).
 internal static class StoreFormatLock
 {
-    internal const int GenerationMarkerId = 7;
     private const string Key = """48602346, (marker.oid::bigint - 2147483648)::integer""";
     private const string Marker = """pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
 
@@ -605,52 +377,10 @@ internal static class StoreDefinitionsRevision
     private const int MySql = 4;
     private const int AdditionalRelationalInitialRevision = 1;
     private const int LegacyPostgreSqlRevision = 1;
-    private const int PostgreSqlRevision = 10;
-    private const int PostgreSqlChildrenRevision = 10;
-    private const int SqliteRevision = 13;
-    private const int SqliteChildrenRevision = 13;
-    private const int PostgreSqlSequencedJournalRevision = 10;
-    private const int SqliteSequencedJournalRevision = 14;
-    private const int PostgreSqlLiveEventRevision = 11;
-    private const int SqliteLiveEventRevision = 14;
-    private const int PostgreSqlSharedActivationRevision = 26;
-    private const int SqliteSharedActivationRevision = 29;
-    private const int PostgreSqlRetainedResponseRevision = 32;
-    private const int PostgreSqlPreparedWaitRevision = 34;
-    private const int SqlitePreparedWaitRevision = 37;
-    private const int SqliteRetainedResponseRevision = 35;
-    private const int PostgreSqlAuthoredStandaloneEventRevision = 33;
-    private const int SqliteAuthoredStandaloneEventRevision = 36;
-    private const int PostgreSqlOptionalAuthoredStandaloneEventsRevision = 37;
-    private const int SqliteOptionalAuthoredStandaloneEventsRevision = 40;
-    private const int PostgreSqlDirectTestRunRevision = 20;
-    private const int SqliteDirectTestRunRevision = 23;
-    private const int PostgreSqlPlaybackRevision = 12;
-    private const int SqlitePlaybackRevision = 15;
-    private const int PostgreSqlPlaybackDescendantsRevision = 14;
-    private const int SqlitePlaybackDescendantsRevision = 17;
-    private const int PostgreSqlScheduleInventoryRevision = 15;
-    private const int SqliteScheduleInventoryRevision = 18;
-    private const int PostgreSqlScheduleControlsRevision = 16;
-    private const int SqliteScheduleControlsRevision = 19;
-    private const int PostgreSqlScheduleLineageRevision = 17;
-    private const int SqliteScheduleLineageRevision = 20;
-    private const int PostgreSqlManagedSchedulesRevision = 18;
-    private const int SqliteManagedSchedulesRevision = 21;
-    private const int PostgreSqlPreparedStartsRevision = 19;
-    private const int SqlitePreparedStartsRevision = 22;
-    private const int PostgreSqlInlinePromotionRevision = 21;
-    private const int SqliteInlinePromotionRevision = 24;
-    private const int SqliteParkRecoverRevision = 5;
-    private const int PostgreSqlDueBacklogRevision = 5;
-    private const int SqliteDueBacklogRevision = 10;
-    private const int SqliteTerminalOutputRevision = 10;
-    private const int PostgreSqlTerminalOutputRevision = 6;
-    private const int SqliteS6TerminalOutputRevision = 11;
-    private const int PostgreSqlS6TerminalOutputRevision = 7;
 
     internal static StoreVersionEntity? Seed(KernelDb db)
     {
+        if (db.UsesMigrations) return null;
         if (db.RequiredFormat == StoreFormat.SqlServerMySqlDefinitionsQualification)
             return new StoreVersionEntity
             {
@@ -664,11 +394,7 @@ internal static class StoreDefinitionsRevision
                 MessageProtocol = AdditionalRelationalInitialRevision
             };
 
-        var sqliteQualification = db.UsesSqliteShippedInstall &&
-            (db.RequiredFormat == StoreFormat.SqliteParkArrivalsQualification || db.RequiredFormat == StoreFormat.SqliteParkRecoveryQualification ||
-                db.RequiredFormat == StoreFormat.RootSelfTimedQualification || db.RequiredFormat == StoreFormat.RootMultiTimedJobQualification ||
-                db.RequiredFormat == StoreFormat.RootSelfTimedParkQualification ||
-                db.RequiredFormat == StoreFormat.RootTimerRearmQualification);
+        var sqliteQualification = db.UsesSqliteShippedInstall && db.RequiredFormat == StoreFormat.RootMultiTimedJobQualification;
         if (!db.SeparateRootFormatLock && !sqliteQualification) return null;
         var sqlite = db.Database.IsSqlite();
         return new StoreVersionEntity
@@ -677,70 +403,19 @@ internal static class StoreDefinitionsRevision
             StoreSchema = sqlite ? Sqlite : PostgreSql,
             MessageProtocol = db.RequiredFormat switch
             {
-                _ when sqliteQualification => db.RequiredFormat == StoreFormat.SqliteParkRecoveryQualification ? SqliteParkRecoverRevision : 1,
-                _ when db.RequiredFormat == StoreFormat.RootDueBacklogQualification => sqlite ? SqliteDueBacklogRevision : PostgreSqlDueBacklogRevision,
-                _ when db.RequiredFormat == StoreFormat.PostgresRootChildrenQualification => PostgreSqlChildrenRevision,
-                _ when db.RequiredFormat == StoreFormat.SqliteRootChildrenQualification => SqliteChildrenRevision,
-                _ when db.RequiredFormat == StoreFormat.RootSequencedJournalQualification =>
-                    sqlite ? SqliteSequencedJournalRevision : PostgreSqlSequencedJournalRevision,
-                _ when db.RequiredFormat == StoreFormat.RootPlaybackQualification =>
-                    sqlite ? SqlitePlaybackRevision : PostgreSqlPlaybackRevision,
-                _ when db.RequiredFormat == StoreFormat.RootPlaybackDescendantsQualification =>
-                    sqlite ? SqlitePlaybackDescendantsRevision : PostgreSqlPlaybackDescendantsRevision,
-                _ when db.RequiredFormat == StoreFormat.RootPreparedStartsQualification =>
-                    sqlite ? SqlitePreparedStartsRevision : PostgreSqlPreparedStartsRevision,
-                _ when db.RequiredFormat == StoreFormat.RootInlinePromotionQualification =>
-                    sqlite ? SqliteInlinePromotionRevision : PostgreSqlInlinePromotionRevision,
-                _ when db.RequiredFormat == StoreFormat.RootManagedSchedulesQualification =>
-                    sqlite ? SqliteManagedSchedulesRevision : PostgreSqlManagedSchedulesRevision,
-                _ when db.RequiredFormat == StoreFormat.RootScheduleLineageQualification =>
-                    sqlite ? SqliteScheduleLineageRevision : PostgreSqlScheduleLineageRevision,
-                _ when db.RequiredFormat == StoreFormat.RootScheduleInventoryQualification ||
-                    db.RequiredFormat == StoreFormat.RootScheduleSettlementQualification =>
-                    sqlite ? SqliteScheduleInventoryRevision : PostgreSqlScheduleInventoryRevision,
-                _ when db.RequiredFormat == StoreFormat.RootScheduleControlsQualification =>
-                    sqlite ? SqliteScheduleControlsRevision : PostgreSqlScheduleControlsRevision,
-                _ when db.RequiredFormat == StoreFormat.RootTerminalOutputQualification => sqlite ? SqliteTerminalOutputRevision : PostgreSqlTerminalOutputRevision,
-                _ when db.RequiredFormat == StoreFormat.RootS6TerminalOutputQualification => sqlite ? SqliteS6TerminalOutputRevision : PostgreSqlS6TerminalOutputRevision,
-                _ when db.RequiredFormat == StoreFormat.RootLiveEventQualification =>
-                    sqlite ? SqliteLiveEventRevision : PostgreSqlLiveEventRevision,
-                // Protocol 126 adds a wire and write path, using the same physical definitions as protocol 35.
-                _ when db.RequiredFormat == StoreFormat.RootAuthoredEventsQualification => sqlite ? 23 : 20,
-                _ when db.RequiredFormat == StoreFormat.RootEventStartsQualification => sqlite ? 26 : 23,
-                _ when db.RequiredFormat == StoreFormat.RootEventStartReceiptsQualification => sqlite ? 27 : 24,
-                _ when db.RequiredFormat == StoreFormat.RootEventStartScanQualification => sqlite ? 28 : 25,
-                _ when db.RequiredFormat == StoreFormat.RootSharedActivationQualification ||
-                    db.RequiredFormat.SupportsIsolatedInlineQualification =>
-                    sqlite ? SqliteSharedActivationRevision : PostgreSqlSharedActivationRevision,
-                _ when db.RequiredFormat == StoreFormat.RootRetainedResponseQualification =>
-                    sqlite ? SqliteRetainedResponseRevision : PostgreSqlRetainedResponseRevision,
-                _ when db.RequiredFormat == StoreFormat.RootAuthoredStandaloneEventQualification =>
-                    sqlite ? SqliteAuthoredStandaloneEventRevision : PostgreSqlAuthoredStandaloneEventRevision,
+                _ when sqliteQualification => 1,
                 _ when db.UsesRootWorkerAssignments => sqlite ? 46 : 43,
                 _ when db.UsesRootParkedTimedJobs => sqlite ? 43 : 40,
-                _ when db.UsesFailedDeliveryRecovery => sqlite ? 42 : 39,
-                _ when db.UsesRootAssignmentCapture => sqlite ? 41 : 38,
-                _ when db.RequiredFormat == StoreFormat.RootShippedBeforeAssignmentCapture ||
-                    db.RequiredFormat == StoreFormat.RootShippedBeforeUserTasks ||
-                    db.RequiredFormat == StoreFormat.RootOptionalAuthoredStandaloneEventsQualification =>
-                    sqlite ? SqliteOptionalAuthoredStandaloneEventsRevision : PostgreSqlOptionalAuthoredStandaloneEventsRevision,
-                _ when db.RequiredFormat == StoreFormat.RootPreparedWaitQualification =>
-                    sqlite ? SqlitePreparedWaitRevision : PostgreSqlPreparedWaitRevision,
-                _ when db.RequiredFormat == StoreFormat.RootPublicEventStartsQualification => sqlite ? 30 : 27,
-                // The private Test Run selector keeps the pre-activation provider definitions.
-                _ when db.RequiredFormat == StoreFormat.RootDirectTestRunQualification =>
-                    sqlite ? SqliteDirectTestRunRevision : PostgreSqlDirectTestRunRevision,
-                _ when db.RequiredFormat == StoreFormat.RootKeyedStartsQualification => sqlite ? 31 : 28,
-                _ when db.RequiredFormat == StoreFormat.RootPublicEventHostQualification => sqlite ? 32 : 29,
-                _ when db.RequiredFormat == StoreFormat.RootPagedPublicEventsQualification => sqlite ? 33 : 30,
-                _ => sqlite ? SqliteRevision : PostgreSqlRevision
+                _ => throw new StoreFormatException($"Store format {db.RequiredFormat} has no definitions revision.")
             },
             // The writer writes the projections, with no projection triggers (#6350): 1 the sequenced journal's ranges,
             // 2 also the Playback rows (a Parent column, no projector or deferred validator); 2 more where it also keeps the
             // actor list and workflow history (EfStore.RootListWriter.cs, no projection triggers on Instances). 20 more (past every
             // earlier value, so no older store collides) for the Executable columns of the root birth and the root
-            // preparation (#6350).
-            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 20
+            // preparation (#6350). 10 more where C# holds the job counter, retirement, first revision and child notice rules,
+            // and PostgreSQL keeps a private message in one piece, with no triggers for them (#7095). 10 more where C# also holds
+            // the checkpoint, parked job and operator outcome rules, so a shipped store has no triggers at all (#7095).
+            JournalCodec = (db.UsesRootPlayback ? 2 : db.UsesRootSequencedJournal ? 1 : 0) + (EfStore.WritesRootList(db) ? 2 : 0) + 40
         };
     }
 

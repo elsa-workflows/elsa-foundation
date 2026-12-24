@@ -20,7 +20,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var file = Path.Combine(temp.FullName, "retirement.db");
             var foundation = new SqliteEmbeddedFoundation(file, "retirement-policy", RetirementKind);
-            await foundation.InstallShippedAsync(token);
+            await foundation.InstallAsync(token);
             var policies = (Contract.IActorRetentionPolicies)foundation;
             var scope = EmbeddedTenant.Bind(RetirementKind);
             var immediate = new Contract.ActorRetentionWindows(Finished: TimeSpan.Zero);
@@ -43,10 +43,11 @@ internal static partial class SqliteHostLifetimeChecks
             var fresh = await AdmitAsync("fresh");
             var compound = await AdmitAsync("running");
             var racesJob = await AdmitAsync("running-job");
+            var leftovers = await AdmitAsync("leftovers");
             await using (var host = OpenHost())
             {
                 await host.StartAsync(token);
-                foreach (var root in new[] { finished, expired, protectedActor, fresh, compound, racesJob })
+                foreach (var root in new[] { finished, expired, protectedActor, fresh, compound, racesJob, leftovers })
                     await WaitForRootAsync(reader, scope.Tenant, root, 1, token);
                 var initial = (await reader.ReadFirstRootAsync(scope.Tenant, finished.Id, token))!;
                 var stamp = Seal(initial, finished);
@@ -74,6 +75,16 @@ internal static partial class SqliteHostLifetimeChecks
                     await Task.Delay(25, token);
                 Require(await reader.ReadFirstRootAsync(scope.Tenant, protectedActor.Id, token) is { Revision: 1, Status: InstanceStatus.Finished },
                     "the owner preserves an authored deletion-protected actor under immediate durable retention");
+
+                var ended = (await reader.ReadFirstRootAsync(scope.Tenant, leftovers.Id, token))!;
+                using (var probed = new SqliteLeftoverProbe(ended.Actor.Id, "i.\"Parent\" IS NULL OR"))
+                {
+                    Require(await DeleteAsync(leftovers, "leftovers", Seal(ended, leftovers)) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                        "a Delete is admitted for the run that gets leftovers");
+                    await WaitForRetirementAsync(ended.Actor.Id, InstanceStatus.Finished);
+                    Require(probed.Reads == SqliteLeftoverProbe.Leftovers.Length + 1,
+                        $"a run is not retired with jobs, children, handles or a subscription, and is retired once they are gone ({probed.Reads} reads)");
+                }
                 await host.StopAsync(token);
                 Require(host.LastError is null, "the retirement owner stops cleanly");
             }
@@ -112,8 +123,13 @@ internal static partial class SqliteHostLifetimeChecks
                 { Outcome: Contract.AdmissionOutcome.Accepted }, "the ready job-issuing input precedes the admitted compound operation");
 
             await using var successor = OpenHost();
-            await successor.StartAsync(token);
-            await WaitForRetirementAsync(before.Actor.Id, InstanceStatus.Cancelled);
+            using (var probed = new SqliteLeftoverProbe(before.Actor.Id, "i.\"Parent\" IS NULL OR", SqliteLeftoverProbe.RunningLeftovers))
+            {
+                await successor.StartAsync(token);
+                await WaitForRetirementAsync(before.Actor.Id, InstanceStatus.Cancelled);
+                Require(probed.Reads == SqliteLeftoverProbe.RunningLeftovers.Length + 1,
+                    $"a running run is not deleted with a parent or an undone internal message either, and is deleted once they are gone ({probed.Reads} reads)");
+            }
             Require(await held.WaitAsync(token) is { Error: "missing" }, "compound retirement answers the pending held caller once");
             Require(await db.Messages.AllAsync(row => row.Target != before.Actor.Id || row.Done && row.Start == null &&
                 row.Payload == null && row.ReplyTo == null, token), "compound retirement clears its entire pending receipt footprint");

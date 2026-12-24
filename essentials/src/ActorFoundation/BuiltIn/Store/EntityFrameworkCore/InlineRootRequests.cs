@@ -1,33 +1,7 @@
-using System.Data.Common;
 using Kernel.EntityFramework;
 using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Foundation.Hosting;
-
-/// <summary>
-/// Protects the executables of inline starts whose first turn already ran, and commits their checkpoints on the
-/// protector's own PostgreSQL transaction. The protector calls <paramref name="write"/> with that transaction and asks
-/// <paramref name="canCommit"/> just before COMMIT. False means nothing was committed.
-/// </summary>
-public delegate ValueTask<bool> ProtectInlineCommitAsync(IReadOnlyList<PendingRootStart> starts,
-    Func<DbTransaction, CancellationToken, ValueTask<bool>> write, Func<bool> canCommit, CancellationToken token);
-
-/// <summary>The owner's observed outcome for a qualified inline root start.</summary>
-public enum InlineStartDisposition { Volatile, Committed, Refused, Unavailable, Unknown }
-
-/// <summary>A qualified inline start receipt. Only a committed start includes an actor reference.</summary>
-public readonly record struct InlineStartOutcome(InlineStartDisposition Disposition,
-    Contract.ActorRef? Actor = null, Contract.ActorStatus? Status = null)
-{
-    /// <summary>The admission limit that refused this start, when applicable.</summary>
-    public Contract.RefusalReason? RefusalReason { get; init; }
-
-    /// <summary>The retry interval for a start that could not enter the owner's queue.</summary>
-    public TimeSpan? RetryAfter { get; init; }
-}
-
-/// <summary>An isolated inline start and its independently bounded live response observation.</summary>
-public readonly record struct InlineHeldStartOutcome(InlineStartOutcome Start, Contract.Reply? Reply);
 
 /// <summary>Binds qualified inline starts to one installed owner, tenant, and host activation.</summary>
 public sealed class InlineRootRequests(Contract.BoundScope scope, string actorType,
@@ -90,7 +64,8 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return store.EnableInlinePromotionAsync(scope,
             (spec, material) => spec.Model == actorType &&
                 validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
-            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion, AtomicPrimaryProtection,
+            protect, DeduplicationWindow, token, _additionalScope, _allowAdditionalWriteFreeCompletion,
+            SharedTransactions.Opened(AtomicPrimaryProtection),
             AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
     }
 

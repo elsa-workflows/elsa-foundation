@@ -1,3 +1,4 @@
+import { showFormControls, showFormProperties, turnOffFormAutosave } from "../formDesignerPanels";
 import { confirmNewResource } from "../newResourceDialog";
 import { expect, test } from "@playwright/test";
 
@@ -9,26 +10,28 @@ for (const appearance of ["light", "dark"] as const) {
       await page.goto("/form-designer.html");
       await page.getByRole("button", { name: "New form", exact: true }).click();
       await confirmNewResource(page, "form", "New form");
-      if (viewport.name === "narrow") await page.getByRole("button", { name: "Expand properties panel", exact: true }).click();
+      await turnOffFormAutosave(page);
+      await showFormProperties(page);
 
       const palette = page.getByRole("complementary", { name: "Field palette", exact: true });
       const properties = page.getByRole("complementary", { name: "Field properties", exact: true });
       await page.getByRole("textbox", { name: "Form ID", exact: true }).fill("presentation-form");
       await page.getByRole("textbox", { name: "Name", exact: true }).fill("Presentation form");
-      if (viewport.name === "narrow") await page.getByRole("button", { name: "Expand controls panel", exact: true }).click();
+      await showFormControls(page);
       await palette.getByRole("button", { name: "Yes / no", exact: true }).click();
-      if (viewport.name === "narrow") await page.getByRole("button", { name: "Expand properties panel", exact: true }).click();
+      await showFormProperties(page);
       await properties.getByRole("textbox", { name: "Label", exact: true }).fill("Accept terms");
       await properties.getByText("Validation", { exact: true }).click();
       await properties.getByLabel("Display", { exact: true }).selectOption("radio");
+      await properties.getByRole("button", { name: "Answer labels", exact: true }).click();
       await properties.getByRole("textbox", { name: "Yes label", exact: true }).fill("I agree");
       await properties.getByRole("textbox", { name: "No label", exact: true }).fill("I decline");
       await properties.getByRole("textbox", { name: "Unanswered label", exact: true }).fill("No response");
       await properties.getByRole("checkbox", { name: "Must be checked", exact: true }).check();
 
-      if (viewport.name === "narrow") await page.getByRole("button", { name: "Expand controls panel", exact: true }).click();
+      await showFormControls(page);
       await palette.getByRole("button", { name: "Choice", exact: true }).click();
-      if (viewport.name === "narrow") await page.getByRole("button", { name: "Expand properties panel", exact: true }).click();
+      await showFormProperties(page);
       await properties.getByRole("textbox", { name: "Label", exact: true }).fill("Channel");
       if (!await properties.getByLabel("Display", { exact: true }).isVisible()) await properties.getByText("Choices", { exact: true }).click();
       await properties.getByLabel("Display", { exact: true }).selectOption("radio");

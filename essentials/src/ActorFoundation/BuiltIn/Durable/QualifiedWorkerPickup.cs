@@ -5,13 +5,15 @@ namespace Kernel.Durable;
 // The private host enrolls one tenant and its local default pool. Route selection may inspect the
 // committed arguments and executable, but it does not enter the callback or hold a database lock.
 internal sealed class QualifiedWorkerPickup(string tenant,
-    Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> canExecute, TimeSpan? workerLease = null)
+    Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> canExecute, TimeSpan? workerLease = null,
+    int localConcurrency = 2, int originLimit = 2)
 {
     internal const int ScopeBatchSize = 64;
     private const int PageSize = 24;
-    private const int LocalConcurrency = 2;
-    private const int RouteConcurrency = LocalConcurrency;
-    private const int OriginLimit = 2;
+    // Local execution capacity, route lookups and the per-origin grant limit are independent.
+    private readonly int _localConcurrency = Positive(localConcurrency, nameof(localConcurrency));
+    private const int RouteConcurrency = 2;
+    private readonly int _originLimit = Positive(originLimit, nameof(originLimit));
     private const string LocalWorkerPrefix = "local-";
     private static readonly TimeSpan ReceiptRetention = TimeSpan.FromMinutes(2);
     private readonly string _worker = $"{LocalWorkerPrefix}{Guid.NewGuid():N}";
@@ -168,6 +170,12 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         }
     }
 
+    private static int Positive(int value, string name)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, name);
+        return value;
+    }
+
     private static TimeSpan ValidateLease(TimeSpan lease)
     {
         if (lease < TimeSpan.FromMilliseconds(3) || lease > TimeSpan.FromMilliseconds(int.MaxValue))
@@ -198,7 +206,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         Func<bool> stopping, Action<Exception> reportError, SweepWake pickup, PendingScopes staged, PendingScopes ready, CancellationToken stop)
     {
         var after = new WorkerJobIdentity?[partitions];
-        var executing = new List<Task>(LocalConcurrency);
+        var executing = new List<Task>();
         var pending = new List<RouteCheck>(RouteConcurrency);
         var routeStop = new CancellationTokenSource();
         var routeToken = routeStop.Token;
@@ -218,7 +226,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                 if (full) hints?.Reset();
                 await DrainRouteChecksAsync();
                 var visited = 0;
-                for (; visited < count && executing.Count < LocalConcurrency && !stopping(); visited++)
+                for (; visited < count && executing.Count < _localConcurrency && !stopping(); visited++)
                 {
                     int scope;
                     if (full)
@@ -240,33 +248,34 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                         {
                             if (stopping() || !owns(scope)) break;
                             // Rechecking a superseded route can immediately use the permit just released.
-                            while (pending.Count >= RouteConcurrency && executing.Count < LocalConcurrency)
+                            while (pending.Count >= RouteConcurrency && executing.Count < _localConcurrency)
                             {
                                 if (stopping() || stop.IsCancellationRequested) return;
                                 await Task.WhenAny(pending.Select(check => check.Outcome)).WaitAsync(stop);
                                 await DrainRouteChecksAsync();
                             }
                             if (stopping() || !owns(scope)) break;
-                            if (executing.Count == LocalConcurrency)
+                            if (executing.Count == _localConcurrency)
                             {
                                 interruptedPage = true;
                                 if (!full) ready.Retain(scope);
                                 break;
                             }
-                            if (!pending.Any(check => check.Dispatch.Queued.Job == queued.Job) &&
+                            // The page can rule out work for this sweep. Only the locked grant can authorize it.
+                            if (queued.OccupiedSlots < _originLimit && !pending.Any(check => check.Dispatch.Queued.Job == queued.Job) &&
                                 await store.ReadQueuedWorkerDispatchAsync(queued, stop) is { } dispatch && !stopping() && owns(scope))
                                 QueueRouteCheck(dispatch);
 
                             if (full) after[scope] = queued.Job;
                             await DrainRouteChecksAsync();
                         }
-                        if (full && executing.Count < LocalConcurrency) after[scope] = page.Next;
+                        if (full && executing.Count < _localConcurrency) after[scope] = page.Next;
                     }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
                     catch (Exception error) { reportError(error); }
                 }
                 resumeFullSweep = full && (visited < partitions || interruptedPage);
-                if (executing.Count < LocalConcurrency) ready.SignalRemaining();
+                if (executing.Count < _localConcurrency) ready.SignalRemaining();
             }
             while (!stopping() && await WaitForSweepAsync());
         }
@@ -285,7 +294,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
             var nextSweep = sweepWait ??= pickup.WaitAsync(stop);
             while (!nextSweep.IsCompleted && !stopping() && !stop.IsCancellationRequested)
             {
-                if (executing.Count == LocalConcurrency)
+                if (executing.Count == _localConcurrency)
                 {
                     if (!resumeFullSweep && !ready.HasPending && pending.Count == 0) break;
                     await Task.WhenAny(executing.Prepend(nextSweep));
@@ -309,7 +318,7 @@ internal sealed class QualifiedWorkerPickup(string tenant,
         async Task DrainRouteChecksAsync()
         {
             executing.RemoveAll(task => task.IsCompleted);
-            while (executing.Count < LocalConcurrency && !stopping() && !stop.IsCancellationRequested)
+            while (executing.Count < _localConcurrency && !stopping() && !stop.IsCancellationRequested)
             {
                 var index = pending.FindIndex(check => check.Outcome.IsCompleted);
                 if (index < 0) break;
@@ -332,11 +341,11 @@ internal sealed class QualifiedWorkerPickup(string tenant,
                             QueueRouteCheck(refreshed);
                         continue;
                     }
-                    if (await store.TryGrantDispatchedWorkerJobAsync(dispatch, _worker, OriginLimit, _workerLease, stop) is { } grant)
+                    if (await store.TryGrantDispatchedWorkerJobAsync(dispatch, _worker, _originLimit, _workerLease, stop) is { } grant)
                         executing.Add(Task.Run(() => ExecuteAsync(store, adapter, dispatch, grant, stopping, reportError, staged, stop)));
 
                     // Pending checks do not authorize a later grant after execution capacity fills.
-                    if (executing.Count == LocalConcurrency)
+                    if (executing.Count == _localConcurrency)
                         foreach (var other in pending) other.Discard = true;
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }

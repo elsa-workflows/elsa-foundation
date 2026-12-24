@@ -1,6 +1,7 @@
 using Elsa.ActorFoundation.TestSupport;
 using Kernel.Durable;
 using Kernel.EntityFramework;
+using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
@@ -24,8 +25,7 @@ internal static partial class KernelAuthoredEventChecks
         try
         {
             var path = Path.Combine(directory.FullName, "store.db");
-            var (open, ingress, reads, owner, port, restart) = await OpenAsync(model, provider, path, inBatch, token, eventStarts: true,
-                pagedPublicEvents: true);
+            var (open, ingress, reads, owner, port, restart) = await OpenAsync(model, provider, path, inBatch, token, eventStarts: true);
             await using var initial = owner;
             var events = port ?? throw new InvalidOperationException("The protected Event start port is missing.");
             Check(await events.Apply(scope, slot, 1, [v1], token) == EventRegistrationResult.Applied,

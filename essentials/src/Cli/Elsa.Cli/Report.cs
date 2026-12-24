@@ -91,6 +91,10 @@ internal static class Report
                 break;
         }
 
+        if (tooling.TryGetProperty("skipped", out var skipped))
+            foreach (var module in skipped.EnumerateArray())
+                output.WriteLine($"Skipped: {module.GetString()}");
+
         if (tooling.TryGetProperty("configurationContext", out var context))
             WriteConfigurationContext(output, context);
 

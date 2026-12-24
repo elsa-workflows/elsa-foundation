@@ -50,13 +50,23 @@ public sealed partial class EfStore
     private static async Task<bool> ExchangeProtectedParkedResultAsync(KernelDb db, int partition, string actor,
         ParkedTimedJob member, Message result, CancellationToken token)
     {
-        if (result.Id != member.Result) return false;
-        // A reference without its message cannot commit. Inserting the result transfers protection and removes the exact old pair.
-        if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FoundationProtectedTimedJobs" ("Id", "InboxScope", "Actor")
-            VALUES ({result.Id}, {RootTimedJobScope}, {actor}) ON CONFLICT ("Id", "InboxScope") DO NOTHING
-            """, token) != 1) return false;
-        if (await InsertRecordedTimedResultAsync(db, partition, actor, result, token) != 1) return false;
+        // The caller holds the run's row and has read this exact pair under it. The result takes over the protection of the
+        // ticket and deadline: its message first, then its reference, then the old references, then their messages.
+        if (result.Id != member.Result || member is not { Ticket: { } ticket, Deadline: { } deadline }) return false;
+        if (await InsertRecordedTimedResultAsync(db, partition, actor, result, token) != 1 ||
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "FoundationProtectedTimedJobs" ("Id", "InboxScope", "Actor")
+                VALUES ({result.Id}, {RootTimedJobScope}, {actor}) ON CONFLICT ("Id", "InboxScope") DO NOTHING
+                """, token) != 1 ||
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM "FoundationProtectedTimedJobs"
+                WHERE "Actor" = {actor} AND "InboxScope" = {RootTimedJobScope} AND "Id" IN ({ticket}, {deadline})
+                """, token) != 2 ||
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM "Messages" WHERE "Id" IN ({ticket}, {deadline}) AND "InboxScope" = {RootTimedJobScope}
+                    AND "Target" = {actor} AND "Partition" = {partition} AND "JobGeneration" = {member.Generation}
+                    AND NOT "Done" AND "FoundationKeptBy" IS NULL
+                """, token) != 2) return false;
         var rows = await RootLiveJobStatements.For(db).ReadLiveMetadataAsync(db, actor, partition, member.Generation, token);
         return rows is [{ Kind: Kinds.JobFinished, Due: 0, Valid: true } recorded] && recorded.Id == result.Id;
     }
