@@ -383,7 +383,7 @@ public sealed class PersistenceCommandTests(PersistenceCommandTests.Servers serv
         {
             try
             {
-                var started = new PostgreSqlBuilder("postgres:17-alpine").WithPassword("not-in-any-message").Build();
+                var started = new PostgreSqlBuilder("postgres:17-alpine").WithPassword(Guid.NewGuid().ToString("N")).Build();
                 await started.StartAsync();
                 return started;
             }
