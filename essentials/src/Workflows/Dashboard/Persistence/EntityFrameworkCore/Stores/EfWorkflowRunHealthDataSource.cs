@@ -26,7 +26,7 @@ public sealed class EfWorkflowRunHealthDataSource(
 
     public bool IsAvailable => true;
 
-    public async ValueTask<WorkflowRunHealthAggregate> QueryAsync(
+    public async ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
         WorkflowRunHealthDataQuery request,
         CancellationToken cancellationToken = default)
     {

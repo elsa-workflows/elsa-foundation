@@ -15,7 +15,7 @@ export interface RunBucket {
   to: string;
   startedCount: number;
   failedCount: number;
-  incidentBearingRunCount: number;
+  incidentBearingRunCount?: number | null;
 }
 /** The server supplies only the identity and count. displayName is optional Design enrichment. */
 export interface FailingDefinition { definitionId: string; failedCount: number; displayName?: string; }
@@ -32,11 +32,12 @@ export interface RunHealthSnapshot {
   failedCount: number;
   cancelledCount: number;
   incompleteCount: number;
-  incidentBearingRunCount: number;
-  incidentCount: number;
+  /** The incident figures are absent when the host does not count incidents. */
+  incidentBearingRunCount?: number | null;
+  incidentCount?: number | null;
   runningCount: number;
   failurePercentage: number;
-  incidentBearingPercentage: number;
+  incidentBearingPercentage?: number | null;
   buckets: RunBucket[];
   highestFailureDefinitions: FailingDefinition[];
 }

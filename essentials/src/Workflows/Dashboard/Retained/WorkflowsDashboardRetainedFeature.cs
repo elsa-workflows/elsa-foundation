@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Dashboard;
 [ShellFeature(
     name: FeatureName,
     DisplayName = "Workflow Dashboard for retained workflows",
-    Description = "Serves the workflow portfolio without the legacy runner. Actor run health reports unavailable until exact statistics can be read.",
+    Description = "Serves the workflow portfolio and the health of retained workflow runs without the legacy runner.",
     DependsOn = new object[] { "WorkflowsDesignApi", "WorkflowDesignValidations", typeof(ApiCapabilitiesFeature) })]
 public sealed class WorkflowsDashboardRetainedFeature : IWebShellFeature, IPostConfigureShellServices
 {
@@ -24,7 +24,7 @@ public sealed class WorkflowsDashboardRetainedFeature : IWebShellFeature, IPostC
 
     public void ConfigureServices(IServiceCollection services)
     {
-        services.TryAddScoped<IWorkflowRunHealthDataSource, UnavailableWorkflowRunHealthDataSource>();
+        services.TryAddScoped<IWorkflowRunHealthDataSource, RetainedWorkflowRunHealthDataSource>();
         WorkflowsDashboardServices.Configure(services, FeatureName);
     }
 

@@ -108,7 +108,7 @@ public sealed class WorkflowRunHealthServiceTests
     [Fact]
     public async Task UnsupportedProviderIsExplicitlyUnavailable()
     {
-        var service = new WorkflowRunHealthService(new UnavailableWorkflowRunHealthDataSource(), new FakeTimeProvider(Now));
+        var service = new WorkflowRunHealthService(new RetainedWorkflowRunHealthDataSource(), new FakeTimeProvider(Now));
 
         var result = await service.QueryAsync(Query(Now, Now.AddHours(1)));
 
@@ -135,11 +135,11 @@ public sealed class WorkflowRunHealthServiceTests
         public bool IsAvailable => true;
         public WorkflowRunHealthDataQuery? ObservedQuery { get; private set; }
 
-        public ValueTask<WorkflowRunHealthAggregate> QueryAsync(
+        public ValueTask<WorkflowRunHealthAggregate?> QueryAsync(
             WorkflowRunHealthDataQuery query, CancellationToken cancellationToken = default)
         {
             ObservedQuery = query;
-            return ValueTask.FromResult(aggregate ?? new(0, 0, 0, 0, 0, 0, 0, 0, [], []));
+            return ValueTask.FromResult<WorkflowRunHealthAggregate?>(aggregate ?? new(0, 0, 0, 0, 0, 0, 0, 0, [], []));
         }
     }
 }

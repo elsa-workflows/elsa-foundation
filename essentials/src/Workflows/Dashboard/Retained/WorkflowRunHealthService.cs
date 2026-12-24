@@ -18,6 +18,8 @@ public sealed class WorkflowRunHealthService(
 
         var buckets = CreateBuckets(query, timeZone);
         var aggregate = await dataSource.QueryAsync(new WorkflowRunHealthDataQuery(query, buckets), cancellationToken);
+        if (aggregate is null)
+            return WorkflowRunHealthSnapshot.Unavailable(query, generatedAt, WorkflowRunHealthSnapshot.RunsNotPermitted);
         return new(
             WorkflowRunHealthStatus.Ready,
             generatedAt,
@@ -35,7 +37,7 @@ public sealed class WorkflowRunHealthService(
             aggregate.IncidentCount,
             aggregate.RunningCount,
             Percentage(aggregate.FailedCount, aggregate.StartedCount),
-            Percentage(aggregate.IncidentBearingRunCount, aggregate.StartedCount),
+            aggregate.IncidentBearingRunCount is { } incidentBearing ? Percentage(incidentBearing, aggregate.StartedCount) : null,
             aggregate.Buckets,
             aggregate.HighestFailureDefinitions);
     }
