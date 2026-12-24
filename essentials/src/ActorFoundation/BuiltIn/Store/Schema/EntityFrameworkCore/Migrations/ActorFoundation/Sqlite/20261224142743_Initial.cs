@@ -72,7 +72,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     ParkAt = table.Column<long>(type: "INTEGER", nullable: true),
                     ParkFault = table.Column<string>(type: "TEXT", nullable: true),
                     ParkRevision = table.Column<long>(type: "INTEGER", nullable: true),
-                    ParkResolution = table.Column<string>(type: "TEXT", nullable: true)
+                    ParkResolution = table.Column<string>(type: "TEXT", nullable: true),
+                    SortAt = table.Column<long>(type: "INTEGER", nullable: false),
+                    DefinitionKey = table.Column<byte[]>(type: "BLOB", maxLength: 32, nullable: true),
+                    CorrelationKey = table.Column<byte[]>(type: "BLOB", maxLength: 32, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -1248,10 +1251,36 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Events_KeepUntil",
+                table: "Events",
+                column: "KeepUntil");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Correlation",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "CorrelationKey", "SortAt", "Reference" },
+                filter: "\"CorrelationKey\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Definition",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "DefinitionKey", "SortAt", "Reference" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_FoundationActorList_Parked",
                 table: "FoundationActorList",
                 columns: new[] { "Tenant", "Reference" },
                 filter: "\"ParkAt\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Status",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "Status", "SortAt", "Reference" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Time",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "SortAt", "Reference" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_FoundationAssignmentPayloadReads_Occurrence",

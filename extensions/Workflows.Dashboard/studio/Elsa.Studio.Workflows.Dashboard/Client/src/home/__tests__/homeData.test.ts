@@ -114,8 +114,7 @@ describe("home dashboard data", () => {
         ],
         nextCursor: null,
         hasNext: false,
-        count: 5,
-        totalCount: 5
+        count: 5
       }
       : {
         items: [{ id: "definition-1", name: "Orders", createdAt: "2026-10-18T10:00:00Z", lastModifiedAt: "2026-10-18T11:00:00Z" }]
@@ -188,7 +187,7 @@ describe("home dashboard data", () => {
   it("reports an all-clear only after a successful empty attention page", async () => {
     const api = stubApi();
     const signal = new AbortController().signal;
-    const getJson = mockGetJson(api, () => ({ items: [], nextCursor: null, hasNext: false, count: 0, totalCount: 0 }));
+    const getJson = mockGetJson(api, () => ({ items: [], nextCursor: null, hasNext: false, count: 0 }));
 
     await expect(loadNeedsAttention(api, signal)).resolves.toEqual([]);
     expect(getJson).toHaveBeenCalledTimes(1);

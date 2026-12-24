@@ -662,7 +662,11 @@ public sealed partial class EfStore
             }
             Keep(step, result);
             // A step of starts holds no retention delete, so it adds no retention refusals.
-            landed = landed is null ? result : landed with { RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies] };
+            landed = landed is null ? result : landed with
+            {
+                RetiredReplies = [.. landed.RetiredReplies, .. result.RetiredReplies],
+                InboxWrites = [.. landed.InboxWrites, .. result.InboxWrites]
+            };
             current = After(current, step);
         }
 

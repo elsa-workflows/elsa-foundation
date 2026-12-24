@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.Sqlite
 {
     [DbContext(typeof(ActorFoundationSqliteDbContext))]
-    [Migration("20261224030642_Initial")]
+    [Migration("20261224142743_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -26,6 +26,14 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<string>("Reference")
                         .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("CorrelationKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("BLOB");
+
+                    b.Property<byte[]>("DefinitionKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("BLOB");
 
                     b.Property<long?>("EndedAt")
                         .HasColumnType("INTEGER");
@@ -50,6 +58,9 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.Property<long?>("ParkRevision")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("SortAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
@@ -62,8 +73,17 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.HasKey("Tenant", "Reference");
 
+                    b.HasIndex(new[] { "Tenant", "CorrelationKey", "SortAt", "Reference" }, "IX_FoundationActorList_Correlation")
+                        .HasFilter("\"CorrelationKey\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "DefinitionKey", "SortAt", "Reference" }, "IX_FoundationActorList_Definition");
+
                     b.HasIndex(new[] { "Tenant", "Reference" }, "IX_FoundationActorList_Parked")
                         .HasFilter("\"ParkAt\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "Tenant", "Status", "SortAt", "Reference" }, "IX_FoundationActorList_Status");
+
+                    b.HasIndex(new[] { "Tenant", "SortAt", "Reference" }, "IX_FoundationActorList_Time");
 
                     b.ToTable("FoundationActorList", (string)null);
                 });
@@ -377,6 +397,8 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .HasColumnType("TEXT");
 
                     b.HasKey("Key", "Id");
+
+                    b.HasIndex(new[] { "KeepUntil" }, "IX_Events_KeepUntil");
 
                     b.ToTable("Events", (string)null);
                 });

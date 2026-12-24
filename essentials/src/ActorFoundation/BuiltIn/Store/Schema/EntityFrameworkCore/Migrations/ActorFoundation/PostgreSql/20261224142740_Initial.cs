@@ -72,7 +72,10 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     ParkAt = table.Column<long>(type: "bigint", nullable: true),
                     ParkFault = table.Column<string>(type: "text", nullable: true, collation: "C"),
                     ParkRevision = table.Column<long>(type: "bigint", nullable: true),
-                    ParkResolution = table.Column<string>(type: "text", nullable: true, collation: "C")
+                    ParkResolution = table.Column<string>(type: "text", nullable: true, collation: "C"),
+                    SortAt = table.Column<long>(type: "bigint", nullable: false),
+                    DefinitionKey = table.Column<byte[]>(type: "bytea", maxLength: 32, nullable: true),
+                    CorrelationKey = table.Column<byte[]>(type: "bytea", maxLength: 32, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -1240,10 +1243,36 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Events_KeepUntil",
+                table: "Events",
+                column: "KeepUntil");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Correlation",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "CorrelationKey", "SortAt", "Reference" },
+                filter: "\"CorrelationKey\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Definition",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "DefinitionKey", "SortAt", "Reference" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_FoundationActorList_Parked",
                 table: "FoundationActorList",
                 columns: new[] { "Tenant", "Reference" },
                 filter: "\"ParkAt\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Status",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "Status", "SortAt", "Reference" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_FoundationActorList_Time",
+                table: "FoundationActorList",
+                columns: new[] { "Tenant", "SortAt", "Reference" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_FoundationAssignmentPayloadReads_Occurrence",
@@ -1567,6 +1596,12 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                 columns: new[] { "Partition", "Target", "Seq" },
                 filter: "\"InboxScope\" = -4 AND \"Id\" LIKE 'operator/%' AND NOT \"Done\"")
                 .Annotation("Npgsql:IndexInclude", new[] { "Due" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Messages_KeepUntil",
+                table: "Messages",
+                column: "KeepUntil",
+                filter: "\"Done\" AND \"FoundationKeptBy\" IS NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Messages_Partition_Due",

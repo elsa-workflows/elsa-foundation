@@ -148,7 +148,8 @@ internal sealed class KernelShellRuntime(KernelShellStorage storage, KernelServi
         Volatile.Write(ref _testStarts, storage.BindPublishedStarts(testTenant));
         if (preparedStandaloneStarts) Volatile.Write(ref _standaloneStarts, storage.BindPreparedStartQualification(tenant));
         Volatile.Write(ref _publishedInlineStarts, new(inline, model));
-        var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete);
+        var pass = new RetentionPass(Foundation.Reads, WorkflowActor.ActorType, retention.Window, Foundation.AdmitRetentionDelete,
+            (scope, run, token) => KernelRetentionWorker.WaitUntilDeletedAsync(Foundation.Reads, scope, run, token));
         var worker = new KernelRetentionWorker(pass, tenant,
             token => retention.InitializeAsync(Foundation.RetentionPolicies, token),
             token => retention.RefreshAsync(Foundation.RetentionPolicies, token),

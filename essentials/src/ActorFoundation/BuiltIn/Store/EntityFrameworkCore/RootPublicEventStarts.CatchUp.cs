@@ -6,6 +6,9 @@ internal static partial class RootPublicEventStarts
 
     internal enum MaintenanceWork { Start, Live, Cleanup }
 
+    // A cleanup step takes one publication, and a store publishes more of them in a second than there are rounds.
+    private const int CleanupsPerRound = 20;
+
     internal static async Task RunMaintenanceAsync(Func<MaintenanceWork, CancellationToken, Task<bool>> step, Action<Exception> report,
         CancellationToken stop)
     {
@@ -16,7 +19,7 @@ internal static partial class RootPublicEventStarts
             {
                 progressed = await step(MaintenanceWork.Start, stop);
                 progressed |= await step(MaintenanceWork.Live, stop);
-                progressed |= await step(MaintenanceWork.Cleanup, stop);
+                for (var cleanup = 0; cleanup < CleanupsPerRound && await step(MaintenanceWork.Cleanup, stop); cleanup++) progressed = true;
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception error) { report(error); }

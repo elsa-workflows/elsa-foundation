@@ -69,7 +69,7 @@ internal static class PostgresRootListChecks
                 await Refused(blue, WithLabel(NativeLabels.CorrelationId, "another-correlation")),
                 "a saved continuation rejects either changed label value with the same key set");
             Check(await Refused(blue, query with { Status = ActorStatus.Finished }) &&
-                await Refused(blue, query with { Labels = null }) && await Refused(blue, query with { EndedBefore = 10 }) &&
+                await Refused(blue, query with { Labels = null }) && await Refused(blue, query with { To = 10 }) &&
                 await Refused(blue, query with { Parked = null }) && await Refused(blue, query with { Type = null }),
                 "continuations are bound to every query filter");
             var tampered = new PageToken((saved.Value.Value[0] == 'A' ? 'B' : 'A') + saved.Value.Value[1..]);
@@ -177,9 +177,9 @@ internal static class PostgresRootListChecks
         var ended = terminal.Header.EndedAt!.Value;
         Check(await api.GetAsync(blue, completed, ct) is { Header: { Status: ActorStatus.Finished, EndedAt: var pointEnd } } &&
             pointEnd == ended, "point and list expose the same persisted terminal time");
-        Check(terminal.Header.Ref == completed && (await api.ListAsync(blue, new(EndedBefore: ended), cancellationToken: ct)).Items.Count == 0 &&
-            (await api.ListAsync(blue, new(EndedBefore: ended + 1), cancellationToken: ct)).Items is [var finished] && finished.Header.Ref == completed,
-            "the persisted end time accepts only a strict end bound");
+        Check(terminal.Header.Ref == completed && (await api.ListAsync(blue, new(Status: ActorStatus.Finished, To: ended - 1), cancellationToken: ct)).Items.Count == 0 &&
+            (await api.ListAsync(blue, new(Status: ActorStatus.Finished, To: ended), cancellationToken: ct)).Items is [var finished] && finished.Header.Ref == completed,
+            "the list time of an ended actor is its persisted end");
         Check((await api.ListAsync(blue, query with { Parked = true }, cancellationToken: ct)).Items.Count == 0 &&
             (await api.ListAsync(blue, query with { Type = "wrong" }, cancellationToken: ct)).Items.Count == 0,
             "actor type and park state each restrict the list");

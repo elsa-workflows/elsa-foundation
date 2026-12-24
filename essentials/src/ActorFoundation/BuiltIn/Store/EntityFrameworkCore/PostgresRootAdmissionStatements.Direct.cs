@@ -96,10 +96,6 @@ internal sealed partial class PostgresRootAdmissionStatements
                 AND m."EventMatch" IS NULL AND NOT m."Done" AND m."Id" NOT LIKE 'operator/%' ORDER BY m."Seq"
             """).AsNoTracking().ToListAsync(token);
 
-    internal override Task<int> SweepDirectReceiptsAsync(KernelDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
-        DELETE FROM "FoundationDirectReceipts" WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint
-        """, token);
-
     internal override async Task LockCallerKeyAsync(KernelDb db, string key, CancellationToken token)
     {
         await db.Database.ExecuteSqlRawAsync("""

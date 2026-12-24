@@ -17,8 +17,7 @@ with the locked `Elsa.Workflows.Runtime.KernelHost.Tests.csproj`.
 ### `IWorkflowInstanceListService` *(API contract — `Elsa.Workflows.Runtime.Api.Http`; kernel implementation here)*
 - **Kind:** Replacement (one list serves a shell's runtime API).
 - **Implementation:** `KernelWorkflowInstanceListService`, scoped. It reads the host's bound tenant through
-  `KernelRuns`, maps each run to a `WorkflowExecutionState`, and uses the shared `WorkflowInstanceListProjection`
-  for filtering, paging and per-run authorization.
+  `KernelRuns`, newest first and one bounded page at a time, and applies the caller's authorization to each run.
 
 ### `IWorkflowInstanceDetailsService` *(API contract — `Elsa.Workflows.Runtime.Api.Http`; kernel implementation here)*
 - **Kind:** Replacement (one details service serves a shell's runtime API).
