@@ -5,7 +5,7 @@ using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Secrets.Core.Contracts;
+using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

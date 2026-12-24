@@ -39,8 +39,8 @@ Expect two passing tests. With `Start = 5`, `End = 0` and `Step = -1`, the last 
 
 ### Studio UI
 
-- **Inner loop:** use the Node.js and pinned pnpm versions in the Studio contribution guide. Run `pnpm install --frozen-lockfile` from `studio/`, then the affected package's existing test, typecheck, or build script; for example, `pnpm --filter @elsa-workflows/studio-workflows test`. See the [Studio guide](../../studio/CONTRIBUTING.md#local-checks-and-hosted-checks) for root checks and Foundation [CI](../../.github/workflows/ci.yml) for browser-test setup.
-- **Evidence:** Foundation PR CI runs Studio lint, typecheck, workspace tests and bundle-budget checks when Studio changed, inside `Build & test`. The Chromium browser tests, Studio .NET build and composed UX acceptance run in `CI`'s nightly schedule and on `gh workflow run ci.yml --ref <branch> -f suite=studio`; dispatch them before merging a change that needs browser proof. The three extra shuffled Workflows test passes run nightly and on demand (`-f suite=studio-order`). For a visible paired source change, use the [Studio source quickstart](../../studio/docs/contributing/studio-source-quickstart.md) and record the exact checkout revision and browser result.
+- **Inner loop:** use the Node.js and pinned pnpm versions in the Studio contribution guide. Run `pnpm install --frozen-lockfile` from `studio/`, then the affected package's existing test, typecheck, or build script; for example, `pnpm --filter @elsa-workflows/studio-workflows test`. See the [Studio guide](../../studio/CONTRIBUTING.md#local-checks-and-hosted-checks) for root checks and Foundation [nightly workflow](../../.github/workflows/nightly.yml) for browser-test setup.
+- **Evidence:** Foundation PR CI runs Studio lint, typecheck, workspace tests and bundle-budget checks when Studio changed, inside `Build & test`. The Chromium browser tests, Studio .NET build and composed UX acceptance run nightly and on `gh workflow run nightly.yml --ref <branch> -f suite=studio`; dispatch them before merging a change that needs browser proof. The three extra shuffled Workflows test passes run nightly and on demand (`-f suite=studio-order`). For a visible paired source change, use the [Studio source quickstart](../../studio/docs/contributing/studio-source-quickstart.md) and record the exact checkout revision and browser result.
 
 ### Persistence
 
@@ -50,7 +50,7 @@ Expect two passing tests. With `Start = 5`, `End = 0` and `Step = -1`, the last 
 ### Kernel prototype
 
 - **Inner loop:** build and run the standalone kernel model under `prototypes/kernel-model` as its README describes; it has its own projects and no server consumer.
-- **Evidence:** `Kernel prototype gate` (workflow `CI`, not a required check) runs on a non-draft PR that changes `prototypes/kernel-model/**`, `tools/ci/kernel_prototype_gate.py` or `.github/workflows/ci.yml`, and reports as skipped otherwise. The larger sizes run in the `Kernel prototype nightly` jobs of `CI`'s nightly schedule; dispatch `CI` with `suite=kernel-gate` or `suite=kernel-nightly` to run either on a branch.
+- **Evidence:** the `Kernel` workflow (not a required check) runs its gate on a PR that changes the kernel model or the engine's actor foundation, and the larger sizes nightly. Run either on a branch with `gh workflow run kernel.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
 
 ### Cross-repository change
 

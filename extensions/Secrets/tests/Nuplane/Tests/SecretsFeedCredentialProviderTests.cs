@@ -1,4 +1,3 @@
-using Elsa.Secrets.Nuplane.Extensions;
 using Elsa.Secrets.Nuplane.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Nuplane.Feeds.Credentials;
@@ -95,7 +94,7 @@ public sealed class SecretsFeedCredentialProviderTests : IAsyncDisposable
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await provider.ResolveAsync(Name, CancellationToken.None));
 
-        Assert.Contains(nameof(Elsa.Secrets.Core.Contracts.ISecretValueResolver), failure.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(Elsa.Secrets.Core.Resolution.ISecretValueResolver), failure.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
