@@ -54,6 +54,15 @@ for (const item of presets) test(`${item.name} is a complete, persistent preset 
   await page.screenshot({ path: testInfo.outputPath(`${item.id.replaceAll(":", "-")}-definitions.png`), fullPage: true });
 });
 
+test("the default workspace fits the definitions table beside the sidebar at 1440px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await view(page, "list", "&saved-version=1");
+  await expect(page.locator("html")).toHaveAttribute("data-workspace-style", "linen");
+  const boundary = page.getByRole("region", { name: "Workflow definitions table", exact: true });
+  await expect(boundary.getByText("1.0.0", { exact: true }).first()).toBeVisible();
+  await expect.poll(() => boundary.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 for (const item of presets) test(`${item.name} keeps workflow headings inside their tracks at desktop and narrow widths`, async ({ page }) => {
   await preset(page, item.name, 1280);
   await view(page, "list", "&saved-version=1");
