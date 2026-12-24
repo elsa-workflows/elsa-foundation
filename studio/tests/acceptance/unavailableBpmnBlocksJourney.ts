@@ -37,7 +37,7 @@ export async function unavailableBpmnBlocksJourney(page: Page, info: TestInfo, c
     const before = await api(draft);
     await page.goto(studioBackendLink(page, route));
     const task = page.locator('.react-flow__node[data-id="element-one"]');
-    await expect(page.locator(".wf-editor-save-status")).toBeVisible();
+    await expect(task).toBeVisible();
     await collapsePanels();
     await task.click();
     await collapsePanels();
