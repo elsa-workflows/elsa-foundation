@@ -16,8 +16,10 @@ public sealed partial class ActorStoreContractGuardTests
     public void Contract_NamesNoDatabaseTechnology()
     {
         var sources = Directory.EnumerateFiles(Path.Combine(RepoRoot, Durable), "*.cs", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Path.Combine(RepoRoot, Durable), "*.csproj"))
             .Where(path => !IsBuildOutput(path)).ToArray();
         Assert.Contains(sources, path => Path.GetFileName(path) == "SharedStoreTransaction.cs");
+        Assert.Contains(sources, path => Path.GetExtension(path) == ".csproj");
 
         var offenders = sources.Where(path => File.ReadLines(path).Any(NamesDatabaseTechnology))
             .Select(path => Path.GetRelativePath(RepoRoot, path)).Order(StringComparer.Ordinal).ToArray();
@@ -32,6 +34,9 @@ public sealed partial class ActorStoreContractGuardTests
     [InlineData("Func<DbTransaction, ValueTask> write", true)]
     [InlineData("using Microsoft.EntityFrameworkCore;", true)]
     [InlineData("using Npgsql;", true)]
+    [InlineData("Func<IDbContextTransaction, ValueTask> write", true)]
+    [InlineData("""<PackageReference Include="MongoDB.Driver" />""", true)]
+    [InlineData("""<PackageReference Include="Microsoft.Data.Sqlite" />""", true)]
     [InlineData("Func<SharedStoreTransaction, ValueTask> write", false)]
     [InlineData("return row; // as on MongoDB", false)]
     [InlineData("    /// <summary>MySQL cancels a query.</summary>", false)]
@@ -40,6 +45,6 @@ public sealed partial class ActorStoreContractGuardTests
     // A comment may compare databases.
     private static bool NamesDatabaseTechnology(string line) => DatabaseTechnology().IsMatch(line.Split("//", 2)[0]);
 
-    [GeneratedRegex(@"\bSystem\.Data\b|\bDb(Transaction|Connection|Command|DataReader|Context|Exception)\b|\bMicrosoft\.(EntityFrameworkCore|Data)\b|\bNpgsql|\bSqlite(Connection|Transaction|Exception)\b|\bMySql|\bMongoDB\b")]
+    [GeneratedRegex(@"\bSystem\.Data\b|\bI?Db(Transaction|Connection|Command|DataReader|DataSource|Parameter|Batch|Set|Context|ContextTransaction|Exception)\b|\bDatabaseFacade\b|\bSqlConnection\b|\bMicrosoft\.(EntityFrameworkCore|Data)\b|\bNpgsql|\bSqlite(Connection|Transaction|Exception)\b|\bMySql|\bMongoDB\b")]
     private static partial Regex DatabaseTechnology();
 }

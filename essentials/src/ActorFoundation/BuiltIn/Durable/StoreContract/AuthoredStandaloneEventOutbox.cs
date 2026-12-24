@@ -6,7 +6,8 @@ namespace Kernel.Foundation.Hosting;
 /// <remarks><c>EventName</c> is the exact actor correlation key within the bound tenant.</remarks>
 public sealed record AuthoredStandaloneEvent
 {
-    internal AuthoredStandaloneEvent(string occurrence, ActorRef publisher, string eventName, string? payload,
+    /// <summary>For storage providers: one pending row.</summary>
+    public AuthoredStandaloneEvent(string occurrence, ActorRef publisher, string eventName, string? payload,
         long committedAt, string transferFingerprint) =>
         (Occurrence, Publisher, EventName, Payload, CommittedAt, TransferFingerprint) =
         (occurrence, publisher, eventName, payload, committedAt, transferFingerprint);
@@ -20,14 +21,15 @@ public sealed record AuthoredStandaloneEvent
     public AuthoredStandaloneEventCursor Cursor => new(CommittedAt, Occurrence);
 }
 
-/// <summary>An opaque position for one ordered pass over pending standalone Event transfers.</summary>
+/// <summary>A position for one ordered pass over pending standalone Event transfers.</summary>
 public sealed class AuthoredStandaloneEventCursor
 {
-    internal AuthoredStandaloneEventCursor(long committedAt, string occurrence) =>
+    /// <summary>For storage providers: the position after one row.</summary>
+    public AuthoredStandaloneEventCursor(long committedAt, string occurrence) =>
         (CommittedAt, Occurrence) = (committedAt, occurrence);
 
-    internal long CommittedAt { get; }
-    internal string Occurrence { get; }
+    public long CommittedAt { get; }
+    public string Occurrence { get; }
 }
 
 /// <summary>A host-bound, at-least-once transfer edge. Acknowledge only after durable destination acceptance.</summary>

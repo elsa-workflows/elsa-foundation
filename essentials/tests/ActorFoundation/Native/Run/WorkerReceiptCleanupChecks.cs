@@ -440,7 +440,7 @@ internal static class WorkerReceiptCleanupChecks
         public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
             CancellationToken cancellationToken = default)
         {
-            if (!ReferenceEquals(transaction, Volatile.Read(ref _first))) return;
+            if (!ReferenceEquals(transaction, Interlocked.CompareExchange(ref _first, null, transaction))) return;
             Committed.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { Canceled.TrySetResult(); throw; }
