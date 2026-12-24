@@ -29,6 +29,7 @@
   /* Give each toolbar action its own intrinsic-width column. */
   display: grid;
   grid-template-columns: repeat(4, max-content);
+  gap: .5rem;
   flex: 0 0 auto;
   max-width: 100%;
   align-items: center;
@@ -172,8 +173,10 @@
   .ad-draft-editor .wf-editor-identity .studio-breadcrumbs { white-space: nowrap; }
   .ad-draft-editor .wf-editor-identity .studio-breadcrumb-current { display: block; overflow: hidden; text-overflow: ellipsis; }
   .ad-draft-editor .wf-editor-title > strong { min-height: 2lh; align-content: center; white-space: normal; overflow-wrap: anywhere; }
-  .ad-draft-editor .ad-authoring-toolbar-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-  .ad-authoring-toolbar-actions > .wf-publish-actions { grid-column: 1 / -1; }
+  /* Keep each action at its own width and wrap, because equal columns are narrower than the publish button. */
+  .ad-draft-editor .ad-authoring-toolbar-actions { display: flex; flex-wrap: wrap; width: 100%; gap: .35rem; }
+  .ad-draft-editor .ad-authoring-toolbar-actions > button { flex: 0 0 auto; }
+  .ad-draft-editor .ad-authoring-toolbar-actions > .wf-run-button { width: auto; }
   .ad-authoring-toolbar-actions > button:where(:not(.wf-icon-button)),
   .ad-authoring-more-actions > summary,
   .ad-authoring-advanced > summary,
@@ -186,17 +189,7 @@
 }
 
 @media (max-width: 600px) {
-  .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .35rem;
-    width: 100%;
-  }
-
-  .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > .wf-publish-actions { flex: 1 1 100%; }
-  .ad-draft-editor.is-graph-designer .ad-publication-toolbar-status { width: 100%; min-width: 0; flex: 1 1 100%; contain: none; }
+  .ad-draft-editor .ad-publication-toolbar-status { width: 100%; min-width: 0; flex: 1 1 100%; contain: none; }
   .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > button:where(:not(.wf-icon-button)),
   .ad-draft-editor.is-graph-designer .ad-authoring-toolbar-actions > details > summary { min-width: 0; padding: .45rem .35rem; gap: .25rem; font-size: var(--studio-label-size); }
   .ad-draft-editor .ad-authoring-toolbar-actions > .studio-button.wf-run-button { padding-block: 0; }

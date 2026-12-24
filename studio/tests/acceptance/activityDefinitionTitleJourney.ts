@@ -22,6 +22,14 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
   const draftId = editor.searchParams.get("draft");
   expect(definitionId).toBeTruthy(); expect(draftId).toBeTruthy();
   await capture(page, info, "activity-created");
+  const moreActions = page.locator(".ad-authoring-more-actions > summary");
+  await moreActions.press("Enter");
+  await page.getByRole("button", { name: "Validate saved revision", exact: true }).press("Enter");
+  await expect(moreActions).toBeFocused();
+  await expect(page.locator(".ad-authoring-more-actions")).toHaveJSProperty("open", true);
+  await capture(page, info, "activity-more-actions");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".ad-authoring-more-actions")).toHaveJSProperty("open", false);
 
   const views = page.getByRole("tablist", { name: "Activity Definition authoring views" });
   const geometry = () => views.evaluate(element => {
