@@ -54,13 +54,23 @@ for (const item of presets) test(`${item.name} is a complete, persistent preset 
   await page.screenshot({ path: testInfo.outputPath(`${item.id.replaceAll(":", "-")}-definitions.png`), fullPage: true });
 });
 
-test("the default workspace fits the definitions table beside the sidebar at 1440px", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await view(page, "list", "&saved-version=1");
-  await expect(page.locator("html")).toHaveAttribute("data-workspace-style", "linen");
-  const boundary = page.getByRole("region", { name: "Workflow definitions table", exact: true });
-  await expect(boundary.getByText("1.0.0", { exact: true }).first()).toBeVisible();
-  await expect.poll(() => boundary.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+test.describe("definitions table width", () => {
+  // UTC gives the fixture a 12-hour time with two digits, the widest one-line date.
+  test.use({ timezoneId: "UTC" });
+  for (const name of ["default", "Atelier"]) test(`the ${name} workspace fits the definitions table beside the sidebar at 1440px`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    if (name !== "default") await preset(page, name);
+    await view(page, "list", "&saved-version=1");
+    await expect(page.locator("html")).toHaveAttribute("data-workspace-style", name === "default" ? "linen" : "minimal");
+    const boundary = page.getByRole("region", { name: "Workflow definitions table", exact: true });
+    await expect(boundary.getByText("Oct 20, 2026, 12:00:00 AM UTC+00:00", { exact: true }).first()).toBeVisible();
+    const overflow = () => boundary.evaluate(element => element.scrollWidth - element.clientWidth);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+    // Reading why a version is a draft must not widen the table.
+    await boundary.locator(".wf-definition-draft-details > summary").first().click();
+    await expect(boundary.locator(".wf-definition-draft-copy").first()).toBeVisible();
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
+  });
 });
 
 for (const item of presets) test(`${item.name} keeps workflow headings inside their tracks at desktop and narrow widths`, async ({ page }) => {

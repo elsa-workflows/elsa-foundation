@@ -2,7 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
-/** Nested folders in the workflow library: beside the table on a desktop, in the folder drawer on a phone. */
+/** Nested folders in the workflow library: beside the table on a desktop, in the folder drawer on a phone. The table lists one workflow. */
 export async function workflowFoldersJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
   const base = process.env.ELSA_WORKBENCH_URL!;
   async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
@@ -16,15 +16,28 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   const parentName = `Finance ${suffix}`, childName = `Invoices ${suffix}`;
   const parent = await api<Folder>("folders", "POST", { name: parentName });
   const child = await api<Folder>("folders", "POST", { name: childName, parentId: parent.id });
+  const definitionIds: string[] = [];
   registerCleanup(async () => {
+    for (const definitionId of definitionIds) {
+      await api(`definitions/${definitionId}`, "DELETE");
+      await api(`definitions/${definitionId}/permanent`, "DELETE");
+    }
     for (const id of [child.id, parent.id]) {
       const { folder } = await api<{ folder: Folder }>(`folders/${id}`);
       await api(`folders/${id}?revision=${folder.revision}`, "DELETE");
     }
   });
 
+  const workflowName = `Invoice approval ${suffix}`;
+  definitionIds.push((await api<{ definition: { id: string } }>("definitions", "POST", { name: workflowName, folderId: parent.id })).definition.id);
+
   await page.goto(`/workflows/definitions?folderId=${parent.id}`);
   const phone = page.viewportSize()!.width < 700;
+  const table = page.getByRole("region", { name: "Workflow definitions table", exact: true });
+  await expect(table.getByRole("row", { name: `Open workflow definition ${workflowName}`, exact: true })).toBeVisible();
+  // On a desktop the whole table fits beside the sidebar and the folders. A phone scrolls it sideways.
+  if (!phone) await expect.poll(() => table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await capture(page, info, "folders-definitions-table");
   if (phone) await page.locator(".wf-folder-mobile-actions").getByRole("button", { name: "Folders", exact: true }).click();
   const folders = phone
     ? page.getByRole("dialog", { name: "Workflow folders", exact: true })
