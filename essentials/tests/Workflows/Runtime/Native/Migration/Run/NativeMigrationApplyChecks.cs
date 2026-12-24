@@ -102,7 +102,9 @@ internal static class NativeMigrationApplyChecks
         var endedBefore = (await reads.GetAsync(scope, ended))!.Header;
 
         now += 20_000;
-        var oldModel = new OldNative(native.StateVersion - 1);
+        // A checkpoint carries the lowest version that can read it, which can be below the model's current one.
+        // The older owner is therefore one version below what these two checkpoints carry.
+        var oldModel = new OldNative(Math.Min(await StoredVersionAsync(actor), await StoredVersionAsync(ended)) - 1);
         await using var older = await ActivateAsync("version-older", new PublicWorkflow([oldModel, new PlanSink()]));
         var target = new Contract.Target.Ref(actor);
         await edge.SendAsync(scope, target, "wait-for-stale", Contract.Kinds.Migrate,
@@ -150,6 +152,8 @@ internal static class NativeMigrationApplyChecks
             return await new DurableHost([worker]).ActivateAsync(0)
                 ?? throw new InvalidOperationException("The version witness could not acquire its owner.");
         }
+        async Task<int> StoredVersionAsync(Contract.ActorRef reference) =>
+            Json.Read<JsonElement>((await reads.GetAsync(scope, reference))!.Header.TypeData).GetProperty("Version").GetInt32();
     }
 
     private static async Task VerifyAsync(string mode, bool loseAfterLanding, Action<bool, string> check)
