@@ -136,7 +136,7 @@ public class KernelDb : DbContext
     internal bool SqliteShippedInstall { get; }
     /// <summary>
     /// Whether the EF migrations create this store. It then has one version marker, and nothing compares its tables with a copy.
-    /// The other formats are qualification profiles, which install themselves until they are removed.
+    /// The private worker stores still install themselves.
     /// </summary>
     internal bool UsesMigrations => RequiredFormat == StoreFormat.RootFailedDeliveryRecovery;
 
@@ -205,8 +205,7 @@ public class KernelDb : DbContext
         UsesRootDueBacklog || UsesRootTerminalOutput || UsesRootChildren;
     internal bool UsesRootComposedParkRecovery => UsesRootParkRecovery && UsesRootOperatorReplies;
     // A composed set with Park and Termination (S5a, #4229): an operator command reaches a parked root, passes its withheld
-    // inputs and is refused there with a journalled reason. The shipped root format carries both;
-    // the qualification profiles 5, 11-17 and 19-22 carry one at most and keep their paths.
+    // inputs and is refused there with a journalled reason. The shipped root format carries both.
     internal bool UsesRootParkedOperators => UsesRootParkOpening && UsesRootTermination;
     // S5b: a Park records its opening revision with Park arrivals and in every parked-operator set, so its Park selection
     // names the revision and time. The actor list projects that revision where Park selections are sealed.

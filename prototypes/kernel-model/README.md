@@ -838,9 +838,7 @@ refuses ownership after the schema advance.
 
 The public preview writes ordinary text directly. A payload containing NUL or an isolated UTF-16 unit uses a binary
 field in the same message row. It occupies the original UTF-8 byte budget, with three bytes per isolated unit.
-The adapter maps these inbox rows to a dedicated storage scope. The Worker sees its original issued key, and ordinary issued messages can use the same ID and application kind independently. To run the stored input, size and writer
-checks on a fresh PostgreSQL database, use `pg-root-self owned checked` with the Native runner. The other choices
-are `ef` for the writer and `in-batch` for the fence.
+The adapter maps these inbox rows to a dedicated storage scope. The Worker sees its original issued key, and ordinary issued messages can use the same ID and application kind independently.
 
 On a fresh database, `dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll pg-flowchart-preview merge-early`
 replaces the join with a merge. The waiting assertion detects the premature finish.
@@ -876,45 +874,7 @@ approval. The journal records the cancelled frame once. This Embedded preview su
 self inputs on a generated root. Same-turn retraction, whole-workflow operator termination, Park and Cluster timer
 recovery fall outside this case.
 
-### PostgreSQL Native background job preview
-
-Set `KERNEL_PREVIEW_POSTGRES` to a fresh dedicated PostgreSQL database and run from `prototypes/kernel-model`:
-
-```sh
-../../essentials/tests/ActorFoundation/Native/Run/run-root-job-preview.sh checked
-```
-
-Use `in-batch` on another fresh database to exercise the other owned SQL fence. The first Embedded process starts
-two public Native workflows. Each start commits the waiting checkpoint, issued job ticket and journal together.
-A replacement process recovers each job at a higher epoch. Each callback receives and returns its own opaque
-public actor reference. The Worker commits the first result, consumes its exact ticket and issues the next
-generation's ticket in the same transaction. A third process reloads and completes both successor jobs.
-For each job root, the public journal shows one success for each background activity and one end marker.
-A job-free Native approval also reloads across both ownership changes and keeps its job generation at zero.
-
-The profile uses schema 3, message protocol 6 and journal codec 1. Owners initialize the job capability before
-binding a scope. The fixture checks that a missing initialization cannot consume a pending creator. Readers of the
-ordinary protocol refuse ownership. The fixture checks refusal of cross-root, stale and unproven completions, including a physical
-argument change between preparation and the locked read. Only the qualified Worker can write these checkpoints.
-This opt-in uses Embedded, Balanced persistence and one active untimed job per generated root.
-Timed and held results, job cancellation, inline promotion and job fault recovery require separate qualification.
-
-#### Timed Native job issuance qualification
-
-On a disposable PostgreSQL server with permission to create a database, set `KERNEL_PREVIEW_POSTGRES` and run
-the Native runner with `pg-root-timed-job-issuance checked` or `pg-root-timed-job-issuance in-batch`.
-The fixture creates and drops its own database. It uses an isolated schema-3, protocol-7, codec-1
-marker so a protocol-6 owner refuses it. Existing database profiles have no upgrade into the fixture.
-
-A Native background node declares a timeout. The first process exits after the fenced commit, before
-the Worker sees its answer or hands off locally. A second process takes the same partition at a higher epoch and inspects the
-same Native wait, generation, private ticket and deadline. It checks the original absolute deadline against
-the database clock and verifies that both rows, the checkpoint and the journal share a transaction.
-Changing the persisted deadline by one millisecond makes the original ticket pair fail validation.
-The cold owner's store poll excludes both rows after the deadline. Production settlement, result delivery and
-recovery still need qualification.
-
-#### Timed Native job settlement qualification
+### PostgreSQL timed Native job settlement
 
 Set `KERNEL_PREVIEW_POSTGRES` to a fresh dedicated database for each run. Use
 `pg-root-timed-job-settlement checked complete` with the Native runner. The other fence is `in-batch`, and
@@ -944,7 +904,7 @@ The fixture counts durable outcomes. The completion case deliberately executes t
 
 ### PostgreSQL Suspend and Resume preview
 
-On a fresh dedicated PostgreSQL database, set `KERNEL_PREVIEW_POSTGRES` and run `../../essentials/tests/ActorFoundation/Native/Run/run-root-operator-preview.sh [owned|ef] [checked|in-batch]`.
+On a fresh dedicated PostgreSQL database, set `KERNEL_PREVIEW_POSTGRES` and run `../../essentials/tests/ActorFoundation/Native/Run/run-root-operator-preview.sh owned [checked|in-batch]`.
 
 The first process starts Native workflows and admits one-way Suspend and Resume through an explicitly authorized
 host. Receipts are scoped to the tenant and operation, including concurrent retries with changed targets. A second

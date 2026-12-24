@@ -2529,62 +2529,32 @@ jobs:
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
-      # The S2 and S3 composition guards (#4229): each lane on its own new database; a failed lane fails the step at the end.
-      # S7: each lane also runs against the shipped format's capability set ("shipped").
-      - name: Root state family, all lanes
+      # Each run on its own new database, under both fences; a failed run fails the step at the end.
+      - name: Root state, history, Park and tenant rules
         if: ${{ !cancelled() }}
         env:
           PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PG_ID: ${{ job.services.postgres.id }}
         run: |
           failed=()
-          for set in composed shipped; do
-            for writer in owned ef; do
-              for fence in checked in-batch; do
-                db="state_family_${set}_${writer}_${fence//-/_}"
-                echo "::group::$set $writer $fence"
-                docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-                export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-                extra=(); [ "$set" = shipped ] && extra=(shipped)
-                if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" pg-root-state-family "$writer" "$fence" "${extra[@]}"; then
-                  echo "::error::Root state family failed: $set $writer $fence"
-                  failed+=("$set $writer $fence")
-                fi
-                echo "::endgroup::"
-              done
+          for check in "pg-root-state-family owned FENCE" "pg-shipped-history FENCE" "pg-root-park owned FENCE arrivals" "pg-root-park owned FENCE recovery" \
+              "pg-root-parked-operators owned FENCE" "tenant-run-rules postgres FENCE"; do
+            for fence in checked in-batch; do
+              read -ra arguments <<<"${check/FENCE/$fence}"
+              db="root_$(tr -c 'a-z0-9\n' '_' <<<"${arguments[*]}")"
+              echo "::group::${arguments[*]}"
+              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
+              export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
+              if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+                echo "::error::Run failed: ${arguments[*]}"
+                failed+=("${arguments[*]}")
+              fi
+              echo "::endgroup::"
             done
           done
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
-      # S4 adds the composed install guard beside the S2 composition guard.
-      - name: Root composition and composed install, all lanes
-        if: ${{ !cancelled() }}
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          failed=()
-          for set in composed shipped; do
-            for check in composition composed-install; do
-              for writer in owned ef; do
-                for fence in checked in-batch; do
-                  db="${check//-/_}_${set}_${writer}_${fence//-/_}"
-                  echo "::group::$check $set $writer $fence"
-                  docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-                  export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-                  extra=(); [ "$set" = shipped ] && extra=(shipped)
-                  if ! dotnet "../../essentials/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "pg-root-$check" "$writer" "$fence" "${extra[@]}"; then
-                    echo "::error::Root $check failed: $set $writer $fence"
-                    failed+=("$check $set $writer $fence")
-                  fi
-                  echo "::endgroup::"
-                done
-              done
-            done
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
-      # S7: the shipped format hosted as a host runs it, and the S5a parked-operator guard on its capability set.
+      # S7: the shipped format hosted as a host runs it.
       # S9: the shipped HTTP wait runs under both fences, with one owner-transfer case for the held response.
       - name: Shipped format
         if: ${{ !cancelled() }}
@@ -2594,7 +2564,6 @@ jobs:
         run: |
           failed=()
           for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
-              "pg-root-parked-operators owned checked shipped" "pg-root-parked-operators owned in-batch shipped" "pg-root-parked-operators ef checked shipped" \
               "kernel-http-waits postgres checked" "kernel-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
               "playback-observations postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
               "pg-root-worker atomic-admission"; do

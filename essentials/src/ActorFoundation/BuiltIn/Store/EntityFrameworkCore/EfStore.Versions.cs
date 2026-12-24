@@ -39,7 +39,7 @@ internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol
     internal static StoreFormat RootWorkerPickupQualification => Current with { MessageProtocol = 159 };
 
     // The store hosts use, which the EF migrations create. Protocol 42 admits protected outside Event targets in the
-    // accepting transaction. The formats above are qualification profiles, which are being removed (#7095).
+    // accepting transaction. The formats above belong to private checks and worker stores, which still install themselves.
     internal static StoreFormat RootFailedDeliveryRecovery => Current with { MessageProtocol = 42 };
 
     public override string ToString() =>
@@ -315,7 +315,6 @@ public sealed partial class EfStore
 // installer's own advisory locks (48602345).
 internal static class StoreFormatLock
 {
-    internal const int GenerationMarkerId = 7;
     private const string Key = """48602346, (marker.oid::bigint - 2147483648)::integer""";
     private const string Marker = """pg_catalog.pg_class marker WHERE marker.oid = pg_catalog.to_regclass('"KernelStoreVersions"')""";
 
@@ -378,49 +377,6 @@ internal static class StoreDefinitionsRevision
     private const int MySql = 4;
     private const int AdditionalRelationalInitialRevision = 1;
     private const int LegacyPostgreSqlRevision = 1;
-    private const int PostgreSqlRevision = 10;
-    private const int PostgreSqlChildrenRevision = 10;
-    private const int SqliteRevision = 13;
-    private const int SqliteChildrenRevision = 13;
-    private const int PostgreSqlSequencedJournalRevision = 10;
-    private const int SqliteSequencedJournalRevision = 14;
-    private const int PostgreSqlLiveEventRevision = 11;
-    private const int SqliteLiveEventRevision = 14;
-    private const int PostgreSqlSharedActivationRevision = 26;
-    private const int SqliteSharedActivationRevision = 29;
-    private const int PostgreSqlRetainedResponseRevision = 32;
-    private const int PostgreSqlPreparedWaitRevision = 34;
-    private const int SqlitePreparedWaitRevision = 37;
-    private const int SqliteRetainedResponseRevision = 35;
-    private const int PostgreSqlAuthoredStandaloneEventRevision = 33;
-    private const int SqliteAuthoredStandaloneEventRevision = 36;
-    private const int PostgreSqlOptionalAuthoredStandaloneEventsRevision = 37;
-    private const int SqliteOptionalAuthoredStandaloneEventsRevision = 40;
-    private const int PostgreSqlDirectTestRunRevision = 20;
-    private const int SqliteDirectTestRunRevision = 23;
-    private const int PostgreSqlPlaybackRevision = 12;
-    private const int SqlitePlaybackRevision = 15;
-    private const int PostgreSqlPlaybackDescendantsRevision = 14;
-    private const int SqlitePlaybackDescendantsRevision = 17;
-    private const int PostgreSqlScheduleInventoryRevision = 15;
-    private const int SqliteScheduleInventoryRevision = 18;
-    private const int PostgreSqlScheduleControlsRevision = 16;
-    private const int SqliteScheduleControlsRevision = 19;
-    private const int PostgreSqlScheduleLineageRevision = 17;
-    private const int SqliteScheduleLineageRevision = 20;
-    private const int PostgreSqlManagedSchedulesRevision = 18;
-    private const int SqliteManagedSchedulesRevision = 21;
-    private const int PostgreSqlPreparedStartsRevision = 19;
-    private const int SqlitePreparedStartsRevision = 22;
-    private const int PostgreSqlInlinePromotionRevision = 21;
-    private const int SqliteInlinePromotionRevision = 24;
-    private const int SqliteParkRecoverRevision = 5;
-    private const int PostgreSqlDueBacklogRevision = 5;
-    private const int SqliteDueBacklogRevision = 10;
-    private const int SqliteTerminalOutputRevision = 10;
-    private const int PostgreSqlTerminalOutputRevision = 6;
-    private const int SqliteS6TerminalOutputRevision = 11;
-    private const int PostgreSqlS6TerminalOutputRevision = 7;
 
     internal static StoreVersionEntity? Seed(KernelDb db)
     {
@@ -450,7 +406,7 @@ internal static class StoreDefinitionsRevision
                 _ when sqliteQualification => 1,
                 _ when db.UsesRootWorkerAssignments => sqlite ? 46 : 43,
                 _ when db.UsesRootParkedTimedJobs => sqlite ? 43 : 40,
-                _ => sqlite ? SqliteRevision : PostgreSqlRevision
+                _ => throw new StoreFormatException($"Store format {db.RequiredFormat} has no definitions revision.")
             },
             // The writer writes the projections, with no projection triggers (#6350): 1 the sequenced journal's ranges,
             // 2 also the Playback rows (a Parent column, no projector or deferred validator); 2 more where it also keeps the

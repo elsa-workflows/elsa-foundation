@@ -18,6 +18,7 @@ for fence in checked in-batch; do
   dotnet "$runner" kernel-http-waits sqlite "$fence"
   dotnet "$runner" sqlite-host-lifetime "$fence" shipped
   dotnet "$runner" sqlite-local-job-wakes "$fence"
+  dotnet "$runner" tenant-run-rules sqlite "$fence"
   # Also refuses a changed deadline, a reused job generation and a job counter that goes back.
   dotnet "$runner" root-timed-job-overlap sqlite "$fence" overlap
   for check in sqlite-root-timed-jobs sqlite-root-held-replies sqlite-root-terminate sqlite-root-retirement \
