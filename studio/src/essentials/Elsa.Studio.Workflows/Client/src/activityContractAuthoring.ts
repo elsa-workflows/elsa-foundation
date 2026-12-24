@@ -26,18 +26,21 @@ export function activatedStorageDrivers(
   return type.compatibleStorageDriverKeys.filter(driver => activated.has(driver));
 }
 
+/** The driver key of the workflow's own state, which every host has. */
+export const workflowStateStorage = "elsa.json";
+
 /** The storage of a new member: the workflow's own state, unless the host cannot keep the type there. */
 export function defaultStorageDriver(
   type: ActivityContractTypeCapability | undefined,
   capabilities: ActivityAuthoringCapabilities | undefined
 ) {
   const drivers = activatedStorageDrivers(type, capabilities);
-  return drivers.includes("elsa.json") ? "elsa.json" : drivers[0] ?? "";
+  return drivers.includes(workflowStateStorage) ? workflowStateStorage : drivers[0] ?? "";
 }
 
 /** How a storage choice reads: Elsa's own two in words, a host's driver by its key. */
 export function storageDriverLabel(driver: string) {
-  return driver === "elsa.json" ? "Workflow state" : driver === "elsa.memory" ? "Memory only, until the workflow waits" : driver;
+  return driver === workflowStateStorage ? "Workflow state" : driver === "elsa.memory" ? "Memory only, until the workflow waits" : driver;
 }
 
 export function findContractType(

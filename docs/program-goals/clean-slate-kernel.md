@@ -99,9 +99,10 @@ to the trimmed scope above:
 - **Complete value capture ships in 4.0** ([#5647](https://github.com/elsa-workflows/elsa-foundation/issues/5647)).
   Behind a host setting, the kernel's workflow history captures complete values up to the checkpoint cap (the size
   limit of one checkpointed state), so the initiative's value suites can pass.
-- **Custom storage drivers are refused** ([#5698](https://github.com/elsa-workflows/elsa-foundation/issues/5698)).
-  A variable, input or output on a storage driver other than `elsa.json` is refused at publish with a clear
-  diagnostic. Implementing drivers is values by reference and moves after the release with it, so the cut above stands.
+- **Memory-only and host-registered storage drivers ship in 4.0**
+  ([#7141](https://github.com/elsa-workflows/elsa-foundation/issues/7141)). A variable, input or output can name
+  `elsa.memory` or a driver that the host registered; any other is refused at publish. This replaces the cut of
+  25 November ([owner decision of 22 December](https://github.com/elsa-workflows/elsa-foundation/issues/3052#issuecomment-7946106641)).
 - **Joins keep K7's rules** ([#4193](https://github.com/elsa-workflows/elsa-foundation/issues/4193)). G1 to G5 are the
   4.0 join behaviour and are documented for users. The initiative's question J-1 is answered for 4.0: there is no
   per-arrival join mode, which unblocks #3052. A per-arrival mode can come later as an opt-in. The join initiative

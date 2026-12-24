@@ -37,6 +37,18 @@ module's availability reason for the pinned activity version.
   old-core triggers, since the kernel serves routes and schedules itself, so the publication preflight checks only the slot.
 - **Replaces:** `WorkflowTriggerBindingExtractor`, through the feature only.
 
+## Consumed contributions
+
+### `IRuntimeDurableValueStorageDriver` *(Core contract — `Elsa.Workflows.Runtime.Core`; registry in `Elsa.Workflows.Runtime.Publications`)*
+- **Kind:** Fan-in by key. Each driver keeps the values of the variables, inputs and outputs that name its `DriverKey`.
+- **Signature:** `DriverKey`, `Stores(typeAlias)`, `EncodeAsync(value, context)`, `DecodeAsync(encoding, context)`.
+- **Built in:** `elsa.json`, the run's own state, is the default. `elsa.memory` is a key the runtime owns, not a driver:
+  the running process keeps the value until the workflow waits.
+- **Depends on it:** publication refuses a member whose driver the host has not registered; `NativeExecutableMapper` refuses such an
+  executable that another host published; `HostValueStorage` gives the engine the drivers; `KernelRunInspection` decodes for the run details.
+- **Extend:** `services.AddSingleton<IRuntimeDurableValueStorageDriver, MyDriver>()` on every host. Two drivers under one
+  key fail the start. The [migration guide](../../../../../docs/migration/elsa3-storage-drivers.md#port-a-custom-driver) has an example.
+
 ## Registered replacement contracts
 
 ### `IRuntimeSecretMask` *(Core contract — `Elsa.Workflows.Runtime.Core`; default in `Elsa.Workflows.Runtime.Publications`)*

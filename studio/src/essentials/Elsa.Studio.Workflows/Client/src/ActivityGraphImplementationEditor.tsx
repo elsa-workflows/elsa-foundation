@@ -1,5 +1,6 @@
 import type { ActivityContractTypeCapability } from "./activityDefinitionTypes";
 import { typeAllowsNull } from "./typeNullability";
+import { workflowStateStorage } from "./activityContractAuthoring";
 import { ExpressionEditorWithDataInsertion } from "./ExpressionEditorWithDataInsertion";
 import { getActivityGraphOutputSetters } from "./activityGraphOutputSources";
 import { nextNativeBlockPosition } from "./graph-authoring/nativeBlockPlacement";
@@ -1520,7 +1521,8 @@ function fromVariableEditorRecords(values: unknown[]) {
     const { storageDriverType, default: defaultValue, initialValue: _initialValue, ...rest } = value;
     return {
       ...rest,
-      storageDriverKey: typeof storageDriverType === "string" ? storageDriverType : "",
+      // An activity's variable always names its storage, also when the author left the default.
+      storageDriverKey: typeof storageDriverType === "string" ? storageDriverType : workflowStateStorage,
       ...(isRecord(defaultValue) && { initialValue: { syntax: defaultValue.expressionType, value: defaultValue.value } })
     };
   });

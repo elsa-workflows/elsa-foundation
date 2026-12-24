@@ -96,9 +96,23 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains($"names storage driver '{BlobDriver}'. Only a variable, or an input or output of a workflow or reusable activity, chooses a storage driver.", exception.Message);
     }
 
-    private async Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, params IRuntimeDurableValueStorageDriver[] registered)
+    [Theory]
+    [InlineData(BlobDriver)]
+    [InlineData(WellKnownRuntimeDurableValueStorageDrivers.Memory)]
+    public async Task A_variable_that_records_its_assignments_cannot_keep_them_out_of_the_database(string driver)
     {
-        var variable = new VariableDefinition("document", "Document", new("String"), driver, null);
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
+            () => CompileWithDriverAsync(StoredMember.WorkflowVariable, driver, captureAssignments: true, new BlobStorageDriver()));
+
+        Assert.Contains($"VF-ACT-005: Workflow variable 'Document' captures its assignments, which would keep its values outside storage driver '{driver}'.", exception.Message);
+    }
+
+    private Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, params IRuntimeDurableValueStorageDriver[] registered) =>
+        CompileWithDriverAsync(member, driver, captureAssignments: false, registered);
+
+    private async Task<WorkflowExecutable> CompileWithDriverAsync(StoredMember member, string? driver, bool captureAssignments, params IRuntimeDurableValueStorageDriver[] registered)
+    {
+        var variable = new VariableDefinition("document", "Document", new("String"), driver, null) { CaptureAssignments = captureAssignments };
         var step = Node("consumer", Text("hello"));
         var version = WorkflowVersion(member == StoredMember.ContainerVariable ? SequenceNode("container", [step], [variable]) : step,
             variables: member == StoredMember.WorkflowVariable ? [variable] : []);

@@ -25,8 +25,8 @@ erasure. The proof's journal payload and fixed budget were experiment choices.
 Historical value capture defaults to off. A published definition can opt in one root variable by declaration.
 The choice is part of the published version and survives restart. Capture applies only to a data shape positively
 approved by the host and within the host's capture budget. A published choice cannot broaden host policy. The
-slice uses built-in `elsa.json` placement and respects the existing checkpoint cap and publish-time refusal of
-custom drivers. Values by reference remain deferred.
+slice respects the existing checkpoint cap. A variable that names another storage than `elsa.json` cannot opt in: its
+history would keep the value in the place its author moved it out of.
 
 The runtime applies the policy at the assignment boundary, after resolving the destination declaration. An explicit
 variable write and an activity result bound to that variable both count. Initialization and edits to in-memory

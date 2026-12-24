@@ -1,18 +1,16 @@
 # Elsa 3 storage drivers: what to do after conversion
 
 In Elsa 3, each workflow variable, input and output named a storage driver: where its value lived while the workflow
-ran. Elsa 4's default storage, `elsa.json`, stores the value with the workflow instance. For most workflows that is the
-same as before. It is not the same for two kinds of driver:
+ran. Elsa 4 has the same choice, by the driver's key:
 
-- **Memory**: Elsa 3 never persisted the value. The converter refuses the workflow, because Elsa 4 would persist it.
-- **A custom driver**, for example one that reads and writes Azure blobs: Elsa 3 kept the value outside the workflow
-  instance. The converter refuses the workflow, because Elsa 4 would keep it in the instance.
+- **`elsa.json`**, the default, stores the value with the workflow instance.
+- **`elsa.memory`** never stores it. The value lasts until the workflow waits; see
+  [Memory only](#elsa-4s-memory-only-storage).
+- **A driver that your host registers** keeps the value where the driver puts it, for example in a blob container; see
+  [Port a custom driver](#port-a-custom-driver).
 
-Somebody chose these drivers on purpose, and the converter cannot know why.
-This guide is the conversation to have with the workflow's owner. Its goal is to find what they wanted the driver to
-achieve, then reach that goal with what Elsa 4 offers today. It is written as questions because no list can predict
-every reason. When the answer is a need Elsa 4 does not cover yet, the conversation ends with a plan or spec for the
-owner's own solution, not a workaround.
+The converter does not make that choice yet: it refuses a workflow that used Memory or a custom driver. This guide helps
+the workflow's owner decide what each driver was for, and what to use in Elsa 4.
 
 ## What the converter does
 
@@ -58,7 +56,8 @@ For goal D, the default storage is fine: select the Workflow Instance driver in 
 
 ### 2. Goal A: a secret
 
-Elsa 4 has no variable that skips persistence. Do not keep the secret in a variable. Instead:
+A memory-only variable keeps the secret out of the instance, but the workflow has to fetch it again after each wait, and
+an activity that receives it as an input may store that input. A secret reference has neither problem, so prefer it:
 
 - Store the secret with the Secrets module and bind the activity input that needs it to a `Secret` reference. The
   `SecretsWorkflows` feature resolves the reference each time the activity is activated. The instance keeps only a
@@ -77,49 +76,71 @@ meet goal A.
 
 ### 3. Goal B: bulky or short-lived data
 
-Elsa 4 persists what a variable or output holds, and each activity's inputs. To keep the data out of the instance:
+- If only the steps before the next wait need the data, use `elsa.memory`.
+- If one step needs it, a custom activity that fetches and uses the data is simpler still: what stays inside an activity
+  is never stored.
+- If steps after a wait need it, port a driver (goal C), or keep a reference to the data in the variable, such as a URL.
 
-- Fetch, use and drop it inside one activity: a custom activity that reads the data, does the work and returns only
-  what later steps need, such as a status, an id or a summary. The instance persists what the workflow keeps in
-  variables and outputs, and the inputs it passes to each activity. It does not persist what stays inside the
-  activity, provided the activity does not suspend between fetching and using the data.
-- If later steps need the data itself, keep a **reference** (a URL, a blob name, a document id) in the variable, and
-  let each step read the data through it. This is goal C with a small value in the instance.
-
-Ask how large the value gets and how often the workflow suspends. A value that stays small and short-lived may be fine
-in the default storage after all. Then select the Workflow Instance driver in Elsa 3.
+Ask how large the value gets and how often the workflow waits. A small value may be fine in the default storage. Then
+select the Workflow Instance driver in Elsa 3.
 
 ### 4. Goal C: another store
 
-Elsa 4 cannot do this for a converted workflow today:
+Port the driver. Before you do, agree on:
 
-- The variables of a workflow that is not reusable, and every container variable, keep their values in the instance:
-  publication refuses any other storage driver on them (VF-ACT-005). Such a workflow's own inputs and outputs always
-  live in the instance too.
-- Durable-value storage drivers (`IRuntimeDurableValueStorageDriver`, selected by key) apply only to a reusable
-  activity's top-level inputs, outputs and graph variables; a converted reusable workflow's top-level variables become
-  such graph variables. Only the `elsa.json` driver ships, and the driver contract
-  says encoding must persist nothing outside the workflow's own commit. A blob driver would not meet that rule.
-
-So the owner needs their own solution. Help them write a plan or spec for it before the workflow goes live. It should
-answer:
-
-1. **What is stored**: which members, value types, typical and largest size.
-2. **Who reads it**: only this workflow, other workflows, or other systems.
-3. **Lifetime**: when a value is written, when it can be deleted, and the retention rules that apply.
-4. **Consistency**: what happens to a value that was written to the store when the workflow later faults, retries or is
-   cancelled. Elsa 4 commits instance state on its own; an external write is not part of that commit.
-5. **Security**: credentials for the store (use a `Secret` reference, see goal A), encryption, and access rights.
-6. **Shape in the workflow**: the usual design keeps a reference in the variable and uses activities that read and
-   write the store explicitly, such as custom activities or HTTP calls to the store's API. The plan should name those
-   activities, their inputs and outputs, and which existing steps change.
-7. **Running Elsa 3 instances**: values that an Elsa 3 driver already wrote are not read by the converted workflow.
-   Decide whether running instances finish on Elsa 3 or need a data move.
-
-Until the solution is in place, the workflow stays on Elsa 3. For a test environment where the value may live in the
-instance, select the Workflow Instance driver in a copy of the workflow.
+1. **Who else reads the store.** Elsa gives the driver every changed value and never asks it to delete one.
+2. **Retention.** Deleting an instance does not delete what a driver stored, so the store needs its own expiry rule.
+   It must be longer than the longest wait of a workflow.
+3. **Security**: the store's credentials, encryption and access rights.
+4. **Running Elsa 3 instances.** Elsa 4 does not read what an Elsa 3 driver wrote. Let those instances finish on Elsa 3.
 
 ### 5. Record the outcome
 
 For each driver, record the goal, the decision and the follow-up (none, a change to the workflow, or a plan or spec to
 write). Then convert the workflow again after any change to the Elsa 3 definition.
+
+## Elsa 4's memory-only storage
+
+A variable, input or output on `elsa.memory` keeps its value from the moment the workflow starts or resumes until it
+waits or ends. After a wait, a variable or input starts again from its declared default, also when the same process
+resumes the workflow. No checkpoint, history record or snapshot holds the value.
+
+Three things to know:
+
+- A value that you pass on follows the rules of what receives it. An activity's input, an event's payload or a job's
+  arguments can be stored, even when the value came from a memory-only variable.
+- An input's value travels to the engine in the start message, which is stored until the first step has run.
+- A memory-only output reaches a parent workflow. The run's details name the output but cannot show it.
+
+## Port a custom driver
+
+Implement `IRuntimeDurableValueStorageDriver` (package `Elsa.Workflows.Runtime.Core`) and register it on **every** host
+that publishes or runs the workflows:
+
+```csharp
+public sealed class BlobStorageDriver(BlobContainerClient container) : IRuntimeDurableValueStorageDriver
+{
+    // The Elsa 3 driver's type name, without its assembly.
+    public string DriverKey => "Acme.BlobStorageDriver";
+
+    public async ValueTask<JsonElement> EncodeAsync(JsonElement value, RuntimeStoredValueContext context, CancellationToken cancellationToken)
+    {
+        // A new blob for each value: work that could not be saved runs again, and the earlier blob may still be in use.
+        var name = $"{context.WorkflowExecutionId}/{Guid.NewGuid():N}.json";
+        await container.UploadBlobAsync(name, BinaryData.FromString(value.GetRawText()), cancellationToken);
+        return JsonSerializer.SerializeToElement(name);
+    }
+
+    public async ValueTask<JsonElement> DecodeAsync(JsonElement encoding, RuntimeStoredValueContext context, CancellationToken cancellationToken)
+    {
+        var blob = await container.GetBlobClient(encoding.GetString()).DownloadContentAsync(cancellationToken);
+        return blob.Value.Content.ToObjectFromJson<JsonElement>();
+    }
+}
+
+services.AddSingleton<IRuntimeDurableValueStorageDriver, BlobStorageDriver>();
+```
+
+The workflow instance stores the driver's key and what `EncodeAsync` returned, here the blob's name. Override `Stores`
+when the driver cannot keep every type. A workflow that names a driver this host does not have is refused when it is
+published, with the member and the driver in the message.
