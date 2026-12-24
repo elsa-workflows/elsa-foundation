@@ -142,7 +142,7 @@ internal static class NativeLeafCancelChecks
         return revision;
     }
 
-    private static Node TimedJob(string id) => new(id, typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) };
+    private static Node TimedJob(string id) => TestWf.AsBackground(new Node(id, typeof(HeldJob)) { JobTimeout = TimeSpan.FromMinutes(5) });
 
     private static async Task<Contract.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
         CancellationToken token)
