@@ -4,7 +4,7 @@
 - **Date:** 2026-12-04 (reconciles the November 11 proposal)
 - **Amended:** 2026-12-24, [decided by Sipke](https://github.com/elsa-workflows/elsa-foundation/issues/2570#issuecomment-8037286586): an embedded app applies its own migrations in a separate run, and starts
   without permission to create tables. It replaces the 2026-12-23 amendment, in which the CLI read the app's setup and which was never built.
-  `MigrateElsaAsync` is implemented; `AddElsa` itself is not yet (#6544).
+  `MigrateElsaAsync` and the first slice of `AddElsa` (#6544) are implemented; see [What is built](#what-is-built).
 - **Program:** [#4132](https://github.com/elsa-workflows/elsa-foundation/issues/4132), simplification #2559 / entry point #2570
 - **Depends on:** the tenancy contract in [ADR 0097](../adr/0097-elsa-4-multi-tenancy-contract-level-scope.md), the existing host-auth design #4152 and the GA composition decisions in #5800.
 
@@ -65,6 +65,18 @@ The reference app #4154 supplies the complete host-auth, migration, application 
 - One activation service with explicit lifecycle policy, readiness reporting and actionable configuration errors (#4149).
   The app applies its own migrations (see [Migrations from CI](#migrations-from-ci)), so embedded apps declare no
   `EfToolingShellDefaults` composer.
+
+## What is built
+
+The [`Elsa.Hosting`](../../essentials/src/Hosting/README.md) package has `AddElsa`, `UseEmbedded`, `UseSqlite` and `UsePostgreSql`. It also adds
+workflows and activities written in C# (`AddWorkflow`, `AddActivity`) and the typed `IWorkflowRunner` (#2590).
+[`samples/HelloElsa`](../../samples/HelloElsa) uses it (#2570).
+
+- **Activities come from the installed classes.** An embedded app has no designer yet, so it needs no authoring tables, and a changed
+  workflow is recognized by its compiled content. The authoring path of #4150 and #4151 adds the tables when it needs them.
+- **Both databases are in one package.** The runtime stores already bring every EF provider, so a package per database would save an app nothing.
+- **Not built yet:** SQL Server and MySQL (they need the engine to support them, #7095), `MapElsaApi` with `Path` (#4148), `TenantId`,
+  `PersistenceResource`, `ConnectionName`, `StartOnHostStart` and the configuration keys. An option is added when something reads it.
 
 ## Host middleware, authorization and dependency injection
 

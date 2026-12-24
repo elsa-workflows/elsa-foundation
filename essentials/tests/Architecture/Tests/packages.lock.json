@@ -2122,6 +2122,30 @@
       "elsa.git": {
         "type": "Project"
       },
+      "elsa.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "CShells": "[0.0.36, )",
+          "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
+          "Elsa.Activities.Design.Reconciliation.Clr": "[4.0.0-dev, )",
+          "Elsa.Activities.Flowchart": "[4.0.0-dev, )",
+          "Elsa.Activities.Primitives": "[4.0.0-dev, )",
+          "Elsa.Activities.Scheduling": "[4.0.0-dev, )",
+          "Elsa.Activities.Sequence": "[4.0.0-dev, )",
+          "Elsa.Events": "[4.0.0-dev, )",
+          "Elsa.Expressions": "[4.0.0-dev, )",
+          "Elsa.Expressions.JavaScript.Jint": "[4.0.0-dev, )",
+          "Elsa.Locking.Database": "[4.0.0-dev, )",
+          "Elsa.Locking.FileSystem": "[4.0.0-dev, )",
+          "Elsa.Serialization.SystemText": "[4.0.0-dev, )",
+          "Elsa.Tasks": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.Validations": "[4.0.0-dev, )",
+          "Elsa.Workflows.Publishing": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.KernelInProcessHosting": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
+        }
+      },
       "elsa.http": {
         "type": "Project",
         "dependencies": {

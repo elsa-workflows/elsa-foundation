@@ -221,6 +221,7 @@
     <Project Path="essentials/build/Analyzers/Elsa.Architecture.Analyzers.csproj" />
   </Folder>
   <Folder Name="/essentials/src/">
+    <Project Path="essentials/src/Hosting/Elsa.Hosting.csproj" />
   </Folder>
   <Folder Name="/essentials/src/ActorFoundation/">
     <Project Path="essentials/src/ActorFoundation/Contracts/Elsa.ActorFoundation.Contracts.csproj" />
@@ -449,6 +450,13 @@
   </Folder>
   <Folder Name="/essentials/src/Foundation/Identity/Persistence/">
     <Project Path="essentials/src/Foundation/Identity/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/essentials/tests/Hosting/">
+    <Project Path="essentials/tests/Hosting/ProviderTests/Elsa.Hosting.ProviderTests.csproj" />
+    <Project Path="essentials/tests/Hosting/Tests/Elsa.Hosting.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/HelloElsa/HelloElsa.csproj" />
   </Folder>
   <Folder Name="/essentials/src/Locking/">
     <Project Path="essentials/src/Locking/Core/Elsa.Locking.Core.csproj" />
