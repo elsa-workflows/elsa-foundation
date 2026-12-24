@@ -24,11 +24,11 @@ internal static class HttpWorkflowResponse
 
     internal static HttpRequestReply Present(EventReply reply, bool admissionOnly = false)
     {
-        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (reply.RunId is { } runId) headers[WorkflowInstanceIdHeader] = runId;
+        var headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        if (reply.RunId is { } runId) headers[WorkflowInstanceIdHeader] = [runId];
         if (reply is { Status: EventReplyStatus.Refused, RetryAfter: { } retry, Refusal: { } reason })
         {
-            headers["Retry-After"] = Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            headers["Retry-After"] = [Math.Max(1, Math.Ceiling(retry.TotalSeconds)).ToString(CultureInfo.InvariantCulture)];
             return Text(reason == EventRefusal.RateLimited ? 429 : 503,
                 reason == EventRefusal.Busy ? "NodeBusy" : reason.ToString());
         }
@@ -54,7 +54,7 @@ internal static class HttpWorkflowResponse
         {
             foreach (var (key, values) in instruction.Headers)
                 if (!key.Equals(WorkflowInstanceIdHeader, StringComparison.OrdinalIgnoreCase))
-                    headers[key] = string.Join(", ", values);
+                    headers[key] = values;
             var mediaType = !string.IsNullOrWhiteSpace(instruction.ContentType) ? instruction.ContentType
                 : instruction.Body is { ValueKind: JsonValueKind.String } ? "text/plain" : "application/json";
             var body = instruction.Body switch
@@ -70,7 +70,7 @@ internal static class HttpWorkflowResponse
     internal static WorkflowTestRunHeldReply CaptureTestRunReply(HttpRequestReply reply, bool ownerAccepted)
     {
         var retainedBytes = sizeof(char) *
-            ((long)(reply.Body?.Length ?? 0) + reply.ContentType.Length + reply.Headers.Sum(field => (long)field.Key.Length + field.Value.Length));
+            ((long)(reply.Body?.Length ?? 0) + reply.ContentType.Length + reply.Headers.Sum(field => (long)field.Key.Length + field.Value.Sum(value => (long)value.Length)));
         return new(TestRunReplyProtocol, JsonSerializer.SerializeToElement(reply), Math.Max(1, retainedBytes),
             timedOut: reply.StatusCode == 408, ownerAccepted: ownerAccepted);
     }
@@ -97,4 +97,4 @@ internal static class HttpWorkflowResponse
     }
 }
 
-internal sealed record HttpRequestReply(int StatusCode, string ContentType, string? Body, IReadOnlyDictionary<string, string> Headers);
+internal sealed record HttpRequestReply(int StatusCode, string ContentType, string? Body, IReadOnlyDictionary<string, string[]> Headers);
