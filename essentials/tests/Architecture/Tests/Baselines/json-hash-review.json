@@ -4497,7 +4497,7 @@
       "classification": "non_json",
       "reason": "Secret key-ring derivation hashes configured key material UTF-8 bytes; cryptographic key derivation, not JSON integrity.",
       "sources": [
-        "extensions/Secrets/src/Elsa.Secrets.Encryption.DefaultSecretKeyRing.cs"
+        "extensions/Secrets/src/Elsa.Secrets/Encryption/DefaultSecretKeyRing.cs"
       ],
       "goldenEvidence": [],
       "sites": [

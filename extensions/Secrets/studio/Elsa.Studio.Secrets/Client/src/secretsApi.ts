@@ -12,7 +12,7 @@ import type {
   UpdateSecretRequest
 } from "./secretTypes";
 
-// Paths match the module-owned routes in Elsa.Secrets.
+// Paths match the module-owned routes in Elsa.Secrets.Api.
 const basePath = "/secrets";
 
 export async function listSecrets(context: StudioEndpointContext, request: ListSecretsRequest | string = {}) {
