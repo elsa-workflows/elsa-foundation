@@ -139,6 +139,17 @@ def foundation_contexts(layouts, pin, platform):
     return contexts, children
 
 
+def use_package_feed(dockerfile):
+    """Let a Server profile recipe assemble from the `packagefeed` build context, whose NuGet.config names the sources."""
+    recipe = dockerfile.read_text(encoding="utf-8")
+    assemble = "RUN elsa-profile assemble "
+    if recipe.count(assemble) != 2:
+        raise ValueError("The Server profile recipe changed how it assembles its packages")
+    dockerfile.write_text(recipe.replace(
+        assemble, "RUN --mount=type=bind,from=packagefeed,source=.,target=/package-feed "
+                  "elsa-profile assemble --nuget-config /package-feed/NuGet.config "), encoding="utf-8")
+
+
 def stage_server(source, inputs, output, sdk_image):
     assembler = runpy.run_path(str(source / SERVER / "prepare.py"))
     versions = assembler["read_versions"](inputs / VERSIONS)
@@ -152,13 +163,11 @@ def stage_server(source, inputs, output, sdk_image):
 
     context = shutil.copytree(source / SERVER / "core", output / "server")
     dockerfile = context / "Dockerfile"
+    use_package_feed(dockerfile)
     recipe = dockerfile.read_text(encoding="utf-8")
-    assemble = "RUN elsa-profile assemble "
     copy_locks = "COPY packages.lock.json nuplane.lock.json ./"
-    if recipe.count(assemble) != 2 or recipe.count(copy_locks) != 1:
-        raise ValueError("Server Core recipe changed how it assembles its feed or lock files")
-    recipe = recipe.replace(assemble, "RUN --mount=type=bind,from=packagefeed,source=.,target=/package-feed "
-                            "elsa-profile assemble --nuget-config /package-feed/NuGet.config ")
+    if recipe.count(copy_locks) != 1:
+        raise ValueError("Server Core recipe changed how it copies its lock files")
     recipe = recipe.replace(copy_locks,
                             "COPY --from=profilelocks /packages.lock.json /nuplane.lock.json ./")
     dockerfile.write_text(recipe, encoding="utf-8")
