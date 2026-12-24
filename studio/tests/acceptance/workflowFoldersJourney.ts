@@ -39,9 +39,14 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await expect(folders.getByRole("button", { name: `Collapse ${parentName}`, exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const recycleBin = folders.getByRole("button", { name: "Recycle bin", exact: true });
   await expect(recycleBin).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // Its icon and text start where those of the rows above do.
+  const left = (row: typeof recycleBin) => row.locator("svg").first().evaluate(icon => Math.round(icon.getBoundingClientRect().x));
+  expect(await left(recycleBin)).toBe(await left(folders.getByRole("treeitem", { name: "Unfiled", exact: true })));
   await capture(page, info, "folders-expanded");
   await recycleBin.click();
   if (phone) await expect(folders).toBeHidden();
   else await expect(recycleBin).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+  await page.mouse.move(0, 0);
   await capture(page, info, "folders-recycle-bin");
 }
