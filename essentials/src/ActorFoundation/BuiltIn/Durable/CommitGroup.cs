@@ -1,4 +1,4 @@
-namespace Kernel.EntityFramework;
+namespace Kernel.Durable;
 
 /// <summary>
 /// Group commit, leader/follower (#6350 item 3). A step that finds a free place among the <see cref="InFlight"/> commits

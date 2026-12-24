@@ -14,11 +14,11 @@ internal sealed partial class PostgresRootAdmission
         ProtectAndAdmitRootStartAsync protectAndCommit,
         CancellationToken token, CancellationToken caller, Action<InstanceRef>? wake = null)
     {
-        RequireCreator(operation, spec);
+        FoundationRootCreator.RequireCreator(operation, spec);
         var prepared = Volatile.Read(ref _atomicStartSource) ?? await ReadAtomicStartSourceAsync(token);
         var issuer = prepared.Issuer ?? throw new StoreFormatException(RootIssuerMissing);
-        var storedOperation = RootPreparedStarts.OneWayOperation(operation);
-        var digest = RootPreparedStarts.OneWayOperationDigest(operation);
+        var storedOperation = ProtectedStartRules.OneWayOperation(operation);
+        var digest = ProtectedStartRules.OneWayOperationDigest(operation);
         var name = tenant + "_" + Guid.NewGuid().ToString("N");
         var preferred = InstanceRef.Spread(name, issuer.Partitions);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);

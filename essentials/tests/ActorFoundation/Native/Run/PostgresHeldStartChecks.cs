@@ -115,7 +115,7 @@ internal static class PostgresHeldStartChecks
             {
                 await blocker.Database.ExecuteSqlRawAsync("""LOCK TABLE ONLY "FoundationPreparedRootStarts" IN ACCESS EXCLUSIVE MODE""", stop);
                 Require(await starts.StartAsync("one-way-contended", spec, stop).AsTask()
-                        .WaitAsync(RootPreparedStarts.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
+                        .WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
                         { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
                         offers.Count == 2,
                     "the one-way budget cancels a contended PostgreSQL preparation lock before any protection call");
