@@ -28,7 +28,11 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     await technical.locator("summary").click();
     await expect(technical).toContainText("activity-exec-write-one-4");
     await expect(selectedEntry).toHaveAttribute("aria-pressed", "false");
-    await openRunEvents(page);
+    // Each layout has one way back, and each must restore the selection without the other.
+    const wayBack = width === 390
+      ? page.getByRole("tab", { name: "Timeline", exact: true })
+      : page.getByRole("button", { name: "Events", exact: true });
+    await wayBack.click();
     await expect(selectedEntry).toHaveAttribute("aria-pressed", "true");
   });
 }

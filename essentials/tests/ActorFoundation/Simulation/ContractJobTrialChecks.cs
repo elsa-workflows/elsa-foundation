@@ -228,20 +228,21 @@ internal static partial class ContractActorWorkload
             "the operator failed to settle the finished actor's job or changed its terminal status");
     }
 
-    // The schedule needs its four actors on different virtual partitions. Actor ids are random, so one draw can collide.
+    // The schedule needs its four actors on different virtual partitions, and a key or an issued id can hash to a taken one.
     private static async Task CheckFamilyPredecessor(int partitions, Flaw flaws, bool pendingBirth)
     {
-        Require(partitions >= 4, "the family schedule needs four virtual partitions");
-        while (!await TryFamilyPredecessor(partitions, flaws, pendingBirth)) { }
+        for (var draw = 0; draw < 100; draw++)
+            if (await TryFamilyPredecessor(partitions, flaws, pendingBirth, draw)) return;
+        throw new InvalidOperationException("no draw put the family's four actors on separate virtual partitions");
     }
 
     /// <summary>Returns false, having checked nothing, when two of the family's actors share a virtual partition.</summary>
-    private static async Task<bool> TryFamilyPredecessor(int partitions, Flaw flaws, bool pendingBirth)
+    private static async Task<bool> TryFamilyPredecessor(int partitions, Flaw flaws, bool pendingBirth, int draw)
     {
         await using var schedule = new WithdrawalSchedule(partitions, flaws, hold: false, (_, _) => { });
-        var root = await schedule.Begin("root");
-        var extra = await schedule.Begin("extra");
-        var work = await schedule.Begin("work");
+        var root = await schedule.Begin("root", $"root-{draw}");
+        var extra = await schedule.Begin("extra", $"extra-{draw}");
+        var work = await schedule.Begin("work", $"work-{draw}");
         var driver = schedule.Driver;
         var scope = schedule.Scope;
         if (!driver.OnSeparatePartitions([(scope, root), (scope, extra), (scope, work)])) return false;
@@ -393,9 +394,9 @@ internal static partial class ContractActorWorkload
         internal async Task<Contract.ActorView> Target() =>
             await Driver.Reads.GetAsync(Scope, ControlTarget) ?? throw new InvalidOperationException("control target unavailable");
 
-        internal async Task<Contract.ActorRef> Begin(string name)
+        internal async Task<Contract.ActorRef> Begin(string name, string? key = null)
         {
-            var accept = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Key(name, new(_type.Type, name)), name, Contract.Kinds.Start);
+            var accept = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Key(key ?? name, new(_type.Type, name)), name, Contract.Kinds.Start);
             Require(accept is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "job-trial creator was refused");
             return accept.Actor!.Value;
         }
