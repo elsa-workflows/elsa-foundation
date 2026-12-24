@@ -181,7 +181,7 @@ public sealed partial class EfStore
                             OR o.opcmethod IS DISTINCT FROM am.oid OR o.opcintype IS DISTINCT FROM a.atttypid)
                     AND pg_catalog.pg_get_expr(i.indpred, i.indrelid, true) = '"ReceiptUntil" IS NOT NULL'
             ) AS "Value"
-            """).SingleAsync(token)) throw new StoreFormatException("The receipt expiry index differs from this build.");
+            """).SingleAsync(token)) throw WorkerIndexRefusal(ReceiptDueIndex);
     }
 
     async Task<int> IWorkerJobStore.SweepWorkerReceiptsAsync(string tenant, int limit, CancellationToken token)
