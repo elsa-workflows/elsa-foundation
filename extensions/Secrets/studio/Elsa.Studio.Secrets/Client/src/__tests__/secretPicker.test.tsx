@@ -234,7 +234,7 @@ function pickerResponse() {
         typeName: "text",
         storeName: "encrypted",
         scope: "tenant-a",
-        status: "Active",
+        status: "active",
         rawValue: rawSecret,
         value: rawSecret
       }

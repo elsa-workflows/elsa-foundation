@@ -181,10 +181,10 @@ for (const theme of ["light", "dark"]) {
   test(`secret rows open without triggering actions in ${theme}`, async ({ page }, info) => {
     await page.addInitScript(theme => localStorage.setItem("elsa-studio-theme-mode", theme), theme);
     await page.goto("/secret-scopes.html?scenario=editor");
-    const row = page.locator(".secrets-table [data-studio-row-interactive]").first();
+    const row = page.getByRole("table", { name: "Secrets" }).locator("[data-studio-row-interactive]").first();
     await feedback(page, row, row.locator(".studio-row-link"), info);
     await row.getByRole("button", { name: /^Copy / }).first().click();
-    await expect(page.locator(".secrets-table")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Secrets" })).toBeVisible();
     await row.locator("td").nth(1).click();
     await expect(page.getByRole("region", { name: "Edit secret", exact: true })).toBeVisible();
     await expect(page.getByTestId("secret-mutation-requests")).toHaveText("0");

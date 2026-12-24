@@ -3,7 +3,7 @@ import { StudioField } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { StudioEndpointContext, StudioExpressionEditorProps } from "@elsa-workflows/studio-sdk";
 import { pickSecrets } from "./secretsApi";
-import type { SecretMetadata, SecretReference } from "./secretTypes";
+import { statusLabel, type SecretMetadata, type SecretReference } from "./secretTypes";
 
 type SecretPickerMetadata = Pick<SecretMetadata, "id" | "name" | "displayName" | "typeName" | "storeName" | "scope" | "status">;
 type LoadState =
@@ -159,7 +159,7 @@ function formatMetadata(secret: SecretPickerMetadata) {
     secret.scope,
     secret.storeName,
     secret.typeName,
-    secret.status || "Available"
+    secret.status ? statusLabel(secret.status) : "Available"
   ].filter(Boolean).join(" · ");
 }
 
