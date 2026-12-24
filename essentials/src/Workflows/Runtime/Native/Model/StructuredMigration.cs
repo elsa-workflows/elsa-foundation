@@ -110,7 +110,6 @@ internal static class StructuredMigration
         SameEntries(before.Inputs, after.Inputs, SameBinding) &&
         SameEntries(before.Captures, after.Captures, StringComparer.Ordinal.Equals) &&
         SameEntries(before.CaptureConversions, after.CaptureConversions, (left, right) => left == right) &&
-        SameEntries(before.NullContracts, after.NullContracts, (left, right) => left == right) &&
         before.Connections.SequenceEqual(after.Connections) &&
         SameEntries(before.Gateways, after.Gateways, (left, right) => left == right) &&
         JsonNode.DeepEquals(NativeRecoveryMaterial.DescribeCases(before), NativeRecoveryMaterial.DescribeCases(after)) &&

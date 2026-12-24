@@ -20,21 +20,24 @@ Requiredness tests presence before defaults. A required nullable input accepts s
 refused before scheduling. A member declaring a default must be optional (`VF-ACT-014`). Studio turns Required off
 when a default is applied and offers **Make optional** to recover an older contradictory contract.
 
-An omitted optional workflow input uses its declared default first. Otherwise a TYPE that accepts null receives null
-(including String, Any and collections); non-nullable Boolean, numeric and enum types use `false` or zero. Date/time, duration and Guid
-members need a declared default or Required: publication refuses an unsupported implicit default (`VF-ACT-003`).
-An optional activity input without a default stays absent when its CLR declaration accepts null. CLR declarations
-retain their C# nullability; authored variables, inputs, outputs and activity contracts derive it from TYPE.
+An omitted optional workflow input uses its declared default first. Otherwise it receives null, whatever its type:
+an optional `Integer` or `Date/Time` input that the caller leaves out reads null, not `0` or a date. Authored
+variables, inputs, outputs and activity-contract members all accept null; no type needs a declared default.
+An input of a .NET activity keeps its C# nullability. An optional one without a default stays absent when its
+declaration accepts null; otherwise it uses `false` or zero, and a date/time, duration or Guid input needs a declared
+default or publication refuses it (`VF-ACT-003`).
 
 | Setting | Off | On |
 |---|---|---|
-| `defaultOnNull` | Explicit null into a non-nullable Int32 faults with `VF-ACT-004`. | The same null writes `0` and records informational `VF-NULL-001`. |
+| `defaultOnNull` | Null into a .NET activity input declared `int` faults with `VF-ACT-004`. | The same null reads `0` and records informational `VF-NULL-001`. |
 | `undefinedAsNull` | Consumed undefined or a whole-variable undefined assignment faults with `VF-UNDEF-001`. An object property is dropped with `VF-UNDEF-002`. | Consumed undefined and undefined properties become explicit null. The target's null contract still applies. |
 
-Default-on-null applies at workflow admission and activity/graph inputs, intrinsic Set/SetOutput, step-variable
-writes and output captures. It never repairs an authored variable default or an operator's ModifyVariable command.
+Default-on-null applies at the inputs of .NET activities declared non-nullable, and where a .NET activity reads a
+variable itself as a non-nullable value type. A variable or output keeps a null
+written by Set/SetOutput, a step-variable write or an output capture, under either setting.
 A CLR non-nullable String has no supported non-null type default and still refuses null with either setting.
-Unassigned Boolean/numeric variables read false/zero without requiring a policy.
+An unassigned variable reads null whatever its type; declare a default of `0` or `false` where a script or a .NET
+activity input needs one.
 
 Graph inputs, initializers and captures retain protection minima through storage and retries. A null needs no external
 payload, but keeps its original storage minimum and profile. Substitution runs before encoding, so an incompatible

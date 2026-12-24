@@ -336,7 +336,6 @@ export interface ActivityContractTypeCapability {
   category: string;
   defaultEditor: string;
   supportedCollectionKinds: string[];
-  supportsNull: boolean;
   supportsDurability: boolean;
   compatibleStorageDriverKeys: string[];
   [key: string]: unknown;

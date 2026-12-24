@@ -48,7 +48,7 @@ public sealed class WorkflowExecutableInputContract
 }
 
 /// <summary>
-/// One immutable declared workflow input carried by an executable artifact.
+/// One immutable declared workflow input carried by an executable artifact. It accepts null whatever its type (ADR 0045 §2).
 /// </summary>
 public sealed class WorkflowDeclaredInput
 {
@@ -56,9 +56,8 @@ public sealed class WorkflowDeclaredInput
         string name,
         TypeReference type,
         bool isRequired,
-        JsonElement? defaultValue = null,
-        bool isNullable = false)
-        : this(name, type, isRequired, defaultValue, isNullable,
+        JsonElement? defaultValue = null)
+        : this(name, type, isRequired, defaultValue,
             hasExplicitNullDefault: defaultValue is { ValueKind: JsonValueKind.Null })
     {
     }
@@ -69,7 +68,6 @@ public sealed class WorkflowDeclaredInput
         TypeReference type,
         bool isRequired,
         JsonElement? defaultValue,
-        bool isNullable,
         bool hasExplicitNullDefault)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -86,7 +84,6 @@ public sealed class WorkflowDeclaredInput
         DefaultValue = defaultValue is { ValueKind: JsonValueKind.Null } && !hasExplicitNullDefault
             ? null
             : defaultValue?.Clone();
-        IsNullable = isNullable;
     }
 
     /// <summary>The case-sensitive workflow-input name.</summary>
@@ -107,8 +104,4 @@ public sealed class WorkflowDeclaredInput
     [JsonPropertyName("hasDefaultValue")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasExplicitNullDefault => DefaultValue is { ValueKind: JsonValueKind.Null };
-
-    /// <summary>Whether an explicitly supplied or defaulted JSON null is valid.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool IsNullable { get; }
 }

@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Tests;
 public sealed partial class TriggerInputMapperTests
 {
     [Fact]
-    public async Task Source_omission_applies_the_target_default_while_explicit_null_is_validated()
+    public async Task Source_omission_applies_the_target_default_while_explicit_null_stays_null()
     {
         var mapper = Mapper();
         var contract = Contract(new WorkflowDeclaredInput("count", new("Int32"), false, Json("7")));
@@ -25,8 +25,8 @@ public sealed partial class TriggerInputMapperTests
 
         Assert.True(omitted.IsValid);
         Assert.Equal(7, omitted.NormalizedInputs["count"].GetInt32());
-        Assert.False(explicitNull.IsValid);
-        Assert.Equal(WorkflowExecutableInputValidationReasonCodes.NullNotAllowed, Assert.Single(explicitNull.Findings).ReasonCode);
+        Assert.True(explicitNull.IsValid);
+        Assert.Equal(JsonValueKind.Null, explicitNull.NormalizedInputs["count"].ValueKind);
     }
 
     [Fact]

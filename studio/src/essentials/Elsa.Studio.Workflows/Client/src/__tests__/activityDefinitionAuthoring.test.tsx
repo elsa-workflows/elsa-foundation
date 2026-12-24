@@ -1219,7 +1219,6 @@ describe("Activity Definition authoring", () => {
             category: "Primitives",
             defaultEditor: "number",
             supportedCollectionKinds: ["Single"],
-            supportsNull: true,
             supportsDurability: true,
             compatibleStorageDriverKeys: ["elsa.json"]
           });
@@ -3490,7 +3489,6 @@ function authoringCapabilities({ graphSchemas = ["1"] }: { graphSchemas?: string
       category: "Primitives",
       defaultEditor: "text",
       supportedCollectionKinds: ["Single"],
-      supportsNull: true,
       supportsDurability: true,
       compatibleStorageDriverKeys: ["elsa.json"]
     }],

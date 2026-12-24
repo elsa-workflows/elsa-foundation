@@ -57,8 +57,7 @@ public sealed class GraphActivityActivationStrategy(IServiceScopeFactory scopeFa
                 scope.ServiceProvider.GetRequiredService<GraphActivityRecovery>(),
                 scope.ServiceProvider.GetRequiredService<IDurableValueStateStore>(),
                 scope.ServiceProvider.GetService<IPortableExpressionEvaluator>(),
-                scope.ServiceProvider.GetService<IWellKnownTypeRegistry>()).WithTypeDescriptors(
-                    scope.ServiceProvider.GetService<IRuntimeTypeNullability>());
+                scope.ServiceProvider.GetService<IWellKnownTypeRegistry>());
             return new ActivityActivationLease(activity, scope);
         }
         catch (Exception activationException)

@@ -20,7 +20,6 @@ internal sealed class ConnectionTypeDescriptorProvider : IVariableTypeDescriptor
             "Connections",
             "connection-picker",
             CollectionKinds,
-            SupportsNull: true,
             SupportsDurability: true,
             JsonStorage);
     }

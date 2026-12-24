@@ -25,7 +25,6 @@ internal sealed class OrderDtoTypeDescriptorProvider : IVariableTypeDescriptorPr
             "Acme",
             "json",
             CollectionKinds,
-            SupportsNull: true,
             SupportsDurability: true,
             JsonStorage);
     }
