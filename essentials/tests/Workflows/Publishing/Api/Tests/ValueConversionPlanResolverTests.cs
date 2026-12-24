@@ -315,7 +315,7 @@ public sealed class ValueConversionPlanResolverTests
     [Fact]
     public void Output_capture_resolves_against_the_declared_variable_target_and_input_compiler_leaves_unknown_sources_unplanned()
     {
-        var outputCompiler = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]), resolver);
+        var outputCompiler = new RuntimeOutputCaptureCompiler(resolver);
         var captures = outputCompiler.CompileBoundaryOutputs(
             "writer",
             [new ActivityOutputContract(
@@ -376,9 +376,7 @@ public sealed class ValueConversionPlanResolverTests
     {
         var registry = TestWellKnownTypeRegistry.Create();
         registry.RegisterType(typeof(CustomerContract), "Acme.Customer");
-        var outputCompiler = new RuntimeOutputCaptureCompiler(
-            new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]),
-            new ValueConversionPlanResolver(wellKnownTypeRegistry: registry));
+        var outputCompiler = new RuntimeOutputCaptureCompiler(new ValueConversionPlanResolver(wellKnownTypeRegistry: registry));
 
         var captures = outputCompiler.CompileBoundaryOutputs(
             "writer",
@@ -409,7 +407,7 @@ public sealed class ValueConversionPlanResolverTests
     [Fact]
     public void Output_capture_rejects_transient_resources_before_durable_variable_publication()
     {
-        var outputCompiler = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]), resolver);
+        var outputCompiler = new RuntimeOutputCaptureCompiler(resolver);
 
         var exception = Assert.Throws<ArgumentException>(() => outputCompiler.CompileBoundaryOutputs(
             "reader",
@@ -425,7 +423,7 @@ public sealed class ValueConversionPlanResolverTests
 
         Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
         Assert.Contains("TransientResource", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("destination storage policy 'Custom'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("cannot be captured into workflow variable", exception.Message, StringComparison.Ordinal);
         Assert.Contains("execution-local activity-result binding", exception.Message, StringComparison.Ordinal);
         Assert.Contains("DurableReference/resource-handle", exception.Message, StringComparison.Ordinal);
     }

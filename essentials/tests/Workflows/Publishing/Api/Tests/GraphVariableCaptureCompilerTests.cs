@@ -6,7 +6,6 @@ using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Services.Values;
 using Xunit;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
@@ -20,7 +19,7 @@ public sealed class GraphVariableCaptureCompilerTests
     [InlineData("String")]
     public void Any_activity_output_can_be_captured_into_a_json_variable(string sourceAlias)
     {
-        var compiler = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var compiler = new RuntimeOutputCaptureCompiler();
         var captures = compiler.CompileGraphVariableOutputs("custom-activity",
             [new ActivityResultProjectionContract("data", "$", new ValueTypeDescriptor(sourceAlias), isRequired: false, ActivityValuePolicy.Default)],
             [new ArgumentState("data", ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "json", declaringScopeId = "workflow" }), "Variable"), null, null, null, null, new AuthoredValueConversionRequest())],
@@ -31,8 +30,7 @@ public sealed class GraphVariableCaptureCompilerTests
         Assert.Equal(ValueConversionOperation.CanonicalAny, capture.ConversionPlan.Operation);
     }
 
-    private readonly RuntimeOutputCaptureCompiler _compiler =
-        new(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+    private readonly RuntimeOutputCaptureCompiler _compiler = new();
 
     [Fact]
     public void A_conversion_into_a_collection_variable_keeps_the_collection_kind()

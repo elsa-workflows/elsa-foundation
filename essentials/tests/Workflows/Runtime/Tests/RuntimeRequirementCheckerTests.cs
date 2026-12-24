@@ -123,8 +123,8 @@ public sealed class RuntimeRequirementCheckerTests
 
     private sealed record StubDriver(string DriverKey) : IRuntimeDurableValueStorageDriver
     {
-        public ValueTask<RuntimeDurableValueEncoding> EncodeAsync(object? value, RuntimeValueTypeDescriptor type, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<object?> DecodeAsync(DurableValueState state, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<JsonElement> EncodeAsync(JsonElement value, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<JsonElement> DecodeAsync(JsonElement encoding, RuntimeStoredValueContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class TestTypeRegistry(IEnumerable<(string Alias, Type Type)> entries) : IWellKnownTypeRegistry

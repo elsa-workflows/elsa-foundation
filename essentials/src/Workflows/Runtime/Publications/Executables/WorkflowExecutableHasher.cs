@@ -47,9 +47,10 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
-        WorkflowValuePolicies valuePolicies) =>
+        WorkflowValuePolicies valuePolicies,
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null) =>
         ComputeBehavioralHash(rootActivity, inputContract, dependencies, persistenceMode, workflowVariables,
-            incidentStrategy, valuePolicies);
+            incidentStrategy, valuePolicies, outputStorageDrivers);
 
     public bool MatchesHash(WorkflowExecutable executable)
     {
@@ -62,7 +63,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             return false;
 
         return StringComparer.Ordinal.Equals(ComputeHash(executable.RootActivity, contract, executable.Dependencies,
-            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies), executable.Identity.ArtifactHash);
+            executable.PersistenceMode, executable.WorkflowVariables, executable.IncidentStrategy, executable.ValuePolicies,
+            executable.OutputStorageDrivers), executable.Identity.ArtifactHash);
     }
 
     private static string ComputeBehavioralHash(
@@ -72,7 +74,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference? incidentStrategy,
-        WorkflowValuePolicies? valuePolicies = null)
+        WorkflowValuePolicies? valuePolicies = null,
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null)
     {
         ArgumentNullException.ThrowIfNull(rootActivity);
         ArgumentNullException.ThrowIfNull(inputContract);
@@ -88,7 +91,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 persistenceMode,
                 workflowVariables,
                 incidentStrategy ?? IncidentStrategyBuiltIns.FaultReference,
-                valuePolicies);
+                valuePolicies,
+                outputStorageDrivers);
 
         return Hash(stream.ToArray());
     }
@@ -287,7 +291,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
         IncidentStrategyReference incidentStrategy,
-        WorkflowValuePolicies? valuePolicies)
+        WorkflowValuePolicies? valuePolicies,
+        IReadOnlyDictionary<string, string>? outputStorageDrivers)
     {
         writer.WriteStartObject();
         writer.WriteNumber("schemaVersion", inputContract.Inputs.Count == 0 ? 2 : 3);
@@ -328,6 +333,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
                 writer.WriteString("policy", FormatPolicy(variable.Policy));
                 if (variable.CaptureAssignments)
                     writer.WriteBoolean("captureAssignments", true);
+                if (variable.StorageDriverKey is { } driver)
+                    writer.WriteString("storageDriver", driver);
                 writer.WriteString("initialBinding", variable.InitialBinding is { Literal: { } literal }
                     ? FormatEnvelope(literal)
                     : string.Empty);
@@ -354,6 +361,8 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
             writer.WriteBoolean("hasDefaultValue", input.DefaultValue.HasValue);
             if (!input.IsNullable)
                 writer.WriteBoolean("isNullable", false);
+            if (input.StorageDriverKey is { } driver)
+                writer.WriteString("storageDriver", driver);
             writer.WritePropertyName("defaultValue");
             if (input.DefaultValue is { } defaultValue)
                 WriteCanonicalJson(writer, defaultValue);
@@ -363,6 +372,14 @@ public sealed class WorkflowExecutableHasher : IWorkflowExecutableHasher
         }
         writer.WriteEndArray();
         writer.WriteEndObject();
+
+        if (outputStorageDrivers is { Count: > 0 })
+        {
+            writer.WriteStartObject("outputStorageDrivers");
+            foreach (var (output, driver) in outputStorageDrivers.OrderBy(item => item.Key, StringComparer.Ordinal))
+                writer.WriteString(output, driver);
+            writer.WriteEndObject();
+        }
 
         writer.WriteStartArray("dependencies");
         foreach (var dependency in dependencies

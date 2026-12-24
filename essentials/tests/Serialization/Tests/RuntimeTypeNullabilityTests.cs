@@ -37,6 +37,6 @@ public sealed class RuntimeTypeNullabilityTests
     private sealed class Provider(Type clrType, bool supportsNull) : IVariableTypeDescriptorProvider
     {
         public IEnumerable<TypeDescriptor> GetDescriptors() =>
-            [new("Acme.Reference", clrType, "Reference", "Test", "text", new HashSet<CollectionKind>([CollectionKind.Single]), supportsNull, true, new HashSet<string> { "elsa.json" })];
+            [new("Acme.Reference", clrType, "Reference", "Test", "text", new HashSet<CollectionKind>([CollectionKind.Single]), supportsNull, true)];
     }
 }

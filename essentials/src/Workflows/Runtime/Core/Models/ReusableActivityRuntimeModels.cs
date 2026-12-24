@@ -52,8 +52,7 @@ public sealed class ExecutableActivityTemplate
             .ThenBy(item => item.SchemaVersion, StringComparer.Ordinal)
             .ToArray());
         StorageDriverRequirements = Array.AsReadOnly((storageDriverRequirements ?? [])
-            .Concat(nodes.SelectMany(node => node.OutputCaptures.Values)
-                .Select(capture => new RuntimeStorageDriverRequirement(capture.StorageDriverKey)))
+            .Concat(DeclaredStorageDrivers.Of(nodes))
             .Distinct()
             .OrderBy(item => item.DriverKey, StringComparer.Ordinal)
             .ToArray());

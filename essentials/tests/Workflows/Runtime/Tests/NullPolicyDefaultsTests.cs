@@ -24,7 +24,7 @@ public sealed class NullPolicyDefaultsTests
     private sealed class TestCatalog(bool supportsNull) : IVariableTypeDescriptorCatalog
     {
         public IEnumerable<TypeDescriptor> GetDescriptors() =>
-            [new("Acme.Reference", typeof(Uri), "Reference", "Test", "text", new HashSet<CollectionKind>(Enum.GetValues<CollectionKind>()), supportsNull, true, new HashSet<string> { "elsa.json" })];
+            [new("Acme.Reference", typeof(Uri), "Reference", "Test", "text", new HashSet<CollectionKind>(Enum.GetValues<CollectionKind>()), supportsNull, true)];
         public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
     }
 
@@ -71,7 +71,7 @@ public sealed class NullPolicyDefaultsTests
     private sealed class ChoiceCatalog : IVariableTypeDescriptorCatalog
     {
         public IEnumerable<TypeDescriptor> GetDescriptors() =>
-            [new("Acme.NullableChoice", typeof(TestChoice), "Choice", "Test", "select", new HashSet<CollectionKind>([CollectionKind.Single]), true, true, new HashSet<string> { "elsa.json" })];
+            [new("Acme.NullableChoice", typeof(TestChoice), "Choice", "Test", "select", new HashSet<CollectionKind>([CollectionKind.Single]), true, true)];
         public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
     }
 

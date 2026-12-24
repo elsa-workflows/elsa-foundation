@@ -19,7 +19,6 @@ public sealed class VariableTypeDescriptorCatalogTests
         Assert.Equal("json", descriptor.DefaultEditor);
         Assert.True(descriptor.SupportsNull);
         Assert.True(descriptor.SupportsDurability);
-        Assert.Contains("elsa.json", descriptor.CompatibleStorageDriverKeys);
     }
 
     // Spec 1228 User Story 4, acceptance 1: the variable type list offers JSON once and no Object.
@@ -33,7 +32,7 @@ public sealed class VariableTypeDescriptorCatalogTests
         Assert.DoesNotContain(descriptors, x => x.DisplayName == "Object" || x.ClrType == typeof(object));
     }
 
-    // Spec 1247 FR-001: File is a selectable kind in single, array and list form, shown as JSON and stored by elsa.json.
+    // Spec 1247 FR-001: File is a selectable kind in single, array and list form, shown as JSON.
     [Fact]
     public void File_is_a_selectable_kind_in_every_collection_form()
     {
@@ -42,7 +41,6 @@ public sealed class VariableTypeDescriptorCatalogTests
         Assert.Equal(typeof(Elsa.Primitives.Models.WorkflowFile), descriptor.ClrType);
         Assert.Equal("json", descriptor.DefaultEditor);
         Assert.True(descriptor.SupportsDurability);
-        Assert.Contains("elsa.json", descriptor.CompatibleStorageDriverKeys);
         Assert.Contains(Elsa.Primitives.Models.CollectionKind.Single, descriptor.SupportedCollectionKinds);
         Assert.Contains(Elsa.Primitives.Models.CollectionKind.Array, descriptor.SupportedCollectionKinds);
         Assert.Contains(Elsa.Primitives.Models.CollectionKind.List, descriptor.SupportedCollectionKinds);
@@ -74,8 +72,7 @@ public sealed class VariableTypeDescriptorCatalogTests
             "text",
             new HashSet<Elsa.Primitives.Models.CollectionKind> { Elsa.Primitives.Models.CollectionKind.Single },
             true,
-            true,
-            new HashSet<string> { "elsa.json" });
+            true);
 
     [Fact]
     public void GetDescriptors_TwoProviders_ReturnsUnion()

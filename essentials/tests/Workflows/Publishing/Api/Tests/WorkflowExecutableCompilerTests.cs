@@ -68,73 +68,6 @@ namespace Elsa.Workflows.Publishing.Api.Tests;
 
 public sealed partial class WorkflowExecutableCompilerTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Workflow_input_or_output_with_custom_storage_driver_is_refused(bool isInput)
-    {
-        var driver = new OpaqueOutputStorageDriver();
-        var version = WorkflowVersion(Node("consumer", Text("hello")));
-        version.State = isInput
-            ? version.State! with { Inputs = [new("input-key", "document", new("String"), driver.DriverKey, "Document", null, true)] }
-            : version.State! with { Outputs = [new("output-key", "report", new("String"), driver.DriverKey, "Report", null, true)] };
-        var compiler = TestCompiler.Create(
-            new FakeVersionStore(version),
-            new FakeActivityVersionStore([_writeLineActivity]),
-            _activityStructureService,
-            TestWellKnownTypeRegistry.Create(),
-            storageDrivers: new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver(), driver]));
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => compiler.CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
-
-        Assert.Contains(isInput ? "input 'document'" : "output 'report'", exception.Message, StringComparison.Ordinal);
-        Assert.Contains(driver.DriverKey, exception.Message, StringComparison.Ordinal);
-        // One refusal for both sides' fix of this (#5698, #6369): the coded one, which the Elsa 3 migration report reads.
-        Assert.StartsWith("VF-ACT-005: ", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData("elsa.json")]
-    public async Task Workflow_inputs_and_outputs_accept_default_storage(string? driver)
-    {
-        var version = WorkflowVersion(Node("consumer", Text("hello")));
-        version.State = version.State! with
-        {
-            Inputs = [new("input-key", "document", new("String"), driver, "Document", null, true)],
-            Outputs = [new("output-key", "report", new("String"), driver, "Report", null, true)]
-        };
-
-        var executable = await Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-
-        Assert.NotNull(executable.InputContract);
-        Assert.Single(executable.InputContract.Inputs);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Workflow_and_container_variables_refuse_custom_storage_drivers(bool workflowScope)
-    {
-        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("document", "Document", new("String"), "Acme.BlobStorageDriver", null);
-        var root = workflowScope
-            ? Node("consumer", Text("hello"))
-            : SequenceNode("container", [Node("consumer", Text("hello"))], [variable]);
-        var version = WorkflowVersion(root, variables: workflowScope ? [variable] : []);
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(
-            () => Compiler(version).CompileAsync(NewRequest(DateTimeOffset.UtcNow)).AsTask());
-
-        Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("document", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
-    }
-
     // Studio's JSON editor saves an Object variable's default as JSON text under the Object syntax (#3190); the
     // variable starts as that structured value. The same text under the Literal syntax stays a string.
     [Theory]
@@ -160,21 +93,6 @@ public sealed partial class WorkflowExecutableCompilerTests
             Assert.Equal(json, value.GetRawText());
         else
             Assert.Equal(json, value.GetString());
-    }
-
-    [Fact]
-    public void Reusable_body_container_variables_refuse_custom_storage_drivers()
-    {
-        IActivityTemplateInputBindingCompiler compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
-        var variable = new Elsa.Expressions.Core.Models.VariableDefinition("document", "Document", new("String"), "Acme.BlobStorageDriver", null);
-
-        var exception = Assert.Throws<ArgumentException>(() => compiler.CompileGraphVariables("container", [variable]));
-
-        Assert.Contains("VF-ACT-005", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("container", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("document", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("Acme.BlobStorageDriver", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("not implemented for them yet", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -236,71 +154,6 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.True(input.IsNullable);
         Assert.False(input.IsRequired);
         Assert.Equal("hello", input.DefaultValue!.Value.GetString());
-    }
-
-    [Fact]
-    public async Task Workflow_input_on_a_storage_driver_other_than_elsa_json_is_refused()
-    {
-        var version = WorkflowVersion(Node("consumer", Text("first")));
-        version.State = version.State! with
-        {
-            Inputs = [new InputDefinition("input-1", "Document", new TypeReference("String"), "Acme.BlobStorageDriver",
-                "Document", null, IsNullable: true)]
-        };
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(version));
-
-        Assert.IsType<ArgumentException>(exception.InnerException);
-        Assert.StartsWith("VF-ACT-005: Workflow input 'Document' uses storage driver 'Acme.BlobStorageDriver'.", exception.Message);
-    }
-
-    [Fact]
-    public async Task Workflow_output_on_a_storage_driver_other_than_elsa_json_is_refused()
-    {
-        var version = WorkflowVersion(Node("consumer", Text("first")));
-        version.State = version.State! with
-        {
-            Outputs = [new OutputDefinition("output-1", "Report", new TypeReference("String"), "Acme.BlobStorageDriver",
-                "Report", null, IsNullable: true)]
-        };
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(version));
-
-        Assert.StartsWith("VF-ACT-005: Workflow output 'Report' uses storage driver 'Acme.BlobStorageDriver'.", exception.Message);
-    }
-
-    [Fact]
-    public async Task Workflow_variable_on_a_storage_driver_other_than_elsa_json_is_refused()
-    {
-        var version = WorkflowVersion(Node("consumer", Text("first")));
-        version.State = version.State! with
-        {
-            Variables = [new Elsa.Expressions.Core.Models.VariableDefinition("var-draft", "Draft", new("String"), "Acme.BlobStorageDriver", null)]
-        };
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(version));
-
-        Assert.Contains("VF-ACT-005: Variable 'var-draft'", exception.Message);
-        Assert.Contains("uses storage driver 'Acme.BlobStorageDriver'", exception.Message);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("elsa.json")]
-    public async Task Workflow_inputs_and_outputs_on_the_built_in_driver_compile(string? storageDriverType)
-    {
-        var version = WorkflowVersion(Node("consumer", Text("first")));
-        version.State = version.State! with
-        {
-            Inputs = [new InputDefinition("input-1", "Document", new TypeReference("String"), storageDriverType,
-                "Document", null, IsNullable: true)],
-            Outputs = [new OutputDefinition("output-1", "Report", new TypeReference("String"), storageDriverType,
-                "Report", null, IsNullable: true)]
-        };
-
-        var executable = await CompileAsync(version);
-
-        Assert.Single(executable.InputContract!.Inputs);
     }
 
     private Task<WorkflowExecutable> CompileAsync(WorkflowDefinitionVersion version) =>
@@ -1155,25 +1008,6 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Placed_reusable_activity_preserves_an_explicit_external_input_profile()
-    {
-        var authoredInput = new WorkflowArgumentState(
-            "value",
-            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(19), "Literal"),
-            null,
-            null,
-            "external-input-profile",
-            null);
-        var executable = await PlacedReusableCompiler(authoredInput).CompileAsync(NewRequest(DateTimeOffset.UtcNow));
-        var binding = executable.RootActivity.InputBindings["value"];
-
-        Assert.Equal(DurableValueStorage.External, binding.EffectivePolicy.Storage);
-        Assert.Equal(
-            "external-input-profile",
-            binding.EffectivePolicy.Metadata[ValuePolicyCombiner.StorageProfileMetadataKey]);
-    }
-
-    [Fact]
     public async Task Placed_template_profile_changes_the_consuming_workflow_identity()
     {
         var authoredInput = new WorkflowArgumentState(
@@ -1713,81 +1547,6 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     [Fact]
-    public async Task Reusable_output_capture_preserves_the_custom_driver_key()
-    {
-        var driver = new OpaqueOutputStorageDriver();
-        var storageDrivers = new RuntimeDurableValueStorageDriverRegistry(
-            [new JsonRuntimeDurableValueStorageDriver(), driver]);
-        var contract = new DesignActivityContract(
-            "1",
-            [],
-            [new("sum", "Sum", new TypeReference("Object"), true, false, driver.DriverKey)],
-            []);
-        var outputTarget = new WorkflowArgumentState(
-            "sum",
-            ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "caller-result" }), "Variable"),
-            null, null, null, null);
-        var captures = new RuntimeOutputCaptureCompiler(storageDrivers).CompileBoundaryOutputs(
-            "use-reusable",
-            contract.Outputs,
-            [outputTarget],
-            [new("caller-result", "CallerResult", new TypeReference("Object"), null, null)]);
-        var root = new ExecutableNode(
-            "local-root", "local-root", "test.boundary", "1",
-            new("test.boundary", "1", JsonSerializer.SerializeToElement(new { plan = 1 })),
-            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>(),
-            [new ExecutableChildSlot("Graph.Entry", [new ExecutableNode(
-                "local-child", "local-child", "test.child", "1",
-                new("test.child", "1", JsonSerializer.SerializeToElement(new { plan = 2 })),
-                new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>())])],
-            activityContract: BoundaryRuntimeContract(hasValueInput: false, outputProjectionKey: "sum"));
-        var template = new ExecutableActivityTemplate(
-            "template-custom", "hash-custom", root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
-            [], [], [], "fingerprint", new Dictionary<string, string>(), DateTimeOffset.UnixEpoch);
-        var publication = new ActivityDefinitionVersionPublication
-        {
-            Id = "version-custom",
-            DefinitionVersionId = "version-custom",
-            DefinitionId = "definition-custom",
-            Version = "1.0.0",
-            ActivityTypeKey = "activity.custom-output",
-            Contract = contract,
-            Provider = new("test", "1", JsonSerializer.SerializeToElement(new { })),
-            TemplateId = template.TemplateId,
-            TemplateHash = template.TemplateHash,
-            SourceReferenceId = "source-custom",
-            ProviderFingerprint = "fingerprint",
-            DirectDependencyCount = 0,
-            ClosedTemplateCount = 0,
-            RuntimeRequirements = []
-        };
-        var sourceReference = new WorkflowExecutableSourceReference(
-            "source-custom", template.TemplateId, "ActivityDefinitionVersion", publication.DefinitionVersionId,
-            publication.Version, publication.DefinitionId, publication.DefinitionVersionId, publication.Version,
-            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, WorkflowExecutableReferenceScope.Published,
-            LayoutSidecar: new ExecutableLayoutSidecar([new(
-                "layout-custom", ActivityInvocationOrigin.Empty, template.TemplateHash,
-                [new("local-root", "local-root", "local-root", 0, 0)], [])]));
-        var placer = new ActivityTemplatePlacer(
-            new SinglePublicationStore(publication),
-            new ReusableTemplateReader(template),
-            new ReusableSourceReader(sourceReference),
-            new Sha256ActivityPlacementHasher(),
-            _activityStructureService,
-            new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create()),
-            new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])));
-        var placed = await placer.PlaceAsync(new(
-            publication,
-            template,
-            sourceReference,
-            new ActivityInvocationOrigin([new(ActivityInvocationOriginSegmentKind.AuthoredNode, "use-reusable")]),
-            publication.ActivityTypeKey,
-            new Dictionary<string, RuntimeInputBinding>(),
-            captures));
-        Assert.Equal(driver.DriverKey, placed.Root.OutputCaptures["sum"].StorageDriverKey);
-    }
-
-    [Fact]
     public void Leaf_result_projection_output_compiles_a_workflow_scope_variable_capture()
     {
         // The ordinary leaf path lowers an authored ActivityNode.Outputs binding through the same compiler the
@@ -2092,7 +1851,7 @@ public sealed partial class WorkflowExecutableCompilerTests
     }
 
     private static RuntimeOutputCaptureCompiler LeafOutputCompiler() =>
-        new(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        new();
 
     // A leaf CLR activity whose typed result record declares a stable [Output] projection, so the publish-time
     // contract build produces an ActivityResultProjectionContract the output-capture compiler can bind to.
@@ -3679,39 +3438,6 @@ public sealed partial class WorkflowExecutableCompilerTests
             write(cancellationToken);
     }
 
-    private sealed class OpaqueOutputStorageDriver : IRuntimeDurableValueStorageDriver
-    {
-        private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
-        private int _next;
-        public string DriverKey => "test.opaque.external";
-
-        public ValueTask<RuntimeDurableValueEncoding> EncodeAsync(
-            object? value,
-            RuntimeValueTypeDescriptor type,
-            CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var locator = $"opaque-{Interlocked.Increment(ref _next)}";
-            _values.Add(locator, value);
-            return ValueTask.FromResult(new RuntimeDurableValueEncoding(
-                DurableValueStorage.External,
-                null,
-                new DurableValueExternalReference(DriverKey, locator, new Dictionary<string, string>())));
-        }
-
-        public ValueTask<object?> DecodeAsync(DurableValueState state, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!StringComparer.Ordinal.Equals(state.Type.Id, DriverKey) ||
-                state.ExternalReference is not { } reference ||
-                !_values.TryGetValue(reference.Locator, out var value))
-            {
-                throw new InvalidOperationException($"Durable value '{state.DurableValueId}' is not encoded by '{DriverKey}'.");
-            }
-            return ValueTask.FromResult(value);
-        }
-    }
-
     private static WorkflowExecutableCompileRequest NewRequest(DateTimeOffset now) =>
         new(
             VersionId: "version-1",
@@ -3745,8 +3471,7 @@ public sealed partial class WorkflowExecutableCompilerTests
         var references = new EmptySourceReferenceReader();
         var registry = TestWellKnownTypeRegistry.Create();
         var inputCompiler = new RuntimeInputBindingCompiler(registry);
-        var outputCompiler = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry(
-            [new JsonRuntimeDurableValueStorageDriver()]));
+        var outputCompiler = new RuntimeOutputCaptureCompiler();
         return new WorkflowExecutableCompiler(
             TestCompiler.SourceAuthority(
                 new FakeActivityVersionStore([_writeLineActivity, _writeLinesActivity, _sequenceActivity, _legacyTriggerActivity]),

@@ -42,7 +42,7 @@ public sealed partial class ActivityDataSelectionAnalyzerTests
     private sealed class NullableChoiceCatalog : IVariableTypeDescriptorCatalog
     {
         public IEnumerable<TypeDescriptor> GetDescriptors() =>
-            [new("Acme.NullableChoice", typeof(MetadataChoice), "Choice", "Test", "select", new HashSet<CollectionKind>([CollectionKind.Single]), true, true, new HashSet<string> { "elsa.json" })];
+            [new("Acme.NullableChoice", typeof(MetadataChoice), "Choice", "Test", "select", new HashSet<CollectionKind>([CollectionKind.Single]), true, true)];
         public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
     }
 

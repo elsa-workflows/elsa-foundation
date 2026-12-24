@@ -593,8 +593,7 @@ public sealed class SourceOwnedActivityVersionPublisherTests
     {
         var types = TestWellKnownTypeRegistry.Create();
         var structure = new DefaultActivityStructureService([]);
-        var outputCompiler = new RuntimeOutputCaptureCompiler(
-            new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var outputCompiler = new RuntimeOutputCaptureCompiler();
         var nodeCompiler = new ExecutableNodeCompiler(structure, types, new RuntimeInputBindingCompiler(types), outputCompiler);
         return new(
             command,

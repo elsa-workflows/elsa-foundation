@@ -61,7 +61,7 @@ public sealed partial class AgentPublicationTests
         types.RegisterType(typeof(string), "String");
         types.RegisterType(typeof(JsonElement), "Any"); // The host seeds JSON as Any; the full name resolves by convention.
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(), types);
         var placement = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, originKey)]), publication.ActivityTypeKey,
             new Dictionary<string, RuntimeInputBinding>
@@ -88,7 +88,7 @@ public sealed partial class AgentPublicationTests
         types.RegisterType(typeof(string), "String");
         types.RegisterType(typeof(JsonElement), "Any"); // The host seeds JSON as Any; the full name resolves by convention.
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(), types);
         var placement = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, originKey)]), publication.ActivityTypeKey, bindings, outputCaptures));
         return (placement, template.StorageDriverRequirements, publication.DefinitionVersionId);
@@ -111,7 +111,7 @@ public sealed partial class AgentPublicationTests
         // As AgentTypesStartupTask does on a runtime host, so placement checks the model turn's CLR type too (spec 1230 T023).
         types.RegisterType(typeof(Elsa.Agent.Activities.AgentModelTurn), AgentRuntimeIds.TurnCapability);
         var placer = new ActivityTemplatePlacer(fixture.Publications, fixture.Templates, fixture.Sources, new Sha256ActivityPlacementHasher(),
-            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(fixture.Drivers), types);
+            new DefaultActivityStructureService([]), new RuntimeInputBindingCompiler(types), new RuntimeOutputCaptureCompiler(), types);
         var placed = await placer.PlaceAsync(new(publication, template, source,
             new([new(ActivityInvocationOriginSegmentKind.WorkflowRoot, "workflow-v1")]), publication.ActivityTypeKey,
             new Dictionary<string, RuntimeInputBinding>

@@ -21,6 +21,12 @@ internal delegate ValueTask<object?> GraphActivityTypedExpressionEvaluator(
     string target,
     CancellationToken cancellationToken);
 
+/// <summary>A durable-value read that tells an absent value from a null one.</summary>
+public sealed record RuntimeDurableValueReadResult(bool Exists, object? Value)
+{
+    public static RuntimeDurableValueReadResult Missing { get; } = new(false, null);
+}
+
 /// <summary>Read-only descendant access to public inputs captured by the nearest graph boundary.</summary>
 public interface IGraphActivityInputReader
 {
@@ -390,7 +396,8 @@ public sealed class GraphActivityScope : IGraphActivityInputReader
         if (minimum?.RequiresEncryption == true && value is not null && value is not JsonElement { ValueKind: JsonValueKind.Null })
             throw new InvalidOperationException($"VF-ACT-005: {target} requires encryption before encoding.");
         var typeDescriptor = TypeDescriptor(type, storageDriverKey);
-        var encoding = await storageDriver.EncodeAsync(value, typeDescriptor, cancellationToken);
+        var encoding = await storageDriver.EncodeAsync(JsonConversionContract.SerializeToElement(value, value?.GetType() ?? typeof(object)),
+            new(ExecutionScope.WorkflowExecutionId, durableValueId), cancellationToken);
         // Body nodes read graph variables by name (variables.x), and the runtime has no graph descriptor.
         var metadata = ActivityExecutionScopeValues.Metadata(
             ExecutionScope.ExecutionScopeId,
@@ -406,9 +413,9 @@ public sealed class GraphActivityScope : IGraphActivityInputReader
             durableValueId,
             typeDescriptor,
             DurableValueLifecycle.Instance,
-            encoding.Storage,
-            encoding.InlineValue,
-            encoding.ExternalReference,
+            DurableValueStorage.Inline,
+            encoding,
+            externalReference: null,
             sourceActivityExecutionId: ExecutionScope.OuterActivityExecutionId,
             capturedAt,
             metadata);
@@ -453,7 +460,8 @@ public sealed class GraphActivityScope : IGraphActivityInputReader
         var storageDriverKey = state.Type.Id;
         if (string.IsNullOrWhiteSpace(storageDriverKey))
             throw new InvalidOperationException($"Durable value '{state.DurableValueId}' has no storage-driver key.");
-        var value = await _storageDrivers.GetRequired(storageDriverKey).DecodeAsync(state, cancellationToken);
+        var value = await _storageDrivers.GetRequired(storageDriverKey).DecodeAsync(state.InlineValue!.Value,
+            new(ExecutionScope.WorkflowExecutionId, state.DurableValueId), cancellationToken);
         return new RuntimeDurableValueReadResult(true, value);
     }
 

@@ -45,7 +45,7 @@ public sealed class Elsa3NullPolicyConversionTests
     private sealed class NullableRecordCatalog : IVariableTypeDescriptorCatalog
     {
         public IEnumerable<TypeDescriptor> GetDescriptors() => [new("Acme.NullableRecord", typeof(NullableRecord), "Record", "Test", "json",
-            new HashSet<CollectionKind>(Enum.GetValues<CollectionKind>()), true, true, new HashSet<string> { "elsa.json" })];
+            new HashSet<CollectionKind>(Enum.GetValues<CollectionKind>()), true, true)];
         public IEnumerable<IGrouping<string, TypeDescriptor>> GetDescriptorsByCategory() => GetDescriptors().GroupBy(item => item.Category);
     }
 

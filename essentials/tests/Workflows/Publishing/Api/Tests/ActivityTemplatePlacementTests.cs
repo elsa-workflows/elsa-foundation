@@ -475,7 +475,7 @@ public sealed partial class ActivityTemplatePlacementTests
 
         var inputCompiler = provider.GetRequiredService<RuntimeInputBindingCompiler>();
         var structureService = new SequenceOccurrenceStructureService();
-        var outputCompiler = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+        var outputCompiler = new RuntimeOutputCaptureCompiler();
         var nodeCompiler = new ExecutableNodeCompiler(structureService, aliases, inputCompiler, outputCompiler) { InstalledRegistry = registry };
         var fixture = SecretBindingCompilerFixture.ClrActivityVersion(typeof(WriteLines));
         var version = new ActivityDefinitionVersion(pin ?? registration.Descriptor.Version, fixture.DefinitionId)
@@ -1047,7 +1047,7 @@ public sealed partial class ActivityTemplatePlacementTests
         hasher,
         new SequenceOccurrenceStructureService(),
         new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create()),
-        new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()])),
+        new RuntimeOutputCaptureCompiler(),
         registry ?? BackgroundLeafTypes(),
         readResolver);
 

@@ -33,10 +33,11 @@ public interface IActivityContractCapabilityCatalog
     IReadOnlyCollection<ActivityContractTypeCapability> Types { get; }
 }
 
-/// <summary>Publishing bridge contribution for durable storage drivers activated by Runtime.</summary>
+/// <summary>Publishing bridge contribution for the storage drivers this host's Runtime has.</summary>
 public interface IActivityContractStorageDriverProvider
 {
-    IReadOnlyCollection<string> DriverKeys { get; }
+    /// <summary>The keys of the drivers that keep values of the type.</summary>
+    IEnumerable<string> GetDriverKeys(string typeAlias);
 }
 
 public interface IActivityTypeKeyPolicy

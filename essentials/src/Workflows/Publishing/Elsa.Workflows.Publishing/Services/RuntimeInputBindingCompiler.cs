@@ -39,7 +39,8 @@ namespace Elsa.Workflows.Publishing.Services;
 public sealed class RuntimeInputBindingCompiler(
     IWellKnownTypeRegistry wellKnownTypeRegistry,
     ValueConversionPlanResolver? conversionPlanResolver = null,
-    IEnumerable<RuntimeActivityRegistration>? installedActivities = null) : IActivityTemplateInputBindingCompiler
+    IEnumerable<RuntimeActivityRegistration>? installedActivities = null,
+    IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null) : IActivityTemplateInputBindingCompiler
 {
     private readonly RuntimeActivityRegistration[] _installedActivities = installedActivities?.ToArray() ?? [];
     internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
@@ -49,7 +50,7 @@ public sealed class RuntimeInputBindingCompiler(
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
     private bool DefersTemplateNullPolicy { get; init; }
     private RuntimeInputBindingCompiler ForNeutralTemplate() =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, WorkflowValuePolicies.Off, _installedActivities)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, WorkflowValuePolicies.Off, _installedActivities, storageDrivers)
         {
             DefersTemplateNullPolicy = true,
             ConversionActivityType = ConversionActivityType,
@@ -79,7 +80,8 @@ public sealed class RuntimeInputBindingCompiler(
 
     private RuntimeInputBindingCompiler(IWellKnownTypeRegistry registry, ValueConversionPlanResolver resolver,
         IVariableTypeDescriptorCatalog? descriptors, WorkflowValuePolicies policies,
-        RuntimeActivityRegistration[] installedActivities) : this(registry, resolver)
+        RuntimeActivityRegistration[] installedActivities, IRuntimeDurableValueStorageDriverRegistry? storageDrivers)
+        : this(registry, resolver, storageDrivers: storageDrivers)
     {
         _typeDescriptors = descriptors;
         _valuePolicies = policies;
@@ -87,7 +89,7 @@ public sealed class RuntimeInputBindingCompiler(
     }
 
     internal RuntimeInputBindingCompiler WithValuePolicies(WorkflowValuePolicies policies) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, policies, _installedActivities)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, policies, _installedActivities, storageDrivers)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = ConversionActivityType,
@@ -103,8 +105,9 @@ public sealed class RuntimeInputBindingCompiler(
         IWellKnownTypeRegistry wellKnownTypeRegistry,
         IVariableTypeDescriptorCatalog typeDescriptors,
         ValueConversionPlanResolver? conversionPlanResolver,
-        IEnumerable<RuntimeActivityRegistration>? installedActivities = null)
-        : this(wellKnownTypeRegistry, conversionPlanResolver, installedActivities)
+        IEnumerable<RuntimeActivityRegistration>? installedActivities = null,
+        IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null)
+        : this(wellKnownTypeRegistry, conversionPlanResolver, installedActivities, storageDrivers)
     {
         _typeDescriptors = typeDescriptors;
     }
@@ -157,7 +160,7 @@ public sealed class RuntimeInputBindingCompiler(
 
     internal RuntimeInputBindingCompiler WithConversionBoundary(Type? activityType, Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings,
         string nodeId, Contracts.ActivityRegistration? registration = null) =>
-        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, _valuePolicies, _installedActivities)
+        new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _typeDescriptors, _valuePolicies, _installedActivities, storageDrivers)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
             ConversionActivityType = activityType,
@@ -288,13 +291,9 @@ public sealed class RuntimeInputBindingCompiler(
         if (variable.CaptureAssignments && nodeId != VariableReference.WorkflowScopeId)
             throw new ArgumentException("Assignment capture is supported only on a workflow-root variable.");
         var type = new ValueTypeDescriptor(variable.Type.Alias, variable.Type.CollectionKind);
-        // The built-in JSON driver encodes into the checkpoint itself; Studio advertises it for durable variable
-        // declarations. Variable frames do not store values through any other driver yet (#5698).
-        if (!UnsupportedStorageDriverDiagnostics.IsBuiltIn(variable.StorageDriverType))
-            throw UnsupportedStorageDriverDiagnostics.Variable(nodeId, variable.ReferenceKey, variable.StorageDriverType!);
-        string? storageProfile = null;
-        var policy = ValuePolicyCombiner.ToProtectionPolicy(
-            ValuePolicyCombiner.FromAuthoredStorage(storageProfile));
+        var storageDriver = ResolveStorageDriver(variable.StorageDriverType, variable.Type,
+            nodeId == VariableReference.WorkflowScopeId ? $"Workflow variable '{variable.Name}'" : $"Variable '{variable.Name}' on activity node '{nodeId}'");
+        var policy = ValueProtectionPolicy.InstanceInline;
         RuntimeInputBinding? initialBinding = null;
         if (RuntimeInputBindingCompiler.IsSecretBinding(variable.Default))
             throw SecretBindingDiagnostics.VariableDefaultRefused(nodeId, variable.ReferenceKey);
@@ -325,9 +324,14 @@ public sealed class RuntimeInputBindingCompiler(
 
         return new RuntimeVariableDeclaration(variable.ReferenceKey, variable.Name, type, policy, initialBinding)
         {
-            CaptureAssignments = variable.CaptureAssignments
+            CaptureAssignments = variable.CaptureAssignments,
+            StorageDriverKey = storageDriver
         };
     }
+
+    /// <summary>The driver a declared member chose, or null when the run's own state keeps it; see <see cref="StorageDriverChoice"/>.</summary>
+    internal string? ResolveStorageDriver(string? driverKey, TypeReference type, string member) =>
+        StorageDriverChoice.Resolve(storageDrivers, driverKey, type.Alias, member);
 
     private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)
     {
@@ -577,7 +581,7 @@ public sealed class RuntimeInputBindingCompiler(
         CompileBound(nodeId, inputDefinition, value, DeclaredPolicy(inputDefinition), conversion);
 
     /// <summary>
-    /// The effective policy of an activity input: its storage policy with the activity's
+    /// The effective policy of an activity input: the default with the activity's
     /// sensitivity declaration applied, combined with the author's per-binding choice when the input is bound
     /// (<paramref name="state"/> is null for an unbound input). Publication pins this same policy into the activity's
     /// input contract, so the contract and the binding of an input cannot disagree.
@@ -588,12 +592,12 @@ public sealed class RuntimeInputBindingCompiler(
         var declared = DeclaredPolicy(inputDefinition);
         return state is null
             ? declared
-            : ValuePolicyCombiner.CombineAuthoredInput(declared, state.StorageDriverType, state.IsSensitive, InputRole(nodeId, inputDefinition.ReferenceKey));
+            : ValuePolicyCombiner.CombineAuthoredInput(declared, state.IsSensitive, InputRole(nodeId, inputDefinition.ReferenceKey));
     }
 
     private static ActivityValuePolicy DeclaredPolicy(InputDefinition inputDefinition) =>
         ValuePolicyCombiner.ApplyInputDeclaration(
-            ValuePolicyCombiner.FromAuthoredStorage(inputDefinition.StorageDriverType),
+            ActivityValuePolicy.Default,
             inputDefinition.IsSensitive == true,
             inputDefinition.IsCredential == true);
 
@@ -615,11 +619,9 @@ public sealed class RuntimeInputBindingCompiler(
         ArgumentState state,
         ActivityValuePolicy declaredPolicy)
     {
-        var effective = ValuePolicyCombiner.CombineAuthoredInput(
-            declaredPolicy,
-            state.StorageDriverType,
-            state.IsSensitive,
-            InputRole(nodeId, inputDefinition.ReferenceKey));
+        var role = InputRole(nodeId, inputDefinition.ReferenceKey);
+        StorageDriverChoice.RefuseOnArgument(state.StorageDriverType, role);
+        var effective = ValuePolicyCombiner.CombineAuthoredInput(declaredPolicy, state.IsSensitive, role);
         var compilesAsUnbound = (effective.RequiresEncryption || IsConnectionInput(inputDefinition))
                                 && !state.IsBound()
                                 && !IsSecretBinding(state.Value)
@@ -724,7 +726,7 @@ public sealed class RuntimeInputBindingCompiler(
         contract.Key,
         contract.Name,
         contract.Type.ToTypeReference(),
-        contract.Policy.StorageProfile,
+        StorageDriverType: null,
         contract.Name,
         Category: null,
         IsNullable: contract.IsNullable,

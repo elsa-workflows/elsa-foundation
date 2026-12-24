@@ -111,4 +111,8 @@ public sealed class WorkflowDeclaredInput
     /// <summary>Whether an explicitly supplied or defaulted JSON null is valid.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNullable { get; }
+
+    /// <summary>The storage driver that keeps the input's value during the run, or null when the run's own state does.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StorageDriverKey { get; init; }
 }

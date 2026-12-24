@@ -41,8 +41,6 @@ using Elsa.Activities.Runtime.Core.Models;
 /// </summary>
 public sealed class MemberReadPublicationTests
 {
-    private const string ExternalStorageProfile = "test-customer-payloads";
-
     public static TheoryData<string, bool> Structures => new()
     {
         { "sequence", false }, { "sequence", true }, { "flowchart", false }, { "flowchart", true }
@@ -64,7 +62,7 @@ public sealed class MemberReadPublicationTests
         Assert.Contains(new RuntimeRequirement(RuntimeReadSelection.RequirementKey, "1"), executable.RuntimeRequirements);
     }
 
-    public static TheoryData<string, bool, string> ExternalResults => new()
+    public static TheoryData<string, bool, string> ResultProjections => new()
     {
         { "sequence", false, "$result" }, { "sequence", true, "$result" },
         { "flowchart", false, "$result" }, { "flowchart", true, "$result" },
@@ -73,17 +71,14 @@ public sealed class MemberReadPublicationTests
     };
 
     [Theory]
-    [MemberData(nameof(ExternalResults))]
-    public async Task A_published_external_result_member_read_pins_storage_policy_and_member_projection(string structure, bool typed, string projection)
+    [MemberData(nameof(ResultProjections))]
+    public async Task A_published_result_member_read_pins_the_member_projection(string structure, bool typed, string projection)
     {
-        using var publication = new Publication(memberReads: true, typed, externalResult: true);
+        using var publication = new Publication(memberReads: true, typed);
         var path = projection == "$result" ? new[] { "address", "street" } : ["street"];
         var executable = await publication.Compile(Root(structure, Read(path, projection)));
-        var producer = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.AuthoredActivityId == "producer");
         var reader = Assert.Single(executable.RootActivity.DescendantsAndSelf(), node => node.AuthoredActivityId == "reader");
         var binding = reader.InputBindings[nameof(MemberReader.Value)];
-        Assert.Equal(ActivityValueStorage.External, producer.ActivityContract!.Result.Policy.Storage);
-        Assert.Equal(ExternalStorageProfile, producer.ActivityContract.Result.Policy.StorageProfile);
         Assert.Equal(RuntimeInputBindingSource.ActivityResultMember, binding.Source);
         Assert.Equal(projection, binding.ActivityResult!.ProjectionKey);
         Assert.Equal(path, binding.Selection!.Segments);
@@ -234,9 +229,6 @@ public sealed class MemberReadPublicationTests
         private readonly WorkflowExecutableCompiler _compiler;
 
         public Publication(bool memberReads, bool typed, params (Type Type, string Id, InputDefinition[] Inputs)[] extraVersions)
-            : this(memberReads, typed, false, extraVersions) { }
-
-        public Publication(bool memberReads, bool typed, bool externalResult, params (Type Type, string Id, InputDefinition[] Inputs)[] extraVersions)
         {
             var serializer = SerializationServices.PayloadSerializer();
             ActivityDefinitionVersion Version(Type type, string id, params InputDefinition[] inputs) => new("1.0.0", "definition:" + id)
@@ -247,8 +239,7 @@ public sealed class MemberReadPublicationTests
                 DescriptorPayload = ClrConstruction.Payload(serializer, type), Inputs = inputs
             };
             var producerVersion = Version(typeof(AddressProducer), "producer-version");
-            if (externalResult)
-                producerVersion.Outputs = [new("Address", "Address", new TypeReference("Object"), ExternalStorageProfile, "Address", null, IsNullable: false)];
+            producerVersion.Outputs = [new("Address", "Address", new TypeReference("Object"), null, "Address", null, IsNullable: false)];
             var catalog = new Catalog([
                 Version(typeof(SequenceActivity), "sequence-version"),
                 Version(typeof(FlowchartActivity), "flowchart-version"),
@@ -280,7 +271,7 @@ public sealed class MemberReadPublicationTests
             registry.RegisterType(typeof(bool), "Boolean");
             registry.RegisterType(typeof(JsonElement), "Any");
             var inputs = new RuntimeInputBindingCompiler(registry);
-            var outputs = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+            var outputs = new RuntimeOutputCaptureCompiler();
             var unused = new UnusedReaders();
             _compiler = new(analyzer, unused, catalog, unused, unused, unused,
                 new ActivityTemplatePlacer(unused, unused, unused, new Sha256ActivityPlacementHasher(), structures, inputs, outputs),

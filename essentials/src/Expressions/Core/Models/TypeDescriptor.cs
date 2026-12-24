@@ -20,5 +20,4 @@ public sealed record TypeDescriptor(
     string DefaultEditor,
     IReadOnlySet<CollectionKind> SupportedCollectionKinds,
     bool SupportsNull,
-    bool SupportsDurability,
-    IReadOnlySet<string> CompatibleStorageDriverKeys);
+    bool SupportsDurability);

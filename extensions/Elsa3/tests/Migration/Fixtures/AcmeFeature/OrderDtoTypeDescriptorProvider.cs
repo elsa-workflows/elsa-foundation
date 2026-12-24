@@ -14,7 +14,6 @@ internal sealed class OrderDtoTypeDescriptorProvider : IVariableTypeDescriptorPr
     public const string Alias = "Acme.Orders.OrderDto";
 
     private static readonly IReadOnlySet<CollectionKind> CollectionKinds = new HashSet<CollectionKind> { CollectionKind.Single };
-    private static readonly IReadOnlySet<string> JsonStorage = new HashSet<string>(StringComparer.Ordinal) { "elsa.json" };
 
     public IEnumerable<TypeDescriptor> GetDescriptors()
     {
@@ -26,7 +25,6 @@ internal sealed class OrderDtoTypeDescriptorProvider : IVariableTypeDescriptorPr
             "json",
             CollectionKinds,
             SupportsNull: true,
-            SupportsDurability: true,
-            JsonStorage);
+            SupportsDurability: true);
     }
 }

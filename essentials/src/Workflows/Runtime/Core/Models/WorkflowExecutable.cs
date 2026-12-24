@@ -113,7 +113,8 @@ public sealed class WorkflowExecutable
         IncidentStrategyReference incidentStrategy,
         PersistenceMode? persistenceMode,
         IReadOnlyCollection<RuntimeVariableDeclaration>? workflowVariables,
-        WorkflowValuePolicies? valuePolicies)
+        WorkflowValuePolicies? valuePolicies,
+        IReadOnlyDictionary<string, string>? outputStorageDrivers = null)
     {
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(rootActivity);
@@ -133,6 +134,9 @@ public sealed class WorkflowExecutable
         Dependencies = SnapshotDependencies(dependencies, NodesById);
         PersistenceMode = persistenceMode;
         WorkflowVariables = SnapshotWorkflowVariables(workflowVariables);
+        OutputStorageDrivers = outputStorageDrivers is { Count: > 0 }
+            ? new ReadOnlyDictionary<string, string>(outputStorageDrivers.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal))
+            : null;
         IncidentStrategy = incidentStrategy;
         CreatedAt = createdAt;
         CompatibilityMetadata = new ReadOnlyDictionary<string, string>(compatibilityMetadata.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal));
@@ -146,8 +150,12 @@ public sealed class WorkflowExecutable
             .ThenBy(item => item.SchemaVersion, StringComparer.Ordinal)
             .ToArray());
         StorageDriverRequirements = Array.AsReadOnly((storageDriverRequirements ?? [])
-            .Concat(nodeSnapshot.SelectMany(node => node.OutputCaptures.Values)
-                .Select(capture => new RuntimeStorageDriverRequirement(capture.StorageDriverKey)))
+            .Concat(DeclaredStorageDrivers.Of(nodeSnapshot))
+            .Concat(WorkflowVariables.Select(variable => variable.StorageDriverKey)
+                .Concat(InputContract?.Inputs.Select(input => input.StorageDriverKey) ?? [])
+                .Concat(OutputStorageDrivers?.Values ?? [])
+                .OfType<string>()
+                .Select(key => new RuntimeStorageDriverRequirement(key)))
             .Distinct()
             .OrderBy(item => item.DriverKey, StringComparer.Ordinal)
             .ToArray());
@@ -177,6 +185,10 @@ public sealed class WorkflowExecutable
     /// Part of the behavioral content hash: they define the workflow frame's key set and defaults.
     /// </summary>
     public IReadOnlyCollection<RuntimeVariableDeclaration> WorkflowVariables { get; }
+
+    /// <summary>The storage driver of each workflow output that chose one, by output name; null when none did.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? OutputStorageDrivers { get; }
 
     /// <summary>
     /// The exact incident strategy selected at publication time. Runtime execution resolves this pinned reference

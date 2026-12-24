@@ -242,7 +242,7 @@ public sealed class BpmnDataSelectionPublicationTests
             var authority = Analyzer = _scope.ServiceProvider.GetRequiredService<IActivityDataSelectionAnalyzer>();
             var registry = ClrConstruction.RegistryFor(typeof(BpmnProcess), typeof(BpmnDecision), typeof(ReadBack));
             var inputs = new RuntimeInputBindingCompiler(registry);
-            var outputs = new RuntimeOutputCaptureCompiler(new RuntimeDurableValueStorageDriverRegistry([new JsonRuntimeDurableValueStorageDriver()]));
+            var outputs = new RuntimeOutputCaptureCompiler();
             var unused = new UnusedReaders();
             _compiler = new(authority, unused, Catalog, unused, unused, unused,
                 new ActivityTemplatePlacer(unused, unused, unused, new Sha256ActivityPlacementHasher(), structures, inputs, outputs),

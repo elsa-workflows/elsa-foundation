@@ -163,7 +163,6 @@ public sealed class WorkflowExecutableCompiler(
 
             var rootActivity = state.RootActivity
                 ?? throw new ArgumentException(ActivityTreeProjector.NoRootActivityMessage);
-            EnsureBuiltInStorageDrivers(state.Inputs, state.Outputs);
 
             var sourceAuthority = _dataSelectionAnalyzer
                 ?? throw new InvalidOperationException("Workflow compilation requires the scoped activity data selection analyzer. Compose WorkflowDesignValidations and use the source-authority constructor.");
@@ -310,6 +309,7 @@ public sealed class WorkflowExecutableCompiler(
             var dependencies = BuildDependencies(dependencyClaims);
             var persistenceMode = CompilePersistenceMode(state.StrategyOptions);
             var workflowVariables = policyNodeCompiler.CompileWorkflowVariables(state.Variables);
+            var outputStorageDrivers = CompileOutputStorageDrivers(state.Outputs);
             var incidentStrategy = ResolveIncidentStrategy(state.StrategyOptions, incidentStrategyCatalog);
             var artifactHash = hasher.ComputeHash(
                 compiledRoot,
@@ -318,7 +318,8 @@ public sealed class WorkflowExecutableCompiler(
                 persistenceMode,
                 workflowVariables,
                 incidentStrategy,
-                valuePolicies);
+                valuePolicies,
+                outputStorageDrivers);
             var artifactId = hasher.CreateArtifactId(request.ArtifactIdPrefix, artifactHash);
             await ValidateDependencyGraphAsync(artifactId, artifactHash, dependencies, cancellationToken);
             var metadata = (request.CompatibilityMetadata ?? new Dictionary<string, string>())
@@ -336,13 +337,6 @@ public sealed class WorkflowExecutableCompiler(
                 .OrderBy(x => x.ConsumerKey, StringComparer.Ordinal)
                 .ThenBy(x => x.SchemaVersion, StringComparer.Ordinal)
                 .ToArray();
-            var storageDriverRequirements = executableNodes
-                .SelectMany(x => x.OutputCaptures.Values)
-                .Select(x => new RuntimeStorageDriverRequirement(x.StorageDriverKey))
-                .Concat(placedStorageDriverRequirements)
-                .Distinct()
-                .OrderBy(x => x.DriverKey, StringComparer.Ordinal)
-                .ToArray();
 
             var executable = new WorkflowExecutable(
                 identity: new WorkflowExecutableIdentity(
@@ -356,13 +350,14 @@ public sealed class WorkflowExecutableCompiler(
                 createdAt: request.CreatedAt,
                 compatibilityMetadata: metadata,
                 runtimeRequirements: runtimeRequirements,
-                storageDriverRequirements: storageDriverRequirements,
+                storageDriverRequirements: placedStorageDriverRequirements,
                 inputContract: inputContract,
                 dependencies: dependencies,
                 persistenceMode: persistenceMode,
                 workflowVariables: workflowVariables,
                 incidentStrategy: incidentStrategy,
-                valuePolicies: valuePolicies);
+                valuePolicies: valuePolicies,
+                outputStorageDrivers: outputStorageDrivers);
             placementSidecars?.Set(source.DefinitionVersionId, placedLayoutSegments);
             placementSidecars?.SetPresentation(source.DefinitionVersionId, placedPresentation);
             return executable;
@@ -609,17 +604,10 @@ public sealed class WorkflowExecutableCompiler(
         return descriptor.Reference;
     }
 
-    // A workflow's own inputs and outputs are seeded and written inline; no other storage driver is implemented for
-    // them yet (#5698). Refuse the choice instead of storing the value inline against it.
-    private static void EnsureBuiltInStorageDrivers(IEnumerable<InputDefinition> inputs, IEnumerable<OutputDefinition> outputs)
-    {
-        foreach (var input in inputs)
-            if (!UnsupportedStorageDriverDiagnostics.IsBuiltIn(input.StorageDriverType))
-                throw UnsupportedStorageDriverDiagnostics.WorkflowInput(input.Name, input.StorageDriverType!);
-        foreach (var output in outputs)
-            if (!UnsupportedStorageDriverDiagnostics.IsBuiltIn(output.StorageDriverType))
-                throw UnsupportedStorageDriverDiagnostics.WorkflowOutput(output.Name, output.StorageDriverType!);
-    }
+    private Dictionary<string, string> CompileOutputStorageDrivers(IEnumerable<OutputDefinition> outputs) => outputs
+        .Select(output => (output.Name, Driver: inputBindingCompiler.ResolveStorageDriver(output.StorageDriverType, output.Type, $"Workflow output '{output.Name}'")))
+        .Where(output => output.Driver is not null)
+        .ToDictionary(output => output.Name, output => output.Driver!, StringComparer.Ordinal);
 
     private WorkflowExecutableInputContract BuildInputContract(IEnumerable<InputDefinition> inputs)
     {
@@ -640,7 +628,10 @@ public sealed class WorkflowExecutableCompiler(
             if (!input.IsRequired && !input.DefaultValue.HasValue && !isNullable &&
                 !inputBindingCompiler.TryAuthoredDefault(input.Type, out _))
                 throw new ArgumentException($"VF-ACT-003: Optional workflow input '{input.Name}' requires Required on or a declared default through the API or JSON.");
-            return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue, isNullable);
+            return new WorkflowDeclaredInput(input.Name, input.Type, input.IsRequired, input.DefaultValue, isNullable)
+            {
+                StorageDriverKey = inputBindingCompiler.ResolveStorageDriver(input.StorageDriverType, input.Type, $"Workflow input '{input.Name}'")
+            };
         }).ToArray();
 
         return new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, declarations);

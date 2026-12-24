@@ -14,7 +14,6 @@ internal sealed class DefaultVariableTypeDescriptorProvider : IVariableTypeDescr
 {
     private const string Category = "Primitives";
     private static readonly IReadOnlySet<CollectionKind> CollectionKinds = new HashSet<CollectionKind>(Enum.GetValues<CollectionKind>());
-    private static readonly IReadOnlySet<string> JsonStorage = new HashSet<string>(StringComparer.Ordinal) { "elsa.json" };
 
     private static readonly TypeDescriptor[] Descriptors =
     [
@@ -43,5 +42,5 @@ internal sealed class DefaultVariableTypeDescriptorProvider : IVariableTypeDescr
     public IEnumerable<TypeDescriptor> GetDescriptors() => Descriptors;
 
     private static TypeDescriptor Descriptor(string alias, Type type, string displayName, string editor, bool supportsNull) =>
-        new(alias, type, displayName, Category, editor, CollectionKinds, supportsNull, true, JsonStorage);
+        new(alias, type, displayName, Category, editor, CollectionKinds, supportsNull, true);
 }
