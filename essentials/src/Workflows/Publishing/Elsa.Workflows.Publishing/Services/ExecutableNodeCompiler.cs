@@ -243,9 +243,10 @@ public sealed class ExecutableNodeCompiler(
         // A registered activity declares its own background placement; an author cannot add it.
         if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && registered is { Background: null })
             throw new InvalidOperationException(new BackgroundEligibilityRefusal(null, activity.NodeId, "the activity does not declare [Background]").Message);
-        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background && registered is null)
+        if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background)
             EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
             {
+                TypeCheckedAtRunTime = registered is not null,
                 ActivityType = clrActivityType,
                 HasStructure = structure is not null,
                 HasChildren = childSlots.Count > 0,

@@ -410,6 +410,33 @@ public sealed class ClassRegistrationPublicationTests
     }
 
     [Fact]
+    public async Task A_registered_background_activity_still_meets_every_background_criterion()
+    {
+        var services = Activities.ActivityServiceCollectionExtensions.AddActivity<BackgroundToken>(new ServiceCollection());
+        using var root = services.BuildServiceProvider();
+        using var scope = root.CreateScope();
+        var registry = scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var descriptor = Assert.Single(registry.All).Descriptor;
+        var catalog = SecretBindingCompilerFixture.ActivityVersion(descriptor.Type, Activities.ActivityRegistry.CatalogConsumer,
+            JsonSerializer.SerializeToElement(descriptor, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            [new InputDefinition("Token", "Token", new Elsa.Primitives.Models.TypeReference("String"), null, "Token", null, true)]);
+
+        var executable = await CompileAsync(isSensitive: false);
+        Assert.Equal(ActivityExecutionPlacement.Background, executable.RootActivity.ExecutionPlacement);
+
+        var refusal = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => CompileAsync(isSensitive: true));
+        Assert.Contains("VF-BG-001 (C10)", refusal.Message, StringComparison.Ordinal);
+
+        Task<WorkflowExecutable> CompileAsync(bool isSensitive) => SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("background", catalog.Id,
+                [new ArgumentState("Token", ArgumentValue.FromClr("p@ss", "Literal"), null, null, null, IsSensitive: isSensitive)], [])
+            {
+                ExecutionPlacement = ActivityExecutionPlacement.Background
+            },
+            [], otherVersions: [catalog], installedRegistry: registry);
+    }
+
+    [Fact]
     public async Task Ordinary_registered_input_uses_the_class_member_rule_before_activation()
     {
         var services = Activities.ActivityServiceCollectionExtensions.AddActivity<RenamedInput>(new ServiceCollection());
@@ -506,6 +533,16 @@ public sealed class ClassRegistrationPublicationTests
         var result = compiler.CompileAll("alias-fixture", [input], [literal]);
         var value = result[key].Literal!.InlineValue!.Value;
         Assert.Equal("kept", value.GetProperty("type_name").GetString());
+    }
+
+    [Activities.Activity("Tests.BackgroundToken"), Activities.Version("1.0.0"), Activities.Background]
+    private sealed class BackgroundToken : Activities.Activity<int>
+    {
+        [Activities.ActivityInput]
+        public string? Token { get; set; }
+
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(Complete(1));
     }
 
     [Activities.Activity("Tests.RenamedInput")]
