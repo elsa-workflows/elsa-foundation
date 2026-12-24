@@ -43,10 +43,12 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   const left = (row: typeof recycleBin) => row.locator("svg").first().evaluate(icon => Math.round(icon.getBoundingClientRect().x));
   expect(await left(recycleBin)).toBe(await left(folders.getByRole("treeitem", { name: "Unfiled", exact: true })));
   await capture(page, info, "folders-expanded");
+  const deleted = page.waitForResponse(response => new URL(response.url()).searchParams.get("state")?.toLowerCase() === "deleted");
   await recycleBin.click();
+  expect((await deleted).ok()).toBe(true);
   if (phone) await expect(folders).toBeHidden();
   else await expect(recycleBin).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("button", { name: "Refresh workflow definitions", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Refresh workflow definitions", exact: true })).toHaveText("Refresh");
   await page.mouse.move(0, 0);
   await capture(page, info, "folders-recycle-bin");
 }
