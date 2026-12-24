@@ -11,9 +11,15 @@ using Kernel.Native;
 
 namespace Elsa.Workflows.Runtime.KernelApi;
 
-/// <summary>Reads the effective mode and workflow variables from the same committed Native checkpoint.</summary>
+/// <summary>Reads the effective mode, the workflow variables and whether the run can have an incident from the same committed Native checkpoint.</summary>
 internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueStorageDriverRegistry drivers)
 {
+    /// <param name="HasNoIncident">
+    /// The checkpoint shows that no step of the run raised an incident, so its journal need not be read for one. False
+    /// when it may have one, or when the checkpoint could not be read.
+    /// </param>
+    internal readonly record struct Result(PersistenceMode? Mode, VariableFrameState? Variables, bool HasNoIncident);
+
     /// <summary>
     /// The workflow outputs that a storage driver keeps, by name, as the run's last commit found them. An output whose driver
     /// cannot read it is left out.
@@ -28,7 +34,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
     private async ValueTask<IReadOnlyDictionary<string, JsonElement>> ReadStoredValuesAsync(KernelRunReader.Run run, string prefix, CancellationToken cancellationToken)
     {
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        if ((await ReadStateAsync<CommittedInspection>(run, cancellationToken))?.StoredValues is not { } stored) return values;
+        if ((await ReadStateAsync<CommittedInspection>(run, cancellationToken)).State?.StoredValues is not { } stored) return values;
         foreach (var (location, encoding) in stored.Where(value => value.Key.StartsWith(prefix, StringComparison.Ordinal)))
             if (await DecodeAsync(run.State.WorkflowExecutionId, location, encoding, cancellationToken) is { } value)
                 values[location[prefix.Length..]] = value;
@@ -48,7 +54,7 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         }
     }
 
-    internal async ValueTask<(PersistenceMode? Mode, VariableFrameState? Variables)> ReadAsync(
+    internal async ValueTask<Result> ReadAsync(
         KernelRunReader.Run run, CancellationToken cancellationToken)
     {
         if (run.Header.Model != NativeExecutionModel.ModelKey) return default;
@@ -56,33 +62,40 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
         // A published activity's Test Run holds the activity's own variables, not the workflow's.
         var executable = run.Header.TestStart?.SourceKind == IPublishedActivityTestRunReader.SourceKind ? null : run.Executable;
         if (executable is null && run.Header.Ephemeral) return default;
-        if (executable is null) return (ReadMode((await ReadStateAsync<CommittedMode>(run, cancellationToken))?.Mode), null);
-        if (await ReadStateAsync<CommittedInspection>(run, cancellationToken) is not { } retained) return default;
+        if (executable is null) return new(ReadMode((await ReadStateAsync<CommittedMode>(run, cancellationToken)).State?.Mode), null, HasNoIncident: false);
+        if (await ReadStateAsync<CommittedInspection>(run, cancellationToken) is not ({ } retained, var status)) return default;
         var variables = retained.Variables is { } committed
             ? await ProjectVariablesAsync(committed, retained.StoredValues, executable, run.State.WorkflowExecutionId, cancellationToken)
             : null;
-        return (ReadMode(retained.Mode), variables);
+        return new(ReadMode(retained.Mode), variables, HasNoIncident(executable, status, retained));
     }
 
-    private async ValueTask<T?> ReadStateAsync<T>(KernelRunReader.Run run, CancellationToken cancellationToken) where T : class
+    private async ValueTask<(T? State, ActorStatus Status)> ReadStateAsync<T>(KernelRunReader.Run run, CancellationToken cancellationToken) where T : class
     {
         try
         {
             var checkpoint = await (run.IsolatedReads ?? runs)
                 .ReadCommittedStateAsync(new ActorRef(run.State.WorkflowExecutionId), cancellationToken);
-            return checkpoint?.State is { } state ? JsonSerializer.Deserialize<T>(state) : null;
+            return checkpoint?.State is { } state ? (JsonSerializer.Deserialize<T>(state), checkpoint.Status) : default;
         }
         catch (JsonException)
         {
-            return null;
+            return default;
         }
         // The rest of the instance details remain available when a checkpoint read fails transiently.
         catch (Exception error) when (error is TimeoutException or DbException { IsTransient: true })
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return null;
+            return default;
         }
     }
+
+    // Under Fault the first incident's fault stays in the state until it ends the run, faulted. A step an operator can retry
+    // leaves an incident on a run that goes on, and so does ContinueWithIncidents.
+    private static bool HasNoIncident(WorkflowExecutable executable, ActorStatus status, CommittedInspection state) =>
+        status is ActorStatus.Running or ActorStatus.Finished &&
+        executable.IncidentStrategy.Equals(IncidentStrategyBuiltIns.FaultReference) &&
+        state is { InterventionEnabled: false, PendingFault: null };
 
     private static PersistenceMode? ReadMode(JsonElement? value) => value?.ValueKind switch
     {
@@ -125,5 +138,5 @@ internal sealed class KernelRunInspection(KernelRuns runs, IRuntimeDurableValueS
     // Decode only the named fields. Published activity Test Runs and unheld artifacts need no variable payload.
     private sealed record CommittedMode(JsonElement Mode);
     private sealed record CommittedInspection(JsonElement Mode, Dictionary<string, JsonNode?>? Variables,
-        Dictionary<string, NativeValueEncoding>? StoredValues);
+        Dictionary<string, NativeValueEncoding>? StoredValues, bool InterventionEnabled, JsonElement? PendingFault);
 }

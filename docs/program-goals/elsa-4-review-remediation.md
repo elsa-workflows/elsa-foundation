@@ -11,10 +11,10 @@ Steward(s): Sipke plus active architects/agents.
 ## Purpose
 
 Coordinate execution of the improvement roadmap produced by the
-[Elsa 4 architecture review 2026-07](../reports/elsa-4-architecture-review-2026-07.md).
+[Elsa 4 architecture review 2026-07](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07.md).
 The per-work-unit implementation briefs (goal, verified current state, scope, acceptance
 criteria, dependencies, skill routing) live in
-[docs/reports/elsa-4-architecture-review-2026-07/roadmap.md](../reports/elsa-4-architecture-review-2026-07/roadmap.md)
+[docs/reports/elsa-4-architecture-review-2026-07/roadmap.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07/roadmap.md)
 and are the canonical scope definitions; this bucket tracks which units are planned, in
 flight, or done, and which sessions/branches own them.
 
@@ -143,19 +143,19 @@ then the W16/W17/W19/W21 parallel wave ([#465](https://github.com/elsa-workflows
   exception class, so **zero forced merges**; proposed a *soft* minimum-viable-project amendment
   (framework §2.16.1: guidance threshold + six exception classes, no hard gate) as a draft routed
   through Constitution Readiness, not applied to `constitution.md`
-  ([report](../reports/elsa-4-w21-md5-minimum-project-size-amendment.md)).
+  ([report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md5-minimum-project-size-amendment.md)).
   **MD-6:** `Elsa.Workflows.Runtime.Core` charter audit — grown to 19,029 LoC, of which
   `Services/` (10,092 LoC / 94 files) is engine logic breaching the §2.1 `.Core` charter (a
   *semantic* breach the mechanical dependency-envelope guards miss); disposition = contracts-vs-engine
   split aligned with ADR-0029 / `specs/084`, recorded as **proposed**
   [ADR 0033](../adr/0033-runtime-core-splits-contracts-from-engine.md) +
-  [audit report](../reports/elsa-4-w21-md6-runtime-core-charter-audit.md) (ratification owned by the
+  [audit report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md6-runtime-core-charter-audit.md) (ratification owned by the
   runtime-execution-seam architect; no split executed).
   **MD-10:** §2.23.1 feature-registration audit re-enumerated at branch point — 70 concrete features,
   47→**52 covered** after stamping 5 pattern-matched registration tests (Mediator, MemoryCache,
   Secrets, Liquid, JavaScriptLibraries; tests/ only), 18 remaining gaps filed with per-feature
   file:line evidence grouped by scaffolding need
-  ([gap report](../reports/elsa-4-w21-md10-feature-registration-test-gap.md)).
+  ([gap report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-w21-md10-feature-registration-test-gap.md)).
   Snapshot caveat stated: counts are at `1d5bb6bb`; parallel W16/W17 will shift them.
 
 - **W16 Activity library (DS-16, partial DS-8/DS-9)** — **done** (PR
@@ -207,7 +207,7 @@ then the W16/W17/W19/W21 parallel wave ([#465](https://github.com/elsa-workflows
   [`EXTENSION_POINTS.md`](https://github.com/elsa-workflows/elsa-foundation/blob/aea76c0b38f18e8037050ea53cef20995ec69a03/essentials/src/Workflows/Runtime/Elsa.Workflows.Runtime/EXTENSION_POINTS.md) and glossary.
 
 Phase 4 (W22–W32 + product track): **approved 2026-07-04** by Sipke per the
-[Phase 4 handoff](../reports/elsa-4-architecture-review-2026-07/phase-4-handoff.md) §3, with
+[Phase 4 handoff](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07/phase-4-handoff.md) §3, with
 Wave-A-first ordering (outgoing control room's recommendation). Kickoff decisions:
 
 - **Ratified:** the MD-5 minimum-project-size amendment (applied as framework §2.16.1,
@@ -275,7 +275,7 @@ Wave-A-first ordering (outgoing control room's recommendation). Kickoff decision
     preserved; namespaces retained on all moved types — zero persisted identifiers changed,
     all golden fixtures byte-identical). **Models/ boundary ratified by user 2026-07-05: move
     nothing** — full 77-file per-type audit committed as
-    [elsa-4-w28-models-boundary-audit.md](../reports/elsa-4-architecture-review-2026-07/elsa-4-w28-models-boundary-audit.md).
+    [elsa-4-w28-models-boundary-audit.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07/elsa-4-w28-models-boundary-audit.md).
     Two documented ADR deviations: the 2 coalescing interfaces (expose concrete
     `RuntimeCoalescingSession`) and the 2 runtime pipeline builders (construct concrete
     middleware) moved with the engine. Engine-side consumer set amended from the ADR's 5 to 8
@@ -305,7 +305,7 @@ Wave-A-first ordering (outgoing control room's recommendation). Kickoff decision
     permission contract and needs Studio coordination; own gated unit if ever wanted.
 - **Wave C — W30 god-class refactors COMPLETE 2026-07-06** (all three behavior-preserving, each with
   bite-proven guards and control-room QA on a detached worktree before merge; handoff at
-  [wave-c-handoff.md](../reports/elsa-4-architecture-review-2026-07/wave-c-handoff.md)):
+  [wave-c-handoff.md](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07/wave-c-handoff.md)):
   - **W30a FlowchartExecutionEngine (#275)** — done
     ([#495](https://github.com/elsa-workflows/elsa-foundation/pull/495), merge `93864a53`): engine
     920→267 lines; 7 collaborators; single-home `Sequence`/`ScheduleNode` rule; W22 `#382`
@@ -578,9 +578,9 @@ Wave-A-first ordering (outgoing control room's recommendation). Kickoff decision
 
 ## Linked Surfaces
 
-- [Consolidated review report](../reports/elsa-4-architecture-review-2026-07.md)
-- [Roadmap briefs W1–W21 + skill routing](../reports/elsa-4-architecture-review-2026-07/roadmap.md)
-- [Detail sub-reports](../reports/elsa-4-architecture-review-2026-07/README.md)
+- [Consolidated review report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07.md)
+- [Roadmap briefs W1–W21 + skill routing](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07/roadmap.md)
+- [Detail sub-reports](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-4-architecture-review-2026-07/README.md)
 - Related buckets: [Runtime Execution Seam](runtime-execution-seam.md) (W1/W5/W12),
   [Code Reality And Test Maturity](code-reality-and-test-maturity.md) (W15),
   [Diagnostics Observability Readiness](diagnostics-observability-readiness.md) (W19),

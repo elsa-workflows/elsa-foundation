@@ -1,6 +1,6 @@
 # Profile selection planner v1 contract
 
-Status: specification contract for [#1984](https://github.com/elsa-workflows/elsa-foundation/issues/1984), not a published catalog schema or runtime feature. Read with the [feature specification](../spec.md) and the [source investigation](../../../docs/reports/runtime-composition/profile-catalog-contract.md).
+Status: specification contract for [#1984](https://github.com/elsa-workflows/elsa-foundation/issues/1984), not a published catalog schema or runtime feature. Read with the [feature specification](../spec.md) and the [source investigation](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/profile-catalog-contract.md).
 
 ## Documents and results
 
@@ -42,7 +42,7 @@ The following definition-projection vectors were independently generated with EC
 
 ## Contract examples
 
-The following fixtures use the proposed group contents in the [decision record](../../../docs/reports/runtime-composition/profile-catalog-contract.md#evaluation-fixtures-not-released-profiles). They test **exact pre-dependency-validation expansion**, not released profiles, loadability, or useful host behavior.
+The following fixtures use the proposed group contents in the [decision record](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/profile-catalog-contract.md#evaluation-fixtures-not-released-profiles). They test **exact pre-dependency-validation expansion**, not released profiles, loadability, or useful host behavior.
 
 | Fixture | Selection | Exact expanded feature IDs |
 |---|---|---|

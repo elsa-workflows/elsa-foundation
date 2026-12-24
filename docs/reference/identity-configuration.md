@@ -5,7 +5,7 @@ This is the operator-facing configuration reference for the Elsa Foundation iden
 the settings each one takes, the development defaults, and the **go-live checklist** you must complete before
 running outside `Development`.
 
-For the design rationale see [`docs/plans/studio-bearer-token-issuance.md`](../plans/studio-bearer-token-issuance.md).
+For the design rationale see [`docs/plans/studio-bearer-token-issuance.md`](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/studio-bearer-token-issuance.md).
 
 ## Upgrade: issuer-qualified external tokens
 

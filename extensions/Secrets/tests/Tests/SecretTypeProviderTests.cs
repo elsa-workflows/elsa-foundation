@@ -1,4 +1,5 @@
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core.Management;
+using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Types;
 using Xunit;
 

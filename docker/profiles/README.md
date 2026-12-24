@@ -19,7 +19,7 @@ python3 tools/docker-profiles/local-server-profile.py
 
 The helper takes a scratch snapshot of the working tree, including saved staged and unstaged changes and new files Git has not ignored. It computes versions, packs the profile's Elsa dependencies into a local NuGet feed, and builds Foundation and the profile with both generated locks. The build uses the normal external dependencies and needs Git, Python 3, the repository's .NET SDK, and Docker with BuildKit.
 
-The default recipe is `essentials` on Linux ARM64. Select the Core recipe with `--profile core` or build an AMD64 image with `--platform linux/amd64`. The helper prints the image tag and a `source` command for loading the scratch directory and image names into the current shell.
+The default recipe is `essentials` on Linux ARM64. Select another recipe with `--profile core` or `--profile elsa3-import`, or build an AMD64 image with `--platform linux/amd64`. The helper prints the image tag and a `source` command for loading the scratch directory and image names into the current shell.
 
 For a demo, pass `--output-root` with an existing directory outside the checkout. The helper preserves its source snapshot, local feed, and locks there. You can load `demo.env` and replay the Docker builds using those inputs.
 

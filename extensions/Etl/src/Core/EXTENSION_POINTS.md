@@ -49,7 +49,7 @@ Run snapshots contain internal invocation data; public consumers must project ap
 projections carry typed source progress and safe receipt/retry metadata. Counts represent settled route
 bodies, and neither expiry nor acknowledgement proves physical termination or accepted progress. The SQLite
 provider reads a consistent transaction and aggregates indexed delivery-mechanism columns (HTTP or file) without materializing the
-historical output documents. See the [inspection checkpoint](../../../../specs/996-http-etl/evidence/connector-inspection-checkpoint.md).
+historical output documents. See the [inspection checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/connector-inspection-checkpoint.md).
 
 ## Connector artifact format
 
@@ -65,7 +65,7 @@ host's ceilings. A missing lookup does not reserve a synthetic lookup allowance.
 contract still rejects v2 admissions. An optional `IEtlConnectorRuntimeStore` supplies typed connector transitions;
 the shared worker discovers it and uses the same physical attempt pool, heartbeat and terminal delivery. A selected
 file-only replacement/decorator remains usable and receives a durable v2-unavailable refusal. See the
-[worker checkpoint](../../../../specs/996-http-etl/evidence/http-worker-checkpoint.md). A connector provider's
+[worker checkpoint](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/996-http-etl/evidence/http-worker-checkpoint.md). A connector provider's
 `CommitConnectorPreparationAsync` must settle a zero-record file run (CSV, JSON Lines, or a SQL source's snapshot) as
 success in the same transaction, because no partition exists to complete it; an identical replay returns `Replay`
 ([spec 1190](../../../../specs/1190-etl-jsonl-input/spec.md) FR-011). A provider must also accept `EtlConnectorKind.Csv` route

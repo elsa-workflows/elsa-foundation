@@ -1,9 +1,8 @@
 using System.Text.Json;
 using Elsa.Connections.Core.Contracts;
 using Elsa.Connections.Core.Models;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Exceptions;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Management;
 
 namespace Elsa.Connections.Services;
 

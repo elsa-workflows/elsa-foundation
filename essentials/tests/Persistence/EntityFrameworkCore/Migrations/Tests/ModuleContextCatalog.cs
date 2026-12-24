@@ -111,8 +111,10 @@ internal static class ModuleContextCatalog
     /// context class name, which is what let this catalog compute <c>__EFMigrationsHistory_Runtime</c>
     /// while the host actually uses <c>__EFMigrationsHistory_ElsaRuntime</c> (#1872).
     /// </summary>
-    public static string HistoryTable(Type context) =>
-        Descriptors.First(descriptor => descriptor.ProviderContext(ProviderOf(context)) == context).HistoryTableName;
+    public static string HistoryTable(Type context) => Descriptor(context).HistoryTableName;
+
+    private static EfModuleDescriptor Descriptor(Type context) =>
+        Descriptors.First(descriptor => descriptor.ProviderContext(ProviderOf(context)) == context);
 
     /// <summary>A connection string the provider parses but nothing ever opens; building a model needs no database.</summary>
     public static string PlaceholderConnection(string provider) => provider switch
@@ -137,6 +139,7 @@ internal static class ModuleContextCatalog
     }
 
     /// <summary>Applies every module's migrations to one database, then proves each is current and isolated.</summary>
+    /// <param name="schema">Where the modules go, except one that <see cref="EfModuleAttribute.ConnectsItself"/>: no host and no command gives that one a schema.</param>
     /// <param name="hosts">How many hosts apply the migrations at the same time.</param>
     public static async Task InstallAllAsync(string provider, string connectionString, string? schema = null, int hosts = 1)
     {
@@ -145,18 +148,20 @@ internal static class ModuleContextCatalog
         {
             foreach (var type in contexts)
             {
-                await using var context = Create(type, connectionString, schema: schema);
+                await using var context = Open(type);
                 await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.AutoMigrate);
             }
         })));
 
         foreach (var type in contexts)
         {
-            await using var context = Create(type, connectionString, schema: schema);
+            await using var context = Open(type);
             await EfDatabaseMigrator.ApplyAsync(context, EfRelationalProviderBinding.ExpectedProviderName(provider), EfMigratePolicy.Validate);
             var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
             if (!applied.SequenceEqual(context.Database.GetMigrations()))
                 throw new InvalidOperationException($"{type.Name} history does not match its own migration set: {string.Join(", ", applied)}.");
         }
+
+        DbContext Open(Type type) => Create(type, connectionString, schema: Descriptor(type).ConnectsItself ? null : schema);
     }
 }

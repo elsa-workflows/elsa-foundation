@@ -58,6 +58,6 @@ resolved package identities. Negative children retain `Failed` with the exact ex
 a wrong-cause failure fails the driver. Candidate archive bytes are compared with the isolated
 NuGet cache. A fresh run must finish all stages; partial output is not a qualification receipt.
 The final status is `PassedWithRecordedGap`, rather than full product qualification.
-The detailed [research report](../../../docs/reports/elsa-agents-publication-research.md) owns
+The detailed [research report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/elsa-agents-publication-research.md) owns
 recommendations and limits. The earlier [SDK witness](../research/README.md) owns streaming,
 tool/approval semantics, SDK cancellation and separate-process session restoration.

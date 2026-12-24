@@ -7,19 +7,19 @@
 > proposal ADR links here. A decision changes only by a new owner decision, recorded here with its date.
 
 Decisions are by Sipke Schoorstra, the owner, for [program #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229).
-"Sketch" is the [design sketch, draft 5](../reports/clean-slate-kernel/design-sketch-draft-5.md). A source marked
+"Sketch" is the [design sketch, draft 5](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md). A source marked
 "owner card" was given in the coordinator's session and has no earlier public record; this register is its first.
 
 ## Goal and principles
 
 | Date | Rule | Source |
 |---|---|---|
-| 12 Nov | Rethink the core from a clean slate. Unreleased code: any API and any ADR about the current architecture may change. | [Sketch, requirements](../reports/clean-slate-kernel/design-sketch-draft-5.md#requirements-the-owners-12-november) |
+| 12 Nov | Rethink the core from a clean slate. Unreleased code: any API and any ADR about the current architecture may change. | [Sketch, requirements](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#requirements-the-owners-12-november) |
 | 12 Nov | Persistence is an abstraction. EF Core (SQLite, PostgreSQL, SQL Server, MySQL) is one provider; a document store such as MongoDB must be possible. | Sketch, requirements |
-| 12 Nov | A workflow can handle an HTTP request and produce the response itself (synchronous HTTP), including a resume on another node. | [Sketch, synchronous HTTP](../reports/clean-slate-kernel/design-sketch-draft-5.md#synchronous-http-requests) |
-| 12 Nov | Optimise for correctness, then database calls per workflow, then latency, then flexibility. | [Sketch, decisions](../reports/clean-slate-kernel/design-sketch-draft-5.md#decisions-taken-so-far-12-november) |
-| 15 Nov | Replace whole layers and edges, never pieces of the commit. Timers, messages, events and subscriptions stay inside the fenced atomic commit; brokers and schedulers are ingress adapters. | [Sketch, extensibility boundary](../reports/clean-slate-kernel/design-sketch-draft-5.md#extensibility-boundary-owner-principle-15-november) |
-| 15 Nov | A send is recorded atomically with the sender's state and may be delivered later, deduplicated by derived message id. | [Sketch, the commit](../reports/clean-slate-kernel/design-sketch-draft-5.md#the-commit); [Log paper](../reports/clean-slate-kernel/log-profile-contract-sketch.md) |
+| 12 Nov | A workflow can handle an HTTP request and produce the response itself (synchronous HTTP), including a resume on another node. | [Sketch, synchronous HTTP](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#synchronous-http-requests) |
+| 12 Nov | Optimise for correctness, then database calls per workflow, then latency, then flexibility. | [Sketch, decisions](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#decisions-taken-so-far-12-november) |
+| 15 Nov | Replace whole layers and edges, never pieces of the commit. Timers, messages, events and subscriptions stay inside the fenced atomic commit; brokers and schedulers are ingress adapters. | [Sketch, extensibility boundary](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#extensibility-boundary-owner-principle-15-november) |
+| 15 Nov | A send is recorded atomically with the sender's state and may be delivered later, deduplicated by derived message id. | [Sketch, the commit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#the-commit); [Log paper](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/log-profile-contract-sketch.md) |
 | 16 Nov | Layer 3 stays host-neutral: execution models, activities, Studio and operator APIs depend only on the turn contract, the four logical seams (commit, ownership, delivery, read models) and read models; never on partitions, positions or SQL. (Superseded 19 November by owner decision 1 of [the foundation contract](foundation-contract.md#owner-decisions-19-november), approved with conditions by the independent architecture review the same day: layer 3 depends on the foundation contract, the actor turn, ingress and read models, and on the model contract built on it; commit and ownership are the built-in foundation's own.) | [#4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229) program state ("Adopted 16 November") |
 | 16 Nov | After release 1, layers 1 and 2 become a separable built-in default that users may replace with their own actor stack; release 1 protects this with a contracts package that layer 3 builds against. | Owner card |
 
@@ -27,21 +27,21 @@ Decisions are by Sipke Schoorstra, the owner, for [program #4229](https://github
 
 | Date | Rule | Source |
 |---|---|---|
-| 12 Nov | Three layers: actor runtime, durable actors, actor types. A workflow instance is one actor type running an execution model. | [Sketch, three layers](../reports/clean-slate-kernel/design-sketch-draft-5.md#three-layers) |
-| 12 Nov | Runtimes host partitions only; Orleans hosts each partition as a grain. One grain per instance, its fence and the sweep are dropped. (The Orleans part superseded 19 November: the adapter is retired.) | [Sketch, the seam](../reports/clean-slate-kernel/design-sketch-draft-5.md#the-seam-between-layers-1-and-2) |
+| 12 Nov | Three layers: actor runtime, durable actors, actor types. A workflow instance is one actor type running an execution model. | [Sketch, three layers](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#three-layers) |
+| 12 Nov | Runtimes host partitions only; Orleans hosts each partition as a grain. One grain per instance, its fence and the sweep are dropped. (The Orleans part superseded 19 November: the adapter is retired.) | [Sketch, the seam](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#the-seam-between-layers-1-and-2) |
 | 12 Nov | One public runtime seam with a runtime conformance suite; an Orleans reference adapter kept in tests; adapters shipped on demand. (Superseded 19 November: the replacement point is the layer 3 contract, a whole foundation; the adapter is retired, and the runtime seam and its suite stay inside the built-in foundation.) | Sketch, the seam |
-| 12 Nov | No "runtimes" plug-in. Persistence mode, actor runtime and provider vary independently; deployment profiles (Embedded, Cluster, Orleans, Log later) are presets. No capability flags. (The Orleans profile withdrawn 19 November.) | [Sketch, profiles](../reports/clean-slate-kernel/design-sketch-draft-5.md#deployment-profiles-not-runtimes) |
+| 12 Nov | No "runtimes" plug-in. Persistence mode, actor runtime and provider vary independently; deployment profiles (Embedded, Cluster, Orleans, Log later) are presets. No capability flags. (The Orleans profile withdrawn 19 November.) | [Sketch, profiles](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#deployment-profiles-not-runtimes) |
 | 12 Nov | Inline execution is a per-workflow or per-route choice; inline plus Ephemeral costs no database call. | Sketch, profiles |
 | 12 Nov | A resume does not move its instance to the receiving node; the one hop to the owner stays unless measurements show it matters. | Owner card (deployment profiles, 12 November) |
 | 12 Nov | Wake-ups between nodes are a pluggable hint over the runtime's transport; polling is the guarantee. | Sketch, decisions (walkthrough 3) |
-| 12 Nov | Names: an instance's turn, a background job, a runtime pass. | [Sketch, header](../reports/clean-slate-kernel/design-sketch-draft-5.md) |
+| 12 Nov | Names: an instance's turn, a background job, a runtime pass. | [Sketch, header](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md) |
 | 15 Nov | The instance table is an actor table, with an explicit `type` column beside `model` and only actor-generic columns; each actor type has its own read models. | Owner card |
 
 ## Kernel defaults
 
 | Date | Rule | Source |
 |---|---|---|
-| 12 Nov | Owner default 1, at-least-once side effects, in the sketch's recorded wording (decision 1): side effects are at least once in every mode, and idempotency keys are documented. Durable narrows the window: before an External activity runs, a turn of its own commits its attempt (journal entry `a:frame:1`, the attempt segment of the effect key), so a later owner knows an attempt began. No mode prevents a repeat after a crash between an effect and its commit: a receiver can apply a call and the owner be lost before the outcome commits, and the next owner calls again under the same effect key. Effects that must not repeat need the receiver to deduplicate by the effect key, or reconciliation. Corrected on 17 November to the sketch's recorded wording, after the gate 2 review (m3); no new rule. | Owner, 12 November (kernel default 1), as recorded in [sketch decision 1](../reports/clean-slate-kernel/design-sketch-draft-5.md#decisions-taken-so-far-12-november); mechanism in [LEASE.md](../../prototypes/kernel-model/LEASE.md) and [NATIVE.md](../../prototypes/kernel-model/NATIVE.md) |
+| 12 Nov | Owner default 1, at-least-once side effects, in the sketch's recorded wording (decision 1): side effects are at least once in every mode, and idempotency keys are documented. Durable narrows the window: before an External activity runs, a turn of its own commits its attempt (journal entry `a:frame:1`, the attempt segment of the effect key), so a later owner knows an attempt began. No mode prevents a repeat after a crash between an effect and its commit: a receiver can apply a call and the owner be lost before the outcome commits, and the next owner calls again under the same effect key. Effects that must not repeat need the receiver to deduplicate by the effect key, or reconciliation. Corrected on 17 November to the sketch's recorded wording, after the gate 2 review (m3); no new rule. | Owner, 12 November (kernel default 1), as recorded in [sketch decision 1](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#decisions-taken-so-far-12-november); mechanism in [LEASE.md](../../prototypes/kernel-model/LEASE.md) and [NATIVE.md](../../prototypes/kernel-model/NATIVE.md) |
 | 12 Nov | History is Full by default; State and Minimal per workflow. | Sketch, decisions |
 | 12 Nov | The lease is 10 seconds. | Sketch, decisions |
 | 12 Nov | An HTTP response is released after the commit of the turn that wrote it; opt-out per route. | Sketch, decisions |
@@ -55,8 +55,8 @@ Decisions are by Sipke Schoorstra, the owner, for [program #4229](https://github
 
 | Date | Rule | Source |
 |---|---|---|
-| 12 Nov | The fence goes in the batch by default; the fence as its own statement stays an option. | [Sketch, the commit](../reports/clean-slate-kernel/design-sketch-draft-5.md#the-commit) |
-| 13 Nov | SQL Server's default fence is the checked fence, as its own statement (E9); other engines keep the fence in the batch. Narrowed on 16 November to the EF reference path (next rows). | [Sketch, decided 13 November](../reports/clean-slate-kernel/design-sketch-draft-5.md#decided-13-november) |
+| 12 Nov | The fence goes in the batch by default; the fence as its own statement stays an option. | [Sketch, the commit](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#the-commit) |
+| 13 Nov | SQL Server's default fence is the checked fence, as its own statement (E9); other engines keep the fence in the batch. Narrowed on 16 November to the EF reference path (next rows). | [Sketch, decided 13 November](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#decided-13-november) |
 | 16 Nov | The kernel writes its own commit SQL on PostgreSQL, SQL Server, SQLite and MySQL; EF keeps the schema, migrations and cold paths. The checked fence is one multi-row statement. (Replaced 23 December: see the last row of this table. The current code stays until its replacement lands.) | [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md#defaults) |
 | 16 Nov | SQL Server's owned commit uses the fence in the batch; the EF reference path keeps the checked fence. | [COMMIT-SQL.md](../../prototypes/kernel-model/COMMIT-SQL.md#defaults) (#4698) |
 | 12 Nov | Snapshot plus journal stays the default; a lazy snapshot is the fallback spike if measurements demand it. | [Write volume](write-volume.md) |
@@ -80,7 +80,7 @@ Decisions are by Sipke Schoorstra, the owner, for [program #4229](https://github
 
 | Date | Rule | Source |
 |---|---|---|
-| 11 Nov | Viewer rows are written after the commit through a durable hand-off, the commit journal. | [Sketch, history](../reports/clean-slate-kernel/design-sketch-draft-5.md#history-and-the-viewer) |
+| 11 Nov | Viewer rows are written after the commit through a durable hand-off, the commit journal. | [Sketch, history](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#history-and-the-viewer) |
 | 12 Nov | The projector runs off the hot path in its own transaction, each round set-based. | Sketch, decisions (walkthrough 8) |
 | 12 Nov | The viewer shows projected rows plus the journal tail past the cursor; Studio may request a catch-up; live watching is a push stream of committed entries. | Sketch, decisions (walkthrough 11) |
 
@@ -88,15 +88,15 @@ Decisions are by Sipke Schoorstra, the owner, for [program #4229](https://github
 
 | Date | Rule | Source |
 |---|---|---|
-| 12 Nov | Native keeps one activity tree; structured containers are built in, Flowchart runs on a graph engine extracted from main's Flowchart, StateMachine on a statechart engine as a native composite. | [Sketch, containers](../reports/clean-slate-kernel/design-sketch-draft-5.md#containers-and-their-semantics-owner-decision-12-november) |
+| 12 Nov | Native keeps one activity tree; structured containers are built in, Flowchart runs on a graph engine extracted from main's Flowchart, StateMachine on a statechart engine as a native composite. | [Sketch, containers](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#containers-and-their-semantics-owner-decision-12-november) |
 | 12 Nov | BPMN is a separate model hosting the valence-works `Bpmn.Semantics` interpreter. | Sketch, containers |
-| 12 Nov | One job concept: Elsa.Jobs is rebuilt on the kernel as a job actor type, keeping its public API and dropping its own store and workflow bridge. | [Sketch, standalone jobs](../reports/clean-slate-kernel/design-sketch-draft-5.md#standalone-jobs-elsajobs-on-the-kernel-owner-decision-12-november) |
+| 12 Nov | One job concept: Elsa.Jobs is rebuilt on the kernel as a job actor type, keeping its public API and dropping its own store and workflow bridge. | [Sketch, standalone jobs](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#standalone-jobs-elsajobs-on-the-kernel-owner-decision-12-november) |
 
 ## Release 1 scope
 
 | Date | Rule | Source |
 |---|---|---|
-| 12 Nov, amended 15 Nov | In: the kernel and built-in runtime; Embedded and Cluster; Native with structured containers, Flowchart and StateMachine; synchronous HTTP; PostgreSQL, SQL Server and SQLite tuned; MySQL supported; MongoDB in CI only; Studio on the new core; agents as native activities; basic trace context and metrics, retention and delete, admission control, simple migration; parked-work inspect, retry and discard. | [Sketch, release 1](../reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november); [#4229 comment](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6888104085) |
+| 12 Nov, amended 15 Nov | In: the kernel and built-in runtime; Embedded and Cluster; Native with structured containers, Flowchart and StateMachine; synchronous HTTP; PostgreSQL, SQL Server and SQLite tuned; MySQL supported; MongoDB in CI only; Studio on the new core; agents as native activities; basic trace context and metrics, retention and delete, admission control, simple migration; parked-work inspect, retry and discard. | [Sketch, release 1](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november); [#4229 comment](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6888104085) |
 | 15 Nov | Orleans is behind proven demand (withdrawn 19 November: an Orleans deployment would come as a foundation adapter); Log is planned, not designed; BPMN, ETL and a dedicated agent model come later. | Same |
 | 17 Nov | A turn that wrote a held HTTP response and then parks answers the caller 500 at once. | Owner card ([plan, HTTP contract](../program-goals/clean-slate-kernel.md#the-http-error-and-timeout-contract-k8-proposed)) |
 | 17 Nov | Kernel schema changes that a running version cannot read use a coordinated stop, and each release's notes state its rollback floor. | Owner card ([plan, schema compatibility](../program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed)) |
@@ -383,7 +383,7 @@ A kernel host replaces `IWorkflowActivationCoordinator` with a kernel coordinato
 
 ## Owner decisions on GA scope (25 November)
 
-Elsa 3 to Elsa 4 conversion (#3052) ships in 4.0 in full, ported onto the kernel; every converter defect is release 1 scope (#4919, #5664, #5681, #5686, #5697). Complete value capture (#5647) ships behind a host setting, up to the checkpoint cap, the size limit of one checkpointed state. Custom storage drivers (#5698) are refused at publish, and values by reference stays cut. K7's G1 to G5 are the 4.0 join behaviour, with no per-arrival mode, and the join initiative (#4193) continues after the release. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153943674); [plan, added scope](../program-goals/clean-slate-kernel.md#added-scope-owner-25-november-2026); [GA scope triage](../reports/ga-scope-triage-2026-11-25/joey-issues.md)
+Elsa 3 to Elsa 4 conversion (#3052) ships in 4.0 in full, ported onto the kernel; every converter defect is release 1 scope (#4919, #5664, #5681, #5686, #5697). Complete value capture (#5647) ships behind a host setting, up to the checkpoint cap, the size limit of one checkpointed state. Custom storage drivers (#5698) are refused at publish, and values by reference stays cut. K7's G1 to G5 are the 4.0 join behaviour, with no per-arrival mode, and the join initiative (#4193) continues after the release. [Owner decisions on #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7153943674); [plan, added scope](../program-goals/clean-slate-kernel.md#added-scope-owner-25-november-2026); [GA scope triage](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/ga-scope-triage-2026-11-25/joey-issues.md)
 
 ## Owner decision on catalog validation cadence (1 December)
 
@@ -408,7 +408,7 @@ were 12 to 14 % of PostgreSQL CPU per mixed workflow on the dedicated VM. Plan a
 
 | Date | Rule | Source |
 |---|---|---|
-| 13 Nov | Architecture references live in `docs/architecture/` with a Proposed banner until approval; a shorter published section goes into `website/docs/` at the switch. | [Sketch, architecture documentation](../reports/clean-slate-kernel/design-sketch-draft-5.md#architecture-documentation-owner-decision-12-november) |
+| 13 Nov | Architecture references live in `docs/architecture/` with a Proposed banner until approval; a shorter published section goes into `website/docs/` at the switch. | [Sketch, architecture documentation](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#architecture-documentation-owner-decision-12-november) |
 | 12 Nov | The owner sees the list before any ADR or old-core page is retired. | Sketch, architecture documentation |
 | 15 Nov | The simulation runs permanently in CI: path filters, a fast simulation and mutation PR gate, and the heavy suites nightly (round 5 F, delivered in #4670). | [#4229 comment](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6887994219) |
 | 17 Nov | Unified Execution (#2892), closed on 14 November, is recorded as superseded by the kernel; no decision was needed. | Owner card; [#2892](https://github.com/elsa-workflows/elsa-foundation/issues/2892) closed 14 November |

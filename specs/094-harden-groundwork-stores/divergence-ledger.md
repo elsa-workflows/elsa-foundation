@@ -20,7 +20,7 @@ wiring anywhere in `src/`. A green differential here moves the diagnostics rows 
 
 The differential only exists where both stacks implement the same contract. That set is small and does
 not include any runtime seam — no runtime persistence seam has ever had an EF-Core-backed
-implementation. See the [zero-EF decision map](../../docs/decision-maps/zero-ef-groundwork.md)
+implementation. See the [zero-EF decision map](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/decision-maps/zero-ef-groundwork.md)
 (`oracle-inventory`) for the derivation.
 
 | Seam | Contracts | This ledger |

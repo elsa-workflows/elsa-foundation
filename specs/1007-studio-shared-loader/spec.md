@@ -8,7 +8,7 @@
 
 **Input**: [Task #3356](https://github.com/elsa-workflows/elsa-foundation/issues/3356),
 part of [Program #3340](https://github.com/elsa-workflows/elsa-foundation/issues/3340).
-Boundary decisions are in the [hosting contract](../../docs/reports/studio-hosting-contract.md).
+Boundary decisions are in the [hosting contract](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-contract.md).
 
 ## User scenarios and testing
 
@@ -61,6 +61,6 @@ wrappers are gone. A negative control disabling automatic reload must fail gener
 
 ## Assumptions
 
-The released APIs qualified in [the reuse report](../../docs/reports/studio-hosting-reuse.md) remain
+The released APIs qualified in [the reuse report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-hosting-reuse.md) remain
 the selected dependency set. Package-store pruning and the full NuGet-only consumer journeys belong
 to #3359 and #3363/#3364, respectively. This task does not claim physical unload or pruning proof.

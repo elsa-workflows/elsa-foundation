@@ -1,5 +1,5 @@
 using Elsa.Persistence.EntityFramework;
-using Elsa.Secrets.Core.Contracts;
+using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

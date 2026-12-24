@@ -2,7 +2,7 @@
 
 **Branch**: `claude/serene-sinoussi-27deb0` | **Date**: 2026-07-02 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `specs/083-runtime-execution-expression-carrier/spec.md`; governing decision [ADR 0030](../../docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md); source baseline [runtime expression-context source reconciliation](../../docs/reports/runtime-expression-context-source-reconciliation.md).
+**Input**: Feature specification from `specs/083-runtime-execution-expression-carrier/spec.md`; governing decision [ADR 0030](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/adr/0030-runtime-expression-evaluation-uses-a-parameter-threaded-live-carrier.md); source baseline [runtime expression-context source reconciliation](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-expression-context-source-reconciliation.md).
 
 ## Summary
 

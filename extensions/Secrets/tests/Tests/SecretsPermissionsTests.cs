@@ -1,6 +1,5 @@
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Secrets.Api.Features;
-using Elsa.Secrets.Core.Permissions;
+using Elsa.Secrets.Core;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;
@@ -93,7 +92,7 @@ public sealed class SecretsPermissionsTests
     private static IPermissionContributor CreateContributor()
     {
         var type = typeof(SecretsApiFeature).Assembly.GetType(
-            "Elsa.Secrets.Api.Authorization.SecretsPermissionContributor");
+            "Elsa.Secrets.SecretsPermissionContributor");
         Assert.NotNull(type);
         return Assert.IsAssignableFrom<IPermissionContributor>(Activator.CreateInstance(type!));
     }

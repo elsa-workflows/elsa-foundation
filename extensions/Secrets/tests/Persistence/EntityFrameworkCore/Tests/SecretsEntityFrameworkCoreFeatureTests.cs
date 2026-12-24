@@ -1,7 +1,7 @@
 using CShells.Lifecycle;
 using Elsa.Persistence.EntityFramework;
-using Elsa.Secrets.Core.Contracts;
-using Elsa.Secrets.Core.Models;
+using Elsa.Secrets.Core;
+using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;

@@ -241,6 +241,16 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         });
         services.AddSingleton(retention);
         services.AddSingleton(new ShellRestartRequirement(SelectedFeatureName));
+        services.AddSingleton(sp =>
+        {
+            var scopes = sp.GetRequiredService<IServiceScopeFactory>();
+            var logger = sp.GetRequiredService<ILogger<PortableNativeExpressions>>();
+            return new PortableNativeExpressions(() =>
+            {
+                var scope = scopes.CreateAsyncScope();
+                return (scope.ServiceProvider, scope);
+            }, new LoggedExecutionWarnings(logger));
+        });
         services.AddSingleton(new WorkflowScheduleCutoverClock(persistenceScope, storage.ReadClockAsync));
         services.AddSingleton(sp =>
         {
@@ -250,13 +260,15 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
                     Children: true, SelfSends: true, RequestWaits: true)
                 {
                     RequestEndpoints = ServesRequestEndpoints(sp),
-                    StorageDrivers = sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>().DriverKeys.ToHashSet(StringComparer.Ordinal)
+                    StorageDrivers = sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>().DriverKeys.ToHashSet(StringComparer.Ordinal),
+                    SupportsExpressionLanguage = sp.GetRequiredService<PortableNativeExpressions>().SupportsLanguage
                 },
                 publicationScope: persistenceScope, requestIndexes: sp.GetKeyedServices<Elsa.Activities.ITriggerIndex>(
                     Elsa.Activities.TriggerReach.Request).ToArray(),
                 recurrenceIndexes: recurrenceIndexes)
             {
-                ProtectsRequestStarts = true
+                ProtectsRequestStarts = true,
+                PrepareExpressionAdmission = sp.GetRequiredService<PortableNativeExpressions>().LoadLanguagesAsync
             };
         });
         services.AddSingleton<IScheduleActors>(sp => sp.GetRequiredService<KernelServing>().Capabilities.Schedules
@@ -277,7 +289,7 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         services.AddSingleton(sp =>
         {
             storage.MigrateOptions = sp.GetRequiredService<IOptions<EfMigrateOptions>>().Value;
-            return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(),
+            return new KernelShellRuntime(storage, sp.GetRequiredService<KernelServing>(), sp.GetRequiredService<PortableNativeExpressions>(),
             sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<ILoggerFactory>(),
             persistenceScope, tenant, retention, sp.GetService<TimeProvider>() ?? TimeProvider.System, testTenant,
             sp.GetRequiredService<IRuntimeDurableValueStorageDriverRegistry>(), sp.GetService<KernelEventPublicationRelay>(), PreparedStandaloneStarts, assignmentCapture);

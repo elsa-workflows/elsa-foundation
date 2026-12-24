@@ -4,10 +4,10 @@
 [plan readiness](plan.md#readiness-and-qualification) records exact qualification and remaining delivery gates.
 **Date:** 2026-11-05. Inspected baseline `e8476790`; requirements reviewed at `46b1a830d`.
 
-The merged [M1 report](../../docs/reports/activity-data-selection-m1.md) owns actual experiment outcomes.
+The merged [M1 report](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/activity-data-selection-m1.md) owns actual experiment outcomes.
 Supporting persisted expression runs succeeded; the requested no-expression selection journey failed.
 This document records reviewed production choices, not a passing feature or adopted research code. Product
-comparisons/references remain in the [program plan](../../docs/plans/activity-data-selection.md).
+comparisons/references remain in the [program plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/plans/activity-data-selection.md).
 
 ## Decisions
 

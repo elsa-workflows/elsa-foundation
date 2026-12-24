@@ -33,7 +33,7 @@ Make a run with incidents visibly actionable and provide a coherent journey from
 
 - [Project 54](https://github.com/orgs/elsa-workflows/projects/54): cross-repository scheduling/readiness/verification.
 - [Specification](../../specs/192-incident-troubleshooting/spec.md): approved observable behavior.
-- [QA assessment](../reports/incident-troubleshooting/analysis-and-plan.md): original before-state screenshots and source investigation.
+- [QA assessment](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/incident-troubleshooting/analysis-and-plan.md): original before-state screenshots and source investigation.
 - [Runtime fault behavior](../runtime-fault-behavior.md): authoritative existing intervention/lifecycle policy.
 
 ## Roadmap and Completion
@@ -44,6 +44,6 @@ No existing goal owns this human-facing cross-repository outcome: Runtime Execut
 
 ## Delivered outcome (2026-10-04)
 
-Foundation [PR2371](https://github.com/elsa-workflows/elsa-foundation/pull/2371) merged as `dca9d07951f8b1f53245b21daaa6221e0913640a`; Studio [PR556](https://github.com/elsa-workflows/elsa-foundation-studio/pull/556) merged as `3ada1a540384c2de9d7af29dea0125e1dbd9a1a0`. Both normal merge gates and resulting-main CI passed; Foundation Maps passed. Real undefined-JavaScript dispatch, visible run/node health and exact incident/activity/input navigation passed, alongside nested/repeated/BPMN, healthy/history/unassociated, paging, keyboard/themes and responsive layouts. [Acceptance and final screenshots](../reports/incident-troubleshooting/acceptance.md) distinguish real-host proof from compiled/synthetic controls and unavailable current Copilot review. All23 spec tasks are complete.
+Foundation [PR2371](https://github.com/elsa-workflows/elsa-foundation/pull/2371) merged as `dca9d07951f8b1f53245b21daaa6221e0913640a`; Studio [PR556](https://github.com/elsa-workflows/elsa-foundation-studio/pull/556) merged as `3ada1a540384c2de9d7af29dea0125e1dbd9a1a0`. Both normal merge gates and resulting-main CI passed; Foundation Maps passed. Real undefined-JavaScript dispatch, visible run/node health and exact incident/activity/input navigation passed, alongside nested/repeated/BPMN, healthy/history/unassociated, paging, keyboard/themes and responsive layouts. [Acceptance and final screenshots](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/incident-troubleshooting/acceptance.md) distinguish real-host proof from compiled/synthetic controls and unavailable current Copilot review. All23 spec tasks are complete.
 
 The completion criteria above are satisfied. [Lead QA issue2340](https://github.com/elsa-workflows/elsa-foundation/issues/2340) tracks the evidence follow-through and its resulting-main gate before public issue/Project closure. No deployment is included.
