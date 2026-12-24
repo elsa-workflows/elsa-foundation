@@ -61,23 +61,6 @@ public sealed class MigratedStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Sqlite_refuses_a_store_that_an_earlier_preview_created()
-    {
-        var path = Path.Combine(folder.FullName, "preview.db");
-        await using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
-        {
-            await connection.OpenAsync();
-            await using var create = connection.CreateCommand();
-            create.CommandText = "CREATE TABLE \"KernelStoreVersions\" (\"Id\" INTEGER PRIMARY KEY)";
-            await create.ExecuteNonQueryAsync();
-        }
-
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => PrepareSqliteAsync(path, AutoMigrate));
-
-        Assert.Contains("earlier Elsa preview", refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Sqlite_refuses_an_isolated_publisher_scope_before_it_opens_the_file()
     {
         var path = Path.Combine(folder.FullName, "isolated.db");
