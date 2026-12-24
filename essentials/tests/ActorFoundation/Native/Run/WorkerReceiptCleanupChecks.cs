@@ -526,8 +526,8 @@ internal static class WorkerReceiptCleanupChecks
             inner.ReadWorkerScopesAsync(tenant, scopes, scan, token);
         public Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(string tenant, int partition, WorkerJobIdentity? after, int limit,
             CancellationToken token) => inner.ReadQueuedWorkerJobsAsync(tenant, partition, after, limit, token);
-        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token) =>
-            inner.ReadQueuedWorkerDispatchAsync(candidate, token);
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, CancellationToken token, WorkerDispatchRead read = default) =>
+            inner.ReadQueuedWorkerDispatchAsync(candidate, token, read);
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker, int limit,
             TimeSpan lease, CancellationToken token) => inner.TryGrantDispatchedWorkerJobAsync(dispatch, worker, limit, lease, token);
         public ValueTask<long> ReadWorkerTimeAsync(CancellationToken token) => inner.ReadWorkerTimeAsync(token);

@@ -9,6 +9,9 @@ namespace Kernel.Native;
 public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecutionOptions? options = null) : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
 {
     private readonly NativeExecutionOptions _options = options ?? new();
+    // A later registration with the same id must not replace the workflow approved for this job.
+    internal NativeExecutionModel BoundTo(Workflow host) => new(new WorkflowRegistry().Add(host), _options);
+
     public const string ModelKey = "native";
     public string Key => ModelKey;
     public Type StateType => typeof(NativeState);
@@ -153,17 +156,44 @@ public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecut
         return found;
     }
 
-    private async ValueTask<Workflow> SelectAsync(string workflow, string selection, CancellationToken cancellationToken)
-    {
-        if (registry.TryGet(workflow, out var cached) && MatchesSelection(cached, selection)) return cached;
-        return await ResolveAsync(workflow, cancellationToken, selection) ?? throw SelectionUnavailable();
-    }
+    private async ValueTask<Workflow> SelectAsync(string workflow, string selection, CancellationToken cancellationToken) =>
+        await TrySelectAsync(workflow, selection, cancellationToken) ?? throw SelectionUnavailable();
+
+    private ValueTask<Workflow?> TrySelectAsync(string workflow, string selection, CancellationToken cancellationToken) =>
+        registry.TryGet(workflow, out var cached) && MatchesSelection(cached, selection)
+            ? ValueTask.FromResult<Workflow?>(cached)
+            : ResolveAsync(workflow, cancellationToken, selection);
 
     private static bool MatchesSelection(Workflow workflow, string selection) =>
         StringComparer.Ordinal.Equals(workflow.ExecutableSelection, selection);
 
     private static InvalidOperationException SelectionUnavailable() =>
         new("The exact executable selected for this workflow is unavailable.");
+
+    internal async ValueTask<bool> CanRouteRegisteredWaitAsync(string pinned, string selection, string node, CancellationToken token)
+    {
+        var executable = await TrySelectAsync(pinned, selection, token);
+        return executable is not null && SupportsRegisteredWait(executable, node);
+    }
+
+    internal static bool SupportsRegisteredWait(Workflow executable, string node) =>
+        executable.Nodes.TryGetValue(node, out var item) &&
+        item.Type == typeof(RegisteredLeaf) && item.Hosted is { Waiting: true };
+
+    internal async ValueTask<bool> CanRoutePublishedLeafAsync(string pinned, BackgroundArgs job, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(job.ExecutableSelection) || !ValidBackgroundArgs(pinned, job)) return false;
+        var executable = await TrySelectAsync(pinned, job.ExecutableSelection, token);
+        return executable is not null && executable.Nodes.TryGetValue(job.Node, out var node) && node.Background;
+    }
+
+    internal static bool ValidBackgroundArgs(string workflow, BackgroundArgs job) =>
+        job.Workflow == workflow && !string.IsNullOrEmpty(job.Node) && job.EffectKey is not null &&
+        job.IterationPath is not null && !string.IsNullOrEmpty(job.Frame) && job.Inputs is not null;
+
+    internal static bool SupportsHostJob(Workflow host, BackgroundArgs job) =>
+        host.ExecutableSelection is null && job.ExecutableSelection is null && ValidBackgroundArgs(host.Id, job) &&
+        host.Nodes.TryGetValue(job.Node, out var node) && node.Background;
 
     public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
     {

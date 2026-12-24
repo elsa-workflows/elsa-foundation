@@ -30,14 +30,17 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
 
         public Task InstallAsync(ProtectRootStartAsync protectRootStart, CancellationToken token)
         {
-            _foundation ??= SqliteEmbeddedFoundation.WithRootStartProtection(path, host.Node, host.ActorType, protectRootStart, host.PublisherScope);
+            _foundation ??= host.WorkerScope is not null
+                ? SqliteEmbeddedFoundation.ForHostedPickup(path, host.Node, host.ActorType, host.ScheduleActorType, protectRootStart, host.PublisherScope)
+                : SqliteEmbeddedFoundation.WithRootStartProtection(path, host.Node, host.ActorType, protectRootStart, host.PublisherScope);
             return Foundation.PrepareStoreAsync(migrate, token);
         }
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => Foundation.ReadClockAsync(token);
 
         public async ValueTask<EngineStoreAccess> OpenAsync(CancellationToken token) =>
-            new(await Foundation.OpenIngressAsync(token), Foundation.CreateReads(), Foundation, Foundation.AdmitRetentionDeleteAsync);
+            new(await Foundation.OpenIngressAsync(token), Foundation.CreateReads(), Foundation, Foundation.AdmitRetentionDeleteAsync)
+            { AssignmentBackedJobAdmission = Foundation.AssignmentPickupSelected };
 
         public Task<IIngress> OpenOperatorsAsync(Func<BoundScope, ActorRef, string, bool> authorize, CancellationToken token) =>
             Foundation.OpenIngressWithOperatorsAsync(authorize, token);
@@ -63,8 +66,16 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         public ValueTask<IScheduleOccurrenceAdmissions> OpenScheduleOccurrencesAsync(BoundScope scope, CancellationToken token) =>
             ValueTask.FromResult(Foundation.BindScheduleOccurrences(scope, host.ScheduleActorType));
 
-        public IEngineOwner CreateOwner(EngineOwnerSettings settings) => Foundation.CreateInlineQualification(settings.Actor, settings.Schedule,
-            settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow,
-            settings.Logs.CreateLogger<SqliteEmbeddedHostedService>());
+        public IEngineOwner CreateOwner(EngineOwnerSettings settings)
+        {
+            var logger = settings.Logs.CreateLogger<SqliteEmbeddedHostedService>();
+            if (host.WorkerScope is { } scope && settings.LocalWorker is { } worker)
+                return Foundation.CreatePickupOwner(scope, settings.Actor, settings.Schedule, worker,
+                    settings.ProtectChildBirths, settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+            if (host.WorkerScope is not null || settings.LocalWorker is not null)
+                throw new InvalidOperationException("The SQLite store and its worker must be configured together.");
+            return Foundation.CreateInlineQualification(settings.Actor, settings.Schedule, settings.ProtectChildBirths,
+                settings.InlineStarts, settings.EndProcess, settings.RetentionWindow, logger);
+        }
     }
 }

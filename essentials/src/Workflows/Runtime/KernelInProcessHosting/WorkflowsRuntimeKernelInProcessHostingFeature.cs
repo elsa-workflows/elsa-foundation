@@ -68,6 +68,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
         Category = "Persistence")]
     public bool? AtomicAdmission { get; set; }
 
+    internal KernelShellStorage.PickupSettings? LocalPickup { get; init; }
+
     /// <summary>Unset: follows <see cref="AtomicAdmission"/>. True requires it.</summary>
     [ManifestSetting(DisplayName = "Atomic first turn",
         Description = "Run the first turn of an eligible published Balanced workflow on a local owner and commit it together with executable protection. Unset follows atomic admission.",
@@ -140,7 +142,8 @@ public class WorkflowsRuntimeKernelInProcessHostingFeature : IShellFeature, IPos
             throw new InvalidOperationException("This workflow host provides the BuiltIn Actor Foundation. Set Foundation to BuiltIn.");
 
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
-        var storage = KernelShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, publisherScope);
+        var storage = KernelShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, publisherScope,
+            LocalPickup, LocalPickup is null ? null : EmbeddedTenant.Bind(Tenant));
         PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
         PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
         if (storage.IsSelected) ConfigureStoreSettings(storage);

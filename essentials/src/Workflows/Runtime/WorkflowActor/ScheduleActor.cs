@@ -402,6 +402,27 @@ public sealed class ScheduleActor : IActorType
     private static ScheduleHeader Read(string typeData) =>
         JsonSerializer.Deserialize<ScheduleHeader>(typeData) ?? throw new InvalidOperationException("The schedule header is absent.");
 
+    // The host supplies the exact committed root state and job. The existing acceptor remains
+    // authoritative for publication continuity, the Runtime clock, and occurrence admission.
+    internal ScheduleOccurrence? ReadPickupOccurrence(string tenant, ActorRef actor, string key,
+        string? arguments, long deadline, string? committedState)
+    {
+        if (_occurrences is null || key != AcceptJob || arguments is null || committedState is null) return null;
+        try
+        {
+            if (JsonSerializer.Deserialize<ScheduleState>(committedState) is not
+                { Stopped: false, Pending: { RetryTimer.Length: 0 } pending } state ||
+                pending.Arguments != arguments || pending.Deadline != deadline ||
+                JsonSerializer.Deserialize<ScheduleOccurrence>(arguments) is not { } offer ||
+                offer.Tenant != tenant || offer.Schedule != actor || offer.ArmGeneration != state.ArmGeneration ||
+                offer.OfferUntilUnixMilliseconds > deadline)
+                return null;
+            // Replacement clears Due but keeps the exact pending attempt for settlement.
+            return (pending.Superseded ? state.Due == 0 : offer.DueAtUnixMilliseconds == state.Due) ? offer : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
     public async ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken)
     {
         if (_occurrences is null || job.Key != AcceptJob || job.Arguments is not { } arguments)

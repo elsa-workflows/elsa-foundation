@@ -190,6 +190,8 @@ public static class RuntimeArtifactsEntityFrameworkCoreRegistration
             services.AddScoped<IWorkflowExecutableSourceReferenceReader>(p => p.GetRequiredService<EfWorkflowExecutableSourceReferenceStore>());
             services.AddScoped<IWorkflowExecutableSourceReferenceWriter>(p => p.GetRequiredService<EfWorkflowExecutableSourceReferenceStore>());
             services.AddScoped<IRuntimeKernelExecutableProtectionStore, EfRuntimeKernelExecutableProtectionStore>();
+            services.AddScoped<IRuntimeStoreInspection, EfRuntimeStoreInspection>();
+            ownedInfrastructure.Add(services[^1]);
             services.AddScoped<IRuntimeKernelExecutablePinStore, EfRuntimeKernelExecutablePinStore>();
             var waitAcknowledgments = ServiceDescriptor.Scoped<IRegisteredWaitAcknowledgments, EfRegisteredWaitAcknowledgments>();
             services.Add(waitAcknowledgments);

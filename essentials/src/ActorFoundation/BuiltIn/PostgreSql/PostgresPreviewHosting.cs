@@ -33,6 +33,10 @@ public static partial class PostgresPreviewHosting
         CancellationToken cancellationToken) =>
         InstallPreviewFormatAsync(() => CreateParkedTimedJobsQualificationContext(options, actorType), cancellationToken);
 
+    internal static KernelDb CreateWorkerContext(DbContextOptions<KernelDb> options, EngineStoreHost host) =>
+        KernelDb.ForPostgresRootShipped(options, CreateEventHost(host.ActorType, true, host.PublisherScope),
+            host.WorkerScope?.Tenant ?? throw new InvalidOperationException("The worker requires a tenant."));
+
     private static RootPublicEventHost CreateEventHost(string actorType, bool protectsStarts, Contract.BoundScope? publisherScope)
     {
         if (publisherScope is { IsHostIsolated: true })
@@ -334,7 +338,7 @@ public static partial class PostgresPreviewHosting
 
         var pressure = requestEdge?.Pressure;
         var store = new EfStore(create, postgres: true, fenceInBatch: fenceInBatch)
-            { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths };
+            { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = workerPickup?.SharesJobOrigin };
         if (selfSends) await store.EnableRootSelfSendsAsync(cancellationToken);
         if (nativeJobs) await store.EnableRootJobsAsync(cancellationToken);
         await store.EnableRootChildrenAsync(cancellationToken);
