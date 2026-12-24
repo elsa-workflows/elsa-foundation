@@ -79,7 +79,12 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
         if (plan.Mode is not (PublishMode.Publish or PublishMode.Bootstrap))
             throw new PublishRefusedException($"A {plan.Mode.Name()} plan pushes nothing.");
 
-        var packages = Match(computation, PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch), packagesDirectory);
+        if (PackProperties.LabelFor(computation, PrereleaseLabel.MainBranch) is not { } label)
+            throw new PublishRefusedException(
+                $"{VersionLineSettings.RelativePath} assigns no prerelease label, so these are stable versions. A stable release promotes a qualified " +
+                "candidate's packages and never publishes a new build (spec 150 GA-002, GA-003). Nothing was pushed.");
+
+        var packages = Match(computation, label, packagesDirectory);
         // The hosted deadline starts in the first step of the publish job and leaves a write-back reserve.
         // Use a separate token for feed work so an elapsed deadline still allows writing the verified prefix.
         using var feedBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

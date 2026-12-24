@@ -11,11 +11,10 @@ namespace Elsa.Versioning.Publisher.Tests.Support;
 /// </summary>
 internal static class SyntheticPackages
 {
-    /// <summary>Packs every package the computation publishes from <paramref name="branch"/> into <paramref name="directory"/>, named as pack names them.</summary>
-    public static void Pack(string directory, VersionComputation computation, string branch, SyntheticRepository repo)
+    /// <summary>Packs every package the computation publishes, with the plan's <paramref name="label"/>, into <paramref name="directory"/>, named as pack names them.</summary>
+    public static void Pack(string directory, VersionComputation computation, string? label, SyntheticRepository repo)
     {
         Directory.CreateDirectory(directory);
-        var label = PackProperties.LabelFor(computation, branch);
         foreach (var package in computation.Packages.Where(package => package.Affected))
         {
             var version = PackProperties.VersionOf(package, label);

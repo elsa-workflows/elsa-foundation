@@ -5,7 +5,7 @@ using Elsa.Versioning.Publisher;
 // #2083). See ../README.md, Publishing.
 //
 // Usage: dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- plan \
-//          --ref <GITHUB_REF> --output <dir> [--commit <revision>] [--bootstrap true|false] [--solution <file>] [--repo <dir>] \
+//          --ref <GITHUB_REF> --output <dir> [--commit <revision>] [--bootstrap true|false] [--candidate true|false] [--solution <file>] [--repo <dir>] \
 //          [--remote <name>] [--force-advance <ids> --force-reason <text>] [--github-output <file>] [--summary <file>]
 //        dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- publish \
 //          --ref <GITHUB_REF> --plan-dir <dir> --feed <service index URL> --api-key-env <variable> [--commit <revision>] [--repo <dir>] \
@@ -19,13 +19,13 @@ using Elsa.Versioning.Publisher;
 // commit not on main); 2 invalid input or usage.
 
 const string Usage =
-    "Usage: plan --ref <ref> --output <dir> [--commit <revision>] [--bootstrap true|false] [--solution <file>] [--repo <dir>] [--remote <name>] " +
+    "Usage: plan --ref <ref> --output <dir> [--commit <revision>] [--bootstrap true|false] [--candidate true|false] [--solution <file>] [--repo <dir>] [--remote <name>] " +
     "[--force-advance <ids> --force-reason <text>] [--github-output <file>] [--summary <file>] | " +
     "publish --ref <ref> --plan-dir <dir> --feed <url> --api-key-env <variable> [--commit <revision>] [--repo <dir>] [--remote <name>] [--verify-evidence true] [--evidence-deadline <unix-seconds>] [--summary <file>] | " +
     "repair --ref <ref> --commit <revision> --reason <text> --actor <name> [--repo <dir>] [--remote <name>] [--summary <file>] " +
     "(--package-id <id> --feed <url> --api-key-env <variable> [--version <version>] | --main-commit <commit>)";
 
-string[] planOptions = ["--ref", "--output", "--commit", "--bootstrap", "--solution", "--repo", "--remote", "--force-advance", "--force-reason", "--github-output", "--summary"];
+string[] planOptions = ["--ref", "--output", "--commit", "--bootstrap", "--candidate", "--solution", "--repo", "--remote", "--force-advance", "--force-reason", "--github-output", "--summary"];
 string[] publishOptions = ["--verify-evidence", "--evidence-deadline", "--ref", "--plan-dir", "--feed", "--api-key-env", "--commit", "--repo", "--remote", "--summary"];
 string[] repairOptions = ["--ref", "--reason", "--actor", "--package-id", "--version", "--main-commit", "--feed", "--api-key-env", "--commit", "--repo", "--remote", "--summary"];
 
@@ -43,6 +43,12 @@ try
         _ => throw new ArgumentException($"Name a command, plan, publish or repair. {Usage}")
     });
     string Required(string name) => options.GetValueOrDefault(name) is { Length: > 0 } value ? value : throw new ArgumentException($"{command} needs {name}. {Usage}");
+    bool Flag(string name) => (options.GetValueOrDefault(name) ?? "false") switch
+    {
+        "true" => true,
+        "false" or "" => false,
+        var other => throw new ArgumentException($"{name} is true or false, not '{other}'.")
+    };
     var repository = options.GetValueOrDefault("--repo") ?? Directory.GetCurrentDirectory();
     var state = new GitPublishState(repository, options.GetValueOrDefault("--remote") ?? GitPublishState.DefaultRemote);
 
@@ -53,12 +59,8 @@ try
                 repository,
                 Required("--ref"),
                 options.GetValueOrDefault("--commit") ?? "HEAD",
-                (options.GetValueOrDefault("--bootstrap") ?? "false") switch
-                {
-                    "true" => true,
-                    "false" or "" => false,
-                    var other => throw new ArgumentException($"--bootstrap is true or false, not '{other}'.")
-                },
+                Flag("--bootstrap"),
+                Flag("--candidate"),
                 Forced(options.GetValueOrDefault("--force-advance") ?? string.Empty, options.GetValueOrDefault("--force-reason") ?? string.Empty),
                 Required("--output"),
                 options.GetValueOrDefault("--solution") ?? "Elsa.Server.slnx",

@@ -145,6 +145,42 @@ class WorkflowGuardTests(unittest.TestCase):
         packages = (SCRIPT.parents[2] / ".github/workflows/studio-packages.yml").read_text()
         self.assertNotIn("\n  push:", packages.split("env:", 1)[0])
 
+    def test_studio_versions_and_the_refusal_to_publish_a_stable_build(self) -> None:
+        workflow = (SCRIPT.parents[2] / ".github/workflows/studio-packages.yml").read_text()
+        step = workflow.split("\n        id: version\n", 1)[1].split("\n      - ", 1)[0]
+        script = "git() { :; }\n" + dedent(step.split("        run: |\n", 1)[1])
+        cases = (
+            ("none", "false", "branch", "main", "", "4.0.0-preview.17"),
+            ("none", "false", "branch", "feat/some_fix", "", "4.0.0-some-fix.17"),
+            ("none", "false", "branch", "release/4.0", "", "4.0.0"),
+            ("feedz-preview", "true", "branch", "main", "4.0.0-preview.18", "4.0.0-preview.18"),
+            ("feedz-preview", "false", "branch", "main", "4.0.0-preview.18", None),
+            ("feedz-preview", "true", "branch", "release/4.0", "4.0.0-preview.18", None),
+            ("public-release", "true", "tag", "v4.0.0", "", None),
+            ("public-release", "true", "branch", "release/4.0", "", None),
+        )
+        for target, enabled, ref_type, ref_name, preview, version in cases:
+            with self.subTest(target=target, enabled=enabled, ref=ref_name), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "output"
+                result = subprocess.run(["bash", "-c", script], env=os.environ | {
+                    "PUBLISH_TARGET": target,
+                    "PUBLISHING_ENABLED": enabled,
+                    "PREVIEW_VERSION": preview,
+                    "GITHUB_REF_TYPE": ref_type,
+                    "GITHUB_REF_NAME": ref_name,
+                    "GITHUB_SHA": SHA,
+                    "GITHUB_RUN_NUMBER": "17",
+                    "GITHUB_OUTPUT": str(output),
+                    "GITHUB_STEP_SUMMARY": os.devnull,
+                    "base_version": "4.0.0",
+                }, capture_output=True, text=True, check=False)
+                if version is None:
+                    self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                    self.assertFalse(output.exists())
+                else:
+                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                    self.assertIn(f"version={version}\n", output.read_text())
+
     def test_studio_registry_writes_require_immutable_publish_authority(self) -> None:
         workflow = (SCRIPT.parents[2] / ".github/workflows/studio-docker.yml").read_text()
         authority = "inputs.publish == true"
