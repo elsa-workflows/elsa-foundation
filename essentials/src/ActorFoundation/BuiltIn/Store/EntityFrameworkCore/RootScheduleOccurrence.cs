@@ -50,21 +50,17 @@ internal sealed record ScheduledWorkflowBirth(string Reference, Message Creator,
     }
 
     /// <summary>Root birth survives retirement, so an admitted occurrence never depends on an expiring ingress receipt.</summary>
-    internal async Task<bool> ReadReceiptAsync(KernelDb db, string tenant, CancellationToken token,
-        Func<FormattableString, FormattableString>? bindSource = null) =>
-        await ReadAsync(db, tenant, false, token, bindSource) is not null;
+    internal async Task<bool> ReadReceiptAsync(KernelDb db, string tenant, CancellationToken token) =>
+        await ReadAsync(db, tenant, false, token) is not null;
 
-    // Profile 120 proves the one actor birth. The occurrence lineage profile also proves its descendants are retired.
-    internal async Task<bool> IsRetiredAsync(KernelDb db, string tenant, CancellationToken token,
-        Func<FormattableString, FormattableString>? bindSource = null) =>
-        (await ReadAsync(db, tenant, true, token, bindSource))?.Retired == true;
+    // The occurrence's birth and its lineage prove that the actor and its descendants are retired.
+    internal async Task<bool> IsRetiredAsync(KernelDb db, string tenant, CancellationToken token) =>
+        (await ReadAsync(db, tenant, true, token))?.Retired == true;
 
-    private async Task<RootScheduleStatements.OccurrenceBirth?> ReadAsync(KernelDb db, string tenant, bool confirmRetirement, CancellationToken token,
-        Func<FormattableString, FormattableString>? bindSource)
+    private async Task<RootScheduleStatements.OccurrenceBirth?> ReadAsync(KernelDb db, string tenant, bool confirmRetirement, CancellationToken token)
     {
-        var row = await RootScheduleStatements.For(db).ReadOccurrenceBirthAsync(db, Reference, confirmRetirement, bindSource, token);
-        if (!row.SourceReady) throw new StoreFormatException("The pinned schedule store changed during occurrence lookup.");
-        if (row.Reference is null) return null;
+        var row = await RootScheduleStatements.For(db).ReadOccurrenceBirthAsync(db, Reference, confirmRetirement, token);
+        if (row is null) return null;
         if (row.Tenant != tenant || row.Actor != Creator.Target.Id || row.Partition != Creator.Target.Partition || row.Creation != 1 ||
             row.Creator != Creator.InboxKey.Id || row.Fingerprint != Fingerprint)
             throw new StoreFormatException("The scheduled workflow birth differs from its accepted occurrence.");

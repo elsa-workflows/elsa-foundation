@@ -449,8 +449,6 @@ public static partial class NativeExecutableMapper
         internal static string NativeName(string name) =>
             ReservedNames.Contains(name, StringComparer.Ordinal) || name.StartsWith(OwnNamePrefix, StringComparison.Ordinal) ? OwnNamePrefix + name : name;
 
-        private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
-
         private readonly Dictionary<string, RuntimeVariableDeclaration> _variables =
             executable.WorkflowVariables.ToDictionary(variable => variable.VariableKey, StringComparer.Ordinal);
 
@@ -969,7 +967,7 @@ public static partial class NativeExecutableMapper
                     continue;
                 try
                 {
-                    if (JsonSerializer.Deserialize<WorkflowReferencePin>(saved, PayloadOptions) is { Executable: { } identity, Source: { } origin } &&
+                    if (JsonSerializer.Deserialize<WorkflowReferencePin>(saved, JsonBaseline.Options) is { Executable: { } identity, Source: { } origin } &&
                         source.InputBindings.GetValueOrDefault(input.Key) is
                             { Source: RuntimeInputBindingSource.Literal, LiteralValue.ValueKind: JsonValueKind.String } target &&
                         origin.DefinitionId == target.LiteralValue.Value.GetString()?.Trim() &&
@@ -1043,7 +1041,7 @@ public static partial class NativeExecutableMapper
                     throw NativeMappingRefusedException.Binding(node.Id, declaration.Name,
                         "The composite's variable requires a protection policy this host cannot keep. Use an inline variable in this composite.");
                 var name = ContainerName(node.Id, declaration.VariableKey);
-                var material = JsonSerializer.SerializeToNode(declaration, PayloadOptions)!;
+                var material = JsonSerializer.SerializeToNode(declaration, JsonBaseline.Options)!;
                 variables.Add(name, new(material, InitialValue(declaration, node.Id, scope)));
                 _mappedContainerLabels.Add(name, declaration.Name);
             }
@@ -1069,7 +1067,7 @@ public static partial class NativeExecutableMapper
             GraphDescriptor descriptor;
             try
             {
-                descriptor = source.DescriptorPayload.Deserialize<GraphDescriptor>(PayloadOptions)
+                descriptor = source.DescriptorPayload.Deserialize<GraphDescriptor>(JsonBaseline.Options)
                              ?? throw NativeMappingRefusedException.Activity(id, "The GraphActivity descriptor is empty. Publish the workflow again.");
             }
             catch (JsonException invalid)
@@ -1258,7 +1256,7 @@ public static partial class NativeExecutableMapper
             TypeReference? type;
             try
             {
-                type = descriptor.TryGetProperty("type", out var typePayload) ? typePayload.Deserialize<TypeReference>(PayloadOptions) : null;
+                type = descriptor.TryGetProperty("type", out var typePayload) ? typePayload.Deserialize<TypeReference>(JsonBaseline.Options) : null;
             }
             catch (JsonException)
             {

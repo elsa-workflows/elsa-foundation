@@ -77,9 +77,8 @@ internal static partial class WorkbenchChecks
             var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(actorDatabase.ConnectionString).Options;
             var published = EmbeddedTenant.Bind("default");
             var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
-            var store = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType,
-                protectsStarts: true, publisherScope: published), postgres: true);
-            var reads = await store.OpenPreviewRootReadsAsync(cancellationToken: token);
+            KernelDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WorkflowActorType.ActorType, protectsStarts: true, publisherScope: published);
+            var reads = await Kernel.Native.Run.ProductStore.OpenReadsAsync(new EfStore(Open, postgres: true), Open, token);
             Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&
                     await reads.GetAsync(test, new(testActor), token) is { Header.Status: Contract.ActorStatus.Finished },
                 "the configured PostgreSQL Actor database contains both exact completed hosted workflow executions.");

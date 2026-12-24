@@ -112,9 +112,9 @@ internal static partial class WorkbenchChecks
         {
             var options = new DbContextOptionsBuilder<KernelDb>();
             if (postgres)
-                return KernelDb.ForPostgresRootShipped(options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES")).Options);
+                return KernelDb.ForRoots(options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_WORKBENCH_ACTOR_POSTGRES")).Options);
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, ForeignKeys = true, Pooling = false }.ToString());
-            return KernelDb.ForSqliteRootRuntime(options.Options, new());
+            return KernelDb.ForRoots(options.Options);
         }
 
         async Task<long> CountAsync()

@@ -284,7 +284,7 @@ internal static class KeyedRootChecks
         var ingress = await sqlite.OpenIngressWithOperatorsAsync(Authorize, token);
         var sqliteOptions = new DbContextOptionsBuilder<KernelDb>().UseSqlite(new SqliteConnectionStringBuilder
             { DataSource = file, ForeignKeys = true, Pooling = false }.ToString()).Options;
-        return new(() => KernelDb.ForSqliteRootShipped(sqliteOptions), ingress, sqlite.CreateReads(),
+        return new(() => KernelDb.ForRoots(sqliteOptions), ingress, sqlite.CreateReads(),
             sqlite.ReadClockAsync,
             async ct =>
             {

@@ -25,17 +25,6 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0048 | [Container Output Captures Resolve Through Producer-Visible Variable Frames](0048-container-output-captures-resolve-through-producer-visible-variable-frames.md) | Accepted |
 | 0050 | [Author-requested forward workflow versions preserve automatic assignment](0050-author-requested-forward-workflow-versions.md) | Proposed |
 | 0051 | [Interactive design commands recover from authoritative state](0051-interactive-design-commands-recover-from-authoritative-state.md) | Accepted |
-| 0052 | [Execution evidence is checkpoint-atomic and delivered at least once](0052-execution-evidence-is-checkpoint-atomic-and-at-least-once-delivered.md) | Proposed |
-| 0053 | [Execution evidence capture is explicitly session-scoped](0053-execution-evidence-capture-is-explicitly-session-scoped.md) | Proposed |
-| 0054 | [Execution evidence kinds form a governed extensible catalog](0054-execution-evidence-kinds-form-a-governed-extensible-catalog.md) | Proposed |
-| 0055 | [Execution Evidence integrates through domain-owned adapters](0055-execution-evidence-integrates-through-domain-owned-adapters.md) | Proposed |
-| 0056 | [Execution evidence value capture is explicit and lean](0056-execution-evidence-value-capture-is-explicit-and-lean.md) | Proposed |
-| 0057 | [Execution Evidence API exposes neutral verification primitives](0057-execution-evidence-api-exposes-neutral-verification-primitives.md) | Proposed |
-| 0058 | [Negative evidence claims require a complete gap-free range](0058-negative-evidence-claims-require-a-complete-gap-free-range.md) | Proposed |
-| 0059 | [Execution evidence retention is session-centric](0059-execution-evidence-retention-is-session-centric.md) | Proposed |
-| 0060 | [Execution evidence ordering is workflow-local and causal](0060-execution-evidence-ordering-is-workflow-local-and-causal.md) | Proposed |
-| 0061 | [Baseline execution evidence records committed semantic transitions](0061-baseline-execution-evidence-records-committed-semantic-transitions.md) | Proposed |
-| 0062 | [Execution Evidence starts in memory and adds Groundwork durability](0062-execution-evidence-starts-in-memory-and-adds-groundwork-durability.md) | Proposed |
 | 0063 | [BPMN moves to a host-agnostic library](0063-bpmn-moves-to-a-host-agnostic-library.md) | Accepted |
 | 0064 | [Flowchart Infers Joins From Propagated Dead Paths](0064-flowchart-infers-joins-from-propagated-dead-paths.md) | Proposed |
 | 0066 | [Reusable-Activity Publication Orders Its Writes Instead of Requiring One Transaction](0066-reusable-activity-publication-orders-writes-instead-of-one-transaction.md) | Accepted |

@@ -7,6 +7,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using System.Text.Json.Serialization;
 using System.Security.Cryptography;
+using Elsa.Serialization.Core;
 
 namespace Elsa.Activities.Http.Kernel;
 
@@ -15,8 +16,6 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
 {
     internal const int MaxKeys = 17;
 
-    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-
     internal static HttpPreparedWaitPlan? Read(RuntimeStandaloneIngressSource source)
     {
         if (!source.CanonicalPayload.TryGetProperty("waitCandidate", out var saved) ||
@@ -24,9 +23,9 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
             !source.CanonicalPayload.TryGetProperty("submittedIntent", out var intent)) return null;
         try
         {
-            if (saved.Deserialize<RuntimeIngressWaitCandidate>(Web) is not { Input: { } input, ObservedWaits.Count: 0 } candidate ||
+            if (saved.Deserialize<RuntimeIngressWaitCandidate>(JsonBaseline.Options) is not { Input: { } input, ObservedWaits.Count: 0 } candidate ||
                 candidate.Metadata.GetValueOrDefault(RuntimeMetadataKeys.StandaloneHttpExactPath) is not { } path ||
-                input.Deserialize<CapturedRequest>(Elsa.Serialization.Core.JsonBaseline.Options) is not { Method.Length: > 0, Headers: not null, RouteData: not null } request ||
+                input.Deserialize<CapturedRequest>(JsonBaseline.Options) is not { Method.Length: > 0, Headers: not null, RouteData: not null } request ||
                 !SafeRelativePath(path) ||
                 intent.GetProperty("method").GetString() != request.Method ||
                 !string.Equals(request.Path, path, StringComparison.OrdinalIgnoreCase) ||
@@ -50,7 +49,7 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
             };
             if (ResolvedPaths(path) is not { } variants) return null;
             var literal = HttpWorkflowKeys.Literal(request.Method, path);
-            var deliveries = new List<RuntimePreparedRequestWait> { new(literal, JsonSerializer.Serialize(model)) };
+            var deliveries = new List<RuntimePreparedRequestWait> { new(literal, JsonSerializer.Serialize(model, JsonBaseline.Options)) };
             var matches = template.Segments.Any(segment => segment.Kind == HttpRouteSegmentKind.Parameter)
                 ? HttpWorkflowKeys.ForRoute(request.Method, template, names)
                 : null;
@@ -61,7 +60,7 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
                 var key = HttpWorkflowKeys.Resolved(request.Method, variant);
                 // A stamped alternate is the same template for a different case-sensitive parameter value.
                 // An unstamped or differently stamped alternate could belong to another template's literal.
-                deliveries.Add(new(key, key == matches ? JsonSerializer.Serialize(model with { RouteValues = names }) : null, suffix, alternate));
+                deliveries.Add(new(key, key == matches ? JsonSerializer.Serialize(model with { RouteValues = names }, JsonBaseline.Options) : null, suffix, alternate));
             }
             // The existing hashed alias can coincide with a literal '#<digest>' activity. A resolved key
             // which cannot be checked as a concrete path is likewise unsafe for a new source.

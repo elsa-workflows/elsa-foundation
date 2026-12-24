@@ -40,7 +40,7 @@ const projects = [
 ].map(rel).sort();
 const packages = [
   ...walk(moduleSourceRoots, name => name === "package.json"),
-  ...walk([join(studioRoot, "examples")], name => name === "package.json")
+  ...walk([join(studioRoot, "ui"), join(studioRoot, "examples")], name => name === "package.json")
 ].map(rel).sort();
 const packageManifests = new Map(packages.map(path => [
   JSON.parse(readFileSync(join(repoRoot, path), "utf8")).name,

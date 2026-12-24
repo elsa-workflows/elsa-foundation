@@ -780,7 +780,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     {
         if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(message);
         Kinds.RequireApplicationSend(message.Kind);
-        return InsertAsync(message.AsOrdinary(), cancellationToken);
+        return InsertAsync(message.AsOrdinary());
     }
 
     private long _eventSerial;
@@ -967,7 +967,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
         }
     }
 
-    private ValueTask<bool> InsertAsync(Message message, CancellationToken cancellationToken)
+    private ValueTask<bool> InsertAsync(Message message)
     {
         lock (_gate)
         {

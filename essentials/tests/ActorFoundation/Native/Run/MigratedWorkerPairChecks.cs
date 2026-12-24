@@ -65,11 +65,10 @@ internal static class MigratedWorkerPairChecks
         {
             options.UseNpgsql(Environment.GetEnvironmentVariable("KERNEL_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set KERNEL_PREVIEW_POSTGRES to a fresh database."));
-            return () => KernelDb.ForPostgresRootShipped(options.Options, host);
+            return () => KernelDb.ForRoots(options.Options, host);
         }
         options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString());
-        var definitions = new SqliteAdmissionDefinitions();
-        return () => KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: host);
+        return () => KernelDb.ForRoots(options.Options, publicEventHost: host);
     }
 
     private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(

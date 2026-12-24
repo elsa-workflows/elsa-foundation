@@ -53,7 +53,7 @@ public sealed partial class EfStore
     // commit share one pinned transaction.
     // Release ends the transaction if it is still open and gives its connection back. A commit that fails or does not
     // land calls it before the failure is handled, because that handling reads the fence on another connection.
-    private sealed record PinnedCommit(DbTransaction Transaction, uint? Marker, Func<ValueTask> Release);
+    private sealed record PinnedCommit(DbTransaction Transaction, Func<ValueTask> Release);
 
     private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null,
         PinnedCommit? pinned = null, MySqlSessionAbort? abort = null)
@@ -69,19 +69,13 @@ public sealed partial class EfStore
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
         RequireOrdinaryJournals(db, batch, root);
         db.Database.AutoSavepointsEnabled = false;
-        // An already-open connection can have a caller's active reader, which prevents unregistering a temporary function.
-        var formatFunction = db.Database.IsSqlite() && !db.UsesSqliteShippedInstall &&
-            db.RequiredFormat == StoreFormat.Current &&
-            db.Database.GetDbConnection() is SqliteConnection { State: ConnectionState.Closed } connection
-            ? SqliteOwnedFormat.NameFor(connection) : null;
         await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         await using var transaction = joined is null
             ? await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken))
             : await db.Database.UseTransactionAsync(joined, cancellationToken)
                 ?? throw new InvalidOperationException("The actor store could not join the shared transaction.");
-        if (formatFunction is null) await RequireSqliteOperationalFormatAsync(db, cancellationToken);
+        await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         long? checkedMarkTime = null;
-        uint? marker = null;
         if (root is PostgresMarkPreparation marks)
         {
             // The ordered pin prepares the exact mark binding and can check an unchanged fence in checked mode.
@@ -94,34 +88,27 @@ public sealed partial class EfStore
             }
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
-        else if (pinned is not null)
-            marker = db.RootCommitMarker = pinned.Marker;
-        else if (db.Database.IsNpgsql() && (db.UsesRootParkOpening || root is not null && db.UsesRootRetirement))
-            marker = await PinRootNamespaceForCommitAsync(db, batch, cancellationToken, sharedInline: borrowed is not null);
-        if (db.UsesRootScheduleInventory && root is RootCheckpoints qualifiedRoots) root = qualifiedRoots.BindRefusalSource(marker);
-        (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, marker, cancellationToken);
+        else if (pinned is null && db.Database.IsNpgsql() && (db.HoldsRoots || root is not null))
+            await LockFormatForCommitAsync(db, cancellationToken, sharedInline: borrowed is not null);
+        (batch, root, var retentionRefusals) = await BindRetentionPoliciesAsync(db, batch, root, cancellationToken);
         var publications = (root as RootCheckpoints)?.Publications;
-        var keeping = db.UsesRootPublicEventStarts && root is RootCheckpoints
+        var keeping = db.HoldsRoots && root is RootCheckpoints
             ? batch.Turns.Where(turn => !turn.Unsubscribe).SelectMany(turn => turn.Subscribed)
                 .DistinctBy(wait => (wait.Key, wait.Instance, wait.Wait))
                 .Where(wait => wait.FoundationKeepsEvents && waits[(wait.Key, wait.Instance, wait.Wait)]).ToArray()
             : [];
-        Func<FormattableString, FormattableString>? bindEventSource = null;
-        if (postgres && (publications is { Count: > 0 } || keeping.Length != 0))
-            bindEventSource = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, cancellationToken);
-        if (postgres && db.UsesRootLiveEventWaits && (waits.Count != 0 || publications is { Count: > 0 }))
+        if (postgres && db.HoldsRoots && (waits.Count != 0 || publications is { Count: > 0 }))
         {
             var keys = waits.Keys.Select(wait => wait.Key);
             if (publications is { Count: > 0 }) keys = keys.Concat(publications.Select(publication => publication.Event.Key));
             await RootAdmissionStatements.For(db).LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
         }
         IReadOnlyList<SubscriptionRow> newKeeping = keeping.Length == 0 ? [] :
-            await RootPublicEventLiveWaits.NewAsync(db, keeping, bindEventSource, cancellationToken);
+            await RootPublicEventLiveWaits.NewAsync(db, keeping, cancellationToken);
         if (root is RootPublicationCheckpoint eventCheckpoint)
-            await eventCheckpoint.PrepareAsync(db, marker, cancellationToken);
+            await eventCheckpoint.PrepareAsync(db, cancellationToken);
         var commands = new List<OwnedCommand>();
         var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
-        if (formatFunction is not null) c.Statement(SqliteOwnedFormat.Check(formatFunction), Expect.Skip);
         var window = batch.Window;
         if (abort is not null) c.Statement("SET " + MySqlSessionAbort.IdleLimit(batch.Lease));       // in the fence's own round trip
         // The fence is the first write (E9: the partition rows are locked first, k of them in ascending partition id).
@@ -146,8 +133,8 @@ public sealed partial class EfStore
         var rows = new RowGroups(dialect, db.Model, exact)
         {
             KeepsTenantRuns = KeepsTenantRuns(db),
-            SequencedJournal = db.UsesRootSequencedJournal ? WorkflowHistoryStatements.For(db) : null,
-            Playback = db.UsesRootPlayback ? db.UsesRootPlaybackDescendants ? 2 : 1 : 0
+            SequencedJournal = db.HoldsRoots ? WorkflowHistoryStatements.For(db) : null,
+            Playback = db.HoldsRoots ? 2 : 0
         };
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
@@ -214,9 +201,7 @@ public sealed partial class EfStore
         var (now, seqs) = (checkedMarkTime ?? 0L, new List<long>());
         foreach (var command in commands)
         {
-            Ran result;
-            using (var sqliteFormat = formatFunction is not null && command.HasFence ? new SqliteOwnedFormat(db, formatFunction) : null)
-                result = await RunAsync(db, dialect, command, cancellationToken, sqliteFormat);
+            var result = await RunAsync(db, dialect, command, cancellationToken);
             if (!result.Landed)
             {
                 // A count that did not match while every fence held, in an owned batch with bound keys: a key outside the
@@ -232,34 +217,26 @@ public sealed partial class EfStore
         if (batch.ClearJobTrials.Count != 0 && !await ClearJobTrialsAsync(db, batch, cancellationToken))
             return new Committed(false, 0, []);
         if (root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
-        if (db.UsesRootWorkerAssignments && !await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
+        if (db.HoldsRoots && !await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
             return new Committed(false, 0, []);
         if (newKeeping.Count != 0)
-            await RootPublicEventLiveWaits.CaptureAsync(db, newKeeping, now, bindEventSource, cancellationToken);
+            await RootPublicEventLiveWaits.CaptureAsync(db, newKeeping, now, cancellationToken);
         if (publications is { Count: > 0 })
         {
-            if (db.UsesRootPagedPublicEvents)
+            var bridgeTenant = await RootAuthoredStandaloneEvents.ReadTenantAsync(db, cancellationToken);
+            var authorities = FoundationMetadataLimits.MaxTurnSends;
+            long authorityBytes = FoundationMetadataLimits.MessageContentBytes;
+            foreach (var publication in publications)
             {
-                var bridgeTenant = db.UsesAuthoredStandaloneEvents
-                    ? await RootAuthoredStandaloneEvents.ReadTenantAsync(db, bindEventSource, cancellationToken)
-                    : null;
-                var authorities = FoundationMetadataLimits.MaxTurnSends;
-                long authorityBytes = FoundationMetadataLimits.MessageContentBytes;
-                foreach (var publication in publications)
-                {
-                    var ticket = RootPublicEventTicket.Authored(publication.Event, publication.Ticket, now);
-                    var staged = await RootEventStarts.StageMatchesAsync(db, publication.Event.FoundationTenant!, ticket, authorities,
-                        authorityBytes, bindEventSource, cancellationToken);
-                    authorities -= staged.Count;
-                    authorityBytes -= staged.Bytes;
-                    await ticket.EnqueueAsync(db, bindEventSource, cancellationToken);
-                    if (bridgeTenant is not null)
-                        await RootAuthoredStandaloneEvents.CaptureAsync(db, publication.Root, ticket, bridgeTenant, bindEventSource, cancellationToken);
-                }
+                var ticket = RootPublicEventTicket.Authored(publication.Event, publication.Ticket, now);
+                var staged = await RootEventStarts.StageMatchesAsync(db, publication.Event.FoundationTenant!, ticket, authorities,
+                    authorityBytes, cancellationToken);
+                authorities -= staged.Count;
+                authorityBytes -= staged.Bytes;
+                await ticket.EnqueueAsync(db, cancellationToken);
+                if (bridgeTenant is not null)
+                    await RootAuthoredStandaloneEvents.CaptureAsync(db, publication.Root, ticket, bridgeTenant, cancellationToken);
             }
-            else
-                await RootEventAdmission.PublishAuthoredAsync(db, publications.Select(publication => publication.Event).ToArray(),
-                    now, bindEventSource, cancellationToken);
         }
         if (PastCommitStep(sentAt, batch) || abort?.TryCommit(batch.Lease) == false) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
@@ -327,8 +304,7 @@ public sealed partial class EfStore
     private readonly record struct Ran(bool Landed, bool FenceHeld, long Now, List<long> Seqs);
 
     /// <summary>Runs one command and reads its result sets in order. Not landed when a count did not match.</summary>
-    private async Task<Ran> RunAsync(KernelDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken,
-        SqliteOwnedFormat? sqliteFormat = null)
+    private async Task<Ran> RunAsync(KernelDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
     {
         var (text, parameters) = command.Render(dialect.Prelude);
         var builder = db.GetService<IRelationalCommandBuilderFactory>().Create().Append(text);
@@ -358,16 +334,6 @@ public sealed partial class EfStore
             }
             if (landed) while (await data.NextResultAsync(cancellationToken)) { }
         }
-        catch (SqliteException) when (sqliteFormat?.Refusal is not null)
-        {
-            landed = false;
-            throw sqliteFormat.Refusal;
-        }
-        catch (SqliteException error) when (sqliteFormat is not null && MissingVersionTable(error))
-        {
-            landed = false;
-            throw new StoreFormatException("The kernel store version marker table is missing.", error);
-        }
         catch (Exception e) when (dialect.NotLanded(e)) { (landed, held) = (false, dialect.FenceHeldAfter(e) ?? held); }
         finally
         {
@@ -378,49 +344,6 @@ public sealed partial class EfStore
                 catch (System.Data.Common.DbException) when (!landed) { }
         }
         return new(landed, held, now, seqs);
-    }
-
-    private sealed class SqliteOwnedFormat : IDisposable
-    {
-        // Microsoft.Data.Sqlite keeps a registration entry even after removing a function, so one name is reused on every
-        // connection. It is random once per process: a caller's own function on a borrowed connection cannot have it, and
-        // the commit's text, which names it, stays the same from one commit to the next.
-        private static readonly string ProcessName = $"kernel_require_owned_format_{Guid.NewGuid():N}";
-
-        internal static string NameFor(SqliteConnection connection) => ProcessName;
-
-        internal static string Check(string function) => $"""
-            SELECT {function}(COUNT(*), MIN("StoreSchema"), MIN("MessageProtocol"), MIN("JournalCodec"))
-            FROM "KernelStoreVersions" WHERE "Id" = {StoreVersionEntity.MarkerId}
-            """;
-
-        private readonly SqliteConnection connection;
-        private readonly string function;
-        internal Exception? Refusal { get; private set; }
-
-        internal SqliteOwnedFormat(KernelDb db, string function)
-        {
-            this.function = function;
-            connection = (SqliteConnection)db.Database.GetDbConnection();
-            // The in-batch check aborts inside SQLite before the driver can step the fence or a later write.
-            connection.CreateFunction<long, int?, int?, int?, int>(function, (count, schema, protocol, codec) =>
-            {
-                if (count > 1)
-                {
-                    Refusal = new InvalidOperationException("The kernel store contains more than one version marker.");
-                    throw Refusal;
-                }
-                try { RequireSnapshotFormat(db, schema, protocol, codec, definitionStamp: null); }
-                catch (StoreFormatException refusal)
-                {
-                    Refusal = refusal;
-                    throw;
-                }
-                return 1;
-            });
-        }
-
-        public void Dispose() => connection.CreateFunction<long, int?, int?, int?, int>(function, null);
     }
 
     // ---- K1: the set operations over an owned set of virtual partitions, each one statement (PARTITIONS.md) --------------

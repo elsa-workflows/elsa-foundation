@@ -38,8 +38,8 @@ Reusable Hosting code:
 - maps core Studio APIs, active-shell APIs, CShell endpoints and static assets; and
 - falls back to `studio/index.html` for SPA deep links.
 
-Hosting also owns the prebuilt standard browser payload under `/studio`, its Client source tree and shared
-StudioSdk/StudioUi facades. Web carries no second shell source or payload. The React entry point is
+Hosting also owns the prebuilt standard browser payload under `/studio`, its Client source tree and
+the StudioSdk facade. The shared UI kit is its own package, [`ui`](../ui/README.md). Web carries no second shell source or payload. The React entry point is
 [`main.tsx`](../src/essentials/Elsa.Studio.Hosting/Client/src/main.tsx). [`App.tsx`](../src/essentials/Elsa.Studio.Hosting/Client/src/app/App.tsx) owns shell boot, authentication gating, manifest loading, client-side route selection, the host frame, and host-owned pages.
 
 CShells controls which backend features are active for a shell. Web additionally composes Nuplane package

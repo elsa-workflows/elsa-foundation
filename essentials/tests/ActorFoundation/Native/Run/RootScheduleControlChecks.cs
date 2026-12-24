@@ -61,7 +61,6 @@ internal static class RootScheduleControlChecks
         var pg = postgres ? await PostgresPreviewHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
         Contract.IIngress ingress = pg is null ? await sqlite!.OpenIngressAsync(token) : pg;
         Contract.IActorReads reads = pg is null ? sqlite!.CreateReads() : pg;
-
         await ProductStore.BindScheduleOwnerAsync(Open, schedule.Type, token);
         Require(await Apply(3, Control.Stop) is { Outcome: Outcome.Applied, Actor: null }, "Stop before first Set persists without a root");
         Require(await Apply(3, Control.Stop) is { Outcome: Outcome.Duplicate, Actor: null }, "identical Stop retries the unbound receipt");
@@ -151,7 +150,7 @@ internal static class RootScheduleControlChecks
 
         KernelDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActor.WorkflowActor.ActorType, protectsStarts: false)
-            : KernelDb.ForSqliteRootRuntime(options.Options, new SqliteAdmissionDefinitions());
+            : KernelDb.ForRoots(options.Options);
 
         async Task<bool> StoppedAsync()
         {

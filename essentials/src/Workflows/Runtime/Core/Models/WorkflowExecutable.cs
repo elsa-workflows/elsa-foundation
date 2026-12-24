@@ -164,6 +164,7 @@ public sealed class WorkflowExecutable
     public WorkflowValuePolicies ValuePolicies { get; }
 
     /// <summary>The workflow's choice to record the values of its runs, or <see langword="null"/> when it made none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ValueRecordingPolicy? ValueRecording { get; }
     public IReadOnlyCollection<WorkflowExecutableDependency> Dependencies { get; }
 

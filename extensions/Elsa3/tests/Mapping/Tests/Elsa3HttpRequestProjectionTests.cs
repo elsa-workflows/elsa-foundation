@@ -181,8 +181,8 @@ public sealed class Elsa3HttpRequestProjectionTests
     [Fact]
     public async Task An_output_captured_into_a_container_variable_is_not_representable()
     {
-        var container = Sequence("scope", Activity("read", "Elsa.ReadLine", ("result", Captured("local"))));
-        container.AdditionalProperties["variables"] = JsonSerializer.SerializeToElement(new[] { new { id = "local", name = "local", typeName = "String" } });
+        var container = Sequence("scope", Activity("send", "Elsa.SendHttpRequest", ("url", Literal("https://example.org")), ("statusCode", Captured("local", "Int32"))));
+        container.AdditionalProperties["variables"] = JsonSerializer.SerializeToElement(new[] { new { id = "local", name = "local", typeName = "Int32" } });
 
         var result = await ConvertAsync(Sequence("root", container));
 

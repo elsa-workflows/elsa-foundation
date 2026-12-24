@@ -178,8 +178,8 @@ internal static class PostgresHeldCallerChecks
             }
             Require(await PendingAsync(runningJob.Actor.Id) == 0 && service.LastError is null,
                 "the running job stops with the Faulted end and its late input settles nothing");
-            var operators = await store.OpenSelectedRootIngressAsync(WorkflowActor.WorkflowActor.ActorType, TimeSpan.FromHours(1),
-                (bound, _) => ReferenceEquals(bound, scope), stop, (bound, _) => ReferenceEquals(bound, scope));
+            var operators = ProductStore.OpenIngress(Open, WorkflowActor.WorkflowActor.ActorType,
+                (bound, _) => ReferenceEquals(bound, scope), (bound, _) => ReferenceEquals(bound, scope));
             var selection = (await foundation.GetAsync(scope, besideJob, stop))!.Selection;
             Require((await operators.SendAsync(scope, new Contract.Target.Ref(besideJob), "delete-beside", Contract.Kinds.Delete,
                     System.Text.Json.JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome ==

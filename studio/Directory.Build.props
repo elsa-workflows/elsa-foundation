@@ -27,7 +27,7 @@
          from the default item globs keeps dev-only files (package.json, tsconfig.json,
          etc.) out of publish output, which otherwise collide across projects with
          NETSDK1152 during `dotnet publish`. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Client\**;StudioSdk\**;StudioUi\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Client\**;StudioSdk\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">

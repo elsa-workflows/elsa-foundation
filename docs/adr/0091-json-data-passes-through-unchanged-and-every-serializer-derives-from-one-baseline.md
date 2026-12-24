@@ -5,6 +5,10 @@ Status: accepted (2026-11-20; proposed 2026-10-27); hash-input amendment accepte
 Amendment (hash input): every hash over JSON goes through one hash input, hashed over the canonical form, and
 is frozen from Elsa 4's first stable release. It replaces the frozen per-hash options of decisions 1 and 7.
 
+Amendment (enforcement, 2026-12-24, #6738): `JsonSourceRuleTests` replaces the deviation register, the legacy list and the
+hash register that decisions 6 and 7 describe. Option sets start from the baseline, and the test lists the few files that
+cannot, each with its reason. Fixed examples pin the stored hashes. See [the JSON rules](../serialization.md#json-rules).
+
 It answers whether JSON property names keep their exact casing everywhere.
 
 Related:

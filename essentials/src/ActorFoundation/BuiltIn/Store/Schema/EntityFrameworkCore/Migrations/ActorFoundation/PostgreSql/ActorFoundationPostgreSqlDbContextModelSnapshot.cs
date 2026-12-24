@@ -92,26 +92,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     b.ToTable("FoundationActorList", (string)null);
                 });
 
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ActorViewEntity", b =>
-                {
-                    b.Property<string>("Instance")
-                        .HasColumnType("text")
-                        .UseCollation("C");
-
-                    b.Property<int>("Commits")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Partition")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("Revision")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Instance");
-
-                    b.ToTable("Views", (string)null);
-                });
-
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.AuthoredEventHostEntity", b =>
                 {
                     b.Property<bool>("Singleton")
@@ -1480,19 +1460,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                             t.HasCheckConstraint("CK_FoundationPreparedWaitReceipts_Request", "length(\"Request\") = 64");
                         });
-                });
-
-            modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProjectionEntity", b =>
-                {
-                    b.Property<int>("Partition")
-                        .HasColumnType("integer");
-
-                    b.Property<long>("Position")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Partition");
-
-                    b.ToTable("Projections", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.ProtectedTimedJobEntity", b =>

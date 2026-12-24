@@ -29,22 +29,17 @@ public sealed partial class EfStore
 
     private sealed record RefusedRootInput(WorkerRoot Root, Message Refused) : QualifiedRootCheckpoint(0)
     {
-        internal uint? PostgresMarker { get; init; }
-
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            var sqlite = db.UsesSqliteRootRuntime;
-            if (!db.UsesRootScheduleInventory || !sqlite && (PostgresMarker is null || !db.Database.IsNpgsql()))
-                return false;
             var statements = RootRefusalStatements.For(db);
             var key = Refused.InboxKey;
-            var row = await statements.ReadRefusedAsync(db, Root, key, PostgresMarker, token);
+            var row = await statements.ReadRefusedAsync(db, Root, key, token);
             if (row is null) return false;
             var envelope = key.Scope == 0
-                ? statements.DecodeCreator(row, db.UsesRootChildren) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
+                ? statements.DecodeCreator(row, true) with { FoundationRootBinding = (Root.Actor, Root.Tenant, Root.Reference) }
                 : DecodeRootInput(db, row, Root.Reference, issue: null);
             if (envelope != Refused) return false;
-            return await statements.SettleAsync(db, Root, key, PostgresMarker, keep: row.KeepUntil is not null, token) == 1;
+            return await statements.SettleAsync(db, Root, key, keep: row.KeepUntil is not null, token) == 1;
         }
     }
 }

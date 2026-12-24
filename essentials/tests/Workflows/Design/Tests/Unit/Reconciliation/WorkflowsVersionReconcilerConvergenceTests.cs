@@ -1,7 +1,9 @@
+using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Events.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Primitives.Versioning;
+using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Reconciliation;
@@ -21,6 +23,7 @@ using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Elsa.Workflows.Design.Tests.Unit.Reconciliation;
@@ -292,7 +295,9 @@ public sealed class WorkflowsVersionReconcilerConvergenceTests : IAsyncLifetime
         new HandlingPublisher<WorkflowVersionsReconciling>(new WorkflowVersionsReconcilingHandler(
             services.GetRequiredService<IWorkflowDefinitionFactory>(),
             services.GetRequiredService<IWorkflowDefinitionVersionFactory>(),
-            [new StaticWorkflowSource(new WorkflowVersionReconciliationModel(DefinitionId, "Original", null, Version, EmptyState))]));
+            [new StaticWorkflowSource(new WorkflowVersionReconciliationModel(DefinitionId, "Original", null, Version, EmptyState))],
+            services.GetRequiredService<IPayloadSerializer>(),
+            NullLogger<WorkflowVersionsReconcilingHandler>.Instance));
 
     /// <summary>
     /// Swaps the definition's materialization marker for one written from <paramref name="earlierRequest"/>, through the real

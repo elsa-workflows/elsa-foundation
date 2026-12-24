@@ -42,13 +42,11 @@ using Kernel.WorkflowActor;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 using Xunit;
 using Contract = Kernel.Foundation.Contracts;
 using static Elsa.Workflows.Runtime.KernelHost.Tests.Compiled;
@@ -74,9 +72,7 @@ public sealed partial class KernelStandalonePreparedStartTests
     [SkippableFact]
     public Task PostgreSql_standalone_http_replays_the_source_owned_response_without_legacy_runtime()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return QualifyStandaloneHttpAsync(true);
     }
 
@@ -86,9 +82,7 @@ public sealed partial class KernelStandalonePreparedStartTests
     [SkippableFact]
     public Task PostgreSql_standalone_http_hands_an_exact_actor_wait_cohort_off_before_prepared_roots()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(FoundationDatabase)) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(RuntimeDatabase)),
-            "Requires dedicated Foundation and Runtime PostgreSQL databases.");
+        PostgresTestDatabase.RequireServer();
         return QualifyStandaloneHttpAsync(true, actorWaits: true);
     }
 
@@ -96,16 +90,12 @@ public sealed partial class KernelStandalonePreparedStartTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("kernel-standalone-http");
-        try
+        await using (var stores = await KernelTestStores.CreateAsync(postgres, token))
         {
-            var provider = postgres ? "PostgreSql" : "Sqlite";
-            var path = directory is null ? null : Path.Combine(directory.FullName, "foundation.db");
-            var foundation = postgres ? Environment.GetEnvironmentVariable(FoundationDatabase)! : null;
-            var runtime = postgres ? Environment.GetEnvironmentVariable(RuntimeDatabase)!
-                : new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "runtime.db"), Pooling = false }.ToString();
-            if (postgres)
-                Assert.NotEqual(new NpgsqlConnectionStringBuilder(foundation).Database, new NpgsqlConnectionStringBuilder(runtime).Database);
+            var provider = stores.Provider;
+            var path = stores.FoundationPath;
+            var foundation = stores.Foundation;
+            var runtime = stores.Runtime;
             var owner = EmbeddedTenant.Bind(Persistence.Value);
             var expressions = new StandaloneHttpExpressions();
             var proofs = new DelayedFirstBirthAcknowledgement();
@@ -618,7 +608,6 @@ public sealed partial class KernelStandalonePreparedStartTests
             async Task ExpectStatusAsync(HttpResponseMessage result, HttpStatusCode expected) =>
                 Assert.True(result.StatusCode == expected, $"Expected {expected}, got {result.StatusCode}: {await result.Content.ReadAsStringAsync(token)}");
         }
-        finally { directory?.Delete(recursive: true); }
     }
 
     private static ExecutableNode Wait(string id, string eventName) =>

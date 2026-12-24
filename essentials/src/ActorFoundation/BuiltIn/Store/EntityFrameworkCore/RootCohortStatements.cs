@@ -71,20 +71,18 @@ internal sealed class PostgresRootCohortStatements : RootCohortStatements
     internal override string PollFilter(KernelDb db, EfStore store, WorkerRoots roots) =>
         (roots.Discover ? "" : """ AND m."Target" = ANY({4})""") + $"""
              AND m."EventMatch" IS NULL
-             {(db.UsesRootOperatorProtocol ? store.PostgresOperatorPollFilter(db) : "")}
-             {(db.UsesRootChildren && roots.Discover ? RootChildCascadePollFilter : "")}
+             {store.PostgresOperatorPollFilter()}
+             {(roots.Discover ? RootChildCascadePollFilter : "")}
              AND (m."InboxScope" = 0 OR (m."InboxScope" IN ({store.RootInputScopes}) AND EXISTS (
                  SELECT 1 FROM "Instances" i JOIN "FoundationRootBirths" life
                      ON life."Actor" = i."Id" AND life."Partition" = i."Partition" AND life."Creation" = 1
                      AND life."Tenant" = i."FoundationTenant" AND life."Reference" = i."FoundationReference"
                  WHERE i."Id" = m."Target" AND i."Partition" = m."Partition" AND NOT i."Retired"
-                   {(WithholdsParkInputs(db) ? """AND (i."FoundationParkAt" IS NULL OR m."InboxScope" = -4 AND m."Id" LIKE 'operator/%')"""
-                       : db.UsesRootParkOpening && !db.UsesRootParkArrivals ? """AND i."FoundationParkAt" IS NULL"""
-                       : ClearsParkInPages(db) ? RootClearingInputFilter : "")}
-                   {(db.UsesRootComposedParkRecovery ? $"""
-                     AND (i."FoundationParkAt" IS NULL OR m."InboxScope" IN ({ParkInputScopes(db)}) AND (m."ReplyTo" IS NULL OR m."Id" LIKE 'operator/%'))
-                     """ : "")}
-                   {(db.UsesRootChildren ? "AND " + RootChildParkInputs("m", "i") : "")}
+                   {RootClearingInputFilter}
+                   {$"""
+                     AND (i."FoundationParkAt" IS NULL OR m."InboxScope" IN ({ParkInputScopes()}) AND (m."ReplyTo" IS NULL OR m."Id" LIKE 'operator/%'))
+                     """}
+                   {("AND " + RootChildParkInputs("m", "i"))}
                    {store.RootPollCohortFilter(db)})))
             """;
 }

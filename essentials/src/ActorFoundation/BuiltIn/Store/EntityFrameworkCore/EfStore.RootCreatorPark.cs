@@ -2,9 +2,9 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private static string KeptRootCreator(KernelDb db, string row) => $"""
+    private static string KeptRootCreator(string row) => $"""
         ({row}."InboxScope" = 0 AND {row}."Kind" = '{Kinds.Start}' AND {row}."Id" = 'root:' || {row}."Target"
-            {(db.UsesRootAuthoredEvents ? "" : $"AND {row}.\"Sender\" IS NOT NULL")}
+            
             AND {row}."FoundationKeptBy" = {(short)ParkKeepReason.Consumed})
         """;
 
@@ -30,7 +30,7 @@ public sealed partial class EfStore
             Fault: fault, History: start.History, Creation: 1, StartIntent: root.Fingerprint,
             ParentCreation: start.ParentCreation) { FoundationNullState = true };
         if (row != initial || header.TypeData != start.Definition || !StartLabels.Match(header.Labels, start.Labels) ||
-            postgres && _ordinaryRoots?.PublishesAuthoredEvents != true && (!creator.BindFoundationChild || start.Parent is null))
+            postgres && _ordinaryRoots is null && (!creator.BindFoundationChild || start.Parent is null))
             throw RootShape();
         RootChildEffects? effects = null;
         if (creator.BindFoundationChild && start.Parent is not null)
@@ -40,7 +40,7 @@ public sealed partial class EfStore
             effects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends) ?? throw RootShape();
         }
         else if (turn.FoundationRootChildSends is not null) throw RootShape();
-        var jobs = postgres && RootJobsEnabled ? new RootJobState(null, 0) : null;
+        var jobs = postgres ? new RootJobState(null, 0) : null;
         var prepared = PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, null, row.StateVersion, header.TypeData,
             header.Labels, turn.Journal, jobState: jobs, status: row.Status, creatorFault: fault);
         return WithRootChildEffects(prepared, effects, row.Parent);

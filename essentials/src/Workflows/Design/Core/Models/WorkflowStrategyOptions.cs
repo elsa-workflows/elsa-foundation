@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Elsa.Workflows.Design.Core.Models;
 
 /// <summary>
@@ -10,6 +12,7 @@ public sealed class WorkflowStrategyOptions
     public WorkflowNullHandling? NullHandling { get; set; }
 
     /// <summary>What runs of the published workflow record of their values, or <see langword="null"/> to record none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WorkflowValueRecording? ValueRecording { get; set; }
 
     /// <summary>

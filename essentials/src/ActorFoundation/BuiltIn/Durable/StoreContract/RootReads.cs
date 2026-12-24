@@ -195,7 +195,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
             row.ParentReference is { } parent ? new ActorRef(parent) : null, row.EndedAt, row.TypeData, row.Labels);
         var selection = row switch
         {
-            { SupportsSelection: true, Status: InstanceStatus.Running } =>
+            { Status: InstanceStatus.Running } =>
                 RootSelection.SealRunning(cursor, scope.Tenant, row.Reference),
             { TerminalRevision: > 0 and var revision, EndedAt: { } at } =>
                 RootSelection.SealTerminal(cursor, scope.Tenant, row.Reference, revision, at),

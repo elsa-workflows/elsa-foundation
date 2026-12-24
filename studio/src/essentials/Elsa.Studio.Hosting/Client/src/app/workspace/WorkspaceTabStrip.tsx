@@ -1,8 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Pin, Plus, X } from "lucide-react";
-import { AnchoredPopover } from "../ui/overlay/AnchoredPopover";
-import { enabledMenuIndexes, focusIndexedItem, stepEnabledIndex } from "../ui/disclosure/menuNavigation";
-import "../ui/disclosure/disclosure.css";
+import { AnchoredPopover, enabledMenuIndexes, focusIndexedItem, stepEnabledIndex } from "@elsa-workflows/studio-ui";
 import "./workspace.css";
 
 export interface WorkspaceTabView {

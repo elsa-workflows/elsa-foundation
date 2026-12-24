@@ -31,10 +31,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_owners_group_commit_and_isolate_a_failing_step()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("group_commit", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("group_commit", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners: 4);
@@ -83,10 +83,10 @@ public sealed partial class KernelPublishedExecuteTests
     [SkippableFact]
     public async Task PostgreSql_owners_group_commit_with_a_lost_commit_acknowledgement_recovers_every_member_once()
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("group_lost", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("group_lost", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners: 4);
@@ -158,10 +158,10 @@ public sealed partial class KernelPublishedExecuteTests
     [InlineData(false)]
     public async Task PostgreSql_owners_group_commit_under_load_ends_every_run_once(bool groupCommit)
     {
-        Skip.If(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SharedDatabase)), SharedDatabaseRequired);
+        PostgresTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await SharedPostgresDatabase.CreateAsync("group_load", token);
+        await using var database = await PostgresTestDatabase.CreateAsync("group_load", token);
         var shared = database.ConnectionString;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, owners: 4, groupCommit: groupCommit);
         var simple = await PublishGroupCommitWorkflowAsync(app, shared, "load-simple", timer: false, token);

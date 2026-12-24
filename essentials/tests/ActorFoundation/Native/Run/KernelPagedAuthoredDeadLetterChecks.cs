@@ -76,14 +76,12 @@ internal static partial class KernelAuthoredEventChecks
                     await SqliteRootAdmission.ReadClockAsync(db, token);
                 var publication = new EventRow(key, "~" + id, "an exact \"Event\" body\0after NUL", 0) { FoundationTenant = scope.Tenant };
                 var ticket = RootPublicEventTicket.Authored(publication, new(id, new(address), Kinds.Publish), now - 1000);
-                Func<FormattableString, FormattableString>? bind = null;
                 if (db.Database.IsNpgsql())
                 {
-                    var marker = await PostgresRootAdmissionStatements.PinRootCommitNamespaceAsync(db, writesJournal: false, token);
-                    bind = await PostgresRootAdmission.PinAuthoredEventSourceAsync(db, marker, token);
+                    await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
                     await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
                 }
-                await ticket.EnqueueAsync(db, bind, token);
+                await ticket.EnqueueAsync(db, token);
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "Messages" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope}
                     """, token) != 1) throw new InvalidOperationException("Could not exhaust the initial publication ticket.");

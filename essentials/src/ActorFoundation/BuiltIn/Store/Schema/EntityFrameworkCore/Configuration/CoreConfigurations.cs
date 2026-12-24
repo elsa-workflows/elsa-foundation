@@ -129,22 +129,3 @@ internal sealed class JournalEntryConfiguration : IEntityTypeConfiguration<Journ
         b.HasKey(x => new { x.Partition, x.Position });
     }
 }
-
-internal sealed class ProjectionConfiguration : IEntityTypeConfiguration<ProjectionEntity>
-{
-    public void Configure(EntityTypeBuilder<ProjectionEntity> b)
-    {
-        b.ToTable("Projections");
-        b.HasKey(x => x.Partition);
-        b.Property(x => x.Partition).ValueGeneratedNever();
-    }
-}
-
-internal sealed class ActorViewConfiguration : IEntityTypeConfiguration<ActorViewEntity>
-{
-    public void Configure(EntityTypeBuilder<ActorViewEntity> b)
-    {
-        b.ToTable("Views");
-        b.HasKey(x => x.Instance);
-    }
-}

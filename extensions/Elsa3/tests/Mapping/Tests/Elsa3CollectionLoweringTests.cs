@@ -155,8 +155,8 @@ public sealed class Elsa3CollectionLoweringTests : IAsyncDisposable
         "literal" => Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Literal("hello")))),
         "variable" => Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Captured("total")))),
         "result" => Sequence("root",
-            Activity("read", "Elsa.ReadLine", ("result", Captured("line"))),
-            Activity("write", "Elsa.WriteLine", ("text", Captured("line")))),
+            Activity("script", "Elsa.RunJavaScript", ("script", Literal("42")), ("result", Captured("answer"))),
+            Activity("publish", "Elsa.PublishEvent", ("eventName", Literal("e")), ("payload", Captured("answer")))),
         "loop" => LoopRoot(),
         "javascript" => Sequence("root", Activity("write", "Elsa.WriteLine", ("text", Expression("JavaScript", "getVariable('total') + '!'")))),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)

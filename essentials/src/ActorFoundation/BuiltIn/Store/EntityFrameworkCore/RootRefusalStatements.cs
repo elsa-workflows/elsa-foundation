@@ -18,7 +18,7 @@ internal abstract class RootRefusalStatements
     /// The root's due, pending envelope <paramref name="key"/> from its first birth, and for a creator before its first checkpoint.
     /// The row is held until the transaction ends.
     /// </summary>
-    internal abstract Task<MessageEntity?> ReadRefusedAsync(KernelDb db, EfStore.WorkerRoot root, InboxKey key, uint? marker,
+    internal abstract Task<MessageEntity?> ReadRefusedAsync(KernelDb db, EfStore.WorkerRoot root, InboxKey key,
         CancellationToken token);
 
     /// <summary>Decodes a creator row this engine stored.</summary>
@@ -28,6 +28,6 @@ internal abstract class RootRefusalStatements
     /// Settles the refused envelope <paramref name="key"/> under the same checks as the read: deletes it, or with
     /// <paramref name="keep"/> marks it done and clears its body. Returns how many rows it settled.
     /// </summary>
-    internal abstract Task<int> SettleAsync(KernelDb db, EfStore.WorkerRoot root, InboxKey key, uint? marker, bool keep,
+    internal abstract Task<int> SettleAsync(KernelDb db, EfStore.WorkerRoot root, InboxKey key, bool keep,
         CancellationToken token);
 }

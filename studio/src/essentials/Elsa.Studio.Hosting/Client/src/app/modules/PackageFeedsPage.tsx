@@ -1,10 +1,8 @@
-import { StudioDialog, StudioDialogFooter, StudioButton, StudioPageHeader, StudioField } from "../ui";
-import { StudioIconButton } from "@elsa-workflows/studio-ui";
+import { SkeletonRows, StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioField, StudioIconButton, StudioPageHeader, StudioTabPanel, StudioTabs, StudioToolbar, StudioToolbarGroup } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useRef, useState, useId } from "react";
 import { PackagePlus, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { defaultStudioHostId } from "../../sdk";
 import type { ElsaStudioModuleApi } from "../../sdk";
-import { SkeletonRows, StudioAlert, StudioTabs, StudioTabPanel, StudioToolbar, StudioToolbarGroup } from "../ui";
 import {
   addFeed,
   defaultRetentionPolicy,

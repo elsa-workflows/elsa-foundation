@@ -5,7 +5,7 @@ import { minimalStudioPresets } from "./minimalPresets";
 /*
  * The signature Elsa Studio 4 themes. Each defines all four modes — Light, Dark, Dim and High
  * contrast — plus its own typography and layout. Built-in themes share Linen’s corner scale. Elevation (shadow) recipes, which are not
- * colour tokens, live beside them in ui/tokens.css under `html[data-theme="<id>"]`.
+ * colour tokens, live beside them in the UI kit's tokens.css under `html[data-theme="<id>"]`.
  *
  * This module only builds plain definitions (no calls into presets.ts) so the two can import each
  * other's types without an evaluation-order cycle.

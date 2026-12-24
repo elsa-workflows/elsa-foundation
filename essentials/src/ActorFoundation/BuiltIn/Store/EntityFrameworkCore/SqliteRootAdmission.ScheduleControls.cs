@@ -13,11 +13,10 @@ internal sealed partial class SqliteRootAdmission
         var actorType = RootScheduleInventory.RequireActorType(scheduleActorType);
         return WriteAsync<Contract.ScheduleControlResult>(async (db, now, ct) =>
         {
-            if (!db.UsesRootScheduleControls) throw new NotSupportedException("The profile does not admit trusted schedule controls.");
-            if (RootScheduleOwnerMode.Applies(db)) await RootScheduleOwnerMode.RequireAsync(db, actorType, ct);
+            await RootScheduleOwnerMode.RequireAsync(db, actorType, ct);
             var reference = await RootScheduleInventory.FindAsync(db, tenant, intent.Key, actorType, ct);
             var current = await RootScheduleControls.ReadAsync(db, tenant, intent.Key, ct);
-            if (current.Classify(tenant, actorType, intent, reference) is { } prior) return prior;
+            if (RootScheduleControls.Settle(current, tenant, actorType, intent, reference) is { } prior) return prior;
 
             if (reference is null && intent.Kind == Contract.ScheduleControlKind.Set)
             {

@@ -1,6 +1,5 @@
 using Kernel.Foundation.Hosting;
 using Kernel.Foundation.Contracts;
-using Microsoft.EntityFrameworkCore;
 
 namespace Kernel.EntityFramework;
 
@@ -44,18 +43,4 @@ public sealed partial class EfStore : IRootReadStore
         EraseRecordedValueAsync(tenant, reference, activityExecution, revision, ordinal, token);
     Task<int> IRootReadStore.ExpireRecordedValuesAsync(string tenant, CancellationToken token) =>
         ExpireRecordedValuesAsync(tenant, token);
-
-    /// <summary>Opens the public reads of an installed PostgreSQL store. The trusted host supplies each bound scope.
-    /// Checks use it to read a store without a Foundation.</summary>
-    public async ValueTask<IActorReads> OpenPreviewRootReadsAsync(int pageSize = 100, CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
-        ArgumentOutOfRangeException.ThrowIfEqual(pageSize, int.MaxValue);
-        if (!postgres || Engine is not null)
-            throw new NotSupportedException("Generated-root preview reads require PostgreSQL.");
-        await using var db = create();
-        if (!db.Database.IsNpgsql())
-            throw new NotSupportedException("Generated-root preview reads require PostgreSQL.");
-        return new RootReads(this, await PostgresRootAdmission.OpenJournalCursorAsync(db, cancellationToken), pageSize);
-    }
 }

@@ -28,7 +28,7 @@ granularity in [PARTITIONS.md](PARTITIONS.md), and write volume and bloat on Pos
 | [Native model](../../essentials/src/Workflows/Runtime/Native/Model) | Native workflow definitions, interpretation and structural activities, including Flowchart on the graph engine |
 | [Native activities](../../essentials/src/Workflows/Runtime/Native/Activities) | Activity contracts, bindings and built-in leaf activities |
 | `../../essentials/tests/Workflows/Runtime/Native/Legacy` | Nonpackable adapter that runs Native through the legacy simulation turn contract |
-| `../../essentials/tests/ActorFoundation/Native/Run` | Native smoke tests, HTTP host and live output (`Live.cs`), cost and memory measurements, PostgreSQL Core Preview |
+| `../../essentials/tests/ActorFoundation/Native/Run` | Native smoke tests, HTTP host and live output (`Live.cs`), cost and memory measurements, checks of the PostgreSQL store |
 | `../../essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore` | The storage interface on Entity Framework Core: PostgreSQL and SQLite in `EfStore.cs`, SQL Server and MySQL dialects in `Engines.cs`; the commit as the store's own SQL in `EfStore.Owned.cs` and the `*CommitDialect.cs` files ([COMMIT-SQL.md](COMMIT-SQL.md)) |
 | `ef/Kernel.Ef.Run` | The cost measurement and the concurrent stress test; `EngineRun.cs` runs them on PostgreSQL, SQL Server, MySQL and SQLite (`x ...`) |
 | `../../essentials/tests/ActorFoundation/Store/EntityFramework` | The conformance suite against the EF store, every engine |
@@ -303,415 +303,31 @@ Use `--ef-commit` for the EF writer and `--fence-in-batch` for the other fence. 
 issued binary keys and their inbox scopes. PostgreSQL also compares the transaction IDs of
 the ticket, timer, checkpoint and waiting journal row.
 
-## PostgreSQL Core Preview
+## PostgreSQL checks
 
-### Workbench opt-in
-
-This section documents the retired mixed-preview host. Run its commands from the historical
-checkout with the matching Workbench and Native runner. The settings and the two `PostgresPreviewHosting`
-job context factories it names exist only there. See the
-[Workbench compatibility notes](../../docs/docker.md#workbench-mixed-preview-compatibility).
-
-Run from the repository root with Docker available:
-
-```bash
-bash tools/ci/actor-foundation/check-workbench-core-preview.sh Release
-```
-
-The receipt builds the normal Workbench executable and uses disposable PostgreSQL 17 databases and
-ephemeral loopback ports. It exercises the ordinary, untimed job, timed completion, deadline and
-both active-job takeover outcomes. Disabled Workbench opens no preview connection, and each enabled lane refuses to start
-an owner with a different format. The first process saves an approval wait and stops. A different
-process takes the same actor at a higher epoch. Replaying the first approval leaves checkpoint bytes
-and the journal unchanged. A new approval advances the workflow. In the timed profile the approval
-atomically issues the ticket and deadline, the owner records the chosen outcome, and a separate
-Native turn applies it. The completion workflow also starts a successor job in the first result's commit.
-The timeout workflow catches its job fault and finishes. The timed profile
-also runs an ordinary job-free workflow on the same node.
-
-The receipt checks the job insertion, result, journal and physical ticket removal. The client prints
-PostgreSQL wire trips for each enabled phase, including host lifetime and public client operations.
-Schema setup and direct observations bypass the meter. Set `PG_VERSION=16` to repeat with
-PostgreSQL 16, or pass `Debug` to qualify a Debug build.
-
-For an existing dedicated PostgreSQL preview database, set `Elsa__CorePreview__Enabled=true` and
-supply `ConnectionStrings__KernelCorePreview` in trusted host configuration. Choose the job setting
-that matches the format used to provision the database.
-
-| Workbench setting | Factory for the dedicated database | Workflow definitions |
-|---|---|---|
-| Ordinary | `new KernelDb(options)` | `direct-approval` |
-| `Elsa__CorePreview__NativeJobs=true` | `PostgresPreviewHosting.CreateNativeJobContext(options)` | `direct-approval`, `direct-approval-with-job` |
-| `Elsa__CorePreview__TimedNativeJobs=true` | `PostgresPreviewHosting.CreateTimedNativeJobContext(options)` | `direct-approval`, `direct-approval-with-timed-job`, `direct-approval-with-timeout`, `direct-approval-with-timed-takeover` |
-
-Use the same context for `EfStore.CreateAsync`, `InstallPreviewRootSchemaAsync`,
-`OpenPreviewRootIngressAsync` and `OpenPreviewRootReadsAsync`. Each job profile supports one outstanding
-job of its type per generated root. The timed host uses message protocol 18. The older fixed-root
-timed qualification keeps its own protocol 9. Provision a dedicated database for each format. Workbench
-checks the installed format before registering an owner. Run one Workbench process at a time against
-the preview database. Existing workflow and Studio endpoints still use their current runtime.
-
-Set `Elsa__CorePreview__Publications=true`, beside `Elsa__CorePreview__Enabled=true`, to run the default shell's
-publications on the kernel (K10). Before its node starts, the Workbench migrates the store
-(`PostgresPreviewHosting.PrepareStoreAsync`), or refuses to start when the host only validates and migrations are pending.
-The one switch composes both sides. It is the
-release profile: the preview database runs
-on the shipped format (operators, Native jobs with timed settlement, held replies, Park opening and inspection, and
-workflow history), and `NativeJobs` and `TimedNativeJobs` stay off. A database created on an earlier preview format is refused; recreate it. The host shares one `KernelServing` between the
-preview node, which runs the registry it serves into, and the default shell. The default shell enables the
-`WorkflowsRuntimeKernel` feature, which replaces its default activation coordinator and trigger extractor with the
-kernel's and leaves out the old core's HTTP route table; the Workbench logs once at startup that it composed the feature.
-Before the node runs a turn, the default shell serves every slot its publications left active. An instance started on a
-version no slot serves any more loads that version from the default shell's executable store at its next turn. Studio's
-toolbox in the default shell hides the activities the kernel does not run (`kernel-unsupported`). The HTTP edge, and
-the limits that stand, each with its own slice coming:
-
-- **Runs list.** Studio's Runs page lists the kernel's runs (`WorkflowsRuntimeKernelApi`, composed into the kernel
-  shell): those of the bound tenant (`Elsa:CorePreview:Tenant`, `default` when unset, the seeded administrator's), with
-  their status, workflow, start and end. Old-core runs, Studio's test runs among them, are not listed there. Preview
-  limit: each request reads all of the tenant's runs. Run details and the activity timeline still read the old core.
-- **HTTP edge.** A published workflow's HTTP endpoint is served on the kernel at `Elsa:CorePreview:HttpBasePath`
-  (default `/workflows/http`, the address Studio shows; the Workbench does not start when it differs from the default
-  shell's HTTP base path), within `Elsa:CorePreview:HttpTimeout` (default 30 s; past it the caller gets 504 and the
-  workflow runs on), in the tenant `Elsa:CorePreview:Tenant` (when unset, `Elsa:CorePreview:ReadsTenant`, else `default`; the
-  Embedded foundation binds one tenant per process, so two different values are refused). The route is matched before the body is read; a body over
-  `Elsa:CorePreview:HttpMaxRequestBodyBytes` (default 1 MiB) gets 413, a text body reaches the workflow as its string, a
-  body that is neither JSON nor text gets 415, an over-long query 414 and over-long headers 431. Only start routes are
-  served there, so a publish with an HTTP Endpoint that waits (anywhere but where the workflow begins, or with its
-  start-a-workflow option off) is refused (`definition_unsupported`). The old
-  core's standalone HTTP triggers still serve under the same base path, ahead of the edge. Studio's HTTP test run
-  (`/workflows/test-runs`) still runs on the old core (slice 8). `Elsa:CorePreview:HttpProbe` serves probes at
-  `{base}/core-preview/probe` and `{base}/core-preview/echo` for the Workbench check.
-- **No schedule actor, timers, child workflows or self-sends on format 25 yet.** The Workbench says so in its
-  `KernelHostCapabilities`, so a publish with a Timer or Cron, a Delay or a Dispatch Workflow is refused where it is
-  mapped (`definition_unsupported`), naming the node and what to change. Without self-sends the Native model does not
-  split a burst at the activity cap: it runs on to the next wait, bounded by the state and history size limits and by
-  10,000 activities (with a 30 s backstop that keeps a turn from holding its node), past which the workflow faults with `native.burst.limit` (`pg-held-callers` finishes a ForEach
-  over 1,200 items and faults a `While(true)` on format 25).
-- **A Faulted end commits on format 25** (profiles 9, 18 and 25): its held callers get the Faulted end, and a job issued
-  in the same turn is dropped. A timed job still registered at any end, a cancelled one included, is settled in the
-  terminal commit. On profiles 2, 6, 10 and 17 a Faulted end still stalls the node, as before.
-
-Run `PG_PREVIEW_PROFILE=publications bash tools/ci/actor-foundation/check-workbench-core-preview.sh Release` to check
-that a Workbench with publications on serves its default shell on the kernel.
-
-Set `Elsa__CorePreview__ReadsTenant` to the preview's Embedded tenant id to expose
-`GET /runtime/core-preview/workflows/instances`. Workbench requires both workflow runtime read
-and activity structure inspection permissions. The authenticated tenant and ordinary persistence
-scope must match the configured preview tenant. Use a dedicated preview shell with the built-in
-inspection context and permission evaluator and without resource authorization handlers. The stock
-shell's Decisions workflow disclosure feature provides such a handler. The route accepts `definition`, `status` and an
-opaque `cursor`. It returns up to 25 workflow references with their status, definition, model state
-version and end time, alongside `next` and `asOf`. The route is available only with the Core Preview
-enabled and its read tenant configured.
-Run `bash tools/ci/actor-foundation/check-workbench-core-preview-reads.sh Release`
-to qualify the route against disposable PostgreSQL and Workbench Identity principals.
-Set `WORKBENCH_READS_PROFILE=timed` on the same command to qualify the timed-job preview.
-That lane restarts the waiting workflow, settles both timed jobs and verifies its terminal
-status and end time through the same authenticated list, pagination and authorization checks.
-
-The first restart in each lane stops while the approval wait is open. Run either active-job takeover lane on its own:
-
-```bash
-PG_PREVIEW_PROFILE=takeover bash tools/ci/actor-foundation/check-workbench-core-preview.sh Release
-PG_PREVIEW_PROFILE=takeover-complete bash tools/ci/actor-foundation/check-workbench-core-preview.sh Release
-```
-
-Both lanes exit the second Workbench process after its timed callback enters. A third process takes the
-partition at a higher epoch and consumes the original ticket and deadline. `takeover` records one timeout
-using the original deadline. `takeover-complete` waits until the replacement callback enters with the same
-effect key, then creates a release file. The replacement records one success before the original deadline.
-Replay of the job-starting approval leaves the final checkpoint, journal, inbox and receipts unchanged.
-
-The launcher creates a dedicated temporary location for the release file. To run that completion workflow
-manually in the timed preview, set `Elsa__CorePreview__TimedJobReleaseFile` to the same absolute path on
-both hosts, use `direct-approval-with-timed-takeover-completion` and create the file only after the replacement
-enters the callback. Use one job in this demo. Graceful shutdown with an active job and Park recovery retain
-their separate qualification.
-
-### Standalone CLI
-
-
-Set `KERNEL_PREVIEW_POSTGRES` to the connection string of an empty PostgreSQL 17 database dedicated to the preview.
-Run this from `prototypes/kernel-model` with the SDK in [global.json](global.json).
-
-```bash
-../../essentials/tests/ActorFoundation/Native/Run/run-core-preview.sh
-```
-
-The first Embedded host starts a Native approval workflow through the public Foundation contract, records Ada's approval,
-and exits at the second wait. The next process opens the same database and reads from the first process's journal bookmark.
-It sends Ada's operation ID again with a different payload, then sends Grace's approval with a new ID. The stored
-serialized workflow state and checkpoint revision stay unchanged through replay. The journal and final result verify that each approval applied once.
-Between the two owner processes, a separate diagnostic process bound to another tenant checks that it cannot
-send to the workflow or read its checkpoint or journal. This probe uses no measured connection.
-
-The default receipt adds EF commands and explicit transaction completions. It excludes connection setup
-and the provider's direct PostgreSQL batch for each admission. Enable the wire meter for the full count. Setup, ownership and journal reads have their own rows.
-The relational store reads its format marker during schema setup, each nonempty take or retake, and each renewing heartbeat.
-The preview counts these reads in setup and ownership. A relational format advance uses a coordinated stop. Fully stop every
-predecessor process before the first advance if it was built before the marker-lock protocol. The missed-stop check serializes
-only readers that already use that lock. The migration race fixture runs such a reader against the previous stored format.
-The approval and replay rows include public admission and the Worker pass. Diagnostic checkpoint probes and deliberately
-refused commits use a separate unmeasured client. The demonstration scopes execution to one generated root and direct messages.
-
-Initialize the PostgreSQL store with `EfStore.CreateAsync`, then call
-`EfStore.InstallPreviewRootSchemaAsync` with the ordinary `KernelDb` context. Run installation during setup
-or while existing owners and callers are stopped. It preserves issued references, deduplication receipts
-and cursor keys. On an older preview that lacks the actor-list projection, it creates and backfills the projection.
-After `pg-core-preview birth` exits, `pg-core-preview install-probe <reference> <bookmark>` in the same
-disposable database checks backfill by concurrent installer calls and verifies bookmark and receipt continuity.
-
-The Embedded preview composes `IIngress` through `EfStore.OpenPreviewRootIngressAsync`.
-A trusted host supplies a bound scope, the actor type and the receipt retention window. The provider accepts
-durable starts for that type and ordinary direct input to exact roots. Opening the adapter checks the
-installed schema. Each admission holds the shared store-format lock in its write transaction.
-A PostgreSQL batch first takes that lock and then reads the issuer or exact root in one round trip.
-On the profiles that pin their source, the lock is a transaction-level advisory lock keyed from the marker table: a pinned
-operation at READ COMMITTED holds its shared form and no row lock, so a read takes no transaction id. A migration, `InstallPreviewRootSchemaAsync`
-and the workflow-history installer hold its exclusive form and still lock the marker rows `FOR UPDATE`,
-because an operation at REPEATABLE READ or SERIALIZABLE and a node of an earlier build keep the shared row locks. Each of them
-also increments the format generation, a row of its own in the marker table that every pinned operation reads.
-Run a migration with a build at least as new as every running node: an earlier build's migration takes the row locks only,
-so it and a READ COMMITTED operation of this build do not wait for each other.
-
-A pinned operation no longer locks the source tables or proves their catalog definitions in its own transaction. Its
-process takes that proof (table locks, schedule lineage, sequenced journal, Playback, indexes, foreign keys, trigger
-bodies) in its first pinned transaction, when the shipped host starts, at every heartbeat and take, when the marker table,
-its schema or the format generation differs from what it proved, after a SQLSTATE class 42 error on a kernel command,
-and when its proof is older than one second (`PostgresProvedSources`): one transaction then proves again, and past two
-seconds every transaction does. The last case covers a host without a node lease. Only an operation that holds the
-advisory lock relies on the kept proof; one at REPEATABLE READ or SERIALIZABLE proves in its own transaction as before. Each pinned operation still reads the format
-triple and the definitions revision, pins `search_path` to the marker's schema and compares the marker table and schema
-OIDs with the proved ones. DDL done outside the migrator is therefore found by the next proof or by the first error it
-causes, where it was refused by the next transaction (owner decision of 1 December 2026,
-[decisions](../../docs/architecture/decisions.md)). The statement-level source guards, the status read's own checks, the
-row triggers and the Playback validator are as before. The ordinary adapter refuses privileged controls. Held requests and event-based starts fall outside
-this adapter's scope.
-
-For a format-refusal check, run the Native `pg-core-preview birth` phase in a fresh disposable database,
-then run `pg-core-preview format-probe <reference>` in a new process against the same database.
-The probe verifies typed refusal after the format changes. It also starts admission while a migration
-holds the marker, confirms the admission is waiting, then runs the migration's DDL. Both write paths
-must refuse the changed schema without a lock cycle. The probe restores the marker and tables. Its accepted control writes leave test data in that database.
-
-A host can use `EfStore.OpenPreviewRootReadsAsync` to open `IActorReads` for an already-installed ordinary
-PostgreSQL generated-root store. Compose the store with the public `new KernelDb(options)` PostgreSQL context.
-The trusted hosting layer supplies the caller's `BoundScope`. The provider supplies point, list and journal reads
-with bookmarks that cross process restarts. A store with jobs, timers and
-Park opens through `PostgresPreviewHosting.CreateShippedContext` for the same read API.
-
-The preview's public `IActorReads.GetAsync` and `ListAsync` use a persisted, tenant-indexed projection of generated roots. PostgreSQL
-updates the list within the fenced metadata commit, including suspension changes that leave no public journal entry.
-Point queries use the tenant and exact reference. Point and list queries refuse when either required source trigger
-is missing, disabled or bound to a different function.
-The trigger functions belong to the source table's installation schema. Run preview setup with that schema
-active so all preview relations and trigger functions are installed together.
-If the projection trigger was disabled while writing checkpoints, rebuild the projection from committed metadata before serving it again. List queries use a reference bookmark bound to the tenant and filters. The existing root schema
-installer backfills public metadata for earlier preview databases. This slice represents running and finished roots,
-and leaves the release-wide projector, Park, and operator selections to K9 follow-up.
-
-On a fresh disposable PostgreSQL database, `pg-root-list owned <checked|in-batch> birth` prints a
-`projection-bookmark`. Run `pg-root-list owned <checked|in-batch> restart <bookmark>` against that database
-from a fresh process. The birth phase renames the owner lookup columns and journal table after it captures the bookmark.
-Both reads still work against committed metadata, with the trigger check bound to the canonical owner table. The fixture also checks that a foreign reference returns no actor.
-
-The opt-in PostgreSQL workflow-history projection is installed via `EfStore.InstallRootWorkflowHistoryAsync`
-after the root admission schema. A version 1 marker, timestamp table, chronology index and checkpoint trigger
-are installed in one transaction. The trigger checks the exact bound root and qualifies the checkpoint revision.
-It stores the database clock in Unix milliseconds, reusing the stored terminal time on completion. It advances
-with ordinary journal-silent checkpoints and rolls back with the owner transaction. It adds one server-side
-projection upsert with its indexes per qualified checkpoint. The worker sends the same SQL commands as before.
-
-The chronology route uses inclusive UTC bounds at the precision of the caller's dates and orders results by
-timestamp descending and exact reference ascending. It joins the timestamp and actor-list projections. Reads
-check both format markers and the trigger chain on the current owner relation in the same statement. A canonical
-replacement must have all the required triggers. A rename with no canonical replacement can still serve the
-existing projection from the same installation schema. The read cursor then takes its issuer only from the schema
-that holds the store marker and the actor list, and refuses an `"Instances"` that is not a table there. A store without the actor list is refused at read open
-until the installer runs again. Admission and ingress still require the source. Re-enable a trigger only if owner writes were quiesced throughout the disabled interval or
-after an explicit rebuild from authoritative data. Missed silent checkpoint timestamps cannot be reconstructed
-from a later checkpoint or from the public journal. The generic actor list still shows prior roots, which enter chronological history
-on their first checkpoint observed after installation. Physical workflow retirement, legacy timestamps and
-product routing remain outside this preview.
-
-On a fresh disposable PostgreSQL database, run `pg-root-workflow-history <checked|in-batch> birth`
-with the Native runner. It uses the store that hosts use, where the engine writes the list and history rows itself.
-Birth checks that a run finishing at revision 1 shares its terminal time and database transaction with the journal,
-the actor list and workflow history. Then `restart <projection-bookmark>` and
-`tenant <projection-bookmark> <tenant-reference>` read the history from separate processes. Use the bookmark and
-reference printed by birth. The nightly CI job `Kernel prototype nightly, PostgreSQL workflow history` runs this chain under both fences.
-
-On a fresh PostgreSQL database, `pg-root-history <owned|ef> <checked|in-batch>` on the same runner
-exercises two ordinary turns with no journal entries. The Minimal workflow saves its first approval. The Full
-workflow consumes an unmatched input admitted while its scheduled start was pending. The owner offers the
-creator at its deadline and releases the input after the first checkpoint. Each workflow reaches revisions
-1, 2 and 3. Its journal has two contiguous positions for revisions 1 and 3. The public tail resumes from
-the start bookmark and returns the recorded entries in revision 3.
-
-To measure TCP turns as well, use a dedicated loopback database with `Host=127.0.0.1`, its published port and
-`SSL Mode=Disable` in `KERNEL_PREVIEW_POSTGRES`. The meter disables optional GSS encryption for its connection
-and refuses `GSS Encryption Mode=Require`.
-
-```bash
-KERNEL_PREVIEW_MEASURE_WIRE=1 ../../essentials/tests/ActorFoundation/Native/Run/run-core-preview.sh
-```
-
-The meter counts the client's first send and each subsequent send after a server response. Pipelined requests can
-share one turn. Each process opened one measured TCP connection during setup and reused it for all rows below.
-Across three fresh databases, PostgreSQL 17.12 and Npgsql 10.0.3 gave these counts with pooling enabled and
-multiplexing disabled. The output also reports PostgreSQL Sync and Query groups and new connections per phase.
-
-| Operation | EF estimate | Observed TCP turns |
-|---|---:|---:|
-| Start admission | 5 | 7 |
-| Start turn | 12 | 12 |
-| First approval including admission | 18 | 20 |
-| Duplicate approval after restart including admission | 5 | 5 |
-| Finishing approval including admission | 19 | 21 |
-
-In two before-and-after runs on PostgreSQL 17, schema setup on an empty database took 34 or 35 TCP turns before
-the format check and 37 with the marker table, seed and read. Both the first and restarted process took 13 TCP
-turns for ownership, up from 12. The five workflow operations above kept their measured counts.
-
-The first public PostgreSQL readers checked the format when opening the journal cursor. On two fresh PostgreSQL
-17.12 runs with that check, the first process reported 38 or 39 TCP turns for setup, the restarted process reported
-six, and both still reported 13 for ownership. The five workflow phases retained their earlier counts. The current
-reader checks the format in each list and journal page statement.
-
-The relational schema marker is now 2 for the readable format columns on node rows. Schema 1 preview databases
-refuse open and acquisition before a node-row write. Use a fresh dedicated preview database for this revision.
-
-The general relational projector checks the format before reading the cursor, reading a journal page and
-writing a projection. A PostgreSQL 17 round that advanced the cursor measured six TCP turns with those
-checks, up from three. The general journal reader, view reader and sweeper each check the marker on entry.
-The public preview uses separate tenant-scoped checkpoint and journal queries.
-
-To run two tenants' Native approvals on the same Embedded worker, use a fresh dedicated database. After building
-`../../essentials/tests/ActorFoundation/Native/Run` in Release, run the following commands from `prototypes/kernel-model`. Supply the three
-references printed by the first process to the second. The third identifies a root outside the owner's set.
+The Native runner checks the store that hosts use, on a real PostgreSQL server. Give each run a fresh, empty database:
+set `KERNEL_PREVIEW_POSTGRES` to its connection string, build `../../essentials/tests/ActorFoundation/Native/Run` in
+Release, and run a command from this directory:
 
 ```bash
 dll=../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll
-birth=$(dotnet "$dll" pg-multi-root owned in-batch birth)
-read -r label first_ref second_ref outside_ref <<< "$(printf '%s\n' "$birth" | awk '$1 == "multi-references"')"
-dotnet "$dll" pg-multi-root owned in-batch restart "$first_ref" "$second_ref" "$outside_ref"
+dotnet "$dll" pg-root-list owned in-batch birth
 ```
 
-The fixture checks the PostgreSQL transaction IDs for two journal rows at different actor revisions, replays a
-direct input after restart, and checks that a terminal refusal on one root rolls back both turns. The second
-tenant issues its public requests in a separate process bound to that tenant. The fence choices
-are `in-batch` and `checked`.
+Without a command the runner prints every command it has. Many take the fence as `checked` or `in-batch`. A command with
+phases prints what its next phase needs, and the next phase runs in a new process on the same database.
 
-To let an Embedded worker discover public roots from their partition, use a fresh dedicated database and run:
-
-```bash
-dll=../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll
-dotnet "$dll" pg-discover-roots birth 0
-dotnet "$dll" pg-discover-roots restart 0
-```
-
-The first process activates an empty partition, admits roots and leaves a final approval ready. The second process
-takes the same partition and finishes that approval before the observer looks up any actor references. The poll
-joins eligible inbox rows to their admitted births, respects its row limit, and returns tenant and reference with
-the creator. Direct inputs admitted before a scheduled birth become eligible after its first checkpoint. The fixture
-checks that an independent ready root runs during that interval, a replay adds no turn, and the other partition keeps its pending work.
-Each tenant uses its own fixed-scope public client process. To select a writer and fence, append `owned` or `ef`
-and `in-batch` or `checked` to both commands. This preview runs one registered workflow actor type on its dedicated database.
-
-To run two processes under the built-in Cluster runtime, point `KERNEL_PREVIEW_POSTGRES` at a fresh dedicated
-PostgreSQL database and run the following after building `../../essentials/tests/ActorFoundation/Native/Run` in Release:
-
-```bash
-dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll pg-cluster-roots 1024
-```
-
-Each Native application explicitly registers `PostgresPreviewHostedService` in its .NET Generic Host.
-The service starts the node through `PostgresPreviewHosting.StartAsync` and stops it during application shutdown.
-The application passes the installed PostgreSQL context factory, a distinct node name and its public actor type.
-All nodes on the database use the same actor type and definitions. The launcher checks the installed
-partition layout and runs the owner-call watchdog. Supply a process-termination policy for a call
-that remains stuck after cancellation or when the application's shutdown deadline expires. The application
-stops and disposes its Generic Host. A direct caller of the launcher owns the returned runtime. The hosted service's
-`LastError` reports the latest exception caught by the runtime loops. The driver's start, direct input and journal
-reads use the EF provider's public surfaces. The Flowchart and StateMachine qualification fixtures keep their own setup.
-
-Run `pg-preview-host-lifetime` on a fresh disposable PostgreSQL database to watch application shutdown
-keep renewing through fenced drain passes while an entered turn waits beyond one lease. The completed
-sibling commits first and the slow turn commits before release. A replacement application resumes the root,
-then verifies the saved journal bookmark and replay.
-
-To check launcher validation, a plain public actor and watchdog escalation, run
-`pg-preview-host-watchdog` on a fresh disposable PostgreSQL database. After the actor completes, the fixture
-stalls an entered heartbeat and observes the escalation callback before releasing the stall. The fixture makes
-that callback throw and checks that the hosted service reports the exception through `LastError`.
-
-The first node checkpoints roots on distinct partitions in one PostgreSQL transaction. A second OS process joins
-with its own RuntimeNode. A single store snapshot shows the two nodes each own half the partitions. The second
-node holds the same epoch from the first approval's admission through its checkpoint, then stops gracefully.
-The fixture waits until the surviving node owns every partition and observes the workflow's partition at a higher
-epoch. Replaying that approval is a duplicate. A new approval completes the workflow with one new journal revision. Both hosts discover their roots from their
-assigned sets. This preview covers generated public roots, direct input and graceful handover with the PostgreSQL
-owned-SQL writer. Run `root-set` in PostgreSQL EF conformance for the stale-fence and per-partition Seen/Trial checks.
-
-For an abrupt peer exit in the same two-process Cluster fixture, use a fresh dedicated PostgreSQL database:
-
-```bash
-dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll pg-cluster-crash 1024
-```
-
-The coordinator terminates only its spawned peer process while the workflow waits for its second approval.
-The fixture reads the peer's live lease after process exit. A temporary diagnostic trigger on the workflow's
-partition records the peer lease deadline, owner, epoch and both the successful UPDATE's statement start and its
-row-trigger time. The fixture requires that UPDATE to start after the deadline. The provider samples the lease
-earlier in the same transaction. The observer records committed ownership changes. The public journal bookmark
-spans process loss and replay.
-
-To observe an abrupt owner loss on a POSIX host, use a fresh dedicated database and run:
-
-```bash
-../../essentials/tests/ActorFoundation/Native/Run/run-core-preview-failover.py
-```
-
-The fixture starts two Embedded host processes for the same root. The first keeps renewing its lease at the second
-wait. It drives idle Worker passes and heartbeat renewals beyond the original database lease deadline. The standby
-checks the same node and epoch still have a live renewed lease. After PostgreSQL refuses its take, the fixture sends SIGKILL to its first child. The same standby
-acquires a later epoch after the stored deadline, resumes the journal bookmark, replays Ada's input and records
-Grace's approval. This exercises one fixed partition. K5 covers Cluster placement and balancing across partitions.
-
-For a Durable Flowchart handover, set `KERNEL_PREVIEW_POSTGRES` to a fresh database. Both runtime nodes and the public reader use the scoped continuation format (schema 3, message protocol 3, journal codec 1). Run:
-
-```sh
-dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll pg-cluster-flowchart 1024
-```
-
-The two RuntimeNodes establish an equal split. A public purchase Flowchart starts on the peer. A fixture callback
-pauses that process after its creator's commit, and the parent checks that the checkpoint and pending continuation
-share a PostgreSQL transaction ID. The parent locks that partition row, rechecks the peer epoch and pending input,
-and holds the lock until its child process has exited. The surviving RuntimeNode then takes
-the partition at a higher epoch, applies that exact continuation once, and runs both approval branches to one join.
-A changed-body approval replay preserves the original result. Two actor revisions are silent. The partition journal
-keeps consecutive positions. The check also runs with eight virtual partitions.
-
-For a Balanced StateMachine handover, point `KERNEL_PREVIEW_POSTGRES` at another fresh database and run:
-
-```sh
-dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll pg-cluster-statechart 1024
-```
-
-A Native order chart starts on the peer. A declined payment commits the shipment-release wait. The driver
-admits the shipment acknowledgement while the peer is paused after that commit, then stops the peer process
-while holding the target fence row. The original shipment acknowledgement and the waiting checkpoint remain
-stored. At a higher epoch the surviving RuntimeNode applies that input once and enters the stock-release wait.
-The public journal shows the evaluated, exited, transitioned, entered and handled steps at one revision.
-A changed-payload replay leaves the checkpoint and journal unchanged. The check also runs with eight virtual
-partitions.
-
-For the grouped storage operations alone, run `pg-root-self-set owned <checked|in-batch>` with the same
-runner on a fresh database. This uses two homes with different epochs. Two checkpoints and their private
-continuations commit together. A stale sibling's fence rolls back a mixed consume, and the current set advances
-only the home that writes a journal entry. With `ef` the fixture checks that the store declines grouped
-ownership before changing any lease or inbox row.
+| Command | What it shows |
+|---|---|
+| `pg-multi-root owned <fence> birth`, then `restart <first> <second> <outside>` | Two tenants' approvals on one owner. A refusal of one run rolls back both turns. |
+| `pg-discover-roots birth <partition>`, then `restart <partition>` | An owner finds runs in its own partition and leaves the other partition's work alone. |
+| `pg-root-list owned <fence> birth`, then `restart <bookmark>` | The run list and its cursor across processes. |
+| `pg-root-workflow-history <fence> birth`, then `restart` and `tenant` | A run that ends shares one time and one transaction with the journal, the list and the history. |
+| `pg-cluster-roots 1024` | Two processes split 1,024 partitions, and one takes over the rest after a graceful stop. |
+| `pg-cluster-crash 1024` | The same after the other process is killed. The takeover waits for the lease to end. |
+| `pg-cluster-flowchart 1024`, `pg-cluster-statechart 1024` | A process is killed after its commit. The other applies the pending input once. |
+| `pg-preview-host-lifetime`, `pg-preview-host-watchdog` | Application shutdown, dispose and the process policy of a host. |
+| `pg-root-self-set owned <fence>` | Two runs commit together, and a stale owner's part rolls the commit back. |
 
 ### Orderly shutdown
 
@@ -720,49 +336,6 @@ Orderly shutdown of an idle set host releases the owned fences together. The run
 1,024-row release and a stale epoch on SQLite, run `dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Store/EntityFramework --
 sqlite release-set --owned-commit --fence-in-batch` from `prototypes/kernel-model`. The same check accepts
 `--checked-fence`.
-
-### PostgreSQL public-start round-trip budget
-
-The public PostgreSQL writer can finish a Balanced Native root in its first fenced checkpoint. The creator,
-checkpoint, terminal time and journal share one transaction. The fixture runs three workflows of ten WriteLine
-activities each, checks their output and journal in authored order, and repeats each public start against the same
-reference.
-
-From this directory, set `KERNEL_PREVIEW_POSTGRES` to a fresh disposable PostgreSQL database on plaintext
-loopback (`Host=127.0.0.1`, `SSL Mode=Disable`). Use a fresh database for each writer and fence combination.
-
-```sh
-dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Native/Run -- pg-write-budget owned in-batch
-```
-
-Use `ef` for the EF writer, or `checked` for a separate fence statement. The measured interval starts at public
-admission and ends at the fenced terminal checkpoint, on an already-bound Embedded owner with warmed connections.
-The report lists bind, heartbeat and take separately. Schema setup, replay and verification reads are outside
-the measured interval. The meter reports wire direction turns (round trips), PostgreSQL Sync/Query groups, EF
-commands and transaction completions separately. The provider's direct admission batch appears in the wire
-count. EF command counters cover commands executed by EF.
-
-PostgreSQL 17 measured **16 round trips in-batch and 17 checked** with both writers. Each public admission cost
-3 trips. Polling and the terminal commit used 13 in-batch or 14 checked. The initial qualified path took 22 and
-23 respectively. The 16-trip test passes with the in-batch fence. Add `--require-budget` to make an over-budget
-result fail the command. Large inputs claim their receipt before the body is formatted or sent, so a duplicate
-can reuse the original reference without uploading another body.
-
-### Flowchart restart on the public PostgreSQL preview
-
-Set `KERNEL_PREVIEW_POSTGRES` to a fresh PostgreSQL database and run from `prototypes/kernel-model`:
-
-```bash
-../../essentials/tests/ActorFoundation/Native/Run/run-core-preview.sh pg-flowchart-preview
-```
-
-The Flowchart routes an amount of 750 to the approval path and persists a second approval wait. A new process
-loads that wait. Replaying the first approval leaves the checkpoint and journal unchanged and runs zero actor
-turns. The second approval runs one turn and the join fires once. The automatic branch stays inactive and the
-journal records one completion revision.
-
-This is a runnable K7 case on the public Embedded preview. The full Flowchart corpus and Cluster qualification
-remain part of K7.
 
 ### Order StateMachine restart on the public PostgreSQL preview
 
@@ -786,44 +359,6 @@ and journal unchanged.
 
 This is one K7 Embedded restart case with a pending direct input and Full history. The broader StateMachine
 invariants, Durable persistence and Cluster qualification have separate K7 acceptance cases.
-
-### Parallel paths in the PostgreSQL Flowchart preview
-
-Use a fresh dedicated database in `KERNEL_PREVIEW_POSTGRES` for each run. From `prototypes/kernel-model`:
-
-```sh
-../../essentials/tests/ActorFoundation/Native/Run/run-flowchart-preview.sh manual
-```
-
-The public runtime starts a Native purchase Flowchart. A decision selects manual risk review while finance waits in
-parallel. The risk review finishes, and a second Embedded host process takes the scope at a higher epoch. Replaying
-the risk operation with a finance payload leaves the checkpoint and journal unchanged. Finance then completes the
-last live branch. The journal shows one join, and the terminal checkpoint contains both decisions.
-
-Run with `automatic` on a separate fresh database to select the bypass path. Finance still has to finish. The inactive risk branch cannot hold the join open.
-
-For Durable persistence, run `../../essentials/tests/ActorFoundation/Native/Run/run-flowchart-preview.sh manual durable` (or `automatic durable`).
-The first Embedded process exits with an immediate self-send in the inbox. The fixture checks that this envelope
-and the initial checkpoint share a PostgreSQL transaction ID. The next process picks up the continuation and runs
-to the finance wait. A third process resumes the same workflow using its saved journal cursor. The manual route
-replays the risk approval with a changed body and checks the saved result. Both routes require one join, no remaining
-self inputs, and an unchanged journal on final replay. `KERNEL_PREVIEW_FENCE=checked` or `in-batch` selects the
-fence mode. This scoped path supports immediate sends back to the exact generated actor creation. Scheduled sends,
-cross-actor sends and other authored effects remain outside this preview.
-
-The Durable command creates a dedicated PostgreSQL database format (schema 3, message protocol 3,
-journal codec 1). Fresh creation seeds that marker with the schema. Existing continuation databases
-use the [coordinated job-generation upgrade](#relational-job-generation-format) and retain their private inputs.
-Opening an ordinary database checks its existing marker before installing continuation tables or enabling sends.
-An ordinary protocol-2 database still requires a separate migration to adopt protocol 3. An earlier reader
-refuses ownership after the schema advance.
-
-The public preview writes ordinary text directly. A payload containing NUL or an isolated UTF-16 unit uses a binary
-field in the same message row. It occupies the original UTF-8 byte budget, with three bytes per isolated unit.
-The adapter maps these inbox rows to a dedicated storage scope. The Worker sees its original issued key, and ordinary issued messages can use the same ID and application kind independently.
-
-On a fresh database, `dotnet ../../essentials/tests/ActorFoundation/Native/Run/bin/Release/net10.0/Kernel.Native.Run.dll pg-flowchart-preview merge-early`
-replaces the join with a merge. The waiting assertion detects the premature finish.
 
 ### PostgreSQL Delay preview
 
@@ -859,13 +394,10 @@ Set `KERNEL_PREVIEW_POSTGRES` to a fresh dedicated database for each run. Use
 `pg-root-timed-job-settlement checked complete` with the Native runner. The other fence is `in-batch`, and
 `timeout` runs the deadline-first case. `late-clock` delays PostgreSQL responses and releases the current
 owner's callback after the database deadline while its local estimate still reads earlier.
-This fixed-root fixture uses schema 3, message protocol 9 and journal
-codec 1. Settlement checkpoints use a dedicated state encoding. Protocol-2 ordinary and protocol-6 job
-point readers refuse that encoding. A protocol-7 client refuses ownership and point reads at the format check.
 
 The first owner commits a real Native job and deadline. A fresh owner then settles the pair under its own
 fence. In the completion case the callback publishes before the deadline and the owner settles after it.
-In the timeout case the new owner takes after the deadline and the old callback returns late. Protocol 9 adds
+In the timeout case the new owner takes after the deadline and the old callback returns late. The owner sends
 one PostgreSQL clock query for each callback result offered for publication. The fixture counts that query
 and uses the sampled time to qualify completion even when the commit runs later. An unavailable sample leaves
 the deadline eligible to settle the job. A stale fence
@@ -877,8 +409,6 @@ Use `unhandled-timeout` to run a workflow with no timeout handler. The third own
 timeout and persists an authored `Faulted` outcome with workflow substatus `job`, an end marker and no Park.
 The accepted receipt remains a duplicate. A fourth owner waits for the delayed input admitted before the
 fault and settles that input under its fence, without a new workflow turn or journal entry.
-Run unhandled timeouts on a fresh fixture database with every settlement owner and ingress using the
-same updated build.
 The fixture counts durable outcomes. The completion case deliberately executes the callback again after takeover.
 
 ### PostgreSQL Suspend and Resume preview
@@ -896,10 +426,6 @@ A third process loads the suspended Native header at a higher epoch and admits a
 Resume settles its occurrence and reopens delivery in the same PostgreSQL transaction. The pending approvals then
 finish the original Native frame in order, once each. A command queued behind an input that finishes the root settles
 without changing the terminal checkpoint. The preview host grants no operator permissions by default.
-
-This opt-in profile retains message protocol 5 and can apply commands admitted by the previous build. Restart all
-owners on the new build to enable dispatch. A protocol-5 admission-only owner still withholds ordinary delivery on
-a suspended Native root, but cannot apply its pending commands. Earlier profiles refuse a protocol-5 store at startup.
 
 ## Built-in Cluster redistribution on PostgreSQL
 
@@ -1116,7 +642,7 @@ dotnet run -c Release --project ../../essentials/tests/ActorFoundation/Store/Ent
 ```
 
 Repeat with `--fence-in-batch`. Use a disposable server for network providers. SQLite uses a temporary file.
-The other format commands are `node-formats`, `version-take`, `format-migration` and `job-generation-format`.
+The other format commands are `node-formats` and `version-take`.
 `version-take` and `version-services` exercise a higher and lower value for each of schema, message protocol and
 journal codec. An unsupported marker leaves ownership, the journal, projection and retained rows untouched.
 Restoring the supported marker lets ownership take and the store's service operations proceed.
@@ -1235,59 +761,3 @@ counted and sent round trips do not.
 
 All monotonic clocks tick at the database's rate; wall clocks are skewed and jump. Bounded drift of the monotonic
 clock is not modelled. The simulation and the stress tests use their own short leases; the kernel's default is 10 s.
-
-
-### PostgreSQL continuation payloads on older prototypes
-
-A physical event slot can share a number with a private continuation. The event match keeps their identities
-distinct. On a reopened continuation or timer database, enabling the writer verifies the active private-body
-trigger. Replacing a predecessor trigger is refused if it left a split matched payload. Generic delivery refuses
-the affected row even when the current trigger is active. Restore the exact envelope from its authoritative
-event source before resuming delivery.
-
-### Relational job-generation format
-
-During the coordinated stop, call `EfStore.UpgradeJobGenerationFormatAsync` before reopening a schema-2
-database. The ordinary relational format advances from (2, 1, 1) to (3, 2, 1). The PostgreSQL immediate-continuation
-format advances from (2, 3, 1) to (3, 3, 1). The PostgreSQL Delay format advances from (2, 4, 1) to (3, 4, 1).
-Both keep their existing private inputs and refresh the private inbox view in the schema transaction.
-For PostgreSQL generated roots, the migration installs and backfills a missing actor-list projection before
-publishing the new format. Run the same coordinated-stop command on an already advanced preview database
-to install a projection left out by an older coordinator. Ordinary relational stores do not get a root projection.
-The three numbers identify schema, message protocol and journal codec.
-Checkpoints that predate the creation's next-job counter read as null. Existing messages read as generation zero.
-MySQL prepares the two additive columns on a separate connection while the migration holds the version marker.
-An interrupted preparation can be retried. Reopening requires a reader for the resulting three-part format.
-
-To check a real PostgreSQL predecessor, build its Native runner and this checkout's Native and EF conformance
-runners in Release. Run `bash ../../essentials/tests/ActorFoundation/Store/EntityFramework/check-generation-profiles.sh /absolute/path/to/old/Kernel.Native.Run.dll`
-from this prototype. The script uses a disposable PostgreSQL 17 container and a fresh database. It starts a
-workflow with the old executable and completes the same wait after the schema upgrade.
-
-Run `job-generation-format` with the EF conformance executable to exercise the
-migration and cold field reads. The legacy writer still refuses qualified Foundation
-job turns. K4's Worker, Park, current-generation result and job-entry cases require
-the qualified relational writer.
-
-### PostgreSQL different-version rehearsal
-
-From `prototypes/kernel-model`, run this with Docker and the locked .NET SDK.
-
-```sh
-bash ../../essentials/tests/ActorFoundation/Store/EntityFramework/check-mixed-version-rehearsal.sh
-```
-
-The script builds its process driver against archived runtime sources at schema-2 revision `08caf14c0e`, schema-3
-revision `6f38d98648`, and the current commit. It runs them in separate processes against a disposable PostgreSQL 17
-database. The old owner writes and keeps its partition. Migration refuses while that owner is live, with the
-original rows and schema preserved. After a coordinated stop, the new owner writes with the advanced marker.
-The old owner at startup, an independent direct take, the sweeper and the projector each refuse with the
-stored and readable versions. Every refusal leaves the rows unchanged. The new owner commits again at the
-same epoch.
-
-After the new owner stops, `6f38d98648` takes over, reads the upgraded checkpoint and commits the next turn
-with the journal prefix preserved. Its sweeper and projector also process the upgraded data.
-That is the tested PostgreSQL prototype rollback floor for the ordinary relational format
-(schema 3, message protocol 2, journal codec 1) in
-this schedule. Release notes still need their floor for the actual shipped build and store formats.
-The script prints the receipt directory, source revisions and provider assembly hashes.

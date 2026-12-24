@@ -1,4 +1,4 @@
-import { StudioButton, StudioIconButton } from "../ui/forms/Button";
+import { StudioButton, StudioIconButton } from "@elsa-workflows/studio-ui";
 import React, { useState } from "react";
 import { MessageSquarePlus, Send, Square, X } from "lucide-react";
 import type { WeaverFollowup } from "./useWeaverSession";

@@ -7,70 +7,14 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string RecordedValues = "RecordedValues";
-    private const string RecordedValueReads = "RecordedValueReads";
-    private const string RecordedValueExpiry = "IX_RecordedValues_Expiry";
-    private const string RecordedValueReadIndex = "IX_RecordedValueReads_Value";
-    private const string RecordedValueKey = """
-        "Tenant", "Reference", "Revision", "Ordinal"
-        """;
     private const int RecordedValueInsertBatch = 200;
     private const int RecordedValueExpiryBatch = 200;
-
-    private static IEnumerable<SqliteDefinition> SqliteRecordedValueDefinitions()
-    {
-        yield return Table(RecordedValues, RecordedValueColumns("TEXT", "INTEGER", "BLOB"));
-        yield return Table(RecordedValueReads, RecordedValueReadColumns("TEXT", "INTEGER"));
-        yield return Index(RecordedValueReadIndex, RecordedValueReads, $"({RecordedValueKey})");
-        yield return Index(RecordedValueExpiry, RecordedValues, """("Tenant", "ExpiresAt") WHERE "ExpiresAt" IS NOT NULL""");
-    }
-
-    // The payload is the last column, so a list that does not select it never reads past the row's short columns.
-    private static string RecordedValueColumns(string text, string number, string binary) => $"""
-        "Tenant" {text} NOT NULL, "Reference" {text} NOT NULL,
-        "Revision" {number} NOT NULL CHECK ("Revision" > 0),
-        "Ordinal" integer NOT NULL CHECK ("Ordinal" > 0),
-        "Kind" integer NOT NULL, "Key" {text} NOT NULL, "ActivityExecution" {text} NOT NULL,
-        "RecordedAt" {number} NOT NULL, "Status" integer NOT NULL, "Size" integer NOT NULL,
-        "ExpiresAt" {number}, "Payload" {binary},
-        PRIMARY KEY ({RecordedValueKey}),
-        FOREIGN KEY ("Tenant", "Reference") REFERENCES "FoundationWorkflowHistory" ("Tenant", "Reference") ON DELETE CASCADE
-        """;
-
-    private static string RecordedValueReadColumns(string text, string number) => $"""
-        "Id" {text} PRIMARY KEY NOT NULL, "Tenant" {text} NOT NULL, "Reference" {text} NOT NULL,
-        "Revision" {number} NOT NULL, "Ordinal" integer NOT NULL, "ReadAt" {number} NOT NULL,
-        "Subject" {text} NOT NULL, "Correlation" {text} NOT NULL,
-        FOREIGN KEY ({RecordedValueKey}) REFERENCES "{RecordedValues}" ({RecordedValueKey}) ON DELETE CASCADE
-        """;
-
-    private static Task InstallPostgresRecordedValuesAsync(KernelDb db, CancellationToken token)
-    {
-        const string text = """text COLLATE "C" """;
-        return db.Database.ExecuteSqlRawAsync($"""
-            CREATE TABLE "{RecordedValues}" ({RecordedValueColumns(text, "bigint", "bytea")});
-            CREATE TABLE "{RecordedValueReads}" ({RecordedValueReadColumns(text, "bigint")});
-            CREATE INDEX "{RecordedValueReadIndex}" ON "{RecordedValueReads}" ({RecordedValueKey});
-            CREATE INDEX "{RecordedValueExpiry}" ON "{RecordedValues}" ("Tenant", "ExpiresAt") WHERE "ExpiresAt" IS NOT NULL
-            """, token);
-    }
-
-    private static async Task RequirePostgresRecordedValuesAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.UsesMigrations) return;
-        if (!await db.Database.SqlQueryRaw<bool>("""
-            SELECT (to_regclass('"RecordedValues"') IS NOT NULL AND to_regclass('"RecordedValueReads"') IS NOT NULL) AS "Value"
-            """).SingleAsync(token))
-            throw new StoreFormatException("The recorded value tables are missing in the installed root schema.");
-    }
 
     internal sealed record RecordedValuesCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<Contract.ActorValueRecord> Values)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            if (!db.UsesRecordedValues) return false;
-
             var committedAt = await db.Database.SqlQuery<long?>($"""
                 SELECT history."UpdatedAt" AS "Value"
                 FROM "FoundationWorkflowHistory" history
@@ -130,7 +74,6 @@ public sealed partial class EfStore
         string activityExecution, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRecordedValues) return [];
         await using var transaction = await RecordedValueStatements.For(db).BeginOperationAsync(db, writes: false, token);
         var now = await ReadInlineClockAsync(db, token);
         var rows = await db.Database.SqlQuery<RecordedValueRow>($"""
@@ -151,7 +94,6 @@ public sealed partial class EfStore
         ArgumentException.ThrowIfNullOrWhiteSpace(correlation);
 
         await using var db = create();
-        if (!db.UsesRecordedValues) return null;
         var statements = RecordedValueStatements.For(db);
         await using var transaction = await statements.BeginOperationAsync(db, writes: true, token);
         var now = await ReadInlineClockAsync(db, token);
@@ -181,7 +123,6 @@ public sealed partial class EfStore
         CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRecordedValues) return false;
         await using var transaction = await RecordedValueStatements.For(db).BeginOperationAsync(db, writes: true, token);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "RecordedValues" SET "Status" = {(int)Contract.ActorRecordedValueStatus.Erased}, "ExpiresAt" = NULL, "Payload" = NULL
@@ -200,7 +141,6 @@ public sealed partial class EfStore
     internal async Task<int> ExpireRecordedValuesAsync(string tenant, CancellationToken token)
     {
         await using var db = create();
-        if (!db.UsesRecordedValues) return 0;
         var statements = RecordedValueStatements.For(db);
         await using var transaction = await statements.BeginOperationAsync(db, writes: true, token);
         var now = await ReadInlineClockAsync(db, token);

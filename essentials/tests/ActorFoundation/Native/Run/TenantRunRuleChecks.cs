@@ -34,9 +34,8 @@ internal static class TenantRunRuleChecks
                 {
                     DataSource = Path.Combine(directory!.FullName, "rules.db"), ForeignKeys = true
                 }.ConnectionString);
-            var definitions = new SqliteAdmissionDefinitions();
             KernelDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options.Options, Waiting.ActorType, protectsStarts: false)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: new(Waiting.ActorType, ProtectsStarts: false));
+                : KernelDb.ForRoots(options.Options, publicEventHost: new(Waiting.ActorType, ProtectsStarts: false));
             EfStore NewStore(CommitSql writer = CommitSql.Owned) => new(Open, postgres, fenceInBatch) { CommitSql = writer };
 
             var store = NewStore();
@@ -50,8 +49,8 @@ internal static class TenantRunRuleChecks
             else
             {
                 await using var db = Open();
-                await ProductStore.InstallSqliteAsync(db, 1, token);
-                reference = (await new SqliteRootAdmission(Open, TimeSpan.Zero, definitions)
+                await ProductStore.PrepareAsync(db, token);
+                reference = (await new SqliteRootAdmission(Open, TimeSpan.Zero)
                     .StartAsync(Tenant, "root", new(Waiting.ActorType, "root"), null, null, token)).Actor!.Value.Id;
             }
 
@@ -71,7 +70,7 @@ internal static class TenantRunRuleChecks
                 return await store.CommitAsync(batch, ct);
             };
             var actor = new Waiting();
-            await ProductStore.EnableOwnerAsync(store, token);
+            await store.PrepareOwnerAsync(token);
             var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
             var adapter = ProductStore.Adapter(store, roots, actor);
             await using (var worker = new Worker("owner", 0, transport, adapter, new WorkerOptions { Lease = LeaseTime }))

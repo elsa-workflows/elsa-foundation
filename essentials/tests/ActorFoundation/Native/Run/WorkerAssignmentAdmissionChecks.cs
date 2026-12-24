@@ -46,10 +46,8 @@ internal static class WorkerAssignmentAdmissionChecks
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
             options.AddInterceptors(observe, txProbe);
-            var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Kind, false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresWorkerAssignmentsQualification(options.Options, eventHost)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, StoreFormat.RootWorkerAssignmentsQualification, eventHost);
+            KernelDb Open() => KernelDb.ForRoots(options.Options, eventHost);
             var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;
             EfStore Store() => new(Open, postgres, fenceInBatch)
@@ -60,17 +58,11 @@ internal static class WorkerAssignmentAdmissionChecks
             var store = Store();
             await using (var db = Open())
             {
-                if (postgres)
-                {
-                    Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
-                    await store.CreateAsync(partitions);
-                    await store.InstallPreviewRootSchemaAsync(token);
-                }
-                else await ProductStore.InstallSqliteAsync(db, partitions, token);
+                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                await ProductStore.PrepareAsync(db, token, partitions);
             }
-            await RequireIncompatibleRefusalAsync();
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
+            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1));
             var bound = EmbeddedTenant.Bind(Tenant);
             if (hostMode is not null)
             {
@@ -149,8 +141,7 @@ internal static class WorkerAssignmentAdmissionChecks
                             loopOptions, token, onFault: null, replies: edge, fenceInBatch: fenceInBatch, workerResults: results);
                     }
                     var path = Path.Combine(directory!.FullName, "assignments.db");
-                    var requests = Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.CreateRequests(path, node, Kind,
-                        qualificationFormat: StoreFormat.RootWorkerAssignmentsQualification);
+                    var requests = Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.CreateRequests(path, node, Kind);
                     return await Kernel.Foundation.Sqlite.SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, OwnerHung,
                         loopOptions, fenceInBatch, token, onFault: null, requests, workerResults: results);
                 }
@@ -799,8 +790,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     (await ReadAssignmentsAsync()).Where(row => row.Actor == cutoff.Job.Actor).Select(row => row.Generation)
                         .Order().SequenceEqual([1L, 2L]),
                     "the original deadline still records and applies the runtime timeout and deletes only its assignment");
-                await RequireIncompatibleRefusalAsync();
-                return 0;
+                    return 0;
 
                 async Task<string[]> ReadCutoffPairAsync()
                 {
@@ -822,9 +812,7 @@ internal static class WorkerAssignmentAdmissionChecks
 
                 async Task<EfStore.WorkerRoots> BindCallbackStoreAsync(EfStore backing)
                 {
-                    await backing.EnableRootSelfSendsAsync(token);
-                    await backing.EnableRootJobsAsync(token);
-                    await backing.EnableRootChildrenAsync(token);
+                    await backing.PrepareOwnerAsync(token);
                     return postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 }
 
@@ -1607,45 +1595,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 var (expired, nextGrant) = await ReplaceExpiredAttemptAsync(replacementStore);
                 await VerifySettlementAsync(replacement, replacementStore, firstGrant, firstFence, expired, nextGrant);
             }
-            await RequireIncompatibleRefusalAsync();
             return 0;
-
-            async Task RequireIncompatibleRefusalAsync()
-            {
-                foreach (var prior in new[] { StoreFormat.RootFailedDeliveryRecovery, StoreFormat.RootParkedTimedJobsQualification })
-                {
-                    KernelDb OpenPrior() => postgres ? prior == StoreFormat.RootFailedDeliveryRecovery
-                            ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
-                            : KernelDb.ForPostgresParkedTimedJobsQualification(options.Options, eventHost)
-                        : KernelDb.ForSqliteRootRuntime(options.Options, definitions, prior, eventHost);
-                    var before = await CountsAsync();
-                    var reader = new EfStore(OpenPrior, postgres, fenceInBatch);
-                    await RequireFormatRefusalAsync(() => reader.ReadFirstRootAsync(Tenant, "no-such-reference", token));
-                    await RequireFormatRefusalAsync(async () =>
-                    {
-                        var spec = new StartSpec(Kind, "waiting");
-                        if (postgres) return (await new PostgresRootAdmission(OpenPrior, TimeSpan.Zero).AdmitAsync(Tenant, "old-write", spec, cancellationToken: token)).Reference;
-                        return (await new SqliteRootAdmission(OpenPrior, TimeSpan.Zero, definitions).StartAsync(Tenant, "old-write", spec, null, null, token)).Actor?.Id;
-                    });
-                    Check(await CountsAsync() == before, "incompatible readers and writers refuse the assignment profile before admitting work");
-                }
-
-                async Task<AdmissionCounts> CountsAsync()
-                {
-                    await using var db = Open();
-                    return await db.Database.SqlQueryRaw<AdmissionCounts>("""
-                        SELECT (SELECT COUNT(*) FROM "FoundationWorkerAssignments") AS "Jobs",
-                            (SELECT COUNT(*) FROM "FoundationRootBirths") AS "Births", (SELECT COUNT(*) FROM "Messages") AS "Messages"
-                        """).SingleAsync(token);
-                }
-
-                static async Task RequireFormatRefusalAsync<T>(Func<Task<T>> use)
-                {
-                    try { await use(); }
-                    catch (StoreFormatException) { return; }
-                    throw new InvalidOperationException("An incompatible provider operation passed its store format gate.");
-                }
-            }
 
             async Task VerifyTerminationAsync(Worker owner, bool entered)
             {
@@ -2495,9 +2445,7 @@ internal static class WorkerAssignmentAdmissionChecks
             async Task<Worker> TakeAsync(EfStore backing, IKernelStore writer, string node, Func<long>? monotonic = null, Action? afterCutoff = null,
                 TimeSpan? lease = null)
             {
-                await backing.EnableRootSelfSendsAsync(token);
-                await backing.EnableRootJobsAsync(token);
-                await backing.EnableRootChildrenAsync(token);
+                await backing.PrepareOwnerAsync(token);
                 var roots = postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
                     rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
@@ -2560,7 +2508,7 @@ internal static class WorkerAssignmentAdmissionChecks
 
         public void OnNext(KeyValuePair<string, object?> entry)
         {
-            if (entry.Value is CommandEventData { Context: KernelDb { UsesRootWorkerAssignments: true } db } command &&
+            if (entry.Value is CommandEventData { Context: KernelDb { HoldsRoots: true } db } command &&
                 command.Command.CommandText.Contains("\"ReceiptResult\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) != 0)
             {
                 _transaction = db.Database.CurrentTransaction?.TransactionId;

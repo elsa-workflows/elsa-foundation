@@ -55,7 +55,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         return 0;
     }
 
-    private KernelDb Open() => KernelDb.ForPostgresRootShipped(_options);
+    private KernelDb Open() => KernelDb.ForRoots(_options);
 
     private async Task RunSurvivorAsync()
     {
@@ -69,7 +69,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         await using (var install = Open()) await install.Database.ExecuteSqlRawAsync(SetupSql, stop);
         var store = new EfStore(Open, postgres: true);
         await using var anchor = await OpenAnchorAsync(Survivor);
-        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.RootFailedDeliveryRecovery.MessageProtocol,
+        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.Shipped.MessageProtocol,
             model = NativeExecutionModel.ModelKey, postgres = anchor.PostgreSqlVersion.ToString(), fenceInBatch = store.FenceInBatch,
             leaseMs = LeaseMs, roundMs = RoundMs, crashMs = CrashBoundMs, wedgeMs = WedgeBoundMs,
             observationMs = ObservationAllowanceMs, watchdogMs = WatchdogBoundMs });
@@ -101,7 +101,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         await SendAsync("approval-1", "Ada", Contract.AdmissionOutcome.Accepted);
         await WaitImageAsync(store, reference, 2);
         var prefix = await foundation.TailAsync(scope, reference, cancellationToken: stop);
-        Require(prefix.Next is not null && prefix.Items.Count(item => PostgresPublicPreview.Decode(item) == "approved:approval-1") == 1,
+        Require(prefix.Next is not null && prefix.Items.Count(item => ProductStore.Decode(item) == "approved:approval-1") == 1,
             "The victim did not commit the original approval exactly once.");
         var original = (await OwnersAsync())[target.Partition];
         Require(original == split[target.Partition] with { Position = original.Position } && original.Position == 2,
@@ -172,7 +172,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var complete = await foundation.TailAsync(scope, reference, cancellationToken: stop);
         Require(complete.Items.Select(item => item.Revision).Distinct().SequenceEqual([1L, 2L, 3L]) &&
             complete.Items.Take(prefix.Items.Count).SequenceEqual(prefix.Items) &&
-            complete.Items.Count(item => PostgresPublicPreview.Decode(item) == "approved:" + Second) == 1,
+            complete.Items.Count(item => ProductStore.Decode(item) == "approved:" + Second) == 1,
             "The takeover must preserve the original prefix and one second approval.");
         var positions = await QueryAsync<long>($"""
             SELECT "Position" AS "Value" FROM "Journal" WHERE "Instance" = {target.Instance} ORDER BY "Position"
@@ -216,7 +216,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             "The owner role does not match the declared topology and binaries.");
         var wedge = !revived && scenario == "wedge" ? new CommitWedge(this) : null;
         var ownerOptions = wedge is null ? _options : new DbContextOptionsBuilder<KernelDb>(_options).AddInterceptors(wedge).Options;
-        KernelDb OpenOwner() => KernelDb.ForPostgresRootShipped(ownerOptions);
+        KernelDb OpenOwner() => KernelDb.ForRoots(ownerOptions);
         var requests = PostgresPreviewHosting.CreateRequests(OpenOwner, Victim, WorkflowActor.WorkflowActor.ActorType);
         await using var owner = await StartOwnerAsync(OpenOwner, Victim, requests,
             wedge is null ? UnexpectedWatchdog : wedge.Escalate, stop);

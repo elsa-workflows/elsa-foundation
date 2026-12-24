@@ -2,7 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { reviewStudioNavigation, createEndpointContext } from "@elsa-workflows/studio-sdk";
 import {dialogs} from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import {DialogHost} from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/ui/dialog/DialogHost";
+import {DialogHost} from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { ThemeProvider } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/ThemeProvider";
 import { BackendConnections } from "../../src/essentials/Elsa.Studio.Backends/Client/src/connections";
 import { BackendsPage, BackendSwitcher, BackendConnectionNotice } from "../../src/essentials/Elsa.Studio.Backends/Client/src/BackendsPage";

@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
-  "rootSignature": "d66dc64ad62f7b8fecb7ed255175b2635a234320aa52603c30829b13b606dc52",
+  "rootSignature": "876fd1a180b0c8a45124ae6e86c2d46d6c8e4e8d36adfd8ad8734b3b45e70078",
   "authoritySignature": "e0c34a20431b71ed70fe49eca5facecb7cd53c1fae7d3c1c2f7a7b56003f9a82",
-  "moduleSignature": "bb933e952c3b815f8019f815ae735022556cfbbfff308fb0016e98571f2b867b",
+  "moduleSignature": "ecb71878399acaf77deb87c35a61021ff8e814489a90d9be864da28fe7966651",
   "owners": [
     {
       "identity": "extensions/Agent/studio/Elsa.Studio.Agent/Client/src/playgroundApi.ts::newIdempotencyKey",

@@ -7,7 +7,7 @@
     "state": {
       "rootActivity": {
         "nodeId": "hello-root",
-        "activityVersionId": "actver_i6PTC9-ZE3tV2D_CQdg8ei6KvIe6p31iXkADIMMgk9M",
+        "activityVersionId": "Elsa.Sequence@4.0.0-dev",
         "inputs": [],
         "outputs": [],
         "structure": {
@@ -17,7 +17,7 @@
             "activities": [
               {
                 "nodeId": "hello-endpoint",
-                "activityVersionId": "actver_yxiYXeyFR4Rimj8HBI8K8SakQxpqeFxCo1A-A0eJHFI",
+                "activityVersionId": "Elsa.HttpEndpoint@1.3.0",
                 "inputs": [
                   { "referenceKey": "Path", "value": { "value": "hello", "expressionType": "Literal" } },
                   { "referenceKey": "SupportedMethods", "value": { "value": [ "GET" ], "expressionType": "Literal" } },
@@ -27,7 +27,7 @@
               },
               {
                 "nodeId": "hello-response",
-                "activityVersionId": "actver_kV0X9W_cz3-BkGKhwv5D9erYUNpgc6iDXacx7dmvopA",
+                "activityVersionId": "Elsa.WriteHttpResponse@1.2.0",
                 "inputs": [
                   { "referenceKey": "StatusCode", "value": { "value": 200, "expressionType": "Literal" } },
                   { "referenceKey": "ContentType", "value": { "value": "application/json", "expressionType": "Literal" } },

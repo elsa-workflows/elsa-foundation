@@ -27,26 +27,23 @@ internal static class RootSelfTimedParkChecks
                     DataSource = Path.Combine(directory!.FullName, "park.db"), ForeignKeys = true
                 }.ConnectionString);
 
-            var definitions = new SqliteAdmissionDefinitions();
             var eventHost = new RootPublicEventHost(Probe.ActorType, false);
-            KernelDb Open() => postgres ? KernelDb.ForPostgresRootShipped(options.Options, eventHost)
-                : KernelDb.ForSqliteRootRuntime(options.Options, definitions, publicEventHost: eventHost);
+            KernelDb Open() => postgres ? KernelDb.ForRoots(options.Options, eventHost)
+                : KernelDb.ForRoots(options.Options, publicEventHost: eventHost);
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
             var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1), definitions);
+            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1));
             var ingress = new PostgresRootIngress(pg, Probe.ActorType, authorizeRecover: (_, _) => true);
             await ProductStore.PrepareAsync(db, token);
 
-            await store.EnableRootSelfSendsAsync(token);
-            await store.EnableRootJobsAsync(token);
-            await store.EnableRootChildrenAsync(token);
+            await store.PrepareOwnerAsync(token);
             var probe = new Probe(rearm);
             var roots = postgres ? store.BindWorkerNode(probe.Withholds) : store.BindSqliteWorkerNode(probe.Withholds);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
-            var reads = postgres ? await store.OpenPreviewRootReadsAsync(cancellationToken: token)
+            var reads = postgres ? await ProductStore.OpenReadsAsync(store, Open, token)
                 : new RootReads(store, await SqliteRootAdmission.ReadSelectionCursorAsync(db, token), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
             var root = postgres ? new Contract.ActorRef((await pg.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)

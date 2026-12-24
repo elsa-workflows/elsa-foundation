@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Contract = Kernel.Foundation.Contracts;
 using static Kernel.EntityFramework.RootAdmissionWire;
 
@@ -18,8 +17,6 @@ internal sealed partial class SqliteRootAdmission
         string? payload, long? due, TimeSpan? keepFor, string actorType, HeldRootRequest? caller, CancellationToken token,
         RootAdmissionPressure.Attempt? reserved = null)
     {
-        using (var profile = create())
-            if (!profile.UsesRootKeyedStarts) throw new NotSupportedException("The installed SQLite profile does not support caller keys.");
         var window = ReceiptWindow(deduplicationWindow, keepFor);
         if (RootKeyedAdmission.Prepare(tenant, target, id, kind, payload, due, (long)window.TotalMilliseconds, actorType) is not { } request)
             return new(Contract.AdmissionOutcome.Refused);
@@ -29,20 +26,16 @@ internal sealed partial class SqliteRootAdmission
         return await WriteAsync(async (db, ct) =>
         {
             if (request.Start is not null &&
-                await RootPublicEventHost.ReadAsync(db, bind: null, ct) is { ProtectsStarts: true })
+                await RootPublicEventHost.ReadAsync(db, ct) is { ProtectsStarts: true })
                 throw new NotSupportedException("Starting a caller-key root requires a host without root start protection.");
             var issuer = await ReadIssuerAsync(db, ct);
-            return await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.Partitions, caller, Fence,
+            return await RootKeyedAdmission.ApplyAsync(db, request, issuer.Key, issuer.Partitions, caller,
                 async (life, readToken) =>
                 {
                     var selected = await ReadTargetAsync(db, tenant, life.Reference, readToken);
                     return selected is not null && selected.Actor == life.Address.Id && selected.Partition == life.Address.Partition &&
-                        AcceptsDirectInput(db, selected, caller is not null);
+                        AcceptsDirectInput(selected, caller is not null);
                 }, attempt, ct);
         }, token, attempt);
-
-        static FormattableString Fence(FormattableString sql) => FormattableStringFactory.Create(
-            sql.Format.Replace(RootKeyedAdmission.Source, """SELECT true AS "SourceReady" """, StringComparison.Ordinal),
-            sql.GetArguments());
     }
 }
