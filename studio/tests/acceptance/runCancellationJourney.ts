@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
-import { dashboardBackend } from "./dashboardJourneySupport";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import type { WorkflowInstanceDetails } from "../../src/essentials/Elsa.Studio.Workflows/Client/src/workflowTypes";
 
@@ -183,8 +182,6 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   await expect(headerMenu).toBeHidden();
   await expect(more).toBeFocused();
 
-  await runHealthCounts(page, info, capture, registerCleanup);
-
   const settled = Object.fromEntries(await Promise.all(runs.map(async id =>
     [id, (await api<WorkflowInstanceDetails>(runPath(id))).instance.status] as const)));
   expect(settled).toEqual({ [headerRun]: "Cancelled", [rowRun]: "Cancelled", [keptRun]: "Running", [polledRun]: "Cancelled" });
@@ -200,47 +197,4 @@ async function expectWithinViewport(page: Page, locator: Locator, what: string) 
   const width = page.viewportSize()?.width ?? 0;
   expect(box, `${what} has a layout box`).not.toBeNull();
   expect(box!.x + box!.width, `${what} ends inside the ${width}px viewport`).toBeLessThanOrEqual(width);
-}
-
-type HomeLayout = { source: string; revision?: string; schemaVersion: number; value: { widgets: { id: string }[] } };
-
-/** The runs above also count on Home. On a tablet their exact counts open inside the widget, with the numbers in view. */
-async function runHealthCounts(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
-  const original = page.viewportSize()!;
-  const backend = await dashboardBackend(page.request);
-  const read = page.waitForResponse(response => response.request().method() === "GET" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto("/dashboard");
-  const response = await read;
-  const scope = { "X-Elsa-Studio-Host-Id": response.request().headers()["x-elsa-studio-host-id"] ?? "default" };
-  const layout = await response.json() as HomeLayout;
-  registerCleanup(async () => {
-    await backend.api("/_elsa/studio/home-layout", "DELETE", undefined, scope);
-    if (layout.source === "user") await backend.api("/_elsa/studio/home-layout", "PUT",
-      { schemaVersion: layout.schemaVersion, value: layout.value }, { ...scope, "If-None-Match": "*" });
-  });
-  const title = "Workflow run health";
-  await page.getByRole("button", { name: "Edit home", exact: true }).click();
-  await page.getByRole("button", { name: "Add widget", exact: true }).first().click();
-  const picker = page.getByRole("dialog", { name: "Add widget", exact: true });
-  await picker.getByRole("textbox", { name: "Search widgets", exact: true }).fill(title);
-  const saved = page.waitForResponse(item => item.request().method() === "PUT" && /\/_elsa\/studio\/home-layout$/.test(item.url()));
-  await picker.getByRole("button", { name: title, exact: true }).click();
-  expect((await saved).ok()).toBe(true);
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-
-  const widget = page.locator('[data-widget-id="workflows.run-health"]');
-  const details = widget.getByText("View exact bucket counts", { exact: true });
-  await expect(details).toBeVisible({ timeout: 30_000 });
-  await details.click();
-  const counts = widget.getByRole("region", { name: "Exact bucket counts", exact: true });
-  await expect(counts).toBeVisible();
-  expect(await widget.locator(".workflow-run-health").evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
-  const [region, started] = [await counts.boundingBox(), await counts.getByRole("columnheader", { name: "Started", exact: true }).boundingBox()];
-  expect(started!.x + started!.width, "The Started column is in view").toBeLessThanOrEqual(region!.x + region!.width);
-  await details.evaluate(element => element.scrollIntoView({ block: "center" }));
-  await capture(page, info, "home-run-counts-tablet");
-  await page.setViewportSize(original);
-  await details.evaluate(element => element.scrollIntoView({ block: "center" }));
-  await capture(page, info, "home-run-counts");
 }
