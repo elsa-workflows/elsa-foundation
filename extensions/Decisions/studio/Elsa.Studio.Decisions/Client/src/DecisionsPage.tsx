@@ -67,7 +67,7 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
     || xml !== (published.xml ?? "")
     || sensitive !== (published.isSensitive ?? asset.isSensitive)
   );
-  const draftDirty = editor && !published && (isNew
+  const draftDirty = editor && !published && (isNew && !asset
     ? !!name || !!description || sensitive || xml !== "" && xml !== initialXml.current
     : !!asset && (name !== asset.name || description !== (asset.description ?? "") || xml !== (asset.xml ?? "") || sensitive !== asset.isSensitive));
   const dirty = published ? versionDirty : draftDirty;
@@ -77,6 +77,9 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
   // The tab names only what this route shows: the host keeps its route label while another decision or version is still loading,
   // and "Decision" marks one whose own load finished without it.
   const route = `${assetId ?? ""}|${versionId ?? ""}|${isNew ? "new" : "existing"}`, settledRoute = useRef<string | null>(null), shown = asset && asset.id === assetId && (published?.id ?? null) === (versionId ?? null) ? asset : null;
+  // A decision created here gets its own address without a reload: the editor already shows it, with its undo steps and any open cell.
+  const createdId = useRef<string | null>(null), adoptsCreated = !!assetId && !versionId && createdId.current === assetId;
+  if (adoptsCreated) settledRoute.current = route;
   const routePending = loading || settledRoute.current !== route;
   const editorTitle = isNew ? "New decision" : shown?.name ?? (routePending ? "Loading decision" : "Decision unavailable");
   const editorBadge = routePending || (!isNew && !shown) ? ""
@@ -92,7 +95,6 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
     : !dirty && savedDraftMatchesPublished && latestPublishedVersion
       ? "success"
       : "warning";
-  useEffect(() => { setEditorView("rules"); }, [route]);
   useLayoutEffect(() => {
     if (editorView !== "rules" || !reviewFocus.current) return;
     const item = reviewFocus.current;
@@ -115,7 +117,7 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
     setAsset(next); setPublished(candidate); setName(next.name); setDescription(nextDescription); setSensitive(nextSensitive); setXml(nextXml); setConflict(false); setDiagnostics([]);
   }, []);
   const load = useCallback(async () => {
-    const ticket = ++generation.current; cancelAutosaveTimer(); writing.current = false; assetRef.current = null; lastRequestedSignatureRef.current = ""; autosavePausedRef.current = false;
+    const ticket = ++generation.current; cancelAutosaveTimer(); writing.current = false; assetRef.current = null; createdId.current = null; lastRequestedSignatureRef.current = ""; autosavePausedRef.current = false;
     setBusy(false); setSaving(false); setSavingSource(null); setAutosavePaused(false); setAutosaveState("idle"); setLastSaveSource(null); setLoading(true); setError(""); setConflict(false); setAsset(null); setPublished(undefined); setAvailableVersions([]); setDiagnostics([]);
     try {
       if (isNew) { setMetadataEntered(false); const initial = newDecisionXml(); initialXml.current = initial; setName(""); setDescription(""); setSensitive(false); setXml(initial); }
@@ -151,7 +153,10 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
   const invalidate = useCallback(() => { generation.current += 1; cancelAutosaveTimer(); }, [cancelAutosaveTimer]);
   // Retire old completions before the host hands notifications to the next visit.
   useLayoutEffect(() => invalidate, [load, invalidate]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (adoptsCreated) { createdId.current = null; return; }
+    setEditorView("rules"); void load();
+  }, [load]);
   const path = useCallback((id?: string, selectedVersion?: string) => qualifyStudioBackendPath(`/decisions${id ? `?decision=${encodeURIComponent(id)}${selectedVersion ? `&version=${encodeURIComponent(selectedVersion)}` : ""}` : ""}`), []);
   const savedNavigation = useCallback((target: string) => { cancelAutosaveTimer(); writing.current = false; dirtyRef.current = false; notifyStudioNavigationGuardReleased(); navigate(target); }, [cancelAutosaveTimer, navigate]);
   const leave = useCallback(async (target: string, onLeaving?: () => void) => {
@@ -214,8 +219,7 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
           const nextDescription = next.description ?? "";
           const nextXml = next.xml ?? "";
           setName(next.name); setDescription(nextDescription); setSensitive(next.isSensitive); setXml(nextXml);
-          latestDraftRef.current = { name: next.name, description: nextDescription, xml: nextXml, isSensitive: next.isSensitive };
-          lastRequestedSignatureRef.current = draftSignature(latestDraftRef.current);
+          lastRequestedSignatureRef.current = draftSignature({ name: next.name, description: nextDescription, xml: nextXml, isSensitive: next.isSensitive });
           dirtyRef.current = caseDirtyRef.current;
           setAutosaveState("saved");
           setLastSaveSource(source === "autosave" ? "autosave" : "manual");
@@ -238,16 +242,20 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
         if (ticket === generation.current && queuedSavesRef.current === 0) {
           setSaving(false);
           setSavingSource(null);
-          // Only now does the page's own guard let it leave, and edits typed during the create stay until they are saved too.
-          if (isNew && assetRef.current && lastRequestedSignatureRef.current === draftSignature(latestDraftRef.current)) savedNavigation(path(assetRef.current.id));
-          else if (!dirtyRef.current && !writing.current && !casePending.current) notifyStudioNavigationGuardReleased();
+          if (!dirtyRef.current && !writing.current && !casePending.current) notifyStudioNavigationGuardReleased();
         }
       }
     };
     const operation = saveQueueRef.current.then(run, run);
     saveQueueRef.current = operation.then(() => undefined, () => undefined);
     return operation;
-  }, [api, cancelAutosaveTimer, editor, handoff, isNew, path, savedNavigation]);
+  }, [api, cancelAutosaveTimer, editor, handoff, isNew]);
+  // Waits for edits, saves and actions in progress, because the page's own guard refuses to navigate during them.
+  useEffect(() => {
+    if (!isNew || !asset || routePending || dirty || caseDirty || caseBusy || saving || busy) return;
+    createdId.current = asset.id;
+    savedNavigation(path(asset.id));
+  }, [isNew, asset, routePending, dirty, caseDirty, caseBusy, saving, busy, path, savedNavigation]);
   const saveFromPublished = useCallback(() => work(async ticket => {
     const current = assetRef.current;
     if (!current || !published) return;
@@ -610,7 +618,7 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
         <StudioTabs tabs={[{ id: "rules", label: "Rules" }, { id: "tests", label: "Tests" }, { id: "settings", label: "Settings" }]} activeTab={editorView} onSelect={tabId => setEditorView(tabId as "rules" | "tests" | "settings")} baseId={editorTabsId} ariaLabel="Decision views" className="decision-editor-tabs" />
         <StudioTabPanel baseId={editorTabsId} index={0} hidden={editorView !== "rules"} className="decision-editor-panel decision-rules-panel">
           {diagnostics.length ? <DecisionDiagnostics diagnostics={diagnostics} table={diagnosticTable} label="Compatibility and validation" onReview={item => { const target = item.ruleId && item.clauseId ? document.getElementById(`cell-${item.ruleId}-${item.clauseId}`) : null; target?.focus(); }} /> : null}
-          {xml ? <TableEditor key={`${asset?.id ?? "new"}:${published?.id ?? "draft"}`} xml={xml} readOnly={readOnly || busy} diagnostics={diagnostics} onChange={value => { setXml(value); setError(""); setDiagnostics([]); }} onError={setError} /> : <StudioResultState title="Decision source is protected" description="Source access and any required sensitive-value grant are needed to inspect or edit this table." />}
+          {xml ? <TableEditor xml={xml} readOnly={readOnly || busy} diagnostics={diagnostics} onChange={value => { setXml(value); setError(""); setDiagnostics([]); }} onError={setError} /> : <StudioResultState title="Decision source is protected" description="Source access and any required sensitive-value grant are needed to inspect or edit this table." />}
         </StudioTabPanel>
         <StudioTabPanel baseId={editorTabsId} index={1} hidden={editorView !== "tests"} className="decision-editor-panel decision-tests-panel">
           {asset && can(api, "decisions:test") ? <CasePanel key={`${asset.id}:${published?.id ?? "draft"}`} api={api} asset={asset} candidate={published} xml={xml} dirty={dirty || saving} onDraftStateChange={reportCaseState} onReviewRules={items => {

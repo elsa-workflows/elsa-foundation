@@ -190,22 +190,64 @@ describe("Decisions Studio journeys", () => {
     expect(api.notifications.notify).toHaveBeenCalledTimes(2);
   });
 
-  it("opens a new decision after its first save through a host that asks the page before it navigates", async () => {
-    const api = stubApi(); let finishCreate!: (value: unknown) => void;
-    api.backend.http.postJson.mockReturnValue(new Promise(resolve => { finishCreate = resolve; }) as never);
-    const navigate = vi.fn((path: string) => { if (requestStudioNavigation("/decisions?new=1", path)) update(<DecisionsPage api={api} navigate={navigate} assetId={asset.id} />); });
-    const { host, update } = mount(<DecisionsPage api={api} navigate={navigate} isNew />);
-    await beginDecision();
-    await vi.waitFor(() => expect(host.querySelector('[role="grid"]')).not.toBeNull());
-    const name = Array.from(host.querySelectorAll<HTMLInputElement>("input")).find(input => input.labels?.[0]?.textContent === "Name")!;
-    type(name, "Purchase approval"); click(button(host, "Save"));
-    await vi.waitFor(() => expect(api.backend.http.postJson).toHaveBeenCalledOnce());
-    type(name, "Purchase approval for teams"); finishCreate(asset);
-    await vi.waitFor(() => expect(button(host, "Save").disabled).toBe(false));
-    expect(navigate).not.toHaveBeenCalled(); expect(name.value).toBe("Purchase approval for teams");
-    api.backend.http.putJson.mockResolvedValue({ ...asset, name: "Purchase approval for teams" } as never);
-    click(button(host, "Save"));
-    await vi.waitFor(() => expect(host.querySelector("h1#decision-title")?.textContent).toBe(asset.name));
+  describe("the first save of a new decision, in a host that asks the page before it navigates", () => {
+    async function saveNew() {
+      const api = stubApi(); let finishCreate!: () => void;
+      const stored = (input: object) => ({ ...asset, publishedVersionId: null, ...input });
+      api.backend.http.postJson.mockImplementation((async (path: string, input: object) => {
+        if (path.endsWith("/publish")) return { id: "v1", number: 1 };
+        if (path.endsWith("/validate")) return { success: true, diagnostics: [] };
+        return new Promise(resolve => { finishCreate = () => resolve(stored(input)); });
+      }) as never);
+      api.backend.http.putJson.mockImplementation((async (_: string, input: object) => ({ ...stored(input), revision: "r2" })) as never);
+      const navigate = vi.fn((path: string) => { if (requestStudioNavigation("/decisions?new=1", path)) update(<DecisionsPage api={api} navigate={navigate} assetId={asset.id} />); });
+      const { host, update } = mount(<DecisionsPage api={api} navigate={navigate} isNew />);
+      await beginDecision();
+      await vi.waitFor(() => expect(host.querySelector('[role="grid"]')).not.toBeNull());
+      const name = Array.from(host.querySelectorAll<HTMLInputElement>("input")).find(input => input.labels?.[0]?.textContent === "Name")!;
+      type(name, "Purchase approval"); click(button(host, "Save"));
+      await vi.waitFor(() => expect(api.backend.http.postJson).toHaveBeenCalledOnce());
+      return { api, host, navigate, name, finishCreate: () => finishCreate(), opened: () => vi.waitFor(() => expect(host.querySelector("h1#decision-title")?.textContent).toBe(name.value), { timeout: 4000 }) };
+    }
+    /** Edits while the create runs, so the decision exists but its editor cannot leave the new decision's address yet. */
+    async function saveNewAndEdit() {
+      const page = await saveNew();
+      type(page.name, "Purchase approval for teams"); page.finishCreate();
+      await vi.waitFor(() => expect(button(page.host, "Save").disabled).toBe(false));
+      expect(page.navigate).not.toHaveBeenCalled();
+      return page;
+    }
+    async function typeInFirstCell(host: HTMLElement, text: string) {
+      const cell = host.querySelector<HTMLElement>('[role="gridcell"]')!; click(cell);
+      cell.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      const editor = await vi.waitFor(() => { const input = host.querySelector<HTMLInputElement>('[aria-label="Edit selected cell"]'); expect(input).not.toBeNull(); return input!; });
+      type(editor, text); return editor;
+    }
+
+    it("opens the decision without reloading it", async () => {
+      const page = await saveNew(); page.finishCreate(); await page.opened();
+      expect(page.navigate).toHaveBeenCalledOnce();
+      expect(page.api.backend.http.getJson).not.toHaveBeenCalledWith("/tenant/decisions/approval");
+      expect(button(page.host, "Publish").disabled).toBe(false);
+    });
+    it("keeps a cell that is open when the create returns", async () => {
+      const page = await saveNew(), editor = await typeInFirstCell(page.host, "> 5");
+      page.finishCreate(); await page.opened();
+      expect(editor.isConnected).toBe(true); expect(editor.value).toBe("> 5");
+    });
+    it("keeps edits made during the create, and a cell that is open when their autosave lands", async () => {
+      const page = await saveNewAndEdit(), editor = await typeInFirstCell(page.host, "> 5");
+      await page.opened();
+      expect(page.api.backend.http.putJson).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ name: "Purchase approval for teams" }));
+      expect(editor.isConnected).toBe(true); expect(editor.value).toBe("> 5");
+    });
+    it.each([["Publish", "/publish", "Version 1 published"], ["Validate", "/validate", "The saved draft is valid"]])("finishes %s after edits made during the create", async (action, endpoint, title) => {
+      const { api, host, opened } = await saveNewAndEdit();
+      if (action === "Publish") click(button(host, action)); else decisionAction(host, action);
+      await vi.waitFor(() => expect(api.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining(title) })));
+      expect(api.backend.http.postJson).toHaveBeenCalledWith(expect.stringContaining(endpoint), expect.anything());
+      await opened();
+    });
   });
   it("distinguishes a populated collection, an unmatched search and an empty collection", async () => {
     const api = stubApi(), navigate = vi.fn(), { host, update } = mount(<DecisionsPage api={api} navigate={navigate} />);
