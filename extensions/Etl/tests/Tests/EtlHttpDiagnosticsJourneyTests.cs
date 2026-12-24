@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlHttpDiagnosticsJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Http_worker_diagnostics_and_error_route_omit_values_observed_on_the_wire()

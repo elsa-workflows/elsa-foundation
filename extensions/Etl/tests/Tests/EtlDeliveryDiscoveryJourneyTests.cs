@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Elsa.Etl.Tests;
 
-public sealed partial class EtlRuntimeJourneyTests
+public sealed class EtlDeliveryDiscoveryJourneyTests : EtlJourneyTestBase
 {
     [Fact]
     public async Task Pending_terminal_outbox_is_discovered_after_restart_without_file_binding_scopes()
