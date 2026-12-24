@@ -233,6 +233,13 @@ public sealed class RuntimeExecutionSliceDependencyTests
             "Kernel.Native.Event", "Kernel.Native.Timer", "Kernel.Native.Cron", "Kernel.Native.Delay"
         ]);
 
+        // Keep checking these CLR identities after the declarations leave the legacy registry.
+        activityKeys.UnionWith([
+            typeof(Elsa.Activities.Compensation.Activities.CompensationScope).FullName!,
+            typeof(Elsa.Activities.Compensation.Activities.Compensate).FullName!,
+            typeof(Elsa.Activities.Compensation.Activities.Confirm).FullName!
+        ]);
+
         foreach (var declaration in scope.ServiceProvider.GetServices<RuntimeActivityRegistration>())
             activityKeys.UnionWith(new[] { declaration.ActivityType.FullName, declaration.PersistedFrameType,
                 Elsa.Activities.CompositeStructureCompatibility.LegacyFrameType(declaration.ActivityType) }.OfType<string>());

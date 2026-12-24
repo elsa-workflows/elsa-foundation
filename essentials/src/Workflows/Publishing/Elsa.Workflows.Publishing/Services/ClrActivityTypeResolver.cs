@@ -23,7 +23,7 @@ internal static class ClrActivityTypeResolver
 
     public static Type? Resolve(IWellKnownTypeRegistry wellKnownTypeRegistry, RuntimeActivityDescriptor descriptor,
         string? pinnedVersion = null, IReadOnlyList<RuntimeActivityRegistration>? installed = null,
-        Contracts.ActivityRegistration? registration = null)
+        Contracts.ActivityRegistration? registration = null, Contracts.IActivityRegistry? installedRegistry = null)
     {
         if (!StringComparer.Ordinal.Equals(descriptor.ConsumerKey, WellKnownRuntimeActivityConsumers.ClrActivity))
             return null;
@@ -33,6 +33,10 @@ internal static class ClrActivityTypeResolver
             throw new JsonException("A CLR activity descriptor requires a non-empty typeAlias member.");
         if (registration is not null)
             return registration.ImplementationType;
+        // A composed activity's declaration owns the version pin. A CLR alias alone has no version.
+        if (pinnedVersion is not null && installedRegistry is not null &&
+            installedRegistry.All.Any(item => StringComparer.Ordinal.Equals(item.Descriptor.Type, clrDescriptor.TypeAlias)))
+            return ResolveRegistration(installedRegistry, clrDescriptor.TypeAlias, pinnedVersion)?.ImplementationType;
         if (installed is { Count: > 0 } && SemVer.TryParse(pinnedVersion, out var pin))
         {
             var declared = installed.Select(item => item.ActivityType)

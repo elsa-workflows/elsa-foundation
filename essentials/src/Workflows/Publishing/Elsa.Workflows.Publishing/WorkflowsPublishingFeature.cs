@@ -137,7 +137,12 @@ public class WorkflowsPublishingFeature : IShellFeature
         });
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExecutableCompilationSource, WorkflowReferencePinSource>());
         // Spec 261 FR-513: the side-effect profile the compiler would compile, for design-time validators.
-        services.TryAddScoped<IActivitySideEffectProfileReader, ActivitySideEffectProfileReader>();
+        services.TryAddScoped<IActivitySideEffectProfileReader>(provider =>
+        {
+            var reader = ActivatorUtilities.CreateInstance<ActivitySideEffectProfileReader>(provider);
+            reader.InstalledRegistry = provider.GetService<ActivityContracts::Elsa.Activities.IActivityRegistry>();
+            return reader;
+        });
         services.TryAddScoped<WorkflowExecutablePlacementSidecarContext>();
         services.TryAddScoped<IActivityTemplateProviderCompilerRegistry, ActivityTemplateProviderCompilerRegistry>();
         services.TryAddScoped<IActivityTemplateDependencyDiscovererRegistry, ActivityTemplateDependencyDiscovererRegistry>();

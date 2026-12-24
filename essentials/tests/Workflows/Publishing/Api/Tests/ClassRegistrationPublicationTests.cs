@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Elsa.Activities.Bpmn;
+using Elsa.Activities.Compensation;
+using Elsa.Activities.Compensation.Activities;
 using Elsa.Activities.ControlFlow;
 using Elsa.Activities.Flowchart;
 using Elsa.Activities.Sequence;
@@ -27,6 +29,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -148,17 +151,75 @@ public sealed class ClassRegistrationPublicationTests
             }
             return row;
         }
+    }
 
-        static string Hash(ActivityVersionReconciliationModel row)
+    [Theory]
+    [InlineData(typeof(Confirm), "Elsa.Confirm")]
+    [InlineData(typeof(Compensate), "Elsa.Compensate")]
+    [InlineData(typeof(CompensationScope), "Elsa.CompensationScope")]
+    public async Task Compensation_declarations_keep_their_CLR_catalog_and_refuse_kernel_execution(Type activity, string key)
+    {
+        const string reason = "Compensation is unavailable on the workflow kernel. Replace this activity to publish the workflow.";
+        using var baselineRoot = Build(services => services.AddSingleton(new RuntimeActivityRegistration(activity, _ => reason)));
+        using var installedRoot = Build(services => new ActivitiesCompensationFeature().ConfigureServices(services));
+        using var baseline = baselineRoot.CreateScope();
+        using var installed = installedRoot.CreateScope();
+        var provider = installed.ServiceProvider;
+        var registry = provider.GetRequiredService<Activities.IActivityRegistry>();
+        var registration = Assert.Single(registry.All, entry => entry.Descriptor.Type == key);
+        var previousRegistry = baseline.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>();
+        var previous = Assert.Single(previousRegistry.All);
+        Assert.DoesNotContain(provider.GetServices<RuntimeActivityRegistration>(), declaration => declaration.ActivityType == activity);
+        Assert.Same(activity, registration.ImplementationType);
+        Assert.Null(registration.BindingImplementationType);
+        Assert.Equal(previous.Descriptor.Version, registration.Descriptor.Version);
+        Assert.Equal(JsonSerializer.Serialize(previous.Descriptor), JsonSerializer.Serialize(registration.Descriptor));
+        Assert.Equal(reason, registration.Unavailable);
+
+        var oldRow = await ReadRow(baseline.ServiceProvider);
+        var newRow = await ReadRow(provider);
+        Assert.IsType<ClrActivityDescriptor>(newRow.Descriptor);
+        Assert.Equal(JsonSerializer.Serialize(oldRow, JsonBaseline.Options), JsonSerializer.Serialize(newRow, JsonBaseline.Options));
+        Assert.Equal(Hash(oldRow), Hash(newRow));
+
+        var catalogRow = SecretBindingCompilerFixture.ClrActivityVersion(activity);
+        catalogRow.DescriptorPayload = JsonSerializer.SerializeToElement(newRow.Descriptor, JsonBaseline.Options);
+        catalogRow.Definition = new Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
         {
-            var definition = new ActivityDefinitionModel("control-flow", row.ActivityTypeKey, row.Category ?? string.Empty,
-                row.DisplayName, row.Description);
-            var version = new ActivityDefinitionVersionModel("control-flow-version", row.Version, definition.Id, row.ProviderKey,
-                row.ProviderSchemaVersion, row.ConsumerKey, row.ConsumerSchemaVersion,
-                JsonSerializer.SerializeToElement(row.Descriptor, JsonBaseline.Options), "CLR", "control-flow-catalog",
-                definition, row.Inputs, row.Outputs, row.DesignFacets, row.ExecutionType, string.Empty);
-            return new DefaultActivityDefinitionHasher().Hash(definition, version);
+            Id = catalogRow.DefinitionId, ActivityTypeKey = key, Category = "Test"
+        };
+        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activity), [],
+            otherVersions: [catalogRow], installedRegistry: registry);
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId).AsTask());
+        Assert.Equal((executable.RootActivity.ExecutableNodeId, reason), (refusal.Node, refusal.Reason));
+        Assert.Equal(reason, Assert.Throws<InvalidOperationException>(() => registration.Create(provider)).Message);
+
+        static ServiceProvider Build(Action<IServiceCollection> configure)
+        {
+            var services = new ServiceCollection().AddLogging();
+            configure(services);
+            new WorkflowsRuntimeKernelFeature().ConfigureServices(services);
+            new ClrActivityReconciliationFeature().ConfigureServices(services);
+            return services.BuildServiceProvider();
         }
+
+        async Task<ActivityVersionReconciliationModel> ReadRow(IServiceProvider services) =>
+            Assert.Single(await services.GetRequiredService<ClrActivityReconciliationSource>().Read(default),
+                row => row.ActivityTypeKey == key);
+    }
+
+    private static string Hash(ActivityVersionReconciliationModel row)
+    {
+        var definition = new ActivityDefinitionModel("control-flow", row.ActivityTypeKey, row.Category ?? string.Empty,
+            row.DisplayName, row.Description);
+        var version = new ActivityDefinitionVersionModel("control-flow-version", row.Version, definition.Id, row.ProviderKey,
+            row.ProviderSchemaVersion, row.ConsumerKey, row.ConsumerSchemaVersion,
+            JsonSerializer.SerializeToElement(row.Descriptor, JsonBaseline.Options), "CLR", "control-flow-catalog",
+            definition, row.Inputs, row.Outputs, row.DesignFacets, row.ExecutionType, string.Empty);
+        return new DefaultActivityDefinitionHasher().Hash(definition, version);
     }
 
     [Theory]
