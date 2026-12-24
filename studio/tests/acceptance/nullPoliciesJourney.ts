@@ -117,7 +117,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   const activityRoute = `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`;
   const saved = () => api<Draft>(`/design/activities/drafts/${created.draft.draftId}`);
   const note = async () => (await saved()).contract.inputs.find(member => member.referenceKey === "note")!;
-  const row = () => page.locator('[data-contract-row-kind="input"][data-contract-reference-key="note"]');
+  const row = (key = "note") => page.locator(`[data-contract-row-kind="input"][data-contract-reference-key="${key}"]`);
   // The Required checkbox lives in the input's editor, which inputs() opens; the row itself is a read-only summary.
   const required = () => page.locator('input[data-contract-field="isRequired"][aria-label="note required"]');
   const views = () => page.getByRole("tablist", { name: "Activity Definition authoring views" });
@@ -142,11 +142,11 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     }).toPass({ timeout: 15_000 });
     keyboardActions.push(`Type-ahead: ${value}`);
   }
-  async function inputs() {
+  async function inputs(key = "note", label = "Note") {
     await activate(views().getByRole("tab", { name: /^Inputs/ }), "Inputs tab");
-    const toggle = row().locator('[data-member-reference-key="note"]');
-    if (await toggle.getAttribute("aria-expanded") !== "true") await activate(toggle, "Expand Note");
-    await row().scrollIntoViewIfNeeded();
+    const toggle = row(key).locator(`[data-member-reference-key="${key}"]`);
+    if (await toggle.getAttribute("aria-expanded") !== "true") await activate(toggle, `Expand ${label}`);
+    await row(key).scrollIntoViewIfNeeded();
   }
   async function chooseDefault(value: string) {
     const control = page.getByRole("combobox", { name: "Default", exact: true });
@@ -257,11 +257,11 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
 
     // A type edit must persist and change the reopened test-drive contract.
-    const countRow = () => page.locator('[data-contract-row-kind="input"][data-contract-reference-key="count"]');
-    await countRow().locator('[data-contract-field="type.alias"]').selectOption("String");
+    const countType = () => page.locator('section[data-contract-kind="input"][data-contract-reference-key="count"] [data-contract-field="type.alias"]');
+    await inputs("count", "Count"); await countType().selectOption("String");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("String");
-    await page.reload(); await inputs();
-    await expect(countRow().locator('[data-contract-field="type.alias"]')).toHaveValue("String");
+    await page.reload(); await inputs("count", "Count");
+    await expect(countType()).toHaveValue("String");
     await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
     await selectWithKeyboard(dialog.getByRole("combobox", { name: "Note", exact: true }), "Null");
     const changedCount = dialog.getByRole("combobox", { name: "Count", exact: true });
@@ -280,7 +280,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(changedActivityRun.receipt.testRunId).not.toBe(nullableOmission.receipt.testRunId);
     proof.changedTypeRequest = changedActivityRun.request; proof.changedTypeCompletion = changedActivityRun;
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
-    await countRow().locator('[data-contract-field="type.alias"]').selectOption("Int32");
+    await countType().selectOption("Int32");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("Int32");
     await page.reload(); await inputs();
     await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
